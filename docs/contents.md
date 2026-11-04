@@ -448,6 +448,9 @@ operator, user, and contributor references are easier to find.
     Proptest coverage for the manifest expansion invariants, the key-order
     defect its `C-2` clause fixed, and the mutation evidence behind each
     obligation.
+  - [MiniJinja macro overlay spike](execplans/7-1-3-spike-mini-jinja-overlay-shadowing.md):
+    Executable evidence for roadmap 7.1.3 macro substitution: per-record
+    prelude rebinding, journalling wrappers, and spy passthrough.
 
 ## Testing and quality references
 
