@@ -399,11 +399,13 @@ operator, user, and contributor references are easier to find.
 
 ## User and operator guides
 
-- [quickstart.md](quickstart.md): First-run walkthrough for building with
-  Netsuke.
-- [v0-1-0-migration-guide.md](v0-1-0-migration-guide.md): Migration notes for
-  the v0.1.0 child-environment API, glob behaviour, and serial-dependency
-  additions, plus the stability caveat that covers them.
+- [quickstart.md](quickstart.md): Tested first-run walkthrough from an empty
+  directory to generated targets, with troubleshooting for the first failures a
+  newcomer meets.
+- [v0-1-0-migration-guide.md](v0-1-0-migration-guide.md): Migration guide from
+  the v0.1.0 pre-releases to v0.1.0, grouped by reader (manifest authors,
+  operators, source builders, Rust API callers, release-workflow callers) and
+  marked with the release that introduced each change.
 - [release-admission-canaries.md](release-admission-canaries.md): Pinned
   downstream v0.1.0 release-admission canaries, their shared bootstrap, and
   intentional Makefile and helper-script boundaries.

@@ -27,10 +27,10 @@ fn beta5_migration_note_covers_the_windows_msi_move() -> Result<()> {
     guide.ensure_all(&[RequiredProse {
         expectation: "the beta5 migration note should cover the move and its manual steps",
         fragments: &[
-            "## Install Windows MSIs under the native program files directory",
+            "### 32. Install the Windows MSI under the native program files directory",
             "Windows MSI installations",
             "ProgramFiles6432Folder",
-            "Installing beta5 over a beta4 installation",
+            "Installing v0.1.0 over a beta4 installation",
             LEGACY_WINDOWS_INSTALL_LOCATION,
             "C:\\Program Files\\netsuke",
             "The MSI does not edit `PATH`",

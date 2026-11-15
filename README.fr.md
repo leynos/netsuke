@@ -62,8 +62,8 @@ Netsuke nécessite actuellement :
 
 ### Installation
 
-La dernière préversion publiée est Netsuke v0.1.0-beta4, disponible sur
-crates.io. Lorsque
+Netsuke est publié sur crates.io sous le nom `netsuke-build`; le programme
+installé s'appelle `netsuke`. Lorsque
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) est
 disponible, préférez-le : il récupère un binaire de version prêt à l'emploi et
 évite l'exigence de chaîne d'outils ci-dessous.
@@ -77,12 +77,12 @@ chaîne d'outils épinglée n'est donc pas détectée automatiquement ;
 sélectionnez-la explicitement :
 
 ```sh
-rustup toolchain install nightly-2026-10-22
-cargo +nightly-2026-10-22 install netsuke-build
+rustup toolchain install nightly-2026-11-10
+cargo +nightly-2026-11-10 install netsuke-build
 ```
 
-Des installateurs prêts à l'emploi sont disponibles depuis la version GitHub
-[v0.1.0-beta4](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4) :
+Des installateurs prêts à l'emploi sont joints à la
+[version GitHub](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4) :
 
 | Plateforme | Architectures                       | Paquets                         |
 | ---------- | ----------------------------------- | ------------------------------- |
@@ -97,12 +97,11 @@ jour `PATH`. Le paquet v0.1.0-beta4 lié ci-dessus s'installe dans
 `C:\Program Files (x86)\netsuke`, car cette version plaçait un exécutable 64
 bits dans le répertoire des programmes 32 bits ; un MSI ultérieur s'installe
 dans `C:\Program Files\netsuke` et met à jour une installation beta4 sur place.
-Des fichiers de somme de contrôle SHA-256 accompagnent les binaires autonomes
-ainsi que les fichiers d'aide et de licence intégrés. Les paquets
-d'installation n'ont pas de fichiers de somme de contrôle associés dans la
-v0.1.0-beta4. Consultez le
-[guide de l'utilisateur](docs/users-guide.md#install-netsuke) pour les
-commandes spécifiques à chaque plateforme et la configuration sous Windows.
+Chaque version comporte aussi, pour chaque plateforme, une archive `.tar.gz`
+autonome du binaire, accompagnée d'un fichier de somme de contrôle SHA-256. Les
+paquets d'installation n'ont pas de fichiers de somme de contrôle associés.
+Consultez le [guide de l'utilisateur](docs/users-guide.md#install-netsuke) pour
+les commandes spécifiques à chaque plateforme et la configuration sous Windows.
 
 Pour installer le clone des sources actuel avec Cargo :
 
@@ -134,18 +133,25 @@ netsuke
 cat hello.txt
 ```
 
-La seconde commande affiche `Hello from Netsuke!`. Consultez le
-[guide de démarrage rapide](docs/quickstart.md) pour les variables, les modèles
-et `foreach`, puis utilisez le
-[guide de la bibliothèque standard de modèles](docs/stdlib-yaml-and-jinja-guide.md)
-pour chaque assistant de chemin, de collection, de système de fichiers, de
-temps, de commande, d'environnement, de glob et de réseau.
+La seconde commande affiche `Hello from Netsuke!`. Pour aller plus loin :
+
+1. Suivez le [guide de démarrage rapide](docs/quickstart.md) pour ajouter des
+   variables, des modèles et `foreach`.
+2. Lisez le [guide de l'utilisateur](docs/users-guide.md) pour le format du
+   manifeste, la ligne de commande et la configuration.
+3. Utilisez le
+   [guide de la bibliothèque standard de modèles](docs/stdlib-yaml-and-jinja-guide.md)
+   pour chaque assistant de chemin, de collection, de système de fichiers, de
+   temps, de commande, d'environnement, de glob et de réseau.
+
+Vous effectuez une mise à niveau depuis une bêta de la v0.1.0 ? Suivez le
+[guide de migration](docs/v0-1-0-migration-guide.md).
 
 ______________________________________________________________________
 
 ## Ce qui fonctionne aujourd'hui
 
-Le compilateur de système de build principal de Netsuke v0.1.0-beta4 fournit :
+Netsuke v0.1.0 fournit :
 
 - l'analyse de manifestes YAML 1.2 avec validation des clés en double et du
   schéma ;
@@ -153,7 +159,8 @@ Le compilateur de système de build principal de Netsuke v0.1.0-beta4 fournit :
   assistants d'environnement, la découverte d'exécutables et des assistants
   réseau à activation explicite ;
 - des règles, cibles, actions et valeurs par défaut réutilisables, ainsi que
-  des dépendances explicites, implicites et sans ordre ;
+  des dépendances explicites, implicites et sans ordre, y compris des agrégats
+  ne comportant que des dépendances, qui n'ont pas besoin de recette ;
 - la découverte des cibles et des actions via `netsuke help targets`, y
   compris les entrées conditionnelles sans rendu de recette ;
 - un graphe de compilation intermédiaire déterministe avec des
@@ -161,7 +168,7 @@ Le compilateur de système de build principal de Netsuke v0.1.0-beta4 fournit :
 - l'exécution des recettes historiques Windows via Windows PowerShell par
   défaut, avec une voie de compatibilité explicite via Git Bash ou MSYS2 ;
 - la génération et l'exécution de Ninja, ainsi que `clean` et la génération
-  autonome de manifestes ;
+  autonome du fichier Ninja avec `netsuke generate`;
 - des graphes de dépendances reproductibles au format Graphviz DOT ou en
   HTML autonome et accessible ;
 - une configuration en couches, une sortie localisée, des préférences
@@ -173,18 +180,14 @@ Le compilateur de système de build principal de Netsuke v0.1.0-beta4 fournit :
 - une couverture de tests unitaires, comportementaux, d'intégration, par
   propriétés, par snapshot, et une couverture initiale de vérification Kani.
 
-L'émission déterministe est une garantie publiée : pour un manifeste, un
-environnement, une plateforme, une sélection de shell de recette et une version
-de Netsuke fixes, `netsuke generate` produit une sortie identique octet pour
-octet, y compris chaque fichier annexe dyndep. La stabilité des octets entre
-versions de Netsuke, entre plateformes ou entre sélections de shell n'est
-**pas** garantie. Le
+L'émission déterministe est une garantie publiée : pour un graphe rendu, un
+environnement (locale comprise), une plateforme, une sélection de shell de
+recette et une version de Netsuke fixes, `netsuke generate` produit une sortie
+identique octet pour octet, y compris chaque fichier annexe dyndep. La
+stabilité des octets entre versions de Netsuke, entre plateformes ou entre
+sélections de shell n'est **pas** garantie. Le
 [contrat de déterminisme](docs/adrs/adr-0030-ninja-emission-determinism-contract.md)
 énonce la garantie, ses préconditions et ses exclusions.
-
-Depuis la beta3, Netsuke prend également en charge les agrégats d'actions et de
-cibles ne comportant que des dépendances : les nœuds dotés d'une liste `deps`
-non vide peuvent omettre une recette.
 
 ______________________________________________________________________
 
@@ -339,19 +342,17 @@ ______________________________________________________________________
 
 ## État de la version et du développement
 
-La version v0.1.0-beta4 constitue un aperçu utile pour les premiers
-utilisateurs, et non une déclaration selon laquelle Netsuke serait achevé ou
-que chaque interface serait stable. Le pipeline du compilateur et le flux de
-build local ordinaire sont substantiels ; l'interface en ligne de commande, le
-vocabulaire de configuration et le modèle de recette avancé restent pré-stables.
+La version v0.1.0 constitue un aperçu utile pour les premiers utilisateurs, et
+non une déclaration selon laquelle Netsuke serait achevé ou que chaque
+interface serait stable. Le pipeline du compilateur et le flux de build local
+ordinaire sont substantiels ; l'interface en ligne de commande, le vocabulaire
+de configuration et le modèle de recette avancé restent pré-stables.
 
 Épinglez la version de Netsuke dans vos automatisations et attendez-vous à ce
 que certains noms de commandes, options, schémas de diagnostic et détails de
 manifeste changent avant la version 1.0.
 
-Les limitations suivantes s'appliquent à la beta4.
-
-Les limitations connues comprennent :
+Les limitations connues de la v0.1.0 comprennent :
 
 - les recettes restent des chaînes shell : les scripts Unix utilisent
   `/bin/sh -e`, les recettes historiques Windows utilisent Windows PowerShell
@@ -367,15 +368,12 @@ Les limitations connues comprennent :
 - l'accessibilité nécessite encore une vérification avec des technologies
   d'assistance.
 
-La version beta3 corrige la limitation du dollar shell de la beta2 grâce à un
-échappement compatible avec Ninja, de sorte que les expressions shell
-ordinaires peuvent être écrites normalement. Les manifestes beta2 utilisant des
-expressions littérales de dollar shell nécessitent une migration ; voir la
-[limite de sécurité du guide de l'utilisateur](docs/users-guide.md#review-the-safety-boundary).
-La beta4 applique le même traitement à `$in` et `$out` dans les recettes
-`script:`; les manifestes beta3 qui s'en servaient pour substituer des chemins
-doivent utiliser `{{ ins }}` et `{{ outs }}` à la place ; voir le
-[guide de migration](docs/v0-1-0-migration-guide.md).
+Les manifestes écrits pour une bêta de la v0.1.0 peuvent nécessiter des
+modifications : les dollars shell s'écrivent désormais normalement, `$in` et
+`$out` sont des variables shell dans les recettes `script:`, et plusieurs
+formes de recette sont rejetées. Le
+[guide de migration](docs/v0-1-0-migration-guide.md) recense chaque changement
+selon la bêta qui l'a introduit.
 
 Consultez
 [sécurité et interpolation des commandes](#sécurité-et-interpolation-des-commandes)
@@ -415,6 +413,10 @@ ______________________________________________________________________
   chose en cinq minutes.
 - [Guide de l'utilisateur](docs/users-guide.md) — référence des manifestes
   et des commandes.
+- [Guide de la bibliothèque standard de modèles](docs/stdlib-yaml-and-jinja-guide.md)
+  — chaque filtre, fonction et test.
+- [Guide de migration](docs/v0-1-0-migration-guide.md) — mise à niveau depuis
+  une bêta de la v0.1.0.
 - [Document de conception](docs/netsuke-design.md) — architecture et
   justification des choix de conception.
 - [Guide du développeur](docs/developers-guide.md) — flux de travail de

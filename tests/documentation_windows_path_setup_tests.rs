@@ -1,4 +1,4 @@
-//! Executable contracts for the documented Windows `PATH` and help setup.
+//! Executable contracts for the documented Windows `PATH` setup.
 //!
 //! The install-location prose lives in the sibling
 //! `documentation_windows_installation_tests.rs`, and the shared Markdown views
@@ -34,12 +34,15 @@ const PATH_PERSISTENCE_FRAGMENTS: [&str; 7] = [
     "$environmentKey.Dispose()",
 ];
 
-/// Verify the documented Windows PATH and help setup contracts.
+/// Verify the documented Windows PATH setup contracts.
+///
+/// The guide carries no PowerShell help-module install: the release publishes
+/// neither the module nor its help files as downloadable assets, so there is
+/// no example to pin.
 #[test]
 fn windows_setup_examples_match_the_documented_install_locations() -> Result<()> {
     assert_native_windows_path_example()?;
-    assert_legacy_windows_path_example()?;
-    assert_windows_help_examples()
+    assert_legacy_windows_path_example()
 }
 
 /// Assert the documented PATH setup for an MSI that uses the native directory.
@@ -106,11 +109,11 @@ fn assert_legacy_windows_path_example() -> Result<()> {
     let setup =
         Document::read(Path::new(USERS_GUIDE))?.collapsed_section("### Complete Windows setup")?;
     setup.ensure_all(&[RequiredProse {
-        expectation: "the users' guide should distinguish beta4 PATH setup from beta5 and later",
+        expectation: "the users' guide should distinguish beta4 PATH setup from later MSIs",
         fragments: &[
             "The v0.1.0-beta4 MSI",
             "32-bit program files directory",
-            "The beta5 and later MSIs",
+            "Later MSIs in the v0.1.0 series",
             "`C:\\Program Files\\netsuke`",
             "disappears only when nothing else remains",
             "Remove the beta4 `PATH` entry by hand",
@@ -162,43 +165,4 @@ fn assert_path_setup_checks_before_persisting(example: &DocumentedExample) -> Re
         "{name} must negate the existence check so a missing netsuke.exe stops it"
     );
     Ok(())
-}
-
-/// Assert the documented Windows help setup and release staging contracts.
-fn assert_windows_help_examples() -> Result<()> {
-    let windows = Document::new(documented_example("guide-windows-help")?.body);
-    ensure!(
-        windows.as_str() == "Get-Help Netsuke -Full\n",
-        "help drifted: {}",
-        windows.as_str()
-    );
-    let windows_help_install =
-        Document::new(documented_example("guide-windows-help-install")?.body);
-    // One release selection drives both the release tag and the installed
-    // module directory, so a beta5 reader cannot download beta4 help into a
-    // directory named after a different version. The default tracks the crate
-    // version, which is the release this guide documents.
-    let expected_release_selection = format!("$releaseVersion = '{}'", env!("CARGO_PKG_VERSION"));
-    windows_help_install.ensure_all(&[RequiredProse {
-        expectation: "Windows help setup should import the downloaded sidecars",
-        fragments: &[
-            "Import-Module",
-            "tags/v$releaseVersion",
-            "$moduleDirectory = Join-Path $moduleRoot \"Netsuke\\$releaseVersion\"",
-            "Import-Module (Join-Path $moduleDirectory 'Netsuke.psd1')",
-            "*windows-$architecture*",
-        ],
-    }])?;
-    ensure!(
-        windows_help_install.contains(&expected_release_selection),
-        "Windows help setup should default to the crate version: {expected_release_selection}"
-    );
-    ensure!(
-        !windows_help_install.contains("/tags/v0.1.0-beta4"),
-        "Windows help setup must derive the release tag from its release selection"
-    );
-    Document::read(Path::new(".github/release-staging.toml"))?.ensure_all(&[RequiredProse {
-        expectation: "Windows release should stage the help consumed by Get-Help",
-        fragments: &["Netsuke-help.xml", "about_Netsuke.help.txt"],
-    }])
 }

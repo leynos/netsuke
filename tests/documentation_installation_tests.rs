@@ -39,6 +39,11 @@ fn registry_install_examples_pin_the_toolchain() -> Result<()> {
     let mut registry_install_ids = Vec::new();
     for example in load_documented_examples()? {
         let mut example_matches = false;
+        // The beta1 notice records a historical command with its own
+        // toolchain and flags; its own contract below pins that shape.
+        if example.id.starts_with("migration-beta1-install") {
+            continue;
+        }
         for line in example.body.lines() {
             if !line.contains("install netsuke-build") || line.contains("binstall") {
                 continue;
@@ -60,8 +65,8 @@ fn registry_install_examples_pin_the_toolchain() -> Result<()> {
         registry_install_ids.len() >= 2,
         "expected registry-install examples in the README and users' guide, found {registry_install_ids:?}"
     );
-    // The quickstart carries no tested-example fences, so guard its prose
-    // against reintroducing an unsupported bare registry install.
+    // The quickstart defers to the users' guide for the registry install, so
+    // guard its prose against reintroducing an unsupported bare command.
     let quickstart =
         test_fs::read_to_string("docs/quickstart.md").context("read docs/quickstart.md")?;
     ensure!(
@@ -174,6 +179,11 @@ fn assert_release_installation_contract() -> Result<()> {
         format!("rustup toolchain install {nightly}\ncargo +{nightly} install netsuke-build\n");
     ensure!(readme_release.body == expected_release, "README drifted");
     ensure!(guide_release.body == expected_release, "user guide drifted");
+    let verify = documented_example("guide-verify-install")?;
+    ensure!(
+        verify.body == "netsuke --version\nninja --version\n",
+        "the install verification commands drifted"
+    );
     // Derive version literals from the crate version so docs contracts track
     // release bumps instead of drifting behind them.
     let expected_release_details = [
@@ -189,7 +199,7 @@ fn assert_release_installation_contract() -> Result<()> {
         "installs to `C:\\Program Files\\netsuke`",
     ];
     for path in ["README.md", "docs/users-guide.md"] {
-        let document = test_fs::read_to_string(path).with_context(|| format!("read {path}"))?;
+        let document = read_normalized(path)?;
         for expected in expected_release_details {
             ensure!(
                 document.contains(expected),
@@ -199,4 +209,13 @@ fn assert_release_installation_contract() -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Read a document with runs of whitespace collapsed to single spaces.
+///
+/// The documents wrap prose at 80 columns, so a phrase a contract pins can
+/// straddle a line break; normalizing keeps the contract about the wording.
+fn read_normalized(path: &str) -> Result<String> {
+    let document = test_fs::read_to_string(path).with_context(|| format!("read {path}"))?;
+    Ok(document.split_whitespace().collect::<Vec<_>>().join(" "))
 }

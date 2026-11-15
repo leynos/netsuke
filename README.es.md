@@ -62,8 +62,8 @@ Netsuke actualmente requiere lo siguiente:
 
 ### Instalación
 
-La última versión prelanzamiento publicada es Netsuke v0.1.0-beta4, disponible
-en crates.io. Cuando
+Netsuke se publica en crates.io como `netsuke-build`; el programa instalado se
+llama `netsuke`. Cuando
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) esté
 disponible, prefiéralo: obtiene un binario ya compilado del lanzamiento y evita
 el requisito de cadena de herramientas indicado a continuación.
@@ -77,12 +77,12 @@ repositorio, por lo que la cadena de herramientas fijada no se detecta
 automáticamente; selecciónela explícitamente:
 
 ```sh
-rustup toolchain install nightly-2026-10-22
-cargo +nightly-2026-10-22 install netsuke-build
+rustup toolchain install nightly-2026-11-10
+cargo +nightly-2026-11-10 install netsuke-build
 ```
 
-Hay instaladores prediseñados disponibles en el
-[lanzamiento de GitHub v0.1.0-beta4](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4):
+Los instaladores prediseñados se adjuntan al
+[lanzamiento de GitHub](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4):
 
 | Plataforma | Arquitecturas                      | Paquetes                       |
 | ---------- | ---------------------------------- | ------------------------------ |
@@ -97,10 +97,10 @@ instalador de macOS o de Windows. El instalador MSI de Windows no actualiza
 `C:\Program Files (x86)\netsuke`, porque esa versión colocaba un ejecutable de
 64 bits en el directorio de programas de 32 bits; un MSI posterior se instala en
 `C:\Program Files\netsuke` y actualiza una instalación beta4 en el mismo
-lugar. Los archivos de suma de comprobación SHA-256 acompañan a los binarios
-independientes y a los archivos de ayuda y licencia preparados. Los paquetes
-instaladores no tienen archivos de suma de comprobación adjuntos en
-v0.1.0-beta4. Consulte la
+lugar. Cada lanzamiento incluye además, para cada plataforma, un archivo
+`.tar.gz` independiente con el binario, acompañado de un archivo de suma de
+comprobación SHA-256. Los paquetes instaladores no tienen archivos de suma de
+comprobación adjuntos. Consulte la
 [guía del usuario](docs/users-guide.md#install-netsuke) para conocer los
 comandos específicos de cada plataforma y la configuración en Windows.
 
@@ -134,26 +134,33 @@ netsuke
 cat hello.txt
 ```
 
-El segundo comando imprime `Hello from Netsuke!`. Consulte la
-[guía de inicio rápido](docs/quickstart.md) para conocer las variables, las
-plantillas y `foreach`; luego use la
-[guía de la biblioteca estándar de plantillas](docs/stdlib-yaml-and-jinja-guide.md)
-para todos los ayudantes de rutas, colecciones, sistema de archivos, tiempo,
-comandos, entorno, glob y red.
+El segundo comando imprime `Hello from Netsuke!`. A partir de aquí:
+
+1. Siga la [guía de inicio rápido](docs/quickstart.md) para agregar variables,
+   plantillas y `foreach`.
+2. Lea la [guía del usuario](docs/users-guide.md) para conocer el formato del
+   manifiesto, la línea de comandos y la configuración.
+3. Use la
+   [guía de la biblioteca estándar de plantillas](docs/stdlib-yaml-and-jinja-guide.md)
+   para todos los ayudantes de rutas, colecciones, sistema de archivos,
+   tiempo, comandos, entorno, glob y red.
+
+¿Actualiza desde una beta de v0.1.0? Siga la
+[guía de migración](docs/v0-1-0-migration-guide.md).
 
 ______________________________________________________________________
 
 ## Qué funciona hoy
 
-El compilador de sistemas de construcción principal de Netsuke v0.1.0-beta4
-ofrece lo siguiente:
+Netsuke v0.1.0 ofrece lo siguiente:
 
 - análisis de manifiestos YAML 1.2 con validación de claves duplicadas y de
   esquema;
 - variables, macros, `foreach`, `when`, patrones glob, ayudantes de entorno,
   detección de ejecutables y ayudantes de red opcionales de Jinja;
 - reglas, objetivos, acciones y valores predeterminados reutilizables,
-  además de dependencias explícitas, implícitas y de solo orden;
+  además de dependencias explícitas, implícitas y de solo orden, incluidos los
+  agregados basados únicamente en dependencias, que no necesitan receta;
 - detección de objetivos y acciones mediante `netsuke help targets`,
   incluidas las entradas condicionales sin generación de la receta;
 - un grafo de compilación intermedio determinista con comprobaciones de
@@ -161,8 +168,8 @@ ofrece lo siguiente:
 - ejecución de recetas heredadas de Windows mediante Windows PowerShell de
   forma predeterminada, con una ruta de compatibilidad explícita con Git Bash o
   MSYS2;
-- generación y ejecución de Ninja, además de `clean` y generación de
-  manifiestos independientes;
+- generación y ejecución de Ninja, además de `clean` y generación
+  independiente del archivo Ninja con `netsuke generate`;
 - grafos de dependencias reproducibles como DOT de Graphviz o HTML
   accesible y autónomo;
 - configuración por capas, salida localizada, preferencias de
@@ -173,18 +180,14 @@ ofrece lo siguiente:
 - cobertura de pruebas unitarias, de comportamiento, de integración, de
   propiedades, de instantáneas y de verificación inicial con Kani.
 
-La emisión determinista es una garantía publicada: para un manifiesto, un
-entorno, una plataforma, una selección de shell de receta y una versión de
-Netsuke fijos, `netsuke generate` produce una salida idéntica byte a byte,
-incluidas todas las copias auxiliares de dyndep. La estabilidad de bytes entre
-versiones de Netsuke, entre plataformas o entre selecciones de shell **no**
-está garantizada. El
+La emisión determinista es una garantía publicada: para un grafo renderizado,
+un entorno (incluida la configuración regional), una plataforma, una selección
+de shell de receta y una versión de Netsuke fijos, `netsuke generate` produce
+una salida idéntica byte a byte, incluidas todas las copias auxiliares de
+dyndep. La estabilidad de bytes entre versiones de Netsuke, entre plataformas o
+entre selecciones de shell **no** está garantizada. El
 [contrato de determinismo](docs/adrs/adr-0030-ninja-emission-determinism-contract.md)
 enuncia la garantía, sus precondiciones y sus exclusiones.
-
-Desde beta3, Netsuke también admite agregados de acciones y objetivos basados
-únicamente en dependencias: los nodos con una lista `deps` no vacía pueden
-omitir una receta.
 
 ______________________________________________________________________
 
@@ -335,7 +338,7 @@ ______________________________________________________________________
 
 ## Estado del lanzamiento y del desarrollo
 
-El lanzamiento v0.1.0-beta4 es una vista previa útil para quienes lo adoptan
+El lanzamiento v0.1.0 es una vista previa útil para quienes lo adoptan
 tempranamente, no una declaración de que Netsuke esté terminado o de que todas
 sus interfaces sean estables. El pipeline del compilador y el flujo de trabajo
 habitual de compilación local son sustanciales; la interfaz de línea de
@@ -346,9 +349,7 @@ Fije la versión de Netsuke en la automatización y espere que algunos nombres d
 comandos, indicadores, esquemas de diagnóstico y detalles del manifiesto
 cambien antes de la versión 1.0.
 
-Las siguientes limitaciones se aplican a beta4.
-
-Las limitaciones conocidas incluyen:
+Las limitaciones conocidas de v0.1.0 incluyen:
 
 - las recetas siguen siendo cadenas de shell: los scripts de Unix usan
   `/bin/sh -e`, las recetas heredadas de Windows usan Windows PowerShell de
@@ -364,16 +365,11 @@ Las limitaciones conocidas incluyen:
 - la accesibilidad todavía necesita verificación con tecnología de
   asistencia.
 
-El lanzamiento beta3 corrige la limitación del signo de dólar de shell de beta2
-mediante un escape consciente de Ninja, de modo que las expresiones de shell
-habituales puedan escribirse con normalidad. Los manifiestos de beta2 que usan
-expresiones literales con el signo de dólar de shell requieren migración; véase
-el
-[límite de seguridad de la guía del usuario](docs/users-guide.md#review-the-safety-boundary).
-Beta4 aplica el mismo tratamiento a `$in` y `$out` en las recetas `script:`;
-los manifiestos de beta3 que los usaban para sustituir rutas deben usar
-`{{ ins }}` y `{{ outs }}` en su lugar; véase la
-[guía de migración](docs/v0-1-0-migration-guide.md).
+Los manifiestos escritos para una beta de v0.1.0 pueden necesitar cambios: los
+signos de dólar de shell ahora se escriben con normalidad, `$in` y `$out` son
+variables de shell en las recetas `script:` y se rechazan varias formas de
+receta. La [guía de migración](docs/v0-1-0-migration-guide.md) enumera cada
+cambio según la beta que lo introdujo.
 
 Consulte
 [seguridad e interpolación de comandos](#seguridad-e-interpolación-de-comandos)
@@ -412,6 +408,10 @@ ______________________________________________________________________
   minutos.
 - [Guía del usuario](docs/users-guide.md) — referencia de manifiestos y
   comandos.
+- [Guía de la biblioteca estándar de plantillas](docs/stdlib-yaml-and-jinja-guide.md)
+  — todos los filtros, funciones y pruebas.
+- [Guía de migración](docs/v0-1-0-migration-guide.md) — actualización desde
+  una beta de v0.1.0.
 - [Documento de diseño](docs/netsuke-design.md) — arquitectura y
   justificación del diseño.
 - [Guía del desarrollador](docs/developers-guide.md) — flujo de trabajo de

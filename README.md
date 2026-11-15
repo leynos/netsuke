@@ -60,8 +60,8 @@ Netsuke currently requires:
 
 ### Installation
 
-The latest published prerelease is Netsuke v0.1.0-beta4, available from
-crates.io. Where
+Netsuke is published on crates.io as `netsuke-build`; the installed program is
+named `netsuke`. Where
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) is available,
 prefer it: it fetches a prebuilt release binary and avoids the toolchain
 requirement below.
@@ -78,12 +78,12 @@ pinned toolchain is not picked up automatically; select it explicitly:
 <!-- tested-example: readme-crates-io-install -->
 
 ```sh
-rustup toolchain install nightly-2026-10-22
-cargo +nightly-2026-10-22 install netsuke-build
+rustup toolchain install nightly-2026-11-10
+cargo +nightly-2026-11-10 install netsuke-build
 ```
 
-Pre-built installers are available from the
-[v0.1.0-beta4 GitHub release](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4):
+Pre-built installers are attached to the
+[GitHub release](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4):
 
 | Platform | Architectures                        | Packages                         |
 | -------- | ------------------------------------ | -------------------------------- |
@@ -97,10 +97,11 @@ Windows installer. The Windows MSI does not update `PATH`. The v0.1.0-beta4
 package linked above installs to `C:\Program Files (x86)\netsuke`, because that
 release placed a 64-bit executable in the 32-bit program files directory; a
 later MSI installs to `C:\Program Files\netsuke` and upgrades a beta4
-installation in place. SHA-256 checksum files accompany standalone binaries and
-staged help and licence files. Installer packages do not have checksum sidecars
-in v0.1.0-beta4. See the [user's guide](docs/users-guide.md#install-netsuke)
-for platform-specific commands and Windows setup.
+installation in place. Each release also carries a standalone `.tar.gz` archive
+of the binary for every platform, with a SHA-256 checksum file beside it.
+Installer packages do not have checksum sidecars. See the
+[user's guide](docs/users-guide.md#install-netsuke) for platform-specific
+commands and Windows setup.
 
 To install the current source checkout with Cargo:
 
@@ -151,32 +152,40 @@ netsuke
 cat hello.txt
 ```
 
-The second command prints `Hello from Netsuke!`. See the
-[quick-start guide](docs/quickstart.md) for variables, templates, and
-`foreach`, then use the
-[template standard-library guide](docs/stdlib-yaml-and-jinja-guide.md) for
-every path, collection, filesystem, time, command, environment, glob, and
-network helper.
+The second command prints `Hello from Netsuke!`. From here:
+
+1. Follow the [quick-start guide](docs/quickstart.md) to add variables,
+   templates, and `foreach`.
+2. Read the [users' guide](docs/users-guide.md) for the manifest format, the
+   command line, and configuration.
+3. Use the
+   [template standard-library guide](docs/stdlib-yaml-and-jinja-guide.md) for
+   every path, collection, filesystem, time, command, environment, glob, and
+   network helper.
+
+Upgrading from a v0.1.0 beta? Follow the
+[migration guide](docs/v0-1-0-migration-guide.md).
 
 ______________________________________________________________________
 
 ## What works today
 
-Netsuke v0.1.0-beta4's core build-system compiler provides:
+Netsuke v0.1.0 provides:
 
 - YAML 1.2 manifest parsing with duplicate-key and schema validation;
 - Jinja variables, macros, `foreach`, `when`, globbing, environment helpers,
   executable discovery, and opt-in network helpers;
 - reusable rules, targets, actions, defaults, and explicit, implicit, and
-  order-only dependencies;
+  order-only dependencies, including dependency-only aggregates that need no
+  recipe;
 - target and action discovery through `netsuke help targets`, including
   conditional entries without recipe rendering;
 - a deterministic intermediate build graph with duplicate-output, missing-rule,
   and cycle checks;
 - Windows legacy-recipe execution through Windows PowerShell by default, with
   an explicit Git Bash or MSYS2 compatibility route;
-- Ninja generation and execution, plus `clean` and standalone manifest
-  generation;
+- Ninja generation and execution, plus `clean` and standalone Ninja-file
+  generation with `netsuke generate`;
 - reproducible dependency graphs as Graphviz DOT or self-contained,
   accessible HTML;
 - layered configuration, localized output, accessibility preferences,
@@ -192,16 +201,13 @@ Netsuke v0.1.0-beta4's core build-system compiler provides:
 - unit, behavioural, integration, property, snapshot, and initial Kani
   verification coverage.
 
-Deterministic emission is a published guarantee: for a fixed manifest,
-environment, platform, recipe-shell selection, and Netsuke version,
-`netsuke generate` produces byte-identical output, including every dyndep
-sidecar. Byte stability across Netsuke versions, across platforms, or across
-shell selections is **not** promised. The
+Deterministic emission is a published guarantee: for a fixed rendered graph,
+environment (including locale), platform, recipe-shell selection, and Netsuke
+version, `netsuke generate` produces byte-identical output, including every
+dyndep sidecar. Byte stability across Netsuke versions, across platforms, or
+across shell selections is **not** promised. The
 [determinism contract](docs/adrs/adr-0030-ninja-emission-determinism-contract.md)
 states the guarantee, its preconditions, and what it excludes.
-
-Since beta3, Netsuke also supports dependency-only action and target
-aggregates: nodes with a non-empty `deps` list may omit a recipe.
 
 ______________________________________________________________________
 
@@ -351,18 +357,16 @@ ______________________________________________________________________
 
 ## Release and development status
 
-The v0.1.0-beta4 release is a useful preview for early adopters, not a
-declaration that Netsuke is finished or that every interface is stable. The
-compiler pipeline and ordinary local-build workflow are substantial; the
-command-line interface, configuration vocabulary, and advanced recipe model
-remain pre-stable.
+The v0.1.0 release is a useful preview for early adopters, not a declaration
+that Netsuke is finished or that every interface is stable. The compiler
+pipeline and ordinary local-build workflow are substantial; the command-line
+interface, configuration vocabulary, and advanced recipe model remain
+pre-stable.
 
 Pin the Netsuke version in automation and expect some command names, flags,
 diagnostic schemas, and manifest details to change before 1.0.
 
-The following limitations apply to beta4.
-
-Known limitations include:
+Known limitations in v0.1.0 include:
 
 - recipes remain shell strings: Unix scripts use `/bin/sh -e`, Windows legacy
   recipes use Windows PowerShell by default, and the Windows Bash compatibility
@@ -374,14 +378,11 @@ Known limitations include:
   command, but the schema may still change before 1.0;
 - accessibility still needs assistive-technology verification.
 
-The beta3 release fixes beta2's shell-dollar limitation with Ninja-aware
-escaping, so ordinary shell expressions can be written normally. Beta2
-manifests that use literal shell dollar expressions require migration; see the
-[users' guide safety boundary](docs/users-guide.md#review-the-safety-boundary).
-Beta4 extends the same treatment to `$in` and `$out` in `script:` recipes, so
-beta3 manifests that relied on them for path substitution must use `{{ ins }}`
-and `{{ outs }}` instead; see the
-[migration guide](docs/v0-1-0-migration-guide.md).
+Manifests written for a v0.1.0 beta may need changes: shell dollars are now
+written normally, `$in` and `$out` are shell variables in `script:` recipes,
+and several recipe forms are rejected. The
+[migration guide](docs/v0-1-0-migration-guide.md) lists every change by the
+beta that introduced it.
 
 Review
 [Security and command interpolation](#security-and-command-interpolation) and
@@ -415,6 +416,10 @@ ______________________________________________________________________
 
 - [Quick-start guide](docs/quickstart.md) — build something in five minutes.
 - [Users' guide](docs/users-guide.md) — manifest and command reference.
+- [Template standard-library guide](docs/stdlib-yaml-and-jinja-guide.md) —
+  every filter, function, and test.
+- [Migration guide](docs/v0-1-0-migration-guide.md) — upgrading from a v0.1.0
+  beta.
 - [Design document](docs/netsuke-design.md) — architecture and design
   rationale.
 - [Developers' guide](docs/developers-guide.md) — development workflow and

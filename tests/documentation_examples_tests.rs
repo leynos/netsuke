@@ -12,6 +12,20 @@ mod cli_examples;
 #[path = "documentation_examples_tests/lint_examples.rs"]
 mod lint_examples;
 
+#[cfg(unix)]
+#[path = "documentation_examples_tests/migration_diagnostic_examples.rs"]
+mod migration_diagnostic_examples;
+
+#[cfg(unix)]
+#[path = "documentation_examples_tests/migration_examples.rs"]
+mod migration_examples;
+
+#[path = "documentation_examples_tests/policy_examples.rs"]
+mod policy_examples;
+
+#[path = "documentation_examples_tests/registry.rs"]
+mod registry;
+
 #[path = "documentation_examples_tests/release_publish_input.rs"]
 mod release_publish_input;
 
@@ -20,85 +34,14 @@ mod release_wix_extension;
 
 use anyhow::{Context, Result, ensure};
 use documentation_example_assertions::assert_success;
-use documentation_examples::{documented_example, load_documented_examples, manifest_workspace};
+use documentation_examples::{documented_example, manifest_workspace};
 use rstest::rstest;
 use serde_json::Value;
-use std::collections::BTreeSet;
 use std::path::Path;
 use test_support::check_ninja;
 use test_support::fluent::normalize_fluent_isolates;
 use test_support::fs as test_fs;
 use test_support::netsuke::{NetsukeRun, run_netsuke_in, run_netsuke_in_with_env};
-
-const EXPECTED_EXAMPLE_IDS: &[&str] = &[
-    "devguide-clock-snippet",
-    "devguide-env-reader-snippet",
-    "devguide-ninja-request-snippet",
-    "devguide-verbose-timing-reporter",
-    "guide-accessible-output",
-    "guide-binstall-install",
-    "guide-boolean-string-interpolation",
-    "guide-check-command",
-    "guide-check-config",
-    "guide-check-explain",
-    "guide-check-policy",
-    "guide-check-suppression",
-    "guide-cli-usage",
-    "guide-command-available-manifest",
-    "guide-command-list",
-    "guide-command-list-failure-ambiguous-diagnostic",
-    "guide-command-list-failure-unique-diagnostic",
-    "guide-complete-manifest",
-    "guide-console-target",
-    "guide-configuration-observability",
-    "guide-configured-shell-definition",
-    "guide-crates-io-install",
-    "guide-direct-command-list",
-    "guide-file-follow-symlinks-expression",
-    "guide-file-max-bytes-expression",
-    "guide-first-build-commands",
-    "guide-first-build-manifest",
-    "guide-foreach-manifest",
-    "guide-help-targets",
-    "guide-help-targets-edges-json",
-    "guide-order-only-cycle-manifest",
-    "guide-json-command",
-    "guide-json-output",
-    "guide-macro-manifest",
-    "guide-manifest-environment-policy",
-    "guide-manifest-environment-policy-cli",
-    "guide-manifest-environment-policy-env",
-    "guide-output-streams",
-    "guide-project-anchor",
-    "guide-project-config",
-    "guide-release-candidate-action",
-    "guide-release-publish-input",
-    "guide-release-wix-extension-version",
-    "guide-serial-dependency-order-manifest",
-    "guide-source-install",
-    "guide-utility-commands",
-    "guide-windows-bash-compatibility",
-    "guide-windows-help",
-    "guide-windows-help-install",
-    "guide-windows-path",
-    "guide-windows-path-beta4",
-    "readme-backtick-rejection-manifest",
-    "readme-binstall-install",
-    "readme-crates-io-install",
-    "readme-first-build-commands",
-    "readme-first-build-manifest",
-    "readme-quoted-path-manifest",
-    "readme-safe-placeholder-manifest",
-    "readme-source-install",
-    "stdlib-fetch-expression",
-    "stdlib-file-tests-manifest",
-    "stdlib-host-context-manifest",
-    "stdlib-jinja-syntax-manifest",
-    "stdlib-optional-rustflags-manifest",
-    "stdlib-path-and-collection-manifest",
-    "stdlib-time-manifest",
-    "stdlib-yaml-syntax-manifest",
-];
 
 /// Assert that a developers' guide snippet is a Rust fence naming the given APIs.
 ///
@@ -219,24 +162,6 @@ fn run_with_fake_ninja(workspace: &Path, args: &[&str]) -> Result<NetsukeRun> {
         .to_str()
         .context("fake Ninja path should be valid UTF-8")?;
     run_netsuke_in_with_env(workspace, args, &[(netsuke::runner::NINJA_ENV, ninja)])
-}
-
-#[test]
-fn every_documented_fence_has_a_known_unique_identifier() -> Result<()> {
-    let examples = load_documented_examples()?;
-    let actual = examples
-        .iter()
-        .map(|example| example.id.as_str())
-        .collect::<BTreeSet<_>>();
-    let expected = EXPECTED_EXAMPLE_IDS
-        .iter()
-        .copied()
-        .collect::<BTreeSet<_>>();
-    ensure!(
-        actual == expected,
-        "documented example registry drifted\nexpected: {expected:#?}\nactual: {actual:#?}"
-    );
-    Ok(())
 }
 
 #[rstest]
@@ -382,4 +307,3 @@ fn linked_repository_example_generates_ninja(#[case] path: &str) -> Result<()> {
     )?;
     assert_generates_valid_ninja(&run, path)
 }
-// weave: run 'weave explain tests/documentation_examples_tests.rs' for per-hunk detail, 'weave check' to verify your resolution

@@ -48,8 +48,8 @@
 # Additional URL schemes allowed for the `fetch` helper. When this file is the
 # primary project `.netsuke.toml`, allow entries are project requests and are
 # ignored unless an operator enables `trust_project_fetch_policy` in a trusted
-# layer. A project cannot enable that opt-in for itself. Files loaded through
-# `extends` retain ordinary file-layer semantics.
+# layer. A project cannot enable that opt-in for itself. Files reached through
+# the project file's `extends` chain are project requests too.
 # fetch_allow_scheme = ["https"]
 
 # Hostnames allowed when `fetch_default_deny = true`. The same project-request
@@ -68,8 +68,9 @@
 # fetch_default_deny = false
 
 # Environment variable names allowed for the Jinja `env()` helper. A non-empty
-# effective list enables default-deny. Primary-project allow entries are
-# ignored, so copying this setting to `.netsuke.toml` cannot restrict `env()`;
+# effective list enables default-deny. Allow entries in the project
+# `.netsuke.toml` and in files it reaches through `extends` are ignored, so
+# copying this setting to `.netsuke.toml` cannot restrict `env()`;
 # use an operator configuration layer, environment, or CLI flag. Each entry is
 # one exact name; globs and patterns are not supported.
 # env_allow_var = ["CI", "PACKAGE_REGISTRY_TOKEN"]

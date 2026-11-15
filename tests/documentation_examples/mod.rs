@@ -1,9 +1,10 @@
 //! Loads fenced examples from project Markdown for executable tests.
 //!
-//! Each fence in `README.md`, `docs/users-guide.md`, and the template
-//! standard-library guide must be preceded by a `tested-example` marker. The
-//! developers' guide holds many illustrative fences, so only its marked fences
-//! are loaded: the Rust API snippets that mirror executable doctests.
+//! Each fence in `README.md`, `docs/users-guide.md`, the quick-start guide,
+//! the v0.1.0 migration guide, and the template standard-library guide must be
+//! preceded by a `tested-example` marker. The developers' guide holds many
+//! illustrative fences, so only its marked fences are loaded: the Rust API
+//! snippets that mirror executable doctests and the release-workflow fragment.
 //! Integration and behavioural tests share this module so they exercise the
 //! published text rather than copied fixtures.
 
@@ -16,6 +17,11 @@ use test_support::fs as test_fs;
 const DOCUMENTS: &[(&str, FencePolicy)] = &[
     ("README.md", FencePolicy::RequireMarkers),
     ("docs/users-guide.md", FencePolicy::RequireMarkers),
+    ("docs/quickstart.md", FencePolicy::RequireMarkers),
+    (
+        "docs/v0-1-0-migration-guide.md",
+        FencePolicy::RequireMarkers,
+    ),
     (
         "docs/stdlib-yaml-and-jinja-guide.md",
         FencePolicy::RequireMarkers,

@@ -51,7 +51,7 @@ Netsuke目前需要：
 
 ### 安装
 
-最新发布的预发布版本是Netsuke v0.1.0-beta4，可从crates.io获取；若可以使用
+Netsuke以`netsuke-build`为名发布在crates.io上，安装后的程序名为`netsuke`；若可以使用
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall)
 ，则优先使用它：它会获取预构建的发行版二进制文件，从而避免下文提到的工具链要求。
 
@@ -62,13 +62,13 @@ cargo binstall netsuke-build
 改为从注册表构建时是在仓库检出之外运行的，因此不会自动应用锁定的工具链；需要显式选择该工具链：
 
 ```sh
-rustup toolchain install nightly-2026-10-22
-cargo +nightly-2026-10-22 install netsuke-build
+rustup toolchain install nightly-2026-11-10
+cargo +nightly-2026-11-10 install netsuke-build
 ```
 
-预构建的安装程序可从
-[v0.1.0-beta4 GitHub release](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4)
-获取：
+预构建的安装程序已附在
+[GitHub release](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4)
+中：
 
 | 平台    | 架构                                | 软件包                          |
 | ------- | ----------------------------------- | ------------------------------- |
@@ -80,7 +80,7 @@ Linux软件包会安装`netsuke`的手册页，并声明`ninja-build`为依赖�
 ；使用macOS或Windows安装程序时，必须单独安装Ninja；Windows MSI不会更新`PATH`
 ；上方链接的v0.1.0-beta4安装包会安装到`C:\Program Files (x86)\netsuke`，因为该版本将64位可执行文件放入了32位程序目录
 ；后续MSI会安装到`C:\Program Files\netsuke`，并就地升级beta4安装
-；SHA-256校验和文件会随附独立二进制文件以及配套的帮助文档和许可证文件；在v0.1.0-beta4中，安装程序包不附带校验和文件；关于平台专属命令和Windows设置，参见
+；每个发布版本还为各平台提供一个独立的二进制文件`.tar.gz`归档，并附带SHA-256校验和文件；安装程序包不附带校验和文件；关于平台专属命令和Windows设置，参见
 [用户指南](docs/users-guide.md#install-netsuke)。
 
 要使用Cargo安装当前的源码检出：
@@ -113,39 +113,42 @@ netsuke
 cat hello.txt
 ```
 
-第二条命令会打印`Hello from Netsuke!`；关于变量、模板和`foreach`，参见
-[快速入门指南](docs/quickstart.md)，然后可使用
-[模板标准库指南](docs/stdlib-yaml-and-jinja-guide.md)
-了解每一个路径、集合、文件系统、时间、命令、环境、glob和网络辅助函数。
+第二条命令会打印`Hello from Netsuke!`。接下来：
+
+1. 按照[快速入门指南](docs/quickstart.md)添加变量、模板和`foreach`。
+2. 阅读[用户指南](docs/users-guide.md)，了解清单格式、命令行和配置。
+3. 使用[模板标准库指南](docs/stdlib-yaml-and-jinja-guide.md)
+   了解每一个路径、集合、文件系统、时间、命令、环境、glob和网络辅助函数。
+
+要从v0.1.0的某个beta版本升级？请按照
+[迁移指南](docs/v0-1-0-migration-guide.md)操作。
 
 ______________________________________________________________________
 
 ## 目前已支持的功能
 
-Netsuke v0.1.0-beta4的核心构建系统编译器提供以下功能：
+Netsuke v0.1.0提供以下功能：
 
 - YAML 1.2清单解析，包含重复键检测和模式验证；
 - Jinja变量、宏、`foreach`、`when`
   、glob匹配、环境辅助函数、可执行文件发现，以及可选启用的网络辅助函数；
-- 可复用的规则、目标、操作、默认值，以及显式、隐式和仅顺序依赖项；
+- 可复用的规则、目标、操作、默认值，以及显式、隐式和仅顺序依赖项，包括无需配方的仅依赖聚合；
 - 通过`netsuke help targets`进行目标和操作发现，包括不渲染配方的条件性条目；
 - 具有确定性的中间构建图，包含重复输出、缺失规则和循环依赖检查；
 - 默认通过Windows PowerShell执行Windows传统配方，并提供显式选用的Git
   Bash或MSYS2兼容路径；
-- Ninja文件的生成与执行，以及`clean`和独立清单生成；
+- Ninja文件的生成与执行，以及`clean`和通过`netsuke generate`独立生成Ninja文件；
 - 可复现的依赖图，格式为Graphviz DOT或自包含、无障碍的HTML；
 - 分层配置、本地化输出、无障碍偏好设置、进度报告、阶段耗时，以及带版本号的JSON结果或诊断信息；
 - 有界的清单求值、由操作者控制的网络与`env()`访问策略
   ，以及有界的文件读取过滤器；
 - 单元测试、行为测试、集成测试、属性测试、快照测试，以及初步的Kani验证覆盖。
 
-确定性输出是一项已发布的保证：在清单、环境、平台、配方 shell 选择和 Netsuke
-版本固定时，`netsuke generate` 会生成逐字节相同的输出，包括所有 dyndep
-附属文件。跨 Netsuke 版本、跨平台或跨 shell
+确定性输出是一项已发布的保证：在渲染后的构建图、环境（包括区域设置）、平台、配方
+shell 选择和 Netsuke 版本固定时，`netsuke generate`
+会生成逐字节相同的输出，包括所有 dyndep 附属文件。跨 Netsuke 版本、跨平台或跨
+shell
 选择的字节稳定性**不予**保证。[确定性契约](docs/adrs/adr-0030-ninja-emission-determinism-contract.md)阐述了该保证、其前提条件以及排除项。
-
-自beta3起，Netsuke还支持仅依赖的操作和目标聚合：
-`deps`列表非空的节点可以省略配方。
 
 ______________________________________________________________________
 
@@ -269,13 +272,11 @@ ______________________________________________________________________
 
 ## 发布与开发状态
 
-v0.1.0-beta4版本是面向早期采用者的实用预览版，并不代表Netsuke已经完成，也不代表每个接口都已稳定；编译器管线和普通本地构建工作流已相当完善，但命令行界面、配置词汇和高级配方模型仍处于预稳定阶段。
+v0.1.0版本是面向早期采用者的实用预览版，并不代表Netsuke已经完成，也不代表每个接口都已稳定；编译器管线和普通本地构建工作流已相当完善，但命令行界面、配置词汇和高级配方模型仍处于预稳定阶段。
 
 在自动化流程中锁定Netsuke的版本号，并预期在1.0版本发布之前，部分命令名称、标志、诊断模式和清单细节可能发生变化。
 
-以下限制适用于beta4版本。
-
-已知限制包括：
+v0.1.0的已知限制包括：
 
 - 配方仍然是shell字符串：Unix脚本使用`/bin/sh -e`
   ，Windows传统配方默认使用Windows
@@ -285,12 +286,10 @@ v0.1.0-beta4版本是面向早期采用者的实用预览版，并不代表Netsu
   ，但其模式在1.0版本之前仍可能变化；
 - 无障碍功能仍需通过辅助技术进行验证。
 
-beta3版本通过引入Ninja感知的转义，修复了beta2中shell美元符号（`$`
-）的限制，因此可以正常编写普通的shell表达式；使用字面shell美元符号表达式的beta2清单需要迁移，参见
-[用户指南中的安全边界](docs/users-guide.md#review-the-safety-boundary)。
-beta4对`script:`配方中的`$in`和`$out`采用同样的处理
-，将其视为shell变量；依赖它们进行路径替换的beta3清单必须改用
-`{{ ins }}`和`{{ outs }}`，参见 [迁移指南](docs/v0-1-0-migration-guide.md)。
+为v0.1.0的某个beta版本编写的清单可能需要修改：shell美元符号现在可以正常书写，
+`script:`配方中的`$in`和`$out`是shell变量，并且有若干配方形式会被拒绝。
+[迁移指南](docs/v0-1-0-migration-guide.md)
+按引入变更的beta版本列出了每一项变更。
 
 详见[安全与命令插值](#安全与命令插值)以及
 [用户指南中的安全边界](docs/users-guide.md#review-the-safety-boundary)。
@@ -315,6 +314,8 @@ ______________________________________________________________________
 
 - [快速入门指南](docs/quickstart.md)：五分钟内构建出成果。
 - [用户指南](docs/users-guide.md)：清单与命令参考。
+- [模板标准库指南](docs/stdlib-yaml-and-jinja-guide.md)：每一个过滤器、函数和测试。
+- [迁移指南](docs/v0-1-0-migration-guide.md)：从v0.1.0的beta版本升级。
 - [设计文档](docs/netsuke-design.md)：架构与设计理念。
 - [开发者指南](docs/developers-guide.md)：开发工作流与质量门禁。
 - [路线图](docs/roadmap.md)：已完成的基础工作与计划中的工作。

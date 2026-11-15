@@ -2699,12 +2699,63 @@ when changing the packaging action: the caller owns the WiX v4 authoring and
 the shared action passes it to the WiX compiler it installs unchanged.
 
 Callers of `.github/workflows/release.yml` may set the `wix-extension-version`
-`workflow_call` input to select the `WixToolset.UI.wixext` version. The input
-defaults to `7`, and the workflow expression supplies `7` when the value is
-omitted or empty. The Python resolver rejects an unexpectedly empty value and
-values containing carriage returns or line feeds. The metadata job exposes the
-resolved value as `wix_extension_version`; `build-windows` passes that output to
-`build-and-package.yml` as `wix-extension-version`.
+`workflow_call` input to select the `WixToolset.UI.wixext` version, in the
+caller job's `with:` block:
+
+<!-- tested-example: guide-release-wix-extension-version -->
+
+```yaml
+with:
+  wix-extension-version: '7'
+```
+
+The input defaults to `7`, and the workflow expression supplies `7` when the
+value is omitted or empty. The Python resolver rejects an unexpectedly empty
+value and values containing carriage returns or line feeds. The metadata job
+exposes the resolved value as `wix_extension_version`; `build-windows` passes
+that output to `build-and-package.yml` as `wix-extension-version`.
+
+#### Choose whether a reusable release call publishes
+
+The same `with:` block decides whether a reusable call publishes. A reusable
+call does not publish unless the caller asks it to. The `publish` input
+defaults to `false`, so a caller that only stages a rehearsal keeps a draft
+release untouched. Pass `publish: true` to authorize the release write:
+
+<!-- tested-example: guide-release-publish-input -->
+
+```yaml
+with:
+  publish: true
+```
+
+These rules decide whether a run may write:
+
+- A caller that passes `dry-run: true` never publishes. This veto applies even
+  when `publish: true` is also set.
+- A reusable caller must pass `publish: true` to publish. This holds even when
+  the caller inherits a `push` trigger, so a tag or branch push reaching the
+  workflow does not by itself authorize a release write.
+- A direct `v*.*.*` tag push of `.github/workflows/release.yml` keeps its
+  existing publishing behaviour and needs no inputs.
+
+Authorization governs the draft release and its assets: the release write, the
+asset upload, and the finalization that un-drafts it all wait on the authorized
+decision. A run that is not authorized still builds, packages, and stages its
+artefacts. The authorization step reports every decision, authorized or denied,
+in its step outputs, in the run's job summary, and in a `Release authorization`
+notice annotation. The summary and the notice carry fixed fields only: the
+invocation origin, the effective publication, dry-run, and artefact-upload
+flags, and a bounded reason category. The human-readable reason stays in the
+step outputs. A dry run suppresses the build diagnostic artefacts, because they
+are a rehearsal aid rather than a release write. It still retains the
+`package-crate` job's bounded operation telemetry, because the job that
+consumes the packaged archive runs separately and diagnoses a failure from that
+retained record rather than from the run log.
+[The release job graph](#the-release-job-graph) describes how the workflow
+derives that decision and which jobs it gates.
+
+#### Validate the MSI upgrade path
 
 The merge gate's dedicated `windows-msi-upgrade` job runs one leg per shipping
 architecture: `windows-latest` builds and installs the x64 package, and
@@ -7778,10 +7829,12 @@ invalid.
 
 Shell completions are generated separately by `build.rs` through the shared
 configured command factory for Bash, Elvish, Fish, PowerShell, and Zsh. Release
-staging copies these portable completion sidecars into each standalone archive
-under `completions/<shell>/`. They remain separate files for users to copy into
-the completion location documented by their shell; package installation does
-not claim to install them.
+staging copies these completion files into the staging directory under
+`completions/<shell>/`, but they are not release assets: the standalone archive
+holds only the binary, the installer packages do not install them, and the
+publishing job uploads only the declared archives, checksum files, and
+packages. The same is true of the staged PowerShell help. Publishing either is
+follow-up work, and the users' guide tells users they are not shipped.
 
 Keep `[package.metadata.ortho_config]` in `Cargo.toml` aligned with the CLI
 when adding, renaming, or removing user-facing options. Changes to CLI
