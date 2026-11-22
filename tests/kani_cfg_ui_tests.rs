@@ -13,7 +13,8 @@ use std::{
     process::{Command, Output},
 };
 
-use test_support::bounded_process::{COMPILE_DEADLINE, RUN_DEADLINE, output_within};
+use test_support::bounded_process::{RUN_DEADLINE, output_within};
+use test_support::ui_fixture::{compile_fixture, stderr};
 
 /// Verify repository policy files used by the `cfg(kani)` compile contract.
 ///
@@ -248,34 +249,24 @@ fn compile_ui_fixture(source: &str, output_path: &Path) -> io::Result<Output> {
 fn compile_ui_fixture_with(probe: &CfgProbe<'_>, output_path: &Path) -> io::Result<Output> {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let source_path = manifest_dir.join(probe.source);
-
-    // nested-cargo-allow: timed the spawn is bounded by `output_within`'s deadline
-    let mut compile = Command::new(rustc());
-    compile.arg("--edition=2024").arg("--crate-type=bin");
-    for cfg in probe.cfgs {
-        compile.arg(format!("--cfg={cfg}"));
-    }
-    for name in probe.check_cfg_names {
-        compile.arg(format!("--check-cfg=cfg({name})"));
-    }
-    compile
-        .arg("-Dunexpected-cfgs")
-        .arg(source_path)
-        .arg("-o")
-        .arg(output_path);
-    output_within(&mut compile, COMPILE_DEADLINE)
+    let args = cfg_args(probe);
+    let extra_args: Vec<&str> = args.iter().map(String::as_str).collect();
+    compile_fixture(&source_path, output_path, &extra_args)
 }
 
-/// Locate the compiler Cargo selected, falling back to the PATH entry.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "locating build artefacts Cargo reports through the environment; there is no seam to inject and no process state to isolate"
-)]
-fn rustc() -> PathBuf {
-    std::env::var_os("RUSTC").map_or_else(|| Path::new("rustc").to_path_buf(), PathBuf::from)
-}
-
-/// Read a compiler invocation's standard error as lossy text.
-fn stderr(output: &Output) -> String {
-    String::from_utf8_lossy(&output.stderr).into_owned()
+/// Build the compiler arguments for one probe's cfg policy.
+fn cfg_args(probe: &CfgProbe<'_>) -> Vec<String> {
+    let mut args: Vec<String> = probe
+        .cfgs
+        .iter()
+        .map(|cfg| format!("--cfg={cfg}"))
+        .collect();
+    args.extend(
+        probe
+            .check_cfg_names
+            .iter()
+            .map(|name| format!("--check-cfg=cfg({name})")),
+    );
+    args.push("-Dunexpected-cfgs".to_owned());
+    args
 }
