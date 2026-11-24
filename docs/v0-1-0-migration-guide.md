@@ -31,6 +31,7 @@ sections that match the features they use.
 | Review if automation parses Netsuke errors | Ninja failure diagnostics          | Match the two diagnostic codes instead of the old summary text.                                                               |
 | Required                                   | `RunnerError` matches              | Add arms for `NinjaSpawnFailed` and `NinjaFailed`, or a wildcard arm.                                                         |
 | Required                                   | Shell ANSI-C recipes               | Move `{{ ins }}` and `{{ outs }}` outside `$'…'` for POSIX and Bash.                                                          |
+| Required for plans still executed          | Stored `generate` output           | Regenerate it; an old plan keeps the old edge shapes.                                                                         |
 | Optional                                   | Stored `generate` output           | Refresh it; phony and always edges change shape.                                                                              |
 | Required                                   | Backtick substitutions             | Move markers out of the newly rejected nesting; see [the section below](#backtick-substitutions-restore-their-owning-region). |
 | Review if enabled                          | Large `foreach` expansions         | Raise `manifest_expanded_bytes` if retained clones exceed 256 MiB.                                                            |
