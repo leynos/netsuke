@@ -50,6 +50,9 @@ fn uniq_rejects_non_iterables() -> Result<()> {
     Ok(())
 }
 
+mod compact_limit_tests;
+
+
 mod compact_property;
 
 mod compact_tests;
