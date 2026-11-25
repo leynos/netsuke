@@ -2,13 +2,20 @@
 use super::{
     ManifestMap, ManifestValue,
     budget::{ManifestBudget, ManifestBudgetStage, retained_size},
+    budget::{CardinalityLimit, ManifestBudget, ManifestBudgetStage},
 };
 use crate::manifest::budget::adapter::BudgetErrorExt;
 use anyhow::{Context, Result};
 use minijinja::Environment;
 
+
+//! Expands manifest foreach directives into concrete targets and actions.
+};
+
 mod charge;
+
 mod evaluation;
+
 pub(crate) mod retained_value;
 #[cfg(test)]
 use evaluation::entry_name_hash;
@@ -85,6 +92,7 @@ impl ExpansionReport {
         self.filtered_entries.len() < FILTERED_ENTRY_RETENTION_LIMIT
     }
 }
+
 /// Context shared by expansion operations.
 ///
 /// `env` is the Jinja environment used to render templates. `section` is the
@@ -282,13 +290,14 @@ fn expand_foreach_item(
         WhenResolution::Conditional => true,
     };
     charger.charge_retained(foreach_item.source_bytes, item_bytes)?;
-    let mut entry = clone_expansion_entry(foreach_item.source);
     if is_conditional {
         entry.insert("conditional".into(), ManifestValue::Bool(true));
     }
+    charger.charge_growth(item_bytes, serialized_bytes)?;
+
+    let mut entry = clone_expansion_entry(foreach_item.source);
     let serialized_bytes =
         inject_iteration_vars(&mut entry, context, foreach_item.item, foreach_item.index)?;
-    charger.charge_growth(item_bytes, serialized_bytes)?;
     Ok(Some(ManifestValue::Object(entry)))
 }
 
@@ -328,3 +337,4 @@ fn expand_static_target(
 
 #[cfg(test)]
 mod tests;
+// weave: run 'weave explain src/manifest/expand/mod.rs' for per-hunk detail, 'weave check' to verify your resolution
