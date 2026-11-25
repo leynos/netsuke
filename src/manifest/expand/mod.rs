@@ -312,7 +312,9 @@ fn expand_static_target(
         .charge_expanded_entry(ManifestBudgetStage::ExpansionAggregate)
         .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
     let resolution = when_allows(&map, context, None, report.has_filtered_entry_capacity())?;
-    drop(map.remove("when"));
+    // `remove` is a `swap_remove` under `preserve_order`, so it would move the
+    // last key into the vacated slot and reorder the remaining ones.
+    drop(map.shift_remove("when"));
     match resolution {
         WhenResolution::Include => Ok(vec![ManifestValue::Object(map)]),
         WhenResolution::Exclude(event) => {
@@ -326,5 +328,7 @@ fn expand_static_target(
     }
 }
 
+#[cfg(test)]
+mod property_tests;
 #[cfg(test)]
 mod tests;
