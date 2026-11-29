@@ -10049,7 +10049,11 @@ end by running the generated Ninja build through a real child shell. The
 backtick regressions use the same layout: `backtick_region/mod.rs` holds the two
 `rstest` tables, `backtick_region/cases.rs` holds the typed case data they
 drive, and `tests/ninja_dollar_escaping_tests/scripts/` keeps its execution
-helpers in `runner.rs` and its typed table data in `cases.rs`.
+helpers in `runner.rs` and its typed table data in `cases.rs`. The heredoc
+group's shared rejection assertion owns the English-localizer scope and checks
+both traversals. Its callers supply the shell, expected bounded reason
+fragment, and failure context; keep this helper private to that test group and
+use it for both boundary and quoting rejections.
 
 The private `src/ir/cmd_interpolate/posix_lexical/mod.rs` helper owns the
 single-pass recognition of POSIX comments and heredoc inert regions. Its

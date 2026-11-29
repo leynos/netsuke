@@ -13,8 +13,7 @@
 use super::super::*;
 use super::support::{
     HOSTILE_UNQUOTED, Lowering, Recipe, assert_both_traversals_lower,
-    assert_both_traversals_lower_with, assert_both_traversals_reject_heredoc_boundary,
-    hostile_bindings,
+    assert_both_traversals_lower_with, assert_both_traversals_reject, hostile_bindings,
 };
 use rstest::rstest;
 
@@ -131,8 +130,10 @@ fn a_complete_heredoc_inside_one_substitution_frame_is_accepted() {
 #[case::parameter_expansion("cat <<EOF ${x\n}\nbody\nEOF")]
 #[case::closed_frame("cat $(echo <<EOF)\nbody\nEOF")]
 fn pending_body_at_an_untracked_newline_is_rejected(#[case] template: &str) {
-    assert_both_traversals_reject_heredoc_boundary(
+    assert_both_traversals_reject(
         Recipe(template),
+        RecipeShell::Posix,
+        "unsupported heredoc boundary",
         "a newline that is not the declaring command line's boundary must fail closed",
     );
 }
@@ -167,23 +168,12 @@ fn nested_region_newlines_without_a_pending_declaration_are_accepted(#[case] tem
 #[case::posix(RecipeShell::Posix)]
 #[case::bash(RecipeShell::Bash)]
 fn untracked_newlines_fail_closed_for_each_posix_script_shell(#[case] shell: RecipeShell) {
-    let _en_localizer = test_support::en_localizer();
-    let bindings = CommandBindings::new(&[], &[], shell);
-    let template = "cat <<EOF $(echo hi\n)\nbody\nEOF";
-    for result in [
-        substitute(template, &bindings),
-        substitute_script(template, &bindings),
-    ] {
-        let error = result.expect_err("a pending body at a nested-region newline must fail closed");
-        assert!(
-            matches!(error, IrGenError::InvalidCommand { .. }),
-            "expected an invalid-command error, got {error:?}"
-        );
-        assert!(
-            error.to_string().contains("unsupported heredoc boundary"),
-            "the diagnostic must name the rejected boundary: {error}"
-        );
-    }
+    assert_both_traversals_reject(
+        Recipe("cat <<EOF $(echo hi\n)\nbody\nEOF"),
+        shell,
+        "unsupported heredoc boundary",
+        "a pending body at a nested-region newline must fail closed",
+    );
 }
 
 // Verify an escape-bearing ANSI-C quote is rejected wherever it appears.
@@ -201,22 +191,12 @@ fn untracked_newlines_fail_closed_for_each_posix_script_shell(#[case] shell: Rec
 #[case::split_by_continuation("cat $\\\n'a\\'b' <<EOF\nbody\nEOF")]
 #[case::before_declaration_with_marker(&format!("cat $'a\\'b' <<EOF\n{INS_TOKEN}\nEOF\necho {OUTS_TOKEN}"))]
 fn ambiguous_ansic_quote_is_rejected(#[case] template: &str) {
-    let _en_localizer = test_support::en_localizer();
-    let bindings = CommandBindings::new(&[], &[], RecipeShell::Bash);
-    for result in [
-        substitute(template, &bindings),
-        substitute_script(template, &bindings),
-    ] {
-        let error = result.expect_err("an escape-bearing ANSI-C quote must fail closed");
-        assert!(
-            matches!(error, IrGenError::InvalidCommand { .. }),
-            "expected an invalid-command error, got {error:?}"
-        );
-        assert!(
-            error.to_string().contains("escape-bearing ANSI-C quote"),
-            "the diagnostic must name the untrackable quote: {error}"
-        );
-    }
+    assert_both_traversals_reject(
+        Recipe(template),
+        RecipeShell::Bash,
+        "escape-bearing ANSI-C quote",
+        "an escape-bearing ANSI-C quote must fail closed",
+    );
 }
 
 // Verify an escape-free ANSI-C quote keeps the supported lowering.
