@@ -10123,7 +10123,7 @@ refusal leaves quote state and output untouched. The
 through the same entry point instead of letting the lexical state activate the
 queue directly; the comment itself is still copied verbatim. Rejections map
 through `invalid_heredoc_boundary_error`, beside the delimiter rejection in
-`rejection.rs`, to `IrGenError::InvalidCommand` with the reason as bounded
+`rejection/mod.rs`, to `IrGenError::InvalidCommand` with the reason as bounded
 static text, exactly as delimiter rejections do. Display maps the closed
 interpolation, delimiter, and boundary enums to 19 Fluent keys; all 35
 registered catalogues define each key. The selected locale controls the
@@ -10383,7 +10383,7 @@ variables `$ins` and `$outs` are not Netsuke markers and must pass through as
 shell text for the backend to escape. Keep the constants and their recognition
 limited to this two-stage recipe pipeline and its direct IR recipe tests.
 
-The private `src/ir/cmd_interpolate/rejection.rs` module owns the reasons a
+The private `src/ir/cmd_interpolate/rejection/mod.rs` module owns the reasons a
 recipe command or heredoc delimiter can be refused. `command_rejection` in
 `src/ir/cmd_interpolate/mod.rs` replaces the former Boolean
 `is_valid_command_for_shell` and returns `Option<RejectionReason>` instead, so

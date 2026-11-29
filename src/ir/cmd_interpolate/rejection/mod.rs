@@ -119,9 +119,7 @@ fn invalid_command_message(
 }
 
 #[cfg(test)]
-#[path = "rejection_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "rejection_locale_tests.rs"]
 mod locale_tests;
