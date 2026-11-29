@@ -66,14 +66,13 @@ The workflow file must exist on the default branch for GitHub to offer the
 trigger; `main` is the recommended dispatch base, and `--ref` may name another
 branch or tag. The Actions UI's **Run workflow** control offers the same input.
 `candidate-ref` defaults to `auto`; any other value is an explicit tag or
-branch to benchmark.
-A dispatch is always a dry run and never publishes, and it runs its own Windows
-native smoke because `ci.yml` does not run for a dispatch. The smoke and the
-staging release build the dispatched ref's `github.sha`, while the canaries
-build the selected candidate. A candidate other than `github.sha` yields
-evidence that cannot admit a release: admission is report-only on a dispatch,
-and the evidence producer records the canaries that built a different commit as
-failures.
+branch to benchmark. A dispatch is always a dry run and never publishes, and it
+runs its own Windows native smoke because `ci.yml` does not run for a dispatch.
+The smoke and the staging release build the dispatched ref's `github.sha`,
+while the canaries build the selected candidate. A candidate other than
+`github.sha` yields evidence that cannot admit a release: admission is
+report-only on a dispatch, and the evidence producer records the canaries that
+built a different commit as failures.
 
 The canaries run on every tag release. On a pull request they run only when the
 pull request is marked ready for review or reopened, since each canary compiles

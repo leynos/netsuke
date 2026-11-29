@@ -3056,9 +3056,9 @@ explicit tag or branch rehearses that candidate. The shared
 refuses a contradictory `publish` or `dry-run` request, so a dispatch never
 publishes and never uploads workflow artefacts:
 `should_upload_workflow_artifacts` stays false. Package artefacts still upload
-under `should_upload_package_artifacts` for the staging rehearsal. A dispatch is
-not a pull request, so `ci.yml` did not run for it and the Windows native smoke
-runs as a release-side event. The smoke and the staging release build the
+under `should_upload_package_artifacts` for the staging rehearsal. A dispatch
+is not a pull request, so `ci.yml` did not run for it and the Windows native
+smoke runs as a release-side event. The smoke and the staging release build the
 dispatched ref's `github.sha`, while the downstream canaries build the selected
 candidate; admission is report-only on a dispatch, so a candidate other than
 `github.sha` produces evidence that cannot admit a release.
@@ -3072,13 +3072,12 @@ stable tag should supersede an RC is also undecided. Pass an explicit
 `candidate-ref` when a rehearsal must pin a particular candidate.
 
 The dry run still enters the `release` job to rehearse staging. The package
-jobs upload their package artefacts under
-`should_upload_package_artifacts`; the release job downloads them, hoists and
-validates the cargo-binstall archive pairs, then asks the shared
-`upload-release-assets` action to validate the upload plan. Its `dry-run` input
-prevents any release upload, and the draft-creation step is publish-only. Build
-diagnostic artefacts remain behind `should_upload_workflow_artifacts`, which
-stays false during dry runs.
+jobs upload their package artefacts under `should_upload_package_artifacts`;
+the release job downloads them, hoists and validates the cargo-binstall archive
+pairs, then asks the shared `upload-release-assets` action to validate the
+upload plan. Its `dry-run` input prevents any release upload, and the
+draft-creation step is publish-only. Build diagnostic artefacts remain behind
+`should_upload_workflow_artifacts`, which stays false during dry runs.
 
 The publishing lane takes the same download and hoist path but hands the result
 to `./.github/actions/upload-declared-assets` instead. Its interface is three
