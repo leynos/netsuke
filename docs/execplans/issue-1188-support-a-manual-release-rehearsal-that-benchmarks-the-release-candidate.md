@@ -133,21 +133,33 @@ Record the #598 `auto` ordering questions as known limitations.
       and the local `coderabbit review --agent` reported 0 findings. The hosted
       review was auto-paused after earlier review rounds; the PR body records
       that limitation.
+- [x] The original-issue assessment found that the merged upstream change
+      accepted a null `inputs` container for every event, not just dispatch.
+      The follow-up PR #719 (squash
+      `46fdc6895e463f3b4eb6f015cdb983ba4b4e705f`) restricts that exception to
+      `workflow_dispatch` and restores rejection for `workflow_call` and
+      `pull_request`; the local gates and CodeRabbit were green.
 - [x] PR #780 merged as squash `56af115c91ae09f95886d599a471bf759c0af128`.
       Its one outstanding finding was fixed in `1abf23f45` (Ninja `--` before
       targets), the stale command-line expectations in `47cfb6e99`, and the
       thread answered; the hosted re-review was auto-paused, so the local
       `coderabbit review --agent` (0 findings) and green hosted checks decided.
 - [x] This branch rebased onto the merged `main`.
-- [x] The resolver pin is bumped to the shared-actions squash SHA.
+- [x] The resolver pin is bumped to the final shared-actions squash SHA,
+      `46fdc6895e463f3b4eb6f015cdb983ba4b4e705f`.
 - [x] Tasks 2–4 implemented: dispatch scenarios, exact trigger and input
-      contracts, smoke mutation, docs, and the canary contract. The dispatch
-      concurrency assertion was dropped because `main` deleted
-      `tests/workflow_contracts/pr_concurrency_test.py` (#1187) in favour of
-      the external concordat rule; the workflow's concurrency expression is
-      unchanged.
+      contracts, smoke mutation, docs, and the canary contract. `main` deleted
+      the old `tests/workflow_contracts/pr_concurrency_test.py` (#1187), so the
+      dispatch concurrency assertion lives in the new
+      `dispatch_concurrency_test.py`. The assessment showed that `release.yml`
+      shared its ref group with dispatches; a dispatch now groups on its own
+      `github.run_id`, while the tag-release queue policy is unchanged.
+- [x] Draft PR #1222 opened with the original-issue assessment; the two
+      assessment findings are repaired, and a follow-up assessment is pending
+      on the final head.
 - [ ] Full Netsuke gate set green on the final head.
-- [ ] Draft PR opened, reviewed, merged, and the dispatch rehearsal verified.
+- [ ] PR marked ready, formally reviewed, merged, and the dispatch rehearsal
+      verified.
 
 ## Outcomes & retrospective
 
