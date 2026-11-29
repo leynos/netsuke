@@ -236,12 +236,17 @@ def test_a_dispatch_rehearses_without_publishing(name: str) -> None:
     package artefacts for the rehearsal, and let neither publisher run.
     """
     scenario = _DISPATCH_SCENARIOS[name]
-    assert scenario.outputs == {
-        "should_publish": "false",
-        "dry_run": "true",
-        "should_upload_workflow_artifacts": "false",
-        "should_upload_package_artifacts": "true",
-    }, f"{name} must be a non-publishing dry run, got {scenario.outputs!r}"
+    outputs = scenario.outputs
+    assert outputs["should_publish"] == "false", (
+        f"{name} must not publish, got {outputs!r}"
+    )
+    assert outputs["dry_run"] == "true", f"{name} must be a dry run, got {outputs!r}"
+    assert outputs["should_upload_workflow_artifacts"] == "false", (
+        f"{name} must not upload workflow artefacts, got {outputs!r}"
+    )
+    assert outputs["should_upload_package_artifacts"] == "true", (
+        f"{name} must upload package artefacts for staging, got {outputs!r}"
+    )
     assert scenario.release_runs is True, f"{name} must reach the staging release job"
 
     violations: list[str] = []
