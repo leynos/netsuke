@@ -100,6 +100,7 @@ pub(super) fn hostile_bindings() -> CommandBindings {
 /// invalid-command error: a caller reading the message has to be able to tell
 /// that the scanner declined to place a pending body.
 pub(super) fn assert_both_traversals_reject_heredoc_boundary(recipe: Recipe<'_>, rule: &str) {
+    let _en_localizer = test_support::en_localizer();
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Posix);
     for result in [
         substitute(recipe.0, &bindings),

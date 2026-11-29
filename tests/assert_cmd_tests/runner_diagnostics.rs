@@ -5,6 +5,10 @@
 //! cases live in `launch_diagnostics`, the failed-recipe cases in
 //! `ninja_exit_diagnostics`, and both read the same fixtures so a change to
 //! how Netsuke is invoked reaches every suite at once.
+//!
+//! The interpolation cases also exercise this reporting boundary. Their local
+//! process fixture serves only the human and JSON redaction cases here; it
+//! resolves a permitted secret in the child before interpolation rejects it.
 
 use super::create_netsuke_command;
 use anyhow::{Context, Result, ensure};
@@ -260,4 +264,89 @@ pub(super) fn first_json_diagnostic(stderr: &str) -> Result<Value> {
         .and_then(|entries| entries.first())
         .cloned()
         .context("the JSON document must carry the runner diagnostic")
+}
+
+/// Render an invalid recipe after resolving a permitted secret in a child.
+///
+/// Keep the workspace alive until the process exits; all environment changes
+/// belong to that child and never affect the test harness.
+///
+/// # Errors
+///
+/// Return an error if staging the manifest or executing Netsuke fails.
+#[cfg(unix)]
+fn localized_interpolation_rejection(json: bool) -> Result<std::process::Output> {
+    let temp = tempdir().context("create localized interpolation workspace")?;
+    let manifest = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "targets:\n",
+        "  - name: hello\n",
+        "    command: \"echo {{ env('NETSUKE_SECRET_VALUE') }} `\"\n",
+    );
+    fs::write(temp.path().join("Netsukefile"), manifest)
+        .context("write localized interpolation manifest")?;
+    let mut command = create_netsuke_command(temp.path());
+    command
+        .env("NETSUKE_SECRET_VALUE", "netsuke-localized-secret-1178")
+        .env("NO_COLOR", "1")
+        .args(["--locale", "fr"]);
+    if json {
+        command.arg("--json");
+    }
+    command
+        .arg("generate")
+        .output()
+        .context("run French rejection")
+}
+
+#[cfg(unix)]
+#[rstest::rstest]
+#[case::human(false)]
+#[case::json(true)]
+fn french_interpolation_rejection_translates_the_cause_without_secrets(
+    #[case] json: bool,
+) -> Result<()> {
+    let output = localized_interpolation_rejection(json)?;
+    ensure!(
+        !output.status.success(),
+        "the resolved recipe must fail interpolation: {:?}",
+        output.status
+    );
+    let stderr = String::from_utf8(output.stderr).context("diagnostic stderr is UTF-8")?;
+    let stdout = String::from_utf8(output.stdout).context("diagnostic stdout is UTF-8")?;
+    let expected = "accent grave non apparié";
+    if json {
+        let diagnostic = first_json_diagnostic(&stderr)?;
+        let causes = diagnostic
+            .get("causes")
+            .and_then(Value::as_array)
+            .context("the JSON rejection must carry its cause chain")?;
+        ensure!(
+            causes
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|cause| cause.contains(expected)),
+            "the JSON causes must name the French rejection: {stderr}"
+        );
+    } else {
+        ensure!(
+            flatten_localized_text(&stderr).contains(expected),
+            "the human diagnostic must name the French rejection: {stderr}"
+        );
+    }
+    for captured in [&stdout, &stderr] {
+        for forbidden in [
+            "netsuke-localized-secret-1178",
+            "echo netsuke-localized-secret-1178 `",
+            "env('NETSUKE_SECRET_VALUE')",
+            "NETSUKE_SECRET_VALUE",
+            "unmatched backtick",
+        ] {
+            ensure!(
+                !captured.contains(forbidden),
+                "captured output must omit {forbidden:?}: {captured}"
+            );
+        }
+    }
+    Ok(())
 }

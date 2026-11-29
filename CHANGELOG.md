@@ -37,6 +37,11 @@
 
 ### Changed
 
+- Localize all 19 bounded interpolation and POSIX heredoc rejection causes
+  through Fluent. The active locale now controls the displayed cause in human
+  and JSON diagnostics, while `IrGenError::InvalidCommand.reason` retains its
+  static English description and the rejected command remains absent from the
+  message ([#1178](https://github.com/leynos/netsuke/issues/1178)).
 - Render the cause of graph, interpolation, and Ninja-generation failures in
   default human-readable output. A failure with no selected `miette` diagnostic
   now prints its ordinary `anyhow` causes beneath the context line,

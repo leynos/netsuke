@@ -276,3 +276,6 @@ fn build_catalogue_localizer(preferred_locale: Option<&str>) -> Box<dyn Localize
 
 #[cfg(test)]
 mod tracing_tests;
+
+#[cfg(all(test, netsuke_runtime))]
+mod nested_fallback_tests;

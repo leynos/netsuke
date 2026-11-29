@@ -106,9 +106,10 @@ the cause above it is omitted, so each message appears once.
 An interpolation rejection names the refused syntax, such as
 `unmatched backtick`, instead of quoting the recipe. A rendered recipe can
 contain a value resolved from the environment, so repeating it would disclose
-that value. JSON output already listed the same chain in its `causes` array, so
-the two modes agree at the same depth, except that human output omits a message
-repeated by the layer above it.
+that value. Since issue #1178, the bounded syntax cause follows the selected
+locale in both human and JSON output. JSON output already listed the same chain
+in its `causes` array, so the two modes agree at the same depth, except that
+human output omits a message repeated by the layer above it.
 
 No action is needed unless a script parses human-readable standard error; such
 a script must tolerate the additional cause lines. See
@@ -151,6 +152,9 @@ fn describe(err: IrGenError) -> String {
 
 The variant still carries the rejected command in its `command` field for
 callers that inspect it; its `Display` renders the localized message alone.
+Since issue #1178, the bounded cause inside that message follows the selected
+locale, while `reason` remains the static English description. The command is
+retained for Rust callers and is not rendered.
 
 ## What does not need to change
 

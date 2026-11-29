@@ -75,6 +75,14 @@ fn assert_invalid_command(error: &IrGenError, template: &str) {
         *reason, "escape sequence before a recipe marker",
         "the diagnostic must name the active escape"
     );
+    let expected = crate::localization::message(
+        crate::localization::keys::IR_INVALID_COMMAND_REASON_ESCAPE_BEFORE_MARKER,
+    )
+    .to_string();
+    assert!(
+        error.to_string().contains(&expected),
+        "the displayed diagnostic must name the localized escape reason: {error}"
+    );
     assert!(
         !error.to_string().contains(template),
         "the diagnostic must not quote the rejected template"

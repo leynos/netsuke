@@ -1025,10 +1025,12 @@ a cause that quoted a recipe could carry a permitted value. Budget truncation
 and the fixed blocked-`env()` message are produced before this boundary, and
 interpolation rejections name the failed syntax rather than quoting the command
 — `IrGenError::InvalidCommand` keeps the rejected command for callers that
-inspect it, but never renders it. A missing manifest is a `RunnerError`, so it
-prints its own diagnostic code and help rather than a bare context line.
-Circular dependencies keep a separate branch: its bounded rendering is what
-keeps manifest target names out of the tracing event.
+inspect it, but never renders it. Fluent renders the bounded cause with the
+selected locale, while Rust callers retain the static English `reason`. A
+missing manifest is a `RunnerError`, so it prints its own diagnostic code and
+help rather than a bare context line. Circular dependencies keep a separate
+branch: its bounded rendering is what keeps manifest target names out of the
+tracing event.
 
 The glyph theme comes from `human_diagnostics::theme_for`, which derives it
 from the resolved `OutputPrefs` rather than reading `NO_COLOR` itself, so the
@@ -1048,6 +1050,27 @@ that differs from `en-US`. The `netsuke check` keys live in
 `src/localization/manifest_keys.rs`, and the recipe-shell filter keys in
 `src/localization/shell_keys.rs`, all re-exported by `keys.rs`; the audit reads
 all five files as one key set and rejects a key declared twice.
+
+`LocalizedMessage::with_message` is a crate-private builder for a bounded
+message nested inside another Fluent argument. Use it when the nested fragment
+must follow the same localizer as the outer message at `Display` time; do not
+render the nested message early with the process-global localizer. The nested
+message is resolved recursively with the outer localizer, and a missing
+translation uses Netsuke's per-key English fallback. Keep nested messages free
+of rendered recipe or other untrusted text. The interpolation rejection
+mappings are exhaustive over `RejectionReason`, `DelimiterRejection`, and
+`HeredocActivationRejection`, and their 19 reason keys must appear in every
+catalogue.
+
+Nested message arguments are runtime-only. The build script emits
+`cargo:rustc-cfg=netsuke_runtime` for the package targets; Cargo does not apply
+that setting to the build script itself or the separate build-slice fixture.
+The workspace lint configuration registers the name so all three compilations
+can check it. This boundary keeps the crate-private builder, nested argument
+variant, and recursive argument rendering out of the build-time CLI schema
+slice, which has no nested-message caller. It preserves unused-code checks
+without widening the public API or adding a dummy use. Ordinary text and count
+arguments remain shared across those compilations.
 
 A custom `TypedValueParser` that reports `ErrorKind::ValueValidation` must
 attach clap's `InvalidArg` context when clap supplies the argument and must
@@ -10091,10 +10114,14 @@ through the same entry point instead of letting the lexical state activate the
 queue directly; the comment itself is still copied verbatim. Rejections map
 through `invalid_heredoc_boundary_error`, beside the delimiter rejection in
 `rejection.rs`, to `IrGenError::InvalidCommand` with the reason as bounded
-fixed text, exactly as delimiter rejections do. That text is fixed English
-inside the localized sentence rather than translated prose, so a new rejection
-variant adds no locale entry to any catalogue. Regressions for both traversals
-are in `src/ir/cmd_interpolate/tests/heredoc/boundary_tests.rs`, and the
+static text, exactly as delimiter rejections do. Display maps the closed
+interpolation, delimiter, and boundary enums to 19 Fluent keys; all 35
+registered catalogues define each key. The selected locale controls the
+displayed cause, using per-key English fallback when a translation is missing.
+The enum-to-key mapping keeps the static `reason` field stable for callers,
+while the retained `command` is never passed to the message. Regressions for
+both traversals are in
+`src/ir/cmd_interpolate/tests/heredoc/boundary_tests.rs`, and the
 quoted-newline injection path runs through real Ninja in
 `tests/ninja_dollar_escaping_tests/heredoc.rs`.
 

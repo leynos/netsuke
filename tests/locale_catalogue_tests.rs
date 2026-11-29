@@ -305,3 +305,49 @@ fn the_scan_terminates_at_the_closing_brace() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn every_rejection_reason_has_a_translation() -> Result<()> {
+    let source = catalogue_text(SOURCE_LOCALE)?;
+    let prefixes = [
+        "ir.invalid_command_reason.",
+        "ir.heredoc_delimiter_reason.",
+        "ir.heredoc_boundary_reason.",
+    ];
+    let reason_keys: Vec<_> = netsuke::localization::ALL_KEYS
+        .iter()
+        .filter(|key| prefixes.iter().any(|prefix| key.starts_with(prefix)))
+        .collect();
+    ensure!(
+        reason_keys.len() == 19,
+        "the catalogue check must cover all 19 bounded reasons, found {}",
+        reason_keys.len()
+    );
+    for entry in SUPPORTED_LOCALES {
+        for key in &reason_keys {
+            let english = message_value(source, key)
+                .with_context(|| format!("the English source must define {key}"))?;
+            let translated = message_value(entry.resource(), key)
+                .with_context(|| format!("{} must define {key}", entry.tag()))?;
+            ensure!(
+                !translated.is_empty() && !translated.contains('{'),
+                "{}: {key} must be a nonempty, variable-free reason",
+                entry.tag()
+            );
+            if ENGLISH_LOCALES.contains(&entry.tag()) {
+                ensure!(
+                    translated == english,
+                    "{}: {key} must preserve English text",
+                    entry.tag()
+                );
+            } else {
+                ensure!(
+                    translated != english,
+                    "{}: {key} still matches English",
+                    entry.tag()
+                );
+            }
+        }
+    }
+    Ok(())
+}

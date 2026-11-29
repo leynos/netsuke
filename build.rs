@@ -346,6 +346,8 @@ fn generate_completions(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Keep runtime-only localization out of the build-script source slice.
+    println!("cargo:rustc-cfg=netsuke_runtime");
     emit_rerun_directives();
     build_l10n_audit::audit_localization_keys()?;
     generate_man_page(&out_dir_for_target_profile("generated-man"))?;

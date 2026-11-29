@@ -194,6 +194,9 @@ enum MessageArg {
     Text(String),
     /// A count that selects plural variants.
     Count(usize),
+    /// A message rendered later with the outer message's localizer.
+    #[cfg(netsuke_runtime)]
+    Message(LocalizedMessage),
 }
 
 impl LocalizedMessage {
@@ -231,9 +234,24 @@ impl LocalizedMessage {
         self
     }
 
+    /// Attach a nested message rendered with the outer message's localizer.
+    ///
+    /// Use `outer.with_message("reason", message(reason_key))` for bounded
+    /// diagnostic fragments. Both lookups use the same localizer at render
+    /// time; its per-key English fallback still applies independently.
+    #[must_use]
+    #[cfg(netsuke_runtime)]
+    pub(crate) fn with_message(mut self, name: &'static str, value: Self) -> Self {
+        self.args.push((name, MessageArg::Message(value)));
+        self
+    }
+
     /// Build the `LocalizationArgs` map, returning `None` when no arguments
     /// are attached.
-    fn args_map(&self) -> Option<LocalizationArgs<'_>> {
+    fn args_map(
+        &self,
+        #[cfg(netsuke_runtime)] localizer: &dyn Localizer,
+    ) -> Option<LocalizationArgs<'_>> {
         if self.args.is_empty() {
             return None;
         }
@@ -242,6 +260,8 @@ impl LocalizedMessage {
             let value = match arg {
                 MessageArg::Text(text) => text.clone().into(),
                 MessageArg::Count(count) => (*count).into(),
+                #[cfg(netsuke_runtime)]
+                MessageArg::Message(message) => message.render_with(localizer).into(),
             };
             args.insert(*name, value);
         }
@@ -256,7 +276,10 @@ impl LocalizedMessage {
     /// label through that handle: `message.render_with(localizer)`.
     #[must_use]
     pub(crate) fn render_with(&self, localizer: &dyn Localizer) -> String {
-        let args = self.args_map();
+        let args = self.args_map(
+            #[cfg(netsuke_runtime)]
+            localizer,
+        );
         localizer.message(self.key, args.as_ref(), self.key)
     }
 }
@@ -313,3 +336,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, netsuke_runtime))]
+mod nested_message_tests;

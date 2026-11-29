@@ -284,7 +284,7 @@ unknown_lints                       = "deny"
 renamed_and_removed_lints           = "deny"
 unsafe_code                         = "forbid"
 missing_docs                        = "deny"
-unexpected_cfgs                     = { level = "warn", check-cfg = ["cfg(kani)", "cfg(dylint_lib, values(any()))"] }
+unexpected_cfgs                     = { level = "warn", check-cfg = ["cfg(kani)", "cfg(dylint_lib, values(any()))", "cfg(netsuke_runtime)"] }
 
 [workspace.lints.rustdoc]
 missing_crate_level_docs            = "deny"

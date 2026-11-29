@@ -3146,7 +3146,9 @@ diagnostic. JSON mode reports the same messages in the `causes` array.
 An interpolation rejection names the syntax it refused, such as
 `unmatched backtick`, rather than quoting the recipe. A rendered command may
 already contain a value resolved from the environment, so repeating it would
-disclose that value in default human output.
+disclose that value in default human output. The cause is displayed in the
+selected locale in both human and JSON output; the Rust `reason` field remains
+a static English description, and the rejected command is not rendered.
 
 YAML parse failures include a line and column and draw a labelled snippet that
 quotes the offending line, so the snippet replaces the context line rather than
@@ -3415,7 +3417,8 @@ boundaries:
   The rejected forms are a missing delimiter, a leading unquoted `#`, an
   unclosed quote, a trailing backslash, a backslash-newline continuation
   whether it is unquoted or inside double quotes, and an unescaped `$` or
-  backtick outside single quotes.
+  backtick outside single quotes. The displayed cause follows the selected
+  locale; the bounded static reason remains available to Rust callers.
 - Write the delimiter immediately after `<<` or `<<-`, close every quote, and
   keep the whole word on one line. Quote any part that must survive literally,
   as in `<<'$DELIM'`. A backslash-escaped `\$` or `` \` `` is also accepted,

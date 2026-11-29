@@ -167,6 +167,7 @@ fn nested_region_newlines_without_a_pending_declaration_are_accepted(#[case] tem
 #[case::posix(RecipeShell::Posix)]
 #[case::bash(RecipeShell::Bash)]
 fn untracked_newlines_fail_closed_for_each_posix_script_shell(#[case] shell: RecipeShell) {
+    let _en_localizer = test_support::en_localizer();
     let bindings = CommandBindings::new(&[], &[], shell);
     let template = "cat <<EOF $(echo hi\n)\nbody\nEOF";
     for result in [
@@ -200,6 +201,7 @@ fn untracked_newlines_fail_closed_for_each_posix_script_shell(#[case] shell: Rec
 #[case::split_by_continuation("cat $\\\n'a\\'b' <<EOF\nbody\nEOF")]
 #[case::before_declaration_with_marker(&format!("cat $'a\\'b' <<EOF\n{INS_TOKEN}\nEOF\necho {OUTS_TOKEN}"))]
 fn ambiguous_ansic_quote_is_rejected(#[case] template: &str) {
+    let _en_localizer = test_support::en_localizer();
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Bash);
     for result in [
         substitute(template, &bindings),

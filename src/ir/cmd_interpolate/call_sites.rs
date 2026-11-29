@@ -131,6 +131,7 @@ fn every_rejection_path_reports_its_reason(
     #[case] template: String,
     #[case] expected: &'static str,
 ) {
+    let _en_localizer = test_support::en_localizer();
     let error = lowering.reject(&template, shell);
     assert_eq!(
         rejection_reason(&error),
