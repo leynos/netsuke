@@ -80,9 +80,14 @@ permissions: {}
 # push of the tag replaces the second while it waits; the newest push is the
 # one to publish, so that is wanted. A superseded dry run is still cancelled,
 # because release-dry-run.yml's own group cancels the whole caller run, this
-# called workflow included.
+# called workflow included. A manual dispatch is isolated on its own run
+# identifier: it has no successor whose work should replace a pending run, and
+# sharing the ref group would let a third dispatch replace a second still
+# waiting or collide with a tag release.
 concurrency:
-  group: release-${{ github.ref }}
+  group: >-
+    release-${{ github.event_name == 'workflow_dispatch' && github.run_id ||
+    github.ref }}
   cancel-in-progress: false
 
 jobs:

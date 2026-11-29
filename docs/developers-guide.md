@@ -5634,12 +5634,17 @@ queues rather than cancels, because a second push of the same tag would
 otherwise abandon a half-published release. The group keeps GitHub's default
 `queue: single`, so at most one run waits: a third push of the tag replaces the
 second while it is pending, and the newest push is the one that publishes.
-`queue: max` would publish every intermediate push in turn, which nothing needs.
-`release.yml` cancelled until September 2026; that change is behavioural, and
-for pull requests it changes nothing, since the dry run's caller-level group
-already supersedes the older run. The `pull_request_target` Dependabot merge
-workflow is out of scope: cancelling a merge mid-flight is a hazard with no
-minutes to win.
+`queue: max` would publish every intermediate push in turn, which nothing
+needs. A manual dispatch instead groups on its own `github.run_id`: a dispatch
+has no successor whose work should replace a pending run, so sharing the ref
+group would let a third dispatch replace a second still waiting, and a dispatch
+on a tag ref would collide with that tag's release. The tag-release queue
+policy is unchanged. `tests/workflow_contracts/dispatch_concurrency_test.py`
+pins both expressions and the no-cancellation rule. `release.yml` cancelled
+until September 2026; that change is behavioural, and for pull requests it
+changes nothing, since the dry run's caller-level group already supersedes the
+older run. The `pull_request_target` Dependabot merge workflow is out of scope:
+cancelling a merge mid-flight is a hazard with no minutes to win.
 
 ## Quality gates
 
