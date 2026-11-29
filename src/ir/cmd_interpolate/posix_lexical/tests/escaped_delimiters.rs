@@ -61,6 +61,7 @@ fn render_word(source: &str, bindings: &CommandBindings) -> Result<String, Escap
 /// rendered diagnostic names only the fixed escape reason. The template must
 /// therefore match the error field and must not appear in its display text.
 fn assert_invalid_command(error: &IrGenError, template: &str) {
+    let _lock = test_support::localizer_test_lock().expect("localizer test lock must be available");
     let IrGenError::InvalidCommand {
         command, reason, ..
     } = error
