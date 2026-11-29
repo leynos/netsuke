@@ -31,9 +31,7 @@ def _check_input_fields(candidate: dict[str, object], violations: list[str]) -> 
         )
 
 
-def check_dispatch_trigger(
-    triggers: dict[str, object], violations: list[str]
-) -> None:
+def check_dispatch_trigger(triggers: dict[str, object], violations: list[str]) -> None:
     """Require a manual dispatch offering exactly one optional string input.
 
     The input is what lets a maintainer benchmark a chosen candidate. Anything

@@ -242,9 +242,7 @@ def test_a_dispatch_rehearses_without_publishing(name: str) -> None:
         "should_upload_workflow_artifacts": "false",
         "should_upload_package_artifacts": "true",
     }, f"{name} must be a non-publishing dry run, got {scenario.outputs!r}"
-    assert scenario.release_runs is True, (
-        f"{name} must reach the staging release job"
-    )
+    assert scenario.release_runs is True, f"{name} must reach the staging release job"
 
     violations: list[str] = []
     results = resolve_results(
