@@ -28,10 +28,11 @@ import re
 from actions_expressions import (
     contains_unquoted_or,
     top_level_conjuncts,
-    unquoted_text,
     unwrap_expression,
 )
-from release_admission_gate_contract import ADMISSION_JOB, PULL_REQUEST_HEAD_REFERENCE
+from context_references import reads_event_payload
+from release_admission_gate_contract import ADMISSION_JOB
+from release_admission_head_placement import PULL_REQUEST_HEAD_REFERENCE
 from release_publish_needs import job_names
 from workflow_loading import require_mapping, workflow_job
 
@@ -261,11 +262,11 @@ def check_write_guard(name: str, job: dict[str, object], violations: list[str]) 
             f"write-authority.{name}.guard: must be a conjunction, "
             "with no disjunction to authorize the job alone"
         )
-    if PULL_REQUEST_HEAD_REFERENCE in unquoted_text(guard):
+    if reads_event_payload(guard):
         violations.append(
-            f"write-authority.{name}.guard: must not read "
-            f"{PULL_REQUEST_HEAD_REFERENCE}; a write job is authorized by the "
-            "admitted candidate, never by the pull request's commit"
+            f"write-authority.{name}.guard: must not read the event payload, "
+            f"including {PULL_REQUEST_HEAD_REFERENCE}; a write job is "
+            "authorized by the admitted candidate, never by event data"
         )
 
 

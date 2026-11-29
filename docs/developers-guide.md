@@ -3653,31 +3653,31 @@ value written to `GITHUB_OUTPUT`, and `enforcement_label` for the mode the
 write jobs compare with `'true'`, `run_head` owns which commit a workflow run
 must report — the pull request's own head for a non-enforcing `pull_request`
 rehearsal and `GITHUB_SHA` for every other run, including every enforcing one —
-and classifies the run lookup against that expected head, `manifest` owns the candidate-bound evidence document, its
-schema version, field readers, and its single refusal, `evidence` owns the
-freshness and admission decisions over a parsed manifest, the bounded maximum
-age, and the variables that set it, `admission_evidence` owns the shared read
-and the two evidence decisions, including the window re-read before admission,
-`downstream` names the #598 canary rows and their `downstream_<canary>` result
-names. These are manifest keys, not metric labels, so a new canary widens no
-metric vocabulary. `records` owns the metric and trace shapes, `delivery` owns
-the metric, output, and trace sinks, `bounding` owns the process-group command
-bound and the stream wiring, `commands` owns the bounded external command
-runner, `statuses` translates an exit status, an elapsed bound, or a refused
-launch into the gate's own command result, `telemetry` owns the emitted records,
-`environment` reads a variable in one of Bash's two default forms, and
-`is_exactly_true` reads a switch that only the exact text `true` turns on, as
-the interim publication block does. `filesystem` creates the artefact parents,
-truncates the artefacts, and performs the bounded evidence read with
-`read_bytes`, which refuses a document past its byte bound with
-`EvidenceTooLargeError` and a path that is not a regular file with
-`NotRegularFileError`, `configuration` resolves the environment the gate is
-told, including the event name and pull request head it keeps verbatim,
-`destination` carries the two artefact paths in the configured spelling and
-the `mkdir` operand, and `gate` composes the operations and reporting. The workflow's
-`astral-sh/setup-uv` step provisions the interpreter; `uv` reads the entry
-point's own `requires-python` and dependency pins rather than the workflow
-restating them.
+and classifies the run lookup against that expected head, `manifest` owns the
+candidate-bound evidence document, its schema version, field readers, and its
+single refusal, `evidence` owns the freshness and admission decisions over a
+parsed manifest, the bounded maximum age, and the variables that set it,
+`admission_evidence` owns the shared read and the two evidence decisions,
+including the window re-read before admission, `downstream` names the #598
+canary rows and their `downstream_<canary>` result names. These are manifest
+keys, not metric labels, so a new canary widens no metric vocabulary. `records`
+owns the metric and trace shapes, `delivery` owns the metric, output, and trace
+sinks, `bounding` owns the process-group command bound and the stream wiring,
+`commands` owns the bounded external command runner, `statuses` translates an
+exit status, an elapsed bound, or a refused launch into the gate's own command
+result, `telemetry` owns the emitted records, `environment` reads a variable in
+one of Bash's two default forms, and `is_exactly_true` reads a switch that only
+the exact text `true` turns on, as the interim publication block does.
+`filesystem` creates the artefact parents, truncates the artefacts, and
+performs the bounded evidence read with `read_bytes`, which refuses a document
+past its byte bound with `EvidenceTooLargeError` and a path that is not a
+regular file with `NotRegularFileError`, `configuration` resolves the
+environment the gate is told, including the event name and pull request head it
+keeps verbatim, `destination` carries the two artefact paths in the configured
+spelling and the `mkdir` operand, and `gate` composes the operations and
+reporting. The workflow's `astral-sh/setup-uv` step provisions the interpreter;
+`uv` reads the entry point's own `requires-python` and dependency pins rather
+than the workflow restating them.
 
 The gate keeps fallible boundaries behind explicit adapters. Set
 `NETSUKE_RELEASE_ADMISSION_GH_ADAPTER` for GitHub API requests,

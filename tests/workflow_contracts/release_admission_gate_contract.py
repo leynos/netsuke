@@ -18,7 +18,11 @@ Run via ``make test-workflow-contracts``.
 
 import typing as typ
 
-from actions_expressions import unquoted_text
+from context_references import reads_event_payload
+from release_admission_head_placement import (
+    PULL_REQUEST_HEAD_REFERENCE,
+    PULL_REQUEST_HEAD_VARIABLE,
+)
 from release_admission_source_pin import (
     ADMISSION_JOB,
     ADMISSION_STEP_ID,
@@ -43,13 +47,6 @@ if typ.TYPE_CHECKING:
     from release_publish_path_scenario_model import Scenario
 
 ENFORCE_VARIABLE = "NETSUKE_RELEASE_ADMISSION_ENFORCE"
-#: The step environment that carries the pull request's own head commit. It is
-#: data for one comparison, never a guard or a candidate.
-PULL_REQUEST_HEAD_VARIABLE = "NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD"
-#: The context path no write guard and no enforcement expression may read: a
-#: guard that read it would authorize a job on the pull request's commit rather
-#: than on the admitted candidate.
-PULL_REQUEST_HEAD_REFERENCE = "pull_request.head.sha"
 
 
 def _admission_step(
@@ -167,12 +164,11 @@ def check_admission_enforcement(
     if expression is MISSING:
         violations.append(f"{label}: {ENFORCE_VARIABLE} is missing")
         return
-    if isinstance(expression, str) and PULL_REQUEST_HEAD_REFERENCE in unquoted_text(
-        expression
-    ):
+    if isinstance(expression, str) and reads_event_payload(expression):
         violations.append(
-            f"{label}: must not read {PULL_REQUEST_HEAD_REFERENCE}; enforcement "
-            "follows the release mode, never the pull request's head"
+            f"{label}: must not read the event payload, including "
+            f"{PULL_REQUEST_HEAD_REFERENCE}; enforcement follows the release "
+            "mode, never event data"
         )
     contexts: dict[str, object] = {
         "needs": {
@@ -246,75 +242,6 @@ def check_admission_expected_head(
         violations.append(f"{label}: resolved to {value!r}, expected {expected!r}")
 
 
-def check_expected_head_placement(
-    release: dict[str, object], violations: list[str]
-) -> None:
-    """Require the head expression to reach the gate as step environment data.
-
-    One expression selects the expected run head, and it must be interpolated
-    into the admission step's environment and nowhere else. A ``run`` block
-    would execute it as shell source; a job or step guard would authorize on
-    the pull request's commit; a ``with`` input would hand it to an action; and
-    a second environment would be a second authority. Everything else about the
-    value is pinned by the admission step's exact environment mapping.
-
-    Parameters
-    ----------
-    release
-        Parsed release workflow.
-    violations
-        Collector for every misplaced occurrence.
-    """
-    jobs = require_mapping(release.get("jobs"), "release.jobs")
-    for job_name, raw_job in jobs.items():
-        job = require_mapping(raw_job, f"release job {job_name}")
-        _check_head_field(job.get("if"), f"{job_name}.if", violations)
-        _check_head_environment(job.get("env"), job_name, None, violations)
-        steps = job.get("steps", [])
-        if not isinstance(steps, list):
-            continue
-        for index, raw_step in enumerate(steps):
-            step = require_mapping(raw_step, f"release job {job_name} step {index}")
-            location = f"{job_name}.{step.get('name', index)}"
-            for field in ("run", "with", "if"):
-                _check_head_field(step.get(field), f"{location}.{field}", violations)
-            _check_head_environment(step.get("env"), job_name, step, violations)
-
-
-def _check_head_field(value: object, label: str, violations: list[str]) -> None:
-    """Report *value* when it carries the pull request head reference."""
-    if PULL_REQUEST_HEAD_REFERENCE in str(value):
-        violations.append(f"{label}: must not carry {PULL_REQUEST_HEAD_REFERENCE}")
-
-
-def _check_head_environment(
-    value: object,
-    job_name: str,
-    step: dict[str, object] | None,
-    violations: list[str],
-) -> None:
-    """Report a head entry outside the admission step's expected variable.
-
-    The admission step's own environment is checked by its exact mapping, so
-    the entry this module expects there is not reported a second time.
-    """
-    if not isinstance(value, dict):
-        return
-    for key, entry in value.items():
-        if PULL_REQUEST_HEAD_REFERENCE not in str(entry):
-            continue
-        is_expected = (
-            step is not None
-            and job_name == ADMISSION_JOB
-            and step.get("id") == ADMISSION_STEP_ID
-            and key == PULL_REQUEST_HEAD_VARIABLE
-        )
-        if not is_expected:
-            violations.append(
-                f"{job_name}.{key}: must not carry {PULL_REQUEST_HEAD_REFERENCE}"
-            )
-
-
 __all__ = (
     "ADMISSION_JOB",
     "ADMISSION_STEP_ID",
@@ -326,13 +253,10 @@ __all__ = (
     "GATE_REPOSITORY",
     "GATE_SCRIPT",
     "PINNED_UV_VERSION",
-    "PULL_REQUEST_HEAD_REFERENCE",
-    "PULL_REQUEST_HEAD_VARIABLE",
     "SETUP_UV_ACTION",
     "UV_ISOLATION_FLAGS",
     "check_admission_enforcement",
     "check_admission_expected_head",
     "check_admission_source_pin",
-    "check_expected_head_placement",
     "verifier_gate_command",
 )

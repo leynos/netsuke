@@ -630,10 +630,10 @@ refused live demonstrations have passed.
 
 A pull-request rehearsal always failed at the workflow-run check before it read
 a manifest. GitHub starts a `pull_request` workflow on a synthetic merge
-commit, so the run's `GITHUB_SHA` is `refs/pull/N/merge` while the run's own API
-`head_sha` is the pull request's head commit. GitHub documents that
-distinction and names `github.event.pull_request.head.sha` as the property for
-the head branch
+commit, so the run's `GITHUB_SHA` identifies the merge commit that
+`refs/pull/N/merge` names while the run's own API `head_sha` is the pull
+request's head commit. GitHub documents that distinction and names
+`github.event.pull_request.head.sha` as the property for the head branch
 ([Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
 `classify_run_head` required the two to be equal, so every rehearsal reported
 `candidate_mismatch` — a statement about the event rather than about the
@@ -659,7 +659,11 @@ the exception cannot widen the publication check.
 `check_admission_expected_head` and `check_expected_head_placement` in the
 workflow contracts evaluate the expression per scenario and hold it to the
 admission step's environment, and `release_write_authority_contract` refuses
-any write guard or enforcement expression that reads `pull_request.head.sha`.
+any write guard or enforcement expression that reads the event payload at all,
+including `pull_request.head.sha`. Context keys are case-insensitive and a
+computed key hides the property it reads, so the prohibition is stated over the
+payload rather than over one spelling of the head path; an event-name
+comparison remains allowed because `github.event_name` is not a payload read.
 
 The head is refused rather than defaulted. A non-enforcing pull-request
 rehearsal with a missing or malformed head fails closed through the gate's

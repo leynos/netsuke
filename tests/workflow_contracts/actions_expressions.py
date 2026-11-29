@@ -80,7 +80,7 @@ def unwrap_expression(expression: str) -> str:
     return inner.strip()
 
 
-def _unquoted_positions(expression: str) -> cabc.Iterator[tuple[int, int]]:
+def unquoted_positions(expression: str) -> cabc.Iterator[tuple[int, int]]:
     """Yield each index outside a string literal, with its bracket depth.
 
     A doubled quote inside a literal, the escaped quote, needs no case of its
@@ -134,38 +134,8 @@ def contains_unquoted_or(expression: str) -> bool:
     """
     return any(
         expression.startswith("||", index)
-        for index, _ in _unquoted_positions(expression)
+        for index, _ in unquoted_positions(expression)
     )
-
-
-def unquoted_text(expression: str) -> str:
-    """Return *expression* with every string literal removed.
-
-    A contract that forbids a context path -- a write guard reading the pull
-    request's head, say -- must search the expression's operators and paths, not
-    a comment or an expected value that happens to spell the same text inside a
-    literal.
-
-    Parameters
-    ----------
-    expression : str
-        An Actions expression, with or without the ``${{ }}`` wrapper.
-
-    Returns
-    -------
-    str
-        The expression's text outside every string literal, with the literals
-        and their quotes removed.
-
-    Examples
-    --------
-    >>> "pull_request.head.sha" in unquoted_text("a && b == 'pull_request.head.sha'")
-    False
-    >>> expression = "github.event.pull_request.head.sha != ''"
-    >>> "pull_request.head.sha" in unquoted_text(expression)
-    True
-    """
-    return "".join(expression[index] for index, _ in _unquoted_positions(expression))
 
 
 #: A whole expression holding exactly one single-quoted string literal.
@@ -272,7 +242,7 @@ def top_level_conjuncts(expression: str) -> list[str]:
     """
     cuts = [
         index
-        for index, depth in _unquoted_positions(expression)
+        for index, depth in unquoted_positions(expression)
         if depth == 0 and expression.startswith("&&", index)
     ]
     bounds = zip([0, *(cut + 2 for cut in cuts)], [*cuts, len(expression)], strict=True)

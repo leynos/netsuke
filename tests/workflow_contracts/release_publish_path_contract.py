@@ -16,8 +16,8 @@ import dataclasses
 from action_run_sources import action_sources
 from release_admission_gate_contract import (
     check_admission_enforcement,
-    check_admission_source_pin,
     check_admission_expected_head,
+    check_admission_source_pin,
 )
 from release_dispatch_trigger_contract import (
     DISPATCH_INPUT,
@@ -89,7 +89,6 @@ RELEASE_FORBIDDEN_NEEDS = {"package-crate", ADMISSION_JOB}
 #: The only `with:` keys the caller's release job may pass. `candidate-ref` is
 #: the one addition a manual rehearsal needs; `publish` and secrets stay banned.
 CALLER_WITH_KEYS = frozenset({"dry-run", "candidate-ref"})
-
 
 
 """Aggregate the release publish-path contract checks.

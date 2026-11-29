@@ -8,10 +8,11 @@ compare the published candidate with ``github.sha``.
 
 A ``pull_request`` run is the one exception, and it is an exception about
 *identity* rather than about permission. GitHub starts a pull-request workflow
-on a synthetic merge commit, so ``GITHUB_SHA`` is ``refs/pull/N/merge`` while
-the run's own ``head_sha`` is the pull request's head commit. Comparing the two
-would fail every rehearsal with ``candidate_mismatch`` before the gate read a
-manifest, so the rehearsal would never exercise evidence verification at all.
+on a synthetic merge commit, so ``GITHUB_SHA`` identifies the merge commit that
+``refs/pull/N/merge`` names while the run's own ``head_sha`` is the pull
+request's head commit. Comparing the two would fail every rehearsal with
+``candidate_mismatch`` before the gate read a manifest, so the rehearsal would
+never exercise evidence verification at all.
 
 :func:`expected_run_head` therefore selects the pull request's head for exactly
 one shape of run -- event ``pull_request`` with enforcement exactly ``false`` --
