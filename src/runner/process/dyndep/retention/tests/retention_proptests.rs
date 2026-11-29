@@ -21,8 +21,9 @@
 //!
 //! Both generators exclude names Windows resolves to a device before the
 //! filesystem sees them, so a property never fails for a reason that belongs to
-//! the host rather than to retention. [`is_windows_device_name`] carries the
-//! rule and the directed cases pin it.
+//! the host rather than to retention. The rule lives in `device_names`, whose
+//! directed cases pin it, and the negative control below proves this module's
+//! generator wires it in.
 //!
 //! The module name is load-bearing twice over. Its `proptests` suffix is what
 //! `make proptest` selects on: that target filters by test-name segment, so a
@@ -31,10 +32,11 @@
 //! `tests/workflow_contracts/rust_module_layout_test.py` polices, which rejects
 //! a prefixed sibling such as `budget_proptests.rs` beside `budget.rs`.
 
+use super::device_names::is_windows_device_name;
 use super::*;
-use proptest::collection::{btree_map, vec};
+use proptest::collection::{SizeRange, btree_map, vec};
 use proptest::prelude::*;
-use rstest::rstest;
+use proptest::test_runner::TestRunner;
 use std::ops::RangeInclusive;
 
 /// Select lexically, accepting each candidate that still fits both budgets.
@@ -98,56 +100,29 @@ fn hash(bytes: &[u8]) -> u64 {
     })
 }
 
-/// Return whether `name` names a Windows device rather than a file.
-///
-/// Windows resolves a device name in every directory, in any letter case, and
-/// regardless of what follows it: the compared text is everything before the
-/// first `.`, so `prn.dd`, `PrN` and `nul.tar.gz` all name devices, and
-/// `prn.dd` cannot be created as a sidecar however well it matches the
-/// generated shape. The reserved stems are `CON`, `PRN`, `AUX`, `NUL`, and
-/// `COM` or `LPT` followed by exactly one of `1`–`9` or the superscript digits
-/// `¹`, `²` and `³`; `COM0` and `COM10` are ordinary names. Only the four bare
-/// stems are reachable from the generated `[a-z]{1,4}` base, and the numbered
-/// families keep the predicate correct if that shape ever widens.
-fn is_windows_device_name(name: &str) -> bool {
-    /// Report whether `stem` is a device name ignoring letter case.
-    fn is_device_stem(stem: &str) -> bool {
-        let is_bare_device = ["con", "prn", "aux", "nul"]
-            .iter()
-            .any(|device| stem.eq_ignore_ascii_case(device));
-        let is_numbered_device = ["com", "lpt"].iter().any(|prefix| {
-            stem.get(..prefix.len())
-                .is_some_and(|device| device.eq_ignore_ascii_case(prefix))
-                && stem
-                    .get(prefix.len()..)
-                    .is_some_and(is_single_device_number)
-        });
-        is_bare_device || is_numbered_device
-    }
-
-    /// Report whether `number` names exactly one device in its family.
-    ///
-    /// Microsoft lists the superscript forms beside the digits, so `COM¹` and
-    /// `COM1` name the same device while `COM10` names none.
-    fn is_single_device_number(number: &str) -> bool {
-        matches!(
-            number,
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-        )
-    }
-
-    let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
-    is_device_stem(stem)
-}
-
-/// Generate one sidecar name that a Windows host can create.
+/// Generate sidecar names from `names` that a Windows host can create.
 ///
 /// Filtering each name rather than each generated map keeps the rejection next
 /// to the value that caused it, and lets both properties share one domain.
-fn writable_sidecar_name() -> impl Strategy<Value = String> {
-    "[a-z]{1,4}\\.dd".prop_filter("sidecar names must be creatable on Windows", |name| {
+/// Taking the source strategy as a parameter lets the negative control below
+/// drive the same filter with a name it must reject.
+fn writable_sidecar_names(names: impl Strategy<Value = String>) -> impl Strategy<Value = String> {
+    names.prop_filter("sidecar names must be creatable on Windows", |name| {
         !is_windows_device_name(name)
     })
+}
+
+/// Generate candidate sidecars from `names` that Windows can create.
+///
+/// `sizes` is the number of entries per map. The properties keep their
+/// generated size range; the negative control below pins it so that a key is
+/// always drawn and the filter is always consulted.
+fn writable_candidates_from(
+    names: impl Strategy<Value = String>,
+    values: RangeInclusive<u64>,
+    sizes: impl Into<SizeRange>,
+) -> impl Strategy<Value = BTreeMap<String, u64>> {
+    btree_map(writable_sidecar_names(names), values, sizes)
 }
 
 /// Generate candidate sidecars that a Windows host can actually create.
@@ -159,7 +134,7 @@ fn writable_sidecar_name() -> impl Strategy<Value = String> {
 fn writable_candidates(
     values: RangeInclusive<u64>,
 ) -> impl Strategy<Value = BTreeMap<String, u64>> {
-    btree_map(writable_sidecar_name(), values, 0..12)
+    writable_candidates_from("[a-z]{1,4}\\.dd", values, 0..12)
 }
 
 proptest! {
@@ -307,55 +282,6 @@ proptest! {
     }
 }
 
-/// Device names are recognized in every spelling Windows accepts.
-///
-/// The extension, its absence, the letter case and the position of the first
-/// dot must all leave the stem classified as a device: each of these forms has
-/// failed to materialize on a Windows host or is documented as equivalent to
-/// the bare device name.
-#[rstest]
-#[case::con("con.dd")]
-#[case::prn("prn.dd")]
-#[case::aux("aux.dd")]
-#[case::nul("nul.dd")]
-#[case::com1("com1.dd")]
-#[case::com9("com9.dd")]
-#[case::lpt1("lpt1.dd")]
-#[case::lpt9("lpt9.dd")]
-#[case::mixed_case("PrN.dd")]
-#[case::uppercase("NUL.DD")]
-#[case::mixed_case_numbered("Com1.dd")]
-#[case::other_extension("prn.txt")]
-#[case::multiple_extensions("nul.tar.gz")]
-#[case::stem_before_first_dot("prn.txt.dd")]
-#[case::superscript_one("com¹.dd")]
-#[case::superscript_three("lpt³.dd")]
-#[case::without_extension("aux")]
-fn device_names_are_recognized(#[case] name: &str) {
-    assert!(
-        is_windows_device_name(name),
-        "{name} must be classified as a Windows device name"
-    );
-}
-
-/// Near misses stay ordinary sidecar names.
-///
-/// A predicate that accepted these would silently shrink the generated domain,
-/// which is why they are as important as the device cases above.
-#[rstest]
-#[case::zero("com0.dd")]
-#[case::two_digits("com10.dd")]
-#[case::longer_base("printer.dd")]
-#[case::prefixed_base("conx.dd")]
-#[case::similar_base("prnx.dd")]
-#[case::shorter_base("co.dd")]
-fn ordinary_names_are_not_devices(#[case] name: &str) {
-    assert!(
-        !is_windows_device_name(name),
-        "{name} must remain an ordinary sidecar name"
-    );
-}
-
 proptest! {
     /// The candidate generator never offers a name Windows cannot create.
     ///
@@ -364,6 +290,9 @@ proptest! {
     /// so a predicate weakened to accept everything cannot make both checks
     /// pass together. Only the four bare stems are reachable from the generated
     /// base, so the literal set is exhaustive for this shape.
+    ///
+    /// Sampling alone cannot prove the filter is applied; the deterministic
+    /// negative control below does that.
     #[test]
     fn generated_candidates_are_writable_sidecars(candidates in writable_candidates(0..=40)) {
         for name in candidates.keys() {
@@ -380,5 +309,33 @@ proptest! {
                 "the generator offered the Windows device name {stem:?}"
             );
         }
+    }
+}
+
+/// The candidate generator rejects a controlled device name by construction.
+///
+/// The property above samples the generator, so an unfiltered generator could
+/// still pass a run that never drew a reserved name. Driving the same composed
+/// strategy with a reserved name as its only possible input fails
+/// deterministically when the filter is removed or stops being applied.
+///
+/// The rejection bounds are small because every draw is rejected: the point is
+/// that the filter refuses the input, not how many attempts it makes. The map
+/// size is pinned to one because a zero-sized map would draw no key and the
+/// filter would never be consulted.
+#[test]
+fn the_candidate_generator_rejects_a_device_name() {
+    let config = ProptestConfig {
+        max_local_rejects: 4,
+        max_global_rejects: 4,
+        ..ProptestConfig::default()
+    };
+    for reserved in ["con.dd", "prn.dd", "aux.dd", "nul.dd"] {
+        let strategy = writable_candidates_from(Just(reserved.to_owned()), 1..=1, 1..=1);
+        let mut runner = TestRunner::new(config.clone());
+        assert!(
+            strategy.new_tree(&mut runner).is_err(),
+            "the candidate generator must reject {reserved}"
+        );
     }
 }
