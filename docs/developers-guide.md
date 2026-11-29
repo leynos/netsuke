@@ -10055,6 +10055,12 @@ both traversals. Its callers supply the shell, expected bounded reason
 fragment, and failure context; keep this helper private to that test group and
 use it for both boundary and quoting rejections.
 
+Catalogue-content checks read complete reason values, including space-indented
+continuations and blank lines, before rejecting placeables and comparing
+translations. This textual helper stays local to
+`tests/locale_catalogue_tests.rs`; syntax validation remains the build-time
+localization audit's responsibility.
+
 The private `src/ir/cmd_interpolate/posix_lexical/mod.rs` helper owns the
 single-pass recognition of POSIX comments and heredoc inert regions. Its
 `declaration.rs` child parses and queues one heredoc declaration and owns the
