@@ -89,6 +89,19 @@ _DIRECT_FACTS = adapter.InvocationFacts(
             id="non-push-event",
         ),
         pytest.param(
+            dataclasses.replace(
+                _DIRECT_FACTS,
+                has_caller_inputs=True,
+                event_name="workflow_dispatch",
+                ref=BRANCH_REF,
+                workflow_ref=(
+                    f"{REPOSITORY}/.github/workflows/release-dry-run.yml@{BRANCH_REF}"
+                ),
+            ),
+            policy.Origin.REUSABLE,
+            id="dispatch-reusable-caller",
+        ),
+        pytest.param(
             dataclasses.replace(_DIRECT_FACTS, workflow_ref=OTHER_WORKFLOW),
             policy.Origin.REUSABLE,
             id="other-workflow",

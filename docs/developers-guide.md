@@ -1913,12 +1913,13 @@ fake `git` and `cargo` adapters loaded from
 
 A pull request's dry run rehearses the whole release, canaries included, when
 the pull request is marked ready for review, and publishes nothing; the canary
-provenance and evidence artefacts are still uploaded. There is no manual
-rehearsal trigger: `release.yml`'s metadata job resolves its modes through the
-pinned `determine-release-modes` action from `leynos/shared-actions`, which
-accepts only `push`, `workflow_call`, and `pull_request` events and refuses
-`workflow_dispatch`. `tests/workflow_release_canaries.rs` holds the dry run to
-the events that resolver accepts.
+provenance and evidence artefacts are still uploaded. A maintainer can also
+rehearse on demand by dispatching `release-dry-run.yml`, which declares
+`workflow_dispatch` with a `candidate-ref` input; the pinned
+`determine-release-modes` action from `leynos/shared-actions` treats that event
+as a forced, non-publishing dry run. `tests/workflow_release_canaries.rs` holds
+the dispatch trigger, its input and forwarding, and the pull-request activity
+set to the rehearsal they declare.
 
 ## Toolchain and borrow checker
 
@@ -3037,6 +3038,34 @@ GitHub-hosted runners are free here. What it did cost was a slot in the
 account's pool of concurrent GitHub-hosted runners. The gating
 `build-test-windows` queues for that pool alongside the dry run's own Windows
 and macOS builds, and Ubicloud has no Windows runners to move either to.
+
+The same workflow also declares `workflow_dispatch`, so a maintainer can
+rehearse a chosen candidate on demand:
+
+```sh
+gh workflow run release-dry-run.yml --ref main -f candidate-ref=auto
+```
+
+The Actions UI's **Run workflow** control is equivalent, and the workflow must
+be dispatched from the default branch, where GitHub reads the trigger. The
+`candidate-ref` input defaults to `auto`, which selects the newest `-rcN` tag
+while it is also the newest version tag and otherwise `main`; an explicit tag
+or branch rehearses that candidate. The shared `determine-release-modes`
+resolver treats a dispatch as a forced dry run and refuses a contradictory
+`publish` or `dry-run` request, so a dispatch never publishes and never
+uploads workflow artefacts. A dispatch is not a pull request, so `ci.yml` did
+not run for it and the Windows native smoke runs as a release-side event. The
+smoke and the staging release build the dispatched ref's `github.sha`, while
+the downstream canaries build the selected candidate; admission is report-only
+on a dispatch, so a candidate other than `github.sha` produces evidence that
+cannot admit a release.
+
+The `auto` rule's exact ordering remains an open question on
+[#598](https://github.com/leynos/netsuke/issues/598). Whether an undotted `rc2`
+ranks below `rc10` (SemVer's numeric pre-release precedence says it does), and
+whether a stable tag should make `auto` fall back to `main` instead of
+rehearsing the newest RC, are both still under discussion. Pass an explicit
+`candidate-ref` when a rehearsal must pin a particular candidate.
 
 The dry run still enters the `release` job to rehearse staging. The package
 jobs upload their packages as workflow artefacts under

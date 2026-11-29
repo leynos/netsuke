@@ -32,7 +32,9 @@ from release_publish_path_contract import (
     CALLER_WORKFLOW_PATH,
     check_release_publish_path,
 )
-from release_publish_path_scenario_model import needs_results
+from release_publish_path_results import resolve_results
+from release_publish_path_scenario_model import DISPATCH_SCENARIOS, needs_results
+from release_publish_path_scenarios import SCENARIOS
 from workflow_loading import (
     PACKAGE_WORKFLOW_PATH,
     RELEASE_WORKFLOW_PATH,
@@ -219,3 +221,44 @@ def test_release_dry_run_reaches_the_staging_path() -> None:
     assert not violations, "release publish-path contract violations:\n" + "\n".join(
         violations
     )
+
+
+#: The dispatch rows, keyed by name, for the explicit rehearsal assertions.
+_DISPATCH_SCENARIOS = {scenario.name: scenario for scenario in SCENARIOS}
+
+
+@pytest.mark.parametrize("name", DISPATCH_SCENARIOS)
+def test_a_dispatch_rehearses_without_publishing(name: str) -> None:
+    """Force every dispatch row to a staging-only, non-publishing decision.
+
+    The rows vary the dispatched ref and the caller's publish request, so the
+    assertions are the dispatcher's whole promise: stage the candidate, upload
+    package artefacts for the rehearsal, and let neither publisher run.
+    """
+    scenario = _DISPATCH_SCENARIOS[name]
+    assert scenario.outputs == {
+        "should_publish": "false",
+        "dry_run": "true",
+        "should_upload_workflow_artifacts": "false",
+        "should_upload_package_artifacts": "true",
+    }, f"{name} must be a non-publishing dry run, got {scenario.outputs!r}"
+    assert scenario.release_runs is True, (
+        f"{name} must reach the staging release job"
+    )
+
+    violations: list[str] = []
+    results = resolve_results(
+        load_workflow(RELEASE_WORKFLOW_PATH),
+        scenario,
+        scenario.outputs,
+        violations,
+    )
+
+    assert not violations, f"{name} graph violations: {violations!r}"
+    assert results["release"] == "success", (
+        f"{name} must run the staging release job, got {results['release']!r}"
+    )
+    for publisher in ("publish-crates-io", "publish-release"):
+        assert results[publisher] == "skipped", (
+            f"{name} must skip {publisher}, got {results[publisher]!r}"
+        )

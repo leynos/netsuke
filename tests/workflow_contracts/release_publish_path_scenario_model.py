@@ -24,10 +24,24 @@ if typ.TYPE_CHECKING:
 
 REPOSITORY = "leynos/netsuke"
 TAG_REF = "refs/tags/v1.2.3"
+#: The release-candidate tag a manual rehearsal may name. It is a version tag,
+#: so the ref gate alone would admit it; only the forced dry run refuses it.
+RC_TAG_REF = "refs/tags/v0.1.0-rc1"
 BRANCH_REF = "refs/heads/main"
 PULL_REF = "refs/pull/1/merge"
 DIRECT_WORKFLOW_REF = f"{REPOSITORY}/.github/workflows/release.yml@{TAG_REF}"
 CALLER_WORKFLOW_REF = f"{REPOSITORY}/.github/workflows/release-dry-run.yml@{BRANCH_REF}"
+CALLER_WORKFLOW_REF_ON_RC_TAG = (
+    f"{REPOSITORY}/.github/workflows/release-dry-run.yml@{RC_TAG_REF}"
+)
+#: The dispatches the scenario table models. A manual dispatch forces a dry
+#: run, so all three must produce the same non-publishing decision even when a
+#: caller asks to publish or the dispatched ref is a version tag.
+DISPATCH_SCENARIOS = (
+    "dispatch-dry-run",
+    "dispatch-dry-run-on-tag",
+    "dispatch-publish-request",
+)
 
 #: The resolver's answer per release mode. ``mode`` names the resolver's view,
 #: which the policy may narrow but must never widen.
@@ -132,6 +146,10 @@ DIRECT_PUSH = Invocation("", "", "push", TAG_REF, DIRECT_WORKFLOW_REF)
 DRY_RUN_CALL = Invocation(
     "false", "true", "pull_request", PULL_REF, CALLER_WORKFLOW_REF
 )
+#: A synthetic "resolver selected nothing" answer. It models a resolver defect
+#: rather than a reachable dispatch, because a manual dispatch is now forced to
+#: a dry run; the arrival is dispatch-shaped only to exercise the adapter's
+#: reusable classification.
 OTHER_EVENT_CALL = Invocation(
     "false", "false", "workflow_dispatch", BRANCH_REF, CALLER_WORKFLOW_REF
 )

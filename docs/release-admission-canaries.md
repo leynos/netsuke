@@ -48,15 +48,30 @@ The candidate is resolved once per run by `release-candidate`, using
 `.github/scripts/resolve_release_candidate.py`:
 
 - A tag release and a pull request's dry run build the commit the run is for.
+- A manual dispatch builds the candidate its `candidate-ref` input selects,
+  which defaults to `auto`.
 - A reusable-workflow caller may set `release.yml`'s `candidate-ref` input to
   another ref, or to `auto`, which selects the newest `-rcN` tag while it is
   also the newest version tag, and otherwise `main`. Admission only ever counts
   canaries that built the run's own commit, so a run of another candidate
   reports them as failures in observation mode.
-- There is no manual rehearsal trigger yet. The dry run's caller cannot offer
-  `workflow_dispatch` because the pinned `determine-release-modes` resolver from
-  `leynos/shared-actions` refuses that event, so `metadata` would fail before
-  any canary ran.
+
+A maintainer starts a rehearsal from the default branch, where GitHub reads the
+trigger:
+
+```sh
+gh workflow run release-dry-run.yml --ref main -f candidate-ref=auto
+```
+
+The Actions UI's **Run workflow** control offers the same input. `candidate-ref`
+defaults to `auto`; any other value is an explicit tag or branch to benchmark.
+A dispatch is always a dry run and never publishes, and it runs its own Windows
+native smoke because `ci.yml` does not run for a dispatch. The smoke and the
+staging release build the dispatched ref's `github.sha`, while the canaries
+build the selected candidate. A candidate other than `github.sha` yields
+evidence that cannot admit a release: admission is report-only on a dispatch,
+and the evidence producer records the canaries that built a different commit as
+failures.
 
 The canaries run on every tag release. On a pull request they run only when the
 pull request is marked ready for review or reopened, since each canary compiles

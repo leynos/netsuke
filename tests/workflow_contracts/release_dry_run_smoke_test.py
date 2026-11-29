@@ -1,19 +1,22 @@
 """The release dry run skips only the Windows smoke its pull request already ran.
 
 `release-dry-run.yml` rehearses the release on every pull request by calling
-`release.yml` with `dry-run: true`. Every job on that path builds or packages,
-except `windows-native-recipe-smoke`, which builds the debug binary and runs
-the native-recipe smoke. The same pull request's `ci.yml` already runs that
-exact build and smoke in `build-test-windows`. So the dry run skips the job,
-and nothing else.
+`release.yml` with `dry-run: true`, and on demand when a maintainer dispatches
+it. Every job on that path builds or packages, except
+`windows-native-recipe-smoke`, which builds the debug binary and runs the
+native-recipe smoke. The same pull request's `ci.yml` already runs that exact
+build and smoke in `build-test-windows`. So the pull-request dry run skips the
+job, and nothing else.
 
-Skipping it is only safe while three things hold, and each is asserted here:
+Skipping it is only safe while these things hold, and each is asserted here:
 
-1. The job is skipped on a dry run and on nothing else, so a tagged release
-   still runs it, and even a dry run runs it for an event `ci.yml` does not
-   answer (`ready_for_review`), where no gate run would cover it.
-2. `release` still needs it, so publication cannot proceed without it.
-3. The pull request still runs the same smoke: `ci.yml` calls the Windows gate
+1. The job is skipped on a pull request dry run and on nothing else, so a
+   tagged release still runs it, and a dry run runs it for an event `ci.yml`
+   does not answer (`ready_for_review`), where no gate run would cover it.
+2. A manual dispatch is not a pull request, so `ci.yml` never ran for it and
+   the smoke must run as a release-side event.
+3. `release` still needs it, so publication cannot proceed without it.
+4. The pull request still runs the same smoke: `ci.yml` calls the Windows gate
    on every event but the nightly Kani schedule, `build-test-windows` carries
    no condition of its own, and its smoke invocation is the release job's,
    token for token.
@@ -48,8 +51,13 @@ SMOKE_SCRIPT = "./scripts/windows-recipe-smoke.ps1"
 #: appended disjunct or a different output name fails rather than passing.
 DRY_RUN_SKIP = (
     "needs.metadata.outputs.dry_run != 'true' "
-    "|| github.event.action == 'ready_for_review'"
+    "|| github.event.action == 'ready_for_review' "
+    "|| github.event_name == 'workflow_dispatch'"
 )
+
+#: Non-pull-request dry-run events with no CI run behind them. `ci.yml` is the
+#: pull-request gate, so a dispatch must get its smoke from the release side.
+RELEASE_SIDE_SMOKE_EVENTS = frozenset({"workflow_dispatch"})
 
 #: The only condition `ci.yml` may put on its Windows gate. The nightly
 #: schedule exists for the Kani proofs alone (ADR-0039), and this expression is
@@ -131,6 +139,19 @@ def test_every_skipped_dry_run_event_is_one_ci_also_runs() -> None:
     for kind in UNCOVERED_BY_CI:
         assert f"github.event.action == '{kind}'" in DRY_RUN_SKIP, (
             f"the smoke must run for {kind}, which no CI run covers"
+        )
+
+
+def test_a_manual_dispatch_runs_the_release_side_smoke() -> None:
+    """Run the smoke for a dispatch, which no CI run covers.
+
+    `ci.yml` answers pull requests, not dispatch. A manual rehearsal is the
+    only build of its candidate, so skipping its Windows smoke would leave the
+    rehearsal with less coverage than a pull request's.
+    """
+    for event_name in RELEASE_SIDE_SMOKE_EVENTS:
+        assert f"github.event_name == '{event_name}'" in DRY_RUN_SKIP, (
+            f"the smoke must run for {event_name}, which no CI run covers"
         )
 
 

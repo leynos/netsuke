@@ -31,9 +31,6 @@ name: Release Binary
           otherwise `main`. Any other value is resolved as a Git ref, and a
           branch name also as its `origin/` remote-tracking branch. A
           publishing run admits only canaries that built its own commit.
-          No trigger in this repository sets it yet: the pinned release-mode
-          resolver refuses `workflow_dispatch`, so a manual rehearsal that
-          would offer it waits on that support.
         required: false
         type: string
         default: ''
@@ -360,12 +357,16 @@ jobs:
     # tests/workflow_contracts/release_dry_run_smoke_test.py holds all three
     # halves.
     #
-    # The one dry-run event CI does not also answer is `ready_for_review`:
-    # `ci.yml` runs on opened, synchronize and reopened only. A draft marked
-    # ready after its base moved gets a new merge ref and no CI run, so the
-    # smoke runs for that event rather than be skipped with nothing covering
-    # it.
-    if: needs.metadata.outputs.dry_run != 'true' || github.event.action == 'ready_for_review'
+    # The one pull-request dry-run event CI does not also answer is
+    # `ready_for_review`: `ci.yml` runs on opened, synchronize and reopened
+    # only. A draft marked ready after its base moved gets a new merge ref and
+    # no CI run, so the smoke runs for that event rather than be skipped with
+    # nothing covering it. A manual dispatch is not a pull request at all, so
+    # `ci.yml` never ran for it and the smoke must run here.
+    if: >-
+      needs.metadata.outputs.dry_run != 'true' ||
+      github.event.action == 'ready_for_review' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:
