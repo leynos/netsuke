@@ -3061,10 +3061,11 @@ on a dispatch, so a candidate other than `github.sha` produces evidence that
 cannot admit a release.
 
 The `auto` rule's exact ordering remains an open question on
-[#598](https://github.com/leynos/netsuke/issues/598). Whether an undotted `rc2`
-ranks below `rc10` (SemVer's numeric pre-release precedence says it does), and
-whether a stable tag should make `auto` fall back to `main` instead of
-rehearsing the newest RC, are both still under discussion. Pass an explicit
+[#598](https://github.com/leynos/netsuke/issues/598). An undotted `rcN` is
+compared as text, so `rc10` ranks below `rc2`; whether it should rank
+numerically is undecided. A stable tag outranks an RC of the same version, so
+`auto` falls back to `main` rather than rehearsing the newest RC; whether a
+stable tag should supersede an RC is also undecided. Pass an explicit
 `candidate-ref` when a rehearsal must pin a particular candidate.
 
 The dry run still enters the `release` job to rehearse staging. The package
