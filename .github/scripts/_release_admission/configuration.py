@@ -1,8 +1,10 @@
 """Resolve the release-admission gate's configuration from the environment.
 
 This module owns everything the gate reads *before* it runs an operation: the
-required variables and diagnostics, the optional values and their defaults, the
-artefact paths, and the adapter programs and sinks the run is wired from.
+required variables and diagnostics, the optional values and their defaults, and
+the adapter programs and sinks the run is wired from. The two artefact path
+value objects it resolves live in :mod:`destination`, beside the ``dirname(1)``
+rule their creation depends on.
 
 It is separate from :mod:`gate` because the two halves answer different
 questions: this one asks what the gate was *told*, ``gate`` what it then
@@ -30,6 +32,7 @@ import typing as typ
 from pathlib import Path
 
 from . import commands, environment, evidence, filesystem, policy, telemetry
+from .destination import Destination, OutputPath, directory_name
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -50,6 +53,13 @@ ENFORCE_VARIABLE = "NETSUKE_RELEASE_ADMISSION_ENFORCE"
 METRICS_FILE_VARIABLE = "NETSUKE_RELEASE_ADMISSION_METRICS_FILE"
 TRACE_FILE_VARIABLE = "NETSUKE_RELEASE_ADMISSION_TRACE_FILE"
 TEMPORARY_DIRECTORY_VARIABLE = "RUNNER_TEMP"
+#: The event that started the run, and the pull request head it names. The head
+#: is step data supplied by this repository's workflow, never caller input: it
+#: exists so a non-enforcing pull-request rehearsal can compare the run with the
+#: commit the run started on, which is the pull request's head rather than the
+#: synthetic merge commit ``GITHUB_SHA`` names.
+EVENT_NAME_VARIABLE = "GITHUB_EVENT_NAME"
+PULL_REQUEST_HEAD_VARIABLE = "NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD"
 
 #: The default artefact paths, relative to ``RUNNER_TEMP`` or the fallback.
 METRICS_FILE_NAME = "netsuke-release-admission-metrics.jsonl"
@@ -76,6 +86,10 @@ class Configuration:
     max_evidence_age_seconds: str
     timeout_seconds: str
     enforcement: str
+    #: The event that started the run and the pull request head it names, kept
+    #: verbatim. Only :mod:`run_head` decides whether either may be used.
+    event_name: str
+    pull_request_head: str
     #: Whether the interim block is lifted, and the producer's digest.
     producer_trusted: bool
     evidence_digest: str
@@ -136,6 +150,12 @@ def resolve_configuration(
     ``producer_trusted`` is true only for the exact text ``true``, and
     ``evidence_digest`` is read verbatim; enforcement needs both to hold.
 
+    ``event_name`` and ``pull_request_head`` are read verbatim, with the empty
+    string as the documented default and no trimming, case folding, or other
+    normalisation. :mod:`run_head` is the one place that decides whether they
+    license a different expected run head, and it refuses rather than falling
+    back to ``GITHUB_SHA`` when a permitted rehearsal carries no usable head.
+
     Returns
     -------
     Configuration
@@ -186,6 +206,10 @@ def resolve_configuration(
             variables, TIMEOUT_VARIABLE, str(policy.DEFAULT_OPERATION_TIMEOUT_SECONDS)
         ),
         enforcement=enforcement,
+        event_name=environment.optional(variables, EVENT_NAME_VARIABLE, ""),
+        pull_request_head=environment.optional(
+            variables, PULL_REQUEST_HEAD_VARIABLE, ""
+        ),
         producer_trusted=environment.is_exactly_true(
             variables, evidence.PRODUCER_TRUST_VARIABLE
         ),
@@ -235,7 +259,7 @@ def prepare_destination(
         _refusing(
             "release-admission could not create the directory for",
             target,
-            functools.partial(file_system.make_parent, Path(_directory_name(target))),
+            functools.partial(file_system.make_parent, Path(directory_name(target))),
         )
     for target in sinks.bindings():
         _refusing(
@@ -265,104 +289,12 @@ def require_workflow_output(variables: cabc.Mapping[str, str]) -> str:
     return _required(variables, OUTPUT_VARIABLE, OUTPUT_DIAGNOSTIC)
 
 
-@dataclasses.dataclass(frozen=True, slots=True)
-class Destination:
-    """Hold the two artefact files the gate writes and names in its outputs.
-
-    The paths are derived together and consumed together -- by the sinks, the
-    artefact creation, and the workflow outputs -- so they travel as one value.
-    """
-
-    metrics_file: OutputPath
-    trace_file: OutputPath
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class OutputPath:
-    """Carry one artefact path in both forms its two consumers need.
-
-    ``configured`` is the string the operator supplied, verbatim, and
-    ``directory`` is the parent the shell's ``mkdir -p "$(dirname "$file")"``
-    named for it. They are not interchangeable: the configured string reaches
-    *every* observable boundary -- the argument a sink adapter is named with,
-    the workflow outputs, and the open that truncates the file -- so a path's
-    original spelling survives wherever the shell preserved it. ``directory``
-    is the ``mkdir`` operand alone, and :func:`_directory_name` is where its
-    difference from :attr:`~pathlib.Path.parent` is set out.
-
-    Rendering ``Path`` back to text at any of the configured boundaries would
-    rewrite the operator's spelling, and at the truncation open it would change
-    which file is written: ``Path("metrics.jsonl/")`` drops the slash, so the
-    resolved form creates the regular file where the shell's redirection
-    refused one. A trailing slash is a filesystem distinction rather than a
-    cosmetic one, which is why :class:`~.filesystem.FileSystem` truncates by
-    the configured spelling and makes the parent by this operand.
-    """
-
-    configured: str
-    directory: Path
-
-    @classmethod
-    def of(
-        cls, variables: cabc.Mapping[str, str], variable: str, default: str
-    ) -> OutputPath:
-        """Resolve one artefact path from its variable and default."""
-        configured = environment.optional(variables, variable, default)
-        return cls(configured=configured, directory=Path(_directory_name(configured)))
-
-
 def _required(variables: cabc.Mapping[str, str], variable: str, diagnostic: str) -> str:
     """Return a required variable, refusing an unset or empty value."""
     value = variables.get(variable)
     if not value:
         raise ConfigurationError(diagnostic)
     return value
-
-
-def _directory_name(configured: str) -> str:
-    """Return the directory the shell's ``dirname`` named for *configured*.
-
-    The shell computed the ``mkdir`` operand as ``$(dirname "$file")``, so the
-    operand is coreutils ``dirname(1)`` applied to the operator's own string --
-    not the configured path's :attr:`~pathlib.Path.parent`, and not
-    :func:`os.path.dirname` either. All three disagree somewhere, and the
-    disagreement that matters is a final ``/.``: ``dirname(1)`` answers
-    ``reports`` for ``reports/.``, ``Path("reports/.").parent`` answers ``.``,
-    and making the latter is a no-op, so the truncation would then fail with
-    ``No such file or directory`` where the shell had already created
-    ``reports`` and failed with ``Is a directory``.
-
-    :func:`os.path.dirname` is the near miss rather than the answer: it answers
-    ``reports`` for ``reports/`` where ``dirname(1)`` answers ``.``, which would
-    put a new divergence where the trailing-slash cases already look.
-
-    Returns
-    -------
-    str
-        The parent directory of the configured string, spelled as the shell's
-        ``dirname`` spelled it.
-
-    Examples
-    --------
-    >>> _directory_name("reports/."), _directory_name("reports/")
-    ('reports', '.')
-    >>> _directory_name("/obs//m.jsonl"), _directory_name("obs//")
-    ('/obs', '.')
-    >>> _directory_name("/"), _directory_name("")
-    ('/', '.')
-    """
-    # dirname(1)'s own algorithm: strip the trailing separators first, so a
-    # string that was *only* separators has no final component to shed, then
-    # shed everything from the last remaining separator onwards. A path with no
-    # separator left has no directory part and names the current directory; one
-    # whose directory part is empty is the filesystem root.
-    stripped = configured.rstrip("/")
-    if not stripped:
-        return "/" if configured.startswith("/") else "."
-    parent, separator, _ = stripped.rpartition("/")
-    if not separator:
-        return "."
-    return parent.rstrip("/") or "/"
 
 
 def _refusing(lead: str, target: str, operation: cabc.Callable[[], None]) -> None:

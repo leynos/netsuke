@@ -69,6 +69,29 @@ def _needs_entry(
     return entry
 
 
+def event_context(scenario: Scenario) -> dict[str, object]:
+    """Build the ``github.event`` payload one scenario's expressions see.
+
+    The admission step's expected-run-head expression reads
+    ``pull_request.head.sha``. A ``pull_request`` invocation's payload names the
+    pull request's own head; every other event has no ``pull_request`` payload,
+    and the runner renders the property as the empty string, which is what
+    :attr:`Scenario.rendered_pull_request_head` supplies. Modelling the
+    rendered value keeps the evaluator fail-closed for a genuinely unknown path:
+    a mistyped property is still an unknown path, while the one property GitHub
+    would render empty is carried explicitly rather than as an error.
+
+    Returns
+    -------
+    dict[str, object]
+        The event action and the rendered pull request head.
+    """
+    return {
+        "action": scenario.event_action,
+        "pull_request": {"head": {"sha": scenario.rendered_pull_request_head}},
+    }
+
+
 def job_contexts(
     scenario: Scenario,
     outputs: cabc.Mapping[str, str],
@@ -103,11 +126,11 @@ def job_contexts(
         },
         "status": {"cancelled": cancelled},
         "github": {
-            "event": {"action": scenario.event_action},
+            "event": event_context(scenario),
             "event_name": scenario.arrival.event_name,
             "sha": GITHUB_SHA,
         },
     }
 
 
-__all__ = ("Resolution", "job_contexts")
+__all__ = ("Resolution", "event_context", "job_contexts")

@@ -138,6 +138,36 @@ def contains_unquoted_or(expression: str) -> bool:
     )
 
 
+def unquoted_text(expression: str) -> str:
+    """Return *expression* with every string literal removed.
+
+    A contract that forbids a context path -- a write guard reading the pull
+    request's head, say -- must search the expression's operators and paths, not
+    a comment or an expected value that happens to spell the same text inside a
+    literal.
+
+    Parameters
+    ----------
+    expression : str
+        An Actions expression, with or without the ``${{ }}`` wrapper.
+
+    Returns
+    -------
+    str
+        The expression's text outside every string literal, with the literals
+        and their quotes removed.
+
+    Examples
+    --------
+    >>> "pull_request.head.sha" in unquoted_text("a && b == 'pull_request.head.sha'")
+    False
+    >>> expression = "github.event.pull_request.head.sha != ''"
+    >>> "pull_request.head.sha" in unquoted_text(expression)
+    True
+    """
+    return "".join(expression[index] for index, _ in _unquoted_positions(expression))
+
+
 #: A whole expression holding exactly one single-quoted string literal.
 _LITERAL_EXPRESSION = re.compile(r"^\$\{\{\s*'(?P<literal>(?:[^']|'')*)'\s*\}\}$")
 

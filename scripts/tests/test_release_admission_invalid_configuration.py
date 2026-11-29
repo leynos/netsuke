@@ -49,6 +49,31 @@ INVALID_CONFIGURATION_TRACE_SIGNATURES = [
     ("trace_delivery", "verify_evidence", "success", "none"),
 ]
 
+EVENT_NAME_VARIABLE = "GITHUB_EVENT_NAME"
+PULL_REQUEST_HEAD_VARIABLE = "NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD"
+PULL_REQUEST_HEAD = "b" * 40
+
+#: Every state of the expected-run-head inputs the gate must refuse. ``None``
+#: removes the variable and the empty string exports it empty; the malformed
+#: values cover a case variant, the wrong width on either side, padding, and a
+#: trailing newline. All but the last are supplied to a non-enforcing pull
+#: request, where a missing head is refused as well; the last is supplied to a
+#: push, because a nonempty malformed head is refused on every run.
+INVALID_RUN_HEAD_STATES = [
+    pytest.param("pull_request", None, id="pull-request-head-unset"),
+    pytest.param("pull_request", "", id="pull-request-head-empty"),
+    pytest.param("pull_request", "B" * 40, id="pull-request-head-uppercase"),
+    pytest.param("pull_request", "b" * 39, id="pull-request-head-short"),
+    pytest.param("pull_request", "c" * 64, id="pull-request-head-64-characters"),
+    pytest.param(
+        "pull_request", f" {PULL_REQUEST_HEAD} ", id="pull-request-head-padded"
+    ),
+    pytest.param(
+        "pull_request", f"{PULL_REQUEST_HEAD}\n", id="pull-request-head-newline"
+    ),
+    pytest.param("push", "not-a-revision", id="push-head-malformed"),
+]
+
 
 def _trace_signature(trace: dict[str, object]) -> tuple[object, ...]:
     """Return the bounded fields that identify one trace record."""
@@ -175,6 +200,71 @@ def test_invalid_configuration_fails_before_running_admission_operations(
     assert [_trace_signature(trace) for trace in run.traces] == (
         INVALID_CONFIGURATION_TRACE_SIGNATURES
     ), "early configuration failure must retain the bounded trace hand-off sequence"
+
+
+@pytest.mark.parametrize(("event_name", "head"), INVALID_RUN_HEAD_STATES)
+def test_an_unusable_run_head_is_refused_before_any_operation(
+    cmd_mox: CmdMox,
+    tmp_path: pathlib.Path,
+    event_name: str,
+    head: str | None,
+) -> None:
+    """Verify a rehearsal with no usable head fails closed before every effect.
+
+    Parameters
+    ----------
+    cmd_mox
+        Active controller whose shims stand in for every adapter.
+    tmp_path
+        Isolated output directory for the gate.
+    event_name
+        The event the run is supplied with.
+    head
+        The pull request head value, or ``None`` to remove the variable.
+
+    Notes
+    -----
+    This is the one refusal that has no fallback: substituting ``GITHUB_SHA``
+    for a missing head would make a permitted rehearsal report
+    ``candidate_mismatch``, which reads as an evidence problem and never reaches
+    the manifest. A malformed head is refused on every run because it cannot
+    have come from ``github.event.pull_request.head.sha``, so ignoring it would
+    hide a broken workflow expression.
+
+    The gate classifies the refusal as ``failure``/``unknown`` and raises it
+    before any admission operation, so no adapter is reached, exactly one gate
+    metric is written, and the bounded trace hand-off is unchanged.
+    """
+    adapted = install_adapted(cmd_mox)
+    run = run_gate(
+        cmd_mox,
+        tmp_path,
+        evidence_state="fresh",
+        extra_environment={
+            **adapted.variables(cmd_mox),
+            EVENT_NAME_VARIABLE: event_name,
+            PULL_REQUEST_HEAD_VARIABLE: head,
+        },
+    )
+
+    assert run.result.returncode == 1, (
+        "an unusable expected run head must fail the configuration check"
+    )
+    _assert_unreachable_boundaries(adapted, expected_clock_calls=0)
+    METRICS_VALIDATOR.validate_metrics(run.metrics)
+    METRICS_VALIDATOR.validate_traces(run.traces)
+    assert run.metrics == INVALID_CONFIGURATION_METRICS, (
+        "an unusable expected run head must emit only the fixed failure metric"
+    )
+    assert run.outputs["gate-outcome"] == "failure", (
+        "an unusable expected run head must publish failure"
+    )
+    assert run.outputs["gate-error-category"] == "unknown", (
+        "an unusable expected run head must publish the fixed unknown category"
+    )
+    assert [_trace_signature(trace) for trace in run.traces] == (
+        INVALID_CONFIGURATION_TRACE_SIGNATURES
+    ), "the refusal must retain the bounded trace hand-off sequence"
 
 
 @pytest.mark.parametrize(

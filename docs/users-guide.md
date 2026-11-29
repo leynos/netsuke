@@ -193,6 +193,14 @@ demonstrated, that block refuses every manifest with that category, the
 producer's own included. Observation mode is unaffected: a pull-request dry run
 still reports the manifest it read.
 
+A pull-request run is judged against the pull request's own head commit rather
+than the synthetic merge commit `GITHUB_SHA` names, so the dry run reaches the
+manifest check instead of failing at the workflow-run identity check; an
+enforcing run, including one reached from a pull request, still requires the
+run's head to be `GITHUB_SHA`. A rehearsal's observed `success` is evidence
+that the manifest verified, not approval to publish: every write job requires
+an enforcing run whose candidate is the run's own `github.sha`.
+
 When a publication is interrupted, rerun the crates.io publisher job. It
 re-probes the registry before any mutation: an absent version is published from
 the retained bytes, an identical version skips the upload and verifies the

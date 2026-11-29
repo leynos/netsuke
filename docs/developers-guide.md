@@ -3420,6 +3420,23 @@ An environment value such as `fresh` is not evidence and must never substitute
 for a real evidence producer, and any value that is neither `true` nor `false`
 fails closed as an unknown gate result.
 
+The commit a run must report is a separate decision from the candidate it
+releases. `GITHUB_SHA` is the candidate on every run, but GitHub starts a
+`pull_request` workflow on a synthetic merge commit (`refs/pull/N/merge`), so
+that run's own API `head_sha` is the pull request's head. `run_head` selects
+the pull request's head for exactly one shape — `GITHUB_EVENT_NAME` exactly
+`pull_request` and enforcement exactly `false` — and `GITHUB_SHA` for every
+other run, including every enforcing run. The workflow supplies the head as
+step data only: the variable `NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD`
+carries `${{ github.event.pull_request.head.sha }}`. It is neither candidate
+identity nor publication authority, and no commit query, fetch, manifest
+comparison, or published `candidate-commit` reads it. A permitted rehearsal
+with a missing or malformed head fails closed as `failure`/`unknown` before any
+operation runs, rather than falling back to `GITHUB_SHA`; a nonempty malformed
+head is refused on every run. The runtime harness pins
+`GITHUB_EVENT_NAME=push`, so every default case remains a non-pull-request run
+and only the case that states the event exercises the exception.
+
 The four jobs that hold `contents: write`, `packages: write`, or
 `id-token: write` require the gate explicitly. Each declares
 `release-admission-canaries` and `package-crate` as dependencies and carries
@@ -3631,10 +3648,12 @@ The gate logic is Python, per the estate rule in
 runs with `uv run`, with configuration and project discovery disabled as
 described above, which resolves its declared dependencies at invocation. Its
 implementation is split across `.github/scripts/_release_admission/`: `policy`
-owns the pure bounded classifications, including `classify_run_head` for the
-run a lookup reported, `publishable_revision` for the narrower value written to
-`GITHUB_OUTPUT`, and `enforcement_label` for the mode the write jobs compare
-with `'true'`, `manifest` owns the candidate-bound evidence document, its
+owns the pure bounded classifications, `publishable_revision` for the narrower
+value written to `GITHUB_OUTPUT`, and `enforcement_label` for the mode the
+write jobs compare with `'true'`, `run_head` owns which commit a workflow run
+must report — the pull request's own head for a non-enforcing `pull_request`
+rehearsal and `GITHUB_SHA` for every other run, including every enforcing one —
+and classifies the run lookup against that expected head, `manifest` owns the candidate-bound evidence document, its
 schema version, field readers, and its single refusal, `evidence` owns the
 freshness and admission decisions over a parsed manifest, the bounded maximum
 age, and the variables that set it, `admission_evidence` owns the shared read
@@ -3653,7 +3672,9 @@ truncates the artefacts, and performs the bounded evidence read with
 `read_bytes`, which refuses a document past its byte bound with
 `EvidenceTooLargeError` and a path that is not a regular file with
 `NotRegularFileError`, `configuration` resolves the environment the gate is
-told, and `gate` composes the operations and reporting. The workflow's
+told, including the event name and pull request head it keeps verbatim,
+`destination` carries the two artefact paths in the configured spelling and
+the `mkdir` operand, and `gate` composes the operations and reporting. The workflow's
 `astral-sh/setup-uv` step provisions the interpreter; `uv` reads the entry
 point's own `requires-python` and dependency pins rather than the workflow
 restating them.
@@ -3717,15 +3738,15 @@ those boundaries with the same string. Neither creation step normalizes it
 either: the truncation opens the configured spelling, because
 `Path("metrics.jsonl/")` drops the slash and would create the regular file the
 shell's redirection refused, and `mkdir` is given the parent that
-`configuration._directory_name` derives from the configured string, which
+`destination.directory_name` derives from the configured string, which
 reproduces coreutils `dirname(1)` — the operand the shell's
 `$(dirname "$file")` produced. The path's `Path.parent` is not that operand:
 `Path("reports/.")` normalizes the trailing `/.` away and its parent is `.`,
-where `dirname(1)` answers `reports`. The port carries both forms in an
-`OutputPath`. Creation is still two-phase: both parent directories are made
-before either file is truncated, so a refused trace parent leaves the metrics
-file untouched, and a filesystem refusal prints one bounded diagnostic rather
-than escaping as an uncaught traceback.
+where `dirname(1)` answers `reports`. The port carries both forms in a
+`destination.OutputPath`. Creation is still two-phase: both parent directories
+are made before either file is truncated, so a refused trace parent leaves the
+metrics file untouched, and a filesystem refusal prints one bounded diagnostic
+rather than escaping as an uncaught traceback.
 
 Start-up is four steps behind one seam, and the seam is what makes the claim
 above testable. `configuration.resolve_destination` and
@@ -6577,6 +6598,7 @@ repository-local pytest configuration and cache state:
 - `scripts/tests/test_release_admission_producer_trust.py`
 - `scripts/tests/test_release_admission_cross_repository.py`
 - `scripts/tests/test_release_admission_sink_persistence.py`
+- `scripts/tests/test_release_admission_pull_request_head.py`
 - `scripts/tests/test_release_admission_harness_isolation.py`
 
 The module list is itself contractual.

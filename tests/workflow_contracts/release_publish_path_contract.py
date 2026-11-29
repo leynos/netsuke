@@ -17,6 +17,7 @@ from action_run_sources import action_sources
 from release_admission_gate_contract import (
     check_admission_enforcement,
     check_admission_source_pin,
+    check_admission_expected_head,
 )
 from release_dispatch_trigger_contract import (
     DISPATCH_INPUT,
@@ -79,6 +80,28 @@ from workflow_loading import (
     workflow_job,
 )
 
+CALLER_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release-dry-run.yml"
+#: The jobs a rehearsal must never wait on. Either would make the read-only
+#: lane depend on a publishing decision, so a failed, skipped or refused gate
+#: would take the dry run down with it -- precisely the reachability the
+#: rehearsal exists to keep.
+RELEASE_FORBIDDEN_NEEDS = {"package-crate", ADMISSION_JOB}
+#: The only `with:` keys the caller's release job may pass. `candidate-ref` is
+#: the one addition a manual rehearsal needs; `publish` and secrets stay banned.
+CALLER_WITH_KEYS = frozenset({"dry-run", "candidate-ref"})
+
+
+
+"""Aggregate the release publish-path contract checks.
+This module composes the checks that decide whether a release run may reach a
+write-enabled job: the authorization wiring, the metadata-output resolver, and
+the publication, verification and consumer-smoke paths. The authorization
+decision itself comes from ``scripts/authorize_release_writes.py`` through
+``release_publish_path_scenario_model``, so the contract checks the same rule a
+live run applies. The scenario table lives in
+``release_publish_path_scenarios``.
+Run via ``make test-workflow-contracts``.
+"""
 CALLER_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release-dry-run.yml"
 #: The jobs a rehearsal must never wait on. Either would make the read-only
 #: lane depend on a publishing decision, so a failed, skipped or refused gate
@@ -275,6 +298,7 @@ def _check_scenario(check: ScenarioCheck) -> None:
     )
     check_native_smoke_job(check.release, scenario, outputs, check.violations)
     check_admission_enforcement(check.release, scenario, outputs, check.violations)
+    check_admission_expected_head(check.release, scenario, check.violations)
     check_build_uploads(
         check.release,
         check.build,
