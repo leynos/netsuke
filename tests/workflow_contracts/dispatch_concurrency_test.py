@@ -10,7 +10,7 @@ release. These contracts pin both expressions and the no-cancellation rule.
 Run via ``make test-workflow-contracts``.
 """
 
-from pathlib import Path
+import typing as typ
 
 from workflow_loading import (
     RELEASE_WORKFLOW_PATH,
@@ -18,6 +18,9 @@ from workflow_loading import (
     load_workflow,
     require_mapping,
 )
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
 
 CALLER_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release-dry-run.yml"
 
@@ -38,7 +41,13 @@ RELEASE_GROUP = (
 
 
 def _concurrency(path: Path) -> dict[str, object]:
-    """Return a workflow's top-level concurrency mapping."""
+    """Return a workflow's top-level concurrency mapping.
+
+    Returns
+    -------
+    dict[str, object]
+        The workflow's ``concurrency:`` mapping.
+    """
     return require_mapping(load_workflow(path).get("concurrency"), "concurrency")
 
 
@@ -48,6 +57,11 @@ def _release_group_for(event_name: str, ref: str, run_id: str) -> str:
     The expression is a two-branch choice, so mirroring that choice here keeps
     the semantic check readable without reimplementing the Actions expression
     grammar. The exact expression is pinned separately.
+
+    Returns
+    -------
+    str
+        The concurrency group the expression renders for that run.
     """
     if event_name == "workflow_dispatch":
         return f"release-{run_id}"
