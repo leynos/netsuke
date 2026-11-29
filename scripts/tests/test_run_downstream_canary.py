@@ -70,7 +70,7 @@ def test_selectors_reach_generation_and_every_target(canary: Canary) -> None:
 
     assert canary.log.read_text(encoding="utf-8").splitlines() == [
         "netsuke --verbose generate --output build.ninja lane=sqlite url=-",
-        "ninja -f build.ninja lint lane=sqlite url=-",
+        "ninja -f build.ninja -- lint lane=sqlite url=-",
     ], "both tools should see the selected lane"
 
 
@@ -211,7 +211,7 @@ def test_ninja_is_resolved_on_the_child_environment_path(canary: Canary) -> None
         canary.log
         .read_text(encoding="utf-8")
         .splitlines()[-1]
-        .startswith("child-ninja -f build.ninja lint")
+        .startswith("child-ninja -f build.ninja -- lint")
     ), "the Ninja on the child environment's PATH must be the one that runs"
 
 

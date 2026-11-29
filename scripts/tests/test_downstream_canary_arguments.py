@@ -62,8 +62,8 @@ def test_one_input_can_carry_every_target_and_selector(canary: Canary) -> None:
 
     assert (generate_status, run_status) == (0, 0), "both steps should pass"
     assert canary.log.read_text(encoding="utf-8").splitlines()[1:] == [
-        "ninja -f build.ninja lint lane=sqlite url=-",
-        "ninja -f build.ninja test lane=sqlite url=-",
+        "ninja -f build.ninja -- lint lane=sqlite url=-",
+        "ninja -f build.ninja -- test lane=sqlite url=-",
     ], "each listed target should run with the selected lane"
 
 
