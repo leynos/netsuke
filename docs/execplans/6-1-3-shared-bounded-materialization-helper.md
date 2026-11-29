@@ -1950,11 +1950,11 @@ conflict in `Decision log`, and escalate.
   one more. `git diff --numstat` over `.rs` paths outside `verus/` now sums to
   3,415 added and 1 deleted, and `substitution/posix.rs` is byte-identical to
   the base: the whole ANSI-C contribution is the 28-line regression test. The
-  file counts are unchanged at 56 changed, 41 with the Verus crate and mutation
-  patches excluded, and 35 with the snapshots excluded too. The accepted
-  ceiling is unchanged and the candidate is further inside it; this amendment
-  records the reduction rather than leaving a figure that no longer matches the
-  tree.
+  file counts fall by one with it, to 55 changed, 40 with the Verus crate and
+  mutation patches excluded, and 34 with the snapshots excluded too. The
+  accepted ceiling is unchanged and the candidate is further inside it; this
+  amendment records the reduction rather than leaving a figure that no longer
+  matches the tree.
 - D-23. Decision: correct the Kani stopping condition rather than leave a cap
   the runs did not obey, and state the two measurements it conflated. The
   correction is recorded here; whether the whole-suite exception is acceptable
