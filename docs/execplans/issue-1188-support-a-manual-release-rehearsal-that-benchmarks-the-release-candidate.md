@@ -125,11 +125,22 @@ Record the #598 `auto` ordering questions as known limitations.
 
 - [x] Branch renamed and based on PR #780's head; upstream tracking set.
 - [x] Lody session linked in an issue comment.
-- [x] Task 1 implemented in shared-actions; focused tests pass.
-- [ ] Task 1 gates green and merged; merge SHA recorded.
-- [ ] Task 2 pin bump and contract scenarios.
-- [ ] Task 3 trigger, smoke and contract updates.
-- [ ] Task 4 documentation.
+- [x] Task 1 implemented in shared-actions and opened as PR #718. The first
+      pushed head (`bc18e467`) is green and CodeRabbit-approved; a successor
+      (`09212734`) adds the `ActionInputs` injection seam, null-`inputs`
+      tolerance, a Hypothesis property test and assertion diagnostics, and is
+      waiting on its local re-gate before being pushed.
+- [x] Task 1 gates green on `bc18e467` in shared-actions: `make check-fmt`,
+      `make typecheck`, `make lint`, the focused suites, and a sanitized
+      repository-wide suite (4037 passed, six host-gap modules excluded).
+- [x] PR #780's one unresolved CodeRabbit finding fixed locally as
+      `1abf23f45`; its full gates are running before the push and merge.
+- [x] Tasks 2–4 implemented in this branch: dispatch scenarios, exact trigger
+      and input contracts, smoke mutation, concurrency context, and docs.
+- [ ] Task 1 merged; shared-actions squash SHA recorded.
+- [ ] PR #780 merged; this branch rebased onto the new `main`.
+- [ ] Pin bumped and the full Netsuke gate set run on the final head.
+- [ ] Draft PR opened, reviewed, merged, and the dispatch rehearsal verified.
 
 ## Outcomes & retrospective
 
