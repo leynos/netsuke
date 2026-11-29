@@ -19,6 +19,11 @@
 //! still gets the right arithmetic. The ascending property checks that state
 //! against an independently written whole-set oracle.
 //!
+//! Both generators exclude names Windows resolves to a device before the
+//! filesystem sees them, so a property never fails for a reason that belongs to
+//! the host rather than to retention. [`is_windows_device_name`] carries the
+//! rule and the directed cases pin it.
+//!
 //! The module name is load-bearing twice over. Its `proptests` suffix is what
 //! `make proptest` selects on: that target filters by test-name segment, so a
 //! property outside such a module never runs in the focused loop. Its
@@ -29,6 +34,7 @@
 use super::*;
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
+use rstest::rstest;
 use std::ops::RangeInclusive;
 
 /// Select lexically, accepting each candidate that still fits both budgets.
@@ -92,39 +98,68 @@ fn hash(bytes: &[u8]) -> u64 {
     })
 }
 
-/// Return whether `name` is a Windows reserved device name.
+/// Return whether `name` names a Windows device rather than a file.
 ///
-/// Windows resolves `con`, `prn`, `aux`, `nul`, `com1`–`com9` and `lpt1`–`lpt9`
-/// to devices in every directory and whatever extension they carry, so
-/// `prn.dd` cannot be created as a sidecar there even though it matches the
-/// generated name shape. Such a name can never reach the retention pass on the
-/// host it would fail on, so generating one only tests the filesystem.
+/// Windows resolves a device name in every directory, in any letter case, and
+/// regardless of what follows it: the compared text is everything before the
+/// first `.`, so `prn.dd`, `PrN` and `nul.tar.gz` all name devices, and
+/// `prn.dd` cannot be created as a sidecar however well it matches the
+/// generated shape. The reserved stems are `CON`, `PRN`, `AUX`, `NUL`, and
+/// `COM` or `LPT` followed by exactly one of `1`–`9` or the superscript digits
+/// `¹`, `²` and `³`; `COM0` and `COM10` are ordinary names. Only the four bare
+/// stems are reachable from the generated `[a-z]{1,4}` base, and the numbered
+/// families keep the predicate correct if that shape ever widens.
 fn is_windows_device_name(name: &str) -> bool {
-    let stem = name.strip_suffix(".dd").unwrap_or(name);
-    if matches!(stem, "con" | "prn" | "aux" | "nul") {
-        return true;
+    /// Report whether `stem` is a device name ignoring letter case.
+    fn is_device_stem(stem: &str) -> bool {
+        let is_bare_device = ["con", "prn", "aux", "nul"]
+            .iter()
+            .any(|device| stem.eq_ignore_ascii_case(device));
+        let is_numbered_device = ["com", "lpt"].iter().any(|prefix| {
+            stem.get(..prefix.len())
+                .is_some_and(|device| device.eq_ignore_ascii_case(prefix))
+                && stem
+                    .get(prefix.len()..)
+                    .is_some_and(is_single_device_number)
+        });
+        is_bare_device || is_numbered_device
     }
-    ["com", "lpt"].iter().any(|prefix| {
-        stem.strip_prefix(prefix).is_some_and(|number| {
-            // Only the single digits 1–9 name devices; `com0` and `com10` are
-            // ordinary filenames.
-            number.len() == 1 && number != "0" && number.bytes().all(|b| b.is_ascii_digit())
-        })
+
+    /// Report whether `number` names exactly one device in its family.
+    ///
+    /// Microsoft lists the superscript forms beside the digits, so `COM¹` and
+    /// `COM1` name the same device while `COM10` names none.
+    fn is_single_device_number(number: &str) -> bool {
+        matches!(
+            number,
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+        )
+    }
+
+    let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
+    is_device_stem(stem)
+}
+
+/// Generate one sidecar name that a Windows host can create.
+///
+/// Filtering each name rather than each generated map keeps the rejection next
+/// to the value that caused it, and lets both properties share one domain.
+fn writable_sidecar_name() -> impl Strategy<Value = String> {
+    "[a-z]{1,4}\\.dd".prop_filter("sidecar names must be creatable on Windows", |name| {
+        !is_windows_device_name(name)
     })
 }
 
 /// Generate candidate sidecars that a Windows host can actually create.
 ///
-/// The properties materialise their candidates as files, so the generator
-/// excludes names no host in the CI matrix can write. Filtering here rather
-/// than in each property keeps the two candidate sets shaped alike.
+/// The shuffled property materializes its candidates as files, so the
+/// generator excludes names no host in the CI matrix can write. The ascending
+/// property builds its candidates from the same strategy, so a device name
+/// cannot re-enter one domain unnoticed.
 fn writable_candidates(
     values: RangeInclusive<u64>,
 ) -> impl Strategy<Value = BTreeMap<String, u64>> {
-    btree_map("[a-z]{1,4}\\.dd", values, 0..12).prop_filter(
-        "generated sidecars must be creatable on Windows",
-        |candidates| candidates.keys().all(|name| !is_windows_device_name(name)),
-    )
+    btree_map(writable_sidecar_name(), values, 0..12)
 }
 
 proptest! {
@@ -272,43 +307,78 @@ proptest! {
     }
 }
 
-/// The candidate generator must never offer a name Windows cannot create.
+/// Device names are recognized in every spelling Windows accepts.
 ///
-/// A generated `prn.dd` reaches `materialize_dyndep_files` on the Windows CI
-/// legs and fails to be written, which is a property of that host rather than
-/// of retention. Pin the predicate and the strategy that uses it, so widening
-/// the generated name shape fails here rather than on a Windows runner.
-#[test]
-fn generated_candidates_exclude_windows_device_names() {
-    let device_names = [
-        "con.dd", "prn.dd", "aux.dd", "nul.dd", "com1.dd", "com9.dd", "lpt1.dd", "lpt9.dd",
-    ];
-    for name in device_names {
-        assert!(
-            is_windows_device_name(name),
-            "{name} is a Windows device name"
-        );
-    }
-    let ordinary_names = ["com0.dd", "com10.dd", "printer.dd", "conx.dd"];
-    for name in ordinary_names {
-        assert!(
-            !is_windows_device_name(name),
-            "{name} is an ordinary sidecar name"
-        );
-    }
+/// The extension, its absence, the letter case and the position of the first
+/// dot must all leave the stem classified as a device: each of these forms has
+/// failed to materialize on a Windows host or is documented as equivalent to
+/// the bare device name.
+#[rstest]
+#[case::con("con.dd")]
+#[case::prn("prn.dd")]
+#[case::aux("aux.dd")]
+#[case::nul("nul.dd")]
+#[case::com1("com1.dd")]
+#[case::com9("com9.dd")]
+#[case::lpt1("lpt1.dd")]
+#[case::lpt9("lpt9.dd")]
+#[case::mixed_case("PrN.dd")]
+#[case::uppercase("NUL.DD")]
+#[case::mixed_case_numbered("Com1.dd")]
+#[case::other_extension("prn.txt")]
+#[case::multiple_extensions("nul.tar.gz")]
+#[case::stem_before_first_dot("prn.txt.dd")]
+#[case::superscript_one("com¹.dd")]
+#[case::superscript_three("lpt³.dd")]
+#[case::without_extension("aux")]
+fn device_names_are_recognized(#[case] name: &str) {
+    assert!(
+        is_windows_device_name(name),
+        "{name} must be classified as a Windows device name"
+    );
+}
+
+/// Near misses stay ordinary sidecar names.
+///
+/// A predicate that accepted these would silently shrink the generated domain,
+/// which is why they are as important as the device cases above.
+#[rstest]
+#[case::zero("com0.dd")]
+#[case::two_digits("com10.dd")]
+#[case::longer_base("printer.dd")]
+#[case::prefixed_base("conx.dd")]
+#[case::similar_base("prnx.dd")]
+#[case::shorter_base("co.dd")]
+fn ordinary_names_are_not_devices(#[case] name: &str) {
+    assert!(
+        !is_windows_device_name(name),
+        "{name} must remain an ordinary sidecar name"
+    );
 }
 
 proptest! {
     /// The candidate generator never offers a name Windows cannot create.
     ///
-    /// The predicate test above pins the classification; this checks that the
-    /// strategy actually applies it, so a later widening of the generated name
-    /// shape fails here instead of on a Windows runner.
+    /// The classification cases above pin the predicate; this checks the
+    /// generator against a literal device set and a literal name shape instead,
+    /// so a predicate weakened to accept everything cannot make both checks
+    /// pass together. Only the four bare stems are reachable from the generated
+    /// base, so the literal set is exhaustive for this shape.
     #[test]
     fn generated_candidates_are_writable_sidecars(candidates in writable_candidates(0..=40)) {
-        prop_assert!(
-            candidates.keys().all(|name| !is_windows_device_name(name)),
-            "the generator offered a Windows device name: {candidates:?}"
-        );
+        for name in candidates.keys() {
+            let (stem, extension) = name
+                .split_once('.')
+                .expect("every generated name carries an extension");
+            prop_assert_eq!(extension, "dd", "generated names keep the dd extension");
+            prop_assert!(
+                (1..=4).contains(&stem.len()) && stem.bytes().all(|byte| byte.is_ascii_lowercase()),
+                "generated stems keep the [a-z]{{1,4}} shape, got {stem:?}"
+            );
+            prop_assert!(
+                !matches!(stem, "con" | "prn" | "aux" | "nul"),
+                "the generator offered the Windows device name {stem:?}"
+            );
+        }
     }
 }
