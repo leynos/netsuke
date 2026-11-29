@@ -28,6 +28,7 @@ from downstream_canary_state import (
 )
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     from pathlib import Path
 
 REVISION = "c" * 40
@@ -185,6 +186,55 @@ def test_ninja_is_looked_up_on_the_child_path() -> None:
         "the injected lookup's answer must be used"
     )
     assert which.calls == [("ninja", "/child")], f"lookups: {which.calls!r}"
+
+
+class RecordingRunTool:
+    """Record each tool invocation and report success."""
+
+    def __init__(self) -> None:
+        """Start with no recorded commands."""
+        self.commands: list[list[str]] = []
+
+    def __call__(
+        self,
+        command: cabc.Sequence[str],
+        workdir: Path,
+        env: cabc.Mapping[str, str],
+    ) -> bool:
+        """Record one invocation and report that it succeeded."""
+        self.commands.append(list(command))
+        return True
+
+
+def test_option_shaped_target_follows_the_option_terminator(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A target that looks like an option is built, not read by Ninja.
+
+    Without ``--``, Ninja reads ``--version`` as its own option, prints its
+    version and exits successfully, and the runner would record the target as
+    passed without building anything.
+    """
+    recorder = RecordingRunTool()
+    monkeypatch.setattr(runner, "run_tool", recorder)
+    monkeypatch.setattr(runner, "resolve_ninja", lambda env, which: "/child/ninja")
+    arguments = argparse.Namespace(
+        workdir=tmp_path,
+        target=["--version"],
+        environment="",
+        selector="",
+    )
+
+    statuses = runner.run_each_target(
+        arguments, host=Host({"PATH": "/child"}, lambda name, *, path=None: None)
+    )
+
+    assert recorder.commands == [
+        ["/child/ninja", "-f", "build.ninja", "--", "--version"]
+    ], f"the target must follow the option terminator, got {recorder.commands!r}"
+    assert statuses == {"--version": "passed"}, (
+        f"the option-shaped target should be recorded as passed, got {statuses!r}"
+    )
 
 
 @pytest.mark.parametrize(

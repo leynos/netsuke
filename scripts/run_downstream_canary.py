@@ -261,8 +261,14 @@ def run_each_target(arguments: argparse.Namespace, *, host: Host) -> dict[str, s
     """
     env = child_environment(arguments, host.environment)
     ninja = resolve_ninja(env, host.which)
+    # `--` separates the targets from Ninja's own options, so a target named
+    # `--version`, say, is built rather than read as a request to print the
+    # Ninja version and exit successfully.
     runs = [
-        (target, run_tool([ninja, "-f", MANIFEST, target], arguments.workdir, env))
+        (
+            target,
+            run_tool([ninja, "-f", MANIFEST, "--", target], arguments.workdir, env),
+        )
         for target in arguments.target
     ]
     return target_statuses(runs)
