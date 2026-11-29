@@ -1343,6 +1343,9 @@ conflict in `Decision log`, and escalate.
     are renumbered; historical statements in this plan keep the serial they
     describe. D-28's entry gains the fourth renumber. The lesson D-26 recorded
     is now measured four times in eight days: a serial is only free until
+    another branch takes it, and the check belongs immediately before
+    publication rather than at the start of the work.
+
   - Backtick-in-ANSI-C defect found by the final-commit batch (2026-11-25 to
     2026-11-27). Running the gate set at `b43408616` failed `make test` on a
     case proptest had just discovered, and the failure was not in this
@@ -1360,7 +1363,8 @@ conflict in `Decision log`, and escalate.
     the predicate failed two of the four cases, which is the negative
     control. D-22's tenth amendment records the owner accepting the 41 net
     lines this adds, taking the tally to 3,427 at that point; the eleventh
-    records it falling to 3,415 once the replay adopted upstream's predicate.
+    records it falling to 3,414 once the replay adopted upstream's predicate
+    and the merge-driver comment was removed.
     - Convergence with upstream (2026-11-27). On the replay onto `865ca23ae`,
       `src/ir/cmd_interpolate/substitution/posix.rs` conflicted: #999
       (`46ed6d589`) had independently introduced `is_backtick_delimiter`,
@@ -1370,7 +1374,11 @@ conflict in `Decision log`, and escalate.
       `opens_backtick_region`; the regression test stayed, and the combined
       ANSI-C and backtick selection passes 93 of 93 against upstream's code.
       The defect was found twice in two days and fixed twice; the test is the
-      part worth keeping.
+      part worth keeping. Resolving that conflict also left a `weave`
+      instruction comment at the end of `posix.rs`, which the completeness
+      assessment caught on the next round; removing it makes the file
+      byte-identical to the base, so the branch's entire ANSI-C contribution
+      is the regression test.
 
 ## Surprises & discoveries
 
@@ -1934,15 +1942,19 @@ conflict in `Decision log`, and escalate.
   leaving it out would leave `make test` failing on roughly one run in three
   until a separate branch merged. The acceptance is for these 3,427 lines and
   no further growth; a later change that raises the figure owes a fresh report.
-  Eleventh amendment of 2026-11-27: the figure falls to **3,415** net. The
+  Eleventh amendment of 2026-11-27: the figure falls to **3,414** net. The
   replay onto `865ca23ae` adopted #999's `is_backtick_delimiter` in place of
-  this branch's `opens_backtick_region`, which removes 12 lines, so
-  `git diff --numstat` over `.rs` paths outside `verus/` now sums to 3,416
-  added and 1 deleted. The file counts are unchanged at 56 changed, 41 with the
-  Verus crate and mutation patches excluded, and 35 with the snapshots excluded
-  too, and the fix now contributes 29 added and 0 deleted. The accepted ceiling
-  is unchanged and the candidate is further inside it; this amendment records
-  the reduction rather than leaving a figure that no longer matches the tree.
+  this branch's `opens_backtick_region`, which removes 12 lines, and the
+  completeness assessment then found a merge-driver instruction comment the
+  same resolution had left at the end of `substitution/posix.rs`, which removes
+  one more. `git diff --numstat` over `.rs` paths outside `verus/` now sums to
+  3,415 added and 1 deleted, and `substitution/posix.rs` is byte-identical to
+  the base: the whole ANSI-C contribution is the 28-line regression test. The
+  file counts are unchanged at 56 changed, 41 with the Verus crate and mutation
+  patches excluded, and 35 with the snapshots excluded too. The accepted
+  ceiling is unchanged and the candidate is further inside it; this amendment
+  records the reduction rather than leaving a figure that no longer matches the
+  tree.
 - D-23. Decision: correct the Kani stopping condition rather than leave a cap
   the runs did not obey, and state the two measurements it conflated. The
   correction is recorded here; whether the whole-suite exception is acceptable
