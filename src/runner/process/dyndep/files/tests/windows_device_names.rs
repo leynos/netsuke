@@ -82,14 +82,19 @@ fn worker_directory() -> Result<Dir> {
     Dir::open_ambient_dir(path, cap_std::ambient_authority()).map_err(Into::into)
 }
 
-/// Write the completion marker as its own line and flush it.
+/// Write the completion marker on a line of its own and flush it.
+///
+/// The leading line break is load-bearing. When libtest runs a test
+/// single-threaded it writes `test <name> ... ` without a newline before the
+/// body, so a marker written without it would share that line and the parent's
+/// whole-line comparison would miss a worker that succeeded.
 ///
 /// # Errors
 ///
-/// Returns an error when the line cannot be written or flushed, which would
+/// Returns an error when the marker cannot be written or flushed, which would
 /// hide the worker's success from the parent.
 fn write_worker_marker(mut writer: impl Write, marker: &str) -> Result<()> {
-    writeln!(writer, "{marker}")?;
+    writeln!(writer, "\n{marker}")?;
     writer.flush()?;
     Ok(())
 }
