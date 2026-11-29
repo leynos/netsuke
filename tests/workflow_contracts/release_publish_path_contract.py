@@ -18,6 +18,10 @@ from release_admission_gate_contract import (
     check_admission_enforcement,
     check_admission_source_pin,
 )
+from release_dispatch_trigger_contract import (
+    DISPATCH_INPUT,
+    check_dispatch_trigger,
+)
 from release_publish_crates_io_contracts import (
     ACTION_PATH as CRATES_IO_ACTION_PATH,
 )
@@ -84,8 +88,6 @@ RELEASE_FORBIDDEN_NEEDS = {"package-crate", ADMISSION_JOB}
 #: The only `with:` keys the caller's release job may pass. `candidate-ref` is
 #: the one addition a manual rehearsal needs; `publish` and secrets stay banned.
 CALLER_WITH_KEYS = frozenset({"dry-run", "candidate-ref"})
-#: The only input the manual dispatch trigger may declare.
-DISPATCH_INPUT = "candidate-ref"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -158,50 +160,6 @@ def _check_caller(
         violations.append("caller.release-workflow: caller must use release.yml")
 
 
-def _check_dispatch_trigger(
-    triggers: dict[str, object], violations: list[str]
-) -> None:
-    """Require a manual dispatch offering exactly one optional string input.
-
-    The input is what lets a maintainer benchmark a chosen candidate. Anything
-    else on the trigger would widen the rehearsal's interface, and a `boolean`
-    or `choice` input could not name a tag or branch.
-    """
-    dispatch = triggers.get("workflow_dispatch")
-    if not isinstance(dispatch, dict):
-        violations.append(
-            "caller.workflow-dispatch: release-dry-run must declare a "
-            "workflow_dispatch trigger"
-        )
-        return
-    inputs = dispatch.get("inputs")
-    if not isinstance(inputs, dict) or set(inputs) != {DISPATCH_INPUT}:
-        violations.append(
-            "caller.workflow-dispatch-inputs: the dispatch trigger must "
-            f"declare only {DISPATCH_INPUT!r}"
-        )
-        return
-    candidate = inputs[DISPATCH_INPUT]
-    if not isinstance(candidate, dict):
-        violations.append(
-            f"caller.workflow-dispatch-inputs.{DISPATCH_INPUT}: must be a mapping"
-        )
-        return
-    if candidate.get("type") != "string":
-        violations.append(
-            f"caller.workflow-dispatch-inputs.{DISPATCH_INPUT}: must be a string"
-        )
-    if candidate.get("default") != "auto":
-        violations.append(
-            f"caller.workflow-dispatch-inputs.{DISPATCH_INPUT}: must default to "
-            "'auto'"
-        )
-    if candidate.get("required") is True:
-        violations.append(
-            f"caller.workflow-dispatch-inputs.{DISPATCH_INPUT}: must be optional"
-        )
-
-
 def _check_caller_events(caller: dict[str, object], violations: list[str]) -> None:
     """Require caller triggers to cover every dry-run scenario.
 
@@ -224,7 +182,7 @@ def _check_caller_events(caller: dict[str, object], violations: list[str]) -> No
             "caller.pull-request-types: dry-run triggers and scenarios must cover "
             f"{sorted(REQUIRED_DRY_RUN_EVENTS)!r}"
         )
-    _check_dispatch_trigger(triggers, violations)
+    check_dispatch_trigger(triggers, violations)
 
 
 def _check_release_staging(
