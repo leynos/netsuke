@@ -125,21 +125,27 @@ Record the #598 `auto` ordering questions as known limitations.
 
 - [x] Branch renamed and based on PR #780's head; upstream tracking set.
 - [x] Lody session linked in an issue comment.
-- [x] Task 1 implemented in shared-actions and opened as PR #718. The first
-      pushed head (`bc18e467`) is green and CodeRabbit-approved; a successor
-      (`09212734`) adds the `ActionInputs` injection seam, null-`inputs`
-      tolerance, a Hypothesis property test and assertion diagnostics, and is
-      waiting on its local re-gate before being pushed.
-- [x] Task 1 gates green on `bc18e467` in shared-actions: `make check-fmt`,
-      `make typecheck`, `make lint`, the focused suites, and a sanitized
-      repository-wide suite (4037 passed, six host-gap modules excluded).
-- [x] PR #780's one unresolved CodeRabbit finding fixed locally as
-      `1abf23f45`; its full gates are running before the push and merge.
-- [x] Tasks 2–4 implemented in this branch: dispatch scenarios, exact trigger
-      and input contracts, smoke mutation, concurrency context, and docs.
-- [ ] Task 1 merged; shared-actions squash SHA recorded.
-- [ ] PR #780 merged; this branch rebased onto the new `main`.
-- [ ] Pin bumped and the full Netsuke gate set run on the final head.
+- [x] Task 1 merged in `leynos/shared-actions` as PR #718, squash
+      `f746030b128c22647176fe1045bb94ac68f30f37`. Local gates were green on
+      `2deb8592` (check-fmt, typecheck, lint, focused tests, doctests, a
+      sanitized repository-wide suite of 4040 passed, CodeScene health 10.00),
+      and the local `coderabbit review --agent` reported 0 findings. The hosted
+      review was auto-paused after earlier review rounds; the PR body records
+      that limitation.
+- [x] PR #780 merged as squash `56af115c91ae09f95886d599a471bf759c0af128`.
+      Its one outstanding finding was fixed in `1abf23f45` (Ninja `--` before
+      targets), the stale command-line expectations in `47cfb6e99`, and the
+      thread answered; the hosted re-review was auto-paused, so the local
+      `coderabbit review --agent` (0 findings) and green hosted checks decided.
+- [x] This branch rebased onto the merged `main`.
+- [x] The resolver pin is bumped to the shared-actions squash SHA.
+- [x] Tasks 2–4 implemented: dispatch scenarios, exact trigger and input
+      contracts, smoke mutation, docs, and the canary contract. The dispatch
+      concurrency assertion was dropped because `main` deleted
+      `tests/workflow_contracts/pr_concurrency_test.py` (#1187) in favour of
+      the external concordat rule; the workflow's concurrency expression is
+      unchanged.
+- [ ] Full Netsuke gate set green on the final head.
 - [ ] Draft PR opened, reviewed, merged, and the dispatch rehearsal verified.
 
 ## Outcomes & retrospective
