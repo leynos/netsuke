@@ -118,6 +118,8 @@ fn publish_repeated_sidecars(
 
 mod budget;
 
+mod device_names;
+
 mod entries;
 
 mod lease_tests;

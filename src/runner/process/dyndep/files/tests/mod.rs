@@ -281,3 +281,6 @@ fn ensure_no_temp_files(dir: &Dir) -> Result<()> {
 mod atomic_write;
 
 mod telemetry_tests;
+
+#[cfg(windows)]
+mod windows_device_names;
