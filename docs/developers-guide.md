@@ -3046,19 +3046,22 @@ rehearse a chosen candidate on demand:
 gh workflow run release-dry-run.yml --ref main -f candidate-ref=auto
 ```
 
-The Actions UI's **Run workflow** control is equivalent, and the workflow must
-be dispatched from the default branch, where GitHub reads the trigger. The
-`candidate-ref` input defaults to `auto`, which selects the newest `-rcN` tag
-while it is also the newest version tag and otherwise `main`; an explicit tag
-or branch rehearses that candidate. The shared `determine-release-modes`
-resolver treats a dispatch as a forced dry run and refuses a contradictory
-`publish` or `dry-run` request, so a dispatch never publishes and never
-uploads workflow artefacts. A dispatch is not a pull request, so `ci.yml` did
-not run for it and the Windows native smoke runs as a release-side event. The
-smoke and the staging release build the dispatched ref's `github.sha`, while
-the downstream canaries build the selected candidate; admission is report-only
-on a dispatch, so a candidate other than `github.sha` produces evidence that
-cannot admit a release.
+The Actions UI's **Run workflow** control is equivalent. The workflow file must
+exist on the default branch for GitHub to offer the trigger; the dispatch may
+then target another branch or tag with `--ref`, with `main` the recommended
+base. The `candidate-ref` input defaults to `auto`, which selects the newest
+`-rcN` tag while it is also the newest version tag and otherwise `main`; an
+explicit tag or branch rehearses that candidate. The shared
+`determine-release-modes` resolver treats a dispatch as a forced dry run and
+refuses a contradictory `publish` or `dry-run` request, so a dispatch never
+publishes and never uploads workflow artefacts:
+`should_upload_workflow_artifacts` stays false. Package artefacts still upload
+under `should_upload_package_artifacts` for the staging rehearsal. A dispatch is
+not a pull request, so `ci.yml` did not run for it and the Windows native smoke
+runs as a release-side event. The smoke and the staging release build the
+dispatched ref's `github.sha`, while the downstream canaries build the selected
+candidate; admission is report-only on a dispatch, so a candidate other than
+`github.sha` produces evidence that cannot admit a release.
 
 The `auto` rule's exact ordering remains an open question on
 [#598](https://github.com/leynos/netsuke/issues/598). An undotted `rcN` is
@@ -3069,7 +3072,7 @@ stable tag should supersede an RC is also undecided. Pass an explicit
 `candidate-ref` when a rehearsal must pin a particular candidate.
 
 The dry run still enters the `release` job to rehearse staging. The package
-jobs upload their packages as workflow artefacts under
+jobs upload their package artefacts under
 `should_upload_package_artifacts`; the release job downloads them, hoists and
 validates the cargo-binstall archive pairs, then asks the shared
 `upload-release-assets` action to validate the upload plan. Its `dry-run` input
