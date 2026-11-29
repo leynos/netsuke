@@ -5,8 +5,12 @@
 //! its own translation of that meaning. The parse sweep in
 //! `tests/localization_tests.rs` proves a catalogue parses; this sweep proves
 //! the key resolves and interpolates `$path` when the English fallback is
-//! switched off. It deliberately does not assert translated wording, which is
-//! review evidence rather than a machine-checkable contract.
+//! switched off.
+//!
+//! The replacement wording is machine-assisted pending native-speaker review,
+//! so the sweep does not freeze it. Instead it asserts the negative that is
+//! already settled: no catalogue still renders the superseded serial-only
+//! phrase it carried before this change.
 
 use std::str::FromStr;
 
@@ -29,6 +33,59 @@ const EXPECTED_SHIPPED_LOCALE_COUNT: usize = 35;
 /// translation that ignores the argument, cannot match by accident.
 const PROBE_PATH: &str = "issue-1180-reserved-path";
 
+/// Locale-specific phrases that belonged only to the superseded wording.
+///
+/// Each phrase is a distinctive substring of the serial-only value this change
+/// replaced. The assertion is deliberately negative: the new wording awaits
+/// native-speaker review, so freezing it in a test would make every review
+/// correction churn the suite. The old meaning, unlike the new wording, is
+/// settled history, and a catalogue that still renders one of these phrases
+/// has not received the change. Persian keeps its U+200C because the phrase is
+/// matched against rendered text.
+const SUPERSEDED_SERIAL_PHRASES: [(&str, &str); 33] = [
+    ("ar", "تبعيات Netsuke التسلسلية"),
+    ("cs", "sériových závislostí"),
+    ("cy", "dibyniaethau cyfresol"),
+    ("da", "serielle afhængighedstilstand"),
+    ("de", "seriellen Abhängigkeitsstatus"),
+    ("el", "σειριακών εξαρτήσεων"),
+    ("es-419", "dependencias seriales"),
+    ("es-ES", "dependencias seriales"),
+    ("fa", "وابستگی\u{200c}های ترتیبی"),
+    ("fi", "sarjariippuvuuksien"),
+    ("fr", "dépendances séquentielles"),
+    ("gd", "eisimeileachdan shreathach"),
+    ("he", "התלויות הסדרתיות"),
+    ("hi", "क्रमिक निर्भरता"),
+    ("hu", "soros függőségi"),
+    ("id", "dependensi serial"),
+    ("it", "dipendenze seriali"),
+    ("ja", "直列依存関係"),
+    ("ko", "직렬 종속성"),
+    ("nb", "serielle avhengighetstilstand"),
+    ("nl", "seriële afhankelijkheidsstatus"),
+    ("pl", "szeregowych zależności"),
+    ("pt-BR", "dependências seriais"),
+    ("pt-PT", "dependências seriais"),
+    ("ro", "dependențelor seriale"),
+    ("ru", "последовательных зависимостей"),
+    ("sv", "seriella beroendetillstånd"),
+    ("th", "การขึ้นต่อกันแบบลำดับ"),
+    ("tr", "seri bağımlılık durumu"),
+    ("uk", "послідовних залежностей"),
+    ("vi", "phụ thuộc tuần tự"),
+    ("zh-Hans", "串行依赖状态"),
+    ("zh-Hant", "序列相依性狀態"),
+];
+
+/// The superseded serial-only phrase for `tag`, when this change replaced one.
+fn superseded_serial_phrase(tag: &str) -> Option<&'static str> {
+    SUPERSEDED_SERIAL_PHRASES
+        .iter()
+        .find(|(candidate, _)| *candidate == tag)
+        .map(|(_, phrase)| *phrase)
+}
+
 /// Build a localizer for one catalogue with the English defaults disabled.
 fn catalogue_localizer(entry: &LocaleCatalogue) -> Result<FluentLocalizer> {
     let locale = LanguageIdentifier::from_str(entry.tag())
@@ -40,16 +97,18 @@ fn catalogue_localizer(entry: &LocaleCatalogue) -> Result<FluentLocalizer> {
         .with_context(|| format!("locale {} has a catalogue that does not build", entry.tag()))
 }
 
-/// Every catalogue resolves the reserved-output-path message on its own.
+/// Every catalogue resolves the new message and no longer renders the old one.
 ///
 /// A catalogue that merely inherits the English source would still render in
 /// the fallback sweep, so this test builds each resource alone and requires
 /// the lookup to succeed without defaults. The rendered text must interpolate
-/// the probe path and must contain neither the raw key nor an unsubstituted
-/// placeable; every assertion names the offending tag.
+/// the probe path, must contain neither the raw key nor an unsubstituted
+/// placeable, and must not contain the superseded serial-only phrase. Every
+/// assertion names the offending tag.
 #[test]
-fn every_catalogue_renders_the_reserved_output_path_without_fallback() -> Result<()> {
+fn every_catalogue_replaces_the_serial_only_wording_without_fallback() -> Result<()> {
     let mut covered = 0usize;
+    let mut replaced = 0usize;
     for entry in SUPPORTED_LOCALES {
         let localizer = catalogue_localizer(entry)?;
         let mut args = LocalizationArgs::new();
@@ -77,11 +136,30 @@ fn every_catalogue_renders_the_reserved_output_path_without_fallback() -> Result
             "locale {} rendered the placeable unsubstituted: {rendered:?}",
             entry.tag()
         );
+        if let Some(phrase) = superseded_serial_phrase(entry.tag()) {
+            ensure!(
+                !rendered.contains(phrase),
+                "locale {} still renders the superseded serial-only phrase {phrase:?}: {rendered:?}",
+                entry.tag()
+            );
+            replaced += 1;
+        }
         covered += 1;
     }
     ensure!(
         covered == EXPECTED_SHIPPED_LOCALE_COUNT,
         "the sweep covered {covered} locales, expected {EXPECTED_SHIPPED_LOCALE_COUNT}"
+    );
+    ensure!(
+        replaced == SUPERSEDED_SERIAL_PHRASES.len(),
+        "the sweep checked {replaced} superseded phrases, expected {}",
+        SUPERSEDED_SERIAL_PHRASES.len()
+    );
+    ensure!(
+        SUPERSEDED_SERIAL_PHRASES.len() == EXPECTED_SHIPPED_LOCALE_COUNT - 2,
+        "expected {} non-lead catalogues in the superseded table, found {}",
+        EXPECTED_SHIPPED_LOCALE_COUNT - 2,
+        SUPERSEDED_SERIAL_PHRASES.len()
     );
     Ok(())
 }
