@@ -242,7 +242,7 @@ def test_an_unusable_run_head_is_refused_before_any_operation(
         evidence_state="fresh",
         extra_environment={
             **adapted.variables(cmd_mox),
-            EVENT_NAME_VARIABLE: ENFORCING_HEAD_EVENT,
+            EVENT_NAME_VARIABLE: event_name,
             PULL_REQUEST_HEAD_VARIABLE: head,
         },
     )
