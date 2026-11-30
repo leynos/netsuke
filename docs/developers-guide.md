@@ -15064,7 +15064,7 @@ counter. The new vocabulary is `collection` and `collection_aggregate` for
 a call examines at most `limit + 1` members (the pull that discovers
 exhaustion) and retains at most `limit`. `uniq` and `group_by` remain
 unaccounted; `flatten` has its own visit, leaf, and depth allowance described by
-[ADR-0087](adrs/adr-0087-shared-resource-bounds-for-stdlib-helpers.md). Two
+[ADR-0087](adrs/adr-0087-shared-resource-bounds-for-stdlib-helpers.md). Four
 engine paths sit outside a per-member charge and are recorded in ADR-0050
 Addendum G and tracked in
 [#1228](https://github.com/leynos/netsuke/issues/1228): the scan a repetition

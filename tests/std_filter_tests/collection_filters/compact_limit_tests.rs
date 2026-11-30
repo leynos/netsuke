@@ -311,3 +311,46 @@ fn compact_preserves_a_sliced_subjects_order(
     );
     Ok(())
 }
+
+/// A zero size hint does not hide an iterator's members.
+///
+/// `MiniJinja` computes a repetition's hint with unchecked `len * n`, so a
+/// non-empty source can report `(0, Some(0))`. The fixture below deliberately
+/// reports that hint while yielding one retained member, which is the defect a
+/// shortcut on the hint would introduce. `compact` must look at the members,
+/// not the hint.
+#[test]
+fn compact_retains_a_member_behind_a_zero_size_hint() -> Result<()> {
+    struct LyingHint {
+        emitted: bool,
+    }
+
+    impl Iterator for LyingHint {
+        type Item = Value;
+
+        fn next(&mut self) -> Option<Value> {
+            if self.emitted {
+                return None;
+            }
+            self.emitted = true;
+            Some(Value::from("kept"))
+        }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            // Deliberately under-reports: this models the engine's unchecked
+            // arithmetic, not a correct iterator.
+            (0, Some(0))
+        }
+    }
+
+    let env = fallible::stdlib_env()?;
+    let source = Value::make_iterable(|| LyingHint { emitted: false });
+    let length = compacted_length(&env, &source)
+        .context("a member behind a zero size hint must still be examined")?;
+
+    ensure!(
+        length == 1,
+        "compact must retain the member despite the zero size hint, but retained {length}"
+    );
+    Ok(())
+}
