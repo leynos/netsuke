@@ -3891,21 +3891,21 @@ the builds and package validation, while the registry publisher and GitHub
 writer are skipped. A tagged publishing run reaches the crates.io publisher and
 the separate GitHub release writer after their prerequisites succeed.
 
-| Job                           | Needs                                                                                    | Permissions                         | Mode                           |
-| ----------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------ |
-| `metadata`                    | —                                                                                        | `contents: read`                    | always                         |
-| `build-linux`                 | `metadata`                                                                               | `contents: read`                    | always                         |
-| `build-windows`               | `metadata`                                                                               | `contents: read`                    | always                         |
-| `build-macos`                 | `metadata`                                                                               | `contents: read`                    | always                         |
-| `windows-native-recipe-smoke` | `metadata`                                                                               | `contents: read`                    | publish or PR ready-for-review |
-| `release-admission-canaries`  | `metadata`                                                                               | `contents: read`, `actions: read`   | always                         |
-| `package-crate`               | `metadata`                                                                               | `contents: read`                    | always                         |
-| `publish-crates-io`           | all six validation jobs and `package-crate`                                              | `contents: read`, `id-token: write` | `should_publish == 'true'`     |
-| `release`                     | `metadata`, the three builds, `windows-native-recipe-smoke`                              | `contents: read`                    | `dry_run == 'true'`            |
-| `publish-release`             | the same seven as `publish-crates-io`                                                    | `contents: write`                   | `should_publish == 'true'`     |
-| `verify-release-inventory`    | `metadata`, `package-crate`, `release-admission-canaries`, both publishers               | `contents: write`                   | both publishers succeeded      |
-| `finalize-github-release`     | `metadata`, `package-crate`, `release-admission-canaries`, both publishers, the verifier | `contents: write`                   | every prerequisite succeeded   |
-| `consumer-smoke`              | `metadata`, `package-crate`, `finalize-github-release`                                   | `contents: read`                    | every prerequisite succeeded   |
+| Job                           | Needs                                                                                    | Permissions                         | Mode                                      |
+| ----------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------- |
+| `metadata`                    | —                                                                                        | `contents: read`                    | always                                    |
+| `build-linux`                 | `metadata`                                                                               | `contents: read`                    | always                                    |
+| `build-windows`               | `metadata`                                                                               | `contents: read`                    | always                                    |
+| `build-macos`                 | `metadata`                                                                               | `contents: read`                    | always                                    |
+| `windows-native-recipe-smoke` | `metadata`                                                                               | `contents: read`                    | publish, PR ready-for-review, or dispatch |
+| `release-admission-canaries`  | `metadata`                                                                               | `contents: read`, `actions: read`   | always                                    |
+| `package-crate`               | `metadata`                                                                               | `contents: read`                    | always                                    |
+| `publish-crates-io`           | all six validation jobs and `package-crate`                                              | `contents: read`, `id-token: write` | `should_publish == 'true'`                |
+| `release`                     | `metadata`, the three builds, `windows-native-recipe-smoke`                              | `contents: read`                    | `dry_run == 'true'`                       |
+| `publish-release`             | the same seven as `publish-crates-io`                                                    | `contents: write`                   | `should_publish == 'true'`                |
+| `verify-release-inventory`    | `metadata`, `package-crate`, `release-admission-canaries`, both publishers               | `contents: write`                   | both publishers succeeded                 |
+| `finalize-github-release`     | `metadata`, `package-crate`, `release-admission-canaries`, both publishers, the verifier | `contents: write`                   | every prerequisite succeeded              |
+| `consumer-smoke`              | `metadata`, `package-crate`, `finalize-github-release`                                   | `contents: read`                    | every prerequisite succeeded              |
 
 *Table 1: `release.yml` jobs, their dependencies, permissions, and mode.*
 
