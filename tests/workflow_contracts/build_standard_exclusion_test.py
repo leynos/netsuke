@@ -236,7 +236,13 @@ def test_the_helper_build_contract_rejects_each_defect_it_names() -> None:
     near miss. Each fixture below is one edit away from correct, which is the
     shape a future change would take.
     """
-    protected = {"name": PROTECTED_STEP, "run": "bash scripts/generate-release-help.sh"}
+    # Annotated because a bare `dict[str, str]` is not assignable to a
+    # `dict[str, object]` in a list parameter: `dict` is invariant in its
+    # value type, and the checker rejects the widened union.
+    protected: dict[str, object] = {
+        "name": PROTECTED_STEP,
+        "run": "bash scripts/generate-release-help.sh",
+    }
     correct = [_install_step(), protected]
     assert not helper_build_provisioning_problems(correct), (
         "the contract must accept a correct lane, or the real lane cannot pass"
