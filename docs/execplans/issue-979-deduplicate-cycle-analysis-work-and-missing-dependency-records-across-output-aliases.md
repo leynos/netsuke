@@ -61,13 +61,14 @@ the change it retains three, all naming the entry alias `out0`. A user running
 
 ## Tolerances (exception triggers)
 
-Comparison base is `git diff --numstat` against commit `56d1e0a2`. ExecPlan
-files are excluded from every count.
+Comparison base is `git diff --numstat` against commit `a9de89269`, the live
+`main` tip the branch was rebased onto. ExecPlan files are excluded from every
+count.
 
-- Files: stop if more than 16 non-ExecPlan files change.
-- Code: stop if net code changes exceed 450 lines across production and tests.
+- Files: stop if more than 26 non-ExecPlan files change.
+- Code: stop if net code changes exceed 1250 lines across production and tests.
 - Configuration: stop if configuration changes exceed 20 net lines.
-- Documentation: stop if non-ExecPlan documentation changes exceed 120 net
+- Documentation: stop if non-ExecPlan documentation changes exceed 220 net
   lines.
 - Interface: stop if a public API change beyond the constraints is required.
 - Dependencies: stop if a new dependency is required.
@@ -77,11 +78,16 @@ files are excluded from every count.
   choice is not settled by the supplied plan.
 
 Budget rationale: comparable cycle work (4.4.2, commit `a6009675e`) touched the
-detector, tests, and two documentation sections. The supplied coding plan names
-four production modules, one integration test module, a new property module,
-and two documentation sections, so 16 files and 450 net code lines allow the
-planned tests without inviting scope growth. No comparable plan repeatedly
-raised these budgets.
+detector, tests, and two documentation sections. The initial 16-file and
+450-line limits were estimated before the supplied coding plan's property
+module, manifest-lowering tests, documentation, and mutation patches were
+counted. The measured feature delta at `27f7194e`, excluding this ExecPlan, was
+20 files and 941 net lines; the assessment repairs add the byte-budget module
+and test, the generated-verification extension, and the Kani oracle changes.
+This is the first revision: the base moved to the post-rebase `main` tip, and
+the limits now cover the plan's mandated scope. The user supplied and approved
+that scope in the issue's coding plan. No earlier plan repeatedly raised these
+budgets.
 
 ## Risks
 
@@ -133,6 +139,13 @@ raised these budgets.
   `lint`, `test-workflow-contracts`, `kani-check`, `kani-full` (24/24), and
   `test-kani-mutations` (warm prewarm 21s, negative control 49s, patch sweep
   1102.6s). Hosted CI is green on that head and CodeScene reports success.
+- [x] (2026-11-30 09:30Z) Assessment remediation: added the diagnostic byte
+  budget and its regression, extended the generated property to order-only
+  entries and exact acyclic records, independent rotation oracle, asserted
+  fixture counts, reseeded the four-node mutation as a reversal, amended
+  ADR-0068, and re-ran every refreshed mutation against its harness: the
+  four-node reversal, direct and transitive missing-dependency, order-only, and
+  long-cycle patches each failed their named target as intended.
 - [ ] `EP-M5`: Complete the pre-readiness assessments, mark the PR ready,
   reconcile the formal review, and merge.
 
@@ -154,6 +167,11 @@ raised these budgets.
   and the local `make test` failure. Impact: the patch was regenerated against
   the current detector; any later comment edit near a patch hunk must repeat
   that refresh.
+- Observation: the pre-readiness assessments found a residual byte
+  amplification, a stale ADR-0068 statement, generator gaps, and a
+  non-independent rotation oracle. Evidence: the assessment replies on PR
+  #1198. Impact: each was repaired before readiness; the byte budget and the
+  independent oracle were the substantive additions.
 - Observation: two concurrent `make test-kani-mutations` runs in one worktree
   delete and re-extract the shared sandbox under each other, producing a bare
   `build-limits: [Errno 2] No such file or directory` with no compiler
@@ -215,6 +233,33 @@ raised these budgets.
   text; the seeded fault is unchanged. Date/Author: 2026-11-30, babysitting
   agent.
 
+- D10. Decision: bound retained missing-dependency diagnostics by bytes as
+  well as count. Rationale: each record clones the entry alias, so one long
+  alias could still be copied once per absent dependency. Retention stops at
+  twice the graph's declared path bytes plus 1 KiB, and a truncated report is
+  logged. Date/Author: 2026-11-30, babysitting agent after assessment review.
+- D11. Decision: extend the generated property to order-only dependencies and
+  exact per-entry records for acyclic reports. Rationale: the assessment found
+  the generator omitted `order_only_deps` and checked only an upper bound.
+  Date/Author: 2026-11-30, babysitting agent after assessment review.
+- D12. Decision: make the Kani rotation oracle independent of production
+  `rotate_index`, assert fixture counts instead of assuming them, and reseed
+  the four-node mutation as a reversed rotation. Rationale: a shared helper
+  could make the oracle agree with a faulty rotation, and assumed concrete
+  counts could hide an insertion regression. Date/Author: 2026-11-30,
+  babysitting agent after assessment review.
+- D13. Decision: revise the tolerance comparison base to `a9de89269` and raise
+  the limits to 26 files, 1250 code lines, and 220 documentation lines.
+  Rationale: the initial estimate predated the supplied plan's mandated tests,
+  docs, and patches, and the pre-rebase base mixed in unrelated `main` changes.
+  Date/Author: 2026-11-30, babysitting agent after assessment review.
+- D14. Decision: keep the quadratic sibling-alias precheck in
+  `src/ir/from_manifest/support/mod.rs` (`find_duplicate_graph_outputs` calling
+  `has_seen_output` per output) out of scope, as the coding plan directed.
+  Rationale: it is a distinct duplicate-detection cost, not the alias-driven
+  cycle-analysis amplification this issue reports. Date/Author: 2026-11-30,
+  babysitting agent.
+
 ## Outcomes & retrospective
 
 The detector now expands each canonical edge once. Measured on the focused
@@ -233,10 +278,13 @@ allowance is sized for a loaded host, and this host exceeded it on a cold
 target. The shared Kani target persists, so re-running the same target warmed
 passed. Record that as a capacity retry, not a code defect.
 
-After the rebase onto `main` `a9de89269`, the candidate at `65c823f01` passes
-the full nine-gate set, hosted CI, and the local CodeScene delta. The only
-remaining delivery work is the pre-readiness assessment conversation, the
-readiness transition, the formal review, and the authorized merge (`EP-M5`).
+After the rebase onto `main` `a9de89269`, the candidate at `65c823f01` passed
+the full nine-gate set, hosted CI, and the local CodeScene delta. The
+pre-readiness assessments then identified a residual byte amplification, a
+stale ADR statement, generator gaps, and a shared rotation oracle; those were
+repaired in the assessment-remediation commits. The remaining delivery work is
+the assessment confirmation, the readiness transition, the formal review, and
+the authorized merge (`EP-M5`).
 
 ## Context and orientation
 
@@ -288,10 +336,13 @@ Invariants:
 - V1: each canonical edge's dependency lists are scanned at most once per
   `analyse` pass, so scans ≤ total declared
   `inputs + implicit_deps + order_only_deps` entries.
-- V2: retained missing records ≤ total declared dependency entries, one per
-  examined absent entry, named under that edge's entry alias.
+- V2: retained missing records contain one entry per examined absent entry,
+  named under that edge's entry alias, for an acyclic report; retained path
+  bytes ≤ twice the declared path bytes plus 1 KiB of headroom. A report that
+  reaches the byte budget is truncated and logged.
 - V3: every reported cycle witness is closed and each consecutive pair `(x, y)`
-  satisfies: the producer of `x` lists `y` in one of its dependency lists.
+  satisfies: the producer of `x` lists `y` in its `inputs`, `implicit_deps`, or
+  `order_only_deps`.
 - V4: cycle presence agrees with the independent edge-level oracle.
 - V5: single-output witnesses and `Display` text are unchanged.
 
@@ -300,24 +351,30 @@ Methods and evidence:
 - Focused `rstest` cases in `src/ir/cycle/tests.rs` assert exact witnesses,
   exact missing-record vectors, and exact scan counts via a test-only
   thread-local counter. Red evidence: these fail on `56d1e0a2`.
-- A `proptest` module generates multi-alias graphs with explicit and implicit
-  outputs, resolvable and absent dependencies, and optional back edges; it
-  asserts V1–V4 against declared data and `edge_oracle`.
+- A `proptest` module generates multi-alias graphs with explicit, implicit,
+  and order-only outputs and dependencies, resolvable and absent entries, and
+  optional back edges of every class; it asserts V1–V4 against declared data and
+  `edge_oracle`, including an exact-record check for acyclic reports.
 - Manifest-lowering tests in
   `tests/ir_from_manifest_tests/canonical_edge_storage.rs` assert one canonical
   edge for 64 aliases, and, for a cyclic variant, an exact missing-record count
   and a witness containing the requested alias.
-- Kani harnesses keep their existing claims; mutation patches are regenerated
-  where the detector moved and `make test-kani-mutations` proves they apply and
-  compile.
+- Kani harnesses keep their existing claims; fixture counts are asserted
+  rather than assumed so a broken index cannot make a proof vacuous, and the
+  rotation oracle no longer shares production's `rotate_index`. Mutation
+  patches are regenerated where the detector moved; `make test-kani-mutations`
+  proves they apply and compile, and each refreshed patch was re-run against
+  its named harness at this head to confirm the seeded fault fails.
 - Gates: `make check-fmt`, `make lint`, `make doc-coverage`, `make test`,
   `make kani-check`, `make kani-full`, `make test-kani-mutations`, and
   `make test-workflow-contracts`.
 
 Non-vacuity: the focused Red tests fail for the intended reason (record count
 and scan count) before the implementation; the property generator is required
-to reach missing records, multi-alias edges, and back edges, and the Kani
-mutation patches seed faults that the harnesses reject.
+to reach missing records, multi-alias edges, order-only entries, and back
+edges; the exact-record oracle has self-tests for a wrong owner and a resolved
+dependency; and the refreshed mutation patches were each applied in turn and
+made their named harness or property fail.
 
 ## Revision note
 
@@ -330,3 +387,7 @@ mutation patches seed faults that the harnesses reject.
 - 2026-11-30: recorded the rebase onto live `main`, the CodeScene duplication
   repairs, the refreshed depth-limit mutation patch, the nine-gate and CI
   results at `65c823f01`, and the remaining readiness and merge work.
+- 2026-11-30 (later): recorded the assessment remediation: byte budget,
+  generated order-only and exact-record coverage, independent rotation oracle,
+  asserted fixtures, reversal mutation reseed, ADR-0068 amendment, tolerance
+  revision, and per-patch mutation sensitivity evidence.

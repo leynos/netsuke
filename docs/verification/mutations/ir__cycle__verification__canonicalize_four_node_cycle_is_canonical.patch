@@ -1,5 +1,5 @@
 diff --git a/src/ir/cycle/support.rs b/src/ir/cycle/support.rs
-index 700d1805d..70c2638e9 100644
+index 700d1805d..c4c4606a8 100644
 --- a/src/ir/cycle/support.rs
 +++ b/src/ir/cycle/support.rs
 @@ -99,7 +99,8 @@ pub(super) fn compare_cycle_paths(left: &Utf8PathBuf, right: &Utf8PathBuf) -> Or
@@ -7,8 +7,8 @@ index 700d1805d..70c2638e9 100644
  pub(super) const fn rotate_index(start: usize, offset: usize, len: usize) -> usize {
      let index = start + offset;
 -    if index >= len { index - len } else { index }
-+    let _ = len;
-+    index
++    let forward = if index >= len { index - len } else { index };
++    if forward == 0 { 0 } else { len - forward }
  }
  
  /// Look up the visit state recorded for `edge_id`.
