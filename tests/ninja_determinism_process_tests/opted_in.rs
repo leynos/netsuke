@@ -175,6 +175,26 @@ fn emit_opted_in_once() -> Result<Bundle> {
     })
 }
 
+/// Return the bindings indented under the hidden statement that runs `publish`.
+///
+/// # Errors
+///
+/// Returns an error when no hidden statement runs the fixture's opted-in rule.
+fn hidden_statement_bindings(build_file: &str) -> Result<Vec<String>> {
+    let mut lines = build_file.lines();
+    let found = lines
+        .find(|line| line.starts_with("build .netsuke/phony/edge-") && line.contains(": publish "))
+        .is_some();
+    ensure!(
+        found,
+        "no hidden statement runs the opted-in rule:\n{build_file}"
+    );
+    Ok(lines
+        .take_while(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
 /// Two processes emit one byte-identical bundle for an opted-in graph.
 #[test]
 fn opted_in_graphs_emit_identical_bytes_in_two_processes() -> Result<()> {
@@ -182,15 +202,20 @@ fn opted_in_graphs_emit_identical_bytes_in_two_processes() -> Result<()> {
     let second = emit_opted_in_once()?;
     assert_identical(&first, &second)?;
     // The host default is PowerShell on Windows, whose encoded payload never
-    // shows the prelude as text, so the claim is made where it holds for both:
-    // the hidden statement carries an edge-level `command` at all.
+    // shows the prelude as text, so the claim is made against the hidden
+    // statement's own bindings: it carries an edge-level `command` at all, and
+    // on a POSIX host that command spells the variable.
+    let bindings = hidden_statement_bindings(&first.build_file)?;
     ensure!(
-        first.build_file.contains("  command = "),
-        "the opted-in fixture must emit an edge-level override",
+        bindings.iter().any(|line| line.starts_with("  command = ")),
+        "the hidden statement must carry the edge-level override: {bindings:?}",
     );
     ensure!(
-        cfg!(windows) || first.build_file.contains("NETSUKE_PHONY_OUT="),
-        "a POSIX host must emit the hidden-output prelude as literal text",
+        cfg!(windows)
+            || bindings
+                .iter()
+                .any(|line| line.contains("NETSUKE_PHONY_OUT=")),
+        "a POSIX host must emit the hidden-output prelude as literal text: {bindings:?}",
     );
     ensure!(
         !first.sidecars.is_empty(),

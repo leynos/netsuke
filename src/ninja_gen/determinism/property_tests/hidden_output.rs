@@ -113,6 +113,34 @@ fn emit(offset: usize) -> anyhow::Result<GeneratedNinja> {
     generate_bundle(&graph).map_err(|error| anyhow::anyhow!("emit rotation {offset}: {error}"))
 }
 
+/// Return the bindings indented under the hidden statement that runs `rule`.
+///
+/// The hidden statement is the only one that carries the override, so the
+/// claim is made against its own bindings rather than against the whole file,
+/// where an ordinary rule's `command` would satisfy it.
+///
+/// # Errors
+///
+/// Returns a failure when no hidden statement runs `rule`.
+fn hidden_statement_bindings(bundle: &GeneratedNinja, rule: &str) -> anyhow::Result<Vec<String>> {
+    use anyhow::ensure;
+
+    let marker = format!(": {rule} ");
+    let mut lines = bundle.build_file().lines();
+    let found = lines
+        .find(|line| line.starts_with("build .netsuke/phony/edge-") && line.contains(&marker))
+        .is_some();
+    ensure!(
+        found,
+        "no hidden statement runs {rule} in:\n{}",
+        bundle.build_file()
+    );
+    Ok(lines
+        .take_while(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
 /// Every sidecar's path and content, in bundle order.
 fn sidecars(bundle: &GeneratedNinja) -> Vec<(&str, &str)> {
     bundle
@@ -147,17 +175,18 @@ fn an_opted_in_graph_emits_one_bundle_under_every_rotation(
     );
     // A POSIX override names the variable in literal text; a PowerShell one
     // carries it inside the encoded payload, so the shared claim is the
-    // edge-level command the override always adds.
+    // edge-level command the override always adds to the hidden statement.
+    let bindings = hidden_statement_bindings(&baseline, "publish")?;
     ensure!(
-        baseline.build_file().contains("  command = "),
-        "the fixture must reach the hidden-output override",
+        bindings.iter().any(|line| line.starts_with("  command = ")),
+        "the hidden statement must carry the override: {bindings:?}",
     );
     ensure!(
         cfg!(windows)
-            || baseline
-                .build_file()
-                .contains(crate::ir::HIDDEN_OUTPUT_VARIABLE),
-        "a POSIX host must name the variable in the emitted command",
+            || bindings
+                .iter()
+                .any(|line| line.contains(crate::ninja_gen::HIDDEN_OUTPUT_VARIABLE)),
+        "a POSIX host must name the variable in the hidden command: {bindings:?}",
     );
 
     let comparison = emit(offset)?;

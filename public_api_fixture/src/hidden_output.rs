@@ -5,20 +5,20 @@
 //! pins. Nothing here runs; the module exists to be compiled.
 
 use netsuke::ast::{CommandIsolation, Recipe, StringOrList};
-use netsuke::ir::{Action, HIDDEN_OUTPUT_VARIABLE};
+use netsuke::ir::Action;
 
-/// Build an action whose recipe names its edge's hidden executable output.
+/// Build an action whose recipe asks to name its edge's phony output.
 ///
-/// The recipe spells the reserved variable through the exported constant, so a
-/// rename that missed either the constant or the field fails to compile here
-/// rather than at a caller.
+/// The fixture pins the IR surface only: the field is backend-neutral, so an
+/// external crate can request it without importing anything Ninja-specific.
+/// The recipe spells the variable a caller is documented to read.
 #[must_use]
 pub fn action_naming_hidden_output() -> Action {
     Action {
         recipe: Recipe::Command {
-            command: StringOrList::String(format!(
-                "printf '%s\\n' \"${HIDDEN_OUTPUT_VARIABLE}\" > deps.d"
-            )),
+            command: StringOrList::String(
+                "printf \"%s: input.h\\n\" \"$NETSUKE_PHONY_OUT\" > deps.d".to_owned(),
+            ),
             isolation: CommandIsolation::Shared,
         },
         description: None,

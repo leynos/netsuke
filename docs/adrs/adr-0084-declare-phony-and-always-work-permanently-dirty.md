@@ -274,21 +274,23 @@ manifest gains corrected behaviour without an edit:
 - A `depfile` on an executable phony edge is a rule binding, so the hidden
   statement inherits it. Without a `deps` binding, Ninja reads the depfile at
   scan time and accepts it only when its first target equals the edge's first
-  output, which is now the hidden path. A recipe that does not opt in cannot
-  name that path: `{{ outs }}` is lowered from the declared names, and `$out`
-  is a literal shell variable like every other recipe dollar, so a
-  Makefile-style depfile written by such a recipe is refused and orders
-  nothing. A rule that also sets `deps` records the depfile's inputs in Ninja's
-  dependency log against the hidden output, so they order later builds; the
-  build that records them cannot use them. Real-Ninja tests pin both outcomes.
-  The manifest loader never sets `Action.depfile` or `Action.deps_format` in
-  beta4, so only programmatic IR construction reaches this path today.
+  output, which is now the hidden path. No recipe can name that path:
+  `{{ outs }}` is lowered from the declared names, and `$out` is a literal
+  shell variable like every other recipe dollar, so a Makefile-style depfile
+  written by the recipe is refused and orders nothing. A rule that also sets
+  `deps` records the depfile's inputs in Ninja's dependency log against the
+  hidden output, so they order later builds; the build that records them cannot
+  use them. Real-Ninja tests pin both outcomes. The manifest loader never sets
+  `Action.depfile` or `Action.deps_format` in beta4, so only programmatic IR
+  construction reaches this path today.
+
+  _Addendum (2026-11-30)._
   [ADR-0088](adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md)
-  closes the naming gap for such a caller: an opted-in action receives the
-  hidden path in `NETSUKE_PHONY_OUT`, so a recipe that opts in can write a
-  matching Makefile-style depfile that Ninja loads on the next invocation. The
-  limitation described in this bullet therefore applies only to recipes that do
-  not opt in.
+  closes the naming gap for a programmatic caller: an action that opts in
+  receives the hidden path in the reserved `NETSUKE_PHONY_OUT` environment
+  variable, so its recipe can write a matching Makefile-style depfile that
+  Ninja loads on the next invocation. The limitation described in this bullet
+  therefore applies only to recipes that do not opt in.
 - The force node is a real path in the build directory. If a file, directory,
   or symbolic link exists at `.netsuke/phony/force`, Ninja finds the phony
   node's output present and treats the forced edges as clean, so they stop

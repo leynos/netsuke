@@ -1114,12 +1114,14 @@ read a depfile the recipe is about to write, so the first invocation cannot use
 inputs it discovers itself; that same-invocation case stays out of scope.
 
 The opt-in fails closed. Generation refuses an opted-in action attached to an
-edge without a hidden output — a non-phony edge, a dependency-only action, or
-an edge with no output — with `NinjaGenError::HiddenOutputUnavailable`, which
-names the action and the edge's outputs. A rule that also sets `deps` needs no
-opt-in: Ninja records the depfile's inputs against the hidden output in its
-dependency log, so they order later builds, though a build cannot use inputs it
-records itself.
+edge that cannot carry a hidden output — a non-phony edge, a dependency-only
+action, or an edge with no **explicit** output — with
+`NinjaGenError::HiddenOutputUnavailable`, which names the action and the edge's
+outputs. An executable phony edge whose outputs are all implicit is refused
+too: its public alias would begin with an empty output list, which Ninja's
+parser rejects. A rule that also sets `deps` needs no opt-in: Ninja records the
+depfile's inputs against the hidden output in its dependency log, so they order
+later builds, though a build cannot use inputs it records itself.
 
 The `depfile` path itself stays literal: a `depfile` of `$out.d` names the file
 `$out.d`, not a path relative to the output, so every edge that writes one

@@ -1770,17 +1770,21 @@ encoder in the runner.
 
 A `depfile` on an executable phony edge is a rule binding, so the hidden
 statement inherits it. Without `deps`, Ninja accepts a depfile only when its
-first target equals the edge's first output, now the hidden path; no recipe can
-name that path, because `{{ outs }}` is lowered from the declared names and
-`$out` is a literal shell variable, so that form orders nothing. With `deps`,
-Ninja records the depfile's inputs in its dependency log against the hidden
-output and orders them on later builds. `tests/ninja_phony_depfile_tests.rs`
-pins both outcomes with a real Ninja: a pre-written depfile naming the hidden
+first target equals the edge's first output, now the hidden path. A recipe that
+does not opt in cannot name that path — `{{ outs }}` is lowered from the
+declared names and `$out` is a literal shell variable — so that form orders
+nothing. A recipe whose action sets `Action::names_hidden_output` receives the
+path in `NETSUKE_PHONY_OUT` and can therefore write a depfile Ninja loads on
+the next invocation. With `deps`, Ninja records the depfile's inputs in its
+dependency log against the hidden output and orders them on later builds,
+whether or not the recipe opted in. `tests/ninja_phony_depfile_tests.rs` pins
+these outcomes with a real Ninja: a pre-written depfile naming the hidden
 output orders the discovered producer at scan time, a recipe-written depfile
-with `deps` orders it on the next build, and the same recipe without `deps`
-never orders it. The manifest loader never sets `Action.depfile` or
-`Action.deps_format` in beta4, so only programmatic IR construction reaches the
-binding.
+with `deps` orders it on the next build, the same recipe without `deps` never
+orders it, and an opted-in recipe's depfile names the hidden output and orders
+its producer on the second invocation for both writers. The manifest loader
+never sets `Action.depfile` or `Action.deps_format` in beta4, so only
+programmatic IR construction reaches the binding.
 
 ## Adding a lint rule
 
@@ -10081,15 +10085,36 @@ implicit dependencies, and order-only dependencies cannot use any of them. A
 string-only generator must return `DyndepFilesRequired` for a graph that needs
 sidecars rather than returning an incomplete build file.
 
+Four internal abstractions carry that lowering. `RecipeInterpreter`
+(`src/ninja_gen/mod.rs`) bundles the generation's `RecipeShell` with its
+`InterpreterBinding`; `write_action_rules`, `output_dirs::write_statements`, and
+`edge_metadata::for_edge` all take it, so one shell selection reaches every
+renderer without a second parameter per call.
+`src/ninja_gen/recipe_shell/policy.rs` holds `RenderPolicy` and the private
+`PowerShellErrorAction`: the policy selects fail-fast or native-stderr error
+handling and, for an edge-level override, the literal response-file path that
+replaces Ninja's `$rspfile` reference. `src/ninja_gen/recipe_shell/isolated.rs`
+owns isolated PowerShell command-list rendering — its child executable,
+argument prefix, per-entry length guards, and child wrapper — leaving
+`recipe_shell/mod.rs` with the public entry points and their dispatch.
+`src/ninja_gen/named_action.rs` exposes `recipe_shell_text`,
+`rendered_recipe_command`, and `ResponseFileNaming`, which the rule writer and
+the hidden-output override share so the two renderings of one recipe cannot
+diverge.
+
 `dyndep/render.rs::render_edges` threads the generation's shell and interpreter
 binding into `edge_metadata::for_edge` so a staged serial edge renders the same
 hidden-output override as an ordinary one; the override goes on the hidden
 statement, and the gates stay in its implicit-dependency slot. The eligibility
-preflight in `src/ninja_gen/validation/hidden_output.rs` runs first in both
-writers, before path validation, the reserved-namespace check, console
-scheduling, and the `DyndepFilesRequired` refusal, so an ineligible opted-in
-edge reports `HiddenOutputUnavailable` rather than being masked by another
-fault.
+preflight lives in `src/ninja_gen/validation/hidden_output.rs` and is called at
+the same position in the two writers, so an ineligible opted-in edge reports
+`HiddenOutputUnavailable` rather than being masked by another fault. In the
+string writer, `generate_into_with_binding` runs it first, before path
+validation, the reserved-namespace check, console scheduling, and the
+`DyndepFilesRequired` refusal. In `generate_bundle_inner` the path-character
+and reserved-path checks run first and the preflight follows, because the
+bundle writer must reject a path Ninja could not represent before it renders
+any statement.
 
 Generated bundles need Ninja 1.10 or newer only when a serial direct-dependency
 list has at least two items and therefore needs staged ordering; parallel lists
