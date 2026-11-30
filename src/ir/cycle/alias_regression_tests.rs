@@ -259,7 +259,8 @@ fn missing_dependency_retention_stays_within_the_declared_byte_budget() -> Resul
     let report = analyse(&graph);
 
     ensure!(report.cycle.is_none(), "the generated graph is acyclic");
-    let budget = super::diagnostics::missing_dependency_budget(&graph);
+    let declared_bytes = alias.len() + dependencies.iter().map(String::len).sum::<usize>();
+    let budget = super::diagnostics::budget_for(declared_bytes);
     let retained: usize = report
         .missing_dependencies
         .iter()
@@ -273,6 +274,48 @@ fn missing_dependency_retention_stays_within_the_declared_byte_budget() -> Resul
         report.missing_dependencies.len() < dependencies.len(),
         "a long alias must truncate the record list, got {} records",
         report.missing_dependencies.len(),
+    );
+    ensure!(report.truncated, "the report must flag the truncation");
+    Ok(())
+}
+
+/// Truncation is sticky: a later record does not fit once an earlier one failed.
+#[test]
+fn truncation_stops_later_smaller_records() -> Result<()> {
+    let alias = "a".repeat(4_096);
+    let dependencies = [
+        "b".repeat(10),
+        "c".repeat(10),
+        "d".repeat(10),
+        "e".repeat(4_000),
+        "f".to_owned(),
+    ];
+    let dependency_refs = dependencies.iter().map(String::as_str).collect::<Vec<_>>();
+    let mut graph = BuildGraph::default();
+    graph
+        .insert_edge(build_multi_output_edge(
+            &[alias.as_str()],
+            &[],
+            &dependency_refs,
+            &[],
+        ))
+        .context("test graph output aliases must be unique")?;
+
+    let report = analyse(&graph);
+
+    ensure!(report.cycle.is_none(), "the generated graph is acyclic");
+    ensure!(
+        report.missing_dependencies.len() == 2,
+        "sticky truncation must keep the fitting prefix, got {} records",
+        report.missing_dependencies.len(),
+    );
+    ensure!(report.truncated, "the report must flag the truncation");
+    ensure!(
+        !report
+            .missing_dependencies
+            .iter()
+            .any(|(_, dependency)| dependency.as_str().starts_with('e')),
+        "the record after the first overflow must be dropped",
     );
     Ok(())
 }

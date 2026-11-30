@@ -58,6 +58,8 @@ pub(crate) struct CycleDetectionReport {
     /// Dependencies referenced by a target but absent from the graph, bounded
     /// by the diagnostic byte budget.
     pub(crate) missing_dependencies: Vec<(Utf8PathBuf, Utf8PathBuf)>,
+    /// Whether a record was dropped at the diagnostic byte budget.
+    pub(crate) truncated: bool,
 }
 
 /// Detect cycles and collect missing dependencies in `graph`.
@@ -73,7 +75,8 @@ pub(crate) struct CycleDetectionReport {
 pub(crate) fn analyse(graph: &BuildGraph) -> CycleDetectionReport {
     let mut detector = CycleDetector::new(graph);
     let cycle = detector.detect();
-    if detector.missing_dependencies.is_truncated() {
+    let truncated = detector.missing_dependencies.is_truncated();
+    if truncated {
         tracing::warn!(
             retained_records = detector.missing_dependencies.len(),
             "missing-dependency diagnostics truncated at the byte budget",
@@ -82,6 +85,7 @@ pub(crate) fn analyse(graph: &BuildGraph) -> CycleDetectionReport {
     CycleDetectionReport {
         cycle,
         missing_dependencies: detector.missing_dependencies.into_records(),
+        truncated,
     }
 }
 

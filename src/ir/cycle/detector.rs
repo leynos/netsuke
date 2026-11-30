@@ -122,7 +122,7 @@ impl<'targets> CycleDetector<'targets> {
             graph,
             stack: Vec::new(),
             states: IrHashMap::default(),
-            missing_dependencies: MissingDependencyLog::for_graph(graph),
+            missing_dependencies: MissingDependencyLog::default(),
         }
     }
 
@@ -291,6 +291,7 @@ impl<'targets> CycleDetector<'targets> {
                 edge_id,
                 entry_alias: stored_alias,
             });
+            self.missing_dependencies.observe_path(stored_alias);
         }
 
         let cycle = self.visit_known_edge(stored_alias, edge, search);
@@ -351,6 +352,9 @@ impl<'targets> CycleDetector<'targets> {
                 index += 1;
                 continue;
             };
+            if matches!(search, CycleSearch::Path) {
+                self.missing_dependencies.observe_path(dependency.as_path());
+            }
             let result = self.visit_dependency(node, dependency.as_path(), search);
             if result.is_cycle() {
                 return result;

@@ -9,9 +9,7 @@
 
 mod graph;
 
-use std::collections::HashMap;
-
-use camino::{Utf8Path, Utf8PathBuf};
+use camino::Utf8PathBuf;
 use proptest::prelude::*;
 
 use self::graph::{
@@ -20,7 +18,7 @@ use self::graph::{
 use super::super::super::graph::{BuildEdge, BuildGraph};
 use super::super::analyse;
 use super::super::scan_counter::dependency_scans;
-use super::edge_oracle::edge_graph_has_cycle;
+use super::edge_oracle::{edge_graph_has_cycle, expected_missing_records};
 
 /// Describe every invariant the analysis of `graph` violates.
 fn analysis_violations(graph: &BuildGraph) -> Vec<String> {
@@ -47,10 +45,19 @@ fn analysis_violations(graph: &BuildGraph) -> Vec<String> {
         violations.push("cycle presence disagrees with the edge-level oracle".to_owned());
     }
     if report.cycle.is_none() {
-        violations.extend(missing_record_violations(
-            &report.missing_dependencies,
-            graph,
-        ));
+        match expected_missing_records(graph) {
+            Some(expected) if expected != report.missing_dependencies => {
+                violations.push(format!(
+                    "missing records {:?} differ from the independent expectation {expected:?}",
+                    report.missing_dependencies,
+                ));
+            }
+            Some(_) => {}
+            None => violations.push(
+                "acyclic report disagreed with the independent walk, which found a cycle"
+                    .to_owned(),
+            ),
+        }
     }
     violations
 }
@@ -76,97 +83,6 @@ fn witness_violations(cycle: &[Utf8PathBuf], graph: &BuildGraph) -> Vec<String> 
         }
     }
     violations
-}
-
-/// Describe every place retained records fail the exact per-entry contract.
-///
-/// Only an acyclic report is exact: a detected cycle stops traversal, so later
-/// absent entries are legitimately unreported.
-fn missing_record_violations(
-    records: &[(Utf8PathBuf, Utf8PathBuf)],
-    graph: &BuildGraph,
-) -> Vec<String> {
-    let mut violations = Vec::new();
-    let expected = expected_absent_entries(graph);
-    let actual = collect_record_counts(records, graph, &mut violations);
-    compare_record_counts(&expected, &actual, &mut violations);
-    violations
-}
-
-/// Count the absent dependency entries the graph declares.
-fn expected_absent_entries(graph: &BuildGraph) -> HashMap<&Utf8Path, usize> {
-    let mut expected = HashMap::new();
-    for edge in graph.edges() {
-        for dependency in declared_dependencies(edge) {
-            if graph.target_for_output(dependency.as_path()).is_none() {
-                *expected.entry(dependency.as_path()).or_default() += 1;
-            }
-        }
-    }
-    expected
-}
-
-/// Count the retained records and report records that name no declaring edge.
-fn collect_record_counts<'records>(
-    records: &'records [(Utf8PathBuf, Utf8PathBuf)],
-    graph: &BuildGraph,
-    violations: &mut Vec<String>,
-) -> HashMap<&'records Utf8Path, usize> {
-    let mut actual = HashMap::new();
-    for (alias, dependency) in records {
-        *actual.entry(dependency.as_path()).or_default() += 1;
-        let Some((_, owner)) = graph.target_for_output(alias.as_path()) else {
-            violations.push(format!("record alias {alias} has no producing edge"));
-            continue;
-        };
-        if !declares_dependency(owner, dependency) {
-            violations.push(format!(
-                "record ({alias}, {dependency}) names an edge that does not declare it",
-            ));
-        }
-    }
-    actual
-}
-
-/// Compare the declared absent entries with the retained record counts.
-fn compare_record_counts(
-    expected: &HashMap<&Utf8Path, usize>,
-    actual: &HashMap<&Utf8Path, usize>,
-    violations: &mut Vec<String>,
-) {
-    compare_expected_counts(expected, actual, violations);
-    compare_unexpected_counts(expected, actual, violations);
-}
-
-/// Report declared absent entries whose record count is wrong.
-fn compare_expected_counts(
-    expected: &HashMap<&Utf8Path, usize>,
-    actual: &HashMap<&Utf8Path, usize>,
-    violations: &mut Vec<String>,
-) {
-    for (dependency, count) in expected {
-        let seen = actual.get(dependency).copied().unwrap_or(0);
-        if seen != *count {
-            violations.push(format!(
-                "missing dependency {dependency} has {seen} records, expected {count}",
-            ));
-        }
-    }
-}
-
-/// Report retained records whose dependency is not an absent declared entry.
-fn compare_unexpected_counts(
-    expected: &HashMap<&Utf8Path, usize>,
-    actual: &HashMap<&Utf8Path, usize>,
-    violations: &mut Vec<String>,
-) {
-    for dependency in actual.keys() {
-        if !expected.contains_key(dependency) {
-            violations.push(format!(
-                "missing dependency {dependency} is not an absent declared entry",
-            ));
-        }
-    }
 }
 
 /// Iterate every dependency entry an edge declares.
@@ -274,81 +190,100 @@ fn representative_generated_shapes_satisfy_the_invariants() {
     );
 }
 
-/// The exact-record checker rejects wrong aliases and resolved dependencies.
+/// Build a test edge from its output and dependency lists.
+fn test_edge(
+    outputs: &[&str],
+    inputs: &[&str],
+    implicit: &[&str],
+    order_only: &[&str],
+) -> BuildEdge {
+    BuildEdge {
+        action_id: "test".into(),
+        progress_label: None,
+        inputs: inputs.iter().map(Utf8PathBuf::from).collect(),
+        implicit_deps: implicit.iter().map(Utf8PathBuf::from).collect(),
+        dependency_order: crate::ir::DependencyOrder::Parallel,
+        explicit_outputs: outputs.iter().map(Utf8PathBuf::from).collect(),
+        implicit_outputs: Vec::new(),
+        order_only_deps: order_only.iter().map(Utf8PathBuf::from).collect(),
+        phony: false,
+        always: false,
+        output_visibility: crate::ir::EdgeOutputVisibility::default(),
+    }
+}
+
+/// The independent walk distinguishes entry aliases and per-edge multiplicity.
 #[test]
-fn missing_record_checker_rejects_invalid_records() {
-    let counts = [
-        AliasCounts {
-            explicit: 2,
-            implicit: 1,
-        },
-        AliasCounts {
-            explicit: 2,
-            implicit: 1,
-        },
-    ];
-    let graph = build_graph(
-        &counts,
-        &[Vec::new(), Vec::new()],
-        BackArcSpec {
-            kind: BackArcKind::None,
-            from: 0,
-            to: 1,
-            alias: 0,
-        },
+fn missing_oracle_distinguishes_entry_aliases_and_per_edge_multiplicity() {
+    let mut graph = BuildGraph::default();
+    graph
+        .insert_edge(test_edge(&["n0a0", "n0a1"], &["shared"], &[], &[]))
+        .expect("test graph output aliases must be unique");
+    graph
+        .insert_edge(test_edge(&["n1a0"], &["shared"], &[], &[]))
+        .expect("test graph output aliases must be unique");
+
+    let expected = expected_missing_records(&graph).expect("the graph is acyclic");
+
+    assert_eq!(
+        expected,
+        vec![
+            (Utf8PathBuf::from("n0a0"), Utf8PathBuf::from("shared")),
+            (Utf8PathBuf::from("n1a0"), Utf8PathBuf::from("shared")),
+        ],
+        "each edge records the shared absent entry under its own entry alias",
     );
-    let absent = Utf8PathBuf::from("absent-0-0");
-    let wrong_owner = vec![(Utf8PathBuf::from("n1a0"), absent)];
-    assert!(
-        !missing_record_violations(&wrong_owner, &graph).is_empty(),
-        "a record must name the edge that declares the dependency",
+    assert_ne!(
+        expected,
+        vec![
+            (Utf8PathBuf::from("n0a0"), Utf8PathBuf::from("shared")),
+            (Utf8PathBuf::from("n0a0"), Utf8PathBuf::from("shared")),
+        ],
+        "aggregating both records under one alias must be rejected",
     );
-    let resolved = vec![(Utf8PathBuf::from("n0a0"), Utf8PathBuf::from("n1a0"))];
     assert!(
-        !missing_record_violations(&resolved, &graph).is_empty(),
-        "a resolved dependency must not be recorded as missing",
+        analysis_violations(&graph).is_empty(),
+        "the detector must agree with the independent walk",
     );
 }
 
-/// An absent order-only entry is checked like every other dependency class.
+/// The independent walk covers absent order-only entries.
 #[test]
-fn missing_record_check_covers_order_only_entries() {
-    let counts = [
-        AliasCounts {
-            explicit: 2,
-            implicit: 1,
-        },
-        AliasCounts {
-            explicit: 2,
-            implicit: 1,
-        },
-    ];
-    let mut graph = build_graph(
-        &counts,
-        &[Vec::new(), Vec::new()],
-        BackArcSpec {
-            kind: BackArcKind::None,
-            from: 0,
-            to: 1,
-            alias: 0,
-        },
-    );
-    let mut edge = graph
-        .edges()
-        .next()
-        .cloned()
-        .expect("the generated graph has an edge");
-    edge.order_only_deps
-        .push(Utf8PathBuf::from("absent-order-only"));
-    assert!(
-        graph.replace_edge_for_output(Utf8PathBuf::from("n0a0").as_path(), edge),
-        "the generated graph contains the edge's first alias",
-    );
+fn missing_oracle_covers_order_only_entries() {
+    let mut graph = BuildGraph::default();
+    graph
+        .insert_edge(test_edge(&["n0a0"], &[], &[], &["absent-order-only"]))
+        .expect("test graph output aliases must be unique");
 
-    let violations = analysis_violations(&graph);
+    let expected = expected_missing_records(&graph).expect("the graph is acyclic");
+
+    assert_eq!(
+        expected,
+        vec![(
+            Utf8PathBuf::from("n0a0"),
+            Utf8PathBuf::from("absent-order-only"),
+        )],
+        "the absent order-only entry must be recorded",
+    );
+    assert!(
+        analysis_violations(&graph).is_empty(),
+        "the detector must agree with the independent walk",
+    );
+}
+
+/// The independent walk returns no complete record set for a cyclic graph.
+#[test]
+fn missing_oracle_reports_cycles_as_unknown() {
+    let mut graph = BuildGraph::default();
+    graph
+        .insert_edge(test_edge(&["a"], &["b"], &[], &[]))
+        .expect("test graph output aliases must be unique");
+    graph
+        .insert_edge(test_edge(&["b"], &["a"], &[], &[]))
+        .expect("test graph output aliases must be unique");
 
     assert!(
-        violations.is_empty(),
-        "the order-only record must satisfy the exact-record contract: {violations:?}",
+        expected_missing_records(&graph).is_none(),
+        "a cyclic graph has no complete record set",
     );
 }

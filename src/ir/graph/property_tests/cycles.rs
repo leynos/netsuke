@@ -20,9 +20,10 @@
 //! by unwinding height, so a cycle longer than that bound is a class only a
 //! property reaches. [`Shape::Long`] builds a chain of at least
 //! [`LONG_CYCLE_MIN`] nodes, and the tally in
-//! [`the_run_reaches_the_required_cycle_classes`] fails the run if that class
-//! is never reached — an obligation whose long-cycle count is zero is not
-//! discharged, however green the run looks.
+//! [`the_run_reaches_the_required_cycle_classes`] samples the same strategy
+//! separately and fails when that class is never produced. The tally
+//! establishes generator reachability; it does not identify which cases the
+//! main property run sampled, and neither test is an unbounded proof.
 //!
 //! This suite asserts rejection only. The canonical content of the reported
 //! cycle — preserved length, closed cycle, interior multiset, stable start

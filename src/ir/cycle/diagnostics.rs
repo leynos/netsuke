@@ -3,26 +3,27 @@
 //! A missing record clones the entry alias and the unresolved path. Count
 //! bounding alone still lets a long alias be copied once per absent
 //! dependency, so retention also stops once the copied bytes exceed a budget
-//! proportional to the graph's declared path bytes. Keeping this state in its
-//! own type lets the detector stay within the repository's file-size cap.
+//! proportional to the path bytes the traversal has already examined. The
+//! detector reports each examined path to this log inside its one dependency
+//! scan, so the budget adds no second pass over the dependency lists. Keeping
+//! the state in its own type lets the detector stay within the repository's
+//! file-size cap.
 
 use camino::{Utf8Path, Utf8PathBuf};
 
-use super::super::graph::BuildGraph;
-
-/// Retained bytes may not exceed this multiple of the declared path bytes.
+/// Retained bytes may not exceed this multiple of the examined path bytes.
 const BUDGET_MULTIPLIER: usize = 2;
 
 /// Fixed headroom that keeps small graphs from truncating useful records.
 const BUDGET_HEADROOM: usize = 1024;
 
 /// Missing-dependency records retained for one analysis pass.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(super) struct MissingDependencyLog {
     /// The retained `(dependent, missing_dependency)` pairs.
     records: Vec<(Utf8PathBuf, Utf8PathBuf)>,
-    /// Byte budget for this pass, proportional to the graph's declared paths.
-    budget: usize,
+    /// Path bytes examined by the traversal so far.
+    declared_bytes: usize,
     /// Bytes currently retained in `records`.
     retained_bytes: usize,
     /// Whether a record was dropped because the byte budget was reached.
@@ -30,31 +31,33 @@ pub(super) struct MissingDependencyLog {
 }
 
 impl MissingDependencyLog {
-    /// Create an empty log with the budget for `graph`.
-    pub(super) fn for_graph(graph: &BuildGraph) -> Self {
-        Self {
-            records: Vec::new(),
-            budget: missing_dependency_budget(graph),
-            retained_bytes: 0,
-            truncated: false,
-        }
-    }
-
-    /// Clear the retained records and truncation state.
+    /// Clear the retained records, accumulated bytes, and truncation state.
     pub(super) fn reset(&mut self) {
         self.records.clear();
+        self.declared_bytes = 0;
         self.retained_bytes = 0;
         self.truncated = false;
     }
 
+    /// Count `path` as examined by the traversal.
+    ///
+    /// The detector calls this for each entry alias and each dependency entry
+    /// while it walks them, so the budget tracks work already being done.
+    pub(super) fn observe_path(&mut self, path: &Utf8Path) {
+        self.declared_bytes = self.declared_bytes.saturating_add(path.as_str().len());
+    }
+
     /// Record `dep` as missing from the edge entered by `alias`.
     ///
-    /// Once the retained path bytes reach the pass budget, later records are
-    /// dropped and the truncation is reported by [`Self::is_truncated`].
+    /// Once a record does not fit the budget, truncation is sticky: no later
+    /// record is retained, so the log keeps a prefix of the examined entries.
     pub(super) fn record(&mut self, alias: &Utf8Path, dep: &Utf8Path) {
+        if self.truncated {
+            return;
+        }
         let record_bytes = alias.as_str().len().saturating_add(dep.as_str().len());
         let retained = self.retained_bytes.saturating_add(record_bytes);
-        if retained > self.budget {
+        if retained > budget_for(self.declared_bytes) {
             self.truncated = true;
             return;
         }
@@ -84,26 +87,9 @@ impl MissingDependencyLog {
     }
 }
 
-/// Return the byte budget for one analysis pass over `graph`.
-///
-/// The declared path bytes count every output alias and every declared
-/// dependency entry once, so the budget is linear in the manifest's own path
-/// data rather than in the alias and dependency counts multiplied together.
-pub(super) fn missing_dependency_budget(graph: &BuildGraph) -> usize {
-    let aliases: usize = graph.output_paths().map(|path| path.as_str().len()).sum();
-    let dependencies: usize = graph
-        .edges()
-        .map(|edge| {
-            edge.inputs
-                .iter()
-                .chain(&edge.implicit_deps)
-                .chain(&edge.order_only_deps)
-                .map(|dependency| dependency.as_str().len())
-                .sum::<usize>()
-        })
-        .sum();
-    aliases
-        .saturating_add(dependencies)
+/// Return the retained-byte budget for the path bytes examined so far.
+pub(super) const fn budget_for(declared_bytes: usize) -> usize {
+    declared_bytes
         .saturating_mul(BUDGET_MULTIPLIER)
         .saturating_add(BUDGET_HEADROOM)
 }

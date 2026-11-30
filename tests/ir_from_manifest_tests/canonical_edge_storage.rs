@@ -6,7 +6,9 @@ use netsuke::{
     ir::{BuildGraph, IrGenError},
     manifest, ninja_gen,
 };
+use test_support::tracing_capture::with_test_subscriber;
 use test_support::{localizer_test_lock, set_en_localizer};
+use tracing_subscriber::filter::LevelFilter;
 
 /// Verify that every output alias resolves to one canonical edge.
 fn assert_canonical_output_aliases(
@@ -222,6 +224,52 @@ fn many_alias_cycle_reports_one_record_per_external_source() -> Result<()> {
     ensure!(
         cycle.contains(&entry_alias),
         "the witness must name the alias the second target requested: {cycle:?}",
+    );
+    Ok(())
+}
+
+/// A truncated diagnostic report logs its retained count and truncation flag.
+#[test]
+fn truncated_missing_diagnostics_log_retained_count_and_flag() -> Result<()> {
+    let alias = "a".repeat(4_096);
+    let sources = (0..256)
+        .map(|index| format!("external{index:04}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let manifest = manifest::from_str(&format!(
+        "netsuke_version: '1.0.0'\ntargets:\n  - name: {alias}\n    sources: [{sources}]\n    command: echo\n"
+    ))?;
+
+    let (result, captured) = with_test_subscriber(LevelFilter::INFO, |captured| {
+        let result = BuildGraph::from_manifest(&manifest);
+        (result, captured)
+    });
+    result.context("the truncated graph must lower")?;
+
+    let events = captured.snapshot();
+    let info = events
+        .iter()
+        .find(|line| line.contains("unresolved dependencies treated as external files"))
+        .context("the completion log must be captured")?;
+    ensure!(
+        info.contains("truncated=true"),
+        "the completion log must flag truncation: {info}",
+    );
+    ensure!(
+        info.contains("retained="),
+        "the completion log must name the retained count: {info}",
+    );
+    ensure!(
+        !info.contains("retained=256"),
+        "a truncated report must not claim every entry was retained: {info}",
+    );
+    let warning = events
+        .iter()
+        .find(|line| line.contains("missing-dependency diagnostics truncated at the byte budget"))
+        .context("the truncation warning must be captured")?;
+    ensure!(
+        warning.contains("retained_records="),
+        "the warning must report the retained count: {warning}",
     );
     Ok(())
 }
