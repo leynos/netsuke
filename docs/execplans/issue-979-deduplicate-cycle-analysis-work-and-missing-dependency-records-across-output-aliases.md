@@ -144,8 +144,10 @@ budgets.
   entries and exact acyclic records, independent rotation oracle, asserted
   fixture counts, reseeded the four-node mutation as a reversal, amended
   ADR-0068, and re-ran every refreshed mutation against its harness: the
-  four-node reversal, direct and transitive missing-dependency, order-only, and
-  long-cycle patches each failed their named target as intended.
+  four-node reversal, direct and transitive missing-dependency, order-only,
+  implicit-output, and long-cycle patches each failed their named target as
+  intended. The CodeScene delta is clean after splitting the record checker and
+  sharing the fixture-count assertion.
 - [ ] `EP-M5`: Complete the pre-readiness assessments, mark the PR ready,
   reconcile the formal review, and merge.
 
