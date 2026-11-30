@@ -11,11 +11,13 @@ Branch: `7-1-3-spike-mini-jinja-overlay-shadowing`
 
 Roadmap item: `7.1.3` in `docs/roadmap.md`.
 
-The plan has been revised after a four-perspective expert review and awaits
-explicit approval. Approval also accepts the design deviations listed under
-`Proposed deviations requiring approval`. Implementation must not begin before
-then. Publishing this document is not evidence that any experiment has run, and
-roadmap 7.1.3 stays unchecked until EP-M5 closes.
+The plan has been revised after a four-perspective expert review. On 2026-11-30
+the user accepted every design deviation listed under
+`Design deviations (accepted)`, including the journalling wrappers and the
+captured template references that replace the accepted handle-based design.
+Implementation still awaits explicit approval of the plan itself and must not
+begin before then. Publishing this document is not evidence that any experiment
+has run, and roadmap 7.1.3 stays unchecked until EP-M5 closes.
 
 ## Purpose / big picture
 
@@ -80,12 +82,12 @@ Ordinary builds, manifest queries, the public `TemplateOverlays` API, and every
 user-visible output stay unchanged. Promotion into the runner belongs to
 roadmap 7.3.3, which depends on this spike.
 
-## Proposed deviations requiring approval
+## Design deviations (accepted)
 
 Each item below departs from an approved upstream document. The execplans
-procedure requires acceptance before implementation; approving this plan
-accepts all of them. Each lists its affected identifiers, the options, and the
-document change made in EP-M5.
+procedure requires acceptance before implementation; the user accepted DEV-1 to
+DEV-5 on 2026-11-30 (D13). Each lists its affected identifiers, the options,
+and the document change made in EP-M5.
 
 - DEV-1, wrapper instead of bare stand-in (TD-5.4, lines 448-450). §5.4 says
   the prelude entry is re-added "bound to the stand-in's compiled template".
@@ -94,7 +96,7 @@ document change made in EP-M5.
   journalling wrapper (chosen, D1); (b) drop the import and fall through to a
   Rust global wrapper, which loses call blocks (MJ-3). Change: rewrite §5.4 and
   record the decision in a new ADR.
-- DEV-2, spy capture by template reference (TD-7, lines ~655-661;
+- DEV-2, spy capture by template reference (TD-7, around line 665;
   `docs/adrs/adr-0070-deny-by-default-test-mode-stdlib.md:113`). Both say a spy
   resolves to the handle captured from `Environment::globals`
   (`OverlayCall::shadowed`). For macros that handle cannot carry call blocks
@@ -102,24 +104,26 @@ document change made in EP-M5.
   keep the value handle and declare call blocks unsupported for spied macros.
   Change: amend §7 for macros only; the new ADR records that it refines
   ADR-0070's spy statement for macros while functions keep `shadowed`.
-- DEV-3, `macro_substitutions` stays deferred (TD-4.3, line 274). §4.3
+- DEV-3, `macro_substitutions` moves to 7.3.3 (TD-4.3, line 274). §4.3
   assigns the `macro_substitutions` loader option to 7.1.3. This spike adds no
   public option, because the journal (7.3.1) and the name rule (ADR-0070) must
-  be designed first. Change: §4.3 reassigns the field to 7.3.3.
+  be designed first. Change: §4.3 reassigns the field to 7.3.3, and the
+  roadmap's 7.3.3 handoff sub-bullets (D7) name it.
 - DEV-4, test-only installer (TD-4.3, line ~318, constraint C9: overlays are
   "not a test-only `cfg`"). The spike installer is `#[cfg(test)]` because it
   has no production caller yet, and AGENTS.md forbids dead-code expectations.
   Change: §4.3 notes the spike exemption; 7.3.3 removes the gate when it wires
   the installer through `TemplateOverlays`.
-- DEV-5, §14 correction (TD-14, lines 1144-1149). §14 says 7.1.2 settled
+- DEV-5, §14 correction (TD-14, lines 1150-1153). §14 says 7.1.2 settled
   replacement and capture. 7.1.2 tested functions only
   (`src/manifest/tests/overlays/registration.rs:140`). Change: §14 cites this
   spike's tests instead.
 
 ## Constraints
 
-- Implementation begins only after explicit user approval of this plan,
-  including the deviations above.
+- Implementation begins only after explicit user approval of this plan. The
+  deviations above are already accepted (D13); any further deviation needs its
+  own acceptance.
 - Use the locked MiniJinja dependency (2.24.0, default features plus `fuel`
   and `loader`) and the production macro compilation, invocation, rendering,
   and resource-budget paths. Do not emulate the engine in tests.
@@ -161,6 +165,12 @@ document change made in EP-M5.
   are already dev-dependencies.
 - Code files stay at or below 400 lines. `src/manifest/jinja_macros/mod.rs`
   has 374 lines and `invocation.rs` has 381, so new logic goes in new files.
+- Keep every new function within the Whitaker limits in `dylint.toml`: the
+  macro-aware cognitive-complexity ceiling of 9
+  (`[macro_aware_cognitive_complexity]`, enabled as an experimental lint) and
+  `bumpy_road_function` with `min_bump_lines = 15`. The generated-source and
+  installer functions in EP-M3 are the likeliest to approach the ceiling, so
+  split them by step rather than suppressing the lint.
 - Respect the Polonius posture and pinned nightly (ADR-0006;
   `docs/polonius.md`): lookups return references, keys are cloned only on
   insertion, and no `-Z` flags are added.
@@ -176,13 +186,13 @@ document change made in EP-M5.
 ## Tolerances (exception triggers)
 
 ExecPlan files are excluded from every count, including this file. The
-comparison base is the literal commit `5c707ef33`; if the branch is rebased
+comparison base is the literal commit `d0b073783`; if the branch is rebased
 again, update this line and record the new base under `Decision log`. Count
 committed work only (stage new files with `git add -N` first when counting a
 dirty tree):
 
 ```sh
-git diff --numstat 5c707ef33 HEAD -- . ':(exclude)docs/execplans/' |
+git diff --numstat d0b073783 HEAD -- . ':(exclude)docs/execplans/' |
   awk '{ net = $1 - $2
          cat = ($3 ~ /^src\// || $3 ~ /proptest-regressions\//) ? "code" \
              : ($3 ~ /^docs\//) ? "docs" : "config"
@@ -295,8 +305,16 @@ a failure; record infrastructure faults separately from semantic failures.
   documentation) returned 4 blockers and about 30 major findings.
 - [x] (2026-11-15T01:30+01:00) Revised the plan to absorb every finding
   (see `Revision note`).
-- [ ] Run the full gate set, commit, push, and refresh draft PR #1088.
-- [ ] Obtain explicit implementation approval, including DEV-1 to DEV-5.
+- [x] (2026-11-15T03:10+01:00) Ran the full gate set (all green), committed
+  `b70634043`, pushed it, and refreshed draft PR #1088.
+- [x] (2026-11-30) The user accepted DEV-1 to DEV-5 and confirmed that
+  `macro_substitutions` moves to 7.3.3 (D13).
+- [x] (2026-11-30) A gate run on the acceptance edit stopped at
+  `make lint`: Whitaker reported two `bumpy_road_function` findings in
+  untouched files on the old base. `main` had already cleared them in #1139
+  (`min_bump_lines = 15` in `dylint.toml`), so the branch was rebased onto
+  `d0b073783` (D14) and the plan's line references were re-derived.
+- [ ] Obtain explicit implementation approval of the plan.
 - [ ] EP-M1: characterize the engine boundary.
 - [ ] EP-M2: extract the import and compile helpers.
 - [ ] EP-M3: prove per-record prelude rebinding with journalling wrappers.
@@ -433,6 +451,22 @@ Entries are by the planning agent unless stated otherwise.
 - D12 (2026-11-15). Decision: adopt the existing branch and draft PR #1088,
   rebase onto `main`, and update the remote with `--force-with-lease`. Made at
   the user's direction; the earlier planning session is retired.
+- D13 (2026-11-30, the user). Decision: accept DEV-1 to DEV-5, in particular
+  the journalling wrappers (DEV-1) and the captured template references (DEV-2)
+  in place of the accepted handle-based design, and move the
+  `macro_substitutions` loader option to 7.3.3 (DEV-3). Effect: EP-M5 records
+  these as decided changes to the technical design and the new ADR; the ADR can
+  carry status `Accepted`. Implementation still awaits approval of the plan as
+  a whole.
+- D14 (2026-11-30). Decision: rebase onto `main` at `d0b073783` instead of
+  refactoring the two functions Whitaker flagged
+  (`src/cli/merge/observability.rs::collect_leaf_paths` and
+  `src/ninja_gen/dyndep/staging.rs::render_serial_block`). Rationale: both
+  files are identical on the branch and on `main`, the branch changes only this
+  plan, and `main` resolved the rolling suite's `bumpy_road_function` widening
+  in #1139 with a `dylint.toml` change. The new base also brings the
+  macro-aware cognitive-complexity ceiling of 9 (#1153), now a constraint. The
+  tolerance base and every line reference in this plan were updated.
 
 ## Outcomes & retrospective
 
@@ -445,14 +479,16 @@ at each milestone.
 
 ## Context and orientation
 
-Baseline: `5c707ef33` (`origin/main`, 2026-11-15); the planning branch is
-rebased onto it. `Cargo.toml:116` requires `minijinja = "2.24.0"` with `fuel`
-and `loader` on top of default features; `Cargo.lock` resolves 2.24.0. The
-package is `netsuke-build` and its library crate is `netsuke`.
-`rust-toolchain.toml` pins the dated nightly that enables Polonius Alpha and
-the next-generation trait solver.
+Baseline: `d0b073783` (`origin/main`, 2026-11-30); the planning branch is
+rebased onto it. The macro, overlay, and expression sources under
+`src/manifest/jinja_macros/` and `src/manifest/test_surface/` are unchanged
+since the first baseline (`5c707ef33`). `Cargo.toml:116` requires
+`minijinja = "2.24.0"` with `fuel` and `loader` on top of default features;
+`Cargo.lock` resolves 2.24.0. The package is `netsuke-build` and its library
+crate is `netsuke`. `rust-toolchain.toml` pins the dated nightly that enables
+Polonius Alpha and the next-generation trait solver.
 
-Environment construction lives in `src/manifest/mod.rs:193-233`
+Environment construction lives in `src/manifest/mod.rs:246-284`
 (`build_template_environment`). It creates an `Environment<'static>` with
 `UndefinedBehavior::Strict`, then registers host helpers, the stdlib, manifest
 `vars`, manifest macros (`register_manifest_macros_with_budget`), and finally
@@ -521,9 +557,9 @@ files explicitly and carry roughly 20% contingency.
 
 ## Conformance basis
 
-Upstream artefacts at baseline `5c707ef33`:
+Upstream artefacts at baseline `d0b073783`:
 
-- `docs/roadmap.md` 7.1.3 (lines 1537-1545): RM-1, pin `add_function`
+- `docs/roadmap.md` 7.1.3 (lines 1543-1551): RM-1, pin `add_function`
   replacement; RM-2, rewrite the prelude for substituted names; RM-3, pin
   runner-side handle capture for spy passthrough; RM-4, fall back to filtered
   registration if shadowing fails. Also 7.1.4 (dogfooding, consumes this
@@ -849,7 +885,7 @@ prelude up to four records over a three-name alphabet, which is the
 completeness a Kani harness would give at the same bound, and property tests
 with an independent oracle and seeded faults cover larger inputs. Kani could
 not reach the kernel in any case: the Kani lane builds without `cfg(test)`
-(`KANI_FLAGS` is empty and there is no `--tests`, `Makefile:53`, `:836-837`),
+(`KANI_FLAGS` is empty and there is no `--tests`, `Makefile:53`, `:915-916`),
 and the kernel is test-only. The production helpers (`import_statement`,
 `macro_template_name`) are string formatting whose String-heavy harnesses have
 exceeded the repository's Kani memory cap before. A Verus proof of `rebind`
@@ -1059,13 +1095,13 @@ the facts supplied from this plan; otherwise edit directly.
   the test evidence. §7: macro spies capture by template reference. §4.3: the
   `macro_substitutions` reassignment (line 274), the C9 spike exemption (line
   ~318), and the need for a substitution overlay kind distinct from
-  `with_function`. §14: replace the claim at lines 1144-1149 with this spike's
+  `with_function`. §14: replace the claim at lines 1150-1153 with this spike's
   evidence and the fallback outcome.
 - A new ADR at
   `docs/adrs/adr-NNNN-macro-substitution-rebinds-imports-to-journalling-wrappers.md`.
   Allocate `NNNN` only after sweeping every remote branch for the highest
   minted number, because open branches hold numbers above `main`'s highest
-  (0074 at baseline) and a published number is never reused:
+  (0087 at baseline) and a published number is never reused:
 
   ```sh
   git fetch --all --prune --quiet
@@ -1076,14 +1112,14 @@ the facts supplied from this plan; otherwise edit directly.
   ```
 
   The ADR follows the style guide: status `Accepted` with the date and a
-  one-sentence summary (given approval of DEV-1 and DEV-2), a `## Date`
+  one-sentence summary (DEV-1 and DEV-2 were accepted under D13), a `## Date`
   section, the context (MJ-1 to MJ-3, MJ-8), the decision (D1 to D3, D5, D6),
   rejected alternatives (bare stand-in import, global fallthrough, value-handle
   capture, typed table, string parsing), and consequences: ADR-0070 needs an
   amendment in 7.3.3; the UX journal-namespace question is open for 7.3.1.
   Reference it from technical design §5.4.
 - `docs/developers-guide.md`, under "Template rendering and macro
-  registration" (around line 12175): the shared format helpers and their reuse
+  registration" (around line 14651): the shared format helpers and their reuse
   policy (they are the only producers of prelude text and template names;
   callers are limited to `jinja_macros`), `compile_macro_template`, the
   ownership and permitted call sites of the `cfg(test)` installer (manifest
@@ -1324,6 +1360,17 @@ write-up on the virtual machine design.[^learnings]
   was wrong, and that some stated engine facts were wrong. Effect on remaining
   work: EP-M1 grows to pin all eight axioms, EP-M2 shrinks to helper
   extraction, and EP-M3 carries the larger verification load.
+- 2026-11-30, deviation acceptance: the user accepted DEV-1 to DEV-5 and
+  confirmed that `macro_substitutions` moves to 7.3.3. The deviations section
+  is now headed `Design deviations (accepted)`, D13 records the acceptance, and
+  `Progress` records the published gate run. Effect on remaining work: none on
+  the milestones; EP-M5 documents the accepted changes, and implementation
+  still awaits approval of the plan itself.
+- 2026-11-30, rebase onto `d0b073783`: a stale-base Whitaker failure led to
+  the rebase (D14). The baseline, the tolerance base, the cited line numbers,
+  and the ADR ceiling were updated, and the Whitaker complexity limits were
+  added as a constraint. Effect on remaining work: EP-M3 functions must stay
+  within cognitive complexity 9.
 
 [^env-docs]: <https://docs.rs/minijinja/2.24.0/minijinja/struct.Environment.html>
 
