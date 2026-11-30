@@ -6,17 +6,20 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: DRAFT
+Status: IN PROGRESS
 
-Implementation must not begin until the user approves this plan. Approval also
-decides `D-1`, `D-2`, `D-3`, and `D-11` in the `Decision log`; the plan states
-a recommendation for each.
+Approved 2026-11-30, taking the recommended option for each outstanding
+decision: `D-1` Option A (reject selected delegation during lowering), `D-2`
+(duplicate rule names settle as last-wins, whole declaration), `D-3` (raise the
+four named issues at the start of `EP-M1`), and `D-11` (the `POL-*` text in
+`EP-M1` is the reviewed policy, reproduced verbatim in the ADR).
 
 Branch: `26-1-2-recipe-and-declaration-characterization-fixtures`
 
 Roadmap item: `26.1.2` in `docs/roadmap-hexagonal-hardening.md`. Planning base:
 `a97bd9491ac1b418e8940f5038dd706b5b9114bb` on `origin/main`, inspected on
-2026-11-25.
+2026-11-25. Implementation base after `EP-M0`:
+`d0b073783dc8ef5bc5c4c2ddd435b7506d79b690`.
 
 ## Purpose / big picture
 
@@ -254,9 +257,23 @@ these numbers.
 - [x] (2026-11-25 14:35Z) Community-of-experts design review (four reviewers,
   all returning "revise") applied, every corpus row re-probed, and a second
   pass by three of the reviewers applied.
-- [ ] Plan approved by the user, deciding `D-1`, `D-2`, `D-3`, and `D-11`.
-- [ ] `EP-M0` re-baseline against `origin/main`.
+- [x] (2026-11-30) Plan approved, deciding `D-1` (Option A), `D-2` (last-wins),
+  `D-3` (raise the four issues), and `D-11` (`POL-*` text is the policy).
+- [x] (2026-11-30) `EP-M0` re-baseline against `origin/main` at `d0b073783`.
+  `#1183` (multi-name selectors) merged; `#1166` has not. The rebase was
+  conflict-free because this branch changes only the ExecPlan.
 - [ ] `EP-M1` policy ADR, follow-up issues, and corrected live documentation.
+  - [x] (2026-11-30) ADR number sweep over all 80 remote branches: 0084, 0086,
+    0087, and 0088 are held by open branches, so the ADR is
+    `adr-0089-select-one-rule-and-reject-delegation-during-lowering.md`.
+  - [x] (2026-11-30) The four `D-3` issues raised: #1231 (duplicate rule names
+    in an uncomposed manifest), #1232 (lexically aliased output paths), #1233
+    (empty and blank scalar commands), and #1234 (`defaults` resolution).
+  - [x] (2026-11-30) ADR-0089 accepted under `D-11`, reproducing every `POL-*`
+    heading verbatim, and indexed from `docs/contents.md`.
+  - [x] (2026-11-30) Corrected `docs/netsuke-design.md` §§1.2, 5.3, and 5.5,
+    `docs/users-guide.md` "Rules and recipes", the roadmap allocation bullet
+    and 26.1.2 entry, and RFC 0026 `Outstanding decisions` (`D-12`).
 - [ ] `EP-M2` library-boundary corpus, ledger, and contracts.
 - [ ] `EP-M3` command-line, linter, and behavioural coverage.
 - [ ] `EP-M4` selection properties, seeded faults, and profile evidence.

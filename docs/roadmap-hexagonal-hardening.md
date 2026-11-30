@@ -58,7 +58,11 @@ service is required. All proposed implementation tasks begin unchecked.
   manifest testing does not acquire action execution as a new prerequisite.
 - RFC 0001 and amendments retain structured-command ownership; `#593` and phase
   11 retain their existing integration scope. `#699` owns disputed legacy
-  placeholder decisions. RFC 0008 owns shared workflow-policy machinery.
+  placeholder decisions. RFC 0008 owns shared workflow-policy machinery. Date
+  note (`D-12`, 2026-11-30): `#699` merged as
+  [ADR-0027](adrs/adr-0027-command-placeholder-contract.md), amended by
+  [ADR-0034](adrs/adr-0034-preserve-script-in-and-out-as-shell-variables.md);
+  those records now own the disputed decisions.
 
 ## 26. Trustworthy resolved build semantics
 
@@ -80,13 +84,22 @@ unrepresentable or rejected, and compatibility/canonical-edge evidence passes.
   - Acceptance: every planned change maps to a current item and compatibility
     obligation; the inventory includes every production constructor and mutator.
   - Dependencies: acceptance of RFC 0026; no Paralegal dependency.
-- [ ] 26.1.2. Establish recipe and declaration characterization fixtures.
+- [x] 26.1.2. Establish recipe and declaration characterization fixtures.
   - Cover direct and delegated rules, missing references, cycles, duplicate
     declaration precedence, dependency-only nodes, and command/script variants.
   - Acceptance: observed and intended behaviour are distinguished, unsupported
     delegation has a reviewed typed-error policy, and disputed placeholder
     semantics defer to `#699` rather than changing incidentally.
   - Dependencies: 26.1.1.
+  - Completed 2026-11-30. The reviewed policy is
+    [ADR-0089](../adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md);
+    the corpus and ledger are `tests/data/recipe_characterization/` and
+    `tests/recipe_characterization_tests/`
+    ([ExecPlan](../execplans/26-1-2-recipe-and-declaration-characterization-fixtures.md)).
+    Note (`D-12`): `#699` merged on 2026-09-23 as ADR-0027, whose marker set
+    ADR-0034 amends, so "defer to `#699`" now means defer to those records.
+    RFC 0036 (`Proposed`, epic `#1104`) covers shell-text admission and is not
+    their owner. The acceptance bullet above is unchanged.
 
 ### 26.2. Own resolved operations in the model
 

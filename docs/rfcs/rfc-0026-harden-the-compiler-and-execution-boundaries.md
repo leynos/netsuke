@@ -253,6 +253,21 @@ before any behavioural change. Review the smallest shell-bound representation
 and the preparation/lease ownership contract before implementation. The RFC
 fixes their obligations, not an untested Rust signature.
 
+Roadmap task 26.1.2 settled the first two on 2026-11-30 in
+[ADR-0089](../adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md):
+an entry selects exactly one rule, selecting a delegating rule is
+`IrGenError::RuleDelegationUnsupported` rather than an unresolved state, and
+duplicate rule names keep last-wins precedence for phases 26 and 27. The
+smallest shell-bound representation remains open and is reviewed by 26.2.1.
+
+Note (`D-12`): the command-placeholder work this RFC calls "PR `#699`" merged
+on 2026-09-23 as [ADR-0027](../adrs/adr-0027-command-placeholder-contract.md),
+whose marker set
+[ADR-0034](../adrs/adr-0034-preserve-script-in-and-out-as-shell-variables.md)
+amends, so a disputed placeholder decision is now owned by those records. RFC
+0036 (`Proposed`, epic `#1104`) covers shell-text admission and is not their
+owner.
+
 ## Recommendation
 
 Accept the semantic and ownership boundaries in ADR-0035, then deliver them in
