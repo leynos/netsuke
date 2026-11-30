@@ -1864,16 +1864,19 @@ full filter reference.
 `compact` charges 100,000 members per call and 1,000,000 members per manifest.
 Both ceilings are fixed rather than configurable, and they count members
 examined, not members kept, so an all-blank subject is bounded exactly like a
-fully retained one. A call that would need more than 100,000 members fails with
-`Manifest resource budget exhausted during collection` naming the ceiling; the
-100,001st pull is the one that discovers this, and no more than 100,000 are
-retained. This matters because `MiniJinja` repetition is lazy: `[none] * n`
-costs a few source bytes and names `n` members, so a manifest could otherwise
-request an arbitrarily large scan from a short expression. The bound covers
-members the filter examines, not work `MiniJinja` does inside its own iterator
-before a member exists: a repetition of an empty sequence scans its count, a
-slice with a very large start index skips the preceding members, and a reverse
-slice `values[::-1]` is materialized. Those engine-level costs are tracked in
+fully retained one. When the per-call ceiling binds, a call that would need
+more than 100,000 members fails with
+`Manifest resource budget exhausted during collection` when it pulls the
+100,001st member; when the manifest allowance runs out first, the call fails
+earlier at the `collection_aggregate` stage, however small its input. No call
+retains more than 100,000 members. This matters because `MiniJinja` repetition
+is lazy: `[none] * n` costs a few source bytes and names `n` members, so a
+manifest could otherwise request an arbitrarily large scan from a short
+expression. The bound covers members the filter examines, not work `MiniJinja`
+does inside its own iterator before a member exists: a repetition of an empty
+sequence scans its count, a slice with a very large start index skips the
+preceding members, and a reverse slice `values[::-1]` is materialized. Those
+engine-level costs are tracked in
 [#1228](https://github.com/leynos/netsuke/issues/1228).
 
 In human-readable output, a conditional entry carries `[◇ conditional]` when
@@ -2260,12 +2263,13 @@ does, and it applies before `manifest_rendered_value_bytes` or
 `manifest_rendered_manifest_bytes` can see the result.
 
 `compact` likewise enforces fixed ceilings, which are not configurable: 100,000
-members examined per call and 1,000,000 members examined per manifest. `uniq`,
-`flatten`, `group_by`, and the other collection helpers do not yet charge such
-an allowance, so a manifest should not treat the `compact` ceilings as a
-general bound on collection work. The shared manifest budget still applies to
-every evaluation, and `MiniJinja` fuel remains the control for engine
-instructions.
+members examined per call and 1,000,000 members examined per manifest.
+`flatten` has its own fixed ceilings instead — shared visit and leaf counts
+plus a nesting depth — and does not charge the `compact` allowance. `uniq` and
+`group_by` do not charge any such allowance, so a manifest should not treat the
+`compact` ceilings as a general bound on collection work. The shared manifest
+budget still applies to every evaluation, and `MiniJinja` fuel remains the
+control for engine instructions.
 
 These budgets reduce, rather than eliminate, resource-exhaustion exposure. Byte
 limits are enforced before the buffer Netsuke controls accepts output, but

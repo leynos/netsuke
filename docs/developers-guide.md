@@ -15055,7 +15055,8 @@ per call and 1,000,000 per manifest) rather than fields on the public
 
 `compact` is the first helper to use the allowance. It charges each member
 before the blank check and before appending it, so neither an all-blank lazy
-repetition nor a retained one can pull more members than the ceiling. The
+repetition nor a retained one can retain more members than the ceiling; the
+pull that would exceed it is refused before its member is classified. The
 per-call check uses the zero-based member index without touching shared state,
 mirroring `foreach` cardinality; the aggregate charge then debits the shared
 counter. The new vocabulary is `collection` and `collection_aggregate` for
