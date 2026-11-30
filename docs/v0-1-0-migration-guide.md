@@ -98,12 +98,14 @@ public fields and neither is `#[non_exhaustive]`. Use
 `EdgeOutputVisibility::Buffered` for ordinary edges and `Immediate` when the
 manifest's `console: true` behaviour is required.
 
-`NinjaGenError` gains two variants, `ConsoleDependencyOnly` and
+`NinjaGenError` gains three variants: `ConsoleDependencyOnly` and
 `ConsolePoolConflict`, because generation now rejects a dependency-only edge
 that asked for console scheduling and a console edge whose action selects a
-different pool. The enum is public and is not `#[non_exhaustive]`, so a caller
-that matches it exhaustively must add an arm for each variant, or a `_` arm.
-Callers that only format or propagate the error need no change.
+different pool, and `HiddenOutputUnavailable`, because generation refuses an
+action that asks to name its edge's phony output on an edge that has none. The
+enum is public and is not `#[non_exhaustive]`, so a caller that matches it
+exhaustively must add an arm for each variant, or a `_` arm. Callers that only
+format or propagate the error need no change.
 
 The edge, not the action, now selects the console pool. An `Action::pool` of
 `Some("console")` no longer gives a `Buffered` edge console scheduling, because

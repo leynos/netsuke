@@ -1147,9 +1147,12 @@ given. The translation above already records such a depfile, so the reference is
 not what orders the producer; it makes the recorded target correct.
 
 The opt-in fails closed. Generation refuses an opted-in action attached to an
-edge without a hidden output — a non-phony edge, a dependency-only action, or an
-edge with no output — with `NinjaGenError::HiddenOutputUnavailable`, which
-names the action and the edge's outputs.
+edge that cannot carry a hidden output — a non-phony edge, a dependency-only
+action, or an edge with no **explicit** output — with
+`NinjaGenError::HiddenOutputUnavailable`, which names the action and the edge's
+outputs. An executable phony edge whose outputs are all implicit is refused
+too: its public alias would begin with an empty output list, which Ninja's
+parser rejects.
 
 The `depfile` path itself stays literal: a `depfile` of `$out.d` names the file
 `$out.d`, not a path relative to the output, so every edge that writes one

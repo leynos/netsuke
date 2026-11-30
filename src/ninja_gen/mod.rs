@@ -89,6 +89,7 @@ pub(crate) use display_edge::DisplayEdge;
 mod edge_metadata;
 mod force_run;
 mod hidden_output;
+pub use hidden_output::HIDDEN_OUTPUT_VARIABLE;
 // Only in-crate tests compare the force node's component spelling against this
 // constant; production code reaches it through `force_run` itself.
 #[cfg(test)]

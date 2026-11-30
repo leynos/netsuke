@@ -12,7 +12,8 @@
 
 use super::super::test_support::power_shell_interpreter;
 use crate::ast::{CommandIsolation, Recipe, StringOrList};
-use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder, HIDDEN_OUTPUT_VARIABLE};
+use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder};
+use crate::ninja_gen::HIDDEN_OUTPUT_VARIABLE;
 use anyhow::{Context, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use camino::Utf8PathBuf;

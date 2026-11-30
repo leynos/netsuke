@@ -12,7 +12,7 @@
 //! the `printf %b` layers, the Windows Bash `-e -c` quoting, and PowerShell's
 //! UTF-16LE/Base64 encoding all protect it exactly as they protect the recipe.
 
-use crate::ir::HIDDEN_OUTPUT_VARIABLE;
+use super::super::HIDDEN_OUTPUT_VARIABLE;
 use crate::recipe_shell::RecipeShell;
 use crate::shell_word::{ShellDialect, quote_word};
 

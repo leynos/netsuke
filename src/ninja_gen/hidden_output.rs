@@ -4,7 +4,7 @@
 //! `.netsuke/phony`, and Ninja compares every output fact about that edge —
 //! including a Makefile-style depfile's primary target — against the hidden
 //! path. No recipe can spell that path, so an action that opts in receives it
-//! in the reserved [`HIDDEN_OUTPUT_VARIABLE`] instead.
+//! in the backend's reserved [`HIDDEN_OUTPUT_VARIABLE`] instead.
 //!
 //! This module owns the second rendering of such an action's recipe. It
 //! decorates the recipe with a shell prelude and renders it through the same
@@ -23,6 +23,28 @@ use super::recipe_shell::with_hidden_output_prelude;
 use super::{NinjaGenError, RecipeInterpreter, RecipeShell};
 use crate::ir::Action;
 use camino::Utf8Path;
+
+/// Reserved environment variable carrying an executable `phony` hidden output.
+///
+/// The generator assigns this variable in a prelude prepended to the recipe of
+/// an edge whose action sets [`crate::ir::Action::names_hidden_output`], and
+/// exports it before the recipe runs. POSIX and Bash recipes read
+/// `"$NETSUKE_PHONY_OUT"`; PowerShell recipes read `$env:NETSUKE_PHONY_OUT`.
+/// The variable is reserved for this purpose, so a recipe must not expect an
+/// inherited value of its own to survive.
+///
+/// The name belongs to the backend, not to the IR: the domain records only that
+/// a recipe asks to reach its phony output, and this is how Ninja satisfies it.
+/// See [ADR-0088](../../docs/adrs/adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md).
+///
+/// # Examples
+///
+/// ```
+/// use netsuke::ninja_gen::HIDDEN_OUTPUT_VARIABLE;
+///
+/// assert_eq!(HIDDEN_OUTPUT_VARIABLE, "NETSUKE_PHONY_OUT");
+/// ```
+pub const HIDDEN_OUTPUT_VARIABLE: &str = "NETSUKE_PHONY_OUT";
 
 /// Suffix naming the response file an oversized override writes.
 ///

@@ -296,6 +296,14 @@ behaviour without an edit:
   [ADR-0088](adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md).
   The manifest loader never sets `Action.depfile` or `Action.deps_format` in
   beta4, so only programmatic IR construction reaches this path today.
+
+  _Addendum (2026-11-30)._
+  [ADR-0088](adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md)
+  lets a programmatic caller make that target truthful: an opted-in action
+  receives the hidden path in the reserved `NETSUKE_PHONY_OUT` environment
+  variable, so its recipe can write a depfile whose primary target is the path
+  Ninja compares against. Ordering does not depend on the reference, because
+  the 2026-12-05 amendment records any depfile the hidden statement declares.
 - The force node is a real path in the build directory. If a file, directory,
   or symbolic link exists at `.netsuke/phony/force`, Ninja finds the phony
   node's output present and treats the forced edges as clean, so they stop
