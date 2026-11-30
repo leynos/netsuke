@@ -134,6 +134,16 @@ fn compare_record_counts(
     actual: &HashMap<&Utf8Path, usize>,
     violations: &mut Vec<String>,
 ) {
+    compare_expected_counts(expected, actual, violations);
+    compare_unexpected_counts(expected, actual, violations);
+}
+
+/// Report declared absent entries whose record count is wrong.
+fn compare_expected_counts(
+    expected: &HashMap<&Utf8Path, usize>,
+    actual: &HashMap<&Utf8Path, usize>,
+    violations: &mut Vec<String>,
+) {
     for (dependency, count) in expected {
         let seen = actual.get(dependency).copied().unwrap_or(0);
         if seen != *count {
@@ -142,6 +152,14 @@ fn compare_record_counts(
             ));
         }
     }
+}
+
+/// Report retained records whose dependency is not an absent declared entry.
+fn compare_unexpected_counts(
+    expected: &HashMap<&Utf8Path, usize>,
+    actual: &HashMap<&Utf8Path, usize>,
+    violations: &mut Vec<String>,
+) {
     for dependency in actual.keys() {
         if !expected.contains_key(dependency) {
             violations.push(format!(
