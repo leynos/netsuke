@@ -35,7 +35,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-pub(super) use super::unit::{CAPTURE_DIR, Unit};
+pub(super) use super::unit::Unit;
 
 /// The runtime bound the timeout scenarios assert against.
 ///

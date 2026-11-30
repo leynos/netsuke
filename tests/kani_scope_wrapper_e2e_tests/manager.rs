@@ -7,9 +7,9 @@
 //! caller has one path to the manager's state.
 //!
 //! Nothing here stops, resets or reconfigures a unit: teardown lives in
-//! [`super::guard`] and always names the one unit it owns. The capture and
-//! journal reads are the durable evidence that outlives the unit, which is why
-//! they live with the state decisions rather than with the property queries.
+//! [`super::guard`] and always names the one unit it owns. The journal read is
+//! the durable evidence that outlives the unit, which is why it lives with the
+//! state decisions; the capture file has its own module, [`super::capture`].
 //!
 //! # Why a snapshot is an `Option`
 //!
@@ -25,10 +25,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, ensure};
-use cap_std::{ambient_authority, fs_utf8::Dir};
+use anyhow::{Result, ensure};
 
-use super::{harness::CAPTURE_DIR, unit::Unit};
+use super::unit::Unit;
 
 pub(super) use super::properties::{scope_lifetime, scope_property, scope_snapshot};
 
@@ -131,46 +130,6 @@ pub(super) fn wait_until_active(unit: &Unit) -> Result<()> {
         "an active scope",
     )
 }
-
-/// Open `/tmp` as a capability, which is the whole surface a capture needs.
-fn capture_dir() -> Result<Dir> {
-    Dir::open_ambient_dir(CAPTURE_DIR, ambient_authority())
-        .with_context(|| format!("open {CAPTURE_DIR} to reach the captured output"))
-}
-
-/// Read the payload's captured output for `unit`.
-///
-/// The path is derived from the unit, so the read cannot disagree with the
-/// write.
-pub(super) fn captured(unit: &Unit) -> Result<String> {
-    let capture = unit.capture_name();
-    capture_dir()?
-        .read_to_string(&capture)
-        .with_context(|| format!("read the captured output from {CAPTURE_DIR}/{capture}"))
-}
-
-/// Whether the payload's captured output exists for `unit`.
-pub(super) fn capture_exists(unit: &Unit) -> Result<bool> {
-    let capture = unit.capture_name();
-    capture_dir()?
-        .try_exists(&capture)
-        .with_context(|| format!("probe for the captured output at {CAPTURE_DIR}/{capture}"))
-}
-
-/// Remove the payload's captured output for `unit`.
-///
-/// A capture that was never written is already in the state this asks for, so
-/// its absence is not an error; every other failure is.
-pub(super) fn remove_capture(unit: &Unit) -> Result<()> {
-    let capture = unit.capture_name();
-    match capture_dir()?.remove_file(&capture) {
-        Ok(()) => Ok(()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(err) => Err(err)
-            .with_context(|| format!("remove the captured output at {CAPTURE_DIR}/{capture}")),
-    }
-}
-
 /// What a journal read produced.
 ///
 /// The distinction matters because the two absences have different meanings. A
@@ -182,12 +141,19 @@ pub(super) fn remove_capture(unit: &Unit) -> Result<()> {
 pub(super) enum Journal {
     /// The journal was read after a successful sync; the text is final.
     Read(String),
-    /// The journal was read, but `--sync` was refused.
+    /// The journal was read, but `--sync` was refused, for the stated reason.
     ///
     /// The text is real, but journald has not promised it is *complete*: a
     /// final entry may still be in flight. A scenario that needs a specific
-    /// line therefore re-reads rather than trusting the first answer.
-    Unsynced(String),
+    /// line therefore re-reads rather than trusting the first answer. The
+    /// reason travels with the text so a reader can tell a refused permission
+    /// from a missing socket.
+    Unsynced {
+        /// Why the sync was refused.
+        reason: String,
+        /// The extract that was read anyway.
+        text: String,
+    },
     /// The journal could not be read, for the stated reason.
     Unavailable(String),
 }
@@ -204,8 +170,18 @@ impl Journal {
     /// The journal text, or an empty string when it could not be read.
     pub(super) fn text(&self) -> &str {
         match self {
-            Self::Read(text) | Self::Unsynced(text) => text,
+            Self::Read(text) | Self::Unsynced { text, .. } => text,
             Self::Unavailable(_) => "",
+        }
+    }
+
+    /// Why journald has not promised this extract is complete, if it has not.
+    ///
+    /// `None` for a synced read, which is final.
+    pub(super) fn unsynced_reason(&self) -> Option<&str> {
+        match self {
+            Self::Unsynced { reason, .. } => Some(reason),
+            Self::Read(_) | Self::Unavailable(_) => None,
         }
     }
 
@@ -219,7 +195,7 @@ impl Journal {
     /// The reason the journal was unavailable, if it was.
     pub(super) fn unavailable_reason(&self) -> Option<&str> {
         match self {
-            Self::Read(_) | Self::Unsynced(_) => None,
+            Self::Read(_) | Self::Unsynced { .. } => None,
             Self::Unavailable(reason) => Some(reason),
         }
     }
@@ -249,14 +225,33 @@ pub(super) const JOURNAL_SETTLE_INTERVAL: Duration = Duration::from_millis(200);
 /// itself worked, and the scenarios decide what an absent journal means for
 /// the claim they are making.
 pub(super) fn journal_extract(unit: &Unit) -> Journal {
-    let synced = Command::new("journalctl")
+    match (sync_journal(), read_journal(unit)) {
+        (_, Err(reason)) => Journal::Unavailable(reason),
+        (Ok(()), Ok(extract)) => Journal::Read(extract),
+        (Err(reason), Ok(extract)) => Journal::Unsynced {
+            reason,
+            text: extract,
+        },
+    }
+}
+
+/// Flush journald's volatile entries to disk, reporting why when refused.
+///
+/// The reason is kept rather than reduced to a bool: a refused sync is what
+/// makes the following extract incomplete, and a reader who is told only
+/// "unsynced" cannot tell a permission refusal from a missing socket.
+fn sync_journal() -> std::result::Result<(), String> {
+    match Command::new("journalctl")
         .args(["--user", "--sync"])
         .output()
-        .is_ok_and(|output| output.status.success());
-    match read_journal(unit) {
-        Ok(text) if synced => Journal::Read(text),
-        Ok(text) => Journal::Unsynced(text),
-        Err(reason) => Journal::Unavailable(reason),
+    {
+        Ok(output) if output.status.success() => Ok(()),
+        Ok(output) => Err(format!(
+            "journalctl --user --sync exited {:?}: {}",
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )),
+        Err(err) => Err(format!("journalctl --user --sync could not be run: {err}")),
     }
 }
 

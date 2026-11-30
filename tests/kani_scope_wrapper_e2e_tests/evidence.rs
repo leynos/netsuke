@@ -20,9 +20,8 @@ use std::process::Output;
 use anyhow::{Result, ensure};
 
 use super::{
-    manager::{
-        Journal, captured, is_busy, journal_extract, journal_extract_settled, scope_snapshot,
-    },
+    capture::captured,
+    manager::{Journal, is_busy, journal_extract, journal_extract_settled, scope_snapshot},
     properties::ScopeSnapshot,
     unit::Unit,
 };
@@ -210,10 +209,16 @@ impl Outcome {
     /// one, so a reader is never told the unit logged nothing when in fact the
     /// log could not be consulted.
     fn describe_journal(&self) -> String {
-        self.journal.unavailable_reason().map_or_else(
-            || indent(self.journal.text()),
-            |reason| format!("    <the journal is unavailable: {reason}>"),
-        )
+        if let Some(reason) = self.journal.unavailable_reason() {
+            return format!("    <the journal is unavailable: {reason}>");
+        }
+        let text = indent(self.journal.text());
+        match self.journal.unsynced_reason() {
+            Some(reason) => {
+                format!("    <journald did not confirm the extract is complete: {reason}>\n{text}")
+            }
+            None => text,
+        }
     }
 }
 

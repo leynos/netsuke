@@ -41,8 +41,9 @@ use std::{
 use anyhow::{Context, Result, ensure};
 
 use super::{
+    capture::remove_capture,
     harness::STOP_GRACE,
-    manager::{is_busy, remove_capture, scope_snapshot},
+    manager::{is_busy, scope_snapshot},
     properties::ScopeSnapshot,
     unit::Unit,
 };

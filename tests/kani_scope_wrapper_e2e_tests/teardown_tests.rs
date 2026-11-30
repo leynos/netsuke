@@ -18,16 +18,14 @@ use std::{
 use anyhow::{Context, Result, ensure};
 
 use super::{
+    capture::{capture_exists, remove_capture},
     evidence::Outcome,
     guard::with_unit,
     harness::{
         PAYLOAD_LIFETIME, ROUTINE_RUNTIME_CAP, RUNTIME_CAP, Retention, run_scoped, spawn_scoped,
     },
     host::prerequisites_met,
-    manager::{
-        capture_exists, ensure_own_unit_settled, remove_capture, wait_for_terminal,
-        wait_until_active, wait_until_unloaded,
-    },
+    manager::{ensure_own_unit_settled, wait_for_terminal, wait_until_active, wait_until_unloaded},
     unit::Unit,
 };
 

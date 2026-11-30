@@ -129,6 +129,8 @@
 
 #![cfg(all(unix, target_os = "linux"))]
 
+#[path = "kani_scope_wrapper_e2e_tests/capture.rs"]
+mod capture;
 #[path = "kani_scope_wrapper_e2e_tests/evidence.rs"]
 mod evidence;
 #[path = "kani_scope_wrapper_e2e_tests/guard.rs"]
@@ -150,13 +152,14 @@ mod unit;
 
 use anyhow::{Result, ensure};
 
+use capture::capture_exists;
 use evidence::Outcome;
 use guard::{with_scope, with_unit};
 use harness::{
     PAYLOAD_LIFETIME, ROUTINE_RUNTIME_CAP, RUNTIME_CAP, Retention, run_scoped, run_without_pipefail,
 };
 use host::{prerequisites_met, skip};
-use manager::{capture_exists, ensure_own_unit_settled, wait_until_unloaded};
+use manager::{ensure_own_unit_settled, wait_until_unloaded};
 use unit::Unit;
 
 /// A successful payload exits zero and its full output is captured.
