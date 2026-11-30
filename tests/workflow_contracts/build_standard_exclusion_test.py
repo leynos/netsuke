@@ -125,12 +125,52 @@ LINUX_CONDITION = "inputs.platform == 'linux'"
 PATH_EXPORT = "${HOME}/.local/bin"
 
 
+def _install_indices(steps: list[dict[str, object]]) -> list[int]:
+    """Return the indices of the steps that install the build standard."""
+    return [index for index, step in enumerate(steps) if installs_build_standard(step)]
+
+
+def _condition_problems(install: dict[str, object]) -> list[str]:
+    """Return the problems with the install step's platform gate."""
+    condition = install.get("if")
+    if condition == LINUX_CONDITION:
+        return []
+    return [f"the install must be gated on `{LINUX_CONDITION}`, got {condition!r}"]
+
+
+def _path_export_problems(install: dict[str, object]) -> list[str]:
+    """Return the problems with the install step's ``PATH`` export."""
+    script = install.get("run")
+    if isinstance(script, str) and PATH_EXPORT in script:
+        return []
+    return [
+        f"the install must append `{PATH_EXPORT}` to `$GITHUB_PATH`, got {script!r}"
+    ]
+
+
+def _ordering_problems(steps: list[dict[str, object]], install_index: int) -> list[str]:
+    """Return the problems with the install step's position in the job."""
+    protected = [
+        index for index, step in enumerate(steps) if step.get("name") == PROTECTED_STEP
+    ]
+    if not protected:
+        return [f"the job must declare a `{PROTECTED_STEP}` step"]
+    if install_index > protected[0]:
+        return [
+            (
+                f"the install must precede `{PROTECTED_STEP}` (install at "
+                f"{install_index}, protected step at {protected[0]})"
+            )
+        ]
+    return []
+
+
 def helper_build_provisioning_problems(steps: list[dict[str, object]]) -> list[str]:
     """Return every way ``steps`` fails the helper-build provisioning contract.
 
     Three properties, because each fails a different edit. A count alone
     accepts an install placed *after* the step it protects, an install gated to
-    the wrong platform, and an install that never extends ``PATH`` — the last
+    the wrong platform, and an install that never extends ``PATH`` - the last
     being a failure mode this lane actually produced, where the tools were
     present but the nested build could not resolve them.
 
@@ -148,41 +188,18 @@ def helper_build_provisioning_problems(steps: list[dict[str, object]]) -> list[s
     list[str]
         One entry per unmet property, or an empty list when the contract holds.
     """
-    installs = [
-        index for index, step in enumerate(steps) if installs_build_standard(step)
-    ]
+    installs = _install_indices(steps)
     if len(installs) != 1:
         return [
             f"expected exactly one `make {INSTALL_TARGET}` step, found {len(installs)}"
         ]
-
-    install = steps[installs[0]]
-    problems: list[str] = []
-
-    condition = install.get("if")
-    if condition != LINUX_CONDITION:
-        problems.append(
-            f"the install must be gated on `{LINUX_CONDITION}`, got {condition!r}"
-        )
-
-    script = install.get("run")
-    if not isinstance(script, str) or PATH_EXPORT not in script:
-        problems.append(
-            f"the install must append `{PATH_EXPORT}` to `$GITHUB_PATH`, got {script!r}"
-        )
-
-    protected = [
-        index for index, step in enumerate(steps) if step.get("name") == PROTECTED_STEP
-    ]
-    if not protected:
-        problems.append(f"the job must declare a `{PROTECTED_STEP}` step")
-    elif installs[0] > protected[0]:
-        problems.append(
-            f"the install must precede `{PROTECTED_STEP}` (install at "
-            f"{installs[0]}, protected step at {protected[0]})"
-        )
-
-    return problems
+    install_index = installs[0]
+    install = steps[install_index]
+    return (
+        _condition_problems(install)
+        + _path_export_problems(install)
+        + _ordering_problems(steps, install_index)
+    )
 
 
 @pytest.mark.parametrize(("path", "job"), HELPER_BUILD_JOBS, ids=str)
