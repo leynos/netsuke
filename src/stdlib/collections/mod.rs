@@ -22,10 +22,6 @@ mod flatten;
 #[cfg(test)]
 mod tests;
 
-
-/// Register the collection filters (`uniq`, `flatten`, `compact`, `group_by`)
-/// on an environment.
-///
 /// Register the collection filters (`uniq`, `flatten`, `compact`, `group_by`)
 /// on an environment.
 ///
@@ -39,7 +35,6 @@ pub(crate) fn register_filters(
     collection_allowance: &CollectionAllowance,
 ) {
     register_filters_with_limits(env, flatten::FlattenLimits::DEFAULT, collection_allowance);
-}
 }
 
 /// Register the collection filters under an explicit flatten allowance.

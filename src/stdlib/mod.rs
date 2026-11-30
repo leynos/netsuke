@@ -37,11 +37,11 @@ pub use network::{
 };
 pub use path::{FILE_READ_FILTER_VALUES, FILE_READ_OUTCOME_VALUES, FILE_READ_TOTAL};
 pub use recipe_text::{DIALECT_SOURCE_VALUES, DIALECT_VALUES, SHELL_QUOTE_DIALECT_TOTAL};
+pub use register::{register, register_with_config, value_from_bytes};
 pub(crate) use register::{
     register_manifest_query, register_with_collection_allowance,
     register_with_config_and_collection_allowance,
 };
-pub use register::{register, register_with_config, value_from_bytes};
 pub use resource_bounds::{
     AdmittedCount, CardinalityError, CardinalityRequest, DepthExceeded, INPUT_LENGTH_CEILING,
     InputLengthExceeded, MATCH_COUNT_CEILING, NESTING_DEPTH_CEILING, NestingDepth,
