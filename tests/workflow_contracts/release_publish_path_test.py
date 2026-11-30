@@ -21,6 +21,7 @@ Run via ``make test-workflow-contracts``.
 """
 
 import copy
+import typing as typ
 
 import pytest
 from release_publish_path_authorization import (
@@ -42,7 +43,11 @@ from workflow_loading import (
     load_workflow,
     require_mapping,
     step_index_by_key,
+    workflow_job,
 )
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
 
 
 def _metadata_step(release: dict[str, object], step_id: str) -> dict[str, object]:
@@ -265,3 +270,51 @@ def test_a_dispatch_rehearses_without_publishing(name: str) -> None:
         assert results[publisher] == "skipped", (
             f"{name} must skip {publisher}, got {results[publisher]!r}"
         )
+
+
+def _caller_violations(
+    mutate: cabc.Callable[[dict[str, object]], None],
+) -> list[str]:
+    """Check the release path with one mutated caller input mapping.
+
+    Returns
+    -------
+    list[str]
+        The contract violations the mutated caller produces.
+    """
+    caller = copy.deepcopy(load_workflow(CALLER_WORKFLOW_PATH))
+    with_values = require_mapping(
+        workflow_job(caller, "release").get("with"), "caller release.with"
+    )
+    mutate(with_values)
+    return check_release_publish_path(
+        load_workflow(RELEASE_WORKFLOW_PATH),
+        caller,
+        load_workflow(PACKAGE_WORKFLOW_PATH),
+    )
+
+
+def test_the_caller_rejects_an_unknown_release_input() -> None:
+    """A ``with`` key outside the rehearsal contract is reported."""
+
+    def mutate(with_values: dict[str, object]) -> None:
+        with_values["surprise"] = "true"
+
+    violations = _caller_violations(mutate)
+
+    assert any(v.startswith("caller.with:") for v in violations), (
+        f"an unknown caller input must be reported, got {violations!r}"
+    )
+
+
+def test_the_caller_must_forward_candidate_ref() -> None:
+    """The dispatch input must come from the trigger, not a literal."""
+
+    def mutate(with_values: dict[str, object]) -> None:
+        with_values["candidate-ref"] = ""
+
+    violations = _caller_violations(mutate)
+
+    assert any(v.startswith("caller.candidate-ref:") for v in violations), (
+        f"a lost candidate-ref forwarding must be reported, got {violations!r}"
+    )

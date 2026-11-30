@@ -12,6 +12,9 @@ Run via ``make test-workflow-contracts``.
 
 import typing as typ
 
+from actions_expressions import evaluate_expression
+from hypothesis import assume, given, settings
+from hypothesis import strategies as st
 from workflow_loading import (
     RELEASE_WORKFLOW_PATH,
     REPO_ROOT,
@@ -51,21 +54,26 @@ def _concurrency(path: Path) -> dict[str, object]:
     return require_mapping(load_workflow(path).get("concurrency"), "concurrency")
 
 
-def _release_group_for(event_name: str, ref: str, run_id: str) -> str:
-    """Render the release group the way the pinned expression chooses it.
+def _render_group(template: str, context: dict[str, object]) -> str:
+    """Render one concurrency group template with the Actions evaluator."""
+    prefix, _, expression = template.partition("${{")
+    inner = expression.removesuffix("}}").strip()
+    return f"{prefix}{evaluate_expression(inner, context)}"
 
-    The expression is a two-branch choice, so mirroring that choice here keeps
-    the semantic check readable without reimplementing the Actions expression
-    grammar. The exact expression is pinned separately.
+
+def _release_group_for(event_name: str, ref: str, run_id: str) -> str:
+    """Evaluate the real release group expression for one run context.
 
     Returns
     -------
     str
-        The concurrency group the expression renders for that run.
+        The concurrency group the workflow expression renders for that run.
     """
-    if event_name == "workflow_dispatch":
-        return f"release-{run_id}"
-    return f"release-{ref}"
+    template = str(_concurrency(RELEASE_WORKFLOW_PATH)["group"])
+    return _render_group(
+        template,
+        {"github": {"event_name": event_name, "ref": ref, "run_id": run_id}},
+    )
 
 
 def test_the_rehearsal_caller_cancels_only_pull_requests() -> None:
@@ -101,4 +109,36 @@ def test_two_dispatches_and_a_tag_never_share_a_release_group() -> None:
     assert len({first, second, tag}) == 3, (
         "two dispatches and a tag release must not share a group, got "
         f"{[first, second, tag]!r}"
+    )
+
+
+@given(first=st.integers(min_value=1), second=st.integers(min_value=1))
+@settings(max_examples=100)
+def test_two_dispatches_never_share_a_release_group(first: int, second: int) -> None:
+    """Distinct dispatch run identifiers always render distinct groups."""
+    assume(first != second)
+    first_group = _release_group_for("workflow_dispatch", "refs/heads/main", str(first))
+    second_group = _release_group_for(
+        "workflow_dispatch", "refs/heads/main", str(second)
+    )
+
+    assert first_group != second_group, (
+        "two dispatches on one ref must not share a group, got "
+        f"{first_group!r} for run {first} and {second_group!r} for run {second}"
+    )
+
+
+@given(
+    run_id=st.integers(min_value=1),
+    ref=st.sampled_from(["refs/heads/main", "refs/tags/v1.2.3"]),
+)
+@settings(max_examples=50)
+def test_a_dispatch_never_shares_a_non_dispatch_group(run_id: int, ref: str) -> None:
+    """A dispatch run identifier never collides with a ref-based group."""
+    dispatch = _release_group_for("workflow_dispatch", ref, str(run_id))
+    other = _release_group_for("push", ref, str(run_id))
+
+    assert dispatch != other, (
+        f"a dispatch on {ref} must not share a group with a push, got "
+        f"{dispatch!r} and {other!r}"
     )
