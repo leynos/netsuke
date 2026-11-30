@@ -120,3 +120,33 @@ fn small_rule_selector_keeps_the_untruncated_diagnostic(en_localizer: EnLocalize
         "a selector with nothing omitted must render the existing message unchanged"
     );
 }
+
+/// Select the singular plural form when exactly one name is omitted.
+///
+/// Nine names is the smallest selector that omits any, so it is the only
+/// reachable case that selects the `[one]` variant. A plural-only message
+/// would render "1 more names" and pass every larger-count test.
+#[rstest::rstest]
+fn one_omitted_name_selects_the_singular_variant(en_localizer: EnLocalizer) {
+    let _localizer = en_localizer;
+    let names: Vec<String> = (0..MAX_REPORTED_RULE_SELECTORS + 1)
+        .rev()
+        .map(|index| format!("name_{index:02}"))
+        .collect();
+    let error = resolve_rule(&StringOrList::List(names), &IrHashMap::default(), "app")
+        .expect_err("a selector naming nine rules must be rejected");
+    let IrGenError::MultipleRules { rules, message, .. } = error else {
+        panic!("a multi-name selector must report MultipleRules, got {error:?}");
+    };
+
+    assert_eq!(
+        rules.len(),
+        MAX_REPORTED_RULE_SELECTORS,
+        "the reported sample must stay at the documented cap"
+    );
+    let rendered = normalize_fluent_isolates(&message.to_string());
+    assert!(
+        rendered.contains("1 more name."),
+        "one omitted name must render the singular form: {rendered}"
+    );
+}

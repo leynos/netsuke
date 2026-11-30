@@ -530,8 +530,13 @@ A list naming more than one rule is not a chain of recipes. Lowering rejects it
 with `IrGenError::MultipleRules` before any lookup, reporting at most the eight
 lexically smallest supplied names in ascending order and the number omitted.
 Selecting that sample is one pass over the selector, so the rejection costs at
-most eight comparisons per supplied name instead of a full sort, and the
-diagnostic does not grow with the selector.
+most eight comparisons per supplied name instead of a full sort.
+
+The bound is on the number of names, not on their length: a retained name is
+reported in full, so eight long names still produce a long line, and the
+omitted count gains a digit for each order of magnitude in the selector's
+size. What is constant is how much of the selector is copied for the
+diagnostic.
 
 - `command`: A command string or non-empty ordered list of command strings to
   run directly for this target. Direct target lists follow the same per-entry
