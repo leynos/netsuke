@@ -110,6 +110,49 @@ impl PowerShellErrorAction {
     }
 }
 
+/// The non-default choices one renderer call makes.
+///
+/// A rule renders with fail-fast PowerShell and Ninja's `$rspfile` reference.
+/// The two variations — the isolated list's native-stderr policy, and an
+/// edge-level override that must spell its response file — are selected here so
+/// the renderer itself takes one policy parameter rather than four.
+#[derive(Clone, Copy)]
+struct RenderPolicy<'a> {
+    /// PowerShell error policy applied before the recipe runs.
+    error_action: PowerShellErrorAction,
+    /// Literal response-file path, or `None` to reference `$rspfile`.
+    response_file: Option<&'a str>,
+}
+
+impl<'a> RenderPolicy<'a> {
+    /// A rule's rendering: fail-fast PowerShell and the `$rspfile` reference.
+    const RULE: Self = Self {
+        error_action: PowerShellErrorAction::Stop,
+        response_file: None,
+    };
+    /// An isolated PowerShell list, which keeps native stderr informational.
+    const ISOLATED: Self = Self {
+        error_action: PowerShellErrorAction::ContinueNativeStderr,
+        response_file: None,
+    };
+
+    /// A rule's fail-fast rendering that spells `path` as its response file.
+    const fn literal_response_file(path: &'a str) -> Self {
+        Self {
+            error_action: PowerShellErrorAction::Stop,
+            response_file: Some(path),
+        }
+    }
+
+    /// An isolated list whose response file is spelled as `path`.
+    const fn isolated_literal_response_file(path: &'a str) -> Self {
+        Self {
+            error_action: PowerShellErrorAction::ContinueNativeStderr,
+            response_file: Some(path),
+        }
+    }
+}
+
 impl RecipeShell {
     /// Render completed recipe text for inspection without an executable binding.
     #[cfg(test)]
@@ -133,15 +176,15 @@ impl RecipeShell {
         script: &ShellText,
         binding: InterpreterBinding<'_>,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.command_value_for_response_file(script, PowerShellErrorAction::Stop, binding, None)
+        self.render_with_policy(script, binding, RenderPolicy::RULE)
     }
 
     /// Render completed recipe text, spelling a needed response file literally.
     ///
     /// An edge-level command override cannot reference `$rspfile`, because Ninja
-    /// evaluates edge bindings in file scope. `response_file` names the path
-    /// the override also writes as its own `rspfile` binding, so the encoded
-    /// recipe reaches PowerShell through a literal `-File` argument.
+    /// evaluates edge bindings in file scope. `path` names the file the override
+    /// also writes as its own `rspfile` binding, so the encoded recipe reaches
+    /// PowerShell through a literal `-File` argument.
     ///
     /// # Errors
     ///
@@ -151,14 +194,9 @@ impl RecipeShell {
         self,
         script: &ShellText,
         binding: InterpreterBinding<'_>,
-        response_file: &str,
+        path: &str,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.command_value_for_response_file(
-            script,
-            PowerShellErrorAction::Stop,
-            binding,
-            Some(response_file),
-        )
+        self.render_with_policy(script, binding, RenderPolicy::literal_response_file(path))
     }
 
     /// Render a recipe with the error policy required by isolated PowerShell lists.
@@ -172,12 +210,7 @@ impl RecipeShell {
         script: &ShellText,
         binding: InterpreterBinding<'_>,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.command_value_for_response_file(
-            script,
-            PowerShellErrorAction::ContinueNativeStderr,
-            binding,
-            None,
-        )
+        self.render_with_policy(script, binding, RenderPolicy::ISOLATED)
     }
 
     /// Render an isolated list whose response file must be spelled literally.
@@ -190,35 +223,33 @@ impl RecipeShell {
         self,
         script: &ShellText,
         binding: InterpreterBinding<'_>,
-        response_file: &str,
+        path: &str,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.command_value_for_response_file(
+        self.render_with_policy(
             script,
-            PowerShellErrorAction::ContinueNativeStderr,
             binding,
-            Some(response_file),
+            RenderPolicy::isolated_literal_response_file(path),
         )
     }
 
     /// Render a command after selecting its error policy and response-file form.
-    fn command_value_for_response_file(
+    fn render_with_policy(
         self,
         script: &ShellText,
-        error_action: PowerShellErrorAction,
         binding: InterpreterBinding<'_>,
-        response_file: Option<&str>,
+        policy: RenderPolicy<'_>,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
         match self {
             Self::Posix => escape_ninja_value(script).map(RenderedRecipeCommand::Direct),
             Self::PowerShell => {
-                let power_shell_script = match error_action {
+                let power_shell_script = match policy.error_action {
                     PowerShellErrorAction::Stop => Self::power_shell_script(script),
                     PowerShellErrorAction::ContinueNativeStderr => {
-                        Self::power_shell_script_with_error_action(script, error_action)
+                        Self::power_shell_script_with_error_action(script, policy.error_action)
                     }
                 };
                 Self::validate_power_shell_recipe_size(&power_shell_script)?;
-                Self::power_shell_command(&power_shell_script, binding, response_file)
+                Self::power_shell_command(&power_shell_script, binding, policy.response_file)
             }
             Self::Bash => Self::bash_command(script, binding).map(RenderedRecipeCommand::Direct),
         }

@@ -19,8 +19,8 @@
 
 use super::escape::{NinjaValue, ShellText, escape_ninja_value};
 use super::named_action::{ResponseFileNaming, recipe_shell_text, rendered_recipe_command};
-use super::recipe_shell::{InterpreterBinding, with_hidden_output_prelude};
-use super::{NinjaGenError, RecipeShell};
+use super::recipe_shell::with_hidden_output_prelude;
+use super::{NinjaGenError, RecipeInterpreter, RecipeShell};
 use crate::ir::Action;
 use camino::Utf8Path;
 
@@ -84,24 +84,22 @@ pub(super) fn override_command(
     action_id: &str,
     action: &Action,
     hidden_output: &Utf8Path,
-    shell: RecipeShell,
-    binding: InterpreterBinding<'_>,
+    interpreter: RecipeInterpreter<'_>,
 ) -> Result<HiddenOutputCommand, NinjaGenError> {
-    let script = recipe_shell_text(action_id, action, shell)?;
-    let script = with_hidden_output_prelude(shell, hidden_output.as_str(), script);
+    let script = recipe_shell_text(action_id, action, interpreter.shell)?;
+    let decorated = with_hidden_output_prelude(interpreter.shell, hidden_output.as_str(), &script);
     let response_file_path = response_file_path(hidden_output, action_id);
     let rendered = rendered_recipe_command(
         &action.recipe,
-        shell,
-        &script,
-        binding,
+        &decorated,
+        interpreter,
         ResponseFileNaming::Literal(response_file_path.as_str()),
     )?;
-    build(rendered, shell, &response_file_path)
+    assemble(rendered, interpreter.shell, &response_file_path)
 }
 
 /// Assemble the override from one rendered command and its naming policy.
-fn build(
+fn assemble(
     rendered: super::recipe_shell::RenderedRecipeCommand,
     shell: RecipeShell,
     response_file_path: &str,

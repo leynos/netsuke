@@ -37,6 +37,25 @@ pub use crate::recipe_shell::{InterpreterExecutable, InterpreterExecutableError,
 pub use error::NinjaGenError;
 pub use explicit_shell::{generate_with_interpreter, generate_with_shell};
 pub(crate) use recipe_shell::InterpreterBinding;
+/// The interpreter one generation renders every recipe with.
+///
+/// The shell selection and the trusted executable binding are fixed for a whole
+/// generation, so they travel together rather than as a pair of parameters on
+/// every rendering call.
+#[derive(Clone, Copy)]
+pub(crate) struct RecipeInterpreter<'a> {
+    /// Recipe shell selected for this generation.
+    pub(crate) shell: RecipeShell,
+    /// Trusted executable binding, or the unbound placeholder POSIX ignores.
+    pub(crate) binding: InterpreterBinding<'a>,
+}
+
+impl<'a> RecipeInterpreter<'a> {
+    /// Bundle one shell selection with its interpreter binding.
+    pub(crate) const fn new(shell: RecipeShell, binding: InterpreterBinding<'a>) -> Self {
+        Self { shell, binding }
+    }
+}
 /// Write `key = value` to a Ninja file when `opt` holds a value.
 ///
 /// The indented assignment is emitted only for present values, so optional
@@ -292,6 +311,7 @@ pub(crate) fn generate_into_with_binding<W: Write>(
     binding: InterpreterBinding<'_>,
 ) -> Result<(), NinjaGenError> {
     let localizer = localization::localizer();
+    let interpreter = RecipeInterpreter::new(shell, binding);
     // Both entry points reach the writer through this function, so validating
     // here keeps console scheduling checked on the trusted-interpreter path as
     // well as the legacy shell path.
@@ -304,11 +324,11 @@ pub(crate) fn generate_into_with_binding<W: Write>(
             message: localization::message(keys::NINJA_GEN_DYNDEP_FILES_REQUIRED),
         });
     }
-    write_action_rules(graph, out, shell, binding)?;
+    write_action_rules(graph, out, interpreter)?;
     force_run::write_force_statement(graph, out)?;
-    output_dirs::write_statements(graph, out, shell, binding)?;
+    output_dirs::write_statements(graph, out, interpreter)?;
     for edge in ordered_edges(graph.edges()) {
-        let metadata = edge_metadata::for_edge(graph, edge, localizer.as_ref(), shell, binding)?;
+        let metadata = edge_metadata::for_edge(graph, edge, localizer.as_ref(), interpreter)?;
         let directory_nodes = output_dirs::nodes(graph, edge);
         write!(
             out,

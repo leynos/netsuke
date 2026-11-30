@@ -37,18 +37,12 @@ fn action_naming(command: &str, names_hidden_output: bool) -> Action {
 }
 
 /// Insert one edge naming a single output under `action_id`.
-fn insert_edge(
-    graph: &mut BuildGraph,
-    action_id: &str,
-    output: &str,
-    phony: bool,
-    implicit_deps: Vec<Utf8PathBuf>,
-) {
+fn insert_edge(graph: &mut BuildGraph, action_id: &str, output: &str, phony: bool) {
     graph
         .insert_edge(BuildEdge {
             action_id: action_id.to_owned(),
             inputs: Vec::new(),
-            implicit_deps,
+            implicit_deps: Vec::new(),
             dependency_order: DependencyOrder::Parallel,
             explicit_outputs: vec![Utf8PathBuf::from(output)],
             implicit_outputs: Vec::new(),
@@ -67,7 +61,7 @@ fn opted_in_graph(command: &str) -> BuildGraph {
     graph
         .actions
         .insert("publish".to_owned(), action_naming(command, true));
-    insert_edge(&mut graph, "publish", "result.txt", true, Vec::new());
+    insert_edge(&mut graph, "publish", "result.txt", true);
     graph.default_targets.push(Utf8PathBuf::from("result.txt"));
     graph
 }
@@ -157,12 +151,32 @@ fn hidden_command_line(ninja: &str) -> Result<String> {
         .context("the hidden statement must carry a command binding")
 }
 
+/// Decode UTF-16LE bytes into text.
+///
+/// # Errors
+///
+/// Returns an error when the bytes do not hold whole code units or are not
+/// UTF-16 text.
+#[expect(
+    clippy::little_endian_bytes,
+    reason = "PowerShell -EncodedCommand encodes UTF-16LE"
+)]
+fn utf16le_text(bytes: &[u8]) -> Result<String> {
+    let (pairs, remainder) = bytes.as_chunks::<2>();
+    ensure!(
+        remainder.is_empty(),
+        "a UTF-16LE payload must hold whole code units"
+    );
+    let units: Vec<u16> = pairs.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+    String::from_utf16(&units).context("the payload must be UTF-16LE text")
+}
+
 /// Decode the UTF-16LE Base64 payload of one encoded PowerShell command.
 ///
 /// # Errors
 ///
-/// Returns an error when the command carries no payload, the payload is not
-/// Base64, or its bytes are not UTF-16 code units.
+/// Returns an error when the command carries no payload or the payload is not
+/// Base64 encoded UTF-16LE text.
 fn decode_power_shell(command: &str) -> Result<String> {
     let payload = command
         .split_once("-EncodedCommand ")
@@ -171,15 +185,7 @@ fn decode_power_shell(command: &str) -> Result<String> {
     let bytes = STANDARD
         .decode(payload)
         .context("the payload must be Base64")?;
-    let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-        .collect();
-    ensure!(
-        bytes.len() % 2 == 0,
-        "a UTF-16LE payload must hold whole code units"
-    );
-    String::from_utf16(&units).context("the payload must be UTF-16LE text")
+    utf16le_text(&bytes)
 }
 
 mod eligibility;

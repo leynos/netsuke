@@ -10,7 +10,9 @@ use crate::ir::{BuildEdge, BuildGraph};
 use crate::ninja_gen::edge_metadata;
 use crate::ninja_gen::escape::NinjaValue;
 use crate::ninja_gen::output_dirs;
-use crate::ninja_gen::{DisplayEdge, NinjaGenError, edge_requires_gates, ordered_edges};
+use crate::ninja_gen::{
+    DisplayEdge, NinjaGenError, RecipeInterpreter, edge_requires_gates, ordered_edges,
+};
 use camino::Utf8PathBuf;
 use std::fmt::Write as _;
 
@@ -24,16 +26,14 @@ pub(super) fn render_edges(
     graph: &BuildGraph,
     out: &mut String,
     localizer: &dyn ortho_config::Localizer,
-    shell: crate::ninja_gen::RecipeShell,
-    binding: crate::ninja_gen::InterpreterBinding<'_>,
+    interpreter: RecipeInterpreter<'_>,
 ) -> Result<Vec<GeneratedDyndep>, NinjaGenError> {
     let mut renderer = EdgeRenderer {
         graph,
         out,
         stages: SerialStages::default(),
         localizer,
-        shell,
-        binding,
+        interpreter,
     };
     for edge in ordered_edges(graph.edges()) {
         renderer.render_edge(edge)?;
@@ -52,16 +52,13 @@ struct EdgeRenderer<'a> {
     /// Resolved locale reused for every inline progress label.
     localizer: &'a dyn ortho_config::Localizer,
     /// Recipe interpreter selected for this generation.
-    shell: crate::ninja_gen::RecipeShell,
-    /// Interpreter executable binding selected for this generation.
-    binding: crate::ninja_gen::InterpreterBinding<'a>,
+    interpreter: RecipeInterpreter<'a>,
 }
 
 impl EdgeRenderer<'_> {
     /// Render one graph edge, applying staged dyndep lowering when required.
     fn render_edge(&mut self, edge: &BuildEdge) -> Result<(), NinjaGenError> {
-        let metadata =
-            edge_metadata::for_edge(self.graph, edge, self.localizer, self.shell, self.binding)?;
+        let metadata = edge_metadata::for_edge(self.graph, edge, self.localizer, self.interpreter)?;
         let rendered_action = RenderedAction {
             name: metadata.action_name,
             restat: metadata.restat,

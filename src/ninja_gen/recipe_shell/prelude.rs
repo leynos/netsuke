@@ -28,7 +28,7 @@ use super::super::escape::ShellText;
 pub(in crate::ninja_gen) fn with_hidden_output_prelude(
     shell: RecipeShell,
     hidden_output: &str,
-    script: ShellText,
+    script: &ShellText,
 ) -> ShellText {
     let (prelude, separator) = match shell {
         RecipeShell::Posix | RecipeShell::Bash => (
@@ -78,7 +78,7 @@ mod tests {
         let decorated = with_hidden_output_prelude(
             RecipeShell::Posix,
             ".netsuke/phony/edge-abc",
-            ShellText::new("cc -c src.c".to_owned()),
+            &ShellText::new("cc -c src.c".to_owned()),
         );
         assert_eq!(
             decorated.as_str(),
@@ -93,7 +93,7 @@ mod tests {
         let decorated = with_hidden_output_prelude(
             RecipeShell::Bash,
             ".netsuke/phony/edge-abc",
-            ShellText::new("cc -c src.c".to_owned()),
+            &ShellText::new("cc -c src.c".to_owned()),
         );
         assert!(
             decorated
@@ -110,7 +110,7 @@ mod tests {
         let decorated = with_hidden_output_prelude(
             RecipeShell::PowerShell,
             ".netsuke/phony/edge-abc",
-            ShellText::new("Write-Output done".to_owned()),
+            &ShellText::new("Write-Output done".to_owned()),
         );
         assert_eq!(
             decorated.as_str(),
@@ -126,7 +126,7 @@ mod tests {
         let decorated = with_hidden_output_prelude(
             RecipeShell::PowerShell,
             "a'b",
-            ShellText::new("x".to_owned()),
+            &ShellText::new("x".to_owned()),
         );
         assert!(
             decorated
