@@ -145,11 +145,19 @@ fn an_opted_in_graph_emits_one_bundle_under_every_rotation(
         !baseline.dyndep_files().is_empty(),
         "the fixture must stage dyndep sidecars",
     );
+    // A POSIX override names the variable in literal text; a PowerShell one
+    // carries it inside the encoded payload, so the shared claim is the
+    // edge-level command the override always adds.
     ensure!(
-        baseline
-            .build_file()
-            .contains(crate::ir::HIDDEN_OUTPUT_VARIABLE),
+        baseline.build_file().contains("  command = "),
         "the fixture must reach the hidden-output override",
+    );
+    ensure!(
+        cfg!(windows)
+            || baseline
+                .build_file()
+                .contains(crate::ir::HIDDEN_OUTPUT_VARIABLE),
+        "a POSIX host must name the variable in the emitted command",
     );
 
     let comparison = emit(offset)?;

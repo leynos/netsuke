@@ -212,10 +212,16 @@ fn literal_dollars_stay_literal_in_the_override() -> Result<()> {
         &opted_in_graph("printf '%s' \"$out\" \"$NETSUKE_PHONY_OUT\""),
         RecipeShell::Posix,
     )?;
+    let command = hidden_command_line(&ninja)?;
     ensure!(
-        ninja.contains("$$out") && ninja.contains("$$NETSUKE_PHONY_OUT"),
-        "recipe dollars must be doubled for Ninja:\n{}",
-        hidden_line(&ninja)?
+        command.contains("$$out") && command.contains("$$NETSUKE_PHONY_OUT"),
+        "the override must double both recipe dollars for Ninja: {command}"
+    );
+    // The rule's own command carries them too, so the whole-manifest check
+    // above would pass while the override emitted them wrongly.
+    ensure!(
+        ninja.matches("$$NETSUKE_PHONY_OUT").count() == 2,
+        "the rule and the override must each double the variable: \n{ninja}"
     );
     Ok(())
 }
