@@ -65,7 +65,7 @@ impl<'a> RenderPolicy<'a> {
             Self::RULE
         };
         match path {
-            Some(path) => base.with_literal_response_file(path),
+            Some(spelling) => base.with_literal_response_file(spelling),
             None => base,
         }
     }
