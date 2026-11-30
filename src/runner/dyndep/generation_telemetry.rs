@@ -110,6 +110,7 @@ const fn error_category(error: &NinjaGenError) -> &'static str {
         NinjaGenError::ReservedOutputPath { .. } => "reserved_output_path",
         NinjaGenError::UnsupportedPathCharacter { .. } => "unsupported_path_character",
         NinjaGenError::UnsafeNinjaPath { .. } => "unsafe_ninja_path",
+        NinjaGenError::HiddenOutputUnavailable { .. } => "hidden_output_unavailable",
     }
 }
 

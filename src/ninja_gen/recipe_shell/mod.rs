@@ -1,7 +1,9 @@
 //! Renders legacy recipes for the interpreter selected by the host contract.
 
+mod prelude;
 mod transport;
 
+pub(in crate::ninja_gen) use self::prelude::with_hidden_output_prelude;
 pub(super) use self::transport::{RenderedRecipeCommand, escape_posix_script};
 use self::transport::{
     command_line_characters, encode_power_shell_script, power_shell_response_file_content,
@@ -53,6 +55,15 @@ const ISOLATED_POWER_SHELL_CHILD_ARGUMENT_PREFIX: &str = concat!(
 /// path never becomes PowerShell source text.
 const POWER_SHELL_RESPONSE_FILE_ARGUMENTS: &str =
     " -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"$rspfile\"";
+
+/// Response-file arguments for a statement whose `$rspfile` cannot expand.
+///
+/// Ninja evaluates edge-level bindings in file scope, so an edge-level command
+/// override sees an empty `$rspfile`. The path is therefore spelled literally
+/// after these arguments, quoted by [`windows_argument`]. Only the edge-override
+/// renderer selects them; the rule renderer keeps the variable reference.
+const POWER_SHELL_LITERAL_RESPONSE_FILE_ARGUMENTS: &str =
+    " -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ";
 
 /// Select whether rendered commands carry a resolved interpreter executable.
 ///
@@ -122,7 +133,32 @@ impl RecipeShell {
         script: &ShellText,
         binding: InterpreterBinding<'_>,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.command_value_with_error_action(script, PowerShellErrorAction::Stop, binding)
+        self.command_value_for_response_file(script, PowerShellErrorAction::Stop, binding, None)
+    }
+
+    /// Render completed recipe text, spelling a needed response file literally.
+    ///
+    /// An edge-level command override cannot reference `$rspfile`, because Ninja
+    /// evaluates edge bindings in file scope. `response_file` names the path
+    /// the override also writes as its own `rspfile` binding, so the encoded
+    /// recipe reaches PowerShell through a literal `-File` argument.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NinjaGenError`] when the transport rejects the recipe text or
+    /// its command shape exceeds a supported limit.
+    pub(super) fn command_value_with_literal_response_file(
+        self,
+        script: &ShellText,
+        binding: InterpreterBinding<'_>,
+        response_file: &str,
+    ) -> Result<RenderedRecipeCommand, NinjaGenError> {
+        self.command_value_for_response_file(
+            script,
+            PowerShellErrorAction::Stop,
+            binding,
+            Some(response_file),
+        )
     }
 
     /// Render a recipe with the error policy required by isolated PowerShell lists.
@@ -136,19 +172,41 @@ impl RecipeShell {
         script: &ShellText,
         binding: InterpreterBinding<'_>,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.command_value_with_error_action(
+        self.command_value_for_response_file(
             script,
             PowerShellErrorAction::ContinueNativeStderr,
             binding,
+            None,
         )
     }
 
-    /// Render a command after selecting its PowerShell error policy.
-    fn command_value_with_error_action(
+    /// Render an isolated list whose response file must be spelled literally.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NinjaGenError`] when the parent command cannot be rendered, the
+    /// interpreter has no binding, or a limit is exceeded.
+    pub(super) fn isolated_command_list_value_with_literal_response_file(
+        self,
+        script: &ShellText,
+        binding: InterpreterBinding<'_>,
+        response_file: &str,
+    ) -> Result<RenderedRecipeCommand, NinjaGenError> {
+        self.command_value_for_response_file(
+            script,
+            PowerShellErrorAction::ContinueNativeStderr,
+            binding,
+            Some(response_file),
+        )
+    }
+
+    /// Render a command after selecting its error policy and response-file form.
+    fn command_value_for_response_file(
         self,
         script: &ShellText,
         error_action: PowerShellErrorAction,
         binding: InterpreterBinding<'_>,
+        response_file: Option<&str>,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
         match self {
             Self::Posix => escape_ninja_value(script).map(RenderedRecipeCommand::Direct),
@@ -160,7 +218,7 @@ impl RecipeShell {
                     }
                 };
                 Self::validate_power_shell_recipe_size(&power_shell_script)?;
-                Self::power_shell_command(&power_shell_script, binding)
+                Self::power_shell_command(&power_shell_script, binding, response_file)
             }
             Self::Bash => Self::bash_command(script, binding).map(RenderedRecipeCommand::Direct),
         }
@@ -301,9 +359,14 @@ impl RecipeShell {
     }
 
     /// Encode one PowerShell script without exposing its text to Ninja parsing.
+    ///
+    /// `response_file` selects how an oversized recipe names the file Ninja
+    /// writes for it: `None` keeps the rule's `$rspfile` reference, and
+    /// `Some(path)` spells the path literally for an edge-level override.
     fn power_shell_command(
         script: &ShellText,
         binding: InterpreterBinding<'_>,
+        response_file: Option<&str>,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
         if script.as_str().contains('\0') {
             return Err(NinjaGenError::UnsafeNinjaValue);
@@ -314,16 +377,15 @@ impl RecipeShell {
         let escaped_executable =
             escape_ninja_value(&ShellText::new(executable.clone()))?.to_string();
         if command_line_characters(&prefix, &command) > MAX_POWER_SHELL_COMMAND_LINE {
-            let response_characters =
-                command_line_characters(&executable, POWER_SHELL_RESPONSE_FILE_ARGUMENTS);
+            let arguments = Self::response_file_arguments(response_file);
+            let response_characters = command_line_characters(&executable, &arguments);
             if response_characters > MAX_POWER_SHELL_COMMAND_LINE {
                 return Err(NinjaGenError::PowerShellParentCommandLineTooLong {
                     actual_characters: response_characters,
                     maximum_characters: MAX_POWER_SHELL_COMMAND_LINE,
                 });
             }
-            let response_command =
-                format!("{escaped_executable}{POWER_SHELL_RESPONSE_FILE_ARGUMENTS}");
+            let response_command = format!("{escaped_executable}{arguments}");
             return Ok(RenderedRecipeCommand::ResponseFile {
                 command: NinjaValue::from_encoded(response_command),
                 content: power_shell_response_file_content(&command)?,
@@ -334,6 +396,22 @@ impl RecipeShell {
         Ok(RenderedRecipeCommand::Direct(NinjaValue::from_encoded(
             direct_command,
         )))
+    }
+
+    /// Build the arguments that start one oversized recipe's response file.
+    ///
+    /// The literal form quotes the path with [`windows_argument`], so a
+    /// generated path can never become PowerShell source text.
+    fn response_file_arguments(response_file: Option<&str>) -> String {
+        response_file.map_or_else(
+            || POWER_SHELL_RESPONSE_FILE_ARGUMENTS.to_owned(),
+            |path| {
+                format!(
+                    "{POWER_SHELL_LITERAL_RESPONSE_FILE_ARGUMENTS}{}",
+                    windows_argument(path)
+                )
+            },
+        )
     }
 
     /// Select the PowerShell executable expression for one binding.

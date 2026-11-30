@@ -7,7 +7,9 @@
 
 use super::escape::{NinjaValue, escape_metadata_value};
 use super::force_run::{self, edge_needs_force};
-use super::{NinjaGenError, progress_label};
+use super::hidden_output::{self, HiddenOutputCommand};
+use super::recipe_shell::InterpreterBinding;
+use super::{NinjaGenError, RecipeShell, progress_label};
 use crate::ir::{BuildEdge, BuildGraph};
 use crate::localization::{self, keys};
 use camino::Utf8PathBuf;
@@ -37,6 +39,8 @@ pub(super) struct EdgeMetadata<'a> {
     pub(super) description: Option<NinjaValue>,
     /// Hidden executable output replacing the public names on a phony edge.
     pub(super) hidden_output: Option<Utf8PathBuf>,
+    /// Edge-level recipe override naming that output, when the action opts in.
+    pub(super) hidden_command: Option<HiddenOutputCommand>,
     /// Whether the rendered statement depends on the shared force node.
     pub(super) needs_force: bool,
 }
@@ -45,6 +49,10 @@ pub(super) struct EdgeMetadata<'a> {
 ///
 /// Resolve the action once, preserve the existing missing-action error, and
 /// compose the progress label with the localizer chosen for this generation.
+/// An executable `phony` edge whose action opts in also renders the edge-level
+/// command override that names its hidden output, because the shell and
+/// interpreter binding are fixed for the whole generation and the hidden path
+/// is edge-local.
 ///
 /// # Examples
 ///
@@ -55,12 +63,15 @@ pub(super) struct EdgeMetadata<'a> {
 /// # Errors
 ///
 /// Return [`NinjaGenError::MissingAction`] if the edge refers to an absent
-/// action, or the existing unsafe-metadata error if its description contains a
-/// disallowed Ninja control character.
+/// action, the existing unsafe-metadata error if its description contains a
+/// disallowed Ninja control character, or the renderer's error when an opted-in
+/// recipe cannot be transported within its bounds.
 pub(super) fn for_edge<'a>(
     graph: &'a BuildGraph,
     edge: &'a BuildEdge,
     localizer: &dyn Localizer,
+    shell: RecipeShell,
+    binding: InterpreterBinding<'_>,
 ) -> Result<EdgeMetadata<'a>, NinjaGenError> {
     let action =
         graph
@@ -83,6 +94,16 @@ pub(super) fn for_edge<'a>(
         EdgeClass::ExecutablePhony => Some(force_run::hidden_output(edge)),
         EdgeClass::DependencyOnly | EdgeClass::Executable => None,
     };
+    let hidden_command = match (hidden_output.as_deref(), action.names_hidden_output) {
+        (Some(hidden), true) => Some(hidden_output::override_command(
+            &edge.action_id,
+            action,
+            hidden,
+            shell,
+            binding,
+        )?),
+        (Some(_), false) | (None, _) => None,
+    };
 
     Ok(EdgeMetadata {
         action_name,
@@ -90,6 +111,7 @@ pub(super) fn for_edge<'a>(
         pool: action.pool.as_deref(),
         description,
         hidden_output,
+        hidden_command,
         needs_force: edge_needs_force(edge, is_dependency_only),
     })
 }

@@ -225,6 +225,7 @@ fn generate_bundle_inner(
 ) -> Result<GeneratedNinja, NinjaGenError> {
     reject_unsupported_path_characters(graph)?;
     reject_reserved_paths(graph)?;
+    super::validation::validate_hidden_output_bindings(graph)?;
     super::validation::validate_console_scheduling(graph)?;
 
     let mut out = String::new();
@@ -237,7 +238,7 @@ fn generate_bundle_inner(
     output_dirs::write_statements(graph, &mut out, shell, binding)?;
 
     let localizer = localization::localizer();
-    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref())?;
+    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref(), shell, binding)?;
 
     let defaults = ordered_default_targets(graph);
     if !defaults.is_empty() {

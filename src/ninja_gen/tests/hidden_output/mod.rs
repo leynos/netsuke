@@ -1,0 +1,186 @@
+//! Generation tests for the hidden-output reference on an executable `phony`
+//! edge.
+//!
+//! The reference reaches a recipe only through an edge-level `command`
+//! override, so these tests pin where that binding appears, what it carries for
+//! each transport, and which edges are refused. Real-Ninja execution lives in
+//! `tests/ninja_phony_depfile_tests.rs`; PowerShell is not installed on the
+//! gate host, so its coverage stops at decoding the emitted payload.
+//!
+//! The fixtures and text readers below are shared by the two submodules: one
+//! pins the emitted shapes, the other pins the eligibility refusals.
+
+use super::super::test_support::power_shell_interpreter;
+use crate::ast::{CommandIsolation, Recipe, StringOrList};
+use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder, HIDDEN_OUTPUT_VARIABLE};
+use anyhow::{Context, Result, ensure};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use camino::Utf8PathBuf;
+
+/// Prefix of the hidden output Ninja runs an executable `phony` edge against.
+const HIDDEN_PREFIX: &str = ".netsuke/phony/edge-";
+
+/// Build an executable action whose recipe optionally names its hidden output.
+fn action_naming(command: &str, names_hidden_output: bool) -> Action {
+    Action {
+        recipe: Recipe::Command {
+            command: StringOrList::String(command.to_owned()),
+            isolation: CommandIsolation::Shared,
+        },
+        description: None,
+        depfile: Some("deps.d".to_owned()),
+        deps_format: None,
+        pool: None,
+        restat: false,
+        names_hidden_output,
+    }
+}
+
+/// Insert one edge naming a single output under `action_id`.
+fn insert_edge(
+    graph: &mut BuildGraph,
+    action_id: &str,
+    output: &str,
+    phony: bool,
+    implicit_deps: Vec<Utf8PathBuf>,
+) {
+    graph
+        .insert_edge(BuildEdge {
+            action_id: action_id.to_owned(),
+            inputs: Vec::new(),
+            implicit_deps,
+            dependency_order: DependencyOrder::Parallel,
+            explicit_outputs: vec![Utf8PathBuf::from(output)],
+            implicit_outputs: Vec::new(),
+            order_only_deps: Vec::new(),
+            progress_label: None,
+            phony,
+            always: false,
+            output_visibility: crate::ir::EdgeOutputVisibility::default(),
+        })
+        .expect("fixture outputs are unique");
+}
+
+/// Build one opted-in action behind one executable `phony` edge.
+fn opted_in_graph(command: &str) -> BuildGraph {
+    let mut graph = BuildGraph::default();
+    graph
+        .actions
+        .insert("publish".to_owned(), action_naming(command, true));
+    insert_edge(&mut graph, "publish", "result.txt", true, Vec::new());
+    graph.default_targets.push(Utf8PathBuf::from("result.txt"));
+    graph
+}
+
+/// Return the statement prefix that only the hidden executable line carries.
+///
+/// The public alias names the hidden output as its dependency, so a substring
+/// search would match it too; the expected output position is what separates
+/// the two statements.
+fn hidden_statement_prefix() -> String {
+    format!("build {HIDDEN_PREFIX}")
+}
+
+/// Return the generated line naming the hidden output of `graph`.
+///
+/// # Errors
+///
+/// Returns an error when the text does not name exactly one hidden output.
+fn hidden_line(ninja: &str) -> Result<String> {
+    let prefix = hidden_statement_prefix();
+    let lines: Vec<&str> = ninja
+        .lines()
+        .filter(|line| line.starts_with(&prefix))
+        .collect();
+    ensure!(
+        lines.len() == 1,
+        "the generated text must name one hidden statement:\n{ninja}"
+    );
+    lines
+        .first()
+        .map(|line| (*line).to_owned())
+        .context("the hidden statement must be present")
+}
+
+/// Return the hidden output of the edge that runs `action_id`.
+///
+/// A staged serial bundle lowers each dependency to its own hidden statement,
+/// so the rule name is what identifies the one under test.
+///
+/// # Errors
+///
+/// Returns an error when no statement runs that rule against a hidden output.
+fn hidden_output_for(ninja: &str, action_id: &str) -> Result<String> {
+    let marker = format!(": {action_id} ");
+    let line = ninja
+        .lines()
+        .find(|line| line.starts_with(&hidden_statement_prefix()) && line.contains(&marker))
+        .with_context(|| {
+            format!("the text must run {action_id} against a hidden output:\n{ninja}")
+        })?;
+    line.strip_prefix("build ")
+        .and_then(|rest| rest.split_once(marker.as_str()))
+        .map(|(outputs, _)| outputs.to_owned())
+        .context("the hidden statement must separate outputs from its rule")
+}
+
+/// Return the hidden output path from the generated text.
+///
+/// # Errors
+///
+/// Returns an error when no hidden output is named.
+fn hidden_output(ninja: &str) -> Result<String> {
+    let line = hidden_line(ninja)?;
+    let outputs = line
+        .strip_prefix("build ")
+        .and_then(|rest| rest.split_once(": "))
+        .map(|(outputs, _)| outputs)
+        .context("the hidden statement must separate outputs from its rule")?;
+    Ok(outputs.to_owned())
+}
+
+/// Return the `command` binding indented under the hidden statement.
+///
+/// # Errors
+///
+/// Returns an error when the hidden statement carries no command binding.
+fn hidden_command_line(ninja: &str) -> Result<String> {
+    let prefix = hidden_statement_prefix();
+    let mut lines = ninja.lines();
+    lines
+        .find(|line| line.starts_with(&prefix))
+        .context("the generated text must name one hidden statement")?;
+    lines
+        .take_while(|line| !line.is_empty())
+        .find(|line| line.starts_with("  command = "))
+        .map(str::to_owned)
+        .context("the hidden statement must carry a command binding")
+}
+
+/// Decode the UTF-16LE Base64 payload of one encoded PowerShell command.
+///
+/// # Errors
+///
+/// Returns an error when the command carries no payload, the payload is not
+/// Base64, or its bytes are not UTF-16 code units.
+fn decode_power_shell(command: &str) -> Result<String> {
+    let payload = command
+        .split_once("-EncodedCommand ")
+        .map(|(_, payload)| payload.trim())
+        .context("an encoded PowerShell command must carry a payload")?;
+    let bytes = STANDARD
+        .decode(payload)
+        .context("the payload must be Base64")?;
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    ensure!(
+        bytes.len() % 2 == 0,
+        "a UTF-16LE payload must hold whole code units"
+    );
+    String::from_utf16(&units).context("the payload must be UTF-16LE text")
+}
+
+mod eligibility;
+mod emission;

@@ -31,7 +31,7 @@ mod explicit_shell;
 mod escape;
 mod recipe_shell;
 mod validation;
-use validation::validate_console_scheduling;
+use validation::{validate_console_scheduling, validate_hidden_output_bindings};
 
 pub use crate::recipe_shell::{InterpreterExecutable, InterpreterExecutableError, RecipeShell};
 pub use error::NinjaGenError;
@@ -67,6 +67,7 @@ mod display_edge;
 pub(crate) use display_edge::DisplayEdge;
 mod edge_metadata;
 mod force_run;
+mod hidden_output;
 // Only in-crate tests compare the force node's component spelling against this
 // constant; production code reaches it through `force_run` itself.
 #[cfg(test)]
@@ -294,6 +295,7 @@ pub(crate) fn generate_into_with_binding<W: Write>(
     // Both entry points reach the writer through this function, so validating
     // here keeps console scheduling checked on the trusted-interpreter path as
     // well as the legacy shell path.
+    validate_hidden_output_bindings(graph)?;
     validate_console_scheduling(graph)?;
     reject_unsupported_path_characters(graph)?;
     reject_reserved_paths(graph)?;
@@ -306,7 +308,7 @@ pub(crate) fn generate_into_with_binding<W: Write>(
     force_run::write_force_statement(graph, out)?;
     output_dirs::write_statements(graph, out, shell, binding)?;
     for edge in ordered_edges(graph.edges()) {
-        let metadata = edge_metadata::for_edge(graph, edge, localizer.as_ref())?;
+        let metadata = edge_metadata::for_edge(graph, edge, localizer.as_ref(), shell, binding)?;
         let directory_nodes = output_dirs::nodes(graph, edge);
         write!(
             out,
@@ -319,6 +321,7 @@ pub(crate) fn generate_into_with_binding<W: Write>(
                 implicit_deps: &edge.implicit_deps,
                 description: metadata.description.as_ref(),
                 hidden_output: metadata.hidden_output.as_ref(),
+                hidden_command: metadata.hidden_command.as_ref(),
                 needs_force: metadata.needs_force,
                 directory_nodes: &directory_nodes,
             }
