@@ -4198,8 +4198,9 @@ contract uses the same reader to refuse any guard or enforcement expression
 that reads the event payload, so the pull request head cannot authorize a write
 in any of those spellings. `release_admission_expected_head_test.py` states the
 mutants, `context_reference_properties_test.py` sweeps generated spellings with
-Hypothesis, and the runtime suite's `release_admission_run_head_properties.py`
-sweeps the expected-head decision matrix.
+Hypothesis, and the runtime suite's
+`test_release_admission_run_head_properties.py` sweeps the expected-head
+decision matrix.
 
 ### Release-inventory verifier telemetry
 
