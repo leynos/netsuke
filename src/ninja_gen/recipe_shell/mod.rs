@@ -1,7 +1,11 @@
 //! Renders legacy recipes for the interpreter selected by the host contract.
 
+mod isolated;
+mod policy;
 mod prelude;
 mod transport;
+
+use self::policy::{PowerShellErrorAction, RenderPolicy};
 
 pub(in crate::ninja_gen) use self::prelude::with_hidden_output_prelude;
 pub(super) use self::transport::{RenderedRecipeCommand, escape_posix_script};
@@ -15,7 +19,7 @@ use super::escape::{NinjaValue, ShellText, escape_ninja_value};
 use crate::recipe_shell::{InterpreterExecutable, RecipeShell};
 
 /// Leave space for Windows' terminating command-line NUL character.
-const MAX_POWER_SHELL_COMMAND_LINE: usize = 32_766;
+pub(super) const MAX_POWER_SHELL_COMMAND_LINE: usize = 32_766;
 
 /// Bound the complete PowerShell parent script before UTF-16LE and Base64 encoding.
 const MAX_POWER_SHELL_RECIPE_BYTES: usize = 1024 * 1024;
@@ -37,15 +41,6 @@ const INSPECTION_POWER_SHELL_EXECUTABLE: &str = "powershell.exe";
 /// Arguments shared by every encoded Windows PowerShell recipe invocation.
 const POWER_SHELL_ENCODED_ARGUMENTS: &str = concat!(
     " -NoLogo -NoProfile -NonInteractive ",
-    "-ExecutionPolicy Bypass -EncodedCommand "
-);
-
-/// Executable expression for one fresh PowerShell process used by an isolated entry.
-const ISOLATED_POWER_SHELL_CHILD_EXECUTABLE: &str = "\"$PSHOME\\powershell.exe\"";
-
-/// Arguments shared by every encoded Windows PowerShell child entry.
-const ISOLATED_POWER_SHELL_CHILD_ARGUMENT_PREFIX: &str = concat!(
-    "-NoLogo -NoProfile -NonInteractive ",
     "-ExecutionPolicy Bypass -EncodedCommand "
 );
 
@@ -89,68 +84,6 @@ pub(crate) enum InterpreterBinding<'a> {
     InspectionOnly,
     /// Refuse to render an interpreter command that was not resolved.
     Unbound,
-}
-
-/// Select how an isolated PowerShell process treats native stderr.
-#[derive(Clone, Copy)]
-enum PowerShellErrorAction {
-    /// Stop on PowerShell non-terminating errors.
-    Stop,
-    /// Pass native stderr through while cmdlet defaults and exit checks fail fast.
-    ContinueNativeStderr,
-}
-
-impl PowerShellErrorAction {
-    /// Return the preference assigned before the generated recipe runs.
-    const fn preference(self) -> &'static str {
-        match self {
-            Self::Stop => "Stop",
-            Self::ContinueNativeStderr => "Continue",
-        }
-    }
-}
-
-/// The non-default choices one renderer call makes.
-///
-/// A rule renders with fail-fast PowerShell and Ninja's `$rspfile` reference.
-/// The two variations — the isolated list's native-stderr policy, and an
-/// edge-level override that must spell its response file — are selected here so
-/// the renderer itself takes one policy parameter rather than four.
-#[derive(Clone, Copy)]
-struct RenderPolicy<'a> {
-    /// PowerShell error policy applied before the recipe runs.
-    error_action: PowerShellErrorAction,
-    /// Literal response-file path, or `None` to reference `$rspfile`.
-    response_file: Option<&'a str>,
-}
-
-impl<'a> RenderPolicy<'a> {
-    /// A rule's rendering: fail-fast PowerShell and the `$rspfile` reference.
-    const RULE: Self = Self {
-        error_action: PowerShellErrorAction::Stop,
-        response_file: None,
-    };
-    /// An isolated PowerShell list, which keeps native stderr informational.
-    const ISOLATED: Self = Self {
-        error_action: PowerShellErrorAction::ContinueNativeStderr,
-        response_file: None,
-    };
-
-    /// A rule's fail-fast rendering that spells `path` as its response file.
-    const fn literal_response_file(path: &'a str) -> Self {
-        Self {
-            error_action: PowerShellErrorAction::Stop,
-            response_file: Some(path),
-        }
-    }
-
-    /// An isolated list whose response file is spelled as `path`.
-    const fn isolated_literal_response_file(path: &'a str) -> Self {
-        Self {
-            error_action: PowerShellErrorAction::ContinueNativeStderr,
-            response_file: Some(path),
-        }
-    }
 }
 
 impl RecipeShell {
@@ -267,97 +200,6 @@ impl RecipeShell {
             script.push_str(POWER_SHELL_LIST_ENTRY_SUFFIX);
         }
         Some(script)
-    }
-
-    /// Build a PowerShell parent script that gives each entry a fresh process.
-    pub(crate) fn isolated_command_list_script(
-        self,
-        entries: &[String],
-    ) -> Result<Option<String>, NinjaGenError> {
-        if self != Self::PowerShell {
-            return Ok(None);
-        }
-        let mut script = String::new();
-        for (entry_index, entry) in entries.iter().enumerate() {
-            let child_script = Self::power_shell_script_for_entry(entry);
-            if child_script.contains('\0') {
-                return Err(NinjaGenError::UnsafeNinjaValue);
-            }
-            let payload = encode_power_shell_script(&child_script);
-            let argument_characters = Self::isolated_child_argument_characters(&payload);
-            Self::validate_isolated_child_command_line(entry_index + 1, argument_characters)?;
-            Self::push_isolated_child_runtime_length_guard(
-                &mut script,
-                entry_index + 1,
-                argument_characters,
-            );
-            script.push_str("$LASTEXITCODE = 0\n& $netsukeChildExecutable ");
-            script.push_str(ISOLATED_POWER_SHELL_CHILD_ARGUMENT_PREFIX);
-            script.push_str(&payload);
-            script.push_str("\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n");
-        }
-        Ok(Some(script))
-    }
-
-    /// Measure the fixed arguments passed to one isolated PowerShell child.
-    fn isolated_child_argument_characters(payload: &str) -> usize {
-        ISOLATED_POWER_SHELL_CHILD_ARGUMENT_PREFIX
-            .encode_utf16()
-            .count()
-            .saturating_add(payload.encode_utf16().count())
-    }
-
-    /// Reject an isolated child command that exceeds Windows' command-line limit.
-    fn validate_isolated_child_command_line(
-        entry_index: usize,
-        argument_characters: usize,
-    ) -> Result<(), NinjaGenError> {
-        let actual_characters = ISOLATED_POWER_SHELL_CHILD_EXECUTABLE
-            .encode_utf16()
-            .count()
-            .saturating_add(1)
-            .saturating_add(argument_characters);
-        if actual_characters > MAX_POWER_SHELL_COMMAND_LINE {
-            return Err(NinjaGenError::PowerShellCommandLineTooLong {
-                entry_index,
-                actual_characters,
-                maximum_characters: MAX_POWER_SHELL_COMMAND_LINE,
-            });
-        }
-        Ok(())
-    }
-
-    /// Append a runtime guard for the expanded PowerShell executable path.
-    ///
-    /// The generated parent cannot know `$PSHOME` until PowerShell evaluates it.
-    fn push_isolated_child_runtime_length_guard(
-        script: &mut String,
-        entry_index: usize,
-        argument_characters: usize,
-    ) {
-        script.push_str("$netsukeChildExecutable = \"$PSHOME\\powershell.exe\"\n");
-        script
-            .push_str("$netsukeChildCommandLineLength = 2 + $netsukeChildExecutable.Length + 1 + ");
-        script.push_str(&argument_characters.to_string());
-        script.push('\n');
-        script.push_str("if ($netsukeChildCommandLineLength -gt ");
-        script.push_str(&MAX_POWER_SHELL_COMMAND_LINE.to_string());
-        script.push_str(
-            ") {\n    [Console]::Error.WriteLine('Netsuke: isolated PowerShell command-list entry ",
-        );
-        script.push_str(&entry_index.to_string());
-        script.push_str(" exceeds the ");
-        script.push_str(&MAX_POWER_SHELL_COMMAND_LINE.to_string());
-        script.push_str(
-            "-character child command-line limit (' + $netsukeChildCommandLineLength + ' characters).')\n    exit 1\n}\n",
-        );
-    }
-
-    /// Keep native stderr informational and cmdlet errors fail-fast for one entry.
-    fn power_shell_script_for_entry(entry: &str) -> String {
-        format!(
-            "$ErrorActionPreference = 'Continue'\n$PSDefaultParameterValues['*:ErrorAction'] = 'Stop'\n$LASTEXITCODE = 0\n{entry}\nif ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}"
-        )
     }
 
     /// Add PowerShell's terminating-error and native-process exit policy.
