@@ -173,6 +173,7 @@ fn graph_of_one_edge(edge: BuildEdge) -> Result<BuildGraph, IrGenError> {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     graph.insert_edge(edge)?;

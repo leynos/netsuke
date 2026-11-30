@@ -43,6 +43,7 @@ fn action_with(command: StringOrList, restat: bool) -> Action {
         deps_format: None,
         pool: None,
         restat,
+        names_hidden_output: false,
     }
 }
 

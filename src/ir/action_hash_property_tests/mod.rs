@@ -289,6 +289,7 @@ fn scalar_action() -> Action {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     }
 }
 
@@ -339,6 +340,7 @@ fn an_isolation_difference_is_not_interned_away() {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let isolated = Action {
         recipe: Recipe::Command {
@@ -380,6 +382,7 @@ fn a_restat_difference_is_not_interned_away() {
     let base = scalar_action();
     let restatting = Action {
         restat: true,
+        names_hidden_output: false,
         ..base.clone()
     };
 

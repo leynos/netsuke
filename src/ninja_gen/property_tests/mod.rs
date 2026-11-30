@@ -83,6 +83,7 @@ fn serial_graph(dependencies: Vec<Utf8PathBuf>) -> BuildGraph {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     assert!(

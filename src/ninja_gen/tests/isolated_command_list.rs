@@ -15,6 +15,7 @@ fn isolated_command_list_wraps_every_entry_in_a_subshell() -> Result<()> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let mut graph = BuildGraph::default();
     graph.actions.insert("isolated".into(), action);

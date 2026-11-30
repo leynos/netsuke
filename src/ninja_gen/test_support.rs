@@ -33,6 +33,7 @@ pub(super) const fn command_action(command: StringOrList) -> Action {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     }
 }
 

@@ -156,6 +156,7 @@ pub(super) fn action() -> Action {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     }
 }
 

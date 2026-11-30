@@ -19,6 +19,7 @@ use super::super::graph::EdgeId;
 use super::super::graph::{Action, BuildEdge, BuildGraph, IrGenError, IrHashMap};
 
 mod command_resolution;
+
 mod sort_utils;
 
 /// The `{{ ins }}`/`{{ outs }}` substitution views for one action under construction.
@@ -54,6 +55,11 @@ pub(super) fn register_action(
         deps_format: None,
         pool: None,
         restat: false,
+        // A manifest cannot opt in: there is no manifest depfile surface, so
+        // naming a hidden output would have nothing to write against. The
+        // field stays available to programmatic IR construction, which is the
+        // only caller that can set `depfile` at all.
+        names_hidden_output: false,
     };
     let hash = ActionHasher::hash(&action).map_err(|err| IrGenError::ActionSerialisation {
         message: localization::message(keys::IR_ACTION_SERIALISATION)

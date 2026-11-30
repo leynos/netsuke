@@ -42,6 +42,7 @@ fn ninja_integration_setup() -> Option<TempDir> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     edge: BuildEdge {
         action_id: "script".into(),
@@ -68,6 +69,7 @@ fn ninja_integration_setup() -> Option<TempDir> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     edge: BuildEdge {
         action_id: "percent".into(),
@@ -94,6 +96,7 @@ fn ninja_integration_setup() -> Option<TempDir> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     edge: BuildEdge {
         action_id: "tick".into(),
@@ -120,6 +123,7 @@ fn ninja_integration_setup() -> Option<TempDir> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     edge: BuildEdge {
         action_id: "hello".into(),
@@ -264,6 +268,7 @@ fn generate_format_error() -> Result<()> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let edge = BuildEdge {
         action_id: "a".into(),
@@ -306,6 +311,7 @@ fn serial_graph(command: &str, dependencies: &[&str]) -> Result<BuildGraph> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let edge = BuildEdge {
         action_id: "a".into(),

@@ -23,6 +23,7 @@ pub(super) fn graph_with_identity_action() -> BuildGraph {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     graph
