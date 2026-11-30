@@ -298,6 +298,7 @@ def test_the_caller_rejects_an_unknown_release_input() -> None:
     """A ``with`` key outside the rehearsal contract is reported."""
 
     def mutate(with_values: dict[str, object]) -> None:
+        """Add an input outside the rehearsal contract."""
         with_values["surprise"] = "true"
 
     violations = _caller_violations(mutate)
@@ -311,6 +312,7 @@ def test_the_caller_must_forward_candidate_ref() -> None:
     """The dispatch input must come from the trigger, not a literal."""
 
     def mutate(with_values: dict[str, object]) -> None:
+        """Replace the forwarded candidate expression with a literal."""
         with_values["candidate-ref"] = ""
 
     violations = _caller_violations(mutate)
