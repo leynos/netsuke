@@ -277,3 +277,34 @@ def test_a_non_pull_request_run_ignores_a_supplied_pull_request_head(
         "a push must compare the run head with GITHUB_SHA whatever else it carries"
     )
     _assert_candidate_identity_is_unchanged(boundaries, run.outputs)
+
+
+def test_a_non_pull_request_run_refuses_a_run_started_on_the_head(
+    cmd_mox: CmdMox,
+    tmp_path: pathlib.Path,
+) -> None:
+    """Verify a push compares ``GITHUB_SHA``, not the head it carries.
+
+    Notes
+    -----
+    The API answer here is the pull request's head rather than the revision,
+    so a gate that selected a supplied head for any run would admit this push.
+    The refusal is what proves the head is inert: the success control above
+    would pass whether or not the head were consulted.
+    """
+    boundaries = install_boundaries(cmd_mox)
+    boundaries.gh.wraps(answer_run_head(PULL_REQUEST_HEAD))
+    run = run_gate(
+        cmd_mox,
+        tmp_path,
+        evidence_state="fresh",
+        extra_environment={
+            EVENT_NAME_VARIABLE: "push",
+            PULL_REQUEST_HEAD_VARIABLE: PULL_REQUEST_HEAD,
+        },
+    )
+
+    assert run.outputs["gate-error-category"] == "candidate_mismatch", (
+        "a push whose run head is the pull request's head must be refused"
+    )
+    _assert_candidate_identity_is_unchanged(boundaries, run.outputs)

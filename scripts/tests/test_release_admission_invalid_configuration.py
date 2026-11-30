@@ -242,7 +242,7 @@ def test_an_unusable_run_head_is_refused_before_any_operation(
         evidence_state="fresh",
         extra_environment={
             **adapted.variables(cmd_mox),
-            EVENT_NAME_VARIABLE: event_name,
+            EVENT_NAME_VARIABLE: ENFORCING_HEAD_EVENT,
             PULL_REQUEST_HEAD_VARIABLE: head,
         },
     )
@@ -326,4 +326,71 @@ def test_an_invalid_evidence_age_fails_an_enforcing_run_before_any_operation(
     )
     assert run.outputs["gate-error-category"] == "unknown", (
         "an invalid evidence bound must publish the fixed unknown category"
+    )
+
+
+#: The malformed heads an enforcing run must refuse. A missing or empty head is
+#: permitted on an enforcing run, because that run compares ``GITHUB_SHA``; only
+#: a nonempty value that cannot have come from the workflow is refused.
+MALFORMED_RUN_HEADS = [
+    pytest.param("B" * 40, id="enforcing-head-uppercase"),
+    pytest.param("b" * 39, id="enforcing-head-short"),
+    pytest.param(f"{PULL_REQUEST_HEAD}\n", id="enforcing-head-newline"),
+]
+
+#: Every malformed head is supplied to a pull request, where the value is
+#: inert for the comparison and refused only for its shape.
+ENFORCING_HEAD_EVENT = "pull_request"
+
+
+@pytest.mark.parametrize("head", MALFORMED_RUN_HEADS)
+def test_an_enforcing_run_refuses_a_malformed_head_before_any_operation(
+    cmd_mox: CmdMox,
+    tmp_path: pathlib.Path,
+    head: str,
+) -> None:
+    """Verify an enforcing run refuses a malformed head, not just a rehearsal.
+
+    Parameters
+    ----------
+    cmd_mox
+        Active controller whose shims stand in for every adapter.
+    tmp_path
+        Isolated output directory for the gate.
+    head
+        The malformed pull request head value.
+
+    Notes
+    -----
+    An enforcing run compares the run head with ``GITHUB_SHA`` whatever the
+    event, so a pull request head is inert there. A *malformed* head is still
+    refused, because it cannot have come from the workflow's expression and
+    accepting it would hide a broken one. The enforcing prerequisites are
+    supplied so the refusal cannot be an unset-tag or unset-evidence failure.
+    """
+    adapted = install_adapted(cmd_mox)
+    run = run_gate(
+        cmd_mox,
+        tmp_path,
+        evidence_state="fresh",
+        extra_environment={
+            **adapted.variables(cmd_mox),
+            "NETSUKE_RELEASE_ADMISSION_ENFORCE": "true",
+            "NETSUKE_RELEASE_ADMISSION_TAG": RELEASE_TAG,
+            EVENT_NAME_VARIABLE: ENFORCING_HEAD_EVENT,
+            PULL_REQUEST_HEAD_VARIABLE: head,
+        },
+    )
+
+    assert run.result.returncode == 1, (
+        "an enforcing run with a malformed head must fail closed"
+    )
+    _assert_unreachable_boundaries(adapted, expected_clock_calls=0)
+    METRICS_VALIDATOR.validate_metrics(run.metrics)
+    METRICS_VALIDATOR.validate_traces(run.traces)
+    assert run.metrics == INVALID_CONFIGURATION_METRICS, (
+        "the refusal must emit only the fixed failure gate metric"
+    )
+    assert run.outputs["gate-error-category"] == "unknown", (
+        "the refusal must publish the fixed unknown category"
     )
