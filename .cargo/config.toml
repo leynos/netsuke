@@ -5,9 +5,11 @@
 # so a bare `cargo build` gets them too; there is no opt-in path and no slower
 # alternative to choose.
 #
-# Release and coverage builds are excluded. Both are held out by assigning
-# `RUSTFLAGS`, which displaces every `rustflags` table below; see "The build
-# standard" in docs/developers-guide.md for the mechanism and the contracts.
+# Release, packaging, and coverage builds are excluded. Assigning `RUSTFLAGS`
+# displaces every `rustflags` table below, and the excluded lanes also set
+# `NETSUKE_PLATFORM_LINKER=1`, because assignment does not displace the
+# `linker` key. See "The build standard" in docs/developers-guide.md for the
+# mechanism and the contracts.
 #
 # No codegen backend is named here, and none may be. A panic compiled by the
 # Cranelift backend does not find the unwind handler it should: `catch_unwind`
