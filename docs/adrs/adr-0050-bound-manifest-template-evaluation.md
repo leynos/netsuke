@@ -305,10 +305,13 @@ Residual constraints are recorded here rather than claimed away:
 - The estimate models retained structure. It is not an allocator heap
   measurement, does not see an order-preserving map's growth capacity, and does
   not bound memory held inside a custom `MiniJinja` object.
-- The temporary `when` context clones the source `vars` and serializes the
-  item before the retained-entry charge. The item estimate bounds only the
-  serialized item; it does not bound the cloned `vars` map, which is not
-  separately charged. A small item can therefore still copy a large source
+- The pre-serialization item estimate bounds the modelled structure of the
+  item; it is not a hard bound on every temporary allocation. An unknown plain
+  object is charged one node, yet MiniJinja serializes it with `to_string()`,
+  which can allocate a larger string before the post-serialization re-estimate
+  charges the growth. The temporary `when` context also clones the source
+  `vars`, which is not separately charged, and serializes the item before the
+  retained-entry charge. A small item can therefore still copy a large source
   `vars` once per iteration before the retained-entry charge fires.
 - `serde_json::to_value` remains recursive; the re-estimate after
   serialization detects growth but cannot prevent the allocation that produced
