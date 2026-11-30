@@ -1,0 +1,27 @@
+---
+source: tests/recipe_characterization_tests/diagnostics.rs
+expression: json
+---
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "netsuke",
+    "version": "0.1.0-beta4"
+  },
+  "diagnostics": [
+    {
+      "message": "Failed to build graph from the manifest.",
+      "code": null,
+      "severity": "error",
+      "help": null,
+      "url": null,
+      "causes": [
+        "Target 'out' must reference a single rule, got [\"r\", \"s\"]."
+      ],
+      "source": null,
+      "primary_span": null,
+      "labels": [],
+      "related": []
+    }
+  ]
+}

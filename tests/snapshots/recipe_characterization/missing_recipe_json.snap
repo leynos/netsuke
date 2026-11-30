@@ -1,0 +1,28 @@
+---
+source: tests/recipe_characterization_tests/diagnostics.rs
+expression: json
+---
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "netsuke",
+    "version": "0.1.0-beta4"
+  },
+  "diagnostics": [
+    {
+      "message": "Manifest parse failed.",
+      "code": "netsuke::manifest::parse",
+      "severity": "error",
+      "help": null,
+      "url": null,
+      "causes": [
+        "Manifest structure error in Netsukefile: missing one of command, script, or rule",
+        "missing one of command, script, or rule"
+      ],
+      "source": null,
+      "primary_span": null,
+      "labels": [],
+      "related": []
+    }
+  ]
+}

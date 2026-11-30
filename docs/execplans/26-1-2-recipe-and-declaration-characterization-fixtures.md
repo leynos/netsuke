@@ -292,6 +292,25 @@ these numbers.
   - [ ] `EP-M2` acceptance: the focused suite green, contract negatives, and
     the `SF-3b`/`SF-5`–`SF-12` seeded-fault evidence.
 - [ ] `EP-M3` command-line, linter, and behavioural coverage.
+  - [x] (2026-12-01) `command_line.rs`: `graph` and `help targets` accept a
+    delegating selection; `generate`, `--json generate`, `build`, and `clean`
+    fail with 101 and the panic text in a debug build. The direct-selection
+    control is accepted by every command.
+  - [x] (2026-12-01) `diagnostics.rs`: six `insta` snapshots (human and JSON)
+    for `sel/empty_list`, `sel/multiple`, and `dep/nothing`, each paired with a
+    semantic assertion on the leading cause and, in JSON, the null code.
+  - [x] (2026-12-01) `lint_consumers.rs`: `directory-dep-not-order-only`
+    follows the *last* duplicate declaration; `undeclared-target-input`
+    follows the *first*, reaching its finding only through a delegation. Both
+    directions are asserted, so a consumer that changed its mind fails the
+    test.
+  - [x] (2026-12-01) `tests/features/recipe_characterization.feature` and
+    `tests/bdd/steps/recipe_characterization.rs`, `Then` steps registered in
+    `tests/bdd/steps/mod.rs`. Five scenarios pass.
+  - [x] (2026-12-01) `conditional_delegation_passes_every_command` was
+    corrected against measurement: `check` **accepts** `del/conditional_entry`
+    because delegation lowers today, and the `check`-visible difference is a
+    *missing* rule in the same position, which the test uses as its control.
 - [ ] `EP-M4` selection properties, seeded faults, and profile evidence.
 - [ ] `EP-M5` documentation closure and roadmap completion.
 

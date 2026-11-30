@@ -17,12 +17,18 @@
 use anyhow::Result;
 use rstest::rstest;
 
+#[path = "recipe_characterization_tests/command_line.rs"]
+mod command_line;
 #[path = "recipe_characterization_tests/contract_negative_tests.rs"]
 mod contract_negative_tests;
 #[path = "recipe_characterization_tests/contracts.rs"]
 mod contracts;
+#[path = "recipe_characterization_tests/diagnostics.rs"]
+mod diagnostics;
 #[path = "recipe_characterization_tests/ledger.rs"]
 mod ledger;
+#[path = "recipe_characterization_tests/lint_consumers.rs"]
+mod lint_consumers;
 #[path = "recipe_characterization_tests/observation.rs"]
 mod observation;
 #[path = "recipe_characterization_tests/rows/mod.rs"]
