@@ -347,6 +347,7 @@ mod action_id;
 mod bash_binding;
 mod command_syntax;
 mod console;
+mod hidden_output;
 mod isolated_command_list;
 #[path = "legacy_shell.rs"]
 mod power_shell;

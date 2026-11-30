@@ -1,0 +1,87 @@
+//! Pin the eligibility refusals for the hidden-output reference.
+
+use super::super::{NinjaGenError, generate, generate_bundle};
+use super::{action_naming, insert_edge};
+use crate::ast::{CommandIsolation, Recipe, StringOrList};
+use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder};
+use anyhow::{Result, ensure};
+
+/// A non-phony edge is refused by both writers.
+#[test]
+fn a_non_phony_edge_is_refused() -> Result<()> {
+    let mut graph = BuildGraph::default();
+    graph
+        .actions
+        .insert("publish".to_owned(), action_naming("echo hi", true));
+    insert_edge(&mut graph, "publish", "result.txt", false, Vec::new());
+    let direct = generate(&graph).expect_err("a non-phony edge must be refused");
+    ensure!(
+        matches!(
+            &direct,
+            NinjaGenError::HiddenOutputUnavailable { action_id, outputs }
+                if action_id == "publish" && outputs == &vec!["result.txt".to_owned()]
+        ),
+        "the error must name the action and the edge outputs: {direct}"
+    );
+    let bundle = generate_bundle(&graph).expect_err("bundle generation must refuse it too");
+    ensure!(
+        matches!(&bundle, NinjaGenError::HiddenOutputUnavailable { action_id, .. } if action_id == "publish"),
+        "the bundle writer must report the same typed error: {bundle}"
+    );
+    Ok(())
+}
+
+/// A dependency-only action cannot be opted in, even on a `phony` edge.
+#[test]
+fn a_dependency_only_action_cannot_name_a_hidden_output() {
+    let mut graph = BuildGraph::default();
+    graph.actions.insert(
+        "group".to_owned(),
+        Action {
+            recipe: Recipe::Command {
+                command: StringOrList::Empty,
+                isolation: CommandIsolation::Shared,
+            },
+            names_hidden_output: true,
+            ..action_naming("echo hi", true)
+        },
+    );
+    insert_edge(&mut graph, "group", "all", true, Vec::new());
+    let error = generate(&graph).expect_err("a dependency-only opt-in must be refused");
+    assert!(
+        matches!(error, NinjaGenError::HiddenOutputUnavailable { .. }),
+        "the refusal must be the typed eligibility error: {error}"
+    );
+}
+
+/// An edge with no output at all is refused.
+#[test]
+fn an_outputless_edge_is_refused() {
+    let mut graph = BuildGraph::default();
+    graph
+        .actions
+        .insert("publish".to_owned(), action_naming("echo hi", true));
+    graph
+        .insert_edge(BuildEdge {
+            action_id: "publish".to_owned(),
+            inputs: Vec::new(),
+            implicit_deps: Vec::new(),
+            dependency_order: DependencyOrder::Parallel,
+            explicit_outputs: Vec::new(),
+            implicit_outputs: Vec::new(),
+            order_only_deps: Vec::new(),
+            progress_label: None,
+            phony: true,
+            always: false,
+            output_visibility: crate::ir::EdgeOutputVisibility::default(),
+        })
+        .expect("an outputless edge has no alias to collide");
+    let error = generate(&graph).expect_err("an outputless opt-in must be refused");
+    assert!(
+        matches!(
+            error,
+            NinjaGenError::HiddenOutputUnavailable { ref outputs, .. } if outputs.is_empty()
+        ),
+        "the refusal must report the empty output set: {error}"
+    );
+}
