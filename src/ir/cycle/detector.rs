@@ -4,15 +4,18 @@
 //! walks the target graph, and [`super`]'s `analyse` entry point drives it.
 //! Traversal state is keyed by canonical [`EdgeId`], so an edge with several
 //! output aliases is expanded once; stack frames retain the alias that entered
-//! each edge so witnesses still name real output paths. Keeping the traversal
-//! in its own file bounds the cycle module within the repository's 400-line
-//! cap while leaving the canonicalization helpers in [`super::support`].
+//! each edge so witnesses still name real output paths. Retained missing
+//! records stop at a byte budget proportional to the declared paths, so a long
+//! alias cannot be copied once per absent dependency. Keeping the traversal in
+//! its own file bounds the cycle module within the repository's 400-line cap
+//! while leaving the canonicalization helpers in [`super::support`].
 
 use camino::{Utf8Path, Utf8PathBuf};
 
 use super::super::graph::{BuildEdge, BuildGraph, EdgeId, IrHashMap};
 #[cfg(test)]
 use super::analyse;
+use super::diagnostic_budget::missing_dependency_budget;
 #[cfg(not(kani))]
 use super::support::path_cmp;
 use super::support::{canonicalize_cycle, state_for_edge, target_entry_for_path};
@@ -109,6 +112,12 @@ pub(super) struct CycleDetector<'targets> {
     /// per examined entry under the alias that entered its edge. Read by
     /// [`super::analyse`] to build the detection report.
     pub(super) missing_dependencies: Vec<(Utf8PathBuf, Utf8PathBuf)>,
+    /// Byte budget for this pass, proportional to the graph's declared paths.
+    missing_dependency_budget: usize,
+    /// Bytes currently retained in `missing_dependencies`.
+    retained_missing_bytes: usize,
+    /// Whether a record was dropped because the byte budget was reached.
+    pub(super) missing_dependencies_truncated: bool,
 }
 
 impl<'targets> CycleDetector<'targets> {
@@ -120,6 +129,9 @@ impl<'targets> CycleDetector<'targets> {
             stack: Vec::new(),
             states: IrHashMap::default(),
             missing_dependencies: Vec::new(),
+            missing_dependency_budget: missing_dependency_budget(graph),
+            retained_missing_bytes: 0,
+            missing_dependencies_truncated: false,
         }
     }
 
@@ -139,6 +151,8 @@ impl<'targets> CycleDetector<'targets> {
         self.states.clear();
         self.stack.clear();
         self.missing_dependencies.clear();
+        self.retained_missing_bytes = 0;
+        self.missing_dependencies_truncated = false;
         #[cfg(test)]
         super::scan_counter::reset_dependency_scans();
 
@@ -365,8 +379,17 @@ impl<'targets> CycleDetector<'targets> {
 
     /// Record `dep` as a missing dependency of the edge entered by `alias`.
     ///
-    /// Callers establish absence from the target map before recording.
+    /// Callers establish absence from the target map before recording. Once
+    /// the retained path bytes reach the pass budget, later records are
+    /// dropped and the truncation is reported.
     fn record_missing_dependency(&mut self, alias: &Utf8Path, dep: &Utf8Path) {
+        let record_bytes = alias.as_str().len().saturating_add(dep.as_str().len());
+        let retained = self.retained_missing_bytes.saturating_add(record_bytes);
+        if retained > self.missing_dependency_budget {
+            self.missing_dependencies_truncated = true;
+            return;
+        }
+        self.retained_missing_bytes = retained;
         self.missing_dependencies
             .push((alias.to_path_buf(), dep.to_path_buf()));
     }

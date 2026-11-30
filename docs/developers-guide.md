@@ -15498,7 +15498,10 @@ never named.
 A dependency absent from the output index is recorded once per examined entry,
 under the alias that entered the dependent edge. Recorded pairs are therefore
 bounded by the declared `inputs`, `implicit_deps`, and `order_only_deps`
-entries rather than by the product of alias and dependency counts. The
+entries rather than by the product of alias and dependency counts. Retention
+also stops once the retained path bytes exceed twice the declared path bytes
+plus 1 KiB of headroom (`diagnostic_budget`), so a long alias cannot be copied
+once per absent dependency; a truncated report is logged as a warning. The
 `scan_counter` sibling module counts examined entries in test builds only;
 `alias_regression_tests` and `property_tests/multi_alias_property_tests/` use
 it to prove the once-per-edge bound.

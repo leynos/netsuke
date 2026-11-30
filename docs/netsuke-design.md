@@ -2940,7 +2940,10 @@ This transformation involves several steps:
    dependency absent from the output index is recorded once per examined entry,
    under the alias that entered the dependent edge, so the retained
    `(dependent, missing_dependency)` pairs stay proportional to the declared
-   dependency entries rather than to the alias count. Missing dependencies are
+   dependency entries rather than to the alias count. Retention also stops once
+   the retained path bytes exceed twice the declared path bytes plus 1 KiB of
+   headroom, so a long output alias cannot be copied once per absent
+   dependency; a truncated report logs a warning. Missing dependencies are
    returned alongside any cycle to aid diagnostics. Without a cycle, the IR
    builder logs only their count at info level.
 

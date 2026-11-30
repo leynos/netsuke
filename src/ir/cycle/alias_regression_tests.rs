@@ -237,3 +237,42 @@ fn assert_alias_cycle(case: &AliasCycleCase<'_>) -> Result<()> {
 fn alias_cycles_keep_exact_witnesses(#[case] case: AliasCycleCase<'_>) -> Result<()> {
     assert_alias_cycle(&case)
 }
+
+/// A long alias copied for every absent dependency must respect the budget.
+#[test]
+fn missing_dependency_retention_stays_within_the_declared_byte_budget() -> Result<()> {
+    let alias = "a".repeat(4_096);
+    let dependencies = (0..256)
+        .map(|index| format!("dependency{index:04}"))
+        .collect::<Vec<_>>();
+    let dependency_refs = dependencies.iter().map(String::as_str).collect::<Vec<_>>();
+    let mut graph = BuildGraph::default();
+    graph
+        .insert_edge(build_multi_output_edge(
+            &[alias.as_str()],
+            &[],
+            &dependency_refs,
+            &[],
+        ))
+        .context("test graph output aliases must be unique")?;
+
+    let report = analyse(&graph);
+
+    ensure!(report.cycle.is_none(), "the generated graph is acyclic");
+    let budget = super::diagnostic_budget::missing_dependency_budget(&graph);
+    let retained: usize = report
+        .missing_dependencies
+        .iter()
+        .map(|(dependent, dependency)| dependent.as_str().len() + dependency.as_str().len())
+        .sum();
+    ensure!(
+        retained <= budget,
+        "retained {retained} bytes must stay within the {budget}-byte budget",
+    );
+    ensure!(
+        report.missing_dependencies.len() < dependencies.len(),
+        "a long alias must truncate the record list, got {} records",
+        report.missing_dependencies.len(),
+    );
+    Ok(())
+}
