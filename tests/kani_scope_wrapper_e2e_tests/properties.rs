@@ -166,19 +166,24 @@ pub(super) fn scope_lifetime(unit: &Unit) -> Result<Duration> {
 /// when the instant has not happened, which for the inactivation stamp means
 /// the unit has not stopped. Both cases fail here rather than yielding a
 /// lifetime of zero.
+///
+/// The zero check is on the *parsed* value rather than on the text: a stem of
+/// `00` or `000` parses to zero just as `0` does, and accepting it would report
+/// an instant that never happened as the moment the unit stopped.
 fn monotonic_micros(properties: &HashMap<String, String>, unit: &Unit, name: &str) -> Result<u64> {
     let raw = required_property(properties, unit, name)?;
-    ensure!(
-        !raw.is_empty() && raw != "0",
-        "{} reports {name}={raw:?}, so its lifetime is not yet known",
-        unit.scope_name()
-    );
-    raw.parse::<u64>().with_context(|| {
+    let micros = raw.parse::<u64>().with_context(|| {
         format!(
             "{} reports a non-numeric {name}: {raw:?}",
             unit.scope_name()
         )
-    })
+    })?;
+    ensure!(
+        micros != 0,
+        "{} reports {name}={raw:?}, so its lifetime is not yet known",
+        unit.scope_name()
+    );
+    Ok(micros)
 }
 
 #[cfg(test)]
@@ -192,6 +197,7 @@ mod tests {
     use std::collections::HashMap;
 
     use anyhow::{Result, ensure};
+    use proptest::prelude::*;
 
     use super::Unit;
     use super::{monotonic_micros, parse_properties};
@@ -254,5 +260,63 @@ mod tests {
             "the timestamp must be read as micros, got {micros}"
         );
         Ok(())
+    }
+
+    proptest! {
+        // The property is a total function of two short strings, so a small corpus
+        // already spans the interesting shapes: separators inside values, blank
+        // lines, and values with surrounding whitespace.
+        //
+        // The regressions file is named explicitly: the default
+        // `SourceParallel` policy looks for a `lib.rs` or `main.rs` beside the
+        // source, which an integration-test module does not have, so a shrunk
+        // counterexample would be reported and then lost.
+        #![proptest_config(proptest::prelude::ProptestConfig {
+            cases: 64,
+            failure_persistence: Some(Box::new(
+                proptest::test_runner::FileFailurePersistence::Direct(
+                    "tests/kani_scope_wrapper_e2e_tests.proptest-regressions",
+                ),
+            )),
+            ..proptest::prelude::ProptestConfig::default()
+        })]
+
+        /// Every `Name=value` line round-trips, and a key never gains a suffix.
+        ///
+        /// The last occurrence of a repeated key wins, which is what the map
+        /// semantics decide; the property that matters is that the *first* `=`
+        /// splits the line, so a value containing `=` keeps it.
+        #[test]
+        fn property_lines_round_trip(
+            key in "[A-Za-z][A-Za-z0-9_.-]{0,15}",
+            value in "[A-Za-z0-9_./=: -]{0,24}",
+        ) {
+            let text = format!("{key}={value}\n");
+            let parsed = parse_properties(&text);
+            let expected = value.trim().to_owned();
+            prop_assert_eq!(
+                parsed.get(&key).map(String::as_str),
+                Some(expected.as_str()),
+                "the first `=` must split {:?}",
+                text
+            );
+        }
+
+        /// A refused timestamp is never silently reported as an instant.
+        ///
+        /// Any value that is not a positive integer must be an error: reading it
+        /// as zero micros would make a scope that never stopped look like one that
+        /// lived no time at all.
+        #[test]
+        fn non_positive_timestamps_are_refused(raw in "[^0-9]{0,8}|0+") {
+            let unit = Unit::for_scenario("proptest-timestamp");
+            let mut properties = HashMap::new();
+            properties.insert("ActiveEnterTimestampMonotonic".to_owned(), raw.clone());
+            prop_assert!(
+                monotonic_micros(&properties, &unit, "ActiveEnterTimestampMonotonic").is_err(),
+                "a {:?} timestamp must be refused",
+                raw
+            );
+        }
     }
 }
