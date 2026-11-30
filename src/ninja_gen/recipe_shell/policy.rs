@@ -51,19 +51,34 @@ impl<'a> RenderPolicy<'a> {
         response_file: None,
     };
 
-    /// A rule's fail-fast rendering that spells `path` as its response file.
-    pub(super) const fn literal_response_file(path: &'a str) -> Self {
-        Self {
-            error_action: PowerShellErrorAction::Stop,
-            response_file: Some(path),
+    /// The policy for one rendered command, selected by the caller's one
+    /// non-default choice.
+    ///
+    /// Every renderer differs from a rule in at most one respect: an isolated
+    /// list keeps native stderr informational, and an override spells its
+    /// response file. Taking the difference here lets each public entry point
+    /// stay a one-line delegation rather than a pair of near-identical bodies.
+    pub(super) const fn for_call(is_isolated: bool, path: Option<&'a str>) -> Self {
+        let base = if is_isolated {
+            Self::ISOLATED
+        } else {
+            Self::RULE
+        };
+        match path {
+            Some(path) => base.with_literal_response_file(path),
+            None => base,
         }
     }
 
-    /// An isolated list whose response file is spelled as `path`.
-    pub(super) const fn isolated_literal_response_file(path: &'a str) -> Self {
+    /// This policy with `path` spelled as its response file.
+    ///
+    /// The error action is whatever the caller already selected, so the direct
+    /// and isolated variants express their difference once, in their own
+    /// constant, rather than in a constructor apiece.
+    pub(super) const fn with_literal_response_file(self, path: &'a str) -> Self {
         Self {
-            error_action: PowerShellErrorAction::ContinueNativeStderr,
             response_file: Some(path),
+            ..self
         }
     }
 }

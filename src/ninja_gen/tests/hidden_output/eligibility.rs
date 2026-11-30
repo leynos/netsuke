@@ -1,7 +1,7 @@
 //! Pin the eligibility refusals for the hidden-output reference.
 
 use super::super::{NinjaGenError, generate, generate_bundle};
-use super::{action_naming, insert_edge};
+use super::{ActionId, Output, action_naming, insert_edge};
 use crate::ast::{CommandIsolation, Recipe, StringOrList};
 use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder};
 use anyhow::{Result, ensure};
@@ -14,7 +14,7 @@ fn a_non_phony_edge_is_refused() -> Result<()> {
     graph
         .actions
         .insert("publish".to_owned(), action_naming("echo hi", true));
-    insert_edge(&mut graph, "publish", "result.txt", false);
+    insert_edge(&mut graph, ActionId("publish"), Output("result.txt"), false);
     let direct = generate(&graph).expect_err("a non-phony edge must be refused");
     ensure!(
         matches!(
@@ -47,7 +47,7 @@ fn a_dependency_only_action_cannot_name_a_hidden_output() {
             ..action_naming("echo hi", true)
         },
     );
-    insert_edge(&mut graph, "group", "all", true);
+    insert_edge(&mut graph, ActionId("group"), Output("all"), true);
     let error = generate(&graph).expect_err("a dependency-only opt-in must be refused");
     assert!(
         matches!(error, NinjaGenError::HiddenOutputUnavailable { .. }),
