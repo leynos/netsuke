@@ -535,7 +535,8 @@ most eight comparisons per supplied name instead of a full sort.
 The bound is on the number of names, not on their length: a retained name is
 reported in full, so eight long names still produce a long line, and the
 omitted count gains a digit for each order of magnitude in the selector's size.
-What is constant is how much of the selector is copied for the diagnostic.
+At most eight names are copied from the selector; the number of bytes copied
+depends on their lengths.
 
 - `command`: A command string or non-empty ordered list of command strings to
   run directly for this target. Direct target lists follow the same per-entry
