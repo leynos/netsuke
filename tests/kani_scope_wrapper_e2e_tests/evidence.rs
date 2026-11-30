@@ -21,10 +21,8 @@ use anyhow::{Result, ensure};
 
 use super::{
     capture::captured,
-    manager::{
-        Journal, is_busy, journal_extract, journal_extract_settled, scope_snapshot,
-        wait_until_terminal,
-    },
+    journal::{Journal, journal_extract, journal_extract_settled},
+    manager::{is_busy, scope_snapshot, wait_until_terminal},
     properties::ScopeSnapshot,
     unit::Unit,
 };

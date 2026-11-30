@@ -8777,14 +8777,15 @@ The suite is split into support modules beside the crate root, each owning one
 subject: `harness` builds the wrapper command and its test-sized limits, `unit`
 names the one unit a scenario owns and derives its selector and capture path,
 `properties` reads `systemctl show` without treating an unloaded unit's
-defaults as evidence, `manager` decides what a reading means and keeps the
-journal read, `capture` reads and removes the payload's `/tmp` output,
-`evidence` harvests a finished invocation into one report, `host` decides
-whether the host can run the wrapper at all, and `guard` owns teardown through
-`ScopeGuard`. The scenarios themselves live in the crate root, `teardown_tests`
-and `timeout_tests`. A scenario declares its retention as `Retention::Collect`
-or `Retention::Retain`, and reaches the wrapper through `run_scoped` or
-`spawn_scoped`; it must not build a `systemd-run` command of its own.
+defaults as evidence, `manager` decides what a state reading means, `capture`
+reads and removes the payload's `/tmp` output, `journal` reads the bounded
+journal extract and says whether it is complete, `evidence` harvests a finished
+invocation into one report, `host` decides whether the host can run the wrapper
+at all, and `guard` owns teardown through `ScopeGuard`. The scenarios
+themselves live in the crate root, `teardown_tests` and `timeout_tests`. A
+scenario declares its retention as `Retention::Collect` or `Retention::Retain`,
+and reaches the wrapper through `run_scoped` or `spawn_scoped`; it must not
+build a `systemd-run` command of its own.
 
 `make test-kani-scope-wrapper` runs that suite in strict mode, setting
 `NETSUKE_KANI_SCOPE_WRAPPER_STRICT=1`. The Makefile holds the value in

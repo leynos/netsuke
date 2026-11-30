@@ -99,20 +99,34 @@ fn parse_properties(text: &str) -> HashMap<String, String> {
         .collect()
 }
 
-/// Read the scope's state, or `None` when the unit is no longer loaded.
+/// Read the scope's state, or `None` when the manager says it is not loaded.
 ///
 /// `None` is the honest answer for a unit that has been unloaded: its `Result`
-/// is unavailable, not `success`. An absent key is treated the same way as
-/// `LoadState=not-found`, since a property the manager did not report is not
-/// evidence either.
+/// is unavailable, not `success`. Only an explicit `LoadState` that is *not*
+/// `loaded` earns that answer, and only from a complete response. A response
+/// that omits `LoadState`, or that reports `loaded` while omitting a property a
+/// loaded unit owes, is an unreadable answer: reporting it as absence would let
+/// settlement and teardown call an unobserved unit clean.
 pub(super) fn scope_snapshot(unit: &Unit) -> Result<Option<ScopeSnapshot>> {
     let properties = scope_properties(unit, &SNAPSHOT_PROPERTIES)?;
-    if properties.get("LoadState").map(String::as_str) != Some("loaded") {
+    snapshot_from(&properties, unit)
+}
+
+/// Decide what a property response means, without querying the manager.
+///
+/// Split out so the unloaded / loaded / unreadable decisions can be tested
+/// without a live unit. See [`scope_snapshot`] for the rules.
+fn snapshot_from(
+    properties: &HashMap<String, String>,
+    unit: &Unit,
+) -> Result<Option<ScopeSnapshot>> {
+    let load = required_property(properties, unit, "LoadState")?;
+    if load != "loaded" {
         return Ok(None);
     }
     Ok(Some(ScopeSnapshot {
-        active: required_property(&properties, unit, "ActiveState")?,
-        result: required_property(&properties, unit, "Result")?,
+        active: required_property(properties, unit, "ActiveState")?,
+        result: required_property(properties, unit, "Result")?,
     }))
 }
 
@@ -318,5 +332,65 @@ mod tests {
                 raw
             );
         }
+    }
+
+    /// A complete response for a loaded unit yields its state.
+    #[test]
+    fn a_loaded_response_yields_the_state() -> Result<()> {
+        let unit = Unit::for_scenario("snapshot-loaded");
+        let mut properties = HashMap::new();
+        properties.insert("LoadState".to_owned(), "loaded".to_owned());
+        properties.insert("ActiveState".to_owned(), "failed".to_owned());
+        properties.insert("Result".to_owned(), "timeout".to_owned());
+        let snapshot = super::snapshot_from(&properties, &unit)?
+            .ok_or_else(|| anyhow::anyhow!("a loaded unit must yield a snapshot"))?;
+        ensure!(
+            snapshot.active == "failed" && snapshot.result == "timeout",
+            "the snapshot must carry the reported state, got {snapshot:?}"
+        );
+        Ok(())
+    }
+
+    /// `LoadState=not-found` is the one explicit answer meaning "unloaded".
+    #[test]
+    fn an_explicit_not_found_is_unloaded() -> Result<()> {
+        let unit = Unit::for_scenario("snapshot-unloaded");
+        let mut properties = HashMap::new();
+        properties.insert("LoadState".to_owned(), "not-found".to_owned());
+        ensure!(
+            super::snapshot_from(&properties, &unit)?.is_none(),
+            "an explicit not-found LoadState means the unit is unloaded"
+        );
+        Ok(())
+    }
+
+    /// A response that omits `LoadState` is unreadable, not unloaded.
+    ///
+    /// Treating it as absent would let settlement and teardown report success
+    /// for a unit nobody managed to observe.
+    #[test]
+    fn a_missing_load_state_is_an_error() -> Result<()> {
+        let unit = Unit::for_scenario("snapshot-incomplete");
+        let mut properties = HashMap::new();
+        properties.insert("ActiveState".to_owned(), "inactive".to_owned());
+        ensure!(
+            super::snapshot_from(&properties, &unit).is_err(),
+            "a response with no LoadState must not be read as an unloaded unit"
+        );
+        Ok(())
+    }
+
+    /// A loaded unit that omits a property it owes is unreadable too.
+    #[test]
+    fn a_loaded_but_incomplete_response_is_an_error() -> Result<()> {
+        let unit = Unit::for_scenario("snapshot-loaded-incomplete");
+        let mut properties = HashMap::new();
+        properties.insert("LoadState".to_owned(), "loaded".to_owned());
+        properties.insert("ActiveState".to_owned(), "active".to_owned());
+        ensure!(
+            super::snapshot_from(&properties, &unit).is_err(),
+            "a loaded unit must report Result as well as ActiveState"
+        );
+        Ok(())
     }
 }

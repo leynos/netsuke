@@ -139,6 +139,8 @@ mod guard;
 mod harness;
 #[path = "kani_scope_wrapper_e2e_tests/host.rs"]
 mod host;
+#[path = "kani_scope_wrapper_e2e_tests/journal.rs"]
+mod journal;
 #[path = "kani_scope_wrapper_e2e_tests/manager.rs"]
 mod manager;
 #[path = "kani_scope_wrapper_e2e_tests/properties.rs"]
