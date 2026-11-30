@@ -549,10 +549,11 @@ owned sink and completion-ordering contract.
 ### `Action` gains the hidden-output opt-in
 
 `netsuke::ir::Action` gains `names_hidden_output: bool`. It defaults to `false`
-and is omitted from the serialized action, so an action that does not opt in
-keeps its digest and its generated text. A caller that constructs `Action` as a
+and is omitted from the serialized action **only at that default**, so an
+action that does not opt in keeps its digest and its generated text; an action
+that sets it serializes the `true`. A caller that constructs `Action` as a
 struct literal must now name the field; a caller that deserializes one receives
-the default. The
+the default when the field is absent. The
 [users' guide](users-guide.md#rely-on-phony-and-always-work-running) describes
 what opting in does and when a graph is refused for it.
 
