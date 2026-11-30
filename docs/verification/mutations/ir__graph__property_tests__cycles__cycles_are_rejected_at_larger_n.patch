@@ -1,18 +1,17 @@
 diff --git a/src/ir/cycle/detector.rs b/src/ir/cycle/detector.rs
-index 36a8d24cf..8b5915b15 100644
 --- a/src/ir/cycle/detector.rs
 +++ b/src/ir/cycle/detector.rs
-@@ -17,6 +17,9 @@ use super::analyse;
+@@ -16,6 +16,9 @@
+ #[cfg(not(kani))]
  use super::support::path_cmp;
  use super::support::{canonicalize_cycle, state_for_edge, target_entry_for_path};
- 
++
 +/// Greatest DFS depth at which a back edge is still recognized.
 +const CYCLE_SEARCH_DEPTH_LIMIT: usize = 6;
-+
- /// Tracks the visitation state of a node during cycle detection.
+ 
+ /// Tracks the visitation state of a canonical edge during cycle detection.
  #[derive(Clone, Copy, Debug, Eq, PartialEq)]
- pub(super) enum VisitState {
-@@ -273,6 +276,10 @@ impl<'targets> CycleDetector<'targets> {
+@@ -273,6 +276,10 @@
              return CycleVisitResult::None;
          };
  
