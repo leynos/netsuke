@@ -1072,6 +1072,18 @@ slice, which has no nested-message caller. It preserves unused-code checks
 without widening the public API or adding a dummy use. Ordinary text and count
 arguments remain shared across those compilations.
 
+Kani builds also exclude the recursive nested-argument variant and use a
+presentation-only no-op for `with_message`, following the existing `add_arg` and
+`add_debug_arg` adapters in `ir::from_manifest::support`. The domain proofs
+retain the real error constructors, variants, and payload fields. This
+projection does not establish full error equivalence: Fluent rendering, message
+equality and debug output, allocation, and nested-message destruction remain
+outside its claims. Without this boundary, even an empty message can send
+symbolic execution through recursive drop glue. Runtime builds keep the owned
+nested message; locale sweeps, nested-rendering tests, and human/JSON CLI tests
+cover that presentation contract. The existing proof bounds and assertions are
+unchanged.
+
 A custom `TypedValueParser` that reports `ErrorKind::ValueValidation` must
 attach clap's `InvalidArg` context when clap supplies the argument and must
 always attach `InvalidValue`. `Command::error` attaches neither, so a catalogue
