@@ -7,8 +7,9 @@
 //! measure the comparisons it makes, so a return to full-list sorting fails
 //! here rather than in a stalled validating process.
 
-use super::super::sort_utils::{reset_string_comparisons, string_comparisons};
+use super::super::sort_utils::{reset_string_comparisons, smallest_names, string_comparisons};
 use super::super::*;
+use proptest::prelude::*;
 use test_support::fluent::normalize_fluent_isolates;
 use test_support::{EnLocalizer, en_localizer};
 
@@ -149,4 +150,33 @@ fn one_omitted_name_selects_the_singular_variant(en_localizer: EnLocalizer) {
         rendered.contains("1 more name."),
         "one omitted name must render the singular form: {rendered}"
     );
+}
+
+proptest! {
+    /// The selection is exactly the stable prefix of a full sort.
+    ///
+    /// Generated names repeat over a small alphabet, so duplicates exercise
+    /// the stability requirement: the retained sample must keep equal names
+    /// in input order, and must never return a name a full sort would rank
+    /// after the eighth.
+    #[test]
+    fn smallest_names_is_the_stable_prefix_of_a_full_sort(
+        names in prop::collection::vec("[a-c]{1,3}", 0..40),
+    ) {
+        let mut expected = names.clone();
+        expected.sort();
+        expected.truncate(MAX_REPORTED_RULE_SELECTORS);
+        prop_assert_eq!(smallest_names(&names, MAX_REPORTED_RULE_SELECTORS), expected);
+    }
+
+    /// The selection never exceeds the cap or the supplied count.
+    #[test]
+    fn smallest_names_never_exceeds_its_limit(
+        names in prop::collection::vec("[a-z]{0,8}", 0..64),
+        limit in 0usize..12,
+    ) {
+        let selected = smallest_names(&names, limit);
+        prop_assert!(selected.len() <= limit.min(names.len()));
+        prop_assert!(selected.windows(2).all(|pair| pair[0] <= pair[1]));
+    }
 }
