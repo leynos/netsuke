@@ -6,7 +6,7 @@
 
 use super::super::RecipeShell;
 use super::{
-    HIDDEN_OUTPUT_VARIABLE, action_naming, alias_statement, decode_power_shell,
+    ActionId, HIDDEN_OUTPUT_VARIABLE, Output, action_naming, alias_statement, decode_power_shell,
     hidden_command_line, hidden_line, hidden_output, hidden_output_for, insert_edge,
     opted_in_graph, power_shell_interpreter,
 };
@@ -63,7 +63,7 @@ fn an_action_without_the_opt_in_emits_no_override() -> Result<()> {
     graph
         .actions
         .insert("publish".to_owned(), action_naming("echo hi", false));
-    insert_edge(&mut graph, "publish", "result.txt", true);
+    insert_edge(&mut graph, ActionId("publish"), Output("result.txt"), true);
     let ninja = generate_with_shell(&graph, RecipeShell::Posix)?;
     ensure!(
         !ninja.contains(HIDDEN_OUTPUT_VARIABLE),
@@ -171,7 +171,7 @@ fn a_staged_serial_bundle_carries_the_override() -> Result<()> {
         graph
             .actions
             .insert(dependency.to_owned(), action_naming("echo dep", false));
-        insert_edge(&mut graph, dependency, dependency, true);
+        insert_edge(&mut graph, ActionId(dependency), Output(dependency), true);
     }
     graph
         .insert_edge(BuildEdge {
@@ -191,7 +191,7 @@ fn a_staged_serial_bundle_carries_the_override() -> Result<()> {
     graph.default_targets.push(Utf8PathBuf::from("result.txt"));
     let bundle = generate_bundle_for_shell(&graph, RecipeShell::Posix)?;
     let text = bundle.build_file();
-    let hidden = hidden_output_for(text, "publish")?;
+    let hidden = hidden_output_for(text, ActionId("publish"))?;
     ensure!(
         text.contains(&format!(
             "  command = {HIDDEN_OUTPUT_VARIABLE}='{hidden}'; export {HIDDEN_OUTPUT_VARIABLE}; echo hi"

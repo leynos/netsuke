@@ -109,7 +109,7 @@ impl RecipeShell {
         script: &ShellText,
         binding: InterpreterBinding<'_>,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.render_with_policy(script, binding, RenderPolicy::RULE)
+        self.render_with_policy(script, binding, RenderPolicy::for_call(false, None))
     }
 
     /// Render completed recipe text, spelling a needed response file literally.
@@ -129,7 +129,7 @@ impl RecipeShell {
         binding: InterpreterBinding<'_>,
         path: &str,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.render_with_policy(script, binding, RenderPolicy::literal_response_file(path))
+        self.render_with_policy(script, binding, RenderPolicy::for_call(false, Some(path)))
     }
 
     /// Render a recipe with the error policy required by isolated PowerShell lists.
@@ -143,7 +143,7 @@ impl RecipeShell {
         script: &ShellText,
         binding: InterpreterBinding<'_>,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.render_with_policy(script, binding, RenderPolicy::ISOLATED)
+        self.render_with_policy(script, binding, RenderPolicy::for_call(true, None))
     }
 
     /// Render an isolated list whose response file must be spelled literally.
@@ -158,11 +158,7 @@ impl RecipeShell {
         binding: InterpreterBinding<'_>,
         path: &str,
     ) -> Result<RenderedRecipeCommand, NinjaGenError> {
-        self.render_with_policy(
-            script,
-            binding,
-            RenderPolicy::isolated_literal_response_file(path),
-        )
+        self.render_with_policy(script, binding, RenderPolicy::for_call(true, Some(path)))
     }
 
     /// Render a command after selecting its error policy and response-file form.

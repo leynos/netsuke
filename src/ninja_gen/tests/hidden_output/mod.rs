@@ -20,6 +20,26 @@ use camino::Utf8PathBuf;
 /// Prefix of the hidden output Ninja runs an executable `phony` edge against.
 const HIDDEN_PREFIX: &str = ".netsuke/phony/edge-";
 
+/// One action identifier, as a fixture names it.
+#[derive(Clone, Copy)]
+struct ActionId<'a>(&'a str);
+
+/// One output path, as a fixture declares it.
+#[derive(Clone, Copy)]
+struct Output<'a>(&'a str);
+
+impl std::fmt::Display for ActionId<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.0)
+    }
+}
+
+impl std::fmt::Display for Output<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.0)
+    }
+}
+
 /// Build an executable action whose recipe optionally names its hidden output.
 fn action_naming(command: &str, names_hidden_output: bool) -> Action {
     Action {
@@ -37,14 +57,14 @@ fn action_naming(command: &str, names_hidden_output: bool) -> Action {
 }
 
 /// Insert one edge naming a single output under `action_id`.
-fn insert_edge(graph: &mut BuildGraph, action_id: &str, output: &str, phony: bool) {
+fn insert_edge(graph: &mut BuildGraph, action_id: ActionId<'_>, output: Output<'_>, phony: bool) {
     graph
         .insert_edge(BuildEdge {
-            action_id: action_id.to_owned(),
+            action_id: action_id.to_string(),
             inputs: Vec::new(),
             implicit_deps: Vec::new(),
             dependency_order: DependencyOrder::Parallel,
-            explicit_outputs: vec![Utf8PathBuf::from(output)],
+            explicit_outputs: vec![Utf8PathBuf::from(output.to_string())],
             implicit_outputs: Vec::new(),
             order_only_deps: Vec::new(),
             progress_label: None,
@@ -61,7 +81,7 @@ fn opted_in_graph(command: &str) -> BuildGraph {
     graph
         .actions
         .insert("publish".to_owned(), action_naming(command, true));
-    insert_edge(&mut graph, "publish", "result.txt", true);
+    insert_edge(&mut graph, ActionId("publish"), Output("result.txt"), true);
     graph.default_targets.push(Utf8PathBuf::from("result.txt"));
     graph
 }
@@ -104,7 +124,7 @@ fn hidden_line(ninja: &str) -> Result<String> {
 /// # Errors
 ///
 /// Returns an error when no statement runs that rule against a hidden output.
-fn hidden_output_for(ninja: &str, action_id: &str) -> Result<String> {
+fn hidden_output_for(ninja: &str, action_id: ActionId<'_>) -> Result<String> {
     let marker = format!(": {action_id} ");
     let line = ninja
         .lines()
