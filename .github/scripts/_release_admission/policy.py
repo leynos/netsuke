@@ -254,33 +254,6 @@ def classify_commit_resolution(revision: str, resolved_revision: str) -> Classif
     return Classification(Outcome.FAILURE, ErrorCategory.MISMATCH)
 
 
-def classify_run_head(head_revision: str, candidate_revision: str) -> Classification:
-    """Classify the commit a workflow-run lookup reported against the candidate.
-
-    The gate asks the API for the run named by ``GITHUB_RUN_ID`` and requires
-    that run's head to *be* the revision under release. Evidence produced by
-    one run cannot admit another, so a difference here is a candidate mismatch
-    rather than an API fault: the lookup succeeded and answered a different
-    question.
-
-    Returns
-    -------
-    Classification
-        Success when the run's head is the candidate, otherwise a candidate
-        mismatch.
-
-    Examples
-    --------
-    >>> classify_run_head("abc", "abc").outcome
-    <Outcome.SUCCESS: 'success'>
-    >>> classify_run_head("def", "abc").error_category
-    <ErrorCategory.CANDIDATE_MISMATCH: 'candidate_mismatch'>
-    """
-    if head_revision == candidate_revision:
-        return Classification(Outcome.SUCCESS, ErrorCategory.NONE)
-    return Classification(Outcome.FAILURE, ErrorCategory.CANDIDATE_MISMATCH)
-
-
 #: The shape of a full Git object ID: lowercase hexadecimal, either the SHA-1
 #: width the workflow's own metadata step validates or the SHA-256 width a
 #: repository may be created with.

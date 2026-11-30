@@ -127,6 +127,13 @@ def gate_environment(
         "GITHUB_REPOSITORY": GITHUB_REPOSITORY,
         "GITHUB_RUN_ID": WORKFLOW_RUN_ID,
         "GITHUB_SHA": REVISION,
+        # The default run is a non-pull-request one. Pinning the event keeps an
+        # inherited value -- a developer's shell, or a runner executing these
+        # tests inside a pull-request workflow -- from turning every default
+        # case into the rehearsal exception, where the expected run head would
+        # be a pull request's head rather than ``GITHUB_SHA``. A case that
+        # exercises that exception names ``pull_request`` in its own overrides.
+        "GITHUB_EVENT_NAME": "push",
         EVIDENCE_FILE_VARIABLE: str(paths["evidence"]),
         "NETSUKE_RELEASE_ADMISSION_METRICS_FILE": str(paths["metrics"]),
         "NETSUKE_RELEASE_ADMISSION_TRACE_FILE": str(paths["trace"]),

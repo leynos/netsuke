@@ -625,3 +625,60 @@ that procedure must be defined and accepted on
 [#598](https://github.com/leynos/netsuke/issues/598) before any change is made.
 The shipped workflow keeps the literal `false` until both the admitted and the
 refused live demonstrations have passed.
+
+## Addendum (2026-11-29): The expected run head for a pull-request rehearsal (#1200)
+
+A pull-request rehearsal always failed at the workflow-run check before it read
+a manifest. GitHub starts a `pull_request` workflow on a synthetic merge
+commit, so the run's `GITHUB_SHA` identifies the merge commit that
+`refs/pull/N/merge` names while the run's own API `head_sha` is the pull
+request's head commit. GitHub documents that distinction and names
+`github.event.pull_request.head.sha` as the property for the head branch
+([Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
+`classify_run_head` required the two to be equal, so every rehearsal reported
+`candidate_mismatch` — a statement about the event rather than about the
+evidence — and no pull request ever exercised manifest verification.
+
+The expected run head is now a policy of its own, in
+`_release_admission/run_head.py`. It selects the pull request's head for
+exactly one shape of run: event `pull_request` with enforcement exactly
+`false`. Every other run — every enforcing run, every tag push, every other
+event, and every run whose event is absent — still expects the literal
+`GITHUB_SHA`. The workflow supplies the head as step data: the variable
+`NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD` carries
+`${{ github.event.pull_request.head.sha }}`, and nothing else supplies it. It
+is neither a candidate identity nor a publication authority.
+
+Candidate identity is unchanged. `GITHUB_SHA` still drives the commit query,
+the bounded fetch, the manifest comparison, and the published
+`candidate-commit` output; the write jobs still require
+`needs.release-admission-canaries.outputs.candidate_commit == github.sha`
+beside enforcement and a successful gate outcome. A non-enforcing rehearsal
+cannot publish, and an enforcing run never selects the pull request's head, so
+the exception cannot widen the publication check.
+`check_admission_expected_head` and `check_expected_head_placement` in the
+workflow contracts evaluate the expression per scenario and hold it to the
+admission step's environment, and `release_write_authority_contract` refuses
+any write guard or enforcement expression that reads the event payload at all,
+including `pull_request.head.sha`. Context keys are case-insensitive and a
+computed key hides the property it reads, so the prohibition is stated over the
+payload rather than over one spelling of the head path; an event-name
+comparison remains allowed because `github.event_name` is not a payload read.
+
+The head is refused rather than defaulted. A non-enforcing pull-request
+rehearsal with a missing or malformed head fails closed through the gate's
+existing `failure`/`unknown` configuration refusal, before any operation runs;
+substituting `GITHUB_SHA` would report a `candidate_mismatch` that reads as an
+evidence fault and would leave the rehearsal short of the manifest again. A
+nonempty malformed head is refused on every run, because it cannot have come
+from the workflow's expression. The accepted shape is exactly 40 lowercase
+hexadecimal characters: the value is an expected identity rather than a
+published one, so it is narrower than `publishable_revision`.
+
+Telemetry is unchanged: no error category, metric label, trace event, or trace
+field was added, and the refusal reports `unknown` through the existing gate
+counter. Producer trust is unchanged:
+`NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED` still ships `false`, and
+[#598](https://github.com/leynos/netsuke/issues/598) remains the
+trusted-producer tracking issue. A rehearsal's observed success still is not
+publication approval.

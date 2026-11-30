@@ -18,6 +18,11 @@ Run via ``make test-workflow-contracts``.
 
 import typing as typ
 
+from context_references import reads_event_payload
+from release_admission_head_placement import (
+    PULL_REQUEST_HEAD_REFERENCE,
+    PULL_REQUEST_HEAD_VARIABLE,
+)
 from release_admission_source_pin import (
     ADMISSION_JOB,
     ADMISSION_STEP_ID,
@@ -34,6 +39,7 @@ from release_admission_source_pin import (
     verifier_gate_command,
 )
 from release_publish_path_artifacts import MISSING, FieldEvaluation, evaluate_field
+from release_publish_path_context import event_context
 from release_publish_path_scenario_model import GITHUB_SHA
 from workflow_loading import job_steps, require_mapping
 
@@ -158,6 +164,12 @@ def check_admission_enforcement(
     if expression is MISSING:
         violations.append(f"{label}: {ENFORCE_VARIABLE} is missing")
         return
+    if isinstance(expression, str) and reads_event_payload(expression):
+        violations.append(
+            f"{label}: must not read the event payload, including "
+            f"{PULL_REQUEST_HEAD_REFERENCE}; enforcement follows the release "
+            "mode, never event data"
+        )
     contexts: dict[str, object] = {
         "needs": {
             "metadata": {
@@ -165,7 +177,7 @@ def check_admission_enforcement(
                 "outputs": dict(metadata_outputs),
             }
         },
-        "github": {"event": {"action": scenario.event_action}, "sha": GITHUB_SHA},
+        "github": {"event": event_context(scenario), "sha": GITHUB_SHA},
     }
     value = _environment_value(expression, contexts, label, violations)
     if value is MISSING:
@@ -179,6 +191,55 @@ def check_admission_enforcement(
         violations.append(f"{label}: resolved to {value!r}, which is not a flag")
     elif resolved != expected:
         violations.append(f"{label}: resolved to {resolved!r}, expected {expected!r}")
+
+
+def check_admission_expected_head(
+    release: dict[str, object],
+    scenario: Scenario,
+    violations: list[str],
+) -> None:
+    """Require the admission step to supply the head this scenario renders.
+
+    The workflow passes the pull request's head through the step environment,
+    where GitHub renders an expression against an absent payload as the empty
+    string. The contract therefore evaluates the same expression each scenario
+    would: a pull request run must resolve to the pull request's own head, and a
+    push or other event must resolve to the empty string. A literal value, a
+    bare expression without its wrapper, or a misnamed property is reported
+    rather than read as "no payload".
+
+    Parameters
+    ----------
+    release
+        Parsed release workflow.
+    scenario
+        The release mode and dependency outcomes under test.
+    violations
+        Collector for every scenario's findings.
+    """
+    step = _admission_step(release, violations)
+    if not step:
+        return
+    environment = require_mapping(step.get("env"), f"{ADMISSION_JOB} step environment")
+    expression = environment.get(PULL_REQUEST_HEAD_VARIABLE, MISSING)
+    label = f"{scenario.name}.admission.expected-run-head"
+    if expression is MISSING:
+        violations.append(f"{label}: {PULL_REQUEST_HEAD_VARIABLE} is missing")
+        return
+    if not isinstance(expression, str) or not _is_expression(expression):
+        violations.append(
+            f"{label}: {PULL_REQUEST_HEAD_VARIABLE} must be one ${{{{ }}}} expression"
+        )
+        return
+    contexts: dict[str, object] = {
+        "github": {"event": event_context(scenario), "sha": GITHUB_SHA},
+    }
+    value = _environment_value(expression, contexts, label, violations)
+    if value is MISSING:
+        return
+    expected = scenario.rendered_pull_request_head
+    if value != expected:
+        violations.append(f"{label}: resolved to {value!r}, expected {expected!r}")
 
 
 __all__ = (
@@ -195,6 +256,7 @@ __all__ = (
     "SETUP_UV_ACTION",
     "UV_ISOLATION_FLAGS",
     "check_admission_enforcement",
+    "check_admission_expected_head",
     "check_admission_source_pin",
     "verifier_gate_command",
 )

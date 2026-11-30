@@ -50,6 +50,14 @@ ADMISSION_ENVIRONMENT = {
     "NETSUKE_RELEASE_ADMISSION_ENFORCE": (
         "${{ needs.metadata.outputs.should_publish == 'true' }}"
     ),
+    # The pull request's own head, which selects the expected run head for a
+    # non-enforcing pull-request rehearsal. It is step data, not a guard and not
+    # a candidate: the write jobs still compare `candidate_commit` with
+    # `github.sha`, and `release_write_authority_contract` refuses any guard or
+    # enforcement expression that reads it.
+    "NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD": (
+        "${{ github.event.pull_request.head.sha }}"
+    ),
     # The interim publication block, pinned as the exact literal the workflow
     # ships: #598's live demonstrations must precede any change to it.
     "NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED": "false",

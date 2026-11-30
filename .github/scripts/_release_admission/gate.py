@@ -38,7 +38,15 @@ vocabulary as a timeout and the killed variant is not one a bound produces.
 import dataclasses
 import typing as typ
 
-from . import admission_evidence, commands, evidence, policy, records, telemetry
+from . import (
+    admission_evidence,
+    commands,
+    evidence,
+    policy,
+    records,
+    run_head,
+    telemetry,
+)
 
 if typ.TYPE_CHECKING:
     from . import filesystem
@@ -89,6 +97,16 @@ class Gate:
         adapter supplies them.
         """
         self._configuration = configuration
+        # The expected run head is a pure function of the configuration, so it
+        # is settled once here rather than recomputed at each of the two places
+        # that ask: the start-up refusal and the run lookup must never disagree
+        # about which commit the run is expected to have started on.
+        self._expected_head = run_head.expected_run_head(
+            event_name=configuration.event_name,
+            enforcement=configuration.enforcement,
+            revision=configuration.revision,
+            pull_request_head=configuration.pull_request_head,
+        )
         self._evidence = admission_evidence.AdmissionEvidence(
             configuration, file_system, read_wall_clock
         )
@@ -111,6 +129,13 @@ class Gate:
         The maximum evidence age is checked the same way, so a mistyped bound
         cannot silently widen the window.
 
+        The expected run head is checked after the mode, because
+        :func:`~.run_head.expected_run_head` reads the mode to decide which
+        commit a run must report. A permitted pull-request rehearsal with no
+        usable head is refused here rather than compared with ``GITHUB_SHA``:
+        the fallback would report a ``candidate_mismatch`` that reads as an
+        evidence fault, and the rehearsal would never reach the manifest.
+
         Returns
         -------
         bool
@@ -121,6 +146,7 @@ class Gate:
         checks = (
             policy.is_operation_timeout(configuration.timeout_seconds),
             policy.is_admission_enforcement(configuration.enforcement),
+            self._expected_head is not None,
             evidence.is_evidence_max_age(configuration.max_evidence_age_seconds),
         )
         if all(checks):
@@ -289,11 +315,24 @@ class Gate:
     def _fetch_workflow_run(self) -> None:
         """Ask the API which commit the run named by ``GITHUB_RUN_ID`` started on.
 
-        The answer must be the candidate. An empty answer is the shell's failed
-        command substitution -- an ``api_error`` rather than a revision to
-        compare -- and a different revision means this run is not the release's
-        run, which is a candidate mismatch.
+        The answer must be the expected run head, which is ``GITHUB_SHA`` for
+        every run but a non-enforcing pull-request rehearsal; that rehearsal
+        expects the pull request's own head, because GitHub starts its run on a
+        synthetic merge commit. An empty answer is the shell's failed command
+        substitution -- an ``api_error`` rather than a revision to compare --
+        and a different revision means this run is not the release's run, which
+        is a candidate mismatch.
+
+        :meth:`should_stop` refuses a context that has no expected head before
+        any operation runs, so the ``None`` arm is unreachable from the entry
+        point. It still fails closed rather than comparing against an empty
+        value, because a caller that constructed the gate differently must not
+        be able to turn a refused context into a successful lookup.
         """
+        expected_head = self._expected_head
+        if expected_head is None:
+            self._refuse(policy.ErrorCategory.UNKNOWN)
+            return
         result = commands.github_current_workflow_run(
             self._configuration.programs,
             repository=self._configuration.repository,
@@ -308,9 +347,7 @@ class Gate:
         if not result.output:
             self._refuse(policy.ErrorCategory.API_ERROR)
             return
-        self._apply(
-            policy.classify_run_head(result.output, self._configuration.revision)
-        )
+        self._apply(run_head.classify_run_head(result.output, expected_head))
 
     def _refuse(self, error_category: policy.ErrorCategory) -> None:
         """Record the operation in progress as failed, for a bounded category."""

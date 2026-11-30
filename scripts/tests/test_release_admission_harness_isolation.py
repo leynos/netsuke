@@ -45,6 +45,13 @@ TAG_VARIABLE = "NETSUKE_RELEASE_ADMISSION_TAG"
 ENFORCE_VARIABLE = "NETSUKE_RELEASE_ADMISSION_ENFORCE"
 TIMEOUT_VARIABLE = "NETSUKE_RELEASE_ADMISSION_OPERATION_TIMEOUT_SECONDS"
 METRICS_FILE_VARIABLE = "NETSUKE_RELEASE_ADMISSION_METRICS_FILE"
+EVENT_NAME_VARIABLE = "GITHUB_EVENT_NAME"
+PULL_REQUEST_HEAD_VARIABLE = "NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD"
+
+#: The event every default run is pinned to, and the one a case may choose.
+PINNED_EVENT_NAME = "push"
+PULL_REQUEST_EVENT = "pull_request"
+PULL_REQUEST_HEAD = "b" * 40
 
 #: An unrelated variable, which must survive: the harness drops two prefixes
 #: rather than emptying the environment a case inherits.
@@ -105,6 +112,53 @@ def test_inherited_admission_controls_do_not_reach_the_child(
     assert shim_dir is not None, "CmdMox must create its command shim directory"
     assert environment["PATH"].split(os.pathsep)[0] == str(shim_dir), (
         "the controller's shims must still lead the child's PATH"
+    )
+
+
+def test_the_default_event_is_pinned_and_a_case_can_still_choose_one(
+    cmd_mox: CmdMox,
+    tmp_path: pathlib.Path,
+) -> None:
+    """Verify every default run is a non-pull-request one, unless it says so.
+
+    Notes
+    -----
+    The event name selects which commit a run must report: a non-enforcing
+    ``pull_request`` rehearsal expects the pull request's head, every other run
+    expects ``GITHUB_SHA``. An inherited ``pull_request`` would therefore turn
+    every default case into the rehearsal exception without any case saying so,
+    which is why the harness pins ``push``. The pull request head is pinned by
+    the admission-prefix filter instead: a developer's exported head must not
+    reach a run that never named one, and the case that needs one states it.
+    """
+    inherited = {
+        "PATH": os.environ["PATH"],
+        EVENT_NAME_VARIABLE: PULL_REQUEST_EVENT,
+        PULL_REQUEST_HEAD_VARIABLE: PULL_REQUEST_HEAD,
+    }
+    paths = gate_paths(tmp_path)
+    default = gate_environment(
+        cmd_mox, GateInputs(tmp_path, MISSING, None, paths), inherited
+    )
+    chosen = gate_environment(
+        cmd_mox,
+        GateInputs(
+            tmp_path,
+            MISSING,
+            {EVENT_NAME_VARIABLE: PULL_REQUEST_EVENT},
+            paths,
+        ),
+        inherited,
+    )
+
+    assert default[EVENT_NAME_VARIABLE] == PINNED_EVENT_NAME, (
+        "the harness must pin a non-pull-request event for every default run"
+    )
+    assert PULL_REQUEST_HEAD_VARIABLE not in default, (
+        "an inherited pull request head must not reach a run that named none"
+    )
+    assert chosen[EVENT_NAME_VARIABLE] == PULL_REQUEST_EVENT, (
+        "a case that exercises the rehearsal exception must still select its event"
     )
 
 

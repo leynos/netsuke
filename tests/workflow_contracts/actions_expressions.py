@@ -80,7 +80,7 @@ def unwrap_expression(expression: str) -> str:
     return inner.strip()
 
 
-def _unquoted_positions(expression: str) -> cabc.Iterator[tuple[int, int]]:
+def unquoted_positions(expression: str) -> cabc.Iterator[tuple[int, int]]:
     """Yield each index outside a string literal, with its bracket depth.
 
     A doubled quote inside a literal, the escaped quote, needs no case of its
@@ -134,7 +134,7 @@ def contains_unquoted_or(expression: str) -> bool:
     """
     return any(
         expression.startswith("||", index)
-        for index, _ in _unquoted_positions(expression)
+        for index, _ in unquoted_positions(expression)
     )
 
 
@@ -242,7 +242,7 @@ def top_level_conjuncts(expression: str) -> list[str]:
     """
     cuts = [
         index
-        for index, depth in _unquoted_positions(expression)
+        for index, depth in unquoted_positions(expression)
         if depth == 0 and expression.startswith("&&", index)
     ]
     bounds = zip([0, *(cut + 2 for cut in cuts)], [*cuts, len(expression)], strict=True)
