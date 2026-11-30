@@ -6,7 +6,7 @@
 //! instead of being reported as budget exhaustion.
 
 use super::{exhaustion_kind, expand_fixture, target_map};
-use crate::manifest::budget::retained_size;
+use crate::manifest::{budget::retained_size, expand::retained_value};
 use anyhow::{Context, Result, ensure};
 use minijinja::{
     Environment,
@@ -83,7 +83,7 @@ fn serialization_growth_is_charged_beyond_the_pre_serialization_estimate() -> Re
     let source_bytes = retained_size::source_map_bytes(&target_map(yaml)?, usize::MAX)
         .context("the plain-object source must fit an unbounded ceiling")?;
     let item = Value::from_object(LargePlain { text });
-    let item_bytes = retained_size::item_value_bytes(&item, usize::MAX)
+    let item_bytes = retained_value::item_value_bytes(&item, usize::MAX)
         .context("a plain object must estimate as one node")?;
     let serialized = serde_json::to_value(&item).context("a plain object must serialize")?;
     let serialized_bytes = retained_size::json_value_bytes(&serialized, usize::MAX)

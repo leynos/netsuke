@@ -9,6 +9,7 @@ use minijinja::Environment;
 
 mod charge;
 mod evaluation;
+pub(crate) mod retained_value;
 #[cfg(test)]
 use evaluation::entry_name_hash;
 use evaluation::{inject_iteration_vars, parse_foreach_values, when_allows};
@@ -261,7 +262,7 @@ fn expand_foreach_item(
     charger.charge_entry(foreach_item.index)?;
     // Refuse an item that cannot fit the remaining allowance before `when`
     // copies it into a temporary condition context.
-    let item_bytes = retained_size::item_value_bytes(
+    let item_bytes = retained_value::item_value_bytes(
         foreach_item.item,
         context.budget.remaining_expanded_bytes(),
     )

@@ -14606,19 +14606,28 @@ each order-preserving map entry as a key `String`, an index slot, a control
 byte, and the key bytes. A `MiniJinja` item uses the same node cost: bytes
 become one numeric node per byte, a non-string map key adds its own estimate
 plus a string node, undefined and null share one node, and an unknown plain
-object charges one node. Both value families drive one `Work` stack with
-checked arithmetic, and stop as soon as the running total would pass the
-ceiling. The traversal does allocate: the work stack itself and one boxed child
-iterator per visited sequence or map. Because those allocations are tied to
-charged nodes, the running total caps them, so the estimator cannot recurse
-without bound and its own memory stays proportional to the allowance rather
-than to arbitrary input nesting. The result is a structural model: it is
-neither an allocator heap measurement nor a serialized size. The estimator
-returns `Result<usize, EstimateError>`: `Exceeded` covers the ceiling and
-arithmetic overflow, and `Iteration` carries the `MiniJinja` error for a value
-that cannot be enumerated. `expand::charge::estimate_error` maps `Exceeded` to
-the expanded-byte exhaustion and `Iteration` to a localized item diagnostic
-that keeps the engine error as its source.
+object charges one node.
+
+The budget domain does not name a template-engine type. An engine value reaches
+the estimator through `retained_size::RetainedNode`, implemented in
+`manifest::expand::retained_value`, which is the adapter half of the boundary:
+`RetainedValue` borrows a `MiniJinja` value for its structural description and
+`OwnedValue` owns an iterator item for as long as its traversal needs it.
+Engine iteration failures become `retained_size::UnreadableNode`, carrying the
+engine error as the estimate's source. Keep a new engine value kind in the
+adapter, and keep the model and traversal engine-free. Both value families
+drive one `Work` stack with checked arithmetic, and stop as soon as the running
+total would pass the ceiling. The traversal does allocate: the work stack
+itself and one boxed child iterator per visited sequence or map. Because those
+allocations are tied to charged nodes, the running total caps them, so the
+estimator cannot recurse without bound and its own memory stays proportional to
+the allowance rather than to arbitrary input nesting. The result is a
+structural model: it is neither an allocator heap measurement nor a serialized
+size. The estimator returns `Result<usize, EstimateError>`: `Exceeded` covers
+the ceiling and arithmetic overflow, and `Unreadable` carries the adapter error
+for a value that could not be enumerated. `expand::charge::estimate_error` maps
+`Exceeded` to the expanded-byte exhaustion and `Unreadable` to a localized item
+diagnostic that keeps the source.
 
 The charges for one item live in `expand::charge::ItemCharger`. `charge_entry`
 performs the per-`foreach` cardinality check and the aggregate expanded-entry

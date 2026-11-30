@@ -6,7 +6,10 @@
 //! never contribute bytes and the shared allowance never drifts.
 
 use super::{exhaustion_kind, expand_fixture, minimal_admitted_bytes, target_map};
-use crate::manifest::budget::{ManifestBudgetKind, retained_size};
+use crate::manifest::{
+    budget::{ManifestBudgetKind, retained_size},
+    expand::retained_value,
+};
 use anyhow::{Context, Result};
 use minijinja::{Environment, value::Value};
 use proptest::prelude::*;
@@ -61,7 +64,7 @@ impl Fixture {
         let source = retained_size::source_map_bytes(&target_map(&self.yaml())?, usize::MAX)
             .context("the generated source must fit an unbounded ceiling")?;
         let item_text = self.item_text();
-        let item = retained_size::item_value_bytes(&Value::from(item_text.as_str()), usize::MAX)
+        let item = retained_value::item_value_bytes(&Value::from(item_text.as_str()), usize::MAX)
             .context("the generated item must fit an unbounded ceiling")?;
         if self.kept == 0 {
             return Ok(source.max(item));

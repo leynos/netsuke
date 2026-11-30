@@ -21,7 +21,7 @@ mod budget;
 use budget::adapter::BudgetErrorExt;
 pub(crate) use budget::adapter::budget_exhaustion_message;
 mod diagnostics;
-mod expand;
+pub(crate) mod expand;
 // `glob_paths` is the module's only boundary: every other item, including the
 // `GlobEntryResult` alias, stays module-private. Denying `unreachable_pub`
 // here rejects `pub` items unreachable from the crate root. The `glob_paths`

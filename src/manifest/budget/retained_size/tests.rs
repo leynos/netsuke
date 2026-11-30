@@ -1,9 +1,12 @@
 //! Pin the structural estimator's model and its early-termination bounds.
+//!
+//! These cases exercise the domain traversal directly: JSON values, and a
+//! stand-in node adapter for the engine-independent paths. Engine-specific
+//! behaviour lives with the `MiniJinja` adapter that implements
+//! [`RetainedNode`].
 
 use super::*;
-use minijinja::value::{Enumerator, Object, ObjectRepr};
 use proptest::prelude::*;
-use std::sync::{Arc, Mutex};
 
 /// Build one arbitrary JSON value with bounded recursion.
 fn json_strategy() -> impl Strategy<Value = ManifestValue> {
@@ -36,108 +39,84 @@ fn assert_exhausted(result: &EstimateResult, message: &str) {
 }
 
 /// Assert that an estimate reported a value it could not enumerate.
-fn assert_iteration_failure(result: &EstimateResult, message: &str) {
+fn assert_unreadable(result: &EstimateResult, message: &str) {
     assert!(
-        matches!(result, Err(EstimateError::Iteration(_))),
+        matches!(result, Err(EstimateError::Unreadable { .. })),
         "{message}: {result:?}"
     );
 }
 
-/// Build an iterable value that claims a sequence but yields no iterator.
-fn opaque_iterable() -> Value {
-    /// Models a value whose kind promises iteration the engine cannot supply.
-    #[derive(Debug)]
-    struct OpaqueIterable;
-
-    impl Object for OpaqueIterable {
-        fn repr(self: &Arc<Self>) -> ObjectRepr {
-            ObjectRepr::Iterable
-        }
-
-        fn enumerate(self: &Arc<Self>) -> Enumerator {
-            Enumerator::NonEnumerable
-        }
-    }
-
-    Value::from_object(OpaqueIterable)
+/// A node whose children are supplied directly, without a template engine.
+struct FakeNode {
+    /// Holds the child nodes produced for a sequence.
+    children: Option<Vec<Box<dyn RetainedNode>>>,
+    /// Holds whether enumeration should fail instead of yielding children.
+    unreadable: bool,
 }
 
-/// Build a map whose only key is an iterable the estimator cannot enumerate.
-fn map_with_opaque_key() -> Value {
-    /// Models a map whose key needs its own structural walk.
-    #[derive(Debug)]
-    struct OpaqueKeyMap;
-
-    impl Object for OpaqueKeyMap {
-        fn repr(self: &Arc<Self>) -> ObjectRepr {
-            ObjectRepr::Map
-        }
-
-        fn enumerate(self: &Arc<Self>) -> Enumerator {
-            Enumerator::KeyValueIter(Box::new(std::iter::once((
-                opaque_iterable(),
-                Value::from(1),
-            ))))
-        }
+impl FakeNode {
+    /// Build a leaf node with no interior structure.
+    fn leaf() -> Box<dyn RetainedNode> {
+        Box::new(Self {
+            children: None,
+            unreadable: false,
+        })
     }
 
-    Value::from_object(OpaqueKeyMap)
+    /// Build a sequence node over the supplied children.
+    fn sequence(children: Vec<Box<dyn RetainedNode>>) -> Box<dyn RetainedNode> {
+        Box::new(Self {
+            children: Some(children),
+            unreadable: false,
+        })
+    }
+
+    /// Build a sequence node whose enumeration always fails.
+    fn unreadable() -> Box<dyn RetainedNode> {
+        Box::new(Self {
+            children: None,
+            unreadable: true,
+        })
+    }
+}
+
+/// Report the fake node's fixed kind for diagnostics.
+#[derive(Debug)]
+struct FakeReason;
+
+impl std::fmt::Display for FakeReason {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("fake node cannot be enumerated")
+    }
+}
+
+impl std::error::Error for FakeReason {}
+
+impl RetainedNode for FakeNode {
+    fn iter_children(&self) -> std::result::Result<Option<ChildNodes>, UnreadableNode> {
+        if self.unreadable {
+            return Err(UnreadableNode::new(FakeReason));
+        }
+        let count = self.children.as_ref().map(Vec::len);
+        Ok(count.map(|total| Box::new((0..total).map(|_| Self::leaf())) as ChildNodes))
+    }
 }
 
 #[test]
-fn undefined_null_bool_and_number_charge_one_node() {
-    for value in [
-        Value::UNDEFINED,
-        Value::from(()),
-        Value::from(true),
-        Value::from(7),
-    ] {
-        assert_estimate(
-            item_value_bytes(&value, NODE_BYTES),
-            NODE_BYTES,
-            &format!("unexpected charge for {value:?}"),
-        );
-    }
+fn a_leaf_node_charges_one_node() {
+    assert_estimate(
+        item_value_bytes(FakeNode::leaf(), NODE_BYTES),
+        NODE_BYTES,
+        "a leaf item must charge exactly one node",
+    );
 }
 
 #[test]
-fn strings_and_bytes_charge_their_payload() {
+fn strings_charge_their_payload() {
     assert_estimate(
         json_value_bytes(&ManifestValue::String("abcd".into()), NODE_BYTES + 4),
         NODE_BYTES + 4,
         "a JSON string must charge its node and payload",
-    );
-    assert_estimate(
-        item_value_bytes(&Value::from("abcd"), NODE_BYTES + 4),
-        NODE_BYTES + 4,
-        "a MiniJinja string must charge its node and payload",
-    );
-    assert_estimate(
-        item_value_bytes(&Value::from_bytes(vec![0; 4]), 5 * NODE_BYTES),
-        5 * NODE_BYTES,
-        "bytes must charge one numeric node per byte",
-    );
-    assert_exhausted(
-        &item_value_bytes(&Value::from_bytes(vec![0; 4]), 5 * NODE_BYTES - 1),
-        "one byte below the byte charge must be refused",
-    );
-}
-
-#[test]
-fn non_string_keys_charge_a_key_estimate_and_a_string_node() {
-    let mut map = std::collections::BTreeMap::new();
-    map.insert(7i64, 9i64);
-    let value = Value::from_serialize(&map);
-    let expected = 4 * NODE_BYTES + size_of::<String>() + INDEX_ENTRY_OVERHEAD;
-
-    assert_estimate(
-        item_value_bytes(&value, expected),
-        expected,
-        "a numeric key must charge its estimate and a string node",
-    );
-    assert_exhausted(
-        &item_value_bytes(&value, expected - 1),
-        "one byte below the numeric-key charge must be refused",
     );
 }
 
@@ -158,86 +137,23 @@ fn source_estimates_skip_keys_expansion_removes() {
 }
 
 #[test]
-fn traversal_stops_at_the_ceiling_for_an_endless_iterable() {
-    let endless = || std::iter::repeat_with(|| Value::from(1));
-    let value = Value::make_object_iterable((), move |()| Box::new(endless()));
-
+fn traversal_stops_at_the_ceiling_for_an_endless_sequence() {
+    let children = (0..4).map(|_| FakeNode::leaf()).collect();
     assert_exhausted(
-        &item_value_bytes(&value, 1_000),
-        "an endless iterable must stop at the ceiling",
+        &item_value_bytes(FakeNode::sequence(children), NODE_BYTES * 2),
+        "a sequence that cannot fit must stop at the ceiling",
     );
 }
 
 #[test]
-fn self_referential_map_key_stops_at_the_ceiling_without_recursion() {
-    // A caller-supplied overlay can build a map whose key is the map
-    // itself. Walking that key must use the shared work stack, not the
-    // call stack: this thread's stack is deliberately too small for the
-    // recursion that the old key estimator performed.
-    let slot: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
-    let producer = Arc::clone(&slot);
-    let value = Value::make_object_map(
-        (),
-        move |()| {
-            let stored = producer.lock().expect("key slot lock").clone();
-            Box::new(stored.into_iter())
-        },
-        |(), _key| None,
-    );
-    *slot.lock().expect("key slot lock") = Some(value.clone());
-
-    let outcome = std::thread::Builder::new()
-        .stack_size(256 * 1024)
-        .spawn(move || item_value_bytes(&value, 1 << 20))
-        .expect("spawn estimator thread")
-        .join()
-        .expect("the estimator must not overflow its thread stack");
-    assert_exhausted(
-        &outcome,
-        "a self-referential map key must stop at the ceiling",
-    );
-}
-
-#[test]
-fn non_enumerable_item_reports_an_iteration_failure() {
-    assert_iteration_failure(
-        &item_value_bytes(&opaque_iterable(), usize::MAX),
-        "an item that cannot be enumerated must not be reported as a ceiling refusal",
-    );
-}
-
-#[test]
-fn non_enumerable_map_key_reports_an_iteration_failure() {
-    assert_iteration_failure(
-        &item_value_bytes(&map_with_opaque_key(), usize::MAX),
-        "a non-string key that cannot be enumerated must keep its own failure",
+fn unreadable_node_reports_its_own_failure() {
+    assert_unreadable(
+        &item_value_bytes(FakeNode::unreadable(), usize::MAX),
+        "a node that cannot be enumerated must not be reported as a ceiling refusal",
     );
 }
 
 proptest! {
-    #[test]
-    fn json_round_trip_estimate_is_at_least_the_json_estimate(
-        value in json_strategy(),
-    ) {
-        let json_bytes = json_value_bytes(&value, usize::MAX)
-            .expect("a bounded JSON value must fit an unbounded ceiling");
-        let mini_value = Value::from_serialize(&value);
-        let mini_bytes = item_value_bytes(&mini_value, usize::MAX)
-            .expect("a bounded JSON value must fit an unbounded ceiling");
-        prop_assert!(
-            mini_bytes >= json_bytes,
-            "MiniJinja estimate {mini_bytes} must cover JSON estimate {json_bytes}"
-        );
-        let reserialized = serde_json::to_value(&mini_value)
-            .expect("a JSON-shaped MiniJinja value must serialize");
-        let reestimate = json_value_bytes(&reserialized, usize::MAX)
-            .expect("a bounded serialized value must fit an unbounded ceiling");
-        prop_assert!(
-            reestimate <= mini_bytes,
-            "serialized re-estimate {reestimate} must not exceed the pre-charge {mini_bytes}"
-        );
-    }
-
     #[test]
     fn nested_containers_never_shrink_the_estimate(value in json_strategy()) {
         let inner = json_value_bytes(&value, usize::MAX)

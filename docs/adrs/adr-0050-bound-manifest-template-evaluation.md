@@ -287,12 +287,15 @@ same node cost: bytes become one numeric node per byte, non-string keys add a
 key estimate plus a string node, undefined and null share one node, and an
 unknown plain object charges one node. Both estimators use checked arithmetic
 and an explicit work stack, and stop as soon as the total would exceed the
-ceiling. Estimation is fallible in two distinguishable ways: `Exceeded` reports
-a ceiling or overflow, and `Iteration` carries the `MiniJinja` error for a
-value that could not be enumerated. The expansion boundary maps `Exceeded` to
-the expanded-byte exhaustion diagnostic and `Iteration` to a localized
-item-serialization diagnostic that keeps the engine error as its source, so an
-unreadable value is never reported as budget exhaustion.
+ceiling. The budget domain stays engine-free: a `MiniJinja` value reaches the
+estimator through the `RetainedNode` trait, implemented by
+`manifest::expand::retained_value`. Estimation is fallible in two
+distinguishable ways: `Exceeded` reports a ceiling or overflow, and
+`Unreadable` carries the adapter error for a value that could not be
+enumerated. The expansion boundary maps `Exceeded` to the expanded-byte
+exhaustion diagnostic and `Unreadable` to a localized item-serialization
+diagnostic that keeps the source, so an unreadable value is never reported as
+budget exhaustion.
 
 `when` is now evaluated against the borrowed source, so a filtered item is
 never cloned and never charged. The item estimate still runs first, so an item

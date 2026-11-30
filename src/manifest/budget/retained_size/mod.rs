@@ -11,19 +11,21 @@
 //!
 //! The estimate deliberately over-approximates ordinary JSON-shaped values.
 //! It cannot see allocator overhead, an order-preserving map's growth
-//! capacity, or memory held by a custom object behind a `MiniJinja` iterator.
-//! A lazy iterator is consumed while it is estimated; `MiniJinja` may present
-//! a fresh iterator for the later serialization, so a one-shot custom iterator
-//! is outside what this model can promise.
+//! capacity, or memory held by a custom object behind a template-engine
+//! iterator. A lazy iterator is consumed while it is estimated; the engine may
+//! present a fresh iterator for a later serialization, so a one-shot custom
+//! iterator is outside what this model can promise.
 //!
-//! Failures stay distinguishable: [`EstimateError::Exceeded`] is a budget
-//! outcome, while [`EstimateError::Iteration`] carries the engine error for a
-//! value the estimator could not enumerate. The expansion boundary maps each
-//! variant to its own diagnostic instead of reporting every failure as budget
-//! exhaustion.
+//! This module is domain accounting, so it never names a template-engine type.
+//! An engine value is presented through [`RetainedNode`], which the expansion
+//! adapter implements. Failures stay distinguishable:
+//! [`EstimateError::Exceeded`] is a budget outcome, while
+//! [`EstimateError::Unreadable`] reports a value the adapter could not
+//! enumerate, keeping the adapter's error as its source. The expansion boundary
+//! maps each variant to its own diagnostic instead of reporting every failure
+//! as budget exhaustion.
 
 use crate::manifest::{ManifestMap, ManifestValue};
-use minijinja::value::{Value, ValueKind};
 use std::mem::size_of;
 
 /// Report why a retained-size estimate could not be completed.
@@ -32,18 +34,102 @@ pub(crate) enum EstimateError {
     /// The running total passed the ceiling or overflowed `usize`.
     #[error("retained-size estimate exceeded its ceiling")]
     Exceeded,
-    /// A `MiniJinja` value could not be enumerated for the estimate.
+    /// A node could not be enumerated, so its retained size is unknown.
     #[error("retained-size estimate could not enumerate a value")]
-    Iteration(#[source] Box<minijinja::Error>),
+    Unreadable {
+        /// Holds the adapter error that stopped the enumeration.
+        #[source]
+        reason: Box<dyn std::error::Error + Send + Sync>,
+    },
+}
+
+impl EstimateError {
+    /// Convert one adapter enumeration failure into its estimate failure.
+    fn from_unreadable(error: UnreadableNode) -> Self {
+        Self::Unreadable {
+            reason: error.into_source(),
+        }
+    }
 }
 
 /// Result of one retained-size estimation.
-type EstimateResult = std::result::Result<usize, EstimateError>;
+pub(crate) type EstimateResult = std::result::Result<usize, EstimateError>;
+
+/// A lazily produced sequence of child nodes.
+pub(crate) type ChildNodes = Box<dyn Iterator<Item = Box<dyn RetainedNode>>>;
+
+/// A lazily produced sequence of key and value nodes.
+pub(crate) type EntryNodes =
+    Box<dyn Iterator<Item = (Box<dyn RetainedNode>, Box<dyn RetainedNode>)>>;
+
+/// Present one template-engine value to the domain estimator.
+///
+/// The adapter that owns the engine type implements this trait, so the
+/// domain's traversal can charge an opaque item without importing the engine.
+/// Children are returned lazily: an endless iterable must stop at the ceiling
+/// instead of being materialised first.
+pub(crate) trait RetainedNode {
+    /// Return the string payload length, or `None` for another kind.
+    fn string_len(&self) -> Option<usize> {
+        None
+    }
+
+    /// Return the string payload length when this node can key a mapping.
+    fn string_key_len(&self) -> Option<usize> {
+        None
+    }
+
+    /// Return the byte payload length, or `None` for another kind.
+    fn bytes_len(&self) -> Option<usize> {
+        None
+    }
+
+    /// Return the child values of a sequence or iterable, or `None` otherwise.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnreadableNode`] when the adapter cannot start an enumeration.
+    fn iter_children(&self) -> std::result::Result<Option<ChildNodes>, UnreadableNode> {
+        Ok(None)
+    }
+
+    /// Return the key and value nodes of a mapping, or `None` otherwise.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnreadableNode`] when the adapter cannot start an enumeration.
+    fn map_entries(&self) -> std::result::Result<Option<EntryNodes>, UnreadableNode> {
+        Ok(None)
+    }
+}
+
+/// Report that an adapter could not enumerate one node.
+#[derive(Debug, thiserror::Error)]
+#[error("a value could not be enumerated")]
+pub(crate) struct UnreadableNode {
+    /// Holds the adapter error that stopped the enumeration.
+    #[source]
+    source: Box<dyn std::error::Error + Send + Sync>,
+}
+
+impl UnreadableNode {
+    /// Build the failure from the adapter error that caused it.
+    pub(crate) fn new(source: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self {
+            source: Box::new(source),
+        }
+    }
+
+    /// Return the adapter error for the estimate to carry as its source.
+    fn into_source(self) -> Box<dyn std::error::Error + Send + Sync> {
+        self.source
+    }
+}
 
 /// Model each retained node as one JSON value slot.
-const NODE_BYTES: usize = size_of::<ManifestValue>();
+pub(crate) const NODE_BYTES: usize = size_of::<ManifestValue>();
 /// Model one order-preserving map entry's index slot and control byte.
-const INDEX_ENTRY_OVERHEAD: usize = size_of::<usize>() + 1;
+pub(crate) const INDEX_ENTRY_OVERHEAD: usize = size_of::<usize>() + 1;
 /// Keys that expansion consumes rather than retaining in the expanded entry.
 const EXPANSION_LOCAL_KEYS: [&str; 2] = ["foreach", "when"];
 
@@ -72,7 +158,7 @@ pub(crate) fn source_map_bytes(map: &ManifestMap, ceiling: usize) -> EstimateRes
     Ok(total)
 }
 
-/// Return the modelled bytes retained by cloning one `MiniJinja` iterator item.
+/// Return the modelled bytes retained by cloning one iterator item.
 ///
 /// Bytes are charged as one numeric node per byte because serialization
 /// expands them into a number sequence. Undefined and null share one node, and
@@ -81,10 +167,10 @@ pub(crate) fn source_map_bytes(map: &ManifestMap, ceiling: usize) -> EstimateRes
 /// # Errors
 ///
 /// Returns [`EstimateError::Exceeded`] when the running total would exceed
-/// `ceiling` or overflow `usize`, and [`EstimateError::Iteration`] when a value
+/// `ceiling` or overflow `usize`, and [`EstimateError::Unreadable`] when a node
 /// cannot be enumerated.
-pub(crate) fn item_value_bytes(root: &Value, ceiling: usize) -> EstimateResult {
-    walk(Work::Item(root.clone()), ceiling)
+pub(crate) fn item_value_bytes(root: Box<dyn RetainedNode>, ceiling: usize) -> EstimateResult {
+    walk(Work::Item(root), ceiling)
 }
 
 /// Return the modelled bytes retained by one serialized JSON value.
@@ -106,7 +192,7 @@ fn walk(root: Work<'_>, ceiling: usize) -> EstimateResult {
     let mut stack = vec![root];
     while let Some(work) = stack.pop() {
         total = match work {
-            Work::Item(value) => charge_item_node(&value, total, ceiling, &mut stack)?,
+            Work::Item(node) => charge_item_node(&*node, total, ceiling, &mut stack)?,
             Work::Json(value) => charge_json_node(value, total, ceiling, &mut stack)?,
             Work::Items(items) => {
                 push_next(items, Work::Items, &mut stack);
@@ -121,57 +207,35 @@ fn walk(root: Work<'_>, ceiling: usize) -> EstimateResult {
 
 /// Charge one item node and queue its children for the same traversal.
 fn charge_item_node<'a>(
-    value: &Value,
+    node: &dyn RetainedNode,
     total: usize,
     ceiling: usize,
     stack: &mut Vec<Work<'a>>,
 ) -> EstimateResult {
     let charged = add(total, NODE_BYTES, ceiling)?;
-    match value.kind() {
-        ValueKind::String => add(charged, value.as_str().map_or(0, str::len), ceiling),
-        ValueKind::Bytes => {
-            let bytes = value.as_bytes().map_or(0, <[u8]>::len);
-            let scaled = bytes
-                .checked_mul(NODE_BYTES)
-                .ok_or(EstimateError::Exceeded)?;
-            add(charged, scaled, ceiling)
-        }
-        ValueKind::Seq | ValueKind::Iterable => {
-            let iter = value
-                .try_iter()
-                .map_err(|error| EstimateError::Iteration(Box::new(error)))?;
-            let items: BoxedWork<'a> = Box::new(iter.map(Work::Item));
-            stack.push(Work::Items(items));
-            Ok(charged)
-        }
-        ValueKind::Map => {
-            let object = value.as_object().ok_or_else(|| iteration_error(value))?;
-            let pairs = object
-                .try_iter_pairs()
-                .ok_or_else(|| iteration_error(value))?;
-            let entries: BoxedPairs<'a> =
-                Box::new(pairs.map(|(key, item)| (pair_key(key), Work::Item(item))));
-            stack.push(Work::Pairs(entries));
-            Ok(charged)
-        }
-        // Scalars, undefined, plain objects, invalid values, and any engine
-        // kind this version does not model charge their node alone.
-        _ => Ok(charged),
+    if let Some(len) = node.string_len() {
+        return add(charged, len, ceiling);
     }
-}
-
-/// Build the error for a value the estimator could not enumerate.
-///
-/// A value whose kind claims containers but which yields no iterator is an
-/// engine inconsistency, not a budget outcome, so it keeps its own variant.
-fn iteration_error(value: &Value) -> EstimateError {
-    match value.try_iter() {
-        Err(error) => EstimateError::Iteration(Box::new(error)),
-        Ok(_) => EstimateError::Iteration(Box::new(minijinja::Error::new(
-            minijinja::ErrorKind::InvalidOperation,
-            "value could not be enumerated for a retained-size estimate",
-        ))),
+    if let Some(bytes) = node.bytes_len() {
+        let scaled = bytes
+            .checked_mul(NODE_BYTES)
+            .ok_or(EstimateError::Exceeded)?;
+        return add(charged, scaled, ceiling);
     }
+    if let Some(children) = node
+        .iter_children()
+        .map_err(EstimateError::from_unreadable)?
+    {
+        let items: BoxedWork<'a> = Box::new(children.map(Work::Item));
+        stack.push(Work::Items(items));
+        return Ok(charged);
+    }
+    if let Some(entries) = node.map_entries().map_err(EstimateError::from_unreadable)? {
+        let pairs: BoxedPairs<'a> =
+            Box::new(entries.map(|(key, value)| (pair_key(key), Work::Item(value))));
+        stack.push(Work::Pairs(pairs));
+    }
+    Ok(charged)
 }
 
 /// Charge one JSON node and queue its children for the same traversal.
@@ -264,13 +328,13 @@ enum PairKey {
     /// Charge these modelled bytes immediately for a string key.
     Known(usize),
     /// Walk this non-string key on the shared stack, then add its overhead.
-    Nested(Value),
+    Nested(Box<dyn RetainedNode>),
 }
 
 /// One pending node in a retained-value traversal.
 enum Work<'a> {
-    /// Visit one owned `MiniJinja` item value.
-    Item(Value),
+    /// Visit one template-engine item through its adapter.
+    Item(Box<dyn RetainedNode>),
     /// Visit one borrowed JSON value.
     Json(&'a ManifestValue),
     /// Continue a sequence of child nodes.
@@ -289,9 +353,22 @@ const fn add(total: usize, amount: usize, ceiling: usize) -> EstimateResult {
     }
 }
 
+/// Classify one adapter key by how its charge is obtained.
+fn pair_key(key: Box<dyn RetainedNode>) -> PairKey {
+    key.string_key_len().map_or_else(
+        || PairKey::Nested(key),
+        |len| PairKey::Known(map_entry_bytes_len(len)),
+    )
+}
+
 /// Return the modelled retained bytes of one JSON map entry key.
 const fn map_entry_bytes_const(key: &str) -> usize {
-    size_of::<String>() + INDEX_ENTRY_OVERHEAD + key.len()
+    map_entry_bytes_len(key.len())
+}
+
+/// Return the modelled retained bytes of a key with `len` payload bytes.
+const fn map_entry_bytes_len(len: usize) -> usize {
+    size_of::<String>() + INDEX_ENTRY_OVERHEAD + len
 }
 
 /// Return the modelled retained bytes of one JSON map entry key.
@@ -305,14 +382,6 @@ const fn map_entry_bytes(key: &str) -> usize {
 /// header, index slot, and the string node a JSON object key needs.
 const fn nested_key_overhead() -> usize {
     size_of::<String>() + INDEX_ENTRY_OVERHEAD + NODE_BYTES
-}
-
-/// Classify one `MiniJinja` map key by how its charge is obtained.
-fn pair_key(key: Value) -> PairKey {
-    if let Some(text) = key.as_str() {
-        return PairKey::Known(map_entry_bytes_const(text));
-    }
-    PairKey::Nested(key)
 }
 
 #[cfg(test)]

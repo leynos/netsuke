@@ -1,7 +1,7 @@
 //! Filtered-item and shared-allowance cases for the expansion-byte budget.
 
 use super::{exhaustion_kind, expand_fixture, minimal_admitted_bytes, target_map};
-use crate::manifest::{ManifestValue, budget::retained_size};
+use crate::manifest::{ManifestValue, budget::retained_size, expand::retained_value};
 use anyhow::{Context, Result, ensure};
 use minijinja::{Environment, value::Value};
 
@@ -31,7 +31,7 @@ fn filtered_foreach_items_do_not_consume_expansion_bytes() -> Result<()> {
     // would move the filtered minimum off this exact value.
     let source_bytes = retained_size::source_map_bytes(&target_map(filtered)?, usize::MAX)
         .context("the filtered source must fit an unbounded ceiling")?;
-    let item_bytes = retained_size::item_value_bytes(
+    let item_bytes = retained_value::item_value_bytes(
         &Value::from_serialize(ManifestValue::String("a".into())),
         usize::MAX,
     )

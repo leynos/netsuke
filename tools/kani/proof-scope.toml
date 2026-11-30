@@ -109,6 +109,7 @@ sources = [
   "src/manifest/env/telemetry.rs",
   "src/manifest/expand/charge.rs",
   "src/manifest/expand/evaluation.rs",
+  "src/manifest/expand/retained_value.rs",
   "src/manifest/expand/mod.rs",
   "src/manifest/glob/base.rs",
   "src/manifest/glob/diagnostics.rs",

@@ -88,6 +88,26 @@ impl<'a> ItemCharger<'a> {
     }
 }
 
+/// Present an adapter estimate failure as a `MiniJinja` error source.
+///
+/// `MiniJinja` attaches one concrete error as its source, while the domain
+/// keeps a boxed trait object; this wrapper forwards the display and source
+/// chain without exposing either type outside the adapter.
+#[derive(Debug)]
+struct ApiEstimateError(Box<dyn std::error::Error + Send + Sync>);
+
+impl std::fmt::Display for ApiEstimateError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}", self.0)
+    }
+}
+
+impl std::error::Error for ApiEstimateError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
+
 /// Convert one budget refusal into an expansion error.
 fn budget_error(exhaustion: ManifestBudgetExhaustion) -> anyhow::Error {
     exhaustion.into_error(ErrorKind::InvalidOperation).into()
@@ -108,13 +128,13 @@ pub(super) fn estimate_error(
             .budget
             .expanded_bytes_exhaustion(ManifestBudgetStage::ExpansionAggregate)
             .into_error(ErrorKind::InvalidOperation),
-        retained_size::EstimateError::Iteration(source) => minijinja::Error::new(
+        retained_size::EstimateError::Unreadable { reason } => minijinja::Error::new(
             ErrorKind::InvalidOperation,
             crate::localization::message(
                 crate::localization::keys::MANIFEST_FOREACH_SERIALISE_ITEM,
             )
             .to_string(),
         )
-        .with_source(*source),
+        .with_source(ApiEstimateError(reason)),
     }
 }
