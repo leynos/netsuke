@@ -3354,17 +3354,28 @@ compare.
 The skip applies only to events that `ci.yml` also answers. The dry run answers
 `ready_for_review` and `ci.yml` does not, so a draft marked ready after its
 base moved has a new merge ref and no gate run. For that event the smoke runs:
-`if: needs.metadata.outputs.dry_run != 'true' || github.event.action == 'ready_for_review'`.
-The disjunct can only make the job run more often.
 
-`tests/workflow_contracts/release_dry_run_smoke_test.py` holds four things. The
+```yaml
+if: >-
+  needs.metadata.outputs.dry_run != 'true' ||
+  github.event.action == 'ready_for_review' ||
+  github.event_name == 'workflow_dispatch'
+```
+
+A manual dispatch is not a pull request at all, so `ci.yml` never runs for it
+and the smoke must run as a release-side event. Each disjunct can only make the
+job run more often.
+
+`tests/workflow_contracts/release_dry_run_smoke_test.py` holds five things. The
 condition is compared whole, so a tagged release still runs the job. `release`
 still needs it. The pull-request gate runs the same smoke, with the same
 invocation token for token. `ci.yml` calls the Windows gate on every event but
 the nightly Kani schedule (ADR-0039), so the contract admits exactly
 `if: github.event_name != 'schedule'` on that call, which is true on every pull
 request, and refuses any other condition. And the dry run's event types outside
-`ci.yml`'s set are exactly the ones the condition exempts.
+`ci.yml`'s set are exactly the ones the condition exempts. A fifth check holds
+the dispatch exemption: a dispatch is not a pull request, so the smoke runs as
+a release-side event.
 
 ## Release-admission observability
 
@@ -5731,8 +5742,12 @@ not import this checker.
 
 The release publish-path contract modules are test-only in the same way: they
 describe and mutate the release workflow's documents, and production code must
-not import them. `release_publish_path_scenario_model.py` owns `Scenario`,
-`Invocation`, and `needs_results`, and derives each scenario's expected outputs
+not import them. `release_dispatch_trigger_contract.py` owns `DISPATCH_INPUT`
+and `check_dispatch_trigger`; it is split out so the caller checks and the
+publish-path orchestration stay within the module size limit.
+`release_publish_path_scenario_model.py` owns `Scenario`, `Invocation`,
+`needs_results`, the dispatch fixtures `DISPATCH_SCENARIOS`, `RC_TAG_REF` and
+`CALLER_WORKFLOW_REF_ON_RC_TAG`, and derives each scenario's expected outputs
 through `scripts/release_write_policy.py` and
 `scripts/authorize_release_writes.py`. `release_publish_path_results.py` owns
 `resolve_results`, which propagates each scenario's declared leaf outcomes
@@ -5752,7 +5767,8 @@ reads the step's script as a syntax tree and requires the record to be written
 unconditionally. `release_publish_crates_io_mutations.py` owns
 `CRATES_IO_MUTATIONS`, the registry publisher's labelled mutations, which
 `release_publish_path_mutations.py` applies beside the other release-path
-mutations.
+mutations; that module also owns `remove-dispatch-smoke-clause`, which proves
+the dispatch exemption in the smoke guard is load-bearing.
 
 `local_reference_inventory.py` inventories local composite actions and regular
 `.sh`, `.bash`, `.py`, and `.ps1` scripts recursively under `scripts/`, as well
