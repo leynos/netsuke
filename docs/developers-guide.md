@@ -4183,6 +4183,24 @@ release-path mutations for `release_publish_path_mutations_test.py`, which
 applies each to a fresh copy of the workflow and requires the named diagnostic
 to fire.
 
+The expected-run-head placement is held by two further contract modules.
+`release_admission_head_placement.py` walks every interpolated expression in
+the release workflow and permits `NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD`
+only at the admission step's environment entry, so a copy moved to a matrix
+axis, a concurrency group, an action input, a job output, or another
+environment is reported by its key path; prose and a bare shell string are
+inert. `context_references.py` recognizes the context spellings the placement
+and write-authority checks must compare -- dotted, bracketed,
+whitespace-separated, case-varied, computed-key, wildcard object filter, and
+whole-object transfer -- while leaving an unrelated `steps.pull_request` output
+and the sibling `github.event_name` comparison alone. The write-authority
+contract uses the same reader to refuse any guard or enforcement expression
+that reads the event payload, so the pull request head cannot authorize a write
+in any of those spellings. `release_admission_expected_head_test.py` states the
+mutants, `context_reference_properties_test.py` sweeps generated spellings with
+Hypothesis, and the runtime suite's `release_admission_run_head_properties.py`
+sweeps the expected-head decision matrix.
+
 ### Release-inventory verifier telemetry
 
 The `verify-release-inventory` job records the `verify_release_inventory`
@@ -6569,12 +6587,13 @@ Python gate. It uses the repository's Python 3.14 baseline and provisions
 `pytest==9.0.2` and `hypothesis==6.151.9` explicitly, alongside
 `cmd-mox==0.2.0` for the command doubles and `cuprum==0.1.0` and
 `cyclopts==4.25.3` for the entry point the tests import. The target runs the
-twenty-six runtime modules with `python -m pytest`, `-c /dev/null`,
+twenty-eight runtime modules with `python -m pytest`, `-c /dev/null`,
 `--rootdir=.`, and `-p no:cacheprovider`, so the test run is isolated from
 repository-local pytest configuration and cache state:
 
 - `scripts/tests/test_release_admission_metrics.py`
 - `scripts/tests/test_release_admission_attribution_properties.py`
+- `scripts/tests/test_release_admission_run_head_properties.py`
 - `scripts/tests/test_release_admission_metric_failures.py`
 - `scripts/tests/test_release_admission_invalid_configuration.py`
 - `scripts/tests/test_release_admission_metric_boundedness.py`
