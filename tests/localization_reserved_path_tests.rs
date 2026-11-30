@@ -36,109 +36,197 @@ const EXPECTED_SHIPPED_LOCALE_COUNT: usize = 35;
 /// translation that ignores the argument, cannot match by accident.
 const PROBE_PATH: &str = "issue-1180-reserved-path";
 
-/// Locale-specific phrases that belonged only to the superseded wording.
-///
-/// Each phrase is a distinctive substring of the serial-only value this change
-/// replaced. The assertion is deliberately negative: the new wording awaits
-/// native-speaker review, so freezing it in a test would make every review
-/// correction churn the suite. The old meaning, unlike the new wording, is
-/// settled history, and a catalogue that still renders one of these phrases
-/// has not received the change. Persian keeps its U+200C because the phrase is
-/// matched against rendered text.
-const SUPERSEDED_SERIAL_PHRASES: [(&str, &str); 33] = [
-    ("ar", "تبعيات Netsuke التسلسلية"),
-    ("cs", "sériových závislostí"),
-    ("cy", "dibyniaethau cyfresol"),
-    ("da", "serielle afhængighedstilstand"),
-    ("de", "seriellen Abhängigkeitsstatus"),
-    ("el", "σειριακών εξαρτήσεων"),
-    ("es-419", "dependencias seriales"),
-    ("es-ES", "dependencias seriales"),
-    ("fa", "وابستگی\u{200c}های ترتیبی"),
-    ("fi", "sarjariippuvuuksien"),
-    ("fr", "dépendances séquentielles"),
-    ("gd", "eisimeileachdan shreathach"),
-    ("he", "התלויות הסדרתיות"),
-    ("hi", "क्रमिक निर्भरता"),
-    ("hu", "soros függőségi"),
-    ("id", "dependensi serial"),
-    ("it", "dipendenze seriali"),
-    ("ja", "直列依存関係"),
-    ("ko", "직렬 종속성"),
-    ("nb", "serielle avhengighetstilstand"),
-    ("nl", "seriële afhankelijkheidsstatus"),
-    ("pl", "szeregowych zależności"),
-    ("pt-BR", "dependências seriais"),
-    ("pt-PT", "dependências seriais"),
-    ("ro", "dependențelor seriale"),
-    ("ru", "последовательных зависимостей"),
-    ("sv", "seriella beroendetillstånd"),
-    ("th", "การขึ้นต่อกันแบบลำดับ"),
-    ("tr", "seri bağımlılık durumu"),
-    ("uk", "послідовних залежностей"),
-    ("vi", "phụ thuộc tuần tự"),
-    ("zh-Hans", "串行依赖状态"),
-    ("zh-Hant", "序列相依性狀態"),
-];
-
-/// The superseded serial-only phrase for `tag`, when this change replaced one.
-fn superseded_serial_phrase(tag: &str) -> Option<&'static str> {
-    SUPERSEDED_SERIAL_PHRASES
-        .iter()
-        .find(|(candidate, _)| *candidate == tag)
-        .map(|(_, phrase)| *phrase)
+/// One locale's reviewed phrase pair.
+struct ReviewedPhrases {
+    /// BCP 47 tag of the catalogue.
+    tag: &'static str,
+    /// Phrase that only the superseded serial-only wording used.
+    superseded: &'static str,
+    /// Distinctive phrase from the reviewed generated-build-state wording.
+    anchor: &'static str,
 }
 
-/// The reviewed generated-build-state phrase for each non-lead catalogue.
+/// The reviewed and superseded phrases for each non-lead catalogue.
 ///
-/// These are distinctive core phrases from the reviewed wording, not whole
-/// sentences, so a future correction can adjust surrounding grammar without
-/// rewriting the table. The review of record is the independent GPT-6 Astra
-/// review recorded on the pull request; native-speaker review was not
-/// available. Pairing a positive anchor with the negative marker above proves
-/// both that the old meaning is gone and that the new meaning is present.
-const GENERATED_BUILD_STATE_ANCHORS: [(&str, &str); 33] = [
-    ("ar", "حالة البناء المُنشأة"),
-    ("cs", "vygenerovaný stav sestavení"),
-    ("cy", "cyflwr adeiladu"),
-    ("da", "genererede build-tilstand"),
-    ("de", "generierten Build-Zustand"),
-    ("el", "παραγόμενη κατάσταση δόμησης"),
-    ("es-419", "estado de compilación generado"),
-    ("es-ES", "estado de compilación generado"),
-    ("fa", "وضعیت ساخت تولید\u{200c}شده"),
-    ("fi", "luodun koontitilan"),
-    ("fr", "état de build généré"),
-    ("gd", "staid togail"),
-    ("he", "מצב ה-Build שנוצר"),
-    ("hi", "उत्पन्न बिल्ड स्थिति"),
-    ("hu", "generált build-állapota"),
-    ("id", "status build yang dihasilkan"),
-    ("it", "stato di build generato"),
-    ("ja", "Netsukeが生成するビルド状態"),
-    ("ko", "생성된 빌드 상태"),
-    ("nb", "genererte byggetilstand"),
-    ("nl", "gegenereerde buildtoestand"),
-    ("pl", "wygenerowanego stanu kompilacji"),
-    ("pt-BR", "estado de build gerado"),
-    ("pt-PT", "estado de compilação gerado"),
-    ("ro", "starea de build generată"),
-    ("ru", "сгенерированного состояния сборки"),
-    ("sv", "tillståndsinformation som Netsuke genererar"),
-    ("th", "สถานะการสร้างที่ Netsuke สร้างขึ้น"),
-    ("tr", "oluşturulan derleme durumu"),
-    ("uk", "згенерованого стану збирання"),
-    ("vi", "trạng thái bản dựng do Netsuke tạo ra"),
-    ("zh-Hans", "Netsuke生成的构建状态"),
-    ("zh-Hant", "Netsuke 產生的建置狀態"),
+/// Each superseded phrase is a distinctive substring of the serial-only value
+/// this change replaced, and each anchor is a distinctive substring of the
+/// reviewed replacement. The negative check is settled history; the positive
+/// check records the review that was actually performed. Persian keeps its
+/// U+200C in both phrases because they are matched against rendered text.
+const REVIEWED_PHRASES: [ReviewedPhrases; 33] = [
+    ReviewedPhrases {
+        tag: "ar",
+        superseded: "تبعيات Netsuke التسلسلية",
+        anchor: "حالة البناء المُنشأة",
+    },
+    ReviewedPhrases {
+        tag: "cs",
+        superseded: "sériových závislostí",
+        anchor: "vygenerovaný stav sestavení",
+    },
+    ReviewedPhrases {
+        tag: "cy",
+        superseded: "dibyniaethau cyfresol",
+        anchor: "cyflwr adeiladu",
+    },
+    ReviewedPhrases {
+        tag: "da",
+        superseded: "serielle afhængighedstilstand",
+        anchor: "genererede build-tilstand",
+    },
+    ReviewedPhrases {
+        tag: "de",
+        superseded: "seriellen Abhängigkeitsstatus",
+        anchor: "generierten Build-Zustand",
+    },
+    ReviewedPhrases {
+        tag: "el",
+        superseded: "σειριακών εξαρτήσεων",
+        anchor: "παραγόμενη κατάσταση δόμησης",
+    },
+    ReviewedPhrases {
+        tag: "es-419",
+        superseded: "dependencias seriales",
+        anchor: "estado de compilación generado",
+    },
+    ReviewedPhrases {
+        tag: "es-ES",
+        superseded: "dependencias seriales",
+        anchor: "estado de compilación generado",
+    },
+    ReviewedPhrases {
+        tag: "fa",
+        superseded: "وابستگی\u{200c}های ترتیبی",
+        anchor: "وضعیت ساخت تولید\u{200c}شده",
+    },
+    ReviewedPhrases {
+        tag: "fi",
+        superseded: "sarjariippuvuuksien",
+        anchor: "luodun koontitilan",
+    },
+    ReviewedPhrases {
+        tag: "fr",
+        superseded: "dépendances séquentielles",
+        anchor: "état de build généré",
+    },
+    ReviewedPhrases {
+        tag: "gd",
+        superseded: "eisimeileachdan shreathach",
+        anchor: "staid togail",
+    },
+    ReviewedPhrases {
+        tag: "he",
+        superseded: "התלויות הסדרתיות",
+        anchor: "מצב ה-Build שנוצר",
+    },
+    ReviewedPhrases {
+        tag: "hi",
+        superseded: "क्रमिक निर्भरता",
+        anchor: "उत्पन्न बिल्ड स्थिति",
+    },
+    ReviewedPhrases {
+        tag: "hu",
+        superseded: "soros függőségi",
+        anchor: "generált build-állapota",
+    },
+    ReviewedPhrases {
+        tag: "id",
+        superseded: "dependensi serial",
+        anchor: "status build yang dihasilkan",
+    },
+    ReviewedPhrases {
+        tag: "it",
+        superseded: "dipendenze seriali",
+        anchor: "stato di build generato",
+    },
+    ReviewedPhrases {
+        tag: "ja",
+        superseded: "直列依存関係",
+        anchor: "Netsukeが生成するビルド状態",
+    },
+    ReviewedPhrases {
+        tag: "ko",
+        superseded: "직렬 종속성",
+        anchor: "생성된 빌드 상태",
+    },
+    ReviewedPhrases {
+        tag: "nb",
+        superseded: "serielle avhengighetstilstand",
+        anchor: "genererte byggetilstand",
+    },
+    ReviewedPhrases {
+        tag: "nl",
+        superseded: "seriële afhankelijkheidsstatus",
+        anchor: "gegenereerde buildtoestand",
+    },
+    ReviewedPhrases {
+        tag: "pl",
+        superseded: "szeregowych zależności",
+        anchor: "wygenerowanego stanu kompilacji",
+    },
+    ReviewedPhrases {
+        tag: "pt-BR",
+        superseded: "dependências seriais",
+        anchor: "estado de build gerado",
+    },
+    ReviewedPhrases {
+        tag: "pt-PT",
+        superseded: "dependências seriais",
+        anchor: "estado de compilação gerado",
+    },
+    ReviewedPhrases {
+        tag: "ro",
+        superseded: "dependențelor seriale",
+        anchor: "starea de build generată",
+    },
+    ReviewedPhrases {
+        tag: "ru",
+        superseded: "последовательных зависимостей",
+        anchor: "сгенерированного состояния сборки",
+    },
+    ReviewedPhrases {
+        tag: "sv",
+        superseded: "seriella beroendetillstånd",
+        anchor: "tillståndsinformation som Netsuke genererar",
+    },
+    ReviewedPhrases {
+        tag: "th",
+        superseded: "การขึ้นต่อกันแบบลำดับ",
+        anchor: "สถานะการสร้างที่ Netsuke สร้างขึ้น",
+    },
+    ReviewedPhrases {
+        tag: "tr",
+        superseded: "seri bağımlılık durumu",
+        anchor: "oluşturulan derleme durumu",
+    },
+    ReviewedPhrases {
+        tag: "uk",
+        superseded: "послідовних залежностей",
+        anchor: "згенерованого стану збирання",
+    },
+    ReviewedPhrases {
+        tag: "vi",
+        superseded: "phụ thuộc tuần tự",
+        anchor: "trạng thái bản dựng do Netsuke tạo ra",
+    },
+    ReviewedPhrases {
+        tag: "zh-Hans",
+        superseded: "串行依赖状态",
+        anchor: "Netsuke生成的构建状态",
+    },
+    ReviewedPhrases {
+        tag: "zh-Hant",
+        superseded: "序列相依性狀態",
+        anchor: "Netsuke 產生的建置狀態",
+    },
 ];
 
-/// The reviewed generated-build-state phrase for `tag`, when one applies.
-fn generated_build_state_anchor(tag: &str) -> Option<&'static str> {
-    GENERATED_BUILD_STATE_ANCHORS
-        .iter()
-        .find(|(candidate, _)| *candidate == tag)
-        .map(|(_, anchor)| *anchor)
+/// A catalogue's tag and the message it rendered for the probe path.
+struct RenderedCatalogue {
+    /// BCP 47 tag of the catalogue.
+    tag: &'static str,
+    /// Normalized rendering of the reserved-output-path message.
+    message: String,
 }
 
 /// Build a localizer for one catalogue with the English defaults disabled.
@@ -154,10 +242,9 @@ fn catalogue_localizer(entry: &LocaleCatalogue) -> Result<FluentLocalizer> {
 
 /// Render the reserved-output-path message from one catalogue alone.
 ///
-/// Builds a localizer with the English defaults disabled and returns the
-/// normalized rendering. A missing message is an error: the fallback sweep
-/// must not let the English source stand in for a translation.
-fn render_catalogue_message(entry: &LocaleCatalogue) -> Result<String> {
+/// A missing message is an error: the fallback sweep must not let the English
+/// source stand in for a translation.
+fn render_catalogue_message(entry: &LocaleCatalogue) -> Result<RenderedCatalogue> {
     let localizer = catalogue_localizer(entry)?;
     let mut args = LocalizationArgs::new();
     args.insert("path", PROBE_PATH.into());
@@ -168,83 +255,81 @@ fn render_catalogue_message(entry: &LocaleCatalogue) -> Result<String> {
             keys::NINJA_GEN_RESERVED_OUTPUT_PATH
         );
     };
-    Ok(normalize_fluent_isolates(&raw))
+    Ok(RenderedCatalogue {
+        tag: entry.tag(),
+        message: normalize_fluent_isolates(&raw),
+    })
 }
 
 /// Assert the rendering invariants every catalogue must satisfy.
-fn assert_rendering_invariants(tag: &str, rendered: &str) -> Result<()> {
+fn assert_rendering_invariants(rendered: &RenderedCatalogue) -> Result<()> {
     ensure!(
-        rendered.contains(PROBE_PATH),
-        "locale {tag} rendered {rendered:?}, which does not interpolate the path"
+        rendered.message.contains(PROBE_PATH),
+        "locale {} rendered {:?}, which does not interpolate the path",
+        rendered.tag,
+        rendered.message
     );
     ensure!(
-        !rendered.contains(keys::NINJA_GEN_RESERVED_OUTPUT_PATH),
-        "locale {tag} rendered the raw key instead of a message: {rendered:?}"
+        !rendered
+            .message
+            .contains(keys::NINJA_GEN_RESERVED_OUTPUT_PATH),
+        "locale {} rendered the raw key instead of a message: {:?}",
+        rendered.tag,
+        rendered.message
     );
     ensure!(
-        !rendered.contains("{ $path }"),
-        "locale {tag} rendered the placeable unsubstituted: {rendered:?}"
+        !rendered.message.contains("{ $path }"),
+        "locale {} rendered the placeable unsubstituted: {:?}",
+        rendered.tag,
+        rendered.message
     );
     Ok(())
 }
 
-/// Assert that the superseded serial-only phrase, if any, is absent.
+/// Assert that the old phrase is absent and the reviewed anchor is present.
 ///
-/// Returns whether this tag had a superseded phrase, so the caller can prove
-/// the whole table was exercised.
-fn assert_superseded_phrase_absent(tag: &str, rendered: &str) -> Result<bool> {
-    let Some(phrase) = superseded_serial_phrase(tag) else {
+/// Returns whether this tag had a reviewed phrase pair, so the caller can
+/// prove the whole table was exercised.
+fn assert_reviewed_phrases(rendered: &RenderedCatalogue) -> Result<bool> {
+    let Some(entry) = REVIEWED_PHRASES
+        .iter()
+        .find(|entry| entry.tag == rendered.tag)
+    else {
         return Ok(false);
     };
     ensure!(
-        !rendered.contains(phrase),
-        "locale {tag} still renders the superseded serial-only phrase {phrase:?}: {rendered:?}"
+        !rendered.message.contains(entry.superseded),
+        "locale {} still renders the superseded serial-only phrase {:?}: {:?}",
+        rendered.tag,
+        entry.superseded,
+        rendered.message
+    );
+    ensure!(
+        rendered.message.contains(entry.anchor),
+        "locale {} does not render the reviewed generated-build-state phrase {:?}: {:?}",
+        rendered.tag,
+        entry.anchor,
+        rendered.message
     );
     Ok(true)
 }
 
-/// Assert that the reviewed generated-build-state anchor, if any, is present.
-///
-/// Returns whether this tag had a reviewed anchor, so the caller can prove the
-/// whole table was exercised.
-fn assert_generated_anchor_present(tag: &str, rendered: &str) -> Result<bool> {
-    let Some(anchor) = generated_build_state_anchor(tag) else {
-        return Ok(false);
-    };
-    ensure!(
-        rendered.contains(anchor),
-        "locale {tag} does not render the reviewed generated-build-state phrase {anchor:?}: {rendered:?}"
-    );
-    Ok(true)
-}
-
-/// Assert that the sweep covered every locale and both phrase tables.
-fn assert_sweep_coverage(covered: usize, replaced: usize, anchored: usize) -> Result<()> {
+/// Assert that the sweep covered every locale and the reviewed phrase table.
+fn assert_sweep_coverage(covered: usize, reviewed: usize) -> Result<()> {
     ensure!(
         covered == EXPECTED_SHIPPED_LOCALE_COUNT,
         "the sweep covered {covered} locales, expected {EXPECTED_SHIPPED_LOCALE_COUNT}"
     );
     ensure!(
-        replaced == SUPERSEDED_SERIAL_PHRASES.len(),
-        "the sweep checked {replaced} superseded phrases, expected {}",
-        SUPERSEDED_SERIAL_PHRASES.len()
+        reviewed == REVIEWED_PHRASES.len(),
+        "the sweep checked {reviewed} reviewed phrase pairs, expected {}",
+        REVIEWED_PHRASES.len()
     );
     ensure!(
-        SUPERSEDED_SERIAL_PHRASES.len() == EXPECTED_SHIPPED_LOCALE_COUNT - 2,
-        "expected {} non-lead catalogues in the superseded table, found {}",
+        REVIEWED_PHRASES.len() == EXPECTED_SHIPPED_LOCALE_COUNT - 2,
+        "expected {} non-lead catalogues in the reviewed table, found {}",
         EXPECTED_SHIPPED_LOCALE_COUNT - 2,
-        SUPERSEDED_SERIAL_PHRASES.len()
-    );
-    ensure!(
-        anchored == GENERATED_BUILD_STATE_ANCHORS.len(),
-        "the sweep checked {anchored} reviewed anchors, expected {}",
-        GENERATED_BUILD_STATE_ANCHORS.len()
-    );
-    ensure!(
-        GENERATED_BUILD_STATE_ANCHORS.len() == EXPECTED_SHIPPED_LOCALE_COUNT - 2,
-        "expected {} non-lead catalogues in the anchor table, found {}",
-        EXPECTED_SHIPPED_LOCALE_COUNT - 2,
-        GENERATED_BUILD_STATE_ANCHORS.len()
+        REVIEWED_PHRASES.len()
     );
     Ok(())
 }
@@ -259,14 +344,12 @@ fn assert_sweep_coverage(covered: usize, replaced: usize, anchored: usize) -> Re
 #[test]
 fn every_catalogue_replaces_the_serial_only_wording_without_fallback() -> Result<()> {
     let mut covered = 0usize;
-    let mut replaced = 0usize;
-    let mut anchored = 0usize;
+    let mut reviewed = 0usize;
     for entry in SUPPORTED_LOCALES {
         let rendered = render_catalogue_message(entry)?;
-        assert_rendering_invariants(entry.tag(), &rendered)?;
-        replaced += usize::from(assert_superseded_phrase_absent(entry.tag(), &rendered)?);
-        anchored += usize::from(assert_generated_anchor_present(entry.tag(), &rendered)?);
+        assert_rendering_invariants(&rendered)?;
+        reviewed += usize::from(assert_reviewed_phrases(&rendered)?);
         covered += 1;
     }
-    assert_sweep_coverage(covered, replaced, anchored)
+    assert_sweep_coverage(covered, reviewed)
 }
