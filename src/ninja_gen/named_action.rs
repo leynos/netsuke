@@ -14,7 +14,8 @@ use super::RecipeShell;
 use super::command_list::command_list_shell_text;
 use super::error::NinjaGenError;
 use super::escape::{ShellText, escape_metadata_value};
-use super::recipe_shell::{InterpreterBinding, RenderedRecipeCommand, escape_posix_script};
+use super::recipe_shell::{RenderedRecipeCommand, escape_posix_script};
+use super::{InterpreterBinding, RecipeInterpreter};
 use crate::ast::{CommandIsolation, Recipe, StringOrList};
 use std::fmt::Write;
 
@@ -106,9 +107,8 @@ impl NamedAction<'_> {
         let shell_text = self.shell_text()?;
         let command = rendered_recipe_command(
             &self.action.recipe,
-            self.shell,
             &shell_text,
-            binding,
+            RecipeInterpreter::new(self.shell, binding),
             ResponseFileNaming::RuleVariable,
         )?;
         writeln!(output, "rule {}", self.id)?;
@@ -206,11 +206,12 @@ pub(in crate::ninja_gen) enum ResponseFileNaming<'a> {
 /// transport exceeds a supported limit.
 pub(in crate::ninja_gen) fn rendered_recipe_command(
     recipe: &Recipe,
-    shell: RecipeShell,
     script: &ShellText,
-    binding: InterpreterBinding<'_>,
+    interpreter: RecipeInterpreter<'_>,
     response_file: ResponseFileNaming<'_>,
 ) -> Result<RenderedRecipeCommand, NinjaGenError> {
+    let shell = interpreter.shell;
+    let binding = interpreter.binding;
     let is_isolated_power_shell_list = matches!(
         recipe,
         Recipe::Command {

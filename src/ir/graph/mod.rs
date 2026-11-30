@@ -318,6 +318,10 @@ pub struct Action {
 ///
 /// Omitting the default keeps every action digest and every generated file
 /// byte-identical for callers that do not opt in.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "Serde skip_serializing_if predicates receive a borrowed field"
+)]
 const fn is_false(value: &bool) -> bool {
     !*value
 }

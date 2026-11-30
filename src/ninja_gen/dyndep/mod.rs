@@ -75,9 +75,9 @@ use crate::ir::BuildGraph;
 use crate::localization::{self, keys};
 use crate::ninja_gen::reserved_paths::is_reserved_path;
 use crate::ninja_gen::{
-    InterpreterBinding, NinjaGenError, RecipeShell, force_run, graph_requires_dyndep, join,
-    ordered_default_targets, output_dirs, reject_unsupported_path_characters,
-    resolve_default_interpreter, write_action_rules,
+    InterpreterBinding, NinjaGenError, RecipeInterpreter, RecipeShell, force_run,
+    graph_requires_dyndep, join, ordered_default_targets, output_dirs,
+    reject_unsupported_path_characters, resolve_default_interpreter, write_action_rules,
 };
 use crate::recipe_shell::InterpreterExecutable;
 use std::fmt::Write as _;
@@ -241,12 +241,13 @@ fn generate_bundle_inner(
         writeln!(out, "ninja_required_version = 1.10\n")?;
     }
 
-    write_action_rules(graph, &mut out, shell, binding)?;
+    let interpreter = RecipeInterpreter::new(shell, binding);
+    write_action_rules(graph, &mut out, interpreter)?;
     force_run::write_force_statement(graph, &mut out)?;
-    output_dirs::write_statements(graph, &mut out, shell, binding)?;
+    output_dirs::write_statements(graph, &mut out, interpreter)?;
 
     let localizer = localization::localizer();
-    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref(), shell, binding)?;
+    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref(), interpreter)?;
 
     let defaults = ordered_default_targets(graph);
     if !defaults.is_empty() {

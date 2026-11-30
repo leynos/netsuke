@@ -70,27 +70,35 @@ fn consumer_action(deps: Option<&str>) -> Action {
     }
 }
 
-/// Insert one edge, with an explicit serial dependency list when asked.
-fn insert(
-    graph: &mut BuildGraph,
-    action_id: &str,
-    output: &str,
+/// One edge the fixture inserts.
+#[derive(Clone, Copy)]
+struct EdgeSpec<'a> {
+    /// Action the edge runs.
+    action_id: &'a str,
+    /// The edge's single explicit output.
+    output: &'a str,
+    /// Whether the edge is an executable `phony` edge.
     phony: bool,
+    /// Whether the recipe must run on every invocation.
     always: bool,
-    serial_deps: &[&str],
-) {
+    /// Serial dependency list, which may be empty.
+    serial_deps: &'a [&'a str],
+}
+
+/// Insert one edge, with an explicit serial dependency list when asked.
+fn insert(graph: &mut BuildGraph, spec: EdgeSpec<'_>) {
     graph
         .insert_edge(BuildEdge {
-            action_id: action_id.to_owned(),
+            action_id: spec.action_id.to_owned(),
             inputs: Vec::new(),
-            implicit_deps: serial_deps.iter().map(Utf8PathBuf::from).collect(),
+            implicit_deps: spec.serial_deps.iter().map(Utf8PathBuf::from).collect(),
             dependency_order: DependencyOrder::Serial,
-            explicit_outputs: vec![Utf8PathBuf::from(output)],
+            explicit_outputs: vec![Utf8PathBuf::from(spec.output)],
             implicit_outputs: Vec::new(),
             order_only_deps: Vec::new(),
             progress_label: None,
-            phony,
-            always,
+            phony: spec.phony,
+            always: spec.always,
             output_visibility: EdgeOutputVisibility::default(),
         })
         .expect("fixture outputs are unique");
@@ -112,10 +120,37 @@ fn named_output_graph(deps_format: Option<&str>, serial_deps: &[&str]) -> BuildG
         graph
             .actions
             .insert((*dependency).to_owned(), quiet_action("true"));
-        insert(&mut graph, dependency, dependency, true, false, &[]);
+        insert(
+            &mut graph,
+            EdgeSpec {
+                action_id: dependency,
+                output: dependency,
+                phony: true,
+                always: false,
+                serial_deps: &[],
+            },
+        );
     }
-    insert(&mut graph, "produce", GENERATED, false, true, &[]);
-    insert(&mut graph, "consume", RESULT, true, false, serial_deps);
+    insert(
+        &mut graph,
+        EdgeSpec {
+            action_id: "produce",
+            output: GENERATED,
+            phony: false,
+            always: true,
+            serial_deps: &[],
+        },
+    );
+    insert(
+        &mut graph,
+        EdgeSpec {
+            action_id: "consume",
+            output: RESULT,
+            phony: true,
+            always: false,
+            serial_deps,
+        },
+    );
     graph.default_targets.push(Utf8PathBuf::from(RESULT));
     graph
 }

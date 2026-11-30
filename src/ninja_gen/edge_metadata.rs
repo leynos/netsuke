@@ -8,8 +8,7 @@
 use super::escape::{NinjaValue, escape_metadata_value};
 use super::force_run::{self, edge_needs_force};
 use super::hidden_output::{self, HiddenOutputCommand};
-use super::recipe_shell::InterpreterBinding;
-use super::{NinjaGenError, RecipeShell, progress_label};
+use super::{NinjaGenError, RecipeInterpreter, progress_label};
 use crate::ir::{BuildEdge, BuildGraph};
 use crate::localization::{self, keys};
 use camino::Utf8PathBuf;
@@ -78,8 +77,7 @@ pub(super) fn for_edge<'a>(
     graph: &'a BuildGraph,
     edge: &'a BuildEdge,
     localizer: &dyn Localizer,
-    shell: RecipeShell,
-    binding: InterpreterBinding<'_>,
+    interpreter: RecipeInterpreter<'_>,
 ) -> Result<EdgeMetadata<'a>, NinjaGenError> {
     let action =
         graph
@@ -122,8 +120,7 @@ pub(super) fn for_edge<'a>(
             &edge.action_id,
             action,
             hidden,
-            shell,
-            binding,
+            interpreter,
         )?),
         (Some(_), false) | (None, _) => None,
     };

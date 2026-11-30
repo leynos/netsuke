@@ -88,11 +88,10 @@ fn edges() -> Vec<BuildEdge> {
 /// The workspace denies the remainder operator, and every caller passes an
 /// offset below the length, so a rotation is enough.
 fn rotated<T: Clone>(items: &[T], offset: usize) -> Vec<T> {
-    items[offset..]
-        .iter()
-        .chain(&items[..offset])
-        .cloned()
-        .collect()
+    let Some((head, tail)) = items.split_at_checked(offset) else {
+        return items.to_vec();
+    };
+    tail.iter().chain(head.iter()).cloned().collect()
 }
 
 /// Materialize the graph under one rotation and emit its bundle.

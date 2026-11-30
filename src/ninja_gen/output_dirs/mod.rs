@@ -23,6 +23,7 @@
 //! reserves, and its identity is content-addressed, so no user path and no
 //! other edge can collide with it.
 
+use super::RecipeInterpreter;
 use super::RecipeShell;
 use super::dyndep::{content_digest, serial_gate_paths};
 use super::edge_metadata;
@@ -32,7 +33,6 @@ use super::escape::ShellText;
 use super::force_run;
 use super::join;
 use super::ordered_edges;
-use super::recipe_shell::InterpreterBinding;
 use super::reserved_paths::PHONY_NAMESPACE;
 use crate::ir::{BuildEdge, BuildGraph};
 use crate::shell_word::{ShellDialect, quote_word};
@@ -79,8 +79,7 @@ pub(super) fn nodes(graph: &BuildGraph, edge: &BuildEdge) -> Vec<Utf8PathBuf> {
 pub(super) fn write_statements<W: Write>(
     graph: &BuildGraph,
     out: &mut W,
-    shell: RecipeShell,
-    binding: InterpreterBinding<'_>,
+    interpreter: RecipeInterpreter<'_>,
 ) -> Result<(), NinjaGenError> {
     let prepared: Vec<(&BuildEdge, Vec<OutputDir>)> = ordered_edges(graph.edges())
         .into_iter()
@@ -89,7 +88,7 @@ pub(super) fn write_statements<W: Write>(
         .collect();
     let directories = distinct_directories(&prepared);
     for directory in &directories {
-        write_rule(out, shell, binding, directory)?;
+        write_rule(out, interpreter, directory)?;
     }
     for (edge, prepared_dirs) in &prepared {
         for prepared_dir in prepared_dirs {
@@ -191,12 +190,13 @@ fn rule_name(directory: &Utf8Path) -> String {
 /// shell rather than a second, weaker encoder here.
 fn write_rule<W: Write>(
     out: &mut W,
-    shell: RecipeShell,
-    binding: InterpreterBinding<'_>,
+    interpreter: RecipeInterpreter<'_>,
     directory: &Utf8Path,
 ) -> Result<(), NinjaGenError> {
     let name = rule_name(directory);
-    let command = shell.command_value_with_interpreter(&mkdir_script(shell, directory), binding)?;
+    let shell = interpreter.shell;
+    let command = shell
+        .command_value_with_interpreter(&mkdir_script(shell, directory), interpreter.binding)?;
     writeln!(out, "rule {name}")?;
     writeln!(out, "  command = {}", command.command())?;
     if let Some(content) = command.response_file_content() {

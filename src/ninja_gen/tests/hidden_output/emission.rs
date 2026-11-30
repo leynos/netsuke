@@ -55,7 +55,7 @@ fn an_action_without_the_opt_in_emits_no_override() -> Result<()> {
     graph
         .actions
         .insert("publish".to_owned(), action_naming("echo hi", false));
-    insert_edge(&mut graph, "publish", "result.txt", true, Vec::new());
+    insert_edge(&mut graph, "publish", "result.txt", true);
     let ninja = generate(&graph)?;
     ensure!(
         !ninja.contains(HIDDEN_OUTPUT_VARIABLE),
@@ -72,12 +72,14 @@ fn an_action_without_the_opt_in_emits_no_override() -> Result<()> {
 #[test]
 fn generation_is_byte_identical_across_calls() -> Result<()> {
     let graph = opted_in_graph("echo hi");
+    let first = generate(&graph)?;
     ensure!(
-        generate(&graph)? == generate(&graph)?,
+        first == generate(&graph)?,
         "the same graph must generate the same bytes"
     );
+    let bundle = generate_bundle(&graph)?;
     ensure!(
-        generate_bundle(&graph)?.build_file().to_owned() == generate(&graph)?,
+        bundle.build_file() == first,
         "the bundle writer must agree with the string writer"
     );
     Ok(())
@@ -161,7 +163,7 @@ fn a_staged_serial_bundle_carries_the_override() -> Result<()> {
         graph
             .actions
             .insert(dependency.to_owned(), action_naming("echo dep", false));
-        insert_edge(&mut graph, dependency, dependency, true, Vec::new());
+        insert_edge(&mut graph, dependency, dependency, true);
     }
     graph
         .insert_edge(BuildEdge {

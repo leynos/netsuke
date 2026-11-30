@@ -13,7 +13,7 @@ fn a_non_phony_edge_is_refused() -> Result<()> {
     graph
         .actions
         .insert("publish".to_owned(), action_naming("echo hi", true));
-    insert_edge(&mut graph, "publish", "result.txt", false, Vec::new());
+    insert_edge(&mut graph, "publish", "result.txt", false);
     let direct = generate(&graph).expect_err("a non-phony edge must be refused");
     ensure!(
         matches!(
@@ -46,7 +46,7 @@ fn a_dependency_only_action_cannot_name_a_hidden_output() {
             ..action_naming("echo hi", true)
         },
     );
-    insert_edge(&mut graph, "group", "all", true, Vec::new());
+    insert_edge(&mut graph, "group", "all", true);
     let error = generate(&graph).expect_err("a dependency-only opt-in must be refused");
     assert!(
         matches!(error, NinjaGenError::HiddenOutputUnavailable { .. }),
