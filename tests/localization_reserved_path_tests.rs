@@ -152,64 +152,74 @@ fn catalogue_localizer(entry: &LocaleCatalogue) -> Result<FluentLocalizer> {
         .with_context(|| format!("locale {} has a catalogue that does not build", entry.tag()))
 }
 
-/// Every catalogue resolves the new message and no longer renders the old one.
+/// Render the reserved-output-path message from one catalogue alone.
 ///
-/// A catalogue that merely inherits the English source would still render in
-/// the fallback sweep, so this test builds each resource alone and requires
-/// the lookup to succeed without defaults. The rendered text must interpolate
-/// the probe path, must contain neither the raw key nor an unsubstituted
-/// placeable, and must not contain the superseded serial-only phrase. Every
-/// assertion names the offending tag.
-#[test]
-fn every_catalogue_replaces_the_serial_only_wording_without_fallback() -> Result<()> {
-    let mut covered = 0usize;
-    let mut replaced = 0usize;
-    let mut anchored = 0usize;
-    for entry in SUPPORTED_LOCALES {
-        let localizer = catalogue_localizer(entry)?;
-        let mut args = LocalizationArgs::new();
-        args.insert("path", PROBE_PATH.into());
-        let Some(raw) = localizer.lookup(keys::NINJA_GEN_RESERVED_OUTPUT_PATH, Some(&args)) else {
-            bail!(
-                "locale {} has no {} message of its own",
-                entry.tag(),
-                keys::NINJA_GEN_RESERVED_OUTPUT_PATH
-            );
-        };
-        let rendered = normalize_fluent_isolates(&raw);
-        ensure!(
-            rendered.contains(PROBE_PATH),
-            "locale {} rendered {rendered:?}, which does not interpolate the path",
-            entry.tag()
+/// Builds a localizer with the English defaults disabled and returns the
+/// normalized rendering. A missing message is an error: the fallback sweep
+/// must not let the English source stand in for a translation.
+fn render_catalogue_message(entry: &LocaleCatalogue) -> Result<String> {
+    let localizer = catalogue_localizer(entry)?;
+    let mut args = LocalizationArgs::new();
+    args.insert("path", PROBE_PATH.into());
+    let Some(raw) = localizer.lookup(keys::NINJA_GEN_RESERVED_OUTPUT_PATH, Some(&args)) else {
+        bail!(
+            "locale {} has no {} message of its own",
+            entry.tag(),
+            keys::NINJA_GEN_RESERVED_OUTPUT_PATH
         );
-        ensure!(
-            !rendered.contains(keys::NINJA_GEN_RESERVED_OUTPUT_PATH),
-            "locale {} rendered the raw key instead of a message: {rendered:?}",
-            entry.tag()
-        );
-        ensure!(
-            !rendered.contains("{ $path }"),
-            "locale {} rendered the placeable unsubstituted: {rendered:?}",
-            entry.tag()
-        );
-        if let Some(phrase) = superseded_serial_phrase(entry.tag()) {
-            ensure!(
-                !rendered.contains(phrase),
-                "locale {} still renders the superseded serial-only phrase {phrase:?}: {rendered:?}",
-                entry.tag()
-            );
-            replaced += 1;
-        }
-        if let Some(anchor) = generated_build_state_anchor(entry.tag()) {
-            ensure!(
-                rendered.contains(anchor),
-                "locale {} does not render the reviewed generated-build-state phrase {anchor:?}: {rendered:?}",
-                entry.tag()
-            );
-            anchored += 1;
-        }
-        covered += 1;
-    }
+    };
+    Ok(normalize_fluent_isolates(&raw))
+}
+
+/// Assert the rendering invariants every catalogue must satisfy.
+fn assert_rendering_invariants(tag: &str, rendered: &str) -> Result<()> {
+    ensure!(
+        rendered.contains(PROBE_PATH),
+        "locale {tag} rendered {rendered:?}, which does not interpolate the path"
+    );
+    ensure!(
+        !rendered.contains(keys::NINJA_GEN_RESERVED_OUTPUT_PATH),
+        "locale {tag} rendered the raw key instead of a message: {rendered:?}"
+    );
+    ensure!(
+        !rendered.contains("{ $path }"),
+        "locale {tag} rendered the placeable unsubstituted: {rendered:?}"
+    );
+    Ok(())
+}
+
+/// Assert that the superseded serial-only phrase, if any, is absent.
+///
+/// Returns whether this tag had a superseded phrase, so the caller can prove
+/// the whole table was exercised.
+fn assert_superseded_phrase_absent(tag: &str, rendered: &str) -> Result<bool> {
+    let Some(phrase) = superseded_serial_phrase(tag) else {
+        return Ok(false);
+    };
+    ensure!(
+        !rendered.contains(phrase),
+        "locale {tag} still renders the superseded serial-only phrase {phrase:?}: {rendered:?}"
+    );
+    Ok(true)
+}
+
+/// Assert that the reviewed generated-build-state anchor, if any, is present.
+///
+/// Returns whether this tag had a reviewed anchor, so the caller can prove the
+/// whole table was exercised.
+fn assert_generated_anchor_present(tag: &str, rendered: &str) -> Result<bool> {
+    let Some(anchor) = generated_build_state_anchor(tag) else {
+        return Ok(false);
+    };
+    ensure!(
+        rendered.contains(anchor),
+        "locale {tag} does not render the reviewed generated-build-state phrase {anchor:?}: {rendered:?}"
+    );
+    Ok(true)
+}
+
+/// Assert that the sweep covered every locale and both phrase tables.
+fn assert_sweep_coverage(covered: usize, replaced: usize, anchored: usize) -> Result<()> {
     ensure!(
         covered == EXPECTED_SHIPPED_LOCALE_COUNT,
         "the sweep covered {covered} locales, expected {EXPECTED_SHIPPED_LOCALE_COUNT}"
@@ -237,4 +247,26 @@ fn every_catalogue_replaces_the_serial_only_wording_without_fallback() -> Result
         GENERATED_BUILD_STATE_ANCHORS.len()
     );
     Ok(())
+}
+
+/// Every catalogue resolves the new message and no longer renders the old one.
+///
+/// A catalogue that merely inherits the English source would still render in
+/// the fallback sweep, so each resource is built alone. The rendering must
+/// interpolate the probe path, carry neither the raw key nor an unsubstituted
+/// placeable, omit the superseded serial-only phrase, and contain the reviewed
+/// generated-build-state anchor. Every assertion names the offending tag.
+#[test]
+fn every_catalogue_replaces_the_serial_only_wording_without_fallback() -> Result<()> {
+    let mut covered = 0usize;
+    let mut replaced = 0usize;
+    let mut anchored = 0usize;
+    for entry in SUPPORTED_LOCALES {
+        let rendered = render_catalogue_message(entry)?;
+        assert_rendering_invariants(entry.tag(), &rendered)?;
+        replaced += usize::from(assert_superseded_phrase_absent(entry.tag(), &rendered)?);
+        anchored += usize::from(assert_generated_anchor_present(entry.tag(), &rendered)?);
+        covered += 1;
+    }
+    assert_sweep_coverage(covered, replaced, anchored)
 }
