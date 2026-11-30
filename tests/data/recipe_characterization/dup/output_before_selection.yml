@@ -1,0 +1,7 @@
+# A duplicate output precedes the entry's own selection error.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    command: echo 1
+  - name: out
+    rule: nope

@@ -1,0 +1,12 @@
+# A delegating selection precedes a later missing rule.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: b
+  - name: b
+    command: echo b
+targets:
+  - name: out
+    rule: a
+  - name: p
+    rule: nope

@@ -1,0 +1,8 @@
+# Two actions claim the same output.
+netsuke_version: "1.0.0"
+actions:
+  - name: act
+    command: echo 1
+  - name: act
+    command: echo 2
+targets: []

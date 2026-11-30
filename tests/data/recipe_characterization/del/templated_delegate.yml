@@ -1,0 +1,12 @@
+# A delegate name is rendered before it is stored.
+netsuke_version: "1.0.0"
+vars:
+  which: b
+rules:
+  - name: a
+    rule: "{{ which }}"
+  - name: b
+    command: echo b
+targets:
+  - name: out
+    rule: a

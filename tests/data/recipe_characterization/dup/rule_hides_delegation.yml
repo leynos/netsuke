@@ -1,0 +1,12 @@
+# A leading delegating declaration is shadowed by a command.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    rule: b
+  - name: r
+    command: echo second
+  - name: b
+    command: echo b
+targets:
+  - name: out
+    rule: r

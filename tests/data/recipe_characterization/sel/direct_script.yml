@@ -1,0 +1,8 @@
+# A target selects a rule whose recipe is a script.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    script: echo r
+targets:
+  - name: out
+    rule: r

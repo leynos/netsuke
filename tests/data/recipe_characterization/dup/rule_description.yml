@@ -1,0 +1,11 @@
+# The last declaration supplies the description too.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: echo first
+    description: D1
+  - name: r
+    command: echo second
+targets:
+  - name: out
+    rule: r

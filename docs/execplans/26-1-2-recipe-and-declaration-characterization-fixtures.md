@@ -275,6 +275,22 @@ these numbers.
     `docs/users-guide.md` "Rules and recipes", the roadmap allocation bullet
     and 26.1.2 entry, and RFC 0026 `Outstanding decisions` (`D-12`).
 - [ ] `EP-M2` library-boundary corpus, ledger, and contracts.
+  - [x] (2026-11-30) 88 corpus manifests written under
+    `tests/data/recipe_characterization/{sel,miss,del,cyc,dup,dep,var}/`, one
+    per row of `Artefacts and notes`, each opening with a comment stating what
+    the case shows.
+  - [x] (2026-11-30) Corpus re-probed at base `d0b073783` with the plan's probe
+    script against a debug `--features lint` binary. Every row matched the
+    recorded table; `#1183` did not change any corpus outcome. Transcript is
+    the `/tmp/probe-26-1-2.out` run recorded in `Artefacts and notes`.
+  - [x] (2026-11-30) Crate skeleton: `ledger`, `observation`, `rows/*`,
+    `selection_model`, `contracts`, and the file-driven `characterized_case`.
+    The fact types are owned rather than `&'static`: a `&'static` shape cannot
+    be built from a `const fn` (temporaries are not promoted inside one), and
+    an owned shape needs no leak. `recipe_fact` remains the crate's only reader
+    of `Action.recipe` (`C-12`).
+  - [ ] `EP-M2` acceptance: the focused suite green, contract negatives, and
+    the `SF-3b`/`SF-5`–`SF-12` seeded-fault evidence.
 - [ ] `EP-M3` command-line, linter, and behavioural coverage.
 - [ ] `EP-M4` selection properties, seeded faults, and profile evidence.
 - [ ] `EP-M5` documentation closure and roadmap completion.

@@ -1,0 +1,14 @@
+# A delegating selection sits inside a dependency cycle.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: b
+  - name: b
+    command: echo b
+targets:
+  - name: p
+    rule: a
+    deps: q
+  - name: q
+    command: echo q
+    deps: p

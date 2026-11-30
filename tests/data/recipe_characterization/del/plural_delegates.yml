@@ -1,0 +1,12 @@
+# A selected rule delegates to two rules.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: [b, c]
+  - name: b
+    command: echo b
+  - name: c
+    command: echo c
+targets:
+  - name: out
+    rule: a
