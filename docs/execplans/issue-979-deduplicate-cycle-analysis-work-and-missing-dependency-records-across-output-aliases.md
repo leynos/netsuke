@@ -164,6 +164,10 @@ plan repeatedly raised these budgets.
   head: the four-node reversal, direct, transitive, order-only, and
   implicit-output harnesses each FAILED under their seeded fault, and the
   long-cycle property failed with "Long: a constructed cycle must be rejected".
+- [x] (2026-11-30 18:30Z) Third assessment remediation: made V2 and the
+  generated record comparison truncation-aware, added a focused test that
+  compares a truncated report with the independent walk's prefix and rechecks
+  the byte bound, and recorded decision D20. Six oracle tests pass.
 - [ ] `EP-M5`: Complete the pre-readiness assessments, mark the PR ready,
   reconcile the formal review, and merge.
 
@@ -301,6 +305,13 @@ plan repeatedly raised these budgets.
   the tally samples the strategy in a separate run. Date/Author: 2026-11-30,
   babysitting agent.
 
+- D20. Decision: compare truncated reports against a proper prefix of the
+  independent walk and update V2 accordingly. Rationale: the byte budget
+  deliberately retains only a prefix, so an exact-match claim holds only for
+  untruncated reports; the focused test covers the prefix, flag, and byte bound
+  that the small generated graphs cannot reach. Date/Author: 2026-11-30,
+  babysitting agent after the third assessment round.
+
 ## Outcomes & retrospective
 
 The detector now expands each canonical edge once. Measured on the focused
@@ -377,12 +388,13 @@ Invariants:
 - V1: each canonical edge's dependency lists are scanned at most once per
   `analyse` pass, so scans ≤ total declared
   `inputs + implicit_deps + order_only_deps` entries.
-- V2: an acyclic report's retained records exactly match an independent alias
-  walk: one entry per examined absent entry, under the entry alias, including
-  per-edge multiplicity when edges share an absent path. Retained path bytes ≤
-  twice the path bytes examined so far plus 1 KiB of headroom; the budget is
-  accumulated inside the single dependency scan. Once a record does not fit, no
-  later record is retained, and the report carries a truncation flag.
+- V2: an acyclic, untruncated report's records exactly match an independent
+  alias walk: one entry per examined absent entry, under the entry alias,
+  including per-edge multiplicity when edges share an absent path. When the
+  report is truncated, its records are a proper prefix of that walk, the
+  truncation flag is set, and no later record is retained. Retained path bytes
+  ≤ twice the path bytes examined so far plus 1 KiB of headroom; the budget is
+  accumulated inside the single dependency scan.
 - V3: every reported cycle witness is closed and each consecutive pair `(x, y)`
   satisfies: the producer of `x` lists `y` in its `inputs`, `implicit_deps`, or
   `order_only_deps`.
@@ -401,8 +413,10 @@ Methods and evidence:
   `expected_missing_records` walk. Oracle self-tests cover shared absent paths
   across edges, absent order-only entries, and cyclic graphs.
 - The byte-budget regression proves the retained-byte bound, the truncation
-  flag, and sticky truncation; a manifest-lowering test captures the completion
-  log and warning and requires `retained` and `truncated=true`.
+  flag, and sticky truncation; a focused test compares a truncated report with
+  the proper prefix of the independent walk and rechecks the byte bound; a
+  manifest-lowering test captures the completion log and warning and requires
+  `retained` and `truncated=true`.
 - Manifest-lowering tests in
   `tests/ir_from_manifest_tests/canonical_edge_storage.rs` assert one canonical
   edge for 64 aliases, and, for a cyclic variant, an exact missing-record count
@@ -446,3 +460,5 @@ so the cycle assertion itself must fail.
   exact-record oracle with self-tests, manifest-level telemetry test, reseeded
   implicit-output mutation, long-cycle scope wording, and the second tolerance
   revision.
+- 2026-11-30 (fourth): recorded the truncation-aware V2, the independent-prefix
+  test, and decision D20.

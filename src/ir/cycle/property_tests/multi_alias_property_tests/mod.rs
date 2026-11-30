@@ -45,19 +45,7 @@ fn analysis_violations(graph: &BuildGraph) -> Vec<String> {
         violations.push("cycle presence disagrees with the edge-level oracle".to_owned());
     }
     if report.cycle.is_none() {
-        match expected_missing_records(graph) {
-            Some(expected) if expected != report.missing_dependencies => {
-                violations.push(format!(
-                    "missing records {:?} differ from the independent expectation {expected:?}",
-                    report.missing_dependencies,
-                ));
-            }
-            Some(_) => {}
-            None => violations.push(
-                "acyclic report disagreed with the independent walk, which found a cycle"
-                    .to_owned(),
-            ),
-        }
+        violations.extend(record_comparison_violations(graph, &report));
     }
     violations
 }
@@ -190,6 +178,46 @@ fn representative_generated_shapes_satisfy_the_invariants() {
     );
 }
 
+/// Compare an acyclic report with the independent walk, honouring truncation.
+fn record_comparison_violations(
+    graph: &BuildGraph,
+    report: &super::super::CycleDetectionReport,
+) -> Vec<String> {
+    let Some(expected) = expected_missing_records(graph) else {
+        return vec![
+            "acyclic report disagreed with the independent walk, which found a cycle".to_owned(),
+        ];
+    };
+    if !report.truncated {
+        return if expected == report.missing_dependencies {
+            Vec::new()
+        } else {
+            vec![format!(
+                "missing records {:?} differ from the independent expectation {expected:?}",
+                report.missing_dependencies,
+            )]
+        };
+    }
+    let retained = report.missing_dependencies.len();
+    let Some(prefix) = expected.get(..retained) else {
+        return vec![format!(
+            "truncated report retained {retained} records but only {} are expected",
+            expected.len(),
+        )];
+    };
+    let mut violations = Vec::new();
+    if prefix != report.missing_dependencies.as_slice() {
+        violations.push(format!(
+            "truncated records {:?} are not the independent prefix {prefix:?}",
+            report.missing_dependencies,
+        ));
+    }
+    if retained >= expected.len() {
+        violations.push("a truncated report must drop at least one expected record".to_owned());
+    }
+    violations
+}
+
 /// Build a test edge from its output and dependency lists.
 fn test_edge(
     outputs: &[&str],
@@ -285,5 +313,46 @@ fn missing_oracle_reports_cycles_as_unknown() {
     assert!(
         expected_missing_records(&graph).is_none(),
         "a cyclic graph has no complete record set",
+    );
+}
+
+/// A truncated report is a proper prefix of the independent walk.
+#[test]
+fn truncated_report_matches_the_independent_prefix() {
+    let alias = "a".repeat(4_096);
+    let dependencies = (0..256)
+        .map(|index| format!("dependency{index:04}"))
+        .collect::<Vec<_>>();
+    let inputs = dependencies.iter().map(String::as_str).collect::<Vec<_>>();
+    let mut graph = BuildGraph::default();
+    graph
+        .insert_edge(test_edge(&[alias.as_str()], &inputs, &[], &[]))
+        .expect("test graph output aliases must be unique");
+
+    let expected = expected_missing_records(&graph).expect("the graph is acyclic");
+    let report = analyse(&graph);
+
+    assert!(report.truncated, "the long alias must truncate the report");
+    assert!(
+        report.missing_dependencies.len() < expected.len(),
+        "a truncated report must drop at least one record",
+    );
+    let prefix = expected
+        .get(..report.missing_dependencies.len())
+        .expect("a truncated report retains no more records than the walk");
+    assert_eq!(
+        report.missing_dependencies.as_slice(),
+        prefix,
+        "the retained records must be the independent prefix",
+    );
+    let declared_bytes = alias.len() + dependencies.iter().map(String::len).sum::<usize>();
+    let retained_bytes: usize = report
+        .missing_dependencies
+        .iter()
+        .map(|(dependent, dependency)| dependent.as_str().len() + dependency.as_str().len())
+        .sum();
+    assert!(
+        retained_bytes <= super::super::diagnostics::budget_for(declared_bytes),
+        "retained {retained_bytes} bytes must stay within the budget",
     );
 }
