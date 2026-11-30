@@ -8773,6 +8773,28 @@ error, an early return and a panic all stop and reset the one unit the guard
 owns. The probe evidence behind the figures above is recorded in the 4.2.2 and
 4.2.3 ExecPlans under `docs/execplans/`.
 
+The suite is split into support modules beside the crate root, each owning one
+subject: `harness` builds the wrapper command and its test-sized limits, `unit`
+names the one unit a scenario owns and derives its selector and capture path,
+`properties` reads `systemctl show` without treating an unloaded unit's
+defaults as evidence, `manager` decides what a reading means and keeps the
+durable capture and journal reads, `evidence` harvests a finished invocation
+into one report, `host` decides whether the host can run the wrapper at all, and
+`guard` owns teardown through `ScopeGuard`. The scenarios themselves live in
+the crate root, `teardown_tests` and `timeout_tests`. A scenario declares its
+retention as `Retention::Collect` or `Retention::Retain`, and reaches the
+wrapper through `run_scoped` or `spawn_scoped`; it must not build a
+`systemd-run` command of its own.
+
+`make test-kani-scope-wrapper` runs that suite in strict mode, setting
+`NETSUKE_KANI_SCOPE_WRAPPER_STRICT=1`. The Makefile holds the value in
+`KANI_SCOPE_WRAPPER_STRICT`, whose default is `1`, and exports it under the
+name the suite reads. In strict mode a missing host prerequisite is a failure;
+without it the scenario prints `skipped: <scenario> — <reason>` and passes, and
+the suite's Nextest override keeps that line visible. A green non-strict run is
+therefore not evidence that the wrapper was exercised, and a change that drops
+the export would silently turn a strict lane into a skipping one.
+
 ### Kani harness inventory
 
 The IR harnesses are declared by the modules they verify, under

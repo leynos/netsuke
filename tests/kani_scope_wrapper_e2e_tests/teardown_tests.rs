@@ -74,7 +74,7 @@ fn pre_launch_refusal_reports_the_launchers_diagnostic() -> Result<()> {
             Retention::Collect,
             "exit 0",
         )?;
-        let outcome = Outcome::harvest(scope.unit(), &output)?;
+        let outcome = Outcome::harvest(scope.unit(), &output);
         ensure!(
             outcome.caller_code == Some(1),
             "a unit name that is still loaded should be refused before the payload \
@@ -134,8 +134,12 @@ fn guard_tears_down_the_scope_after_a_body_error() -> Result<()> {
         capture_exists(&unit)?,
         "the capture must be retained when the body fails"
     );
-    remove_capture(&unit)?;
-    ensure_own_unit_settled(&unit, "a body error must not leave its scope failed")
+    // Settle first, then remove: if the scope was left failed, that failure is
+    // the one a reader needs, and the capture is the payload evidence that
+    // explains it. Deleting first would discard the evidence before the check
+    // that may need it.
+    ensure_own_unit_settled(&unit, "a body error must not leave its scope failed")?;
+    remove_capture(&unit)
 }
 
 /// A panic unwinds through the guard, which tears the unit down from `Drop`.

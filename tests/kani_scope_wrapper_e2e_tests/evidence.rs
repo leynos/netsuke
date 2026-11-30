@@ -44,8 +44,13 @@ pub(super) struct Outcome {
     pub(super) caller_stderr: String,
     /// A bounded extract of the unit's journal, or why it was unavailable.
     pub(super) journal: Journal,
-    /// The manager's state, or `None` when the unit is already unloaded.
-    snapshot: Option<ScopeSnapshot>,
+    /// The manager's state, `None` when the unit is already unloaded, or the
+    /// reason the query failed.
+    ///
+    /// A failed read is kept rather than propagated: the caller's diagnostic is
+    /// already in hand, and returning the query error alone would discard the
+    /// very evidence that explains a scope which never started.
+    snapshot: Read<Option<ScopeSnapshot>>,
 }
 
 /// Something the harvest tried to read, with the reason when it could not be.
@@ -71,8 +76,8 @@ impl Outcome {
     /// scope as well as a retained one. No individual read aborts the harvest:
     /// a scope that never started leaves no capture, and the useful evidence
     /// then is the caller's own diagnostic.
-    pub(super) fn harvest(unit: &Unit, caller: &Output) -> Result<Self> {
-        Ok(Self {
+    pub(super) fn harvest(unit: &Unit, caller: &Output) -> Self {
+        Self {
             unit: unit.clone(),
             caller_success: caller.status.success(),
             caller_code: caller.status.code(),
@@ -80,8 +85,11 @@ impl Outcome {
             capture: read_capture(unit),
             caller_stderr: String::from_utf8_lossy(&caller.stderr).trim().to_owned(),
             journal: journal_extract(unit),
-            snapshot: scope_snapshot(unit)?,
-        })
+            snapshot: match scope_snapshot(unit) {
+                Ok(snapshot) => Read::Ok(snapshot),
+                Err(err) => Read::Failed(format!("{err:#}")),
+            },
+        }
     }
 
     /// The captured output, or an empty string when it could not be read.
@@ -133,10 +141,16 @@ impl Outcome {
     /// them would turn "the evidence is gone" into a fabricated `success`.
     pub(super) fn loaded_state(&self) -> Result<(&str, &str)> {
         match &self.snapshot {
-            Some(snapshot) => Ok((snapshot.active.as_str(), snapshot.result.as_str())),
-            None => anyhow::bail!(
+            Read::Ok(Some(snapshot)) => Ok((snapshot.active.as_str(), snapshot.result.as_str())),
+            Read::Ok(None) => anyhow::bail!(
                 "{}.scope is no longer loaded, so its Result cannot be read; an \
                  unloaded unit answers property queries with defaults: {}",
+                self.unit,
+                self.describe()
+            ),
+            Read::Failed(reason) => anyhow::bail!(
+                "the manager could not be asked about {}.scope, so its Result is \
+                 unknown rather than unavailable: {reason}; {}",
                 self.unit,
                 self.describe()
             ),
@@ -148,8 +162,14 @@ impl Outcome {
     /// `expectation` states what the scenario claimed, so the diagnostic reads
     /// as the claim that was contradicted rather than as a bare state dump.
     pub(super) fn ensure_no_failed_scope(&self, expectation: &str) -> Result<()> {
-        let Some(snapshot) = &self.snapshot else {
-            return Ok(());
+        let snapshot = match &self.snapshot {
+            Read::Ok(Some(snapshot)) => snapshot,
+            Read::Ok(None) => return Ok(()),
+            Read::Failed(reason) => anyhow::bail!(
+                "{expectation}, but {}.scope's state could not be read: {reason}; {}",
+                self.unit,
+                self.describe()
+            ),
         };
         ensure!(
             state_is_clean(snapshot),
@@ -178,7 +198,7 @@ impl Outcome {
             describe_caller(self.caller_code),
             self.capture_path,
             describe_capture(&self.capture),
-            describe_snapshot(self.snapshot.as_ref()),
+            describe_snapshot(&self.snapshot),
             caller_stderr,
             self.describe_journal()
         )
@@ -235,7 +255,15 @@ fn describe_state(snapshot: &ScopeSnapshot) -> String {
 ///
 /// Takes `Option<&T>` rather than `&Option<T>` so the caller's borrow is what
 /// travels: the snapshot is never cloned for a diagnostic.
-fn describe_snapshot(snapshot: Option<&ScopeSnapshot>) -> String {
+fn describe_snapshot(snapshot: &Read<Option<ScopeSnapshot>>) -> String {
+    match snapshot {
+        Read::Failed(reason) => format!("<the manager could not be queried: {reason}>"),
+        Read::Ok(state) => describe_loaded(state.as_ref()),
+    }
+}
+
+/// Render a successful snapshot read, saying so when the unit is unloaded.
+fn describe_loaded(snapshot: Option<&ScopeSnapshot>) -> String {
     snapshot.map_or_else(
         || {
             concat!(

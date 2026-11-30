@@ -57,13 +57,7 @@ fn missing_prerequisite() -> Result<Option<String>> {
             "`systemctl` disappeared between two probes".to_owned(),
         ));
     };
-    let text = String::from_utf8_lossy(&version.stdout);
-    let major = text
-        .lines()
-        .next()
-        .and_then(|line| line.split_whitespace().nth(1))
-        .and_then(|raw| raw.split('-').next())
-        .and_then(|raw| raw.parse::<u32>().ok());
+    let major = systemd_major(&String::from_utf8_lossy(&version.stdout));
     // The arm binds `found`, not `major` or `version`: either name is already
     // taken by an enclosing binding in this function, and this repository
     // denies both `clippy::shadow-reuse` and `clippy::shadow-unrelated`.
@@ -86,7 +80,21 @@ fn missing_prerequisite() -> Result<Option<String>> {
     // and so does one whose cgroup tree is not mounted where the unified
     // hierarchy puts it: both are "cannot run the wrapper", not "the suite is
     // broken".
-    Ok(check_delegation())
+    check_delegation()
+}
+
+/// The major version a `systemctl --version` banner reports.
+///
+/// The banner's first line is `systemd 257 (257.9-1.fc42)`, so the version is
+/// the second word with any package suffix removed. `None` means the banner
+/// was not understood, which the caller reports as an absent prerequisite
+/// rather than defaulting to a version that would silently pass the floor.
+fn systemd_major(text: &str) -> Option<u32> {
+    text.lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|raw| raw.split('-').next())
+        .and_then(|raw| raw.parse::<u32>().ok())
 }
 
 /// The controllers the wrapper's resource properties need in the user manager.
@@ -112,32 +120,29 @@ const REQUIRED_CONTROLLERS: [&str; 3] = ["cpu", "memory", "pids"];
 /// enable `cpu` and `memory`. Requiring them pre-enabled would reject a
 /// perfectly capable host — the failure mode this prerequisite check exists to
 /// avoid.
-fn check_delegation() -> Option<String> {
-    let manager_cgroup = format!(
-        "/sys/fs/cgroup/user.slice/user-{}.slice/user@{}.service",
-        rustix_uid(),
-        rustix_uid()
-    );
+fn check_delegation() -> Result<Option<String>> {
+    let uid = caller_uid()?;
+    let manager_cgroup = format!("/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service");
     let Ok(cgroup) = Dir::open_ambient_dir("/sys/fs/cgroup", ambient_authority()) else {
-        return Some(
+        return Ok(Some(
             "/sys/fs/cgroup is not available, so cgroup delegation cannot be confirmed".to_owned(),
-        );
+        ));
     };
     let relative = manager_cgroup.trim_start_matches("/sys/fs/cgroup/");
     let Ok(available) = cgroup.read_to_string(format!("{relative}/cgroup.controllers")) else {
-        return Some(format!(
+        return Ok(Some(format!(
             "{manager_cgroup}/cgroup.controllers is missing, so the user manager's own \
              cgroup cannot be inspected; a cgroup v1 host reports the same"
-        ));
+        )));
     };
     let missing = missing_controllers(&available, &REQUIRED_CONTROLLERS);
     if missing.is_empty() {
-        return None;
+        return Ok(None);
     }
-    Some(format!(
+    Ok(Some(format!(
         "the user manager's cgroup at {manager_cgroup} does not offer {missing:?} in \
          cgroup.controllers"
-    ))
+    )))
 }
 
 /// The subset of `required` that `listing` does not name.
@@ -157,15 +162,27 @@ fn missing_controllers(listing: &str, required: &[&str]) -> Vec<String> {
 }
 
 /// The caller's numeric user id, without a `libc` dependency in this crate.
-fn rustix_uid() -> u32 {
+///
+/// A failure is an error rather than a fallback. An invented id would build a
+/// path such as `user-4294967295.slice`, whose absent `cgroup.controllers`
+/// would then be reported as "this host cannot delegate cgroups" — a skip that
+/// names the wrong cause and hides a broken `id` call behind it.
+fn caller_uid() -> Result<u32> {
     // `id -u` is the one value every host running this suite can answer, and
     // the suite already shells out to `systemctl` for everything else.
-    std::process::Command::new("id")
+    let output = Command::new("id")
         .arg("-u")
         .output()
-        .ok()
-        .and_then(|output| String::from_utf8_lossy(&output.stdout).trim().parse().ok())
-        .unwrap_or(u32::MAX)
+        .context("read the caller's user id with `id -u`")?;
+    ensure!(
+        output.status.success(),
+        "`id -u` exited {:?}: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    let raw = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    raw.parse::<u32>()
+        .with_context(|| format!("`id -u` reported a non-numeric user id: {raw:?}"))
 }
 
 /// Run one probe, mapping "the program is not installed" to `None`.
@@ -214,4 +231,78 @@ pub(super) fn skip(scenario: &str, reason: &str) -> Result<()> {
     );
     eprintln!("skipped: {scenario} — {reason}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! Prerequisite decisions that need no systemd manager to exercise.
+    //!
+    //! These cover the parts of the probe that decide *what a reading means*:
+    //! which controllers count as offered, and which `systemctl --version`
+    //! outputs yield a usable major version. The probes themselves need a live
+    //! manager and are covered by the end-to-end scenarios.
+
+    use anyhow::{Result, ensure};
+
+    use super::{REQUIRED_CONTROLLERS, missing_controllers, systemd_major};
+
+    /// A controller offered in the manager's own cgroup is not reported.
+    #[test]
+    fn offered_controllers_are_not_missing() -> Result<()> {
+        let listing = "cpuset cpu io memory hugetlb pids rdma misc";
+        let missing = missing_controllers(listing, &REQUIRED_CONTROLLERS);
+        ensure!(
+            missing.is_empty(),
+            "offered controllers were reported missing: {missing:?}"
+        );
+        Ok(())
+    }
+
+    /// `cpuset` must not answer for `cpu`, which a substring test would allow.
+    #[test]
+    fn a_similarly_named_controller_does_not_count() -> Result<()> {
+        let listing = "cpuset memory pids";
+        let missing = missing_controllers(listing, &REQUIRED_CONTROLLERS);
+        ensure!(
+            missing == ["cpu"],
+            "a `cpuset` entry must not answer for `cpu`, got {missing:?}"
+        );
+        Ok(())
+    }
+
+    /// The `+`/`-` prefix systemd writes is stripped before comparison.
+    #[test]
+    fn sign_prefixed_entries_count_by_name() -> Result<()> {
+        let listing = "+cpu -memory +pids";
+        let missing = missing_controllers(listing, &REQUIRED_CONTROLLERS);
+        ensure!(
+            missing.is_empty(),
+            "sign-prefixed controllers were reported missing: {missing:?}"
+        );
+        Ok(())
+    }
+
+    /// The version is the number after `systemd` and before any suffix.
+    #[test]
+    fn the_version_is_read_before_a_package_suffix() -> Result<()> {
+        let text = "systemd 257 (257.9-1.fc42)\n+PAM +AUDIT";
+        ensure!(
+            systemd_major(text) == Some(257),
+            "expected the major version 257, got {:?}",
+            systemd_major(text)
+        );
+        Ok(())
+    }
+
+    /// An unparsable banner yields `None` rather than a default.
+    #[test]
+    fn an_unreadable_banner_yields_nothing() -> Result<()> {
+        let text = "not a systemd banner";
+        ensure!(
+            systemd_major(text).is_none(),
+            "expected no version, got {:?}",
+            systemd_major(text)
+        );
+        Ok(())
+    }
 }

@@ -179,7 +179,7 @@ fn successful_payload_exits_zero_and_capture_is_complete() -> Result<()> {
             Retention::Retain,
             &format!("echo {marker}; echo second-line; exit 0"),
         )?;
-        let outcome = Outcome::harvest(scope.unit(), &output)?;
+        let outcome = Outcome::harvest(scope.unit(), &output);
         ensure!(
             outcome.caller_success,
             "a successful payload should exit 0, got {:?} (stderr: {}): {}",
@@ -221,7 +221,7 @@ fn failing_payload_propagates_through_tee_with_pipefail() -> Result<()> {
             Retention::Retain,
             "echo verifier-failed; exit 7",
         )?;
-        let outcome = Outcome::harvest(scope.unit(), &output)?;
+        let outcome = Outcome::harvest(scope.unit(), &output);
         ensure!(
             outcome.caller_code == Some(7),
             "a failing verifier piped through tee should reach the caller as 7, got {}: {}",
@@ -254,7 +254,7 @@ fn failing_payload_is_masked_without_pipefail() -> Result<()> {
     }
     with_scope(scenario, |scope| {
         let output = run_without_pipefail(scope.unit(), ROUTINE_RUNTIME_CAP)?;
-        let outcome = Outcome::harvest(scope.unit(), &output)?;
+        let outcome = Outcome::harvest(scope.unit(), &output);
         ensure!(
             outcome.caller_success,
             "without pipefail the pipeline status is tee's, so the caller should see 0, got {}: {}",
@@ -296,7 +296,7 @@ fn collected_scope_unloads_after_a_stopped_payload() -> Result<()> {
         // The journal's escalation entry is written when the grace lapses, so
         // the unit has to be gone before the extract is complete.
         wait_until_unloaded(scope.unit())?;
-        let mut outcome = Outcome::harvest(scope.unit(), &output)?;
+        let mut outcome = Outcome::harvest(scope.unit(), &output);
         // Collection proves the unit is gone, not that journald has flushed it:
         // when `--sync` is refused the final entries may still be in flight.
         outcome.settle_journal(&[
@@ -360,7 +360,7 @@ fn collected_scope_propagates_a_failing_status_without_accumulating() -> Result<
             "echo verifier-failed; exit 7",
         )?;
         wait_until_unloaded(scope.unit())?;
-        let outcome = Outcome::harvest(scope.unit(), &output)?;
+        let outcome = Outcome::harvest(scope.unit(), &output);
 
         ensure!(
             outcome.caller_code == Some(7),

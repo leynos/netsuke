@@ -47,7 +47,7 @@ fn sigterm_ignoring_payload_is_stopped_after_the_grace_period() -> Result<()> {
             &format!("trap '' TERM; sleep {}", PAYLOAD_LIFETIME.as_secs()),
         )?;
         let lifetime = wait_for_terminal(scope.unit())?;
-        let outcome = Outcome::harvest(scope.unit(), &output)?;
+        let outcome = Outcome::harvest(scope.unit(), &output);
 
         // The payload cannot have finished on its own: it was told to sleep
         // far longer than the bound, and it ignores the polite signal.
@@ -106,7 +106,7 @@ fn stop_grace_is_additive_to_the_runtime_cap() -> Result<()> {
             &format!("trap '' TERM; sleep {}", PAYLOAD_LIFETIME.as_secs()),
         )?;
         let lifetime = wait_for_terminal(scope.unit())?;
-        let outcome = Outcome::harvest(scope.unit(), &output)?;
+        let outcome = Outcome::harvest(scope.unit(), &output);
 
         // The bound is the *sum*. A nested grace stops the payload at the cap;
         // an additive one carries it to cap plus grace. The tolerance has to
@@ -170,7 +170,7 @@ fn journal_records_the_runtime_limit_and_the_kill() -> Result<()> {
             &format!("trap '' TERM; sleep {}", PAYLOAD_LIFETIME.as_secs()),
         )?;
         let _ = wait_for_terminal(scope.unit())?;
-        let mut outcome = Outcome::harvest(scope.unit(), &output)?;
+        let mut outcome = Outcome::harvest(scope.unit(), &output);
         // Wait for the entries this test asserts on. A successful `--sync`
         // makes the first read final; a refused one does not, and the final
         // stop entries may still be arriving.
