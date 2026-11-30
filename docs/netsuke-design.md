@@ -649,9 +649,12 @@ operator configuration may lower these limits; project configuration, including
 every file in the project's `extends` chain, must not widen them, and
 `manifest_expanded_bytes` follows the same narrowing-only rule. A malformed,
 non-positive, or otherwise unrepresentable budget value is a configuration
-error rather than an omitted setting. The loader emits a localized redacted
-exhaustion diagnostic before constructing proportional output or cloned
-expansion data.
+error rather than an omitted setting. The source and item charge is taken
+before an expansion clone is constructed, so an entry that cannot fit the
+remaining allowance is refused first; only serialization growth observed while
+writing `vars.item` is charged after that allocation. The loader otherwise
+emits a localized redacted exhaustion diagnostic before constructing
+proportional output or cloned expansion data.
 
 Large sets of similar outputs or setup actions can clutter a manifest when
 written individually. Netsuke supports a `foreach` entry within top-level
