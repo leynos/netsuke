@@ -160,7 +160,10 @@ plan repeatedly raised these budgets.
   independent alias walk, added manifest-level truncation-telemetry coverage,
   reseeded the implicit-output mutation so it preserves fixture counts, and
   scoped the long-cycle documentation. Focused Clippy, 61 cycle tests, and the
-  new oracle tests pass.
+  new oracle tests pass. All six mutation patches were revalidated at this
+  head: the four-node reversal, direct, transitive, order-only, and
+  implicit-output harnesses each FAILED under their seeded fault, and the
+  long-cycle property failed with "Long: a constructed cycle must be rejected".
 - [ ] `EP-M5`: Complete the pre-readiness assessments, mark the PR ready,
   reconcile the formal review, and merge.
 
