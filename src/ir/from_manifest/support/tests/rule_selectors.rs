@@ -153,14 +153,17 @@ fn one_omitted_name_selects_the_singular_variant(en_localizer: EnLocalizer) {
 }
 
 proptest! {
-    /// The selection is exactly the stable prefix of a full sort.
+    /// The selection is exactly the prefix a full sort would report.
     ///
-    /// Generated names repeat over a small alphabet, so duplicates exercise
-    /// the stability requirement: the retained sample must keep equal names
-    /// in input order, and must never return a name a full sort would rank
-    /// after the eighth.
+    /// Generated names repeat over a small alphabet. Equal `String` values are
+    /// indistinguishable in the output, so this oracle checks the retained
+    /// values and their multiplicity rather than the identity order of equal
+    /// names: it cannot observe whether two `"a"` entries swapped. The
+    /// implementation's scan inserts after equal entries, so inspection shows
+    /// their input order survives. What the property does prove is that no
+    /// name a full sort ranks after the cap is ever retained.
     #[test]
-    fn smallest_names_is_the_stable_prefix_of_a_full_sort(
+    fn smallest_names_is_the_prefix_of_a_full_sort(
         names in prop::collection::vec("[a-c]{1,3}", 0..40),
     ) {
         let mut expected = names.clone();
