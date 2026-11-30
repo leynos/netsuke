@@ -546,6 +546,16 @@ those summaries can opt into `VerboseTimingReporter::with_writer`; the
 [developers' guide](developers-guide.md#verbose-timing-sink) documents the
 owned sink and completion-ordering contract.
 
+### `Action` gains the hidden-output opt-in
+
+`netsuke::ir::Action` gains `names_hidden_output: bool`. It defaults to `false`
+and is omitted from the serialized action, so an action that does not opt in
+keeps its digest and its generated text. A caller that constructs `Action` as a
+struct literal must now name the field; a caller that deserializes one receives
+the default. The
+[users' guide](users-guide.md#rely-on-phony-and-always-work-running) describes
+what opting in does and when a graph is refused for it.
+
 ### `InvalidCommand` carries a fixed rejection reason
 
 The next pre-release (`v0.1.0-beta5`) changes `IrGenError::InvalidCommand`: its
