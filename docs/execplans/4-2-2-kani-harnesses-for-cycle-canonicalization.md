@@ -1228,7 +1228,7 @@ collected:
 ```bash
 rundir=$(mktemp -d /tmp/kani-ir-netsuke-4-2-2-kani-harnesses-for-cycle-canonicalization.XXXXXXXX)
 capture=$rundir/output.log
-unit=netsuke-kani-${rundir##*.}
+unit=netsuke-kani-${rundir##*/}
 caller_status=0
 
 CAPTURE="$capture" UNIT="$unit" systemd-run \
@@ -1267,9 +1267,10 @@ the reason the pipeline travels as the scope's payload.
 accumulate. The status sidecar written by the invoking shell is what survives
 the unit: it records the caller's `$?` and the unit name, and the unit name
 still addresses the journal after collection. The run identity comes from
-`mktemp -d`, which allocates a directory only this invocation can own, so a
-concurrent run cannot collide with this unit name and each run keeps its own
-capture, sidecar and journal. A run whose evidence includes the scope's own
+`mktemp -d`, which allocates a directory only this invocation can own, and the
+unit name takes that directory's whole base name rather than its random suffix
+alone, so no two documented commands can agree on one unit. Each run keeps its
+own capture, sidecar and journal. A run whose evidence includes the scope's own
 `Result` must instead defer collection, read the loaded unit, and reset it by
 exact name — see "Routine collection and deferred collection" in
 [`docs/developers-guide.md`](../developers-guide.md).

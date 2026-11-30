@@ -1240,7 +1240,7 @@ group it inherited, so the signal still reaches it.
 ```bash
 rundir=$(mktemp -d /tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation.XXXXXXXX)
 capture=$rundir/output.log
-unit=netsuke-kani-${rundir##*.}
+unit=netsuke-kani-${rundir##*/}
 caller_status=0
 
 CAPTURE="$capture" UNIT="$unit" systemd-run \
@@ -1270,10 +1270,11 @@ unloads it whether it succeeded or failed, so a routine run leaves nothing for
 a later reset. The sidecar keeps the caller's `$?` and the unit name after the
 unit itself is gone; the name still addresses the journal. The run identity
 comes from `mktemp -d`, which allocates a directory only this invocation can
-own, so a concurrent run cannot collide with this unit name and each run keeps
-its own capture, sidecar and journal. Read `Result=` only from a unit whose
-`LoadState` is `loaded`, and defer collection for a run whose evidence is that
-`Result` — see "Kani scope wrapper" in
+own, and the unit name takes that directory's whole base name rather than its
+random suffix alone, so no two documented commands can agree on one unit. Each
+run keeps its own capture, sidecar and journal. Read `Result=` only from a unit
+whose `LoadState` is `loaded`, and defer collection for a run whose evidence is
+that `Result` — see "Kani scope wrapper" in
 [`docs/developers-guide.md`](../developers-guide.md).
 
 To iterate on a single harness, add

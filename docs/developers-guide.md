@@ -8418,7 +8418,7 @@ full, the wrapper around `make kani-ir` is:
 ```bash
 rundir=$(mktemp -d /tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation.XXXXXXXX)
 capture=$rundir/output.log
-unit=netsuke-kani-${rundir##*.}
+unit=netsuke-kani-${rundir##*/}
 caller_status=0
 
 CAPTURE="$capture" UNIT="$unit" systemd-run \
@@ -8449,10 +8449,13 @@ invocation inherits, which is what keeps the unit name in the command and in
 the sidecar identical without writing it twice.
 
 The run identity is allocated atomically: `mktemp -d` creates a directory only
-this invocation can own, and the unit name, capture, status sidecar and journal
-are all derived from it. Two concurrent invocations therefore cannot share a
-unit name — `systemd-run` refuses a name that is already loaded — and each run
-writes its own evidence instead of truncating an earlier run's.
+this invocation can own, and the capture, status sidecar, journal and unit name
+are all derived from it. The unit takes the directory's *whole* base name, not
+just its random suffix: `mktemp`'s six random characters are only unique within
+one template, so two documented commands with different prefixes could
+otherwise produce the same unit name. Two concurrent invocations therefore
+cannot share a unit name — `systemd-run` refuses a name that is already loaded
+— and each run writes its own evidence instead of truncating an earlier run's.
 
 Two details keep the sidecar honest at a non-zero status. The
 `|| caller_status=$?` is what makes the snippet survive `set -e`: a bare
