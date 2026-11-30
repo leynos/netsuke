@@ -31,9 +31,6 @@ name: Release Binary
           otherwise `main`. Any other value is resolved as a Git ref, and a
           branch name also as its `origin/` remote-tracking branch. A
           publishing run admits only canaries that built its own commit.
-          No trigger in this repository sets it yet: the pinned release-mode
-          resolver refuses `workflow_dispatch`, so a manual rehearsal that
-          would offer it waits on that support.
         required: false
         type: string
         default: ''
@@ -83,9 +80,14 @@ permissions: {}
 # push of the tag replaces the second while it waits; the newest push is the
 # one to publish, so that is wanted. A superseded dry run is still cancelled,
 # because release-dry-run.yml's own group cancels the whole caller run, this
-# called workflow included.
+# called workflow included. A manual dispatch is isolated on its own run
+# identifier: it has no successor whose work should replace a pending run, and
+# sharing the ref group would let a third dispatch replace a second still
+# waiting or collide with a tag release.
 concurrency:
-  group: release-${{ github.ref }}
+  group: >-
+    release-${{ github.event_name == 'workflow_dispatch' && github.run_id ||
+    github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -162,7 +164,7 @@ jobs:
       - id: release_modes
         name: Determine release modes
         uses: >-
-          leynos/shared-actions/.github/actions/determine-release-modes@2f58fab140cc8dfe69756aaa6a3bbb987c426023
+          leynos/shared-actions/.github/actions/determine-release-modes@46fdc6895e463f3b4eb6f015cdb983ba4b4e705f
       - id: release_authorization
         name: Authorize release writes
         # The pinned resolver answers `should-publish: true` for every push
@@ -360,12 +362,16 @@ jobs:
     # tests/workflow_contracts/release_dry_run_smoke_test.py holds all three
     # halves.
     #
-    # The one dry-run event CI does not also answer is `ready_for_review`:
-    # `ci.yml` runs on opened, synchronize and reopened only. A draft marked
-    # ready after its base moved gets a new merge ref and no CI run, so the
-    # smoke runs for that event rather than be skipped with nothing covering
-    # it.
-    if: needs.metadata.outputs.dry_run != 'true' || github.event.action == 'ready_for_review'
+    # The one pull-request dry-run event CI does not also answer is
+    # `ready_for_review`: `ci.yml` runs on opened, synchronize and reopened
+    # only. A draft marked ready after its base moved gets a new merge ref and
+    # no CI run, so the smoke runs for that event rather than be skipped with
+    # nothing covering it. A manual dispatch is not a pull request at all, so
+    # `ci.yml` never ran for it and the smoke must run here.
+    if: >-
+      needs.metadata.outputs.dry_run != 'true' ||
+      github.event.action == 'ready_for_review' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:

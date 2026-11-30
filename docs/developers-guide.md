@@ -1913,12 +1913,13 @@ fake `git` and `cargo` adapters loaded from
 
 A pull request's dry run rehearses the whole release, canaries included, when
 the pull request is marked ready for review, and publishes nothing; the canary
-provenance and evidence artefacts are still uploaded. There is no manual
-rehearsal trigger: `release.yml`'s metadata job resolves its modes through the
-pinned `determine-release-modes` action from `leynos/shared-actions`, which
-accepts only `push`, `workflow_call`, and `pull_request` events and refuses
-`workflow_dispatch`. `tests/workflow_release_canaries.rs` holds the dry run to
-the events that resolver accepts.
+provenance and evidence artefacts are still uploaded. A maintainer can also
+rehearse on demand by dispatching `release-dry-run.yml`, which declares
+`workflow_dispatch` with a `candidate-ref` input; the pinned
+`determine-release-modes` action from `leynos/shared-actions` treats that event
+as a forced, non-publishing dry run. `tests/workflow_release_canaries.rs` holds
+the dispatch trigger, its input and forwarding, and the pull-request activity
+set to the rehearsal they declare.
 
 ## Toolchain and borrow checker
 
@@ -3038,14 +3039,45 @@ account's pool of concurrent GitHub-hosted runners. The gating
 `build-test-windows` queues for that pool alongside the dry run's own Windows
 and macOS builds, and Ubicloud has no Windows runners to move either to.
 
+The same workflow also declares `workflow_dispatch`, so a maintainer can
+rehearse a chosen candidate on demand:
+
+```sh
+gh workflow run release-dry-run.yml --ref main -f candidate-ref=auto
+```
+
+The Actions UI's **Run workflow** control is equivalent. The workflow file must
+exist on the default branch for GitHub to offer the trigger; the dispatch may
+then target another branch or tag with `--ref`, with `main` the recommended
+base. The `candidate-ref` input defaults to `auto`, which selects the newest
+`-rcN` tag while it is also the newest version tag and otherwise `main`; an
+explicit tag or branch rehearses that candidate. The shared
+`determine-release-modes` resolver treats a dispatch as a forced dry run and
+refuses a contradictory `publish` or `dry-run` request, so a dispatch never
+publishes and never uploads workflow artefacts:
+`should_upload_workflow_artifacts` stays false. Package artefacts still upload
+under `should_upload_package_artifacts` for the staging rehearsal. A dispatch
+is not a pull request, so `ci.yml` did not run for it and the Windows native
+smoke runs as a release-side event. The smoke and the staging release build the
+dispatched ref's `github.sha`, while the downstream canaries build the selected
+candidate; admission is report-only on a dispatch, so a candidate other than
+`github.sha` produces evidence that cannot admit a release.
+
+The `auto` rule's exact ordering remains an open question on
+[#598](https://github.com/leynos/netsuke/issues/598). An undotted `rcN` is
+compared as text, so `rc10` ranks below `rc2`; whether it should rank
+numerically is undecided. A stable tag outranks an RC of the same version, so
+`auto` falls back to `main` rather than rehearsing the newest RC; whether a
+stable tag should supersede an RC is also undecided. Pass an explicit
+`candidate-ref` when a rehearsal must pin a particular candidate.
+
 The dry run still enters the `release` job to rehearse staging. The package
-jobs upload their packages as workflow artefacts under
-`should_upload_package_artifacts`; the release job downloads them, hoists and
-validates the cargo-binstall archive pairs, then asks the shared
-`upload-release-assets` action to validate the upload plan. Its `dry-run` input
-prevents any release upload, and the draft-creation step is publish-only. Build
-diagnostic artefacts remain behind `should_upload_workflow_artifacts`, which
-stays false during dry runs.
+jobs upload their package artefacts under `should_upload_package_artifacts`;
+the release job downloads them, hoists and validates the cargo-binstall archive
+pairs, then asks the shared `upload-release-assets` action to validate the
+upload plan. Its `dry-run` input prevents any release upload, and the
+draft-creation step is publish-only. Build diagnostic artefacts remain behind
+`should_upload_workflow_artifacts`, which stays false during dry runs.
 
 The publishing lane takes the same download and hoist path but hands the result
 to `./.github/actions/upload-declared-assets` instead. Its interface is three
@@ -3322,17 +3354,28 @@ compare.
 The skip applies only to events that `ci.yml` also answers. The dry run answers
 `ready_for_review` and `ci.yml` does not, so a draft marked ready after its
 base moved has a new merge ref and no gate run. For that event the smoke runs:
-`if: needs.metadata.outputs.dry_run != 'true' || github.event.action == 'ready_for_review'`.
-The disjunct can only make the job run more often.
 
-`tests/workflow_contracts/release_dry_run_smoke_test.py` holds four things. The
+```yaml
+if: >-
+  needs.metadata.outputs.dry_run != 'true' ||
+  github.event.action == 'ready_for_review' ||
+  github.event_name == 'workflow_dispatch'
+```
+
+A manual dispatch is not a pull request at all, so `ci.yml` never runs for it
+and the smoke must run as a release-side event. Each disjunct can only make the
+job run more often.
+
+`tests/workflow_contracts/release_dry_run_smoke_test.py` holds five things. The
 condition is compared whole, so a tagged release still runs the job. `release`
 still needs it. The pull-request gate runs the same smoke, with the same
 invocation token for token. `ci.yml` calls the Windows gate on every event but
 the nightly Kani schedule (ADR-0039), so the contract admits exactly
 `if: github.event_name != 'schedule'` on that call, which is true on every pull
 request, and refuses any other condition. And the dry run's event types outside
-`ci.yml`'s set are exactly the ones the condition exempts.
+`ci.yml`'s set are exactly the ones the condition exempts. A fifth check holds
+the dispatch exemption: a dispatch is not a pull request, so the smoke runs as
+a release-side event.
 
 ## Release-admission observability
 
@@ -3848,21 +3891,21 @@ the builds and package validation, while the registry publisher and GitHub
 writer are skipped. A tagged publishing run reaches the crates.io publisher and
 the separate GitHub release writer after their prerequisites succeed.
 
-| Job                           | Needs                                                                                    | Permissions                         | Mode                           |
-| ----------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------ |
-| `metadata`                    | —                                                                                        | `contents: read`                    | always                         |
-| `build-linux`                 | `metadata`                                                                               | `contents: read`                    | always                         |
-| `build-windows`               | `metadata`                                                                               | `contents: read`                    | always                         |
-| `build-macos`                 | `metadata`                                                                               | `contents: read`                    | always                         |
-| `windows-native-recipe-smoke` | `metadata`                                                                               | `contents: read`                    | publish or PR ready-for-review |
-| `release-admission-canaries`  | `metadata`                                                                               | `contents: read`, `actions: read`   | always                         |
-| `package-crate`               | `metadata`                                                                               | `contents: read`                    | always                         |
-| `publish-crates-io`           | all six validation jobs and `package-crate`                                              | `contents: read`, `id-token: write` | `should_publish == 'true'`     |
-| `release`                     | `metadata`, the three builds, `windows-native-recipe-smoke`                              | `contents: read`                    | `dry_run == 'true'`            |
-| `publish-release`             | the same seven as `publish-crates-io`                                                    | `contents: write`                   | `should_publish == 'true'`     |
-| `verify-release-inventory`    | `metadata`, `package-crate`, `release-admission-canaries`, both publishers               | `contents: write`                   | both publishers succeeded      |
-| `finalize-github-release`     | `metadata`, `package-crate`, `release-admission-canaries`, both publishers, the verifier | `contents: write`                   | every prerequisite succeeded   |
-| `consumer-smoke`              | `metadata`, `package-crate`, `finalize-github-release`                                   | `contents: read`                    | every prerequisite succeeded   |
+| Job                           | Needs                                                                                    | Permissions                         | Mode                                      |
+| ----------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------- |
+| `metadata`                    | —                                                                                        | `contents: read`                    | always                                    |
+| `build-linux`                 | `metadata`                                                                               | `contents: read`                    | always                                    |
+| `build-windows`               | `metadata`                                                                               | `contents: read`                    | always                                    |
+| `build-macos`                 | `metadata`                                                                               | `contents: read`                    | always                                    |
+| `windows-native-recipe-smoke` | `metadata`                                                                               | `contents: read`                    | publish, PR ready-for-review, or dispatch |
+| `release-admission-canaries`  | `metadata`                                                                               | `contents: read`, `actions: read`   | always                                    |
+| `package-crate`               | `metadata`                                                                               | `contents: read`                    | always                                    |
+| `publish-crates-io`           | all six validation jobs and `package-crate`                                              | `contents: read`, `id-token: write` | `should_publish == 'true'`                |
+| `release`                     | `metadata`, the three builds, `windows-native-recipe-smoke`                              | `contents: read`                    | `dry_run == 'true'`                       |
+| `publish-release`             | the same seven as `publish-crates-io`                                                    | `contents: write`                   | `should_publish == 'true'`                |
+| `verify-release-inventory`    | `metadata`, `package-crate`, `release-admission-canaries`, both publishers               | `contents: write`                   | both publishers succeeded                 |
+| `finalize-github-release`     | `metadata`, `package-crate`, `release-admission-canaries`, both publishers, the verifier | `contents: write`                   | every prerequisite succeeded              |
+| `consumer-smoke`              | `metadata`, `package-crate`, `finalize-github-release`                                   | `contents: read`                    | every prerequisite succeeded              |
 
 *Table 1: `release.yml` jobs, their dependencies, permissions, and mode.*
 
@@ -5602,12 +5645,17 @@ queues rather than cancels, because a second push of the same tag would
 otherwise abandon a half-published release. The group keeps GitHub's default
 `queue: single`, so at most one run waits: a third push of the tag replaces the
 second while it is pending, and the newest push is the one that publishes.
-`queue: max` would publish every intermediate push in turn, which nothing needs.
-`release.yml` cancelled until September 2026; that change is behavioural, and
-for pull requests it changes nothing, since the dry run's caller-level group
-already supersedes the older run. The `pull_request_target` Dependabot merge
-workflow is out of scope: cancelling a merge mid-flight is a hazard with no
-minutes to win.
+`queue: max` would publish every intermediate push in turn, which nothing
+needs. A manual dispatch instead groups on its own `github.run_id`: a dispatch
+has no successor whose work should replace a pending run, so sharing the ref
+group would let a third dispatch replace a second still waiting, and a dispatch
+on a tag ref would collide with that tag's release. The tag-release queue
+policy is unchanged. `tests/workflow_contracts/dispatch_concurrency_test.py`
+pins both expressions and the no-cancellation rule. `release.yml` cancelled
+until September 2026; that change is behavioural, and for pull requests it
+changes nothing, since the dry run's caller-level group already supersedes the
+older run. The `pull_request_target` Dependabot merge workflow is out of scope:
+cancelling a merge mid-flight is a hazard with no minutes to win.
 
 ## Quality gates
 
@@ -5694,8 +5742,12 @@ not import this checker.
 
 The release publish-path contract modules are test-only in the same way: they
 describe and mutate the release workflow's documents, and production code must
-not import them. `release_publish_path_scenario_model.py` owns `Scenario`,
-`Invocation`, and `needs_results`, and derives each scenario's expected outputs
+not import them. `release_dispatch_trigger_contract.py` owns `DISPATCH_INPUT`
+and `check_dispatch_trigger`; it is split out so the caller checks and the
+publish-path orchestration stay within the module size limit.
+`release_publish_path_scenario_model.py` owns `Scenario`, `Invocation`,
+`needs_results`, the dispatch fixtures `DISPATCH_SCENARIOS`, `RC_TAG_REF` and
+`CALLER_WORKFLOW_REF_ON_RC_TAG`, and derives each scenario's expected outputs
 through `scripts/release_write_policy.py` and
 `scripts/authorize_release_writes.py`. `release_publish_path_results.py` owns
 `resolve_results`, which propagates each scenario's declared leaf outcomes
@@ -5715,7 +5767,8 @@ reads the step's script as a syntax tree and requires the record to be written
 unconditionally. `release_publish_crates_io_mutations.py` owns
 `CRATES_IO_MUTATIONS`, the registry publisher's labelled mutations, which
 `release_publish_path_mutations.py` applies beside the other release-path
-mutations.
+mutations; that module also owns `remove-dispatch-smoke-clause`, which proves
+the dispatch exemption in the smoke guard is load-bearing.
 
 `local_reference_inventory.py` inventories local composite actions and regular
 `.sh`, `.bash`, `.py`, and `.ps1` scripts recursively under `scripts/`, as well

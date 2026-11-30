@@ -41,6 +41,7 @@ EXPECTED_VIOLATIONS = {
     "remove-draft-guard": (("opened", "draft"),),
     "remove-cancelled-guard": (("cancelled-ready-for-review", "release-job"),),
     "remove-caller-event": (("caller", "pull-request-types"),),
+    "remove-dispatch-smoke-clause": (("dispatch-dry-run", "smoke-job"),),
     "remove-skipped-smoke-tolerance": (("opened", "release-job"),),
     "allow-skipped-smoke-on-publish": (("tag-publish-skipped-smoke", "publish-job"),),
     "use-diagnostics-upload-mode": tuple(
@@ -144,6 +145,16 @@ def _mutate_cancelled_guard(release: dict[str, object]) -> None:
     """Remove the explicit cancellation check from the release job."""
     job = workflow_job(release, "release")
     job["if"] = replace_once(str(job.get("if", "")), r"!cancelled\(\)\s*&&\s*", "")
+
+
+def _remove_dispatch_smoke_clause(release: dict[str, object]) -> None:
+    """Drop the dispatch exemption so a manual rehearsal skips its own smoke."""
+    job = workflow_job(release, "windows-native-recipe-smoke")
+    job["if"] = replace_once(
+        str(job.get("if", "")),
+        r"\s*\|\|\s*github\.event_name == 'workflow_dispatch'",
+        "",
+    )
 
 
 def _mutate_smoke_tolerance(release: dict[str, object], *, allow_publish: bool) -> None:
@@ -338,6 +349,9 @@ _MUTATION_APPLIERS: dict[
         _mutate_package_upload_source(release)
     ),
     "remove-caller-event": lambda release, caller: _mutate_caller_event(caller),
+    "remove-dispatch-smoke-clause": lambda release, caller: (
+        _remove_dispatch_smoke_clause(release)
+    ),
     "metadata-reads-resolver": lambda release, caller: _metadata_reads_resolver(
         release
     ),

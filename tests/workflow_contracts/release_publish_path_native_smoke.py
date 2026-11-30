@@ -7,6 +7,12 @@ check lives here rather than in the release-path orchestration so that module
 stays inside the module size limit, and so the guard can be exercised on its own
 without loading every other release-path contract.
 
+A manual dispatch also runs the job, but its checkout names no ref, so the
+build and smoke cover the dispatched commit's `github.sha` only, not a
+candidate selected through `candidate-ref`. The canaries carry the candidate
+coverage and admission is report-only on a dispatch, so a passing smoke is not
+evidence for another candidate.
+
 Run via ``make test-workflow-contracts``.
 """
 
@@ -59,9 +65,12 @@ def check_native_smoke_job(
     # The guard reads the decision's effective output, not the scenario's
     # nominal mode: a publish-shaped invocation whose authorization still
     # leaves the run in dry-run mode must skip the smoke exactly as a plain
-    # dry run does.
+    # dry run does. Two dry-run events are exempt because no CI run covers
+    # them: a pull request marked ready for review, and a manual dispatch.
     should_run = metadata_succeeded and (
-        outputs.get("dry_run") != "true" or scenario.event_action == "ready_for_review"
+        outputs.get("dry_run") != "true"
+        or scenario.event_action == "ready_for_review"
+        or scenario.arrival.event_name == "workflow_dispatch"
     )
     if value is MISSING or bool(value) != should_run:
         violations.append(

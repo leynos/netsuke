@@ -9,11 +9,13 @@ handle.
 from release_publish_path_scenario_model import (
     BRANCH_REF,
     CALLER_WORKFLOW_REF,
+    CALLER_WORKFLOW_REF_ON_RC_TAG,
     CRATES_IO_NEEDS,
     DIRECT_WORKFLOW_REF,
     GITHUB_SHA,
     PUBLISHING_DRY_RUN,
     PULL_REF,
+    RC_TAG_REF,
     TAG_REF,
     VERIFY_JOB,
     Invocation,
@@ -179,6 +181,51 @@ SCENARIOS = (
         release_runs=True,
         invocation=Invocation(
             "true", "false", "pull_request", PULL_REF, CALLER_WORKFLOW_REF
+        ),
+    ),
+    # A manual dispatch is the on-demand rehearsal. The resolver forces a dry
+    # run, so staging runs and neither publisher does, even though the caller
+    # selects a candidate other than `github.sha`.
+    Scenario(
+        "dispatch-dry-run",
+        "dry-run",
+        "",
+        needs_results(),
+        cancelled=False,
+        release_runs=True,
+        invocation=Invocation(
+            "", "true", "workflow_dispatch", BRANCH_REF, CALLER_WORKFLOW_REF
+        ),
+    ),
+    Scenario(
+        # The dispatched ref is a version tag, so the ref gate alone would
+        # admit publication. The forced dry run is what refuses it.
+        "dispatch-dry-run-on-tag",
+        "dry-run",
+        "",
+        needs_results(),
+        cancelled=False,
+        release_runs=True,
+        invocation=Invocation(
+            "",
+            "true",
+            "workflow_dispatch",
+            RC_TAG_REF,
+            CALLER_WORKFLOW_REF_ON_RC_TAG,
+        ),
+    ),
+    Scenario(
+        # A caller asks to publish while dispatching. The resolver refuses the
+        # request outright, and the caller-owned policy is an independent veto
+        # that keeps the write path closed even if the resolver did not.
+        "dispatch-publish-request",
+        "dry-run",
+        "",
+        needs_results(),
+        cancelled=False,
+        release_runs=True,
+        invocation=Invocation(
+            "true", "true", "workflow_dispatch", BRANCH_REF, CALLER_WORKFLOW_REF
         ),
     ),
     Scenario(

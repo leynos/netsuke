@@ -18,6 +18,10 @@ from release_admission_gate_contract import (
     check_admission_enforcement,
     check_admission_source_pin,
 )
+from release_dispatch_trigger_contract import (
+    DISPATCH_INPUT,
+    check_dispatch_trigger,
+)
 from release_publish_crates_io_contracts import (
     ACTION_PATH as CRATES_IO_ACTION_PATH,
 )
@@ -81,6 +85,9 @@ CALLER_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release-dry-run.ym
 #: would take the dry run down with it -- precisely the reachability the
 #: rehearsal exists to keep.
 RELEASE_FORBIDDEN_NEEDS = {"package-crate", ADMISSION_JOB}
+#: The only `with:` keys the caller's release job may pass. `candidate-ref` is
+#: the one addition a manual rehearsal needs; `publish` and secrets stay banned.
+CALLER_WITH_KEYS = frozenset({"dry-run", "candidate-ref"})
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -132,6 +139,19 @@ def _check_caller(
         violations.append("caller.dry-run: release-dry-run must pass true")
     if "publish" in caller_inputs:
         violations.append("caller.publish: dry-run caller must omit publish")
+    unexpected = sorted(
+        str(key) for key in caller_inputs if key not in CALLER_WITH_KEYS
+    )
+    if unexpected:
+        violations.append(
+            f"caller.with: unexpected release inputs {unexpected!r}; only "
+            f"{sorted(CALLER_WITH_KEYS)!r} may be forwarded"
+        )
+    if caller_inputs.get(DISPATCH_INPUT) != "${{ inputs.candidate-ref }}":
+        violations.append(
+            "caller.candidate-ref: the dispatch input must be forwarded from "
+            "the trigger"
+        )
     publish = _workflow_call_inputs(release).get("publish")
     publish_input = require_mapping(publish, "release publish input")
     if publish_input.get("default") is not False:
@@ -141,7 +161,12 @@ def _check_caller(
 
 
 def _check_caller_events(caller: dict[str, object], violations: list[str]) -> None:
-    """Require caller pull-request triggers to cover every dry-run scenario."""
+    """Require caller triggers to cover every dry-run scenario.
+
+    The pull-request activity set stays exact, and the manual dispatch trigger
+    offers the one candidate input. Together they are the whole rehearsal
+    interface.
+    """
     triggers = require_mapping(caller.get("on", caller.get(True)), "caller triggers")
     pull_request = require_mapping(triggers.get("pull_request"), "caller pull_request")
     raw_types = require_list(pull_request.get("types"), "caller pull_request.types")
@@ -157,6 +182,7 @@ def _check_caller_events(caller: dict[str, object], violations: list[str]) -> No
             "caller.pull-request-types: dry-run triggers and scenarios must cover "
             f"{sorted(REQUIRED_DRY_RUN_EVENTS)!r}"
         )
+    check_dispatch_trigger(triggers, violations)
 
 
 def _check_release_staging(

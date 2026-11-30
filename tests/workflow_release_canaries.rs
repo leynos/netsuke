@@ -274,13 +274,15 @@ fn release_build_jobs_request_only_the_checkout_read_scope() -> Result<()> {
     Ok(())
 }
 
-// Verify that the dry run declares only events the release resolver accepts.
+// Verify the dry run offers the pull-request and manual-dispatch rehearsals.
 //
-// The pinned `determine-release-modes` action refuses `workflow_dispatch`, so
-// a manual rehearsal trigger would fail in `metadata` before any canary ran.
-// It may return once the resolver supports the event.
+// The resolver treats `workflow_dispatch` as a forced dry run, so a manual
+// trigger can benchmark a chosen candidate without reaching publication. The
+// dispatch takes exactly one optional string input, which the caller forwards;
+// a pull request forwards the same expression, which resolves empty and keeps
+// its own commit as the candidate.
 #[test]
-fn dry_run_declares_only_events_the_release_resolver_accepts() -> Result<()> {
+fn dry_run_declares_the_pull_request_and_dispatch_rehearsal() -> Result<()> {
     let dry_run = workflow("release-dry-run.yml")?;
     let triggers = dry_run
         .as_mapping()
@@ -289,8 +291,52 @@ fn dry_run_declares_only_events_the_release_resolver_accepts() -> Result<()> {
         .context("the dry run should declare triggers")?;
     let events: Vec<&str> = triggers.keys().filter_map(YamlValue::as_str).collect();
     ensure!(
-        events == ["pull_request"],
-        "the dry run should declare only pull_request, found {events:?}"
+        events == ["pull_request", "workflow_dispatch"],
+        "the dry run should declare pull_request and workflow_dispatch, found {events:?}"
+    );
+
+    let dispatch = mapping_value(triggers, "workflow_dispatch")
+        .and_then(YamlValue::as_mapping)
+        .context("workflow_dispatch should declare its inputs")?;
+    let inputs = mapping_value(dispatch, "inputs")
+        .and_then(YamlValue::as_mapping)
+        .context("workflow_dispatch should declare inputs")?;
+    let input_names: Vec<&str> = inputs.keys().filter_map(YamlValue::as_str).collect();
+    ensure!(
+        input_names == ["candidate-ref"],
+        "the dispatch should declare only candidate-ref, found {input_names:?}"
+    );
+    let candidate = mapping_value(inputs, "candidate-ref")
+        .and_then(YamlValue::as_mapping)
+        .context("candidate-ref should be an input mapping")?;
+    ensure!(
+        text(candidate, "type") == "string",
+        "candidate-ref should be a string input, got {:?}",
+        mapping_value(candidate, "type")
+    );
+    ensure!(
+        text(candidate, "default") == "auto",
+        "candidate-ref should default to auto, got {:?}",
+        mapping_value(candidate, "default")
+    );
+    ensure!(
+        mapping_value(candidate, "required").and_then(YamlValue::as_bool) != Some(true),
+        "candidate-ref should be optional"
+    );
+
+    let caller = job(&dry_run, "release")?;
+    let with = mapping_value(caller, "with")
+        .and_then(YamlValue::as_mapping)
+        .context("the caller should pass release inputs")?;
+    ensure!(
+        mapping_value(with, "dry-run").and_then(YamlValue::as_bool) == Some(true),
+        "the caller should force dry-run true, got {:?}",
+        mapping_value(with, "dry-run")
+    );
+    ensure!(
+        text(with, "candidate-ref") == "${{ inputs.candidate-ref }}",
+        "the caller should forward candidate-ref, got {:?}",
+        mapping_value(with, "candidate-ref")
     );
     Ok(())
 }
