@@ -166,10 +166,14 @@ fn is_blank(value: &Value) -> bool {
 /// serialization pass, and it is never preallocated from the subject's size
 /// hint.
 ///
-/// An iterator that reports an upper bound of zero is skipped without a pull.
-/// That bound is authoritative for the engine's own iterators, and it is what
-/// prevents a repetition of an empty sequence from walking its whole count
-/// inside a single `next()` while yielding nothing to charge.
+/// The allowance bounds members the subject yields. Work `MiniJinja` performs
+/// inside its own iterator methods — construction, `skip`, the scan a
+/// repetition of an empty sequence performs in one `next()`, and the
+/// materialization a reverse slice performs — happens before any member is
+/// available, so it is outside this bound. ADR-0050 Addendum G records those
+/// engine-level constraints, including why the size hint cannot be trusted to
+/// detect an empty repetition: the engine computes it with unchecked
+/// multiplication.
 ///
 /// # Errors
 ///
@@ -193,19 +197,10 @@ fn compact_filter(values: &Value, allowance: &CollectionAllowance) -> Result<Val
 
     // No `size_hint` preallocation: a lazy repetition reports `len * n`, and
     // reserving against it would reintroduce the allocation hazard this bound
-    // exists to prevent.
-    let iter = values.try_iter()?;
-    // Repetition of an empty sequence yields no member for the allowance to
-    // charge, but `MiniJinja` walks the whole repetition count inside the
-    // first `next()` before it can return `None`. An iterator whose upper
-    // bound is zero cannot yield, so skip that walk. The upper bound is
-    // authoritative for the engine's own iterators, and a value that violates
-    // it has already broken its own size contract.
-    if iter.size_hint() == (0, Some(0)) {
-        return Ok(Value::from_iter(std::iter::empty::<Value>()));
-    }
+    // exists to prevent. The hint is also unchecked upstream, so it cannot be
+    // trusted to prove that an iterator is empty.
     let mut kept = Vec::new();
-    for (index, item) in iter.enumerate() {
+    for (index, item) in values.try_iter()?.enumerate() {
         allowance.charge_member(index)?;
         if !is_blank(&item) {
             kept.push(item);

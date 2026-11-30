@@ -373,15 +373,20 @@ Remaining constraints, recorded so they are not read as covered:
 - A charged call examines at most `limit + 1` members: the pull that discovers
   exhaustion is itself examined, and only then refused. The retained vector is
   bounded by `limit` because the charge precedes the append.
-- Repetition of an empty sequence yields no member to charge, and MiniJinja
-  2.24.0 walks the whole repetition count inside the first `next()`. The filter
-  therefore skips any iterator whose upper size hint is zero, which costs no
-  pull and never yields.
-- A reverse slice such as `value[::-1]` is materialized by MiniJinja inside the
-  iterator factory that `try_iter()` invokes, before the first member is
-  available. That allocation happens within the filter call but before any
-  per-member charge can run, and no public API observes or interrupts it. It
-  remains an upstream constraint that would need an engine-level change.
+- The allowance bounds members the subject yields, not work MiniJinja performs
+  inside its own iterator methods before a member is available. Four engine
+  paths are outside it and are tracked in
+  [#1228](https://github.com/leynos/netsuke/issues/1228): repetition of an
+  empty sequence walks the whole repetition count inside one `next()` while
+  yielding nothing to charge; a positive slice with a large start repeats that
+  scan inside `Iterator::skip`; a reverse slice materializes its source inside
+  the iterator factory that `try_iter()` invokes; and the repetition size hint
+  is computed with unchecked `len * n`, so it can wrap. The hint therefore
+  cannot identify an empty repetition — a wrapped zero would hide a non-empty
+  source and any shortcut that trusted it would return the wrong result — and
+  the filter does not use it for that decision. None of these paths can be
+  observed or interrupted through the public `Value` API; bounding them needs
+  an engine-level change.
 - An eager upstream operation that materializes a sequence before the filter
   is reached is outside the bound; the allowance starts when the filter pulls.
 - MiniJinja 2.24.0 reports a repetition's length through

@@ -8,11 +8,12 @@
 //! ceiling even when no manifest-wide budget exists, and it charges a member
 //! before deciding whether to retain it.
 //!
-//! The counted source below distinguishes the two plausible incorrect
+//! The counted source below distinguishes the plausible incorrect
 //! implementations. Charging only retained members lets an all-blank
-//! repetition run forever; charging after the append lets the retained vector
-//! grow past the ceiling before the failure. A hard guard turns either defect
-//! into a fast failure rather than a hung test.
+//! repetition run forever, and the hard guard turns that defect into a fast
+//! failure rather than a hung test. Charge-before-append ordering is
+//! structural: a failed call discards the vector, so the observable guarantee
+//! is the pull count and the ceiling on retained members.
 
 use std::sync::{
     Arc,
@@ -265,17 +266,18 @@ fn counted_source_is_an_iterable_subject() {
     );
 }
 
-/// A repetition of an empty sequence is empty, however large its count.
+/// A repetition of an empty sequence is supported and yields nothing.
 ///
-/// `MiniJinja` repeats an empty sequence by walking the whole repetition count
-/// inside the first `next()`, yielding no member for the allowance to charge.
-/// Without the zero-item short-circuit a trillion repetitions would occupy the
-/// filter for the length of that walk; with it the call returns at once.
+/// The count is deliberately small. `MiniJinja` scans the whole repetition
+/// count inside one `next()` when the source is empty, and reports an
+/// unchecked `len * n` size hint, so a huge count is an engine-level CPU
+/// hazard that this filter's per-member charge cannot intercept. ADR-0050
+/// Addendum G records that constraint.
 #[test]
-fn compact_accepts_an_empty_repetition_without_scanning() -> Result<()> {
+fn compact_accepts_a_small_empty_repetition() -> Result<()> {
     let env = fallible::stdlib_env()?;
     let output = env
-        .render_str("{{ ([] * 1000000000000) | compact | length }}", context! {})
+        .render_str("{{ ([] * 5) | compact | length }}", context! {})
         .context("an empty repetition must compact to an empty sequence")?;
     ensure!(
         output == "0",
@@ -286,23 +288,46 @@ fn compact_accepts_an_empty_repetition_without_scanning() -> Result<()> {
 
 /// A reverse-sliced subject is compacted in its sliced order.
 ///
-/// `MiniJinja` materialises a reverse slice inside the iterator factory that
-/// `try_iter()` invokes, before `compact` can charge a member. That allocation
-/// is an upstream constraint recorded in ADR-0050 Addendum G, not something a
-/// per-member charge can intercept; this case pins that the supported input
-/// keeps its documented order.
+/// Distinct retained values make the assertion order-sensitive: three
+/// identical members would survive a reordering just as well. `MiniJinja`
+/// materialises a reverse slice inside the iterator factory that `try_iter()`
+/// invokes, before `compact` can charge a member; ADR-0050 Addendum G records
+/// that upstream constraint.
 #[test]
 fn compact_preserves_a_reverse_sliced_subject() -> Result<()> {
     let env = fallible::stdlib_env()?;
     let output = env
         .render_str(
-            "{{ ([none, 'a', ''] * 3)[::-1] | compact | join(',') }}",
+            "{{ (['a', 'b', 'c', ''])[::-1] | compact | join(',') }}",
             context! {},
         )
         .context("a reverse-sliced subject must compact in sliced order")?;
     ensure!(
-        output == "a,a,a",
-        "compact must retain the non-blank members of a reverse slice in order, but rendered          {output}"
+        output == "c,b,a",
+        "compact must retain the non-blank members of a reverse slice in order, but rendered \
+         {output}"
+    );
+    Ok(())
+}
+
+/// A positively sliced subject is compacted from its slice start.
+///
+/// The positive direction is a lazy `skip`, so it is supported directly; a
+/// very large start still costs the engine one scan inside `next()`, which is
+/// the same engine-level constraint the reverse slice has. Distinct values
+/// keep the assertion order-sensitive.
+#[test]
+fn compact_preserves_a_positively_sliced_subject() -> Result<()> {
+    let env = fallible::stdlib_env()?;
+    let output = env
+        .render_str(
+            "{{ (['', 'a', 'b', 'c'])[2:] | compact | join(',') }}",
+            context! {},
+        )
+        .context("a positively sliced subject must compact from its start")?;
+    ensure!(
+        output == "b,c",
+        "compact must retain the sliced members in order, but rendered {output}"
     );
     Ok(())
 }

@@ -220,10 +220,11 @@ Collection filters are pure and preserve input order.
   members per manifest; a call that would need more fails with
   `Manifest resource budget exhausted during collection` after the 100,001st
   pull, and never retains more than 100,000. Members are counted as they are
-  examined, so an all-blank subject is bounded too, and a repetition of an
-  empty sequence is skipped without a scan. A reverse slice such as
-  `values[::-1]` is materialized by MiniJinja before the filter sees a member,
-  so that allocation is outside the per-member bound.
+  examined, so an all-blank subject is bounded too. Engine work that happens
+  before a member exists is outside the bound: a repetition of an empty
+  sequence scans its count, a slice with a very large start index skips the
+  preceding members, and a reverse slice `values[::-1]` is materialized. Those
+  costs are tracked in [#1228](https://github.com/leynos/netsuke/issues/1228).
 
 `flatten` is bounded by fixed ceilings: at most 1,000,000 traversal visits
 (containers included), at most 100,000 retained leaves, and a nesting depth of

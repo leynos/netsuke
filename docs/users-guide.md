@@ -1869,10 +1869,12 @@ fully retained one. A call that would need more than 100,000 members fails with
 100,001st pull is the one that discovers this, and no more than 100,000 are
 retained. This matters because `MiniJinja` repetition is lazy: `[none] * n`
 costs a few source bytes and names `n` members, so a manifest could otherwise
-request an arbitrarily large scan from a short expression. A repetition of an
-empty sequence is skipped without a scan, however large its count. A reverse
-slice such as `values[::-1]` is materialized by `MiniJinja` before the filter
-sees a member, so that allocation is not covered by the per-member bound.
+request an arbitrarily large scan from a short expression. The bound covers
+members the filter examines, not work `MiniJinja` does inside its own iterator
+before a member exists: a repetition of an empty sequence scans its count, a
+slice with a very large start index skips the preceding members, and a reverse
+slice `values[::-1]` is materialized. Those engine-level costs are tracked in
+[#1228](https://github.com/leynos/netsuke/issues/1228).
 
 In human-readable output, a conditional entry carries `[◇ conditional]` when
 emoji output is allowed, or `[? conditional]` in the ASCII theme. JSON output

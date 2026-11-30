@@ -15065,10 +15065,14 @@ a call examines at most `limit + 1` members (the pull that discovers
 exhaustion) and retains at most `limit`. `uniq` and `group_by` remain
 unaccounted; `flatten` has its own visit, leaf, and depth allowance described by
 [ADR-0087](adrs/adr-0087-shared-resource-bounds-for-stdlib-helpers.md). Two
-iterator-construction paths sit outside a per-member charge and are recorded in
-ADR-0050 Addendum G: repetition of an empty sequence, which the filter skips
-via its zero-item size hint, and reverse slicing, whose materialization happens
-inside the factory `try_iter()` invokes.
+engine paths sit outside a per-member charge and are recorded in ADR-0050
+Addendum G and tracked in
+[#1228](https://github.com/leynos/netsuke/issues/1228): the scan a repetition
+of an empty sequence performs in one `next()`, the same scan inside
+`Iterator::skip` for a positive slice with a large start, the materialization a
+reverse slice performs in the factory `try_iter()` invokes, and the unchecked
+`len * n` size hint, which cannot be trusted to detect an empty repetition. The
+allowance bounds yielded members only.
 
 The translation branches must preserve typed exhaustion. A native callback
 reports its exhausted counter as `OutOfFuel`, so `evaluate_with_state`,
