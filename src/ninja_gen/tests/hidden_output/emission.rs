@@ -1,19 +1,27 @@
 //! Pin the statement shapes an opted-in executable `phony` edge emits.
+//!
+//! A host-default generation selects PowerShell on Windows, so every POSIX
+//! shape here is generated with an explicit `RecipeShell::Posix`. The
+//! PowerShell cases name their shell and interpreter instead.
 
-use super::super::{RecipeShell, generate, generate_bundle};
+use super::super::RecipeShell;
 use super::{
     HIDDEN_OUTPUT_VARIABLE, action_naming, decode_power_shell, hidden_command_line, hidden_line,
     hidden_output, hidden_output_for, insert_edge, opted_in_graph, power_shell_interpreter,
 };
 use crate::ir::{BuildEdge, BuildGraph, DependencyOrder};
-use crate::ninja_gen::generate_with_interpreter;
+use crate::ninja_gen::dyndep::generate_bundle_for_shell;
+use crate::ninja_gen::{generate_with_interpreter, generate_with_shell};
 use anyhow::{Context, Result, ensure};
 use camino::Utf8PathBuf;
 
 /// The override appears on the hidden statement and never on the public alias.
 #[test]
 fn the_override_appears_only_on_the_hidden_statement() -> Result<()> {
-    let ninja = generate(&opted_in_graph("cc -o \"$NETSUKE_PHONY_OUT.d\" src/out.c"))?;
+    let ninja = generate_with_shell(
+        &opted_in_graph("cc -o \"$NETSUKE_PHONY_OUT.d\" src/out.c"),
+        RecipeShell::Posix,
+    )?;
     let hidden = hidden_output(&ninja)?;
     let expected = format!(
         "  command = {HIDDEN_OUTPUT_VARIABLE}='{hidden}'; export {HIDDEN_OUTPUT_VARIABLE}; cc -o \"$$NETSUKE_PHONY_OUT.d\" src/out.c"
@@ -36,7 +44,7 @@ fn the_override_appears_only_on_the_hidden_statement() -> Result<()> {
 /// The rule keeps the plain recipe, so it stays shared by every edge.
 #[test]
 fn the_rule_keeps_the_plain_recipe() -> Result<()> {
-    let ninja = generate(&opted_in_graph("echo hi"))?;
+    let ninja = generate_with_shell(&opted_in_graph("echo hi"), RecipeShell::Posix)?;
     ensure!(
         ninja.contains("rule publish\n  command = echo hi\n"),
         "the rule must not carry a per-edge prelude:\n{ninja}"
@@ -56,7 +64,7 @@ fn an_action_without_the_opt_in_emits_no_override() -> Result<()> {
         .actions
         .insert("publish".to_owned(), action_naming("echo hi", false));
     insert_edge(&mut graph, "publish", "result.txt", true);
-    let ninja = generate(&graph)?;
+    let ninja = generate_with_shell(&graph, RecipeShell::Posix)?;
     ensure!(
         !ninja.contains(HIDDEN_OUTPUT_VARIABLE),
         "an action that does not opt in must not mention the variable:\n{ninja}"
@@ -72,12 +80,12 @@ fn an_action_without_the_opt_in_emits_no_override() -> Result<()> {
 #[test]
 fn generation_is_byte_identical_across_calls() -> Result<()> {
     let graph = opted_in_graph("echo hi");
-    let first = generate(&graph)?;
+    let first = generate_with_shell(&graph, RecipeShell::Posix)?;
     ensure!(
-        first == generate(&graph)?,
+        first == generate_with_shell(&graph, RecipeShell::Posix)?,
         "the same graph must generate the same bytes"
     );
-    let bundle = generate_bundle(&graph)?;
+    let bundle = generate_bundle_for_shell(&graph, RecipeShell::Posix)?;
     ensure!(
         bundle.build_file() == first,
         "the bundle writer must agree with the string writer"
@@ -181,7 +189,7 @@ fn a_staged_serial_bundle_carries_the_override() -> Result<()> {
         })
         .expect("fixture outputs are unique");
     graph.default_targets.push(Utf8PathBuf::from("result.txt"));
-    let bundle = generate_bundle(&graph)?;
+    let bundle = generate_bundle_for_shell(&graph, RecipeShell::Posix)?;
     let text = bundle.build_file();
     let hidden = hidden_output_for(text, "publish")?;
     ensure!(
@@ -200,9 +208,10 @@ fn a_staged_serial_bundle_carries_the_override() -> Result<()> {
 /// Literal recipe dollars stay literal inside the override.
 #[test]
 fn literal_dollars_stay_literal_in_the_override() -> Result<()> {
-    let ninja = generate(&opted_in_graph(
-        "printf '%s' \"$out\" \"$NETSUKE_PHONY_OUT\"",
-    ))?;
+    let ninja = generate_with_shell(
+        &opted_in_graph("printf '%s' \"$out\" \"$NETSUKE_PHONY_OUT\""),
+        RecipeShell::Posix,
+    )?;
     ensure!(
         ninja.contains("$$out") && ninja.contains("$$NETSUKE_PHONY_OUT"),
         "recipe dollars must be doubled for Ninja:\n{}",
