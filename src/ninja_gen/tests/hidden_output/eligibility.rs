@@ -5,6 +5,7 @@ use super::{action_naming, insert_edge};
 use crate::ast::{CommandIsolation, Recipe, StringOrList};
 use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder};
 use anyhow::{Result, ensure};
+use camino::Utf8PathBuf;
 
 /// A non-phony edge is refused by both writers.
 #[test]
@@ -83,5 +84,42 @@ fn an_outputless_edge_is_refused() {
             NinjaGenError::HiddenOutputUnavailable { ref outputs, .. } if outputs.is_empty()
         ),
         "the refusal must report the empty output set: {error}"
+    );
+}
+
+/// An implicit-only `phony` edge is refused, because its alias cannot be written.
+///
+/// Ninja's parser rejects a `build` statement whose first output is empty, and
+/// the public alias writes the explicit list first, so an opted-in action on an
+/// edge naming only implicit outputs would emit a manifest that cannot be read.
+#[test]
+fn an_implicit_only_edge_is_refused() {
+    let mut graph = BuildGraph::default();
+    graph
+        .actions
+        .insert("publish".to_owned(), action_naming("echo hi", true));
+    graph
+        .insert_edge(BuildEdge {
+            action_id: "publish".to_owned(),
+            inputs: Vec::new(),
+            implicit_deps: Vec::new(),
+            dependency_order: DependencyOrder::Parallel,
+            explicit_outputs: Vec::new(),
+            implicit_outputs: vec![Utf8PathBuf::from("stamp")],
+            order_only_deps: Vec::new(),
+            progress_label: None,
+            phony: true,
+            always: false,
+            output_visibility: crate::ir::EdgeOutputVisibility::default(),
+        })
+        .expect("an edge without explicit outputs has no alias to collide");
+    let error = generate(&graph).expect_err("an implicit-only opt-in must be refused");
+    assert!(
+        matches!(
+            error,
+            NinjaGenError::HiddenOutputUnavailable { ref outputs, .. }
+                if outputs == &vec!["stamp".to_owned()]
+        ),
+        "the refusal must name the implicit output: {error}"
     );
 }

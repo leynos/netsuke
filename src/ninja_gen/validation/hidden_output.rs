@@ -52,10 +52,12 @@ pub(in crate::ninja_gen) fn validate_hidden_output_bindings(
 
 /// Return whether one edge is lowered to a hidden executable statement.
 ///
-/// The edge must name at least one output so the statement and its alias stay
-/// representable, and its action must not be a dependency-only marker, which
-/// renders as Ninja's built-in `phony` rule with no command to override.
+/// The edge must name at least one **explicit** output: the public alias writes
+/// `build <explicit> | <implicit>: phony …`, and Ninja rejects an empty first
+/// output with `expected path`. An implicit-only edge is therefore not
+/// representable, whether or not its action opts in, and its action must also
+/// not be a dependency-only marker, which renders as Ninja's built-in `phony`
+/// rule with no command to override.
 fn edge_has_hidden_output(graph: &BuildGraph, edge: &BuildEdge) -> bool {
-    let names_output = !edge.explicit_outputs.is_empty() || !edge.implicit_outputs.is_empty();
-    names_output && edge_metadata::is_executable_phony(graph, edge)
+    !edge.explicit_outputs.is_empty() && edge_metadata::is_executable_phony(graph, edge)
 }
