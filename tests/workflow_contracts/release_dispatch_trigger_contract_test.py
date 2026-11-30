@@ -43,7 +43,7 @@ def _violations(triggers: dict[str, object]) -> list[str]:
 
 def test_the_live_trigger_is_accepted() -> None:
     """The checked-in caller passes the contract."""
-    assert _violations(_triggers()) == [], (
+    assert not _violations(_triggers()), (
         "the live caller should satisfy the dispatch trigger contract"
     )
 
