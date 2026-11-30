@@ -58,7 +58,7 @@ fn two_node_cycle_reports_cycle_b_first() {
 #[kani::solver(kissat)]
 #[kani::unwind(6)]
 fn implicit_output_alias_cycle_reports_cycle() {
-    assert_two_node_cycle(
+    assert_implicit_output_two_node_cycle(
         edge_with(EdgeSpec {
             output: "a",
             inputs: deps("b"),
@@ -67,7 +67,6 @@ fn implicit_output_alias_cycle_reports_cycle() {
             order_only_deps: Vec::new(),
         }),
         edge("b", deps("c"), Vec::new()),
-        CycleClass::ImplicitOutput,
     );
 }
 
@@ -76,7 +75,7 @@ fn implicit_output_alias_cycle_reports_cycle() {
 #[kani::solver(kissat)]
 #[kani::unwind(6)]
 fn order_only_two_node_cycle_reports_cycle() {
-    assert_two_node_cycle(
+    let graph = two_edge_graph(
         edge_with(EdgeSpec {
             output: "a",
             inputs: Vec::new(),
@@ -85,7 +84,11 @@ fn order_only_two_node_cycle_reports_cycle() {
             order_only_deps: deps("b"),
         }),
         edge("b", deps("a"), Vec::new()),
-        CycleClass::OrderOnly,
+    );
+    assert_fixture_counts(&graph, 2, 2);
+    kani::assert(
+        contains_cycle(&graph),
+        "cycle closed by an order-only dependency is detected",
     );
 }
 
@@ -162,34 +165,14 @@ fn edge(output: &str, inputs: Vec<Utf8PathBuf>, implicit_deps: Vec<Utf8PathBuf>)
     })
 }
 
-/// Select the fixture shape and diagnostic for a two-node cycle harness.
-#[derive(Clone, Copy)]
-enum CycleClass {
-    /// The first edge reaches its producer through an implicit output alias.
-    ImplicitOutput,
-    /// The first edge reaches its producer through an order-only dependency.
-    OrderOnly,
-}
-
-/// Assert that the two supplied edges form a cycle of the requested class.
-fn assert_two_node_cycle(first: BuildEdge, second: BuildEdge, class: CycleClass) {
+/// Assert that the first edge reaches its producer through an implicit alias.
+fn assert_implicit_output_two_node_cycle(first: BuildEdge, second: BuildEdge) {
     let graph = two_edge_graph(first, second);
-    match class {
-        CycleClass::ImplicitOutput => {
-            assert_fixture_counts(&graph, 3, 2);
-            kani::assert(
-                contains_cycle(&graph),
-                "cycle through an implicit output is detected",
-            );
-        }
-        CycleClass::OrderOnly => {
-            assert_fixture_counts(&graph, 2, 2);
-            kani::assert(
-                contains_cycle(&graph),
-                "cycle closed by an order-only dependency is detected",
-            );
-        }
-    }
+    assert_fixture_counts(&graph, 3, 2);
+    kani::assert(
+        contains_cycle(&graph),
+        "cycle through an implicit output is detected",
+    );
 }
 
 /// Assemble two test edges without changing the graph's output aliases.
