@@ -1,7 +1,9 @@
 //! Verifies interpreter-specific Ninja command rendering.
 
-use super::{
+use super::isolated::{
     ISOLATED_POWER_SHELL_CHILD_ARGUMENT_PREFIX, ISOLATED_POWER_SHELL_CHILD_EXECUTABLE,
+};
+use super::{
     InterpreterBinding, MAX_POWER_SHELL_COMMAND_LINE, MAX_POWER_SHELL_RECIPE_BYTES,
     POWER_SHELL_ENCODED_ARGUMENTS, POWER_SHELL_LIST_ENTRY_PREFIX, POWER_SHELL_LIST_ENTRY_SUFFIX,
     POWER_SHELL_RESPONSE_FILE_ARGUMENTS, RecipeShell, RenderedRecipeCommand,

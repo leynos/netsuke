@@ -150,6 +150,7 @@ pub(crate) fn generate_bundle_for_shell(
 ///     deps_format: None,
 ///     pool: None,
 ///     restat: false,
+///     names_hidden_output: false,
 /// });
 /// graph.insert_edge(BuildEdge {
 ///     action_id: "a".into(),

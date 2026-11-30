@@ -277,6 +277,20 @@ observation.
 - A staged serial bundle lowers every `phony` dependency to its own hidden
   statement, so a test that looks for "the" hidden output must identify it by
   the rule name. Searching for the prefix alone finds the first dependency.
+- The new `Action` field reaches three doctest initializers, not just the two
+  the module-level examples suggested: a function-level `no_run` example in
+  `src/ninja_gen/dyndep/mod.rs` also constructs one, and only the doctest pass
+  compiles it. `cargo check --all-targets` does not.
+- The generator's extra parameters pushed several rendering entry points past
+  Clippy's four-argument cap and pushed `recipe_shell/mod.rs` past Whitaker's
+  400-line module cap. Both are worth checking before a gate batch:
+  `make lint-clippy` for the first, and `wc -l` on every touched module for the
+  second.
+- Regenerating the mutation patches with `git diff` while the refactor was still
+  uncommitted captured the refactor as well as the mutation, and the
+  `git checkout --` that followed discarded the uncommitted refactor. The
+  patches were regenerated from the committed baseline; the mishap is recorded
+  in the repository's agent memory rather than fixed retroactively here.
 
 ## Decision log
 
