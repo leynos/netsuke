@@ -87,7 +87,15 @@ fn missing_record_violations(
     graph: &BuildGraph,
 ) -> Vec<String> {
     let mut violations = Vec::new();
-    let mut expected: HashMap<&Utf8Path, usize> = HashMap::new();
+    let expected = expected_absent_entries(graph);
+    let actual = collect_record_counts(records, graph, &mut violations);
+    compare_record_counts(&expected, &actual, &mut violations);
+    violations
+}
+
+/// Count the absent dependency entries the graph declares.
+fn expected_absent_entries(graph: &BuildGraph) -> HashMap<&Utf8Path, usize> {
+    let mut expected = HashMap::new();
     for edge in graph.edges() {
         for dependency in declared_dependencies(edge) {
             if graph.target_for_output(dependency.as_path()).is_none() {
@@ -95,7 +103,16 @@ fn missing_record_violations(
             }
         }
     }
-    let mut actual: HashMap<&Utf8Path, usize> = HashMap::new();
+    expected
+}
+
+/// Count the retained records and report records that name no declaring edge.
+fn collect_record_counts<'records>(
+    records: &'records [(Utf8PathBuf, Utf8PathBuf)],
+    graph: &BuildGraph,
+    violations: &mut Vec<String>,
+) -> HashMap<&'records Utf8Path, usize> {
+    let mut actual = HashMap::new();
     for (alias, dependency) in records {
         *actual.entry(dependency.as_path()).or_default() += 1;
         let Some((_, owner)) = graph.target_for_output(alias.as_path()) else {
@@ -108,7 +125,16 @@ fn missing_record_violations(
             ));
         }
     }
-    for (dependency, count) in &expected {
+    actual
+}
+
+/// Compare the declared absent entries with the retained record counts.
+fn compare_record_counts(
+    expected: &HashMap<&Utf8Path, usize>,
+    actual: &HashMap<&Utf8Path, usize>,
+    violations: &mut Vec<String>,
+) {
+    for (dependency, count) in expected {
         let seen = actual.get(dependency).copied().unwrap_or(0);
         if seen != *count {
             violations.push(format!(
@@ -123,7 +149,6 @@ fn missing_record_violations(
             ));
         }
     }
-    violations
 }
 
 /// Iterate every dependency entry an edge declares.
