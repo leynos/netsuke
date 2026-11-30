@@ -9,13 +9,15 @@
 
 mod graph;
 
-use camino::Utf8PathBuf;
+use std::collections::HashMap;
+
+use camino::{Utf8Path, Utf8PathBuf};
 use proptest::prelude::*;
 
 use self::graph::{
     AliasCounts, BackArcKind, BackArcSpec, build_graph, declared_entries, graph_strategy,
 };
-use super::super::super::graph::BuildGraph;
+use super::super::super::graph::{BuildEdge, BuildGraph};
 use super::super::analyse;
 use super::super::scan_counter::dependency_scans;
 use super::edge_oracle::edge_graph_has_cycle;
@@ -44,6 +46,12 @@ fn analysis_violations(graph: &BuildGraph) -> Vec<String> {
     if report.cycle.is_some() != edge_graph_has_cycle(graph) {
         violations.push("cycle presence disagrees with the edge-level oracle".to_owned());
     }
+    if report.cycle.is_none() {
+        violations.extend(missing_record_violations(
+            &report.missing_dependencies,
+            graph,
+        ));
+    }
     violations
 }
 
@@ -61,13 +69,74 @@ fn witness_violations(cycle: &[Utf8PathBuf], graph: &BuildGraph) -> Vec<String> 
             violations.push(format!("cycle node {left} has no producing edge"));
             continue;
         };
-        if !edge.inputs.contains(right) && !edge.implicit_deps.contains(right) {
+        if !declares_dependency(edge, right) {
             violations.push(format!(
                 "cycle arc {left} -> {right} is not a declared dependency",
             ));
         }
     }
     violations
+}
+
+/// Describe every place retained records fail the exact per-entry contract.
+///
+/// Only an acyclic report is exact: a detected cycle stops traversal, so later
+/// absent entries are legitimately unreported.
+fn missing_record_violations(
+    records: &[(Utf8PathBuf, Utf8PathBuf)],
+    graph: &BuildGraph,
+) -> Vec<String> {
+    let mut violations = Vec::new();
+    let mut expected: HashMap<&Utf8Path, usize> = HashMap::new();
+    for edge in graph.edges() {
+        for dependency in declared_dependencies(edge) {
+            if graph.target_for_output(dependency.as_path()).is_none() {
+                *expected.entry(dependency.as_path()).or_default() += 1;
+            }
+        }
+    }
+    let mut actual: HashMap<&Utf8Path, usize> = HashMap::new();
+    for (alias, dependency) in records {
+        *actual.entry(dependency.as_path()).or_default() += 1;
+        let Some((_, owner)) = graph.target_for_output(alias.as_path()) else {
+            violations.push(format!("record alias {alias} has no producing edge"));
+            continue;
+        };
+        if !declares_dependency(owner, dependency) {
+            violations.push(format!(
+                "record ({alias}, {dependency}) names an edge that does not declare it",
+            ));
+        }
+    }
+    for (dependency, count) in &expected {
+        let seen = actual.get(dependency).copied().unwrap_or(0);
+        if seen != *count {
+            violations.push(format!(
+                "missing dependency {dependency} has {seen} records, expected {count}",
+            ));
+        }
+    }
+    for dependency in actual.keys() {
+        if !expected.contains_key(dependency) {
+            violations.push(format!(
+                "missing dependency {dependency} is not an absent declared entry",
+            ));
+        }
+    }
+    violations
+}
+
+/// Iterate every dependency entry an edge declares.
+fn declared_dependencies(edge: &BuildEdge) -> impl Iterator<Item = &Utf8PathBuf> {
+    edge.inputs
+        .iter()
+        .chain(&edge.implicit_deps)
+        .chain(&edge.order_only_deps)
+}
+
+/// Return whether `edge` declares `dependency` in any dependency class.
+fn declares_dependency(edge: &BuildEdge, dependency: &Utf8PathBuf) -> bool {
+    declared_dependencies(edge).any(|declared| declared == dependency)
 }
 
 /// Build a two-edge graph whose only cycle closes through an implicit alias.
@@ -159,5 +228,84 @@ fn representative_generated_shapes_satisfy_the_invariants() {
     assert!(
         declared_entries(&acyclic) > 0,
         "the missing-record bound must be exercised",
+    );
+}
+
+/// The exact-record checker rejects wrong aliases and resolved dependencies.
+#[test]
+fn missing_record_checker_rejects_invalid_records() {
+    let counts = [
+        AliasCounts {
+            explicit: 2,
+            implicit: 1,
+        },
+        AliasCounts {
+            explicit: 2,
+            implicit: 1,
+        },
+    ];
+    let graph = build_graph(
+        &counts,
+        &[Vec::new(), Vec::new()],
+        BackArcSpec {
+            kind: BackArcKind::None,
+            from: 0,
+            to: 1,
+            alias: 0,
+        },
+    );
+    let absent = Utf8PathBuf::from("absent-0-0");
+    let wrong_owner = vec![(Utf8PathBuf::from("n1a0"), absent)];
+    assert!(
+        !missing_record_violations(&wrong_owner, &graph).is_empty(),
+        "a record must name the edge that declares the dependency",
+    );
+    let resolved = vec![(Utf8PathBuf::from("n0a0"), Utf8PathBuf::from("n1a0"))];
+    assert!(
+        !missing_record_violations(&resolved, &graph).is_empty(),
+        "a resolved dependency must not be recorded as missing",
+    );
+}
+
+/// An absent order-only entry is checked like every other dependency class.
+#[test]
+fn missing_record_check_covers_order_only_entries() {
+    let counts = [
+        AliasCounts {
+            explicit: 2,
+            implicit: 1,
+        },
+        AliasCounts {
+            explicit: 2,
+            implicit: 1,
+        },
+    ];
+    let mut graph = build_graph(
+        &counts,
+        &[Vec::new(), Vec::new()],
+        BackArcSpec {
+            kind: BackArcKind::None,
+            from: 0,
+            to: 1,
+            alias: 0,
+        },
+    );
+    let mut edge = graph
+        .edges()
+        .next()
+        .cloned()
+        .expect("the generated graph has an edge");
+    edge.order_only_deps
+        .push(Utf8PathBuf::from("absent-order-only"));
+    assert!(
+        graph.replace_edge_for_output(Utf8PathBuf::from("n0a0").as_path(), edge),
+        "the generated graph contains the edge's first alias",
+    );
+
+    let violations = analysis_violations(&graph);
+
+    assert!(
+        violations.is_empty(),
+        "the order-only record must satisfy the exact-record contract: {violations:?}",
     );
 }

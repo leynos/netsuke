@@ -39,6 +39,7 @@ const MAX_ALIAS_ORDINAL: usize = MAX_EXPLICIT_ALIASES + MAX_IMPLICIT_ALIASES;
 enum DependencyKind {
     Input,
     Implicit,
+    OrderOnly,
 }
 
 /// How many aliases one edge declares, split by output kind.
@@ -90,11 +91,17 @@ pub(super) enum BackArcKind {
     Implicit,
     /// Explicit input naming an implicit output alias.
     ImplicitOutput,
+    /// Order-only dependency on the carrying edge.
+    OrderOnly,
 }
 
 /// Generate one of the supported dependency fields.
 fn dependency_kind_strategy() -> impl Strategy<Value = DependencyKind> {
-    prop_oneof![Just(DependencyKind::Input), Just(DependencyKind::Implicit)]
+    prop_oneof![
+        Just(DependencyKind::Input),
+        Just(DependencyKind::Implicit),
+        Just(DependencyKind::OrderOnly),
+    ]
 }
 
 /// Generate two or three explicit aliases and up to two implicit aliases.
@@ -129,6 +136,7 @@ fn back_arc_kind_strategy() -> impl Strategy<Value = BackArcKind> {
         Just(BackArcKind::Input),
         Just(BackArcKind::Implicit),
         Just(BackArcKind::ImplicitOutput),
+        Just(BackArcKind::OrderOnly),
     ]
 }
 
@@ -207,6 +215,7 @@ fn push_dependency(edge: &mut BuildEdge, dependency: Utf8PathBuf, kind: Dependen
     match kind {
         DependencyKind::Input => edge.inputs.push(dependency),
         DependencyKind::Implicit => edge.implicit_deps.push(dependency),
+        DependencyKind::OrderOnly => edge.order_only_deps.push(dependency),
     }
 }
 
@@ -297,6 +306,7 @@ fn apply_back_arc(edges: &mut [BuildEdge], alias_counts: &[AliasCounts], back_ar
         BackArcKind::Input => (false, DependencyKind::Input),
         BackArcKind::Implicit => (false, DependencyKind::Implicit),
         BackArcKind::ImplicitOutput => (true, DependencyKind::Input),
+        BackArcKind::OrderOnly => (false, DependencyKind::OrderOnly),
     };
     let Some(counts) = alias_counts.get(back_arc.to).copied() else {
         return;
@@ -312,6 +322,6 @@ fn apply_back_arc(edges: &mut [BuildEdge], alias_counts: &[AliasCounts], back_ar
 pub(super) fn declared_entries(graph: &BuildGraph) -> usize {
     graph
         .edges()
-        .map(|edge| edge.inputs.len() + edge.implicit_deps.len())
+        .map(|edge| edge.inputs.len() + edge.implicit_deps.len() + edge.order_only_deps.len())
         .sum()
 }
