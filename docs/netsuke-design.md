@@ -3814,16 +3814,18 @@ enrichment:
    permitted. Interpolation rejections therefore name the failed syntax — an
    unmatched backtick, a marker in a protected region, an unmodelled heredoc
    delimiter — and never quote the command. `IrGenError::InvalidCommand`
-   retains the rejected command for callers that inspect it, but its reason is
-   fixed text and `Display` uses the localized message alone, so the retained
-   string cannot reach either output mode. A resource budget rejects with a
-   constant-size `RunnerError` before a report is built, and a blocked `env()`
-   lookup reports a fixed message without the variable's name or value. A
-   missing manifest is itself a `RunnerError`, so it prints its diagnostic code
-   and recovery help rather than a bare context line. A circular-dependency
-   failure keeps a separate branch that prints the bounded cycle rendering and
-   logs a fixed `error_kind` category, so manifest target names stay out of
-   tracing events.
+   retains the rejected command for callers that inspect it. Its static English
+   `reason` remains a fixed programmatic field, while the displayed cause is a
+   variable-free Fluent message rendered with the outer localizer. `Display`
+   uses that localized message alone; the rejected command is never a message
+   argument and cannot reach either output mode. A resource budget rejects with
+   a constant-size `RunnerError` before a report is built, and a blocked
+   `env()` lookup reports a fixed message without the variable's name or value.
+   A missing manifest is itself a `RunnerError`, so it prints its diagnostic
+   code and recovery help rather than a bare context line. A
+   circular-dependency failure keeps a separate branch that prints the bounded
+   cycle rendering and logs a fixed `error_kind` category, so manifest target
+   names stay out of tracing events.
 
    Links are disabled in the graphical handler even though every
    `netsuke check` finding supplies a URL: `miette` emits OSC 8 hyperlinks

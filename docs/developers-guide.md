@@ -1062,6 +1062,11 @@ mappings are exhaustive over `RejectionReason`, `DelimiterRejection`, and
 `HeredocActivationRejection`, and their 19 reason keys must appear in every
 catalogue.
 
+The rejection module's test tables bind each variant to independent English
+text. Their private `assert_rejection_text` helper shares static-field,
+localized-display, and command-redaction assertions across the three families;
+keep expected strings in the tables rather than deriving them from the mapping.
+
 Nested message arguments are runtime-only. The build script emits
 `cargo:rustc-cfg=netsuke_runtime` for the package targets; Cargo does not apply
 that setting to the build script itself or the separate build-slice fixture.
@@ -10402,19 +10407,22 @@ recipe command or heredoc delimiter can be refused. `command_rejection` in
 a refusal names the rule it broke rather than only reporting that one broke.
 The private `RejectionReason` enum is deliberately coarse: each variant names a
 class of rejection whose remedy is to move or remove a marker, and maps to a
-fixed `&'static str` description. The two module-level constructors are
-`invalid_command_error` for an interpolation rejection and
-`invalid_heredoc_delimiter_error` for a delimiter the tracker cannot model;
-both insert the bounded description into the localized `ir.invalid_command`
-message.
+fixed English `&'static str` description retained in the programmatic `reason`
+field. Its exhaustive `message_key()` mapping selects a variable-free Fluent
+message for display. The module-level constructors are `invalid_command_error`
+for an interpolation rejection and `invalid_heredoc_delimiter_error` for a
+delimiter the tracker cannot model, plus `invalid_heredoc_boundary_error` for a
+body boundary it cannot place. Each nests the selected reason message inside
+`ir.invalid_command` with `LocalizedMessage::with_message`, so the outer
+localizer renders both messages.
 
 `IrGenError::InvalidCommand` retains the rejected command for callers that
-inspect it, but its `Display` renders the localized message alone. The field
-that reaches the message is typed `&'static str`, so rendered recipe text
-cannot be placed in it, and the rejected command never reaches human or JSON
-output. This matters because `env()` runs while the manifest is rendered: a
-command that reaches this guard may already contain a value resolved from the
-environment.
+inspect it, but its `Display` renders the localized message alone. The static
+`reason` field remains unchanged; only the variable-free Fluent reason enters
+the outer message. The rejected command is never a message argument and never
+reaches human or JSON output. This matters because `env()` runs while the
+manifest is rendered: a command that reaches this guard may already contain a
+value resolved from the environment.
 
 ### Command interpolation contract
 

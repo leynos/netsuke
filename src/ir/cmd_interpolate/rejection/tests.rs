@@ -4,8 +4,11 @@
 //! swapped or emptied description fails even though the type system already
 //! rules out quoting the command.
 
-use super::super::posix_lexical::DelimiterRejection;
-use super::{RejectionReason, invalid_command_error, invalid_heredoc_delimiter_error};
+use super::super::posix_lexical::{DelimiterRejection, HeredocActivationRejection};
+use super::{
+    RejectionReason, invalid_command_error, invalid_heredoc_boundary_error,
+    invalid_heredoc_delimiter_error,
+};
 use crate::cli_localization::build_localizer;
 use crate::ir::IrGenError;
 use proptest::prelude::*;
@@ -25,6 +28,26 @@ fn render_english(error: &IrGenError) -> String {
 /// Build a rejected command that embeds [`SECRET`].
 fn secret_command() -> String {
     format!("echo {SECRET} `")
+}
+
+/// Check independent reason text and redaction for each rejection family.
+fn assert_rejection_text(error: &IrGenError, command: &str, expected: &str) {
+    let rendered = render_english(error);
+    assert!(
+        matches!(
+            error,
+            IrGenError::InvalidCommand { reason: actual, .. } if actual == &expected
+        ),
+        "the reason field must carry {expected:?}: {error:?}"
+    );
+    assert!(
+        rendered.contains(expected),
+        "the rendered message must name {expected:?}: {rendered}"
+    );
+    assert!(
+        !rendered.contains(command) && !rendered.contains(SECRET),
+        "the rendered message must not quote the command: {rendered}"
+    );
 }
 
 /// The message must carry the reason and never the rejected command.
@@ -84,22 +107,7 @@ fn every_rejection_reason_renders_its_fixed_text(
 ) {
     let command = secret_command();
     let error = invalid_command_error(command.clone(), reason);
-    let rendered = render_english(&error);
-    assert!(
-        matches!(
-            &error,
-            IrGenError::InvalidCommand { reason: actual, .. } if actual == &expected
-        ),
-        "the reason field must carry {expected:?}: {error:?}"
-    );
-    assert!(
-        rendered.contains(expected),
-        "the rendered message must name {expected:?}: {rendered}"
-    );
-    assert!(
-        !rendered.contains(&command) && !rendered.contains(SECRET),
-        "the rendered message must not quote the command: {rendered}"
-    );
+    assert_rejection_text(&error, &command, expected);
 }
 
 /// Every delimiter rejection must keep its own fixed description.
@@ -138,22 +146,33 @@ fn every_delimiter_rejection_renders_its_fixed_text(
 ) {
     let command = format!("cat <<{SECRET}\nbody\n");
     let error = invalid_heredoc_delimiter_error(command.clone(), reason);
-    let rendered = render_english(&error);
-    assert!(
-        matches!(
-            &error,
-            IrGenError::InvalidCommand { reason: actual, .. } if actual == &expected
-        ),
-        "the reason field must carry {expected:?}: {error:?}"
-    );
-    assert!(
-        rendered.contains(expected),
-        "the rendered message must name {expected:?}: {rendered}"
-    );
-    assert!(
-        !rendered.contains(&command) && !rendered.contains(SECRET),
-        "the rendered message must not quote the command: {rendered}"
-    );
+    assert_rejection_text(&error, &command, expected);
+}
+
+#[rstest]
+#[case::foreign_frame(
+    HeredocActivationRejection::ForeignFrame,
+    "unsupported heredoc boundary: declaration and command line span regions"
+)]
+#[case::backtick(
+    HeredocActivationRejection::BacktickNewline,
+    "unsupported heredoc boundary: command substitution newline"
+)]
+#[case::arithmetic(
+    HeredocActivationRejection::ArithmeticNewline,
+    "unsupported heredoc boundary: arithmetic expansion newline"
+)]
+#[case::parameter_expansion(
+    HeredocActivationRejection::ParameterExpansionNewline,
+    "unsupported heredoc boundary: parameter expansion newline"
+)]
+fn every_boundary_rejection_renders_its_fixed_text(
+    #[case] reason: HeredocActivationRejection,
+    #[case] expected: &str,
+) {
+    let command = secret_command();
+    let error = invalid_heredoc_boundary_error(command.clone(), reason);
+    assert_rejection_text(&error, &command, expected);
 }
 
 /// A token that also occurs inside the fixed reason is not a disclosure.
