@@ -149,11 +149,13 @@ hidden-output-relative depfile binding is recorded as follow-up work rather
 than smuggled into this change. Each edge that writes a depfile must therefore
 name a path that is unique to it, exactly as a shared rule required before.
 
-`deps = gcc` remains the alternative for a recipe that cannot write a
-Makefile-style depfile: Ninja records the depfile's inputs in its dependency
-log against the hidden output, and they order later builds. It is not a
-substitute for the reference, because the build that records the inputs cannot
-use them.
+`deps = gcc` remains the alternative for a recipe that can write a
+Makefile-style depfile but cannot name the hidden output, which is the position
+before this change: Ninja still requires the depfile and still parses its
+targets, but it records the inputs in its dependency log against the hidden
+output, so they order later builds. It is not a substitute for the reference.
+It needs a depfile the recipe can write, and the build that records the inputs
+cannot use them.
 
 ## Rationale
 

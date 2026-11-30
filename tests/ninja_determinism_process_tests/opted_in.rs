@@ -178,9 +178,16 @@ fn opted_in_graphs_emit_identical_bytes_in_two_processes() -> Result<()> {
     let first = emit_opted_in_once()?;
     let second = emit_opted_in_once()?;
     assert_identical(&first, &second)?;
+    // The host default is PowerShell on Windows, whose encoded payload never
+    // shows the prelude as text, so the claim is made where it holds for both:
+    // the hidden statement carries an edge-level `command` at all.
     ensure!(
-        first.build_file.contains("NETSUKE_PHONY_OUT="),
-        "the opted-in fixture must emit the hidden-output prelude",
+        first.build_file.contains("  command = "),
+        "the opted-in fixture must emit an edge-level override",
+    );
+    ensure!(
+        cfg!(windows) || first.build_file.contains("NETSUKE_PHONY_OUT="),
+        "a POSIX host must emit the hidden-output prelude as literal text",
     );
     ensure!(
         !first.sidecars.is_empty(),

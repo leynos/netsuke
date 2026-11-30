@@ -6,8 +6,9 @@
 
 use super::super::RecipeShell;
 use super::{
-    HIDDEN_OUTPUT_VARIABLE, action_naming, decode_power_shell, hidden_command_line, hidden_line,
-    hidden_output, hidden_output_for, insert_edge, opted_in_graph, power_shell_interpreter,
+    HIDDEN_OUTPUT_VARIABLE, action_naming, alias_statement, decode_power_shell,
+    hidden_command_line, hidden_line, hidden_output, hidden_output_for, insert_edge,
+    opted_in_graph, power_shell_interpreter,
 };
 use crate::ir::{BuildEdge, BuildGraph, DependencyOrder};
 use crate::ninja_gen::dyndep::generate_bundle_for_shell;
@@ -30,13 +31,12 @@ fn the_override_appears_only_on_the_hidden_statement() -> Result<()> {
         ninja.contains(&expected),
         "the hidden statement must carry the prelude and the recipe:\n{ninja}"
     );
-    let alias = ninja
-        .lines()
-        .find(|line| line.starts_with("build result.txt: phony"))
-        .context("the public alias must exist")?;
+    let alias_statements = alias_statement(&ninja)?;
     ensure!(
-        !alias.contains("command"),
-        "the alias must stay a bare phony statement: {alias}"
+        alias_statements
+            .iter()
+            .all(|line| !line.contains("command")),
+        "the alias must stay a bare phony statement: {alias_statements:?}"
     );
     Ok(())
 }
