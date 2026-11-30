@@ -44,7 +44,7 @@ and the host's own `PATH`, it returns one of two results:
   executable, and its fixed arguments; or
 - a typed failure: the name is unknown, the built-in shell is unsupported on
   this host, the executable is unavailable, the definition is misconfigured, or
-  the host's own `PATH` or `PATHEXT` is malformed.
+  the host's own `PATHEXT` is malformed.
 
 `PATHEXT` is the Windows variable that lists the file extensions tried when a
 program name has none.
@@ -53,7 +53,8 @@ The security property is the reason for the task. A Netsukefile chooses a name
 from an allow-list and nothing more. No manifest value, command environment,
 working directory, or workspace search may supply the executable, and no
 directory is searched unless the operator's own `PATH` lists it as an absolute
-path.
+path. Windows PowerShell, which `shell: true` selects on Windows, is not
+searched for at all: it is bound to its trusted system location.
 
 The abstract syntax tree (AST) for structured commands does not exist yet, so
 no manifest can reach this code. The result is observable through tests, not
@@ -64,43 +65,26 @@ the AST and the execution intermediate representation (IR). Existing command
 execution, legacy recipes, the `which` template helper, and configuration
 loading keep their current behaviour.
 
-## Open decisions for the approver
+## Maintainer decisions
 
-Both questions concern accepted ADR text, so they belong to the maintainer. The
-plan proceeds on each stated default unless the approver chooses otherwise.
-Each answer changes proof statements and test expectations, so both must be
-settled before `EP-M2` starts.
+The first draft asked two questions about accepted ADR text. The maintainer
+answered both on 2026-11-30, and this change records them as the ADR-0019
+addendum of that date, with matching edits to RFC 0011 and to roadmap items
+11.2.3 and 11.2.4.
 
-- **OD-1. One inadmissible `PATH` component disables every searched shell.**
-  ADR-0019 rejects the whole search when any component is empty or not
-  absolute, and this plan adds quoted, non-Unicode, and device-namespace
-  components (D5, D11). Such components are ordinary on real hosts. The .NET
-  SDK installs a literal `~/.dotnet/tools` into `/etc/paths.d` on
-  macOS.[^dotnet-path] A stray `;` yields an empty component on Windows; Go met
-  that as a field defect and now skips empty Windows entries "consistent with
-  what PowerShell does".[^go-empty] A malformed `PATHEXT` entry has the same
-  effect. On such a host `bash`, `pwsh`, every configured bare name, and, on
-  Windows, `shell: true` all fail until the operator repairs the variable.
-  Default: implement ADR-0019 exactly, with a diagnostic that locates the entry
-  and says how to list entries. Alternative: amend ADR-0019 so that an
-  inadmissible component is skipped, never converted or searched. That keeps
-  confinement and gives up the fail-closed signal. It replaces the "never skip
-  it" constraint, `L-ADMIT-OK`, `L-ADMIT-LEAST`, `L-FAULT-EXISTS`, part of
-  `L-CLOSED`, two scenarios, and the index contract. `PATHEXT` would stay
-  strict unless the amendment says otherwise.
-- **OD-2. How `shell: true` finds Windows PowerShell.** ADR-0019 Table 1
-  resolves `powershell.exe` through trusted `PATH`. ADR-0071, accepted later
-  for legacy recipes, rejected exactly that route (its Option B) because the
-  first match "may be a workspace-controlled decoy", and binds the Known Folder
-  path instead. Tools such as `npm run` and Python virtual environments prepend
-  absolute directories inside the repository, so the same run could use the
-  trusted PowerShell for a legacy recipe and a committed `powershell.exe` for
-  `shell: true`. Default: follow ADR-0019, because it is the accepted contract
-  for this task and the roadmap repeats it. Recommendation: amend Table 1 so
-  that the `powershell` built-in uses `src/power_shell_location/`. That choice
-  adds an injected locator, a variant to the public `BuiltInExecutable`, about
-  250 lines of code, and changes one scenario; it also takes the Windows
-  platform default out of OD-1.
+- **Skip inadmissible `PATH` components (D25).** ADR-0019 rejected the whole
+  search when any component was empty or not absolute. Such components are
+  ordinary: the .NET SDK installs a literal `~/.dotnet/tools` into
+  `/etc/paths.d` on macOS,[^dotnet-path] and a stray `;` yields an empty
+  component on Windows, which Go also met as a field defect.[^go-empty] One
+  such entry would have disabled every searched shell. The resolver now skips
+  an inadmissible component, never converts or searches it, and reports what it
+  skipped when nothing is found. `PATHEXT` stays strict, as the question stated.
+- **Bind Windows PowerShell to its trusted location (D26).** ADR-0019 searched
+  `PATH` for `powershell.exe`. ADR-0071, accepted later for legacy recipes,
+  rejected that route because the first match "may be a workspace-controlled
+  decoy". The `powershell` built-in now uses `src/power_shell_location/`, so
+  `shell: true` on Windows reads neither `PATH` nor `PATHEXT`.
 
 ## Constraints
 
@@ -110,10 +94,13 @@ Hard invariants. Violating one requires escalation, not a workaround.
   particular: built-ins before configured entries; `true` maps through
   `BuiltInShell::host_default` and is never affected by configuration; `sh` is
   the fixed path `/bin/sh`; fixed arguments are passed unchanged.
-- Reject malformed `PATH` and `PATHEXT` before any filesystem inspection. Never
-  make a rejected component absolute, skip it, or fall back from it.
+- Reject a malformed `PATHEXT` before any filesystem inspection. Skip an
+  inadmissible `PATH` component: never make it absolute, inspect inside it, or
+  substitute another directory, and record that it was skipped.
+- Locate Windows PowerShell only through `src/power_shell_location/`, and never
+  through `PATH`.
 - Never read the process working directory, walk the workspace, or search a
-  directory that is not an admitted `PATH` component.
+  directory that is not an admissible `PATH` component.
 - No resolver parameter may let a command's environment overlay, a manifest
   value, or a rendered template supply `PATH`, `PATHEXT`, a directory, an
   executable, or an argument.
@@ -173,20 +160,21 @@ Classify each whole file by the first rule that matches:
 Budgets, justified by the survey in `Context and orientation`:
 
 - Files: 110 non-ExecPlan files, of which 35 are locale catalogues.
-- Code: 4,700 net lines. The estimate is 3,800 (production 1,050; tests and
-  snapshots 2,300; Verus 380; extraction refactors 70), plus 24 per cent.
+- Code: 4,950 net lines. The estimate is 4,050 (production 1,150; tests and
+  snapshots 2,450; Verus 380; vocabulary and extraction changes 70), plus 22
+  per cent. D26 added about 250 lines.
 - Localization: 1,300 net lines. The estimate is nine keys, or about 30 lines,
   in each of 35 catalogues, plus 24 per cent.
 - Configuration: 70 net lines.
 - Documentation: 600 net lines. Task 11.2.2 landed 401, and this task has more
   guides to reconcile.
 - Interface: no new or changed public item, except nine constants in the public
-  `localization::keys` table. OD-2's alternative, if chosen, also authorizes one
-  `BuiltInExecutable` variant. Anything else stops work.
+  `localization::keys` table and the `BuiltInExecutable::TrustedSystemLocation`
+  variant that D26 requires. Anything else stops work.
 - Dependencies: any addition or version change stops work.
 - Architecture: any need to widen a filesystem exemption, read another
-  environment variable, or change ADR-0019's contract beyond the addendum in
-  `EP-M5` stops work.
+  environment variable, or change ADR-0019's contract beyond its addendum of
+  2026-11-30 and the addendum in `EP-M5` stops work.
 - Iterations: three failed attempts at one test, proof, or lint finding stop
   work.
 - Time: eight hours of active work on one milestone, excluding compiler-slot
@@ -199,12 +187,14 @@ Budgets, justified by the survey in `Context and orientation`:
 
 ## Risks
 
-- Risk: an ordinary stray `PATH` entry makes named shells unusable (OD-1).
-  Severity: high. Likelihood: high. Mitigation: decided before `EP-M2`; an
-  actionable diagnostic; a follow-up issue that gates 11.3.1 if the default
-  stands.
-- Risk: two accepted ADRs disagree about locating Windows PowerShell (OD-2).
-  Severity: high. Likelihood: high. Mitigation: decided before `EP-M2`.
+- Risk: skipping hides an operator's mistaken `PATH` entry (D25). Severity:
+  low. Likelihood: high. Mitigation: the indexes and kinds of skipped entries
+  are reported whenever a searched shell is unavailable; 11.3.1 adds tracing.
+- Risk: the trusted Windows PowerShell location is absent, for example on a
+  host without Windows PowerShell, or redirected for a 32-bit process (D26).
+  Severity: low. Likelihood: low. Mitigation: an unavailable outcome that names
+  the expected path, the residuals ADR-0071 already records, and `pwsh` as the
+  portable alternative.
 - Risk: an absolute `PATH` component lies inside the repository, through
   `npm run`, a virtual environment, `direnv`, `/proc/self/cwd`, or a `..`
   component. Severity: high. Likelihood: high in those environments.
@@ -269,7 +259,11 @@ Budgets, justified by the survey in `Context and orientation`:
       revision note.
 - [x] (2026-11-25) Planning experiment on D3; see `Artefacts and notes`.
 - [x] (2026-11-25) Second review round applied; see the revision note.
-- [ ] Plan approved by the user, with OD-1 and OD-2 answered or defaulted.
+- [x] (2026-11-30) Maintainer chose to skip inadmissible `PATH` components and
+      to bind Windows PowerShell to its trusted location. Rebased on
+      `origin/main`; recorded the ADR-0019 addendum and aligned RFC 0011 and
+      the roadmap.
+- [ ] Plan approved by the user.
 - [ ] `EP-M0` Feasibility probes recorded and discarded.
 - [ ] `EP-M1` Shared lexical and inspection seams extracted.
 - [ ] `EP-M2` Trusted search path admitted, with its Verus admission proof.
@@ -337,8 +331,8 @@ Entries marked "review" were changed by the expert panel.
   the domain to the outside world, are `config`, `environment`, `filesystem`,
   and `diagnostic`. Permitted outward imports are exact: `config` imports
   `crate::cli::config` types; `environment` imports `mockable`; `filesystem`
-  imports `crate::stdlib`; `diagnostic` imports `miette`,
-  `crate::localization`, and the bounded renderer
+  imports `crate::stdlib` and `crate::power_shell_location`; `diagnostic`
+  imports `miette`, `crate::localization`, and the bounded renderer
   `crate::cli::config::shells::preview`. Domain modules import only `std`,
   `camino`, `indexmap`, `thiserror`, and `crate::shell_selection`, and never
   import an adapter module. Check with the commands in `Concrete steps`.
@@ -375,14 +369,13 @@ Entries marked "review" were changed by the expert panel.
   both families on either host. Re-use policy: shell selection and shell
   configuration only.
 - D5. Decision: split `PATH` with `OsStr::as_encoded_bytes` on the family's
-  separator byte, decode each component with `str::from_utf8`, and reject a
+  separator byte, decode each component with `str::from_utf8`, and skip a
   component that is not Unicode. Rationale: the encoding is safe to split at
-  ASCII, and decoding per component yields the exact index of the first bad one.
+  ASCII, and decoding per component yields the exact index of each bad one.
   `std::env::split_paths` applies only the build host's rules and silently
-  removes quotes on Windows. Rejecting non-Unicode follows ADR-0017's UTF-8
-  path contract and the existing `which` behaviour; ADR-0019 does not state it,
-  so the addendum must. A present empty `PATH` is one empty component at index
-  0; an unset `PATH` is different (D9).
+  removes quotes on Windows. Skipping non-Unicode follows ADR-0017's UTF-8 path
+  contract; the ADR-0019 addendum of 2026-11-30 states it. A present empty
+  `PATH` is one empty component at index 0; an unset `PATH` is different (D9).
 - D6 (review). Decision: reuse only the file inspection inside
   `src/stdlib/which/lookup/mod.rs`. Extract
   `probe_executable(&Utf8Path) -> io::Result<bool>`, which keeps every I/O
@@ -419,23 +412,23 @@ Entries marked "review" were changed by the expert panel.
 - D9. Decision: capture raw `PATH`, and `PATHEXT` on Windows only, once; parse
   them only when a bare name is resolved. Rationale: ADR-0008 prefers data
   captured at the boundary; one snapshot makes every command in a run agree;
-  and a malformed `PATH` must not block `/bin/sh` or an absolute configured
-  shell, which do not search. An unset `PATH` is an unavailable outcome,
-  because an absent variable has no malformed component, and no default search
-  path is ever assumed. If `PATHEXT` is malformed and `PATH` is unset, the
-  trusted-environment outcome wins.
-- D10. Decision: on Windows, validate `PATH` first and `PATHEXT` second for
-  every bare name, including one that already has an extension. Rationale:
-  ADR-0019 Table 1 resolves `powershell.exe` through "trusted host `PATH` and
-  `PATHEXT`", and the contract rejects a malformed value before inspection
-  without excepting extended names. An absolute executable uses neither, and
-  receives no suffix.
-- D11 (review). Decision: on Windows, reject a component that contains `"` or
-  begins with `\\.\` or `\\?\` in any slash spelling; on both families, reject
-  a component that contains NUL. Rationale: quotes mean different things to
-  different consumers and ADR-0019 requires ambiguous cases to fail. Device and
-  verbatim namespaces satisfy the UNC pattern in the shared predicate but do
-  not name ordinary directories; opening one can reach a pipe or device.
+  and a malformed `PATHEXT` must not block `/bin/sh`, Windows PowerShell, or an
+  absolute configured shell, which do not search. An unset `PATH` is an
+  unavailable outcome, because an absent variable has no malformed component,
+  and no default search path is ever assumed. If `PATHEXT` is malformed and
+  `PATH` is unset, the trusted-environment outcome wins.
+- D10. Decision: on Windows, validate `PATHEXT` for every bare name, including
+  one that already has an extension, before any inspection. Rationale: the
+  contract rejects a malformed value before inspection without excepting
+  extended names, so a configured `tool.exe` still needs a well-formed
+  `PATHEXT`. An absolute executable uses neither, and receives no suffix.
+- D11 (review). Decision: on Windows, skip a component that contains `"` or
+  begins with `\\.\` or `\\?\` in any slash spelling; on both families, skip a
+  component that contains NUL. Rationale: quotes mean different things to
+  different consumers, and ADR-0019 requires ambiguous cases not to be guessed.
+  Device and verbatim namespaces satisfy the UNC pattern in the shared
+  predicate but do not name ordinary directories; opening one can reach a pipe
+  or device.
 - D12 (review). Decision: run `rstest-bdd` scenarios inside the library's
   unit-test target, with the feature file beside its steps at
   `src/trusted_shell/tests/trusted_shell.feature`. Rationale: the subject is
@@ -477,11 +470,12 @@ Entries marked "review" were changed by the expert panel.
   settled. `docs/ortho-config-users-guide.md` is reference material here and
   changes only if merge behaviour changes, which is not expected.
 - D19 (review). Decision: inject inspection as a closure,
-  `&impl Fn(&Utf8Path) -> io::Result<Inspection>`, and make confinement
-  structural with an `AdmittedDirectory` newtype whose only constructor applies
-  admission. Rationale: `AGENTS.md` prefers existing interfaces or narrow
-  closures over speculative layers, and one operation needs no trait. The first
-  draft used a port trait and a generic resolver.
+  `Fn(&Utf8Path) -> io::Result<Inspection>`, grouped with D26's locator closure
+  in one `HostLookups` value, and make confinement structural with an
+  `AdmittedDirectory` newtype whose only constructor applies admission.
+  Rationale: `AGENTS.md` prefers existing interfaces or narrow closures over
+  speculative layers, and one operation needs no trait. The first draft used a
+  port trait and a generic resolver.
 - D20 (review). Decision: separate construction from resolution.
   `ShellResolver::new` returns `MisconfiguredShell`; `resolve` cannot. Both
   convert into the one diagnostic type. Rationale: the first draft placed
@@ -518,6 +512,20 @@ Entries marked "review" were changed by the expert panel.
   evidence. Rationale: the user asked for an unbounded proof of introduced
   contractual logic. The enumeration is adopted as well, because it exercises
   production code where the proof covers a model.
+- D25. Decision (maintainer, 2026-11-30): skip an inadmissible `PATH` component
+  instead of rejecting the search. Admission returns the admissible directories
+  in order and the index and kind of every skipped component. `PATHEXT` stays
+  strict. A `PATH` with no admissible component is an unavailable outcome.
+  Rationale: see `Maintainer decisions`. Consequences: the trusted-environment
+  class covers `PATHEXT` only; admission is proved by `L-ADMIT-FILTER`;
+  `L-CONFINE` became the central security lemma.
+- D26. Decision (maintainer, 2026-11-30): the `powershell` built-in uses
+  `locate_windows_power_shell` from `src/power_shell_location/`.
+  `BuiltInExecutable` gains a `TrustedSystemLocation` variant, which
+  `BuiltInShell::PowerShell.executable()` returns, and the resolver receives
+  the locator as a second injected lookup. Its failures become an unavailable
+  outcome. Rationale: see `Maintainer decisions`. `src/power_shell_location/`
+  is called, not modified.
 
 ## Outcomes & retrospective
 
@@ -561,9 +569,14 @@ module. `lookup::is_executable` (`src/stdlib/which/lookup/mod.rs:219`) follows
 links, requires a regular file, and on Unix requires an execute bit. The module
 `which` is private to `stdlib`.
 
-`src/stdlib/which/resolve_error.rs` is the precedent for a crate-internal typed
-error converted once (ADR-0005). `src/runner/error.rs` is the precedent for a
-localized `miette` diagnostic with a stable code.
+`src/power_shell_location/mod.rs` provides
+`locate_windows_power_shell(&impl SystemDirectory)`, which builds
+`<System>\WindowsPowerShell\v1.0\powershell.exe` from the Known Folder API and
+accepts only a regular file that is not a reparse point; its tests use a fixture
+`SystemDirectory` on any host. `src/stdlib/which/resolve_error.rs` is the
+precedent for a crate-internal typed error converted once (ADR-0005).
+`src/runner/error.rs` is the precedent for a localized `miette` diagnostic with
+a stable code.
 
 `build_l10n_audit/` fails the build when a declared key is missing from any of
 the 35 catalogues in `locales/*/messages.ftl`, when a catalogue carries an
@@ -625,8 +638,9 @@ Revisions inspected at `a97bd9491`:
 - `docs/netsuke-design.md`, "Structured-command shell selection vocabulary".
   `docs/contents.md` lists no separate component document for shell selection,
   so the design document and developers' guide are its homes.
-- ADR-0019 (accepted 2026-09-02, with addenda to 2026-11-06), RFC 0011
-  (proposed), and RFC 0001 sections 10 and 23.
+- ADR-0019 (accepted 2026-09-02, with addenda to 2026-11-30, the last added by
+  this change), RFC 0011 (proposed, aligned by this change), and RFC 0001
+  sections 10 and 23.
 - ADR-0005, ADR-0008, ADR-0014, ADR-0017, ADR-0035, ADR-0043, and ADR-0071.
 - Roadmap 11.2.3; issue #593 is the umbrella and stays open.
 
@@ -635,8 +649,11 @@ Requirements:
 - `REQ-REGISTRY`: a feature-private registry built from `CliConfig`.
 - `REQ-ORDER`: bare names search trusted `PATH`, and on Windows `PATHEXT`, in
   order, and select the first regular executable.
-- `REQ-ADMIT`: malformed `PATH` or `PATHEXT` is rejected before inspection,
-  naming the variable and, where one exists, a bounded index.
+- `REQ-ADMIT`: inadmissible `PATH` components are skipped and reported, never
+  searched; a malformed `PATHEXT` is rejected before inspection, naming the
+  variable and, where one exists, a bounded index.
+- `REQ-PSLOC`: Windows PowerShell is located through the trusted Known Folder
+  locator and never through `PATH`.
 - `REQ-CONFINE`: no working-directory, workspace, or overlay lookup, and no
   inspection outside operator-listed absolute directories.
 - `REQ-PATHEXT`: the exact grammar, default, normalization, and
@@ -657,6 +674,7 @@ ADR-0019 resolution -> REQ-ORDER    -> INV-FIRST  -> EP-M3a   -> search tests, k
 ADR-0019 resolution -> REQ-ADMIT    -> INV-CLOSED -> EP-M2,3a -> admission tests, kernel
 RFC-0011 5.3        -> REQ-CONFINE  -> INV-CONFINE-> EP-M3a   -> confinement tests, kernel
 ADR-0019 PATHEXT    -> REQ-PATHEXT  -> INV-EXT    -> EP-M2    -> pathext tests
+ADR-0019 2026-11-30 -> REQ-PSLOC    -> INV-VALUE  -> EP-M3a,b -> locator tests, BDD
 ADR-0019 errors     -> REQ-CLASS    -> INV-CLASS  -> EP-M3a,b -> classification tests, BDD
 ADR-0019 lowering   -> REQ-VALUE    -> INV-VALUE  -> EP-M3a,b -> value, filesystem tests
 ADR-0005, RFC-0011 7-> REQ-DIAG     -> INV-BOUND  -> EP-M4    -> diagnostic tests
@@ -670,33 +688,35 @@ A selection is `Direct`, `PlatformDefault`, or `Named(n)`. A host family fixes
 a separator byte, an admissibility predicate on components, and whether
 extensions apply.
 
-Admission maps a component sequence `C` to an ordered directory sequence, or to
-the least index of an inadmissible component. The extension input `E` is
-`NotApplicable` (Unix-like), `Unset`, `ValueFault`, or `Entries(s)`. Columns
-are derived separately: one empty suffix when `E` is `NotApplicable` or the
-name is already extended, the fixed default when `Unset`, and the normalized
-entries otherwise. Columns are never empty.
+Admission maps a component sequence `C` to the subsequence of admissible
+components, in order, and the ascending indexes of the skipped ones. The
+extension input `E` is `NotApplicable` (Unix-like), `Unset`, `ValueFault`, or
+`Entries(s)`. Columns are derived separately: one empty suffix when `E` is
+`NotApplicable` or the name is already extended, the fixed default when
+`Unset`, and the normalized entries otherwise. Columns are never empty.
 
-The candidate grid is the product of admitted directories and columns, ordered
-by directory and then by column. A probe maps each cell to `Hit`, `Miss`, or
-`Fault`. Resolution of a bare name produces an outcome and one event trace,
-drawn from `AdmitPath(i)`, `AdmitExt(i)`, and `Inspect(d, k)`.
+The candidate grid is the product of admissible directories and columns,
+ordered by directory and then by column. A probe maps each cell to `Hit`,
+`Miss`, or `Fault`. Resolution of a bare name produces an outcome and one event
+trace, drawn from `AdmitPath(i)`, `AdmitExt(i)`, and `Inspect(d, k)`, where `d`
+indexes the admissible subsequence.
 
-Preconditions: none on `C`, `E`, or the probe. Admission failure is an outcome,
-not a violated precondition.
+Preconditions: none on `C`, `E`, or the probe. A malformed `PATHEXT` is an
+outcome, not a violated precondition. Windows PowerShell resolution never
+enters this model, because it neither admits nor searches.
 
 ### Representation relation
 
-| Model                | Production                                                                      | Established by                    |
-| -------------------- | ------------------------------------------------------------------------------- | --------------------------------- |
-| `C`                  | `PATH` bytes split on the separator; length at least one                        | admission examples and properties |
-| `ok(C[i])`           | the D5 and D11 rules for component `i`                                          | tables for both families          |
-| `dirs[d]`            | `AdmittedDirectory`, the decoded component                                      | private constructor               |
-| `E`, columns         | `PathExt` parse result; the suffix list                                         | `INV-EXT`, `INV-EXTENDED`         |
-| `p(d, k)`            | `alpha` of inspecting the joined candidate                                      | `INV-JOIN`, recording inspection  |
-| `alpha`              | `Executable` is `Hit`; `Missing` and `Unusable` are `Miss`; an error is `Fault` | exhaustive table                  |
-| admission `Fault(k)` | `EntryIndex(k)`; the kind of fault is not modelled                              | fault-kind tables                 |
-| trace                | paths received by a recording inspection, in order                              | search properties                 |
+| Model             | Production                                                                      | Established by                    |
+| ----------------- | ------------------------------------------------------------------------------- | --------------------------------- |
+| `C`               | `PATH` bytes split on the separator; length at least one                        | admission examples and properties |
+| `ok(C[i])`        | the D5 and D11 rules for component `i`                                          | tables for both families          |
+| `kept`, `skipped` | admitted `AdmittedDirectory` values; `(EntryIndex, SkipReason)` pairs           | private constructor, tables       |
+| `E`, columns      | `PathExt` parse result; the suffix list                                         | `INV-EXT`, `INV-EXTENDED`         |
+| `p(d, k)`         | `alpha` of inspecting the joined candidate                                      | `INV-JOIN`, recording inspection  |
+| `alpha`           | `Executable` is `Hit`; `Missing` and `Unusable` are `Miss`; an error is `Fault` | exhaustive table                  |
+| skipped index `k` | `EntryIndex(k)`; the kind of skip is not modelled                               | skip-kind tables                  |
+| trace             | paths received by a recording inspection, in order                              | search properties                 |
 
 _Table 1: How the proof model corresponds to production values._
 
@@ -708,25 +728,26 @@ yields at least one component. An unset `PATH` is outside the model;
 
 Selected for proof:
 
-- `L-ADMIT-OK`: admission succeeds exactly when every component is admissible,
-  and then the result equals `C`: nothing dropped, added, or reordered.
-- `L-ADMIT-LEAST`: admission fails with `k` exactly when `C[k]` is inadmissible
-  and every earlier component is admissible. `L-FAULT-EXISTS`: if `C` is not
-  admitted, such a `k` exists.
+- `L-ADMIT-FILTER`: the kept indexes are exactly the admissible ones and the
+  skipped indexes exactly the inadmissible ones, each strictly ascending, so
+  nothing is dropped, added, or reordered.
 - `INV-FIRST` (`L-SEARCH-EXACT`): search returns `Found(c)` exactly when the
   probe hits at `c` and misses at every earlier cell; `Faulted(c)` likewise for
   a fault; `Exhausted` exactly when every cell misses. The converse direction
   rests on `L-SEARCH-UNIQUE`, that the least decisive cell is unique.
 - `L-SEARCH-TRACE`: the inspected cells are strictly ascending, and a cell is
   inspected exactly when it is in the grid and not after the decisive cell.
-- `INV-CLOSED` (`L-CLOSED`): any `Inspect` event in the trace implies that `C`
-  is admitted and `E` is well formed. If `C` is not admitted, the outcome is the
-  `PATH` fault at the least index, whatever `E` is; otherwise, if `E` is
-  malformed, the outcome is the `PATHEXT` fault.
-- `INV-CONFINE` (`L-CONFINE`): every `Inspect(d, k)` satisfies `0 <= d < |C|`
-  and `ok(C[d])`. The claim is lexical and concerns searched names: every path
-  inspected for a bare name lies directly inside a directory that the operator's
-  `PATH` lists as absolute. It says nothing about where such a directory is.
+- `L-REPORT`: when a search is exhausted, the reported skipped indexes are
+  exactly the admission's skipped indexes.
+- `INV-CLOSED` (`L-CLOSED`): any `Inspect` event in the trace implies that `E`
+  is well formed. If `E` is malformed, the outcome is the `PATHEXT` fault,
+  whatever `C` holds.
+- `INV-CONFINE` (`L-CONFINE`): every `Inspect(d, k)` satisfies
+  `0 <= d < |kept|` and `ok(C[kept[d]])`, so no inspection lies inside a
+  skipped component. The claim is lexical and concerns searched names: every
+  path inspected for a bare name lies directly inside a directory that the
+  operator's `PATH` lists as absolute. It says nothing about where such a
+  directory is.
 
 Established by test:
 
@@ -740,8 +761,8 @@ Established by test:
 - `INV-SPELLING`: D22 decides which names are unsafe, and a registry holding
   such an entry leaves every other selection unchanged.
 - `INV-CLASS`: construction fails only as misconfigured. Resolution is total,
-  with the precedence unknown, unsupported, trusted environment, unavailable.
-  An earlier outcome prevents every later step.
+  with the precedence unknown, unsupported, trusted environment (`PATHEXT`
+  only), unavailable. An earlier outcome prevents every later step.
 - `INV-BUILTIN`: a built-in name never reaches a configured entry, and
   `PlatformDefault` gives the same result for every admitted registry.
 - `INV-DIRECT`: `Direct` performs no lookup, parse, or inspection. This is how
@@ -749,11 +770,12 @@ Established by test:
   entry point accepts the whole selection so that callers match once, and
   returns before any resolution step.
 - `INV-VALUE`: a resolved executable is absolute on the host family and is the
-  inspected text, and the fixed arguments equal the table's or the
-  definition's, element for element.
+  inspected text or, for Windows PowerShell, the locator's path, and the fixed
+  arguments equal the table's or the definition's, element for element.
 - `INV-BOUND`: a diagnostic contains no `PATH` or `PATHEXT` text, quotes at
-  most 64 characters of any operator-supplied value, and renders an index as
-  decimal digits below the component count.
+  most 64 characters of any operator-supplied value, renders an index as
+  decimal digits below the component count, and lists at most three skipped
+  indexes with a total count.
 
 ### Axioms (trusted, not verified here)
 
@@ -765,6 +787,9 @@ Established by test:
 - `AXIOM-META`: `std::fs::metadata` follows links, and reports an App Execution
   Alias as a regular file without following it. Boundary: `which::lookup`.
   Exercised against the real filesystem.
+- `AXIOM-LOCATOR`: the Known Folder API reports the system directory
+  independently of `PATH`, the working directory, and environment strings, as
+  ADR-0071 records. Boundary: `filesystem`.
 - `AXIOM-PROBE`: inspection is a function of the path during one resolution.
   Concurrent change is a stated residual.
 - `AXIOM-INDEXSET`: `IndexSet` keeps first-insertion order. Exercised by the
@@ -794,30 +819,32 @@ them.
   probe assignment on every grid up to three by three, which is 19,683 cases at
   the largest, and every admission sequence up to length five over two distinct
   admissible forms and each inadmissible form.
-- Oracles: admission takes the minimum failing index from a scan that evaluates
-  every component. Search selects the least decisive cell with
+- Oracles: admission partitions the indexes with a scan that evaluates every
+  component independently. Search selects the least decisive cell with
   `min_by_key((directory, column))` over an unordered table, and builds
   expected paths from literal fragments, never from the production join.
   Recorded inspections must equal the oracle's prefix. Generators include
   duplicate directories.
-- Expected red: with a stub that skips inadmissible components, the property
-  reports a non-empty recording; with a stub that always reports exhaustion,
-  the oracle disagrees at a hit.
+- Expected red: with a stub that admits every component, the property reports
+  an inspection inside a skipped component; with a stub that always reports
+  exhaustion, the oracle disagrees at a hit.
 - Non-vacuity: a proof function exhibits accepted input, a hit at cell (1, 1)
   of a two-by-two grid after three misses, a fault before a hit, exhaustion,
-  failures at the first and last index, a full resolution trace that contains
-  an inspection, and simultaneous `PATH` and `PATHEXT` faults. Property tests
-  classify cases and fail if a class is absent from 1,000 deterministic samples.
+  skips at the first and last index, every component skipped, a full resolution
+  trace that contains an inspection, and a malformed `PATHEXT` beside skipped
+  components. Property tests classify cases and fail if a class is absent from
+  1,000 deterministic samples.
 - Negative controls, each applied to the model and to production separately, so
   that a named lemma and a named test both fail:
   - exchange the loops so that extension dominates directory (`L-SEARCH-EXACT`);
-  - skip an invalid component, and reverse the admitted directories
-    (`L-ADMIT-OK`);
-  - report the last invalid index (`L-ADMIT-LEAST`);
+  - admit an inadmissible component, drop an admissible one, stop at the first
+    inadmissible component, and reverse the kept directories
+    (`L-ADMIT-FILTER`);
   - treat a fault as a miss (`L-SEARCH-EXACT`);
   - inspect every cell before choosing (`L-SEARCH-TRACE`);
-  - inspect one cell before admission completes (`L-CLOSED`);
-  - emit an inspection at directory index `|C|` (`L-CONFINE`);
+  - inspect one cell before `PATHEXT` validation completes (`L-CLOSED`);
+  - search a skipped component, or emit an inspection at index `|kept|`
+    (`L-CONFINE`);
   - drop the column clause from the cell order (`L-SEARCH-UNIQUE`, model only).
 
 **`INV-JOIN`.** Method: property test and table for both families, including
@@ -855,9 +882,10 @@ environment, and inspection states. Artefact:
 `src/trusted_shell/tests/classification.rs`.
 
 - Non-vacuity: every row for an earlier class, and for `Direct`, the Unix
-  platform default, and absolute executables, supplies a malformed `PATH` and
-  `PATHEXT`, and an inspection that panics on any path outside the exact
-  permitted one. A wrong precedence therefore changes the outcome or panics.
+  platform default, and absolute executables, supplies a `PATH` with no
+  admissible component and a malformed `PATHEXT`, and an inspection that panics
+  on any path outside the exact permitted one. A wrong precedence therefore
+  changes the outcome or panics.
 - A test-only unchecked registry holds configured entries named `sh` and
   `bash`, so that configured-first lookup fails a named test.
 - The snapshot test expects `PATH`, and on Windows `PATHEXT`, exactly once from
@@ -878,6 +906,9 @@ selection and, when an alias is present, an App Execution Alias, with an
 explicit skip message otherwise.
 
 - Artefact: `src/trusted_shell/filesystem/tests.rs`.
+- The locator adapter runs against a fixture `SystemDirectory` on any host,
+  covering a regular file, a missing file, a directory, and a reparse point on
+  Windows, and maps each failure to its unavailable cause.
 - Fixed arguments are compared with literals, never with `fixed_args()`.
 - Expected red: a stub that reports every path as missing fails the
   regular-executable case.
@@ -926,12 +957,15 @@ measure avoids non-linear arithmetic.
 
 ```rust,ignore
 // Specifications, independent of any traversal.
-spec fn admitted(c: Seq<C>, ok: spec_fn(C) -> bool) -> bool {
-    forall|i: int| 0 <= i < c.len() ==> ok(#[trigger] c[i])
+spec fn kept_ok(c: Seq<C>, ok: spec_fn(C) -> bool, kept: Seq<int>) -> bool {
+    &&& forall|i: int, j: int| 0 <= i < j < kept.len() ==> kept[i] < kept[j]
+    &&& forall|i: int| 0 <= i < kept.len() ==> 0 <= kept[i] < c.len() && ok(c[kept[i]])
+    &&& forall|x: int| 0 <= x < c.len() && ok(c[x]) ==> kept.contains(x)
 }
-spec fn least_fault(c: Seq<C>, ok: spec_fn(C) -> bool, k: int) -> bool {
-    &&& 0 <= k < c.len() && !ok(c[k])
-    &&& forall|i: int| 0 <= i < k ==> ok(#[trigger] c[i])
+spec fn skipped_ok(c: Seq<C>, ok: spec_fn(C) -> bool, s: Seq<int>) -> bool {
+    &&& forall|i: int, j: int| 0 <= i < j < s.len() ==> s[i] < s[j]
+    &&& forall|i: int| 0 <= i < s.len() ==> 0 <= s[i] < c.len() && !ok(c[s[i]])
+    &&& forall|x: int| 0 <= x < c.len() && !ok(c[x]) ==> s.contains(x)
 }
 spec fn in_grid(n: nat, m: nat, a: (int, int)) -> bool { 0 <= a.0 < n && 0 <= a.1 < m }
 spec fn before(a: (int, int), b: (int, int)) -> bool {
@@ -943,18 +977,15 @@ spec fn least_decisive(n: nat, m: nat, p: spec_fn(int, int) -> Probe, at: (int, 
 }
 
 // Models of the production traversals; m > 0 because columns are never empty.
-spec fn admit(c: Seq<C>, ok: spec_fn(C) -> bool) -> Admission decreases c.len();
+spec fn admit(c: Seq<C>, ok: spec_fn(C) -> bool) -> Admission decreases c.len(); // kept, skipped
 spec fn walk(n: nat, m: nat, p: spec_fn(int, int) -> Probe, d: int, k: int) -> Walk
     decreases n - d, m - k;
 spec fn resolve(c: Seq<C>, e: Ext, extended: bool, ok: spec_fn(C) -> bool,
     p: spec_fn(int, int) -> Probe) -> (Outcome, Seq<Event>);
 
 // Principal lemmas.
-proof fn admit_ok(c, ok)         ensures
-    (admit(c, ok) is Dirs) <==> admitted(c, ok),
-    admitted(c, ok) ==> admit(c, ok) == Admission::Dirs(c);
-proof fn admit_least(c, ok, k)   ensures admit(c, ok) == Admission::Fault(k) <==> least_fault(c, ok, k);
-proof fn fault_exists(c, ok)     requires !admitted(c, ok), ensures exists|k| least_fault(c, ok, k);
+proof fn admit_filter(c, ok)     ensures kept_ok(c, ok, admit(c, ok).kept),
+    skipped_ok(c, ok, admit(c, ok).skipped);
 proof fn decisive_unique(n, m, p, a, b)
     requires least_decisive(n, m, p, a), least_decisive(n, m, p, b), ensures a == b;
 proof fn walk_exact(n, m, p, c)  ensures
@@ -965,34 +996,35 @@ proof fn walk_trace(n, m, p, x)  ensures strictly_ascending(walk(n, m, p, 0, 0).
     walk(n, m, p, 0, 0).cells.contains(x) <==>
         in_grid(n, m, x) && forall|c| least_decisive(n, m, p, c) ==> !before(c, x);
 // Below, `r` abbreviates `resolve(c, e, extended, ok, p)`.
-proof fn resolve_outcome(c, e, extended, ok, p, k) ensures
-    least_fault(c, ok, k) ==> r.0 == Outcome::PathFault(k),
-    admitted(c, ok) && !ext_ok(e) ==> r.0 == Outcome::ExtFault,
-    admitted(c, ok) && ext_ok(e) ==>
-        outcome_and_cells(r) == walk(c.len(), columns(e, extended).len(), p, 0, 0);
+proof fn resolve_outcome(c, e, extended, ok, p) ensures
+    !ext_ok(e) ==> r.0 == Outcome::ExtFault,
+    ext_ok(e) ==> outcome_and_cells(r)
+        == walk(admit(c, ok).kept.len(), columns(e, extended).len(), p, 0, 0),
+    ext_ok(e) && r.0 is Exhausted ==> r.0.skipped() == admit(c, ok).skipped;
 proof fn resolve_closed(c, e, extended, ok, p, i)
     requires 0 <= i < r.1.len(), r.1[i] is Inspect,
-    ensures admitted(c, ok) && ext_ok(e);
+    ensures ext_ok(e);
 proof fn resolve_confined(c, e, extended, ok, p, i)
     requires 0 <= i < r.1.len(), r.1[i] is Inspect,
-    ensures 0 <= r.1[i].dir() < c.len() && ok(c[r.1[i].dir()]);
+    ensures 0 <= r.1[i].dir() < admit(c, ok).kept.len(),
+        ok(c[admit(c, ok).kept[r.1[i].dir()]]);
 ```
 
 Using the sketch to test the design produced these consequences. Admission must
-return the complete directory sequence before the search starts, so one lazy
-combined iterator is ruled out. Faults must be outcomes, because treating them
-as misses makes `L-SEARCH-EXACT` false; `PermissionDenied` is therefore
-classified before the model sees it, as an unusable candidate. Columns must be
-a non-empty sequence distinct from the entries, so the already-extended case is
-one empty suffix while its entries are still validated. Confinement needs a
-join premise, which became `INV-JOIN`, and an admitted type, which became
-`AdmittedDirectory`.
+partition the whole sequence before the search starts, so that skipped entries
+can be reported and `L-ADMIT-FILTER` can be stated; one lazy combined iterator
+is ruled out. Faults must be outcomes, because treating them as misses makes
+`L-SEARCH-EXACT` false; `PermissionDenied` is therefore classified before the
+model sees it, as an unusable candidate. Columns must be a non-empty sequence
+distinct from the entries, so the already-extended case is one empty suffix
+while its entries are still validated. Confinement needs a join premise, which
+became `INV-JOIN`, and an admitted type, which became `AdmittedDirectory`.
 
 ### Suggested BDD features
 
 Proposed until `EP-M3b` adopts them. Runner: the library's unit tests under
 `cargo nextest`. Path: `src/trusted_shell/tests/trusted_shell.feature`. Links:
-`REQ-CLASS`, `REQ-ADMIT`, `REQ-CONFINE`, `REQ-VALUE`.
+`REQ-CLASS`, `REQ-ADMIT`, `REQ-CONFINE`, `REQ-VALUE`, `REQ-PSLOC`.
 
 ```gherkin
 Feature: Resolve a shell selection into an execution value
@@ -1027,24 +1059,40 @@ Feature: Resolve a shell selection into an execution value
     When the shell "pwsh" is resolved
     Then the resolved executable is "C:\a\pwsh.exe"
 
+  Scenario: Windows PowerShell comes from its trusted location
+    Given a Windows host whose PATH is "C:\repo\bin" and PATHEXT is ";"
+    And "C:\repo\bin\powershell.exe" is an executable file
+    And the trusted Windows PowerShell is "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+    When the platform default is resolved
+    Then the resolved executable is "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+    And no file was examined
+
   Scenario: An already extended name receives no suffix
     Given a Windows host whose PATH is "C:\a" and PATHEXT is ".COM;.EXE"
-    And "C:\a\powershell.exe" is an executable file
-    When the platform default is resolved
-    Then exactly "C:\a\powershell.exe" was examined
+    And "C:\a\pwsh.exe" is an executable file
+    And a configured shell "ps7" running "pwsh.exe" with arguments "-Command"
+    When the shell "ps7" is resolved
+    Then exactly "C:\a\pwsh.exe" was examined
 
   Scenario: A repository-local candidate is never examined
     Given a Unix-like host whose PATH is "bin:/usr/bin"
     And "bin/bash" is an executable file
     And "/usr/bin/bash" is an executable file
     When the shell "bash" is resolved
-    Then resolution fails because PATH entry 0 is not absolute
+    Then the resolved executable is "/usr/bin/bash"
+    And exactly "/usr/bin/bash" was examined
+
+  Scenario: Skipped entries are reported when nothing is found
+    Given a Unix-like host whose PATH is "bin:~/tools:"
+    When the shell "bash" is resolved
+    Then resolution fails as unavailable
+    And the failure reports skipped PATH entries 0, 1, and 2
     And no file was examined
 
   Scenario: A malformed extension list is not replaced by the default
     Given a Windows host whose PATH is "C:\a" and PATHEXT is ".EXE;;.COM"
-    And "C:\a\powershell.exe" is an executable file
-    When the platform default is resolved
+    And "C:\a\pwsh.exe" is an executable file
+    When the shell "pwsh" is resolved
     Then resolution fails because PATHEXT entry 1 is empty
     And no file was examined
 
@@ -1064,21 +1112,21 @@ Feature: Resolve a shell selection into an execution value
     And exactly "/mnt/a/bash" was examined
 
   Scenario: An unknown name is reported before the environment
-    Given a Unix-like host whose PATH is "relative"
+    Given a Windows host whose PATH is "relative" and PATHEXT is ";"
     When the shell "fish" is resolved
     Then resolution fails as unknown
 
   Scenario: An unsupported built-in is reported before the environment
-    Given a Unix-like host whose PATH is "relative"
-    When the shell "powershell" is resolved
+    Given a Windows host whose PATH is "relative" and PATHEXT is ";"
+    When the shell "sh" is resolved
     Then resolution fails as unsupported
 
   Scenario: An unsafe configured name disables only itself
     Given a Windows host whose PATH is "C:\a" and PATHEXT is ".EXE"
-    And "C:\a\powershell.exe" is an executable file
+    And the trusted Windows PowerShell is "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
     And a configured shell "dash" running "dash:evil" with arguments "-c"
     When the platform default is resolved
-    Then the resolved executable is "C:\a\powershell.exe"
+    Then the resolved executable is "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
     When the shell "dash" is resolved
     Then resolution fails as unavailable
 
@@ -1095,7 +1143,8 @@ Every milestone follows Red, Green, Refactor. Record the red result in
 `Progress`: the new test fails for the named reason before production code
 changes, using a stub that returns the wrong class where a type must exist for
 the test to compile. A second, accept-everything stub must also fail the
-rejection cases. Commit after each coherent step, not only at milestones.
+`PATHEXT` rejection and `PATH` skip cases. Commit after each coherent step, not
+only at milestones.
 
 ### `EP-M0` feasibility probes (prototype, discarded)
 
@@ -1112,9 +1161,7 @@ is reverted before `EP-M1`, and record the transcript in `Artefacts and notes`.
    to compile?
 3. Does the catalogue audit accept a string selector on a message variable?
 4. Does `make verus` accept the specification skeleton with the pinned release?
-5. Survey the `PATH` values of the hosted Linux, macOS, and Windows runners,
-   counting inadmissible components without recording their text, as evidence
-   for OD-1. Record whether the Windows runner has an App Execution Alias; if
+5. Record whether the hosted Windows runner has an App Execution Alias; if
    it has none, state that the D7 guard is unexercised in CI.
 
 Go: every question answered, with any fallback recorded as a decision. No-go:
@@ -1141,21 +1188,29 @@ filter: `-E 'test(stdlib::which)'`.
 Do not add a re-export yet: nothing would use it, and `unused_imports` would
 fail the build.
 
+Third, `BuiltInExecutable` in `src/shell_selection/built_in/mod.rs` gains
+`TrustedSystemLocation`, documented as the Windows PowerShell location that the
+trusted locator constructs, and `BuiltInShell::PowerShell.executable()` returns
+it (D26). Red: the existing table test that pins `BareName("powershell.exe")`
+is updated first and fails. Update the doctest on `executable()` and the
+built-in tests; the type is public, so no dead-code mark is needed.
+
 ### `EP-M2` trusted search path admission
 
 Create `src/trusted_shell/` with `search_path/mod.rs` (the `TrustedEnvironment`
 value and admitted directories), `search_path/path/mod.rs`,
-`search_path/pathext/mod.rs`, `environment/mod.rs`, and the environment part of
-`error/mod.rs`. Column derivation and candidate joining wait for `EP-M3a`,
+`search_path/pathext/mod.rs`, `environment/mod.rs`, and the `PathExtFault` part
+of `error/mod.rs`. Column derivation and candidate joining wait for `EP-M3a`,
 which is their first caller. D3 marks at this plateau: `environment::capture`,
 the admission entry point, and any error enumeration whose fields only tests
 read. Proposed types:
 
 ```rust,ignore
-/// Locate one rejected component without quoting it.
+/// Locate one skipped `PATH` component or rejected `PATHEXT` entry without quoting it.
 pub(crate) struct EntryIndex(usize);
 
-pub(crate) enum PathFault { NotUnicode, Nul, Empty, Quoted, DeviceNamespace, NotAbsolute }
+/// Why one `PATH` component was skipped.
+pub(crate) enum SkipReason { NotUnicode, Nul, Empty, Quoted, DeviceNamespace, NotAbsolute }
 pub(crate) enum PathExtFault {
     ValueNotUnicode,
     ValueNul,
@@ -1163,10 +1218,8 @@ pub(crate) enum PathExtFault {
     EntryBlank { index: EntryIndex },
     EntryMalformed { index: EntryIndex },
 }
-pub(crate) enum TrustedEnvironmentError {
-    Path { index: EntryIndex, fault: PathFault },
-    PathExt(PathExtFault),
-}
+/// The admissible directories in order, and every skipped component.
+pub(crate) struct SearchPath { kept: Vec<AdmittedDirectory>, skipped: Vec<(EntryIndex, SkipReason)> }
 
 /// Hold raw host values captured once, before any command overlay exists.
 pub(crate) struct TrustedEnvironment { /* host, path, pathext: private */ }
@@ -1178,11 +1231,12 @@ pub(in crate::trusted_shell) struct AdmittedDirectory(String);
 `environment::capture(HostFamily, &impl Env) -> TrustedEnvironment` is a free
 function in the adapter. It reads `PATH`, and reads `PATHEXT` on Windows only.
 The value it builds, through a constructor visible only inside `trusted_shell`,
-is the single owner of the host family. Rules apply in this order: for each
-`PATH` component, left to right, not Unicode, NUL, empty, quoted, device
-namespace, not absolute; for `PATHEXT`, not Unicode, NUL, and empty for the
-whole value, then for each entry blank and malformed. An index is zero-based,
-matching `shells[0]` and the existing `which` message.
+is the single owner of the host family. Each `PATH` component is classified
+independently, with the first applicable skip reason in this order: not
+Unicode, NUL, empty, quoted, device namespace, not absolute. For `PATHEXT`, the
+rules apply in order: not Unicode, NUL, and empty for the whole value, then for
+each entry blank and malformed. An index is zero-based, matching `shells[0]`
+and the existing `which` message.
 
 The extension rules: an unset value is the fixed eleven-entry default; trim
 only ASCII space and tab; require one or more ASCII alphanumerics after at most
@@ -1205,9 +1259,9 @@ It must print `N verified, 0 errors`; record `N`.
 Add `registry`, `resolver`, and `resolved`, and complete `error`. All of it is
 pure: inspection is a closure. D3 marks move to `ShellResolver::new`,
 `ShellResolver::resolve`, and the `ResolvedShell` accessors, with one mark each
-on `ResolvedSelection`, `Inspection`, `UnusableReason`, and each error
-enumeration whose fields are still unread; remove the admission mark. Proposed
-shape:
+on `ResolvedSelection`, `Inspection`, `UnusableReason`, `SystemLocationFault`,
+`SystemLocationCause`, and each error enumeration whose fields are still
+unread; remove the admission mark. Proposed shape:
 
 ```rust,ignore
 pub(crate) enum Inspection { Executable, Missing, Unusable(UnusableReason) }
@@ -1219,6 +1273,13 @@ pub(crate) struct ConfiguredShell { name: ShellName, executable: String, args: V
 /// Private fields; `parse` applies the host's spelling rules, and
 /// `from_built_in` is infallible.
 pub(in crate::trusted_shell) struct ExecutableReference { /* ... */ }
+
+/// Domain view of the trusted locator's failures; no locator type.
+pub(crate) struct SystemLocationFault { expected: Option<Utf8PathBuf>, cause: SystemLocationCause }
+pub(crate) enum SystemLocationCause { DirectoryUnusable, Missing, NotRegularFile, Inspection(io::Error) }
+
+/// Host facilities the resolver may consult, injected by the adapters.
+pub(crate) struct HostLookups<I, L> { pub(crate) inspect: I, pub(crate) locate_power_shell: L }
 
 /// Key, definition name, and a closed fault; no CLI type.
 pub(crate) struct MisconfiguredShell { index: usize, name: ShellName, fault: ShellFault }
@@ -1234,7 +1295,10 @@ impl ShellResolver {
     pub(crate) fn resolve(
         &self,
         selection: &ShellSelection,
-        inspect: &impl Fn(&Utf8Path) -> io::Result<Inspection>,
+        lookups: &HostLookups<
+            impl Fn(&Utf8Path) -> io::Result<Inspection>,
+            impl Fn() -> Result<Utf8PathBuf, SystemLocationFault>,
+        >,
     ) -> Result<ResolvedSelection, ShellResolutionError>;
 }
 
@@ -1244,13 +1308,19 @@ pub(crate) struct ResolvedShell { /* name, executable, args: private */ }
 pub(crate) enum ShellResolutionError {
     Unknown { name: ShellName },
     Unsupported { shell: BuiltInShell, host: HostFamily },
-    TrustedEnvironment { name: ShellName, source: TrustedEnvironmentError },
+    TrustedEnvironment { name: ShellName, source: PathExtFault },
     Unavailable { name: ShellName, cause: UnavailableCause },
 }
 
 pub(crate) enum UnavailableCause {
     SearchPathUnset,
-    NotOnSearchPath { executable: String, first_unusable: Option<(EntryIndex, UnusableReason)> },
+    NoAdmissibleDirectory { skipped: Vec<(EntryIndex, SkipReason)> },
+    NotOnSearchPath {
+        executable: String,
+        skipped: Vec<(EntryIndex, SkipReason)>,
+        first_unusable: Option<(EntryIndex, UnusableReason)>,
+    },
+    SystemLocation { fault: SystemLocationFault },
     Missing { executable: Utf8PathBuf },
     Unusable { executable: Utf8PathBuf, reason: UnusableReason },
     UnsafeName { executable: String },
@@ -1268,16 +1338,19 @@ accepts.
 
 Resolution proceeds as follows. `Direct` returns at once. `PlatformDefault`
 becomes the host-default built-in. A name is looked up among built-ins, then in
-the registry. An unsupported built-in fails. An absolute executable passes D22
-and is inspected exactly as spelled. A bare name admits the search path, passes
-D22, generates candidates, and inspects them in order.
+the registry. An unsupported built-in fails. `powershell` calls the locator and
+inspects nothing. An absolute executable passes D22 and is inspected exactly as
+spelled. A bare name validates `PATHEXT` on Windows, admits the search path,
+passes D22, generates candidates over the kept directories, and inspects them
+in order.
 
 Complete the kernel with the search lemmas and their controls, and add the
 classification table, the enumeration, and the search properties. Include the
 roadmap's confinement case on both families: an inspection that would accept
 `bin/bash`, `./bash`, and `<workspace>/bin/bash`, and a `PATH` whose first
-component is relative, empty, or doubled, with recorded inspections asserted
-empty. Acceptance includes the kernel command above with the new count.
+component is relative, empty, or doubled, with no recorded inspection inside a
+skipped component. Acceptance includes the kernel command above with the new
+count.
 
 ### `EP-M3b` adapters and behaviour
 
@@ -1286,9 +1359,14 @@ into `Vec<ConfiguredShell>`. `filesystem::inspect` calls `probe_executable`,
 which now gains `pub(crate)` visibility with re-exports through
 `src/stdlib/which/mod.rs` and `src/stdlib/mod.rs`, because `which` is a private
 module; it alone translates `NotFound` and `NotADirectory` to `Missing` and
-`PermissionDenied` to `Unusable`. D3 marks added: the two adapter functions;
-removed: those on `Inspection` and `UnusableReason`, which the filesystem
-adapter now constructs.
+`PermissionDenied` to `Unusable`.
+`filesystem::locate_power_shell_with(&impl SystemDirectory)` calls
+`locate_windows_power_shell` and maps `WindowsPowerShellLocationError` to
+`SystemLocationFault`, taking the expected path from its `expected_path()`;
+production passes `KnownFolderSystemDirectory`. D3 marks added: the adapter
+functions; removed: those on `Inspection`, `UnusableReason`,
+`SystemLocationFault`, and `SystemLocationCause`, which the adapters now
+construct.
 
 Add the real-filesystem tests and the `rstest-bdd` scenarios, whose steps build
 the domain values directly. One test drives `CliConfig::merge_from_layers`
@@ -1324,11 +1402,13 @@ _Table 2: Diagnostic classes, codes, and message keys under `shell_selection.`._
 key, as ADR-0019 requires. `misconfigured` names the configuration key and the
 definition. `help.environment` gives a command, passed as a placeable, that
 lists the variable's entries with the same zero-based numbering. `unavailable`
-mentions the first unusable entry's index when there is one. Selectors on a
-closed `$cause` or `$fault` token keep causes inside one message, so
-translators see whole sentences. Retain the I/O error as the source, not as
-interpolated text. Render operator-supplied text with `preview`. Matches over
-error variants have no wildcard arm.
+reports the number of skipped `PATH` entries with at most three indexes and
+their kinds, the first unusable entry's index when there is one, and, for
+Windows PowerShell, the expected path from the locator. Selectors on a closed
+`$cause` or `$fault` token keep causes inside one message, so translators see
+whole sentences. Retain the I/O error as the source, not as interpolated text.
+Render operator-supplied text with `preview`. Matches over error variants have
+no wildcard arm.
 
 Also update the prefix table and key-source text in
 `docs/translators-guide.md`, the module documentation in `shell_keys.rs`, and,
@@ -1343,9 +1423,9 @@ marks on the error enumerations go, because the conversions read every field.
 
 ### `EP-M5` documentation and delivery closure
 
-- ADR-0019: a dated addendum recording D5 to D11, D15, D21, and D22, the
-  launch-time hazards and other residuals from `Risks`, and the answers to OD-1
-  and OD-2.
+- ADR-0019: a further dated addendum recording D5 to D11, D15, D21, and D22,
+  and the launch-time hazards and other residuals from `Risks`. The maintainer
+  decisions are already in the addendum of 2026-11-30.
 - `docs/netsuke-design.md`: extend the shell-selection section with the
   resolution model, the invariants and the API consequences that the proof
   sketch drove, and the residual gaps.
@@ -1356,10 +1436,11 @@ marks on the error enumerations go, because the conversions read every field.
   text near line 1003.
 - `docs/users-guide.md`, "Configure shell definitions", and
   `docs/sample-netsuke.toml`: describe how an operator's executable will be
-  found, the `PATH` and `PATHEXT` requirements, the stricter Windows bare-name
-  rule, the dotted-name consequence, the Windows Subsystem for Linux warning,
-  and the trust placed in absolute `PATH` entries. State that no command uses a
-  named shell yet.
+  found, the `PATH` and `PATHEXT` requirements, the skipping and reporting of
+  inadmissible entries, the trusted Windows PowerShell location, the stricter
+  Windows bare-name rule, the dotted-name consequence, the Windows Subsystem
+  for Linux warning, and the trust placed in absolute `PATH` entries. State
+  that no command uses a named shell yet.
 - `docs/formal-verification-methods-in-netsuke.md` (the kernel statements near
   lines 66, 200, and 282), `docs/repository-layout.md`, `docs/polonius.md` if a
   borrow-returning lookup is added, and `CHANGELOG.md` only if a user-visible
@@ -1368,8 +1449,6 @@ marks on the error enumerations go, because the conversions read every field.
   last search in `Concrete steps`.
 - `.github/workflows/proofs.yml`, its header comment, and the contract test of
   D14.
-- If OD-1 stands at its default, open an issue that gates 11.3.1 and reference
-  it from the addendum.
 - Mark 11.2.3 done in `docs/roadmap.md`, annotate 11.2.4 with the D13 boundary,
   set this plan to `COMPLETE`, and fill in the retrospective.
 
@@ -1379,22 +1458,24 @@ Each milestone ends with a clean tree, a passing gate set, and a reviewable
 commit series. Recovery is `git revert` of that milestone's commits; nothing
 persists data. Compatibility decision for every milestone: none, because no
 released interface changes. At each boundary, rerun the D2 import check,
-compare budgets, and confirm that OD-1 and OD-2 still match the implementation.
+compare budgets, and confirm that D25 and D26 still match the implementation.
 
 - `EP-M1`: advances `GAP-STRICT`. End state: shared seams with unchanged
-  behaviour. Evidence: existing spelling and `which` suites pass unmodified.
-  Remaining: everything else.
+  behaviour, and the `powershell` built-in described by its trusted location.
+  Evidence: existing spelling and `which` suites pass unmodified; the built-in
+  table test pins the new variant. Remaining: everything else.
 - `EP-M2`: discharges `REQ-PATHEXT` and the parsing half of `REQ-ADMIT`. End
-  state: a host snapshot becomes an admitted search path or one typed fault.
-  Evidence: admission and extension suites; admission lemmas verified. No
-  filesystem access, and no read beyond two variables.
+  state: a host snapshot becomes a search path with its skipped entries, or one
+  typed `PATHEXT` fault. Evidence: admission and extension suites; admission
+  lemmas verified. No filesystem access, and no read beyond two variables.
 - `EP-M3a`: discharges `REQ-ORDER`, `REQ-CONFINE`, `REQ-CLASS`, and the rest of
   `REQ-ADMIT`. End state: selections resolve against an injected inspection.
   Evidence: classification, enumeration, search, and confinement suites; all
   lemmas verified; controls recorded.
-- `EP-M3b`: discharges `REQ-REGISTRY`, `REQ-VALUE`, and `GAP-RESOLVER`. End
-  state: selections resolve from real configuration and files. Evidence:
-  filesystem, merge, and behavioural suites on Linux and Windows.
+- `EP-M3b`: discharges `REQ-REGISTRY`, `REQ-VALUE`, `REQ-PSLOC`, and
+  `GAP-RESOLVER`. End state: selections resolve from real configuration and
+  files. Evidence: filesystem, merge, and behavioural suites on Linux and
+  Windows.
 - `EP-M4`: discharges `REQ-DIAG`. End state: one conversion, 35 complete
   catalogues. Evidence: snapshots, bound assertions, and the catalogue audit.
 - `EP-M5`: discharges `GAP-PROOF-CI` and documentation. Evidence: Markdown
@@ -1425,7 +1506,7 @@ git grep -n 'crate::cli' -- src/trusted_shell ':!src/trusted_shell/config' \
   ':!src/trusted_shell/diagnostic' ':!src/trusted_shell/tests'
 git grep -n 'mockable' -- src/trusted_shell ':!src/trusted_shell/environment' \
   ':!src/trusted_shell/tests'
-git grep -nE 'crate::stdlib|std::fs|std::env' -- src/trusted_shell \
+git grep -nE 'crate::stdlib|crate::power_shell_location|std::fs|std::env' -- src/trusted_shell \
   ':!src/trusted_shell/filesystem' ':!src/trusted_shell/tests'
 git grep -nE 'miette|crate::localization' -- src/trusted_shell \
   ':!src/trusted_shell/diagnostic' ':!src/trusted_shell/tests'
@@ -1485,12 +1566,13 @@ Accept the work when all of the following hold.
 
 - On one Linux host, both families' tests pass for ordered matching, duplicate
   and first-order preservation, the fixed default, extended names, empty and
-  malformed `PATHEXT`, and every rejected `PATH` form.
-- Removing any admission rule makes a named test fail, and the recorded
-  inspections for every rejected environment are empty.
-- `true` resolves to `/bin/sh` on Unix-like hosts and, unless OD-2 changes it,
-  to the first `powershell.exe` in `PATH` order on Windows, for every admitted
-  registry.
+  malformed `PATHEXT`, and every skipped `PATH` form.
+- Removing any admission rule makes a named test fail, no recorded inspection
+  ever lies inside a skipped component, and every skipped entry is reported
+  when a searched shell is unavailable.
+- `true` resolves to `/bin/sh` on Unix-like hosts and to the trusted system
+  location on Windows, for every admitted registry and whatever `PATH` and
+  `PATHEXT` hold.
 - The five classes have distinct variants, codes, and snapshots, and no failure
   rendering, including `Debug`, contains a `PATH` or `PATHEXT` value.
 - Verus reports zero errors for all three kernels, and each negative control
@@ -1515,9 +1597,10 @@ keep both sides and let the contract tests arbitrate.
 
 ## Interfaces and dependencies
 
-No dependency changes. No new public item except the nine key constants. New
-crate-internal items: those in `EP-M2` to `EP-M4`,
-`HostFamily::is_absolute_path`, and `stdlib::probe_executable`.
+No dependency changes. No new public item except the nine key constants and the
+`BuiltInExecutable::TrustedSystemLocation` variant (D26). New crate-internal
+items: those in `EP-M2` to `EP-M4`, `HostFamily::is_absolute_path`, and
+`stdlib::probe_executable`.
 
 Reuse: `BuiltInShell`, `HostFamily`, `ShellName`, `ShellSelection`,
 `ShellDefinition` and its field types in the `config` adapter, `preview`,
@@ -1601,3 +1684,11 @@ Retrieved on 2026-11-25.
   outcome lemma and stronger controls, `INV-SPELLING` was added, the dead-code
   marks per plateau were completed, and residuals and expected red results were
   filled in.
+- 2026-11-30: applied the maintainer's two decisions. Inadmissible `PATH`
+  components are now skipped and reported (D25), and Windows PowerShell is
+  bound to its trusted location (D26). Rebased on `origin/main`, added the
+  ADR-0019 addendum, and aligned RFC 0011 and roadmap items 11.2.3 and 11.2.4.
+  The admission lemmas became `L-ADMIT-FILTER`. The trusted-environment class
+  now covers `PATHEXT` only. The resolver takes a second injected lookup,
+  `BuiltInExecutable` gains one variant, and the scenarios, error types,
+  budgets, and milestones changed to match. The plan still awaits approval.
