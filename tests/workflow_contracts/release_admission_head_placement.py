@@ -8,7 +8,7 @@ output, hand it to an action or reusable workflow, or become a second
 authority through another environment.
 
 The check walks every string in the parsed workflow rather than a list of
-fields, because a value can move to a field a hand-written list would miss.
+fields, because a value can move to a field a handwritten list would miss.
 Only interpolated expressions are inspected: a ``${{ }}`` span, or a whole
 ``if`` condition. Prose that merely mentions GitHub is inert.
 
