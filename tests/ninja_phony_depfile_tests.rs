@@ -16,6 +16,10 @@
 //! binds `deps` and one that relies on the translation — and shows each one
 //! ordering the discovered producer on the next build.
 //!
+//! An action that opts in also receives the hidden path in `NETSUKE_PHONY_OUT`,
+//! so its recipe can name the path Ninja compares against. `named_output.rs`
+//! pins that reference through both writers and through a staged serial bundle.
+//!
 //! The graphs are constructed programmatically because `Action.depfile` and
 //! `Action.deps_format` are always `None` from the manifest loader; only
 //! direct IR construction can populate them.
@@ -381,3 +385,7 @@ fn a_translated_depfile_declared_as_an_output_is_refused(
 /// Cover the depfile the consumer's recipe writes, with and without `deps`.
 #[path = "ninja_phony_depfile_tests/recipe_written.rs"]
 mod recipe_written;
+
+/// Cover the recipe that names its own hidden output.
+#[path = "ninja_phony_depfile_tests/named_output.rs"]
+mod named_output;
