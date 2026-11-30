@@ -15060,7 +15060,15 @@ per-call check uses the zero-based member index without touching shared state,
 mirroring `foreach` cardinality; the aggregate charge then debits the shared
 counter. The new vocabulary is `collection` and `collection_aggregate` for
 `ManifestBudgetStage`, and `collection_call_items` and `collection_items` for
-`ManifestBudgetKind`. Other collection filters remain unaccounted.
+`ManifestBudgetKind`. The charge precedes the append in the same iteration, so
+a call examines at most `limit + 1` members (the pull that discovers
+exhaustion) and retains at most `limit`. `uniq` and `group_by` remain
+unaccounted; `flatten` has its own visit, leaf, and depth allowance described by
+[ADR-0087](adrs/adr-0087-shared-resource-bounds-for-stdlib-helpers.md). Two
+iterator-construction paths sit outside a per-member charge and are recorded in
+ADR-0050 Addendum G: repetition of an empty sequence, which the filter skips
+via its zero-item size hint, and reverse slicing, whose materialization happens
+inside the factory `try_iter()` invokes.
 
 The translation branches must preserve typed exhaustion. A native callback
 reports its exhausted counter as `OutOfFuel`, so `evaluate_with_state`,

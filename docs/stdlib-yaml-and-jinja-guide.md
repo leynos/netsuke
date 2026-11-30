@@ -216,10 +216,14 @@ Collection filters are pure and preserve input order.
   string are retained. That is what distinguishes it from MiniJinja's `select`,
   which keeps only truthy values and so also discards `0`, `false`, and empty
   sequences. Example: `{{ ['a', none, '', 'b'] | compact | join(',') }}`
-  produces `a,b`. The filter examines at most 100,000 members per call and
-  1,000,000 members per manifest; exceeding either fixed ceiling fails with
-  `Manifest resource budget exhausted during collection`. Members are counted
-  as they are examined, so an all-blank subject is bounded too.
+  produces `a,b`. The filter charges 100,000 members per call and 1,000,000
+  members per manifest; a call that would need more fails with
+  `Manifest resource budget exhausted during collection` after the 100,001st
+  pull, and never retains more than 100,000. Members are counted as they are
+  examined, so an all-blank subject is bounded too, and a repetition of an
+  empty sequence is skipped without a scan. A reverse slice such as
+  `values[::-1]` is materialized by MiniJinja before the filter sees a member,
+  so that allocation is outside the per-member bound.
 
 `flatten` is bounded by fixed ceilings: at most 1,000,000 traversal visits
 (containers included), at most 100,000 retained leaves, and a nesting depth of

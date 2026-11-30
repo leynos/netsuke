@@ -366,8 +366,22 @@ enforce both.
 
 Remaining constraints, recorded so they are not read as covered:
 
-- Only `compact` charges the allowance. `uniq`, `flatten`, `group_by`, and the
-  other collection helpers still collect without a consumption bound.
+- Only `compact` charges this allowance. `uniq` and `group_by` still collect
+  without a member bound; `flatten` has its own visit, leaf, and depth
+  allowance, recorded in
+  [ADR-0087](adr-0087-shared-resource-bounds-for-stdlib-helpers.md).
+- A charged call examines at most `limit + 1` members: the pull that discovers
+  exhaustion is itself examined, and only then refused. The retained vector is
+  bounded by `limit` because the charge precedes the append.
+- Repetition of an empty sequence yields no member to charge, and MiniJinja
+  2.24.0 walks the whole repetition count inside the first `next()`. The filter
+  therefore skips any iterator whose upper size hint is zero, which costs no
+  pull and never yields.
+- A reverse slice such as `value[::-1]` is materialized by MiniJinja inside the
+  iterator factory that `try_iter()` invokes, before the first member is
+  available. That allocation happens within the filter call but before any
+  per-member charge can run, and no public API observes or interrupts it. It
+  remains an upstream constraint that would need an engine-level change.
 - An eager upstream operation that materializes a sequence before the filter
   is reached is outside the bound; the allowance starts when the filter pulls.
 - MiniJinja 2.24.0 reports a repetition's length through

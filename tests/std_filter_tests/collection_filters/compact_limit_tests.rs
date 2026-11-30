@@ -159,10 +159,12 @@ fn compact_accepts_a_repetition_exactly_at_the_per_call_limit() -> Result<()> {
 ///
 /// The blank case is the discriminator for charging before the blank check: a
 /// filter that charged only retained members would pull that source to
-/// exhaustion without ever charging. The retained case is the discriminator for
-/// charging before the append: a filter that appended first would retain one
-/// member past the ceiling, which the counted fixture's guard turns into a
-/// failure.
+/// exhaustion without ever charging. The retained case shows that a source
+/// whose members all survive still stops at the ceiling; the charge sits
+/// before the append in the same iteration, so the retained vector cannot
+/// outgrow the ceiling. That ordering is structural: a failed call discards
+/// the vector, so no assertion can observe it independently of the pull
+/// count.
 ///
 /// The stage assertion belongs to the blank case because only that case proves
 /// the charge happened before the member was classified; the retained case
@@ -261,4 +263,46 @@ fn counted_source_is_an_iterable_subject() {
         ValueKind::Iterable,
         "the counted fixture must reach compact through the iterable arm"
     );
+}
+
+/// A repetition of an empty sequence is empty, however large its count.
+///
+/// `MiniJinja` repeats an empty sequence by walking the whole repetition count
+/// inside the first `next()`, yielding no member for the allowance to charge.
+/// Without the zero-item short-circuit a trillion repetitions would occupy the
+/// filter for the length of that walk; with it the call returns at once.
+#[test]
+fn compact_accepts_an_empty_repetition_without_scanning() -> Result<()> {
+    let env = fallible::stdlib_env()?;
+    let output = env
+        .render_str("{{ ([] * 1000000000000) | compact | length }}", context! {})
+        .context("an empty repetition must compact to an empty sequence")?;
+    ensure!(
+        output == "0",
+        "an empty repetition must yield an empty compacted sequence, but produced {output}"
+    );
+    Ok(())
+}
+
+/// A reverse-sliced subject is compacted in its sliced order.
+///
+/// `MiniJinja` materialises a reverse slice inside the iterator factory that
+/// `try_iter()` invokes, before `compact` can charge a member. That allocation
+/// is an upstream constraint recorded in ADR-0050 Addendum G, not something a
+/// per-member charge can intercept; this case pins that the supported input
+/// keeps its documented order.
+#[test]
+fn compact_preserves_a_reverse_sliced_subject() -> Result<()> {
+    let env = fallible::stdlib_env()?;
+    let output = env
+        .render_str(
+            "{{ ([none, 'a', ''] * 3)[::-1] | compact | join(',') }}",
+            context! {},
+        )
+        .context("a reverse-sliced subject must compact in sliced order")?;
+    ensure!(
+        output == "a,a,a",
+        "compact must retain the non-blank members of a reverse slice in order, but rendered          {output}"
+    );
+    Ok(())
 }

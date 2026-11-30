@@ -160,9 +160,16 @@ fn is_blank(value: &Value) -> bool {
 /// Drop blank members from a sequence, preserving order.
 ///
 /// Each member is charged to the collection allowance before the blank check
-/// and before any append, so neither an all-blank lazy repetition nor a
-/// retained one can pull or retain more members than the per-call ceiling
-/// allows. The retained vector is built without a second serialization pass.
+/// and before any append. A call therefore examines at most `limit + 1`
+/// members — the last pull is the one that discovers exhaustion — and retains
+/// at most `limit`. The retained vector is built without a second
+/// serialization pass, and it is never preallocated from the subject's size
+/// hint.
+///
+/// An iterator that reports an upper bound of zero is skipped without a pull.
+/// That bound is authoritative for the engine's own iterators, and it is what
+/// prevents a repetition of an empty sequence from walking its whole count
+/// inside a single `next()` while yielding nothing to charge.
 ///
 /// # Errors
 ///
@@ -187,8 +194,18 @@ fn compact_filter(values: &Value, allowance: &CollectionAllowance) -> Result<Val
     // No `size_hint` preallocation: a lazy repetition reports `len * n`, and
     // reserving against it would reintroduce the allocation hazard this bound
     // exists to prevent.
+    let iter = values.try_iter()?;
+    // Repetition of an empty sequence yields no member for the allowance to
+    // charge, but `MiniJinja` walks the whole repetition count inside the
+    // first `next()` before it can return `None`. An iterator whose upper
+    // bound is zero cannot yield, so skip that walk. The upper bound is
+    // authoritative for the engine's own iterators, and a value that violates
+    // it has already broken its own size contract.
+    if iter.size_hint() == (0, Some(0)) {
+        return Ok(Value::from_iter(std::iter::empty::<Value>()));
+    }
     let mut kept = Vec::new();
-    for (index, item) in values.try_iter()?.enumerate() {
+    for (index, item) in iter.enumerate() {
         allowance.charge_member(index)?;
         if !is_blank(&item) {
             kept.push(item);

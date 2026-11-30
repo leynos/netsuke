@@ -1861,14 +1861,18 @@ the work, and they are the same during discovery and normal build rendering. The
 [template standard-library guide](stdlib-yaml-and-jinja-guide.md) gives the
 full filter reference.
 
-`compact` examines at most 100,000 members per call and 1,000,000 members per
-manifest. Both ceilings are fixed rather than configurable, and they count
-members examined, not members kept, so an all-blank subject is bounded exactly
-like a fully retained one. A call that would examine more fails with
-`Manifest resource budget exhausted during collection` naming the ceiling. This
-matters because `MiniJinja` repetition is lazy: `[none] * n` costs a few source
-bytes and names `n` members, so a manifest could otherwise request an
-arbitrarily large scan from a short expression.
+`compact` charges 100,000 members per call and 1,000,000 members per manifest.
+Both ceilings are fixed rather than configurable, and they count members
+examined, not members kept, so an all-blank subject is bounded exactly like a
+fully retained one. A call that would need more than 100,000 members fails with
+`Manifest resource budget exhausted during collection` naming the ceiling; the
+100,001st pull is the one that discovers this, and no more than 100,000 are
+retained. This matters because `MiniJinja` repetition is lazy: `[none] * n`
+costs a few source bytes and names `n` members, so a manifest could otherwise
+request an arbitrarily large scan from a short expression. A repetition of an
+empty sequence is skipped without a scan, however large its count. A reverse
+slice such as `values[::-1]` is materialized by `MiniJinja` before the filter
+sees a member, so that allocation is not covered by the per-member bound.
 
 In human-readable output, a conditional entry carries `[◇ conditional]` when
 emoji output is allowed, or `[? conditional]` in the ASCII theme. JSON output
