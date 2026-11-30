@@ -12,6 +12,10 @@
 //!   Makefile-style loading, so its producer never runs.
 //! - With `deps`, Ninja records that same recipe-written depfile's inputs
 //!   against the hidden output, and the next build orders the producer first.
+//! - An action that opts in receives the hidden path in `NETSUKE_PHONY_OUT`, so
+//!   its recipe can write a depfile naming the hidden output; the next build
+//!   then orders the discovered producer, for the ordinary writer and for a
+//!   staged serial bundle.
 //!
 //! The graphs are constructed programmatically because `Action.depfile` and
 //! `Action.deps_format` are always `None` from the manifest loader; only
@@ -268,3 +272,7 @@ fn without_a_loaded_depfile_the_producer_never_runs(
 /// Cover the depfile the consumer's recipe writes, with and without `deps`.
 #[path = "ninja_phony_depfile_tests/recipe_written.rs"]
 mod recipe_written;
+
+/// Cover the recipe that names its own hidden output.
+#[path = "ninja_phony_depfile_tests/named_output.rs"]
+mod named_output;

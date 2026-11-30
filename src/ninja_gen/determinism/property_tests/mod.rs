@@ -6,7 +6,7 @@
 //! outside one of those names is never run by that target at all.
 //!
 //! `strategy` holds the generator's own soundness properties. `path_key`,
-//! `no_loss`, `order`, and `defaults` hold the obligation-bearing suites, one
+//! `no_loss`, `order`, `defaults`, and `hidden_output` hold the obligation-bearing suites, one
 //! module per obligation: the first two draw graphs from the generator, while
 //! `order` and `defaults` drive the ordering rules both emission paths share.
 //! `declaration` states the end-to-end obligation over manifests rather than
@@ -21,6 +21,8 @@
 mod declaration;
 #[cfg(test)]
 mod defaults;
+#[cfg(test)]
+mod hidden_output;
 #[cfg(test)]
 mod ninja_oracle;
 #[cfg(test)]
