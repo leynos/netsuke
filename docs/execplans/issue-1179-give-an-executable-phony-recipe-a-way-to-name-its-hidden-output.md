@@ -256,7 +256,17 @@ observation.
 - [x] (2026-11-30) `EP-M4` real-Ninja two-invocation tests and determinism.
       Seven depfile tests pass, the rotation property passes, and the
       two-process comparison passes.
-- [ ] (2026-11-30) `EP-M5` documentation and close-out.
+- [x] (2026-11-30) `EP-M5` documentation. The users' and developers' guides, the
+      design document, and the migration guide describe the reference, the
+      alternative, and the migration. The full gate set is green on
+      `1a7b1cc67`: `check-fmt`, `lint` (including Whitaker, Python and Actions
+      lint), `doc-coverage` at 98.45%, `test` (6916 nextest and every doctest),
+      `test-workflow-contracts`, and `markdownlint`.
+- [x] (2026-11-30) First CodeRabbit CLI review answered. Its three findings were
+      verified and fixed: the design example now doubles the recipe dollar, the
+      POSIX emission tests name `RecipeShell::Posix` instead of relying on the
+      host default, and the process-test support moved into `opted_in.rs`.
+- [ ] (2026-11-30) Close-out: re-review, readiness, and merge.
 
 ## Surprises & discoveries
 

@@ -3174,11 +3174,14 @@ structures to the Ninja file syntax.
    An edge whose action opts in adds the override to the hidden statement. The
    prelude is shell text inside the payload, not Ninja syntax, because Ninja
    evaluates edge bindings in file scope and because the encoded PowerShell
-   payload never reaches Ninja's parser:
+   payload never reaches Ninja's parser. The recipe's own dollar is still
+   doubled: it must reach the shell as a variable reference, not expand as
+   Ninja syntax, so a recipe naming the variable appears here as
+   `$$NETSUKE_PHONY_OUT`.
 
    ```ninja
    build .netsuke/phony/edge-<digest>: check | .netsuke/phony/force
-     command = NETSUKE_PHONY_OUT='.netsuke/phony/edge-<digest>'; export NETSUKE_PHONY_OUT; check --write-depfile "$NETSUKE_PHONY_OUT"
+     command = NETSUKE_PHONY_OUT='.netsuke/phony/edge-<digest>'; export NETSUKE_PHONY_OUT; check --write-depfile "$$NETSUKE_PHONY_OUT"
      description = Building <test>
    ```
 
