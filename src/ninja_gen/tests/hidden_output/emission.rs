@@ -6,9 +6,9 @@
 
 use super::super::RecipeShell;
 use super::{
-    ActionId, HIDDEN_OUTPUT_VARIABLE, Output, action_naming, alias_statement, decode_power_shell,
-    hidden_command_line, hidden_line, hidden_output, hidden_output_for, insert_edge,
-    opted_in_graph, power_shell_interpreter,
+    ActionId, HIDDEN_OUTPUT_VARIABLE, Ninja, Output, action_naming, alias_statement,
+    decode_power_shell, hidden_command_line, hidden_line, hidden_output, hidden_output_for,
+    insert_edge, opted_in_graph, power_shell_interpreter,
 };
 use crate::ir::{BuildEdge, BuildGraph, DependencyOrder};
 use crate::ninja_gen::dyndep::generate_bundle_for_shell;
@@ -23,7 +23,7 @@ fn the_override_appears_only_on_the_hidden_statement() -> Result<()> {
         &opted_in_graph("cc -o \"$NETSUKE_PHONY_OUT.d\" src/out.c"),
         RecipeShell::Posix,
     )?;
-    let hidden = hidden_output(&ninja)?;
+    let hidden = hidden_output(Ninja::new(&ninja))?;
     let expected = format!(
         "  command = {HIDDEN_OUTPUT_VARIABLE}='{hidden}'; export {HIDDEN_OUTPUT_VARIABLE}; cc -o \"$$NETSUKE_PHONY_OUT.d\" src/out.c"
     );
@@ -31,7 +31,7 @@ fn the_override_appears_only_on_the_hidden_statement() -> Result<()> {
         ninja.contains(&expected),
         "the hidden statement must carry the prelude and the recipe:\n{ninja}"
     );
-    let alias_statements = alias_statement(&ninja)?;
+    let alias_statements = alias_statement(Ninja::new(&ninja))?;
     ensure!(
         alias_statements
             .iter()
@@ -99,8 +99,8 @@ fn the_power_shell_override_decodes_to_the_prelude_then_the_recipe() -> Result<(
     let graph = opted_in_graph("Write-Output done");
     let executable = power_shell_interpreter();
     let ninja = generate_with_interpreter(&graph, RecipeShell::PowerShell, &executable)?;
-    let hidden = hidden_output(&ninja)?;
-    let command = hidden_command_line(&ninja)?;
+    let hidden = hidden_output(Ninja::new(&ninja))?;
+    let command = hidden_command_line(Ninja::new(&ninja))?;
     let payload = command
         .split_once("command = ")
         .map(|(_, payload)| payload)
@@ -121,18 +121,18 @@ fn an_oversized_power_shell_override_spells_its_response_file() -> Result<()> {
     let graph = opted_in_graph(&long_recipe);
     let executable = power_shell_interpreter();
     let ninja = generate_with_interpreter(&graph, RecipeShell::PowerShell, &executable)?;
-    let hidden = hidden_output(&ninja)?;
+    let hidden = hidden_output(Ninja::new(&ninja))?;
     let response_file = format!("{hidden}.netsuke-publish.ps1");
     ensure!(
         ninja.contains(&format!("  rspfile = {response_file}\n")),
         "the override must declare its literal response file:\n{}",
-        hidden_line(&ninja)?
+        hidden_line(Ninja::new(&ninja))?
     );
     ensure!(
         ninja.contains(&format!("  command = \"{}\" -NoLogo", executable.as_path()))
             && ninja.contains(&format!("-File \"{response_file}\"")),
         "the override command must start the literal response file:\n{}",
-        hidden_line(&ninja)?
+        hidden_line(Ninja::new(&ninja))?
     );
     ensure!(
         ninja.contains("  rspfile_content = $$netsukePayload = '"),
@@ -154,7 +154,7 @@ fn a_direct_power_shell_override_clears_the_rule_response_file() -> Result<()> {
     ensure!(
         ninja.contains("  rspfile =\n  rspfile_content =\n"),
         "a direct override must clear inherited response-file bindings:\n{}",
-        hidden_line(&ninja)?
+        hidden_line(Ninja::new(&ninja))?
     );
     Ok(())
 }
@@ -191,7 +191,7 @@ fn a_staged_serial_bundle_carries_the_override() -> Result<()> {
     graph.default_targets.push(Utf8PathBuf::from("result.txt"));
     let bundle = generate_bundle_for_shell(&graph, RecipeShell::Posix)?;
     let text = bundle.build_file();
-    let hidden = hidden_output_for(text, ActionId("publish"))?;
+    let hidden = hidden_output_for(Ninja::new(text), ActionId("publish"))?;
     ensure!(
         text.contains(&format!(
             "  command = {HIDDEN_OUTPUT_VARIABLE}='{hidden}'; export {HIDDEN_OUTPUT_VARIABLE}; echo hi"
@@ -212,7 +212,7 @@ fn literal_dollars_stay_literal_in_the_override() -> Result<()> {
         &opted_in_graph("printf '%s' \"$out\" \"$NETSUKE_PHONY_OUT\""),
         RecipeShell::Posix,
     )?;
-    let command = hidden_command_line(&ninja)?;
+    let command = hidden_command_line(Ninja::new(&ninja))?;
     ensure!(
         command.contains("$$out") && command.contains("$$NETSUKE_PHONY_OUT"),
         "the override must double both recipe dollars for Ninja: {command}"
