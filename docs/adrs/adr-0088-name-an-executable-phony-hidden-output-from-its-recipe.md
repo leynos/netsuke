@@ -85,7 +85,7 @@ statement as an edge-level `command` override. The recipe reads an ordinary
 shell variable: `"$NETSUKE_PHONY_OUT"` on POSIX and Bash,
 `$env:NETSUKE_PHONY_OUT` on PowerShell.
 
-### Option D: one specialised rule per (action, hidden digest)
+### Option D: one specialized rule per (action, hidden digest)
 
 This preserves shell semantics but defeats action deduplication: the rule name
 is the action identity, and the hidden digest is edge-local.

@@ -248,11 +248,14 @@ observation.
 - [x] (2026-11-30) Maintainer answered both approval gates: Boolean field,
       `NETSUKE_PHONY_OUT`.
 - [x] (2026-11-30) ExecPlan and Proposed ADR written.
-- [ ] (2026-11-30) `EP-M2` typed opt-in, construction sites, fixture, hasher
-      coverage.
-- [ ] (2026-11-30) `EP-M3` preflight, prelude, edge-level override, generation
-      tests.
-- [ ] (2026-11-30) `EP-M4` real-Ninja two-invocation tests and determinism.
+- [x] (2026-11-30) `EP-M2` typed opt-in, construction sites, fixture, hasher
+      coverage. The golden-digest table passes unchanged and the new case proves
+      an opted-in action hashes differently.
+- [x] (2026-11-30) `EP-M3` preflight, prelude, edge-level override, generation
+      tests. Twelve generation tests pass and the library suite is green.
+- [x] (2026-11-30) `EP-M4` real-Ninja two-invocation tests and determinism.
+      Seven depfile tests pass, the rotation property passes, and the
+      two-process comparison passes.
 - [ ] (2026-11-30) `EP-M5` documentation and close-out.
 
 ## Surprises & discoveries
@@ -268,6 +271,12 @@ observation.
   because it prints the expanded command without running anything.
 - A rule-level `depfile` remains visible on an edge that carries an edge-level
   `command`, which is what makes the whole feature possible at all.
+- Ninja deletes a depfile after reading it when the rule sets `deps`, so a
+  `deps` scenario's evidence is the dependency log (`ninja -t deps`), not the
+  file. The without-`deps` scenario keeps reading the file, which survives.
+- A staged serial bundle lowers every `phony` dependency to its own hidden
+  statement, so a test that looks for "the" hidden output must identify it by
+  the rule name. Searching for the prefix alone finds the first dependency.
 
 ## Decision log
 
