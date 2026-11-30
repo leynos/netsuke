@@ -69,9 +69,9 @@ fn install_fake_cc(bin: &Path, log: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Run the wrapper with `marker` set and return the arguments the fake `cc`
-/// received.
-fn recorded_cc_arguments(marker: Option<&str>) -> Result<Vec<String>> {
+/// Run the wrapper with `marker` set and `forwarded` arguments, returning what
+/// the fake `cc` received.
+fn recorded_cc_arguments(marker: Option<&str>, forwarded: &[&str]) -> Result<Vec<String>> {
     let temp = TempDir::new().context("create the linker probe directory")?;
     let bin = temp.path().join("bin");
     fs::create_dir(&bin).context("create the fake C bin directory")?;
@@ -81,7 +81,7 @@ fn recorded_cc_arguments(marker: Option<&str>) -> Result<Vec<String>> {
     let wrapper = wrapper_path()?;
     let mut command = Command::new(&wrapper);
     command
-        .args(FORWARDED_ARGUMENTS)
+        .args(forwarded)
         // The child is isolated on purpose: the wrapper must find `cc` by the
         // `PATH` this test supplies, and the caller's environment must not
         // decide the answer.
@@ -140,7 +140,7 @@ fn the_wrapper_selects_the_linker_from_the_marker(
     #[case] marker: Option<&str>,
     #[case] expects_mold: bool,
 ) -> Result<()> {
-    let recorded = recorded_cc_arguments(marker)?;
+    let recorded = recorded_cc_arguments(marker, &FORWARDED_ARGUMENTS)?;
     // The exact vector is the contract, not a set of memberships: it holds the
     // forwarding order, the absence of duplicates, the trailing position of
     // the mold flag that overrides rustc's own `-fuse-ld=lld`, and the
@@ -156,6 +156,28 @@ fn the_wrapper_selects_the_linker_from_the_marker(
             .eq(expected.iter().copied()),
         "with {PLATFORM_LINKER_ENV}={marker:?}, the wrapper should pass exactly \
          {expected:?} to cc, got {recorded:?}"
+    );
+    Ok(())
+}
+
+/// The opt-out drops a forwarded mold flag but keeps other linker choices.
+///
+/// The configuration's `rustflags` table passes `-fuse-ld=mold` whenever no
+/// `RUSTFLAGS` displaces it, so an opt-out that only stopped adding its own
+/// flag would still select mold in that shape. rustc's own `-fuse-ld=lld` must
+/// survive: removing every `-fuse-ld` would change the platform link the
+/// exclusion promises.
+#[test]
+fn the_opt_out_drops_only_a_forwarded_mold_flag() -> Result<()> {
+    let forwarded = ["-o", "out", "-fuse-ld=lld", "-fuse-ld=mold"];
+    let recorded = recorded_cc_arguments(Some("1"), &forwarded)?;
+    let expected = ["-o", "out", "-fuse-ld=lld"];
+    ensure!(
+        recorded
+            .iter()
+            .map(String::as_str)
+            .eq(expected.iter().copied()),
+        "the opt-out should drop only `-fuse-ld=mold`, got {recorded:?}"
     );
     Ok(())
 }

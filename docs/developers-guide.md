@@ -7429,12 +7429,17 @@ that copy preserves the file's execute bit. The wrapper appends its
 `-fuse-ld=mold`, because `rustc` passes its own `-fuse-ld=lld` among the
 arguments the wrapper forwards and the last flag wins.
 
-The wrapper defaults to the development standard and takes the platform linker
-when `NETSUKE_PLATFORM_LINKER=1`. The opt-out is explicit because assignment no
-longer excludes this key: the excluded shapes cannot rely on displacement here.
-Release, packaging, coverage, and the Kani lane set it; see *Exclusions* below.
-A Linux contributor without the pinned mold still gets a failure at link, never
-a silent fallback: `cc` is told to use mold and reports that it cannot find it.
+The wrapper defaults to the development standard and stops selecting mold when
+`NETSUKE_PLATFORM_LINKER=1`. Stopping means removing mold selection, not every
+linker choice: the wrapper drops a forwarded `-fuse-ld=mold` as well as its
+own, because the configuration's `rustflags` table supplies that argument
+whenever no `RUSTFLAGS` displaces it, and it leaves any other `-fuse-ld` —
+rustc's own `-fuse-ld=lld`, for instance — untouched. The opt-out is explicit
+because assignment no longer excludes this key: the excluded shapes cannot rely
+on displacement here. Release, packaging, coverage, and the Kani lane set it;
+see *Exclusions* below. A Linux contributor without the pinned mold still gets
+a failure at link, never a silent fallback: `cc` is told to use mold and
+reports that it cannot find it.
 
 ### Toolchain contract
 

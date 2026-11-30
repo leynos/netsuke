@@ -40,9 +40,12 @@ Select the pinned mold through Cargo's target `linker` key, which an exported
   not prepended: `rustc` forwards its own `-fuse-ld=lld`, and a compiler driver
   honours the last `-fuse-ld` it receives, so a leading mold flag would be
   overridden and the link would use lld.
-- The wrapper takes `cc` alone when `NETSUKE_PLATFORM_LINKER=1`. That explicit
-  opt-out is what release, packaging, coverage, and the Kani lane set, because
-  displacement no longer excludes this key.
+- The wrapper stops selecting mold when `NETSUKE_PLATFORM_LINKER=1`: it drops
+  a forwarded `-fuse-ld=mold` as well as its own, because the configuration's
+  `rustflags` table supplies that argument when no `RUSTFLAGS` displaces it,
+  and it leaves any other `-fuse-ld` untouched. That explicit opt-out is what
+  release, packaging, coverage, and the Kani lane set, because displacement no
+  longer excludes this key.
 - The packaged Linux builds run inside a `cross` container, which forwards
   only `CARGO_*`, `CROSS_*`, and a short allowlist of host variables.
   `Cross.toml` passes `NETSUKE_PLATFORM_LINKER` through, so the opt-out reaches

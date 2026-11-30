@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Select the linker for a Cargo build in this repository.
 #
 # Cargo passes its `linker` configuration to rustc as `-C linker`, and that key
@@ -7,11 +7,24 @@
 # `mold` selected on a worker that exports its own flags, which the mutation
 # worker does.
 #
-# The default is the development standard. Release, packaging, and coverage
-# builds must keep the platform linker, so those lanes export
+# The default is the development standard. Release, packaging, coverage, and
+# Kani builds must keep the platform linker, so those lanes export
 # `NETSUKE_PLATFORM_LINKER=1`; no other value opts out.
+#
+# The opt-out removes *mold selection*, not every linker choice. It drops a
+# forwarded `-fuse-ld=mold` as well as its own flag, because the configuration's
+# `rustflags` table passes that argument whenever no `RUSTFLAGS` displaces it.
+# Any other forwarded `-fuse-ld` — rustc's own `-fuse-ld=lld`, for example — is
+# left alone, so the platform link rustc would have chosen is unchanged.
 if [ "${NETSUKE_PLATFORM_LINKER:-0}" = "1" ]; then
-    exec cc "$@"
+    retained=()
+    for argument in "$@"; do
+        case "$argument" in
+            -fuse-ld=mold) ;;
+            *) retained+=("$argument") ;;
+        esac
+    done
+    exec cc "${retained[@]}"
 fi
 # Appended, not prepended: rustc passes its own `-fuse-ld=lld` among the
 # forwarded arguments, and the last `-fuse-ld` a compiler driver sees wins.

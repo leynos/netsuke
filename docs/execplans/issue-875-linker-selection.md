@@ -6,7 +6,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: IN PROGRESS
+Status: COMPLETE
 
 This plan delivers the second half of issue #875. The first half — provisioning
 the pinned mold on the mutation worker and making the rustdoc-override tests
@@ -168,8 +168,29 @@ reads.
   `Upload mutation report` is `skipped`, so no artefact exists for that shard —
   the run log is the only evidence, and reading the conclusion alone would
   misreport it.
-- [ ] Confirm the packaging fix on a release dry run at the current head, then
-  move the pull request to ready.
+- [x] (2026-11-30) Rebased twice onto live `main` (`a9de89269`, then
+  `ad3daa78e`) as the target moved; the second replay was patch-identical under
+  `range-diff`. All eleven gates were re-run and passed on the final candidate
+  `1aab90d26`.
+- [x] (2026-11-30) The release dry run at the current head
+  ([46369184592](https://github.com/leynos/netsuke/actions/runs/46369184592))
+  succeeded, including both Linux packaging jobs, which discharges the
+  packaging-lane fix. Hosted CI on `1aab90d26` reported 23 checks passed, 0
+  failed, 0 pending.
+- [x] (2026-11-30) **Test-level worker evidence is complete.** Shard 5's
+  uploaded report for dispatch 45406364928 contains `log/baseline.log` naming
+  both tests the issue requires, each `ok`:
+  `rustdocflags::behavioural_doctest_passes_shell_sensitive_overrides_only_as_rustdocflags::{case_1,case_2}`
+  and `rustdocflags::property_doctest_preserves_rustdoc_override_values`. Its
+  `outcomes.json` records 1,079 mutants with 66 caught, 120 missed, 7 timeout,
+  and 52 unviable, so a nonempty mutant set executed on the worker.
+- [x] (2026-11-30) CodeRabbit's ExecPlan assessment returned three findings.
+  Two were real and are repaired: the opt-out now drops a forwarded
+  `-fuse-ld=mold` (the configuration's `rustflags` table supplies it when no
+  `RUSTFLAGS` displaces the table), and `doctest` joins the drifted-mold
+  preflight cases. The third asked for reconciliation of the original plan's
+  no-caller-owned-flags rule, which this plan records under *Outcomes &
+  retrospective*.
 
 ## Surprises & discoveries
 
@@ -224,7 +245,43 @@ reads.
 
 ## Outcomes & retrospective
 
-To be completed.
+The change is delivered and the ExecPlan is complete. Mold is now selected on
+the mutation worker, not merely installed: shard 0 of dispatch 45406364928
+recorded the pinned mold, the resolved `linker` key, `RUSTFLAGS=-D warnings`,
+`NETSUKE_PLATFORM_LINKER=<unset>`, 1,079 enumerated mutants, and a green
+unmodified baseline; shard 5's uploaded baseline log names both tests the issue
+requires, each passing, and records 66 caught, 120 missed, 7 timeout, and 52
+unviable outcomes.
+
+The work also closed two defects the change itself exposed. Appending rather
+than prepending `-fuse-ld=mold` was necessary because rustc forwards its own
+`-fuse-ld=lld`; without it the worker would have linked with lld while
+reporting success. The packaging lane's nested `cargo-orthohelp` build fell
+through to mold on a runner that installs none; provisioning the standard there
+made the lane correct whichever branch the nested build takes.
+
+**Reconciliation of the original restriction.** The Coding Plan said not to add
+a local workaround when shared flags replace project flags. That rule forbids
+caller-owned `RUSTFLAGS` replacement, and this change adds none: the caller's
+flags remain untouched. The repository-owned wrapper is a build-policy change
+recorded in
+[ADR-0086](../adrs/adr-0086-select-the-pinned-mold-through-cargos-linker-key.md),
+which amends ADR-0029, and it was directed as the surviving in-repository
+route after the measured evidence showed that an exported `RUSTFLAGS` displaces
+a `rustflags` table but not the `linker` key. The later design therefore
+supersedes the earlier restriction for this setting only; the caller remains
+the owner of `RUSTFLAGS`, and `-Zthreads=8` remains displaced upstream
+(leynos/shared-actions#544).
+
+Lessons worth keeping:
+
+- A passing baseline proves every test in it passed, but test-level evidence
+  needs the report's `baseline.log`, not the phase status; the step conclusion
+  and the run conclusion were both misleading here for different reasons.
+- The wrapper's opt-out has to remove mold selection *wherever it arrives from*,
+  including a forwarded configuration flag, not just the flag the wrapper adds.
+- `ty check` runs in hosted CI but was absent from the local gate set; a Python
+  delta must include `make typecheck-python`.
 
 ## Conformance basis
 

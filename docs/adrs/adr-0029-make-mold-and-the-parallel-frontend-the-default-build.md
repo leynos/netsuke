@@ -265,9 +265,12 @@ project's Cargo configuration".
   than prepending it. `rustc` forwards its own `-fuse-ld=lld`, and a compiler
   driver honours the last `-fuse-ld` it sees, so a prepended flag would be
   overridden and the worker would link with lld.
-- The wrapper takes `cc` alone when `NETSUKE_PLATFORM_LINKER=1`. That opt-out
-  is what the release recipe, both packaging lanes, both coverage steps, and
-  the Kani variables set, because assignment no longer excludes this key.
+- The wrapper stops selecting mold when `NETSUKE_PLATFORM_LINKER=1`: it drops
+  a forwarded `-fuse-ld=mold` as well as its own, because the configuration's
+  `rustflags` table supplies that argument when no `RUSTFLAGS` displaces it,
+  and it leaves any other `-fuse-ld` untouched. That opt-out is what the
+  release recipe, both packaging lanes, both coverage steps, and the Kani
+  variables set, because assignment no longer excludes this key.
 - The packaged Linux builds run inside a `cross` container, which forwards
   only a short allowlist of host variables (`CARGO_*`, `CROSS_*`, and a few
   others). `Cross.toml` therefore passes the opt-out through; without it the
