@@ -125,6 +125,16 @@ raised these budgets.
 - [x] (2026-11-26 06:00Z) `EP-M4`: Branch pushed over SSH and draft pull
   request [#1198](https://github.com/leynos/netsuke/pull/1198) opened against
   `main`. CodeRabbit's final review reports zero findings.
+- [x] (2026-11-30 08:30Z) Babysitting pass: rebased onto live `main`
+  `a9de89269`, cleared two CodeScene duplication findings by unifying the
+  output-index probe and parameterizing the alias regressions, refreshed the
+  depth-limit mutation patch, and passed all nine gates at head `65c823f01`:
+  `check-fmt`, `markdownlint`, `doc-coverage` (98.42%), `test` (6901/6901),
+  `lint`, `test-workflow-contracts`, `kani-check`, `kani-full` (24/24), and
+  `test-kani-mutations` (warm prewarm 21s, negative control 49s, patch sweep
+  1102.6s). Hosted CI is green on that head and CodeScene reports success.
+- [ ] `EP-M5`: Complete the pre-readiness assessments, mark the PR ready,
+  reconcile the formal review, and merge.
 
 ## Surprises & discoveries
 
@@ -138,6 +148,18 @@ raised these budgets.
 - Observation: the plan cites a `nightly-2026-10-22` pin, but the repository
   pins `nightly-2026-11-10`. Evidence: `rust-toolchain.toml`. Impact: the pull
   request records the actual pin.
+- Observation: the mutation-evidence patch for the depth-limit fault quoted
+  the old `VisitState` comment, so `contracts::every_patch_applies_cleanly`
+  failed after the edge-keyed wording changed. Evidence: the patch's first hunk
+  and the local `make test` failure. Impact: the patch was regenerated against
+  the current detector; any later comment edit near a patch hunk must repeat
+  that refresh.
+- Observation: two concurrent `make test-kani-mutations` runs in one worktree
+  delete and re-extract the shared sandbox under each other, producing a bare
+  `build-limits: [Errno 2] No such file or directory` with no compiler
+  diagnostic. Evidence: the collided retry in
+  `/tmp/test-kani-mutations-issue-979-r2-2.out`. Impact: the gate is exclusive
+  within a worktree; run exactly one mutation sweep at a time.
 - Observation: the first `make test-kani-mutations` run timed out its cold
   prewarm at 900.032s without a compiler diagnostic. Evidence:
   `/tmp/test-kani-mutations-issue-979-…out` and the 536M shared
@@ -178,6 +200,20 @@ raised these budgets.
   mutation patches are byte-identical to the head that passed `kani-check`,
   `kani-full`, and `test-kani-mutations`, so re-running those would re-prove
   unchanged inputs. Date/Author: 2026-11-26, implementing agent.
+- D7. Decision: rebase the branch onto live `main` `a9de89269` before
+  diagnosing the hosted failures. Rationale: the branch was four days behind
+  the target; the rebase rule requires a rebased candidate's own CI result
+  before acting on captured logs. Date/Author: 2026-11-30, babysitting agent.
+- D8. Decision: clear the two CodeScene duplication findings by unifying the
+  output-index probe in `stored_output` and parameterizing the explicit- and
+  implicit-alias regressions over one `rstest` case table. Rationale: the four
+  cfg-split lookups formed one structural cluster, and the two test bodies
+  differed only in their alias lists. Date/Author: 2026-11-30, babysitting
+  agent.
+- D9. Decision: regenerate the depth-limit mutation patch rather than moving
+  the comment it quoted. Rationale: the patch must track the current detector
+  text; the seeded fault is unchanged. Date/Author: 2026-11-30, babysitting
+  agent.
 
 ## Outcomes & retrospective
 
@@ -197,6 +233,11 @@ allowance is sized for a loaded host, and this host exceeded it on a cold
 target. The shared Kani target persists, so re-running the same target warmed
 passed. Record that as a capacity retry, not a code defect.
 
+After the rebase onto `main` `a9de89269`, the candidate at `65c823f01` passes
+the full nine-gate set, hosted CI, and the local CodeScene delta. The only
+remaining delivery work is the pre-readiness assessment conversation, the
+readiness transition, the formal review, and the authorized merge (`EP-M5`).
+
 ## Context and orientation
 
 `src/ir/cycle/mod.rs` exposes `analyse(&BuildGraph) -> CycleDetectionReport`.
@@ -206,10 +247,10 @@ an alias to its producer and canonicalizes cycles. `src/ir/graph/mod.rs` owns
 `BuildGraph`, `BuildEdge`, `EdgeId`, and the output-alias index; the Kani-only
 map lives in `src/ir/graph/kani_map.rs`.
 
-Today `states` is an `IrHashMap<&Utf8Path, VisitState>` keyed by alias and the
-stack holds alias references. `visit_dependency` pushes a cloned
-`(alias, dependency)` pair for every absent dependency it meets, so an edge
-indexed by several aliases records the same dependency repeatedly.
+Before this change, `states` was an `IrHashMap<&Utf8Path, VisitState>` keyed by
+alias and the stack held alias references. `visit_dependency` pushed a cloned
+`(alias, dependency)` pair for every absent dependency it met, so an edge
+indexed by several aliases recorded the same dependency repeatedly.
 
 Relevant tests:
 
@@ -286,3 +327,6 @@ mutation patches seed faults that the harnesses reject.
 - 2026-11-26: recorded the Red and Green evidence, the non-vacuity probe, the
   nine-gate results, the Kani prewarm capacity retry, the CodeRabbit remedy,
   and the draft pull request; the plan is complete.
+- 2026-11-30: recorded the rebase onto live `main`, the CodeScene duplication
+  repairs, the refreshed depth-limit mutation patch, the nine-gate and CI
+  results at `65c823f01`, and the remaining readiness and merge work.
