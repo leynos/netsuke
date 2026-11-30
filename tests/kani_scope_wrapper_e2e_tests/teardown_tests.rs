@@ -1,10 +1,10 @@
 //! Teardown coverage for [`super::guard::ScopeGuard`].
 //!
-//! These scenarios are about what happens *after* a body finishes or fails,
-//! not about the wrapper's own behaviour: an injected error, a panic, a scope
-//! that is still running, a name that must be reusable, and several scenarios
-//! at once. They live apart from the wrapper assertions so each file states
-//! one subject.
+//! These scenarios are about what happens around a body rather than about the
+//! wrapper's own behaviour: teardown after an injected error, after a panic,
+//! after a still-running scope, across a reused name and under concurrency,
+//! plus what a launcher refusal reports before any body starts. They live
+//! apart from the wrapper assertions so each file states one subject.
 //!
 //! Every assertion here is on an observable manager state or on the value that
 //! crossed the guard. A test that only checked the guard was dropped would not
@@ -18,6 +18,7 @@ use std::{
 use anyhow::{Context, Result, ensure};
 
 use super::{
+    evidence::Outcome,
     guard::with_unit,
     harness::{
         PAYLOAD_LIFETIME, ROUTINE_RUNTIME_CAP, RUNTIME_CAP, Retention, run_scoped, spawn_scoped,
@@ -48,6 +49,52 @@ fn leave_scope_failed(unit: &Unit) -> Result<()> {
     )?;
     let _ = wait_for_terminal(unit)?;
     Ok(())
+}
+
+/// A launcher refusal before the payload starts is reported from its stderr.
+///
+/// `systemd-run` refuses a second launch under a name that is still loaded,
+/// and it refuses before any payload runs: no capture is written, and the
+/// manager's state still belongs to the first unit. The launcher's stderr is
+/// then the only explanation, which is why the harness pipes it and the
+/// harvest keeps it. The refused launch must also leave the still-loaded unit
+/// to the guard, so a refusal cannot strand the scope it collided with.
+#[test]
+fn pre_launch_refusal_reports_the_launchers_diagnostic() -> Result<()> {
+    let scenario = "pre-launch-refusal";
+    if !prerequisites_met(scenario)? {
+        return Ok(());
+    }
+    let unit = Unit::for_scenario(scenario);
+    with_unit(unit.clone(), |scope| {
+        leave_scope_failed(scope.unit())?;
+        let output = run_scoped(
+            scope.unit(),
+            ROUTINE_RUNTIME_CAP,
+            Retention::Collect,
+            "exit 0",
+        )?;
+        let outcome = Outcome::harvest(scope.unit(), &output)?;
+        ensure!(
+            outcome.caller_code == Some(1),
+            "a unit name that is still loaded should be refused before the payload \
+             starts, got {}: {}",
+            outcome.caller_description(),
+            outcome.describe()
+        );
+        ensure!(
+            outcome
+                .caller_stderr
+                .contains("already loaded or has a fragment file"),
+            "the refusal must be captured from the launcher's stderr: {}",
+            outcome.describe()
+        );
+        Ok(())
+    })?;
+    ensure_own_unit_settled(
+        &unit,
+        "a refused launch must still leave its unit torn down",
+    )
 }
 
 /// An injected body error is returned intact and still tears the unit down.

@@ -29,7 +29,7 @@
 //! then be stopped by its own bound and leave a `Result=timeout` unit behind.
 
 use std::{
-    process::{Child, Command, Output},
+    process::{Child, Command, Output, Stdio},
     time::Duration,
 };
 
@@ -159,6 +159,11 @@ fn scope_command(unit: &Unit, cap: Duration, retention: Retention, payload: &str
         "-c",
         &body,
     ]);
+    // The launcher's own streams are piped so a refusal made before the
+    // payload starts reaches the harvest. Inherited streams would be shown by
+    // the test runner but absent from `Output`, and the refusal diagnostic is
+    // the only explanation a scope that never started leaves behind.
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
     command
 }
 

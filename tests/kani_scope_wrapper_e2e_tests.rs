@@ -22,9 +22,12 @@
 //!   This is what `--user --scope` delegates the cgroup to.
 //! - Delegated cgroup support, so the user manager may create a scope.
 //!
-//! A host missing any of these cannot run the wrapper at all. This suite
-//! reports that as a skip naming the missing prerequisite, never as a pass:
-//! a green result here means the wrapper was really exercised.
+//! A host missing any of these cannot run the wrapper at all. The dedicated
+//! `make test-kani-scope-wrapper` lane runs in strict mode, where a missing
+//! prerequisite fails the scenario, so a green run of that lane means the
+//! wrapper was really exercised. A non-strict run prints the reason and then
+//! passes the scenario; nextest records it as a pass and hides the output of
+//! passing tests, so such a run is not evidence that the wrapper was tested.
 //!
 //! # Reading scope evidence
 //!

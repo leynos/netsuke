@@ -8416,8 +8416,9 @@ a finished run leaves a durable record and no failed unit behind. Composed in
 full, the wrapper around `make kani-ir` is:
 
 ```bash
-capture=/tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation.out
-unit=netsuke-kani-$(date +%Y%m%dT%H%M%S)-$$
+run=$(date +%Y%m%dT%H%M%S)-$$-$RANDOM
+capture=/tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation-$run.out
+unit=netsuke-kani-$run
 caller_status=0
 
 CAPTURE="$capture" UNIT="$unit" systemd-run \
@@ -8446,6 +8447,12 @@ printf 'unit=%s.scope caller_exit=%s\n' "$unit" "$caller_status" > "$capture.sta
 itself; the payload's own shell expands them from the environment the
 invocation inherits, which is what keeps the unit name in the command and in
 the sidecar identical without writing it twice.
+
+The run stem in `$run` carries the second, the invoking pid and a random
+suffix. Two concurrent invocations therefore cannot share a unit name —
+`systemd-run` refuses a name that is already loaded — and each run writes its
+own capture, sidecar and journal instead of truncating the evidence of an
+earlier one.
 
 Two details keep the sidecar honest at a non-zero status. The
 `|| caller_status=$?` is what makes the snippet survive `set -e`: a bare

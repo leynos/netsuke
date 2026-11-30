@@ -75,6 +75,14 @@ const SETTLE_CEILING: Duration = Duration::from_secs(4 * STOP_GRACE.as_secs());
 /// The interval between property reads while waiting for a settled state.
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
+/// How a guard reaches the manager to tear its unit down.
+///
+/// The production path is [`teardown_unit`]. The function is injectable so a
+/// test can make teardown fail once and prove that [`ScopeGuard::finish`]
+/// leaves the guard armed for the [`Drop`] fallback, which a live manager
+/// cannot be asked to produce on demand.
+type Teardown = Box<dyn Fn(&Unit) -> Result<()>>;
+
 /// One scenario's unit, torn down on every exit path.
 pub(super) struct ScopeGuard {
     /// The exact unit this guard owns.
@@ -85,12 +93,33 @@ pub(super) struct ScopeGuard {
     /// fallback does not run a second teardown, which would report a spurious
     /// error on every successful scenario.
     armed: bool,
+    /// The teardown this guard applies, real unless a test injects one.
+    teardown: Teardown,
 }
 
 impl ScopeGuard {
     /// Take ownership of `unit`, which must not be launched before this runs.
     pub(super) fn named(unit: Unit) -> Self {
-        Self { unit, armed: true }
+        Self {
+            unit,
+            armed: true,
+            teardown: Box::new(teardown_unit),
+        }
+    }
+
+    /// Build a guard whose teardown the caller supplies.
+    ///
+    /// Only the guard's own tests use this, to inject a teardown failure.
+    #[cfg(test)]
+    pub(super) fn with_teardown<F>(unit: Unit, teardown: F) -> Self
+    where
+        F: Fn(&Unit) -> Result<()> + 'static,
+    {
+        Self {
+            unit,
+            armed: true,
+            teardown: Box::new(teardown),
+        }
     }
 
     /// The unit this guard owns.
@@ -110,34 +139,19 @@ impl ScopeGuard {
     /// it would discard the only artefact that outlived the failure.
     pub(super) fn finish(mut self) -> Result<()> {
         let outcome = self.teardown();
-        self.armed = false;
+        // Keep the guard armed while the teardown this call reports is failing:
+        // `Drop` is the only remaining fallback, and it must not be disarmed by
+        // the very failure it exists to cover.
+        if outcome.is_ok() {
+            self.armed = false;
+        }
         outcome?;
         remove_capture(&self.unit)
     }
 
-    /// Stop and reset the owned unit, then wait for it to settle.
-    ///
-    /// Nothing is attempted against a unit that is not loaded. A stop is only
-    /// issued for a unit the manager says is still running, and a reset only
-    /// for one it says is failed: an `inactive` unit has no failure to clear,
-    /// and the manager unloads it on its own schedule.
+    /// Apply the guard's teardown to the unit it owns.
     fn teardown(&self) -> Result<()> {
-        let Some(snapshot) = scope_snapshot(&self.unit)? else {
-            return Ok(());
-        };
-        if is_busy(&snapshot.active) {
-            systemctl_verb(Verb::Stop, &self.unit)?;
-        }
-        // The stop under `--collect` may already have unloaded the unit, and a
-        // stop issued against a failed unit can change its state, so the
-        // decision to reset is taken from a fresh read rather than the first.
-        match scope_snapshot(&self.unit)? {
-            Some(state) if state.active == "failed" => {
-                systemctl_verb(Verb::ResetFailed, &self.unit)?;
-            }
-            _ => {}
-        }
-        wait_until_settled(&self.unit)
+        (self.teardown)(&self.unit)
     }
 
     /// Run teardown without raising, for the panic path.
@@ -160,6 +174,31 @@ impl Drop for ScopeGuard {
     fn drop(&mut self) {
         self.teardown_logging_only();
     }
+}
+
+/// Stop and reset `unit` in the user manager, then wait for it to settle.
+///
+/// Nothing is attempted against a unit that is not loaded. A stop is only
+/// issued for a unit the manager says is still running, and a reset only for
+/// one it says is failed: an `inactive` unit has no failure to clear, and the
+/// manager unloads it on its own schedule.
+fn teardown_unit(unit: &Unit) -> Result<()> {
+    let Some(snapshot) = scope_snapshot(unit)? else {
+        return Ok(());
+    };
+    if is_busy(&snapshot.active) {
+        systemctl_verb(Verb::Stop, unit)?;
+    }
+    // The stop under `--collect` may already have unloaded the unit, and a
+    // stop issued against a failed unit can change its state, so the decision
+    // to reset is taken from a fresh read rather than the first.
+    match scope_snapshot(unit)? {
+        Some(state) if state.active == "failed" => {
+            systemctl_verb(Verb::ResetFailed, unit)?;
+        }
+        _ => {}
+    }
+    wait_until_settled(unit)
 }
 
 /// Run `body` with a freshly named unit, tearing the unit down afterwards.
@@ -259,5 +298,80 @@ fn unsettled_reason(snapshot: Option<&ScopeSnapshot>) -> Option<String> {
         Some(format!("it is still {}", state.active))
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Guard lifecycle tests that need no live user manager.
+    //!
+    //! The decisive property is what [`super::ScopeGuard::finish`] leaves
+    //! armed when its own teardown fails. A live manager will not fail a
+    //! teardown on demand, so the teardown is injected; the assertions are on
+    //! the guard's observable behaviour — the error the caller receives and
+    //! the number of times teardown ran — rather than on its internals.
+
+    use std::{cell::Cell, rc::Rc};
+
+    use anyhow::{Result, ensure};
+
+    use super::{ScopeGuard, Unit};
+
+    /// Record teardown attempts behind a shared counter the test can read.
+    fn counting_attempts() -> (Rc<Cell<u32>>, Rc<Cell<u32>>) {
+        let attempts = Rc::new(Cell::new(0_u32));
+        (Rc::clone(&attempts), attempts)
+    }
+
+    /// A failed teardown is reported, and `Drop` retries it.
+    ///
+    /// This is the fallback the guard exists for: `finish` reports the
+    /// teardown failure, but the unit may still be left behind, so the guard
+    /// must stay armed and try once more on the way out. The original error
+    /// must survive as the one the caller sees.
+    #[test]
+    fn finish_keeps_the_guard_armed_when_teardown_fails() -> Result<()> {
+        let unit = Unit::for_scenario("injected-teardown-failure");
+        let (seen, attempts) = counting_attempts();
+        let guard = ScopeGuard::with_teardown(unit, move |_| {
+            seen.set(seen.get() + 1);
+            anyhow::bail!("injected teardown failure")
+        });
+
+        let error = guard
+            .finish()
+            .expect_err("a failed teardown must be reported to the caller");
+        ensure!(
+            format!("{error:#}").contains("injected teardown failure"),
+            "the teardown failure must reach the caller unchanged, got: {error:#}"
+        );
+        ensure!(
+            attempts.get() == 2,
+            "Drop must retry a teardown that failed in finish, got {} attempt(s)",
+            attempts.get()
+        );
+        Ok(())
+    }
+
+    /// A successful teardown disarms the guard, so `Drop` stays quiet.
+    ///
+    /// Without this half, the retry test above could pass with a guard that
+    /// tore every unit down twice.
+    #[test]
+    fn finish_disarms_after_a_successful_teardown() -> Result<()> {
+        let unit = Unit::for_scenario("injected-teardown-success");
+        let (seen, attempts) = counting_attempts();
+        let guard = ScopeGuard::with_teardown(unit, move |_| {
+            seen.set(seen.get() + 1);
+            Ok(())
+        });
+
+        guard.finish()?;
+        ensure!(
+            attempts.get() == 1,
+            "Drop must not repeat a teardown that already succeeded, got {} attempt(s)",
+            attempts.get()
+        );
+        Ok(())
     }
 }
