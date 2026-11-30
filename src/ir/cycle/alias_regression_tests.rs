@@ -27,15 +27,34 @@ fn expected_external_records(alias: &str) -> Vec<(Utf8PathBuf, Utf8PathBuf)> {
 }
 
 /// One multi-output edge whose missing dependencies must be recorded once.
-#[test]
-fn missing_dependencies_are_recorded_once_for_explicit_aliases() -> Result<()> {
+///
+/// Explicit and implicit aliases share the same single-record policy.
+#[rstest]
+#[case::explicit_aliases(
+    &["out0", "out1", "out2", "out3"],
+    &[],
+    &EXTERNAL_DEPENDENCIES,
+    &[],
+)]
+#[case::implicit_aliases(
+    &["out0"],
+    &["out1", "out2", "out3"],
+    &[],
+    &EXTERNAL_DEPENDENCIES,
+)]
+fn missing_dependencies_are_recorded_once(
+    #[case] explicit_outputs: &[&str],
+    #[case] implicit_outputs: &[&str],
+    #[case] inputs: &[&str],
+    #[case] implicit_deps: &[&str],
+) -> Result<()> {
     let mut graph = BuildGraph::default();
     graph
         .insert_edge(build_multi_output_edge(
-            &["out0", "out1", "out2", "out3"],
-            &[],
-            &EXTERNAL_DEPENDENCIES,
-            &[],
+            explicit_outputs,
+            implicit_outputs,
+            inputs,
+            implicit_deps,
         ))
         .context("test graph output aliases must be unique")?;
 
@@ -45,30 +64,6 @@ fn missing_dependencies_are_recorded_once_for_explicit_aliases() -> Result<()> {
     ensure!(
         report.missing_dependencies == expected_external_records("out0"),
         "expected one record per missing entry under the entry alias, got {:?}",
-        report.missing_dependencies,
-    );
-    Ok(())
-}
-
-/// Implicit output aliases must share the same single-record policy.
-#[test]
-fn missing_dependencies_are_recorded_once_for_implicit_aliases() -> Result<()> {
-    let mut graph = BuildGraph::default();
-    graph
-        .insert_edge(build_multi_output_edge(
-            &["out0"],
-            &["out1", "out2", "out3"],
-            &[],
-            &EXTERNAL_DEPENDENCIES,
-        ))
-        .context("test graph output aliases must be unique")?;
-
-    let report = analyse(&graph);
-
-    ensure!(report.cycle.is_none(), "the generated graph is acyclic");
-    ensure!(
-        report.missing_dependencies == expected_external_records("out0"),
-        "expected one record per implicit missing entry under the entry alias, got {:?}",
         report.missing_dependencies,
     );
     Ok(())
