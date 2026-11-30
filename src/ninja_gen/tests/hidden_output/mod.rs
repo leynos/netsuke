@@ -151,6 +151,25 @@ fn hidden_command_line(ninja: &str) -> Result<String> {
         .context("the hidden statement must carry a command binding")
 }
 
+/// Return the public alias's statement and its indented bindings.
+///
+/// The `build` line alone cannot show an indented `command`, so the bindings
+/// beneath it are part of what a "bare phony statement" claim must cover.
+///
+/// # Errors
+///
+/// Returns an error when the text names no public alias.
+fn alias_statement(ninja: &str) -> Result<Vec<String>> {
+    let mut lines = ninja.lines();
+    let build_line = lines
+        .find(|line| line.starts_with("build result.txt: phony"))
+        .context("the public alias must exist")?;
+    let bindings = lines.take_while(|line| !line.is_empty()).map(str::to_owned);
+    Ok(std::iter::once(build_line.to_owned())
+        .chain(bindings)
+        .collect())
+}
+
 /// Decode UTF-16LE bytes into text.
 ///
 /// # Errors

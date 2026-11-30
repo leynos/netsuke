@@ -7,26 +7,23 @@
 //! every dyndep sidecar — so an override that leaked the declaration order
 //! would show up as a byte difference.
 //!
-//! The offsets are constructed rather than sampled: every rotation is tried, so
-//! the arm cannot go quiet because a generator happened to choose the identity
-//! permutation. The graph deliberately carries a serial edge so the comparison
+//! Every non-identity rotation is its own named case. A range strategy would be
+//! *sampled* rather than enumerated, so a proptest could claim exhaustive
+//! coverage while never reaching one offset; an `rstest` table runs each offset
+//! exactly once. The graph deliberately carries a serial edge so the comparison
 //! reaches sidecars, and an opted-in edge so it reaches the override.
 
 use crate::ast::{CommandIsolation, Recipe, StringOrList};
 use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder, EdgeOutputVisibility};
 use crate::ninja_gen::{GeneratedNinja, NinjaGenError, generate_bundle};
 use camino::Utf8PathBuf;
-use proptest::prelude::*;
-use proptest::test_runner::TestCaseError;
+use rstest::rstest;
 
 /// Number of actions, and of edges, in the fixture graph.
 ///
-/// Both lists must hold this many items, because the rotation strategy is
-/// declared statically and an offset at the length would be the identity.
+/// Both lists must hold this many items, because the cases are declared
+/// statically and an offset at the length would be the identity.
 const FIXTURE_LEN: usize = 5;
-
-/// Every non-identity declaration-order rotation is tried.
-const ROTATIONS: std::ops::Range<usize> = 1..FIXTURE_LEN;
 
 /// Build one action, opting in when asked.
 fn action(command: &str, names_hidden_output: bool) -> Action {
@@ -100,7 +97,9 @@ fn rotated<T: Clone>(items: &[T], offset: usize) -> Vec<T> {
 ///
 /// Returns a test failure when the emitter refuses the graph; the fixture names
 /// no reserved path and uses one shell, so a refusal is a defect.
-fn emit(offset: usize) -> Result<GeneratedNinja, TestCaseError> {
+fn emit(offset: usize) -> anyhow::Result<GeneratedNinja> {
+    use anyhow::Context as _;
+
     let mut graph = BuildGraph::default();
     for (id, action) in rotated(&actions(), offset) {
         graph.actions.insert(id.to_owned(), action);
@@ -108,10 +107,10 @@ fn emit(offset: usize) -> Result<GeneratedNinja, TestCaseError> {
     for edge in rotated(&edges(), offset) {
         graph
             .insert_edge(edge)
-            .map_err(|error: crate::ir::IrGenError| TestCaseError::fail(error.to_string()))?;
+            .context("the fixture outputs must be unique")?;
     }
     graph.default_targets.push(Utf8PathBuf::from("result.txt"));
-    generate_bundle(&graph).map_err(|error: NinjaGenError| TestCaseError::fail(error.to_string()))
+    generate_bundle(&graph).map_err(|error| anyhow::anyhow!("emit rotation {offset}: {error}"))
 }
 
 /// Every sidecar's path and content, in bundle order.
@@ -123,44 +122,44 @@ fn sidecars(bundle: &GeneratedNinja) -> Vec<(&str, &str)> {
         .collect()
 }
 
-proptest! {
-    /// One opted-in graph emits one bundle under every declaration rotation.
-    ///
-    /// The comparison covers the build file and each sidecar's path, content,
-    /// and position, because the bundle publishes sidecars in generation order.
-    #[test]
-    fn an_opted_in_graph_emits_one_bundle_under_every_rotation(
-        offset in ROTATIONS,
-    ) {
-        prop_assert_eq!(
-            actions().len(),
-            FIXTURE_LEN,
-            "the action fixture must match the rotation bound",
-        );
-        prop_assert_eq!(
-            edges().len(),
-            FIXTURE_LEN,
-            "the edge fixture must match the rotation bound",
-        );
-        let baseline = emit(0)?;
-        prop_assume!(!baseline.dyndep_files().is_empty());
-        prop_assert!(
-            baseline
-                .build_file()
-                .contains(crate::ir::HIDDEN_OUTPUT_VARIABLE),
-            "the fixture must reach the hidden-output override",
-        );
+/// One opted-in graph emits one bundle under every declaration rotation.
+///
+/// The comparison covers the build file and each sidecar's path, content, and
+/// position, because the bundle publishes sidecars in generation order.
+#[rstest]
+#[case::rotate_by_one(1)]
+#[case::rotate_by_two(2)]
+#[case::rotate_by_three(3)]
+#[case::rotate_by_four(4)]
+fn an_opted_in_graph_emits_one_bundle_under_every_rotation(
+    #[case] offset: usize,
+) -> anyhow::Result<()> {
+    use anyhow::ensure;
 
-        let comparison = emit(offset)?;
-        prop_assert_eq!(
-            baseline.build_file(),
-            comparison.build_file(),
-            "the build file must depend on the graph, not on declaration order",
-        );
-        prop_assert_eq!(
-            sidecars(&baseline),
-            sidecars(&comparison),
-            "dyndep sidecars must be published in a content-determined order",
-        );
-    }
+    ensure!(
+        actions().len() == FIXTURE_LEN && edges().len() == FIXTURE_LEN,
+        "the fixture must match the rotation bound, or a case would be the identity",
+    );
+    let baseline = emit(0)?;
+    ensure!(
+        !baseline.dyndep_files().is_empty(),
+        "the fixture must stage dyndep sidecars",
+    );
+    ensure!(
+        baseline
+            .build_file()
+            .contains(crate::ir::HIDDEN_OUTPUT_VARIABLE),
+        "the fixture must reach the hidden-output override",
+    );
+
+    let comparison = emit(offset)?;
+    ensure!(
+        baseline.build_file() == comparison.build_file(),
+        "the build file must depend on the graph, not on declaration order",
+    );
+    ensure!(
+        sidecars(&baseline) == sidecars(&comparison),
+        "dyndep sidecars must be published in a content-determined order",
+    );
+    Ok(())
 }
