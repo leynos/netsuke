@@ -375,3 +375,66 @@ generator, so the `RecipeShell` contract stays independent of the filesystem
 and of the runner. The binding contract itself, including
 `InterpreterExecutable` and `NinjaGenError::InterpreterBindingRequired`,
 remains in `src/recipe_shell/mod.rs`.
+
+## Addendum — 2026-11-30: Skip inadmissible `PATH` components and bind Windows PowerShell to its trusted location
+
+The maintainer settled two questions that the planning of roadmap task 11.2.3
+raised against the decision above. Both narrow what a shell may resolve to; the
+selection contract, the registry, the fixed arguments, and the `true` mapping
+are unchanged.
+
+### Inadmissible `PATH` components are skipped, never searched
+
+The resolution contract above rejects the whole search when any trusted `PATH`
+component is empty or not absolute. Such components are ordinary on real hosts:
+the .NET SDK installs a literal `~/.dotnet/tools` entry on macOS, and a stray
+`;` produces an empty entry on Windows. Under that rule one such entry made
+every searched shell unavailable, including every configured bare name.
+
+The resolver now skips an inadmissible component instead. A component is
+inadmissible when it is empty, not absolute for the host family, not valid
+Unicode, contains NUL, contains `"` on Windows, or names a Windows device or
+verbatim namespace (`\\.\` or `\\?\`). A skipped component is never converted
+against the current directory, never passed to the executable probe, and never
+replaced by another directory. The remaining components keep their order. The
+resolver records the index and kind of each skipped component, and reports them
+when no executable is found, so the omission stays visible. A `PATH` with no
+admissible component makes a searched shell unavailable.
+
+This keeps the authority boundary: an executable is still found only inside a
+directory that the operator's `PATH` lists as an absolute path. It gives up
+only the fail-closed signal for a malformed entry. The trusted-environment
+misconfiguration outcome no longer applies to `PATH`.
+
+`PATHEXT` stays strict. An empty value, a value that is not valid Unicode or
+contains NUL, and an empty or malformed entry are still rejected, with the
+variable and a bounded entry index, before any executable is probed.
+
+### Windows PowerShell is located through the Known Folder API
+
+Table 1 above resolves the `powershell` built-in, and therefore `true` on
+Windows, by searching `PATH` for `powershell.exe`.
+[ADR-0071](adr-0071-bind-windows-recipe-interpreters-to-trusted-absolute-paths.md),
+accepted later for legacy recipes, rejected exactly that route because the
+first match may be a workspace-controlled decoy. Tools such as `npm run` and
+Python virtual environments put absolute directories inside the repository at
+the front of `PATH`, so the two decisions could select different files in one
+build.
+
+The `powershell` built-in now uses the trusted locator in
+`src/power_shell_location/mod.rs`, which constructs
+`<System>\WindowsPowerShell\v1.0\powershell.exe` from the Known Folder API and
+accepts only a regular file that is not a reparse point. Resolving it reads
+neither `PATH` nor `PATHEXT`. An unavailable, non-UTF-8, or relative system
+directory, a missing file, or a file that is not a regular non-reparse file is
+an unavailable outcome. `bash` and `pwsh` keep the `PATH` route of Table 1.
+
+The amended row of Table 1 is:
+
+| Name         | Supported hosts | Executable       | Resolution                                        | Fixed arguments                                        |
+| ------------ | --------------- | ---------------- | ------------------------------------------------- | ------------------------------------------------------ |
+| `powershell` | Windows         | `powershell.exe` | Trusted system location from the Known Folder API | `-NoLogo`, `-NoProfile`, `-NonInteractive`, `-Command` |
+
+_Table 2: The `powershell` row of Table 1 as amended on 2026-11-30._
+
+The ExecPlan for roadmap task 11.2.3 implements both changes.

@@ -2505,10 +2505,12 @@ outside the execution domain.
   - Build a feature-private registry from `CliConfig` and resolve bare
     executables from trusted host `PATH` and Windows `PATHEXT` through
     `mockable::Env`, before applying a command environment overlay.
-  - Before invoking `which`, reject every empty or non-absolute trusted `PATH`
-    component. Never convert a rejected component relative to the current
-    directory or pass it to `which`; reject with a typed trusted-environment
-    misconfiguration naming only a bounded component index. Reuse executable
+  - Before invoking `which`, skip every inadmissible trusted `PATH` component,
+    as the ADR-0019 addendum of 2026-11-30 defines it. Never convert a skipped
+    component relative to the current directory, pass it to `which`, or
+    substitute another directory; record its bounded index and kind and report
+    them when nothing is found. Locate Windows PowerShell through the trusted
+    Known Folder locator, reading neither `PATH` nor `PATHEXT`. Reuse executable
     probing where appropriate, but disable current-directory and workspace
     fallback so repository content cannot replace an allow-listed shell.
   - On Windows, read `PATHEXT` through `mockable::Env`. An unset value uses the
@@ -2519,21 +2521,21 @@ outside the execution domain.
     entry, add its leading dot, and deduplicate while preserving first order.
     Reject malformed entries rather than skipping them or using the default.
   - For a bare executable, try extensions in normalized `PATHEXT` order within
-    each absolute `PATH` directory in `PATH` order, selecting the first regular
-    executable. An already extended executable receives no `PATHEXT` suffix.
-    Reject malformed `PATH` or `PATHEXT` before invoking `which`, with no
-    fallback or skip. Report typed trusted-environment misconfiguration with
-    the variable and only a bounded entry or component index; retain distinct
-    unknown, unsupported, unavailable, and misconfigured outcomes.
+    each admissible `PATH` directory in `PATH` order, selecting the first
+    regular executable. An already extended executable receives no `PATHEXT`
+    suffix. Reject malformed `PATHEXT` before invoking `which`, with no
+    fallback or skip. Report typed trusted-environment misconfiguration naming
+    `PATHEXT` and only a bounded entry index; retain distinct unknown,
+    unsupported, unavailable, and misconfigured outcomes.
   - Add deterministic `MockEnv` and probe acceptance cases for ordered matching,
     duplicate and first-order preservation, the fixed unset default, already
-    extended executables, empty and invalid `PATHEXT`, and all existing `PATH`
-    rejection cases on Unix-like and Windows paths. Include a repository-local
-    candidate beneath a relative component and assert it is never probed.
-  - Classify unknown, unsupported, unavailable, and misconfigured outcomes in a
-    crate-internal typed error, convert it to user diagnostics once, and carry
-    only the resolved name, executable, and fixed arguments into the execution
-    value.
+    extended executables, empty and invalid `PATHEXT`, and every skipped `PATH`
+    form on Unix-like and Windows paths. Include a repository-local candidate
+    beneath a relative component and assert it is never probed.
+  - Classify unknown, unsupported, unavailable, misconfigured, and
+    trusted-environment-misconfiguration outcomes in a crate-internal typed
+    error, convert it to user diagnostics once, and carry only the resolved
+    name, executable, and fixed arguments into the execution value.
   - Success: injected-environment and probe tests cover each failure class,
     host-default and named resolution, absolute and bare configured
     executables, bounded diagnostics, and resistance to command `PATH` and
@@ -2547,7 +2549,7 @@ outside the execution domain.
     values, merged definitions with bounded fixed-argument lists, and injected
     `PATH` and `PATHEXT` states.
   - Check that direct, platform-default, and named selections lower to their
-    respective invariants, including rejection of empty and relative trusted
+    respective invariants, including skipping of empty and relative trusted
     `PATH` components without probing repository-local candidates.
   - Success: bounded property runs reproduce failures from their seeds and
     prove that configured names remain representable while built-in names stay

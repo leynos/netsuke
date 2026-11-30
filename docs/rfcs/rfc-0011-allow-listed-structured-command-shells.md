@@ -137,13 +137,22 @@ The initial built-in registry is finite:
 | `sh`         | Unix-like             | `/bin/sh`        | Fixed absolute path                               | `-c`                                                   |
 | `bash`       | Unix-like and Windows | `bash`           | Trusted host `PATH`; `PATHEXT` applies on Windows | `--noprofile`, `--norc`, `-c`                          |
 | `pwsh`       | Unix-like and Windows | `pwsh`           | Trusted host `PATH`; `PATHEXT` applies on Windows | `-NoLogo`, `-NoProfile`, `-NonInteractive`, `-Command` |
-| `powershell` | Windows               | `powershell.exe` | Trusted host `PATH` and `PATHEXT`                 | `-NoLogo`, `-NoProfile`, `-NonInteractive`, `-Command` |
+| `powershell` | Windows               | `powershell.exe` | Trusted system location from the Known Folder API | `-NoLogo`, `-NoProfile`, `-NonInteractive`, `-Command` |
 
 _Table 1: Initial built-in structured-command shells._
 
 The compiler appends the rendered `invoke` source after the fixed arguments.
 `true` resolves to `sh` on Unix-like hosts and `powershell` on Windows.
 Configured entries cannot replace these built-in names or change that mapping.
+
+The `powershell` row follows the
+[ADR-0019 addendum of 2026-11-30][adr-019-resolution]: the resolver locates
+Windows PowerShell through the trusted locator that
+[ADR-0071](../adrs/adr-0071-bind-windows-recipe-interpreters-to-trusted-absolute-paths.md)
+introduced for legacy recipes, and reads neither `PATH` nor `PATHEXT` for it.
+
+[adr-019-resolution]:
+  ../adrs/adr-0019-select-allow-listed-structured-command-shells.md#addendum--2026-11-30-skip-inadmissible-path-components-and-bind-windows-powershell-to-its-trusted-location
 
 ### 5.2 Configured names
 
@@ -198,15 +207,19 @@ Resolution reads the trusted host `PATH` and Windows `PATHEXT` through the
 [ADR-0008](../adrs/adr-0008-environment-seam-taxonomy.md). It occurs before the
 structured command's `env` overlay is applied.
 
-Before invoking the `which` subsystem, the resolver rejects every empty or
-non-absolute trusted `PATH` component. It never converts a rejected component
-relative to the current directory or passes it to `which`. A typed
-trusted-environment misconfiguration reports only a bounded component index,
-not the complete `PATH`. Deterministic tests inject `MockEnv` and an executable
-probe on Unix-like and Windows paths, including a repository-local candidate
-beneath a relative component. The resolver also disables current-directory and
-workspace fallback. A manifest-controlled `PATH` and a repository-local
-executable therefore cannot replace an allow-listed shell.
+Before invoking the `which` subsystem, the resolver skips every inadmissible
+trusted `PATH` component: one that is empty, not absolute, not valid Unicode,
+or contains NUL, and, on Windows, one that contains `"` or names a device or
+verbatim namespace. It never converts a skipped component relative to the
+current directory, passes it to `which`, or substitutes another directory, and
+the remaining components keep their order. The resolver records the bounded
+index and kind of each skipped component and reports them when no executable is
+found, never the complete `PATH`. Deterministic tests inject `MockEnv` and an
+executable probe on Unix-like and Windows paths, including a repository-local
+candidate beneath a relative component that is never probed. The resolver also
+disables current-directory and workspace fallback. A manifest-controlled `PATH`
+and a repository-local executable therefore cannot replace an allow-listed
+shell.
 
 On Windows, the shell resolver reads `PATHEXT` through the same `mockable::Env`
 seam. An unset value uses the fixed default sequence `.COM`, `.EXE`, `.BAT`,
@@ -220,17 +233,19 @@ non-Unicode or NUL-containing values, are rejected rather than skipped or
 replaced by the default.
 
 For a bare executable, the resolver tries the normalized extensions in
-`PATHEXT` order inside each absolute `PATH` directory in `PATH` order and
+`PATHEXT` order inside each admissible `PATH` directory in `PATH` order and
 selects the first regular executable. An executable whose final component
-already has an extension is tried without appending `PATHEXT`. Malformed `PATH`
-or `PATHEXT` is rejected before `which`, with no fallback or skip. The typed
-trusted-environment-misconfiguration outcome names the variable and includes
-only a bounded entry or component index, never the complete value. Unknown
-name, unsupported shell, unavailable shell, and misconfigured shell remain
-distinct outcomes. Deterministic `MockEnv` and probe tests cover valid ordered
-matching, duplicate ordering, the fixed unset default, already extended
-executables, empty and invalid `PATHEXT`, and the existing `PATH` cases on both
-Unix-like and Windows paths.
+already has an extension is tried without appending `PATHEXT`. Malformed
+`PATHEXT` is rejected before `which`, with no fallback or skip. The typed
+trusted-environment-misconfiguration outcome names `PATHEXT` and includes only
+a bounded entry index, never the complete value. Unknown name, unsupported
+shell, unavailable shell, and misconfigured shell remain distinct outcomes.
+Deterministic `MockEnv` and probe tests cover valid ordered matching, duplicate
+ordering, the fixed unset default, already extended executables, empty and
+invalid `PATHEXT`, and every skipped `PATH` form on both Unix-like and Windows
+paths. The [ADR-0019 addendum of 2026-11-30][adr-019-resolution] replaced the
+earlier rule that rejected the whole search for one inadmissible `PATH`
+component.
 
 The registry is private to structured-command shell selection. MiniJinja
 helpers, legacy recipes, and script interpreters do not consume it.
@@ -314,9 +329,10 @@ Shell resolution classifies failures internally as:
 - **unsupported shell** when a valid built-in does not support the host;
 - **unavailable shell** when the executable cannot be resolved or executed
   safely; and
-- **trusted-environment misconfiguration** when `PATH` or `PATHEXT` violates
-  the safe-resolution contract, such as through an empty or relative `PATH`
-  component, an empty `PATHEXT` value, or a malformed extension entry; and
+- **trusted-environment misconfiguration** when `PATHEXT` violates the
+  safe-resolution contract, such as through an empty value or a malformed
+  extension entry; skipped `PATH` components are reported with an unavailable
+  shell instead; and
 - **misconfigured shell** when a configured definition or persisted action
   plan violates its contract.
 
