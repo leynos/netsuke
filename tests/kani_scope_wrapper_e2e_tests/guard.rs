@@ -41,10 +41,30 @@ use std::{
 use anyhow::{Context, Result, ensure};
 
 use super::{
-    harness::{STOP_GRACE, capture_path, unit_name},
+    harness::STOP_GRACE,
     manager::{is_busy, remove_capture, scope_snapshot},
     properties::ScopeSnapshot,
+    unit::Unit,
 };
+
+/// A `systemctl --user` verb the guard applies to the one unit it owns.
+#[derive(Clone, Copy)]
+enum Verb {
+    /// Stop a scope that is still running.
+    Stop,
+    /// Clear a failed state.
+    ResetFailed,
+}
+
+impl Verb {
+    /// The word `systemctl` expects.
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Stop => "stop",
+            Self::ResetFailed => "reset-failed",
+        }
+    }
+}
 
 /// How long teardown waits for a stopped unit to reach a settled state.
 ///
@@ -57,8 +77,8 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// One scenario's unit, torn down on every exit path.
 pub(super) struct ScopeGuard {
-    /// The exact unit name this guard owns, without the `.scope` suffix.
-    unit: String,
+    /// The exact unit this guard owns.
+    unit: Unit,
     /// True while teardown is still owed.
     ///
     /// Cleared by [`Self::finish`] and by the logging-only path so the `Drop`
@@ -69,18 +89,18 @@ pub(super) struct ScopeGuard {
 
 impl ScopeGuard {
     /// Take ownership of `unit`, which must not be launched before this runs.
-    pub(super) fn named(unit: String) -> Self {
+    pub(super) fn named(unit: Unit) -> Self {
         Self { unit, armed: true }
     }
 
-    /// The unit name this guard owns, without the `.scope` suffix.
-    pub(super) fn unit(&self) -> &str {
+    /// The unit this guard owns.
+    pub(super) fn unit(&self) -> &Unit {
         &self.unit
     }
 
     /// The capture path the payload writes, derived from the owned unit.
     pub(super) fn capture_path(&self) -> String {
-        capture_path(&self.unit)
+        self.unit.capture_path()
     }
 
     /// Tear the unit down, propagating a teardown or cleanup failure.
@@ -106,14 +126,14 @@ impl ScopeGuard {
             return Ok(());
         };
         if is_busy(&snapshot.active) {
-            systemctl_verb("stop", &self.unit)?;
+            systemctl_verb(Verb::Stop, &self.unit)?;
         }
         // The stop under `--collect` may already have unloaded the unit, and a
         // stop issued against a failed unit can change its state, so the
         // decision to reset is taken from a fresh read rather than the first.
         match scope_snapshot(&self.unit)? {
             Some(state) if state.active == "failed" => {
-                systemctl_verb("reset-failed", &self.unit)?;
+                systemctl_verb(Verb::ResetFailed, &self.unit)?;
             }
             _ => {}
         }
@@ -153,7 +173,7 @@ pub(super) fn with_scope<F>(scenario: &str, body: F) -> Result<()>
 where
     F: FnOnce(&ScopeGuard) -> Result<()>,
 {
-    with_unit(unit_name(scenario), body)
+    with_unit(Unit::for_scenario(scenario), body)
 }
 
 /// Run `body` with a caller-chosen unit name, tearing the unit down afterwards.
@@ -161,7 +181,7 @@ where
 /// This exists for the scenario that proves a name can be reused: a second
 /// launch under the same name only succeeds if the first teardown really
 /// unloaded the unit.
-pub(super) fn with_unit<F>(unit: String, body: F) -> Result<()>
+pub(super) fn with_unit<F>(unit: Unit, body: F) -> Result<()>
 where
     F: FnOnce(&ScopeGuard) -> Result<()>,
 {
@@ -187,18 +207,20 @@ where
 /// is success here rather than failure — the state the caller wanted is the
 /// state the manager reached on its own. Every other refusal is an error, so a
 /// genuinely refused stop or reset still fails the scenario.
-fn systemctl_verb(verb: &str, unit: &str) -> Result<()> {
+fn systemctl_verb(verb: Verb, unit: &Unit) -> Result<()> {
+    let word = verb.as_str();
+    let name = unit.scope_name();
     let output = Command::new("systemctl")
-        .args(["--user", verb, &format!("{unit}.scope")])
+        .args(["--user", word, &name])
         .output()
-        .with_context(|| format!("run systemctl --user {verb} {unit}.scope"))?;
+        .with_context(|| format!("run systemctl --user {word} {name}"))?;
     if output.status.success() {
         return Ok(());
     }
     let stderr = String::from_utf8_lossy(&output.stderr);
     ensure!(
         stderr.contains("not loaded"),
-        "systemctl --user {verb} {unit}.scope failed: {}",
+        "systemctl --user {word} {name} failed: {}",
         stderr.trim()
     );
     Ok(())
@@ -209,13 +231,14 @@ fn systemctl_verb(verb: &str, unit: &str) -> Result<()> {
 /// An unloaded unit is settled. A loaded unit that is `inactive` is settled
 /// too: it holds no failure and the manager may unload it whenever it likes,
 /// so waiting for the unload itself would be waiting on garbage collection.
-fn wait_until_settled(unit: &str) -> Result<()> {
+fn wait_until_settled(unit: &Unit) -> Result<()> {
     let started = Instant::now();
     loop {
         if let Some(reason) = unsettled_reason(scope_snapshot(unit)?.as_ref()) {
             ensure!(
                 started.elapsed() < SETTLE_CEILING,
-                "{unit}.scope did not settle within {SETTLE_CEILING:?} after teardown: {reason}"
+                "{} did not settle within {SETTLE_CEILING:?} after teardown: {reason}",
+                unit.scope_name()
             );
             thread::sleep(POLL_INTERVAL);
             continue;

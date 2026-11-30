@@ -17,11 +17,10 @@ use anyhow::{Result, ensure};
 use super::{
     evidence::Outcome,
     guard::with_unit,
-    harness::{
-        PAYLOAD_LIFETIME, RUNTIME_CAP, Retention, STOP_GRACE, TIMING_SLACK, run_scoped, unit_name,
-    },
+    harness::{PAYLOAD_LIFETIME, RUNTIME_CAP, Retention, STOP_GRACE, TIMING_SLACK, run_scoped},
     host::{prerequisites_met, skip},
     manager::{ensure_own_unit_settled, wait_for_terminal},
+    unit::Unit,
 };
 
 /// A payload that ignores `SIGTERM` is stopped after the grace period.
@@ -39,7 +38,7 @@ fn sigterm_ignoring_payload_is_stopped_after_the_grace_period() -> Result<()> {
     if !prerequisites_met(scenario)? {
         return Ok(());
     }
-    let unit = unit_name(scenario);
+    let unit = Unit::for_scenario(scenario);
     with_unit(unit.clone(), |scope| {
         let output = run_scoped(
             scope.unit(),
@@ -98,7 +97,7 @@ fn stop_grace_is_additive_to_the_runtime_cap() -> Result<()> {
     if !prerequisites_met(scenario)? {
         return Ok(());
     }
-    let unit = unit_name(scenario);
+    let unit = Unit::for_scenario(scenario);
     with_unit(unit.clone(), |scope| {
         let output = run_scoped(
             scope.unit(),
@@ -162,7 +161,7 @@ fn journal_records_the_runtime_limit_and_the_kill() -> Result<()> {
     if !prerequisites_met(scenario)? {
         return Ok(());
     }
-    let unit = unit_name(scenario);
+    let unit = Unit::for_scenario(scenario);
     with_unit(unit.clone(), |scope| {
         let output = run_scoped(
             scope.unit(),

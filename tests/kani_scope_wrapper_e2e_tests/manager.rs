@@ -28,7 +28,7 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use cap_std::{ambient_authority, fs_utf8::Dir};
 
-use super::harness::CAPTURE_DIR;
+use super::{harness::CAPTURE_DIR, unit::Unit};
 
 pub(super) use super::properties::{scope_lifetime, scope_property, scope_snapshot};
 
@@ -59,7 +59,7 @@ pub(super) fn is_busy(active: &str) -> bool {
 /// busy is an error rather than a terminal state: the scenarios that call this
 /// retain their unit precisely so its `Result` can be read, so an unloaded
 /// unit means the evidence the caller needs is gone.
-pub(super) fn wait_for_terminal(unit: &str) -> Result<Duration> {
+pub(super) fn wait_for_terminal(unit: &Unit) -> Result<Duration> {
     let started = Instant::now();
     loop {
         // The snapshot is atomic and already requires `LoadState=loaded`. An
@@ -84,40 +84,52 @@ pub(super) fn wait_for_terminal(unit: &str) -> Result<Duration> {
     }
 }
 
-/// Poll until the unit is no longer loaded.
+/// Poll one property of a scope until `settled` accepts its value.
 ///
-/// A unit unloads asynchronously after it stops, so "not found" is the only
-/// answer that proves collection happened; a single read taken the moment the
-/// caller returned can legitimately still see `loaded` and `inactive`.
-pub(super) fn wait_until_unloaded(unit: &str) -> Result<()> {
+/// The callers differ only in the property and the state they wait for, so
+/// they share one loop: the ceiling, the poll interval and the failure shape
+/// are the same, and a second copy would be a second place for them to drift.
+fn poll_until(
+    unit: &Unit,
+    property: &str,
+    settled: impl Fn(&str) -> bool,
+    expected: &str,
+) -> Result<()> {
     let started = Instant::now();
     loop {
-        let load = scope_property(unit, "LoadState")?;
-        if load != "loaded" {
+        let value = scope_property(unit, property)?;
+        if settled(&value) {
             return Ok(());
         }
         ensure!(
             started.elapsed() < TERMINAL_CEILING,
-            "{unit}.scope was still loaded {TERMINAL_CEILING:?} after its caller returned"
+            "{} reported {property}={value:?} after {TERMINAL_CEILING:?}, waiting for {expected}",
+            unit.scope_name()
         );
         thread::sleep(POLL_INTERVAL);
     }
 }
 
+/// Poll until the unit is no longer loaded.
+///
+/// A unit unloads asynchronously after it stops, so "not found" is the only
+/// answer that proves collection happened; a single read taken the moment the
+/// caller returned can legitimately still see `loaded` and `inactive`. The
+/// wait is on `LoadState` rather than `ActiveState` because an unloaded unit
+/// answers the latter with the default `inactive`, which is indistinguishable
+/// from a clean stop.
+pub(super) fn wait_until_unloaded(unit: &Unit) -> Result<()> {
+    poll_until(unit, "LoadState", |load| load != "loaded", "collection")
+}
+
 /// Poll until the unit is active, so a scenario can act on a running scope.
-pub(super) fn wait_until_active(unit: &str) -> Result<()> {
-    let started = Instant::now();
-    loop {
-        let state = scope_property(unit, "ActiveState")?;
-        if state == "active" {
-            return Ok(());
-        }
-        ensure!(
-            started.elapsed() < TERMINAL_CEILING,
-            "{unit}.scope never became active (last state {state:?})"
-        );
-        thread::sleep(POLL_INTERVAL);
-    }
+pub(super) fn wait_until_active(unit: &Unit) -> Result<()> {
+    poll_until(
+        unit,
+        "ActiveState",
+        |state| state == "active",
+        "an active scope",
+    )
 }
 
 /// Open `/tmp` as a capability, which is the whole surface a capture needs.
@@ -130,16 +142,16 @@ fn capture_dir() -> Result<Dir> {
 ///
 /// The path is derived from the unit, so the read cannot disagree with the
 /// write.
-pub(super) fn captured(unit: &str) -> Result<String> {
-    let capture = format!("{unit}.out");
+pub(super) fn captured(unit: &Unit) -> Result<String> {
+    let capture = unit.capture_name();
     capture_dir()?
         .read_to_string(&capture)
         .with_context(|| format!("read the captured output from {CAPTURE_DIR}/{capture}"))
 }
 
 /// Whether the payload's captured output exists for `unit`.
-pub(super) fn capture_exists(unit: &str) -> Result<bool> {
-    let capture = format!("{unit}.out");
+pub(super) fn capture_exists(unit: &Unit) -> Result<bool> {
+    let capture = unit.capture_name();
     capture_dir()?
         .try_exists(&capture)
         .with_context(|| format!("probe for the captured output at {CAPTURE_DIR}/{capture}"))
@@ -149,8 +161,8 @@ pub(super) fn capture_exists(unit: &str) -> Result<bool> {
 ///
 /// A capture that was never written is already in the state this asks for, so
 /// its absence is not an error; every other failure is.
-pub(super) fn remove_capture(unit: &str) -> Result<()> {
-    let capture = format!("{unit}.out");
+pub(super) fn remove_capture(unit: &Unit) -> Result<()> {
+    let capture = unit.capture_name();
     match capture_dir()?.remove_file(&capture) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -236,7 +248,7 @@ pub(super) const JOURNAL_SETTLE_INTERVAL: Duration = Duration::from_millis(200);
 /// than raised: a host may run without a readable user journal while the scope
 /// itself worked, and the scenarios decide what an absent journal means for
 /// the claim they are making.
-pub(super) fn journal_extract(unit: &str) -> Journal {
+pub(super) fn journal_extract(unit: &Unit) -> Journal {
     let synced = Command::new("journalctl")
         .args(["--user", "--sync"])
         .output()
@@ -259,7 +271,7 @@ pub(super) fn journal_extract(unit: &str) -> Journal {
 /// The deadline bounds *waiting*, not the claim: an entry that never appears
 /// is still a failure, reported by the caller's assertion against the text
 /// this returns.
-pub(super) fn journal_extract_settled(unit: &str, required: &[&str]) -> Journal {
+pub(super) fn journal_extract_settled(unit: &Unit, required: &[&str]) -> Journal {
     let first = journal_extract(unit);
     if first.is_synced() {
         return first;
@@ -279,13 +291,13 @@ pub(super) fn journal_extract_settled(unit: &str, required: &[&str]) -> Journal 
 /// Read the unit's bounded journal extract once.
 ///
 /// Returns the text, or the reason it could not be read.
-fn read_journal(unit: &str) -> std::result::Result<String, String> {
+fn read_journal(unit: &Unit) -> std::result::Result<String, String> {
     let output = Command::new("journalctl")
         .args([
             "--user",
             "-q",
             "-u",
-            &format!("{unit}.scope"),
+            &unit.scope_name(),
             "--no-pager",
             "-o",
             "cat",
@@ -316,13 +328,14 @@ fn read_journal(unit: &str) -> std::result::Result<String, String> {
 ///
 /// `context` states what the scenario promised, so a failure reads as the claim
 /// that was contradicted rather than as a bare state dump.
-pub(super) fn ensure_own_unit_settled(unit: &str, context: &str) -> Result<()> {
+pub(super) fn ensure_own_unit_settled(unit: &Unit, context: &str) -> Result<()> {
     let Some(state) = scope_snapshot(unit)? else {
         return Ok(());
     };
     ensure!(
         state.active != "failed" && !is_busy(&state.active),
-        "{context}, but {unit}.scope is still {} with Result={}",
+        "{context}, but {} is still {} with Result={}",
+        unit.scope_name(),
         state.active,
         state.result
     );

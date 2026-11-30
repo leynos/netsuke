@@ -30,14 +30,12 @@
 
 use std::{
     process::{Child, Command, Output},
-    sync::{
-        OnceLock,
-        atomic::{AtomicU64, Ordering},
-    },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 use anyhow::{Context, Result};
+
+pub(super) use super::unit::{CAPTURE_DIR, Unit};
 
 /// The runtime bound the timeout scenarios assert against.
 ///
@@ -74,12 +72,6 @@ pub(super) const PAYLOAD_LIFETIME: Duration = Duration::from_secs(60);
 /// Observed overshoot on the reference host was under a second.
 pub(super) const TIMING_SLACK: Duration = Duration::from_secs(4);
 
-/// The shared prefix of every unit this suite creates.
-pub(super) const UNIT_PREFIX: &str = "netsuke-kani-wrapper";
-
-/// The directory the payloads write their captures into.
-pub(super) const CAPTURE_DIR: &str = "/tmp";
-
 /// What the manager does with a scope once it reaches a terminal state.
 ///
 /// `Collect` passes `--collect`, which is `CollectMode=inactive-or-failed`:
@@ -92,37 +84,6 @@ pub(super) enum Retention {
     Collect,
     /// Keep a failed unit loaded so its evidence can be read.
     Retain,
-}
-
-/// A unique unit name for one scenario.
-///
-/// See the module documentation for what each component keeps apart.
-pub(super) fn unit_name(scenario: &str) -> String {
-    static START_STAMP: OnceLock<String> = OnceLock::new();
-    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-
-    let stamp = START_STAMP.get_or_init(|| {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_millis())
-            .to_string()
-    });
-    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    format!(
-        "{UNIT_PREFIX}-{}-{stamp}-{sequence}-{scenario}",
-        std::process::id()
-    )
-}
-
-/// The capture file for one unit, as an absolute path.
-///
-/// Derived rather than passed. Both call sites of the capture path need it to
-/// agree with the unit, and three adjacent `&str` parameters make a
-/// transposed `unit`/`capture` pair a silent bug: the scope would write one
-/// file and the assertion would read another, which fails confusingly or,
-/// worse, passes.
-pub(super) fn capture_path(unit: &str) -> String {
-    format!("{CAPTURE_DIR}/{unit}.out")
 }
 
 /// Build a `systemd-run` command with a controlled environment.
@@ -158,8 +119,8 @@ fn managed_command(program: &str) -> Command {
 /// properties, `nice` level, and capture placement mirror the documented
 /// command; only the two time limits are reduced, and `--collect` is added
 /// only for [`Retention::Collect`].
-fn scope_command(unit: &str, cap: Duration, retention: Retention, payload: &str) -> Command {
-    let log = capture_path(unit);
+fn scope_command(unit: &Unit, cap: Duration, retention: Retention, payload: &str) -> Command {
+    let log = unit.capture_path();
     // The payload is brace-grouped so that the pipeline's left side is the
     // whole group. Without the braces a trailing `exit` in the payload would
     // end the shell before `tee` ever ran, leaving an empty capture and a
@@ -171,7 +132,7 @@ fn scope_command(unit: &str, cap: Duration, retention: Retention, payload: &str)
         "--scope",
         "--expand-environment=no",
         "--unit",
-        unit,
+        unit.as_str(),
     ]);
     if retention == Retention::Collect {
         command.arg("--collect");
@@ -203,19 +164,19 @@ fn scope_command(unit: &str, cap: Duration, retention: Retention, payload: &str)
 
 /// Run the wrapper to completion and return its output.
 pub(super) fn run_scoped(
-    unit: &str,
+    unit: &Unit,
     cap: Duration,
     retention: Retention,
     payload: &str,
 ) -> Result<Output> {
-    scope_command(unit, cap, retention, payload)
-        .output()
+    spawn_scoped(unit, cap, retention, payload)?
+        .wait_with_output()
         .context("run the documented systemd-run scope wrapper")
 }
 
 /// Spawn the wrapper without waiting, so a scenario can observe it running.
 pub(super) fn spawn_scoped(
-    unit: &str,
+    unit: &Unit,
     cap: Duration,
     retention: Retention,
     payload: &str,
@@ -235,8 +196,8 @@ pub(super) fn spawn_scoped(
 /// The environment is controlled here too, and for this scenario it is
 /// load-bearing: an inherited `SHELLOPTS=pipefail` would turn the control into
 /// the thing it is meant to contrast with.
-pub(super) fn run_without_pipefail(unit: &str, cap: Duration) -> Result<Output> {
-    let log = capture_path(unit);
+pub(super) fn run_without_pipefail(unit: &Unit, cap: Duration) -> Result<Output> {
+    let log = unit.capture_path();
     let body = format!("{{ echo masked-failure; exit 7; }} 2>&1 | tee {log}");
     managed_command("systemd-run")
         .args([
@@ -244,7 +205,7 @@ pub(super) fn run_without_pipefail(unit: &str, cap: Duration) -> Result<Output> 
             "--scope",
             "--expand-environment=no",
             "--unit",
-            unit,
+            unit.as_str(),
             "-p",
             &format!("RuntimeMaxSec={}s", cap.as_secs()),
             "-p",

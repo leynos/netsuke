@@ -134,17 +134,19 @@ mod properties;
 mod teardown_tests;
 #[path = "kani_scope_wrapper_e2e_tests/timeout_tests.rs"]
 mod timeout_tests;
+#[path = "kani_scope_wrapper_e2e_tests/unit.rs"]
+mod unit;
 
 use anyhow::{Result, ensure};
 
 use evidence::Outcome;
 use guard::{with_scope, with_unit};
 use harness::{
-    PAYLOAD_LIFETIME, ROUTINE_RUNTIME_CAP, RUNTIME_CAP, Retention, run_scoped,
-    run_without_pipefail, unit_name,
+    PAYLOAD_LIFETIME, ROUTINE_RUNTIME_CAP, RUNTIME_CAP, Retention, run_scoped, run_without_pipefail,
 };
 use host::{prerequisites_met, skip};
 use manager::{capture_exists, ensure_own_unit_settled, wait_until_unloaded};
+use unit::Unit;
 
 /// A successful payload exits zero and its full output is captured.
 ///
@@ -272,7 +274,7 @@ fn collected_scope_unloads_after_a_stopped_payload() -> Result<()> {
     if !prerequisites_met(scenario)? {
         return Ok(());
     }
-    let unit = unit_name(scenario);
+    let unit = Unit::for_scenario(scenario);
     with_unit(unit.clone(), |scope| {
         let output = run_scoped(
             scope.unit(),
@@ -338,7 +340,7 @@ fn collected_scope_propagates_a_failing_status_without_accumulating() -> Result<
     if !prerequisites_met(scenario)? {
         return Ok(());
     }
-    let unit = unit_name(scenario);
+    let unit = Unit::for_scenario(scenario);
     with_unit(unit.clone(), |scope| {
         let output = run_scoped(
             scope.unit(),

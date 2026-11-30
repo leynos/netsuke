@@ -20,17 +20,17 @@ use std::process::Output;
 use anyhow::{Result, ensure};
 
 use super::{
-    harness::capture_path,
     manager::{
         Journal, captured, is_busy, journal_extract, journal_extract_settled, scope_snapshot,
     },
     properties::ScopeSnapshot,
+    unit::Unit,
 };
 
 /// Everything one finished invocation left behind.
 pub(super) struct Outcome {
     /// The unit name, without the `.scope` suffix.
-    pub(super) unit: String,
+    pub(super) unit: Unit,
     /// Whether `systemd-run` itself reported success.
     pub(super) caller_success: bool,
     /// The caller's exit code, or `None` when it died from a signal.
@@ -71,12 +71,12 @@ impl Outcome {
     /// scope as well as a retained one. No individual read aborts the harvest:
     /// a scope that never started leaves no capture, and the useful evidence
     /// then is the caller's own diagnostic.
-    pub(super) fn harvest(unit: &str, caller: &Output) -> Result<Self> {
+    pub(super) fn harvest(unit: &Unit, caller: &Output) -> Result<Self> {
         Ok(Self {
-            unit: unit.to_owned(),
+            unit: unit.clone(),
             caller_success: caller.status.success(),
             caller_code: caller.status.code(),
-            capture_path: capture_path(unit),
+            capture_path: unit.capture_path(),
             capture: read_capture(unit),
             caller_stderr: String::from_utf8_lossy(&caller.stderr).trim().to_owned(),
             journal: journal_extract(unit),
@@ -198,7 +198,7 @@ impl Outcome {
 }
 
 /// Read the capture, keeping the reason when it cannot be read.
-fn read_capture(unit: &str) -> Read<String> {
+fn read_capture(unit: &Unit) -> Read<String> {
     match captured(unit) {
         Ok(text) => Read::Ok(text),
         Err(err) => Read::Failed(format!("{err:#}")),

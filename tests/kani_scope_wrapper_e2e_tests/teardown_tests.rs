@@ -20,14 +20,14 @@ use anyhow::{Context, Result, ensure};
 use super::{
     guard::with_unit,
     harness::{
-        PAYLOAD_LIFETIME, ROUTINE_RUNTIME_CAP, RUNTIME_CAP, Retention, capture_path, run_scoped,
-        spawn_scoped, unit_name,
+        PAYLOAD_LIFETIME, ROUTINE_RUNTIME_CAP, RUNTIME_CAP, Retention, run_scoped, spawn_scoped,
     },
     host::prerequisites_met,
     manager::{
         capture_exists, ensure_own_unit_settled, remove_capture, wait_for_terminal,
         wait_until_active, wait_until_unloaded,
     },
+    unit::Unit,
 };
 
 /// Leave `unit` failed and loaded, so only the guard can clear it.
@@ -39,7 +39,7 @@ use super::{
 /// `failed` with its `Result` intact, which is exactly the state only the
 /// guard's teardown clears. Waiting for the terminal state makes the premise
 /// true before the error is injected rather than racing it.
-fn leave_scope_failed(unit: &str) -> Result<()> {
+fn leave_scope_failed(unit: &Unit) -> Result<()> {
     let _ = run_scoped(
         unit,
         RUNTIME_CAP,
@@ -67,7 +67,7 @@ fn guard_tears_down_the_scope_after_a_body_error() -> Result<()> {
     if !prerequisites_met(scenario)? {
         return Ok(());
     }
-    let unit = unit_name(scenario);
+    let unit = Unit::for_scenario(scenario);
     let error = with_unit(unit.clone(), |scope| {
         leave_scope_failed(scope.unit())?;
         anyhow::bail!("injected body error for teardown coverage")
@@ -80,7 +80,7 @@ fn guard_tears_down_the_scope_after_a_body_error() -> Result<()> {
         "the original failure must survive teardown, got: {message}"
     );
     ensure!(
-        message.contains(&capture_path(&unit)),
+        message.contains(&unit.capture_path()),
         "the error must name the retained capture, got: {message}"
     );
     ensure!(
@@ -110,7 +110,7 @@ fn guard_tears_down_the_scope_while_a_panic_unwinds() -> Result<()> {
     if !prerequisites_met(scenario)? {
         return Ok(());
     }
-    let unit = unit_name(scenario);
+    let unit = Unit::for_scenario(scenario);
     let unwound = catch_unwind(AssertUnwindSafe(|| {
         with_unit(unit.clone(), |scope| {
             leave_scope_failed(scope.unit())?;
@@ -146,7 +146,7 @@ fn guard_stops_an_active_scope_and_reaps_the_launcher() -> Result<()> {
     if !prerequisites_met(scenario)? {
         return Ok(());
     }
-    let unit = unit_name(scenario);
+    let unit = Unit::for_scenario(scenario);
     let mut spawned = None;
     let outcome = with_unit(unit.clone(), |scope| {
         // Record the child before anything else can fail. Dropping a `Child`
@@ -192,7 +192,7 @@ fn a_unit_name_can_be_reused_after_teardown() -> Result<()> {
     if !prerequisites_met(scenario)? {
         return Ok(());
     }
-    let unit = unit_name(scenario);
+    let unit = Unit::for_scenario(scenario);
     for attempt in 1..=2 {
         with_unit(unit.clone(), |scope| {
             let output = run_scoped(
@@ -250,9 +250,9 @@ fn concurrent_scopes_leave_no_failed_units() -> Result<()> {
 /// units that were really created rather than re-deriving names from a counter
 /// that has since moved on. The scenario body is its own function so the
 /// thread's closure is a call rather than a nested block.
-fn run_concurrently(scenario: &str, count: usize) -> (Vec<String>, Vec<String>) {
-    let names: Vec<String> = (0..count)
-        .map(|index| unit_name(&format!("{scenario}-{index}")))
+fn run_concurrently(scenario: &str, count: usize) -> (Vec<Unit>, Vec<String>) {
+    let names: Vec<Unit> = (0..count)
+        .map(|index| Unit::for_scenario(&format!("{scenario}-{index}")))
         .collect();
     let failures = thread::scope(|threads| {
         // The borrow is scoped to this `thread::scope`, so each thread can read
@@ -273,9 +273,9 @@ fn run_concurrently(scenario: &str, count: usize) -> (Vec<String>, Vec<String>) 
     (names, failures)
 }
 
-/// Run one concurrent scenario under the unit name it was given.
-fn run_one_of(unit: &str) -> Result<()> {
-    with_unit(unit.to_owned(), |scope| {
+/// Run one concurrent scenario under the unit it was given.
+fn run_one_of(unit: &Unit) -> Result<()> {
+    with_unit(unit.clone(), |scope| {
         let output = run_scoped(
             scope.unit(),
             ROUTINE_RUNTIME_CAP,

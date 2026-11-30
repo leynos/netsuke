@@ -27,6 +27,8 @@ use std::{collections::HashMap, process::Command, time::Duration};
 
 use anyhow::{Context, Result, ensure};
 
+use super::unit::Unit;
+
 /// A scope's manager-recorded state, read only while the unit is loaded.
 ///
 /// Constructing one requires `LoadState=loaded`; an unloaded unit answers
@@ -47,14 +49,15 @@ const SNAPSHOT_PROPERTIES: [&str; 3] = ["LoadState", "ActiveState", "Result"];
 ///
 /// The unit name is passed with its `.scope` suffix because a bare name is
 /// resolved as a service and would never match.
-pub(super) fn scope_property(unit: &str, property: &str) -> Result<String> {
+pub(super) fn scope_property(unit: &Unit, property: &str) -> Result<String> {
     let output = Command::new("systemctl")
-        .args(["--user", "show", "-P", property, &format!("{unit}.scope")])
+        .args(["--user", "show", "-P", property, &unit.scope_name()])
         .output()
-        .with_context(|| format!("read {property} for {unit}.scope"))?;
+        .with_context(|| format!("read {property} for {}", unit.scope_name()))?;
     ensure!(
         output.status.success(),
-        "systemctl show {property} {unit}.scope failed: {}",
+        "systemctl show {property} {} failed: {}",
+        unit.scope_name(),
         String::from_utf8_lossy(&output.stderr)
     );
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
@@ -64,18 +67,22 @@ pub(super) fn scope_property(unit: &str, property: &str) -> Result<String> {
 ///
 /// The named form is used rather than `-P` because `-P` prints bare values
 /// with no keys to attach them to.
-pub(super) fn scope_properties(unit: &str, properties: &[&str]) -> Result<HashMap<String, String>> {
+pub(super) fn scope_properties(
+    unit: &Unit,
+    properties: &[&str],
+) -> Result<HashMap<String, String>> {
     let mut command = Command::new("systemctl");
-    command.args(["--user", "show", &format!("{unit}.scope")]);
+    command.args(["--user", "show", &unit.scope_name()]);
     for property in properties {
         command.arg("-p").arg(property);
     }
     let output = command
         .output()
-        .with_context(|| format!("read {} for {unit}.scope", properties.join(", ")))?;
+        .with_context(|| format!("read {} for {}", properties.join(", "), unit.scope_name()))?;
     ensure!(
         output.status.success(),
-        "systemctl show {unit}.scope failed: {}",
+        "systemctl show {} failed: {}",
+        unit.scope_name(),
         String::from_utf8_lossy(&output.stderr)
     );
     Ok(parse_properties(&String::from_utf8_lossy(&output.stdout)))
@@ -98,7 +105,7 @@ fn parse_properties(text: &str) -> HashMap<String, String> {
 /// is unavailable, not `success`. An absent key is treated the same way as
 /// `LoadState=not-found`, since a property the manager did not report is not
 /// evidence either.
-pub(super) fn scope_snapshot(unit: &str) -> Result<Option<ScopeSnapshot>> {
+pub(super) fn scope_snapshot(unit: &Unit) -> Result<Option<ScopeSnapshot>> {
     let properties = scope_properties(unit, &SNAPSHOT_PROPERTIES)?;
     if properties.get("LoadState").map(String::as_str) != Some("loaded") {
         return Ok(None);
@@ -116,13 +123,14 @@ pub(super) fn scope_snapshot(unit: &str) -> Result<Option<ScopeSnapshot>> {
 /// failure mode [`scope_snapshot`] exists to prevent.
 pub(super) fn required_property(
     properties: &HashMap<String, String>,
-    unit: &str,
+    unit: &Unit,
     name: &str,
 ) -> Result<String> {
     properties.get(name).cloned().with_context(|| {
         format!(
-            "systemctl show {unit}.scope reported LoadState=loaded but no {name}; \
-             the properties read were {properties:?}"
+            "systemctl show {} reported LoadState=loaded but no {name}; \
+             the properties read were {properties:?}",
+            unit.scope_name()
         )
     })
 }
@@ -139,7 +147,7 @@ pub(super) fn required_property(
 /// The manager records both instants itself, so the interval is the scope's
 /// real lifetime. `InactiveEnterTimestampMonotonic` is only set once the unit
 /// reaches a terminal state, which is why the caller waits for one first.
-pub(super) fn scope_lifetime(unit: &str) -> Result<Duration> {
+pub(super) fn scope_lifetime(unit: &Unit) -> Result<Duration> {
     let properties = scope_properties(
         unit,
         &[
@@ -158,12 +166,17 @@ pub(super) fn scope_lifetime(unit: &str) -> Result<Duration> {
 /// when the instant has not happened, which for the inactivation stamp means
 /// the unit has not stopped. Both cases fail here rather than yielding a
 /// lifetime of zero.
-fn monotonic_micros(properties: &HashMap<String, String>, unit: &str, name: &str) -> Result<u64> {
+fn monotonic_micros(properties: &HashMap<String, String>, unit: &Unit, name: &str) -> Result<u64> {
     let raw = required_property(properties, unit, name)?;
     ensure!(
         !raw.is_empty() && raw != "0",
-        "{unit}.scope reports {name}={raw:?}, so its lifetime is not yet known"
+        "{} reports {name}={raw:?}, so its lifetime is not yet known",
+        unit.scope_name()
     );
-    raw.parse::<u64>()
-        .with_context(|| format!("{unit}.scope reports a non-numeric {name}: {raw:?}"))
+    raw.parse::<u64>().with_context(|| {
+        format!(
+            "{} reports a non-numeric {name}: {raw:?}",
+            unit.scope_name()
+        )
+    })
 }
