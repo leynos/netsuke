@@ -113,13 +113,8 @@ fn charge_item_node<'a>(
         }
         ValueKind::Map => {
             let pairs = value.as_object()?.try_iter_pairs()?;
-            let entries: BoxedPairs<'a> = Box::new(pairs.map(|(key, item)| {
-                let key = match key.as_str() {
-                    Some(text) => PairKey::Known(map_entry_bytes_const(text)),
-                    None => PairKey::Nested(key),
-                };
-                (key, Work::Item(item))
-            }));
+            let entries: BoxedPairs<'a> =
+                Box::new(pairs.map(|(key, item)| (pair_key(key), Work::Item(item))));
             stack.push(Work::Pairs(entries));
             Some(charged)
         }
@@ -183,12 +178,12 @@ fn advance_pairs<'a>(
                 stack.push(work);
                 Some(charged)
             }
-            PairKey::Nested(key) => {
+            PairKey::Nested(nested) => {
                 // Walk the key on the shared stack, then close its key charge
                 // and visit the value. No call-stack recursion remains.
                 stack.push(work);
                 stack.push(Work::KeyClose);
-                stack.push(Work::Item(key));
+                stack.push(Work::Item(nested));
                 Some(total)
             }
         }
@@ -260,6 +255,14 @@ const fn map_entry_bytes(key: &str) -> usize {
 /// header, index slot, and the string node a JSON object key needs.
 const fn nested_key_overhead() -> usize {
     size_of::<String>() + INDEX_ENTRY_OVERHEAD + NODE_BYTES
+}
+
+/// Classify one `MiniJinja` map key by how its charge is obtained.
+fn pair_key(key: Value) -> PairKey {
+    if let Some(text) = key.as_str() {
+        return PairKey::Known(map_entry_bytes_const(text));
+    }
+    PairKey::Nested(key)
 }
 
 #[cfg(test)]

@@ -147,6 +147,52 @@ fn expansion_byte_budget_is_enforced_before_output(
 }
 
 #[test]
+fn one_entry_fits_the_allowance_that_refuses_repeated_entries() -> Result<()> {
+    let workspace = tempdir().context("create single-entry workspace")?;
+    test_fs::write(workspace.path().join("operator.toml"), "")?;
+    test_fs::write(
+        workspace.path().join("Netsukefile"),
+        format!(
+            concat!(
+                "netsuke_version: 1.0.0\n",
+                "targets:\n",
+                "  - name: 'single-{{{{ item }}}}'\n",
+                "    foreach: [1]\n",
+                "    command: 'echo s3cr3t {}'\n",
+            ),
+            "x".repeat(300)
+        ),
+    )?;
+    let output = cargo_bin_cmd!("netsuke")
+        .current_dir(workspace.path())
+        .env_clear()
+        .args([
+            "--config",
+            "operator.toml",
+            "--locale",
+            "en-US",
+            "--manifest-expanded-bytes",
+            "2000",
+            "--json",
+            "generate",
+            "--output",
+            "build.ninja",
+        ])
+        .output()
+        .context("run generate with one entry inside the allowance")?;
+    let stderr = normalize_fluent_isolates(&String::from_utf8_lossy(&output.stderr));
+    ensure!(
+        output.status.success(),
+        "one entry must fit the allowance that refuses eight: {stderr}"
+    );
+    ensure!(
+        workspace.path().join("build.ninja").is_file(),
+        "the admitted entry must generate output"
+    );
+    Ok(())
+}
+
+#[test]
 fn aggregate_expansion_bytes_are_enforced_across_repeated_entries() -> Result<()> {
     let workspace = tempdir().context("create aggregate expansion workspace")?;
     test_fs::write(workspace.path().join("operator.toml"), "")?;
