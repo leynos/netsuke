@@ -21,7 +21,10 @@ use anyhow::{Result, ensure};
 
 use super::{
     capture::captured,
-    manager::{Journal, is_busy, journal_extract, journal_extract_settled, scope_snapshot},
+    manager::{
+        Journal, is_busy, journal_extract, journal_extract_settled, scope_snapshot,
+        wait_until_terminal,
+    },
     properties::ScopeSnapshot,
     unit::Unit,
 };
@@ -156,27 +159,31 @@ impl Outcome {
         }
     }
 
-    /// Fail unless the manager left nothing failed or running behind.
+    /// Fail unless the manager leaves nothing failed or running behind.
     ///
     /// `expectation` states what the scenario claimed, so the diagnostic reads
     /// as the claim that was contradicted rather than as a bare state dump.
+    ///
+    /// The scope is re-read until it settles rather than judged from the
+    /// harvest's single snapshot. `systemd-run --scope` returns when the
+    /// launcher dies, not when the unit reaches a terminal state, so a unit
+    /// that is `deactivating` at that instant is stopped correctly and simply
+    /// not finished yet. Judging it there asserted something stronger than the
+    /// claim — that the manager had already settled — and failed on a loaded
+    /// CI runner for a scope that was in fact clean.
     pub(super) fn ensure_no_failed_scope(&self, expectation: &str) -> Result<()> {
-        let snapshot = match &self.snapshot {
-            Read::Ok(Some(snapshot)) => snapshot,
-            Read::Ok(None) => return Ok(()),
-            Read::Failed(reason) => anyhow::bail!(
-                "{expectation}, but {}.scope's state could not be read: {reason}; {}",
+        let settled = wait_until_terminal(&self.unit).map_err(|err| {
+            anyhow::anyhow!("{expectation}, but the scope never settled: {err:#}")
+        })?;
+        if let Some(snapshot) = settled {
+            ensure!(
+                state_is_clean(&snapshot),
+                "{expectation}, but the manager left {}.scope {}: {}",
                 self.unit,
+                describe_state(&snapshot),
                 self.describe()
-            ),
-        };
-        ensure!(
-            state_is_clean(snapshot),
-            "{expectation}, but the manager left {}.scope {}: {}",
-            self.unit,
-            describe_state(snapshot),
-            self.describe()
-        );
+            );
+        }
         Ok(())
     }
 

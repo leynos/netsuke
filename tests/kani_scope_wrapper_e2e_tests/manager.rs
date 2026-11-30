@@ -27,7 +27,7 @@ use std::{
 
 use anyhow::{Result, ensure};
 
-use super::unit::Unit;
+use super::{properties::ScopeSnapshot, unit::Unit};
 
 pub(super) use super::properties::{scope_lifetime, scope_property, scope_snapshot};
 
@@ -129,6 +129,35 @@ pub(super) fn wait_until_active(unit: &Unit) -> Result<()> {
         |state| state == "active",
         "an active scope",
     )
+}
+
+/// Poll until the unit reaches a terminal state, returning what the manager held.
+///
+/// `systemd-run --scope` returns when the launcher dies rather than when the
+/// unit stops, so a scope that was stopped correctly can still be
+/// `deactivating` at that instant. A scenario that asks whether the manager
+/// left anything behind is asking about the settled state, so it has to wait
+/// for one. `None` means the unit unloaded before it could be observed, which
+/// is settled too: a terminal unit holds no processes.
+pub(super) fn wait_until_terminal(unit: &Unit) -> Result<Option<ScopeSnapshot>> {
+    let started = Instant::now();
+    loop {
+        // An unloaded unit answers every query with defaults, so its absence
+        // is the answer rather than a reading to interpret.
+        let Some(snapshot) = scope_snapshot(unit)? else {
+            return Ok(None);
+        };
+        if !is_busy(&snapshot.active) {
+            return Ok(Some(snapshot));
+        }
+        ensure!(
+            started.elapsed() < TERMINAL_CEILING,
+            "{} was still {} after {TERMINAL_CEILING:?}",
+            unit.scope_name(),
+            snapshot.active
+        );
+        thread::sleep(POLL_INTERVAL);
+    }
 }
 /// What a journal read produced.
 ///
