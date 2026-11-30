@@ -85,3 +85,84 @@ impl fmt::Display for Unit {
         formatter.write_str(&self.0)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Naming properties that hold without a live user manager.
+    //!
+    //! A unit name is written into a `systemd-run --unit` argument, a
+    //! `<name>.scope` query and a `/tmp/<name>.out` capture path, so the
+    //! derived forms must agree with the name they came from. These tests
+    //! check the derivation and the uniqueness the suite relies on.
+
+    use std::collections::HashSet;
+
+    use anyhow::{Result, ensure};
+
+    use super::Unit;
+
+    /// Distinct scenarios never share a unit name.
+    ///
+    /// The whole design rests on this: a shared name makes `systemd-run`
+    /// refuse the second launch, and one run's capture is then attributed to
+    /// another. The counter separates calls within a process, and the process
+    /// id separates processes.
+    #[test]
+    fn distinct_scenarios_get_distinct_names() -> Result<()> {
+        let names: Vec<String> = (0..16)
+            .map(|index| Unit::for_scenario(&format!("scenario-{index}")))
+            .map(|unit| unit.as_str().to_owned())
+            .collect();
+        let unique: HashSet<&String> = names.iter().collect();
+        ensure!(
+            unique.len() == names.len(),
+            "unit names must be unique, got {} names with {} distinct values: {names:?}",
+            names.len(),
+            unique.len()
+        );
+        Ok(())
+    }
+
+    /// The selector and capture name are derived from the same base name.
+    #[test]
+    fn the_derived_forms_share_the_base_name() -> Result<()> {
+        let unit = Unit::for_scenario("derivation");
+        let base = unit.as_str();
+        ensure!(
+            unit.scope_name() == format!("{base}.scope"),
+            "the selector must be the base name with `.scope`, got {}",
+            unit.scope_name()
+        );
+        ensure!(
+            unit.capture_name() == format!("{base}.out"),
+            "the capture name must be the base name with `.out`, got {}",
+            unit.capture_name()
+        );
+        ensure!(
+            unit.capture_path() == format!("/tmp/{base}.out"),
+            "the capture path must be the capture name under /tmp, got {}",
+            unit.capture_path()
+        );
+        Ok(())
+    }
+
+    /// Every generated name is a valid unescaped systemd unit name.
+    ///
+    /// `systemd-run` escapes an invalid name and warns, which would silently
+    /// change the selector the assertions query. The scenario names this
+    /// suite uses are lower-case with hyphens, and the generated parts are
+    /// digits, so the whole name must already be valid.
+    #[test]
+    fn generated_names_need_no_escaping() -> Result<()> {
+        let unit = Unit::for_scenario("escaping");
+        let valid = unit
+            .as_str()
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || ":-_.\\".contains(character));
+        ensure!(
+            valid,
+            "a generated unit name must not need systemd escaping, got {unit}"
+        );
+        Ok(())
+    }
+}

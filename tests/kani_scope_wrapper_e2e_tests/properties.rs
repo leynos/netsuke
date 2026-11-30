@@ -180,3 +180,79 @@ fn monotonic_micros(properties: &HashMap<String, String>, unit: &Unit, name: &st
         )
     })
 }
+
+#[cfg(test)]
+mod tests {
+    //! Parsing rules that decide what a property read means.
+    //!
+    //! These are the pure decisions behind a manager reading, exercised
+    //! without a manager: how a `Name=value` block is split, and which
+    //! timestamp values are refusals rather than instants.
+
+    use std::collections::HashMap;
+
+    use anyhow::{Result, ensure};
+
+    use super::Unit;
+    use super::{monotonic_micros, parse_properties};
+
+    /// Only the first `=` separates a name from its value.
+    #[test]
+    fn a_value_may_contain_an_equals_sign() -> Result<()> {
+        let parsed = parse_properties("ExecStart=/bin/bash -c a=b\nResult=timeout\n");
+        ensure!(
+            parsed.get("ExecStart").map(String::as_str) == Some("/bin/bash -c a=b"),
+            "a value containing `=` must survive the split, got {:?}",
+            parsed.get("ExecStart")
+        );
+        ensure!(
+            parsed.get("Result").map(String::as_str) == Some("timeout"),
+            "a plain value must be trimmed and kept, got {:?}",
+            parsed.get("Result")
+        );
+        Ok(())
+    }
+
+    /// A line without `=` is not a property and is ignored.
+    #[test]
+    fn a_line_without_a_separator_is_ignored() -> Result<()> {
+        let parsed = parse_properties("noise\nResult=success\n");
+        ensure!(
+            parsed.len() == 1 && parsed.contains_key("Result"),
+            "only `Name=value` lines are properties, got {parsed:?}"
+        );
+        Ok(())
+    }
+
+    /// An unreached timestamp is refused rather than read as an instant.
+    #[test]
+    fn an_unset_timestamp_is_an_error() -> Result<()> {
+        let unit = Unit::for_scenario("timestamp");
+        for raw in ["", "0"] {
+            let mut properties = HashMap::new();
+            properties.insert("InactiveEnterTimestampMonotonic".to_owned(), raw.to_owned());
+            ensure!(
+                monotonic_micros(&properties, &unit, "InactiveEnterTimestampMonotonic").is_err(),
+                "a {raw:?} timestamp must be refused, not read as micros since boot"
+            );
+        }
+        Ok(())
+    }
+
+    /// A numeric timestamp is returned as its microsecond value.
+    #[test]
+    fn a_set_timestamp_is_read() -> Result<()> {
+        let unit = Unit::for_scenario("timestamp-set");
+        let mut properties = HashMap::new();
+        properties.insert(
+            "ActiveEnterTimestampMonotonic".to_owned(),
+            "12345".to_owned(),
+        );
+        let micros = monotonic_micros(&properties, &unit, "ActiveEnterTimestampMonotonic")?;
+        ensure!(
+            micros == 12_345,
+            "the timestamp must be read as micros, got {micros}"
+        );
+        Ok(())
+    }
+}
