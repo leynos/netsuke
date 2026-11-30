@@ -86,6 +86,7 @@ fn walk(root: Work<'_>, ceiling: usize) -> Option<usize> {
                 total
             }
             Work::Pairs(pairs) => advance_pairs(pairs, total, ceiling, &mut stack)?,
+            Work::KeyClose => add(total, nested_key_overhead(), ceiling)?,
         };
     }
     Some(total)
@@ -112,9 +113,13 @@ fn charge_item_node<'a>(
         }
         ValueKind::Map => {
             let pairs = value.as_object()?.try_iter_pairs()?;
-            let entries: BoxedPairs<'a> = Box::new(
-                pairs.map(move |(key, item)| (mini_key_bytes(&key, ceiling), Work::Item(item))),
-            );
+            let entries: BoxedPairs<'a> = Box::new(pairs.map(|(key, item)| {
+                let key = match key.as_str() {
+                    Some(text) => PairKey::Known(map_entry_bytes_const(text)),
+                    None => PairKey::Nested(key),
+                };
+                (key, Work::Item(item))
+            }));
             stack.push(Work::Pairs(entries));
             Some(charged)
         }
@@ -142,7 +147,7 @@ fn charge_json_node<'a>(
         ManifestValue::Object(map) => {
             let entries: BoxedPairs<'a> = Box::new(
                 map.iter()
-                    .map(|(key, entry)| (map_entry_bytes(key), Work::Json(entry))),
+                    .map(|(key, entry)| (PairKey::Known(map_entry_bytes(key)), Work::Json(entry))),
             );
             stack.push(Work::Pairs(entries));
             Some(charged)
@@ -170,11 +175,23 @@ fn advance_pairs<'a>(
     ceiling: usize,
     stack: &mut Vec<Work<'a>>,
 ) -> Option<usize> {
-    pairs.next().map_or(Some(total), |(key_bytes, work)| {
+    pairs.next().map_or(Some(total), |(key, work)| {
         stack.push(Work::Pairs(pairs));
-        let charged = add(total, key_bytes, ceiling)?;
-        stack.push(work);
-        Some(charged)
+        match key {
+            PairKey::Known(bytes) => {
+                let charged = add(total, bytes, ceiling)?;
+                stack.push(work);
+                Some(charged)
+            }
+            PairKey::Nested(key) => {
+                // Walk the key on the shared stack, then close its key charge
+                // and visit the value. No call-stack recursion remains.
+                stack.push(work);
+                stack.push(Work::KeyClose);
+                stack.push(Work::Item(key));
+                Some(total)
+            }
+        }
     })
 }
 
@@ -194,8 +211,16 @@ pub(crate) const fn iteration_overhead() -> usize {
 /// A sequence of pending child nodes.
 type BoxedWork<'a> = Box<dyn Iterator<Item = Work<'a>> + 'a>;
 
-/// A sequence of pending map pairs, each with its modelled key charge.
-type BoxedPairs<'a> = Box<dyn Iterator<Item = (usize, Work<'a>)> + 'a>;
+/// A sequence of pending map pairs, each with its key charge.
+type BoxedPairs<'a> = Box<dyn Iterator<Item = (PairKey, Work<'a>)> + 'a>;
+
+/// The charge for one map key.
+enum PairKey {
+    /// Charge these modelled bytes immediately for a string key.
+    Known(usize),
+    /// Walk this non-string key on the shared stack, then add its overhead.
+    Nested(Value),
+}
 
 /// One pending node in a retained-value traversal.
 enum Work<'a> {
@@ -205,8 +230,10 @@ enum Work<'a> {
     Json(&'a ManifestValue),
     /// Continue a sequence of child nodes.
     Items(BoxedWork<'a>),
-    /// Continue a map of charged keys and child nodes.
+    /// Continue a map of keys and child nodes.
     Pairs(BoxedPairs<'a>),
+    /// Close a nested key walk by adding its string header and node.
+    KeyClose,
 }
 
 /// Add one modelled amount, refusing values beyond the ceiling.
@@ -227,20 +254,12 @@ const fn map_entry_bytes(key: &str) -> usize {
     map_entry_bytes_const(key)
 }
 
-/// Return the modelled retained bytes of one `MiniJinja` map key.
+/// Return the modelled overhead of one non-string map key.
 ///
-/// A non-string key also needs a string node because JSON object keys are
-/// strings; the key's own structure is charged as well. Exceeding `ceiling`
-/// saturates to `usize::MAX`, which the traversal's next charge refuses.
-fn mini_key_bytes(key: &Value, ceiling: usize) -> usize {
-    let base = size_of::<String>() + INDEX_ENTRY_OVERHEAD;
-    key.as_str().map_or_else(
-        || {
-            let nested = item_value_bytes(key, ceiling.saturating_sub(base)).unwrap_or(usize::MAX);
-            base.saturating_add(nested).saturating_add(NODE_BYTES)
-        },
-        |text| base.saturating_add(text.len()),
-    )
+/// The key's own structure is walked separately; this adds the key's string
+/// header, index slot, and the string node a JSON object key needs.
+const fn nested_key_overhead() -> usize {
+    size_of::<String>() + INDEX_ENTRY_OVERHEAD + NODE_BYTES
 }
 
 #[cfg(test)]
@@ -249,6 +268,7 @@ mod tests {
 
     use super::*;
     use proptest::prelude::*;
+    use std::sync::{Arc, Mutex};
 
     /// Build one arbitrary JSON value with bounded recursion.
     fn json_strategy() -> impl Strategy<Value = ManifestValue> {
@@ -354,6 +374,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn self_referential_map_key_stops_at_the_ceiling_without_recursion() {
+        // A caller-supplied overlay can build a map whose key is the map
+        // itself. Walking that key must use the shared work stack, not the
+        // call stack: this thread's stack is deliberately too small for the
+        // recursion that the old key estimator performed.
+        let slot: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
+        let producer = Arc::clone(&slot);
+        let value = Value::make_object_map(
+            (),
+            move |()| {
+                let stored = producer.lock().expect("key slot lock").clone();
+                Box::new(stored.into_iter())
+            },
+            |(), _key| None,
+        );
+        *slot.lock().expect("key slot lock") = Some(value.clone());
+
+        let outcome = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || item_value_bytes(&value, 1 << 20))
+            .expect("spawn estimator thread")
+            .join()
+            .expect("the estimator must not overflow its thread stack");
+        assert_eq!(
+            outcome, None,
+            "a self-referential map key must stop at the ceiling"
+        );
+    }
+
     proptest! {
         #[test]
         fn json_round_trip_estimate_is_at_least_the_json_estimate(
@@ -361,11 +411,20 @@ mod tests {
         ) {
             let json_bytes = json_value_bytes(&value, usize::MAX)
                 .expect("a bounded JSON value must fit an unbounded ceiling");
-            let mini_bytes = item_value_bytes(&Value::from_serialize(&value), usize::MAX)
+            let mini_value = Value::from_serialize(&value);
+            let mini_bytes = item_value_bytes(&mini_value, usize::MAX)
                 .expect("a bounded JSON value must fit an unbounded ceiling");
             prop_assert!(
                 mini_bytes >= json_bytes,
                 "MiniJinja estimate {mini_bytes} must cover JSON estimate {json_bytes}"
+            );
+            let reserialized = serde_json::to_value(&mini_value)
+                .expect("a JSON-shaped MiniJinja value must serialize");
+            let reestimate = json_value_bytes(&reserialized, usize::MAX)
+                .expect("a bounded serialized value must fit an unbounded ceiling");
+            prop_assert!(
+                reestimate <= mini_bytes,
+                "serialized re-estimate {reestimate} must not exceed the pre-charge {mini_bytes}"
             );
         }
 
