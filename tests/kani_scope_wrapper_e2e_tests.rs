@@ -81,14 +81,17 @@
 //! so a collected scope cannot answer `Result` at all. Each scenario therefore
 //! declares its [`Retention`]:
 //!
-//! - [`Retention::Collect`] for the routine shape. The durable evidence is the
-//!   caller's status, the capture, the unit identity and the journal, none of
-//!   which depends on the unit staying loaded.
+//! - [`Retention::Collect`] for the scenarios that exist to prove collection:
+//!   a stopped payload and a failing payload must both unload. Their durable
+//!   evidence is the caller's status, the capture, the unit identity and the
+//!   journal, none of which depends on the unit staying loaded.
 //! - [`Retention::Retain`] for the timeout scenarios, which read
 //!   `Result=timeout` and the escalation entries from a unit that is still
-//!   loaded, and for the investigation scenarios, which must be able to report
-//!   a manager-assigned failure with its `Result` and journal rather than
-//!   discovering that the unit has already vanished.
+//!   loaded, and for the routine assertions, which must keep an unexpected
+//!   manager-assigned failure observable. A scope that failed under
+//!   `--collect` would unload, and the very anomaly this suite exists to
+//!   detect would vanish with it. The guard resets each retained unit once its
+//!   evidence has been read.
 //!
 //! # Teardown
 //!

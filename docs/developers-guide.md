@@ -8526,7 +8526,9 @@ except for what is stored in the log subsystem". A run that must read
 `Result=timeout`, or a resource-contract breach such as `Result=oom-kill`,
 therefore has to keep its unit loaded and reset it once the values have been
 read. `tests/kani_scope_wrapper_e2e_tests.rs` does exactly that for its timeout
-scenarios, and `--collect`s everything else.
+scenarios, and for its routine assertions, where an unexpected manager-assigned
+failure has to stay observable; its collected-scope scenarios pass `--collect`
+to prove that collection leaves nothing behind.
 
 #### Harvesting evidence from a routine run
 

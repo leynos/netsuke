@@ -4,8 +4,8 @@
 //! A scope's `Result` and its journal are unreadable once the unit is
 //! collected, so each of these runs with
 //! [`super::harness::Retention::Retain`] and reads the stopped unit before
-//! teardown resets it. The routine scenarios live in the crate root and
-//! `--collect`; the teardown scenarios live in [`super::teardown_tests`].
+//! teardown resets it. The collected-scope scenarios live in the crate root and
+//! pass `--collect`; the teardown scenarios live in [`super::teardown_tests`].
 //!
 //! The bound asserted here is the pair, not `RuntimeMaxSec` alone: reaching
 //! the deadline starts a stop, and `TimeoutStopSec` is what bounds it. A
