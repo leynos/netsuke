@@ -5,12 +5,13 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT
+Status: BLOCKED
 
-The community-of-experts design review has been applied. The plan awaits user
-approval. Decisions `D1` to `D5`, `D7`, and `D14` change scope, a build-time
-contract, or a contributor workflow, and are proposed for approval with the
-plan rather than settled by it.
+The user resolved the open decisions on 2026-11-30 (`D1`, `D2`, `D3`, and `D7`
+accepted; `D4` blocks on `ortho_config` v0.12.0; `D5` reversed; `D14` changed
+to a single PR), and this revision applies them. Implementation is blocked on
+prerequisite `P1`: `ortho_config` v0.12.0 must be released and Netsuke's `main`
+must depend on it. When `P1` lands, confirm with the user and start at `EP-M0`.
 
 Branch: `31-2-1-move-linter-messages-into-l10n-catalogues`
 
@@ -59,13 +60,19 @@ rule falls back to the English source catalogue (`en-US`), and if even that
 cannot render the text, to English compiled into the binary, so a diagnostic is
 never empty and never shows a raw message key.
 
-Deliberately changed behaviour: interpolated values in finding messages (the
-target name `build` above) are wrapped in Unicode bidirectional isolation marks
-(U+2068 FIRST STRONG ISOLATE and U+2069 POP DIRECTIONAL ISOLATE), as every
-other localized CLI message with arguments already is. A noun phrase that is
-itself interpolated (the item label "action `build`") is marked twice: once
-around its own argument and once as an argument of the message. This applies in
-every locale, including `en-US`, in human and JSON output. See `D4`.
+Deliberately changed behaviour, CLI-wide (`D4`, `EP-M0`): today Fluent wraps
+every interpolated value in every localized Netsuke message in Unicode
+bidirectional isolation marks (U+2068 FIRST STRONG ISOLATE and U+2069 POP
+DIRECTIONAL ISOLATE), so `en-US` output carries invisible characters that break
+`grep`, string comparison, and snapshots. After this change Netsuke builds its
+localizer with `FluentLocalizerBuilder::with_use_isolating`, new in
+`ortho_config` v0.12.0: isolation is off for left-to-right locales and stays on
+for right-to-left locales (`ar`, `fa`, `he`), where it keeps interpolated Latin
+identifiers legible. Lint findings therefore carry no marks in `en-US` or `de`.
+In Arabic, Persian, and Hebrew they keep them, and a noun phrase that is itself
+interpolated (the item label "action `build`") is marked twice. The policy
+applies to every localized message, including clap errors, not only to lint
+output.
 
 This work closes the provisional decision recorded in
 `docs/adrs/adr-0056-manifest-linting-under-netsuke-check.md` ("Rule text is not
@@ -78,13 +85,14 @@ the rest; see `D3`).
 The user waived this task's roadmap prerequisite (31.1.3, "Apply the
 dispositions") so that the linter is not published untranslated. Two
 consequences follow. First, the prose localized here may still change under
-step 31.1, and each such change must update the `en-US` catalogue in the same
-commit (enforced by `INV-source-parity`). Second, this task alone does not make
-the linter's published text fully translated: after it, 33 locales still fall
-back to English for lint text. The linter is not in release binaries until
-roadmap task 31.4.4 removes the `lint` feature gate (ADR-0056), so the user's
-goal is met only if 31.2.4 completes before 31.4.4. The translation coverage
-ledger added here (`EP-M1`) makes that state visible in every pull request (PR).
+step 31.1, and each such change must update the `en-GB` and `en-US` catalogues
+in the same commit (enforced by `INV-source-parity` and `INV-us-spelling`).
+Second, this task alone does not make the linter's published text fully
+translated: after it, 33 locales still fall back to English for lint text. The
+linter is not in release binaries until roadmap task 31.4.4 removes the `lint`
+feature gate (ADR-0056), so the user's goal is met only if 31.2.4 completes
+before 31.4.4. The translation coverage ledger added here (`EP-M1`) makes that
+state visible in every pull request (PR).
 
 ## Constraints
 
@@ -128,21 +136,31 @@ ledger added here (`EP-M1`) makes that state visible in every pull request (PR).
   convention at `locales/en-US/messages.ftl:465`.
 - Polonius posture: the pinned nightly enables Polonius alpha; do not add
   defensive clones or double lookups (`AGENTS.md`, Borrow checker).
-- No new dependencies. `ortho_config` 0.10.0 (re-exporting `ortho_l10n`
-  0.10.0 and `fluent-bundle` 0.16) already provides `Localizer`,
-  `LocalizationArgs`, `FluentValue`, `FluentLocalizer`, and
-  `FluentLocalizerBuilder::with_error_reporter`; `rstest`, `rstest-bdd`,
-  `insta`, `proptest`, `googletest`, `pretty_assertions`, and `mockall` are
-  already development dependencies (`Cargo.toml` lines 180-199).
+- Prerequisite `P1`, delivered outside this plan: `ortho_config` v0.12.0 is
+  released and Netsuke's `main` depends on it. Upgrading from 0.10.0 crosses
+  0.11.0 (environment injection, deprecated test helpers) and v0.12.0's
+  nested-environment deep-merge change, so it is a dependency migration with
+  behavioural risk of its own and gets its own task and PR, like
+  `docs/execplans/issue-951-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md`.
+  This plan adds no dependency and changes no version requirement beyond `P1`.
+  `ortho_config` (re-exporting `ortho_l10n` and `fluent-bundle`) provides
+  `Localizer`, `LocalizationArgs`, `FluentValue`, `FluentLocalizer`,
+  `FluentLocalizerBuilder::with_error_reporter`, and, from v0.12.0,
+  `FluentLocalizerBuilder::with_use_isolating`; `rstest`, `rstest-bdd`, `insta`,
+  `proptest`, `googletest`, `pretty_assertions`, and `mockall` are already
+  development dependencies (`Cargo.toml` lines 180-199).
+- Rule prose and message templates in the registry stay in the house
+  en-GB-oxendict spelling (`D5`). The `en-GB` catalogue carries them verbatim;
+  the `en-US` catalogue carries American spelling.
 - Completed ExecPlans under `docs/execplans/` are historical and must not be
   edited.
-- Implementation begins only after the user approves this plan.
+- Implementation begins only after `P1` lands and the user confirms the start.
 
 ## Tolerances (exception triggers)
 
-Comparison base: the merge base with `origin/main` at implementation start
-(reconnaissance base `5c707ef33`). For the second PR (`D14`), the base is the
-first PR's head. Count with:
+Comparison base: the merge base with `origin/main` at implementation start,
+after `P1` has landed (reconnaissance base `5c707ef33`). The `P1` upgrade is
+not counted. Count with:
 
 ```sh
 git diff --numstat "$(git merge-base origin/main HEAD)" -- . \
@@ -158,45 +176,39 @@ Categories (whole-file rule):
 - Documentation: `docs/**` (excluding this ExecPlan), `README*.md`,
   `CHANGELOG.md`.
 
-Limits are net lines (additions minus deletions) per category, enforced
-independently and per PR. Spare capacity in one category never offsets another.
+Limits are net lines (additions minus deletions) per category for the single PR
+(`D14`), enforced independently. Spare capacity in one category never offsets
+another.
 
-PR A (`EP-M1`, `EP-M2`, and the documentation for those decisions):
-
-- Files: more than 28 non-ExecPlan files → stop and escalate.
-- Code: more than 900 net lines → stop and escalate. Estimate 700: audit tier,
-  per-rule atomicity, and coverage ledger (~200 with tests), lint key table for
-  prose (~90), prose resolver and injected localizer (~150), fallback, parity,
-  normalization, sentinel-format, verbatim-span, and spelling tests (~260).
-- Configuration: more than 450 net lines → stop and escalate. Estimate 330:
-  72 single-line `en-US` prose entries plus translator comments (~160) and the
-  same for `de` (~160).
-- Documentation: more than 300 net lines → stop and escalate. Estimate 230:
-  new ADR (~150), translators' guide tier and comments policy (~50),
-  developers' guide (~30).
-
-PR B (`EP-M3`, `EP-M4`, `EP-M5`):
-
-- Files: more than 42 non-ExecPlan files → stop and escalate.
-- Code: more than 1,400 net lines → stop and escalate. Estimate 1,100:
-  template and finding-text types with interpolator (~200), 24 rules' message
-  conversion and label phrases (~300), key table additions (~60), adapter
-  rendering (~100), boundary test, cross-locale sweep, proptest, BDD steps, and
-  snapshot updates (~440).
-- Configuration: more than 350 net lines → stop and escalate. Estimate 250:
-  about 30 message templates, 9 advice phrases, and subject phrases with
-  comments, in `en-US` and `de`.
-- Documentation: more than 300 net lines → stop and escalate. Estimate 220:
-  linter design (~80), users' guide (~40), translators' guide (~40),
-  developers' guide (~30), ADR amendment and changelog (~30).
+- Files: more than 80 non-ExecPlan files → stop and escalate. Estimate 64.
+- Code: more than 2,400 net lines → stop and escalate. Estimate 1,950: the
+  CLI isolation policy and its tests, including updating any test that expects
+  marks in a left-to-right locale (~130); audit tier, per-rule atomicity, and
+  coverage ledger (~200); lint key tables (~150); prose resolver and injected
+  localizer (~150); template and finding-text types with interpolator (~200);
+  24 rules' message conversion and label phrases (~300); adapter rendering
+  (~100); parity, spelling-map, normalization, sentinel-format, verbatim-span,
+  fallback, isolation-policy, boundary, sweep, property, and BDD tests and
+  snapshot updates (~720).
+- Configuration: more than 1,100 net lines → stop and escalate. Estimate 870:
+  72 prose entries plus about 30 message templates, 9 advice phrases, and the
+  subject phrases, with translator comments, in each of `en-GB`, `en-US`, and
+  `de` (~290 each).
+- Documentation: more than 650 net lines → stop and escalate. Estimate 500:
+  two new ADRs (lint localization ~150; isolation policy ~70), linter design
+  (~80), translators' guide (~90), developers' guide (~50), users' guide (~50),
+  changelog (~10).
 
 Other triggers:
 
 - Interface: any change to the JSON field set, to `RuleMeta`'s identifier
   fields, or to a public item outside `crate::lint::finding`,
-  `crate::lint::rule`, `crate::runner::check`, `crate::localization`, and
+  `crate::lint::rule`, `crate::runner::check`, `crate::localization`,
+  `crate::cli_localization` (the isolation setting only), and
   `build_l10n_audit` → stop and escalate.
-- Dependencies: any new crate → stop and escalate.
+- Dependencies: any new crate, or any version change beyond `P1` → stop and
+  escalate. If `P1` has not landed when implementation is requested → stop and
+  escalate; do not fold the upgrade into this plan.
 - Architecture: any need for `src/lint/**` to see a localizer, or any audit
   change beyond the `lint.` optional tier, per-rule atomicity, and the coverage
   ledger → stop and escalate.
@@ -217,25 +229,38 @@ Budget evidence: the comparable localization plans recorded no budget increases.
 1,500 net lines; `3-7-2-locale-resolution.md` and
 `3-7-3-translator-tooling-and-documentation.md` each allowed 10 to 12 files and
 600 lines. Neither converted per-call-site message construction across a rule
-set, which is why this plan's combined code budget (2,300 across two PRs) is
-larger. No ExecPlan has previously touched `src/lint`, so there is no
-lint-specific budget history. The design review raised the estimate from 1,600
-to 1,800 code lines by adding the sentinel-format test, coverage ledger,
-verbatim-span test, and per-rule atomicity; the limits include that growth, not
-as contingency for it.
+set, which is why this plan's code budget is larger. No ExecPlan has previously
+touched `src/lint`, so there is no lint-specific budget history. The design
+review raised the estimate from 1,600 to 1,800 code lines by adding the
+sentinel-format test, coverage ledger, verbatim-span test, and per-rule
+atomicity; the user's 2026-11-30 decisions added the CLI isolation policy
+(`EP-M0`) and the `en-GB` catalogue entries (`D5`) and merged the two PR budgets
+(`D14`). The limits include that growth, not as contingency for it.
 
 ## Risks
 
-- Risk: Fluent's isolation marks change the bytes of `en-US` finding
-  messages, breaking string-matching tests and any consumer grepping `message`.
-  Severity: medium. Likelihood: certain for interpolated messages. Mitigation:
-  `D4` accepts the change, consistent with existing localized messages; tests
-  normalize with `test_support::fluent::normalize_fluent_isolates`; users'
-  guide and changelog state it; `message` is prose, not a contract field.
-- Risk: the registry English, the core message templates, and the `en-US`
-  catalogue drift. Severity: high. Likelihood: medium. Mitigation:
-  `INV-source-parity` is exhaustive over every declared key (prose, message
-  templates, phrases) using sentinel arguments, independent of any corpus.
+- Risk: `ortho_config` v0.12.0 is delayed, or its upgrade (`P1`) uncovers
+  behavioural changes, so this plan stays blocked. Severity: medium.
+  Likelihood: medium. Mitigation: `P1` is a separate task with its own
+  validation; this plan's design does not depend on anything else in v0.12.0,
+  so no rework is expected when it lands.
+- Risk: turning isolation off for left-to-right locales changes the bytes of
+  every localized message with an argument, including clap errors, and breaks
+  tests that expect the marks. Severity: medium. Likelihood: high. Mitigation:
+  `EP-M0` finds every such test
+  (`rg -n 'u\{206[89]\}|normalize_fluent_isolates' src tests test_support`) and
+  updates it in the same commit; `INV-isolation-policy` pins the policy for all
+  35 locales; the users' guide and changelog state the change.
+- Risk: right-to-left output loses legibility if the direction check
+  misclassifies a locale. Severity: medium. Likelihood: low. Mitigation:
+  `INV-isolation-policy` is exhaustive over the 35 shipped locales, with `ar`,
+  `fa`, and `he` as witnesses that keep the marks.
+- Risk: the registry English, the core message templates, and the `en-GB`
+  and `en-US` catalogues drift. Severity: high. Likelihood: medium. Mitigation:
+  `INV-source-parity` binds the registry and templates to `en-GB` exhaustively
+  over every declared key (prose, message templates, phrases) using sentinel
+  arguments; `INV-us-spelling` binds `en-US` to `en-GB` modulo a declared
+  spelling map.
 - Risk: a syntax error in a catalogue fails the whole locale's bundle; in
   `en-US` the CLI falls back to `NoOpLocalizer` and every message prints its key
   (`src/cli/localization/mod.rs:109-116`). Severity: high. Likelihood: medium,
@@ -270,7 +295,8 @@ as contingency for it.
 - Risk: converting rule messages changes an English message by accident.
   Severity: medium. Likelihood: medium. Mitigation: the existing per-rule
   assertions (`crate::lint_messages!`) and the result-document snapshot pin the
-  English; the snapshot may change only by isolation marks.
+  English; under `EP-M0` the `en-US` snapshots carry no isolation marks, so a
+  message change shows as a plain-text diff.
 - Risk: a broken translation emits one `tracing` warning per finding in human
   mode (up to the default `--limit` of 200, unbounded with `--limit 0`).
   Severity: low. Likelihood: low once `INV-format-clean` holds. Mitigation:
@@ -283,16 +309,24 @@ as contingency for it.
 - [x] (2026-11-15 01:30Z) Initial draft written and committed (`20cf652d7`).
 - [x] (2026-11-15 02:40Z) Community-of-experts design review (structure and
   contracts; failure modes and cost; alternatives and viability) applied.
-- [ ] Plan approved by the user.
+- [x] (2026-11-30) User resolved the decisions: `D1`, `D2`, `D3`, and `D7`
+  accepted; `D4` blocks on `ortho_config` v0.12.0; `D5` reversed (keep
+  en-GB-oxendict prose); `D14` changed to a single PR. Plan revised and status
+  set to `BLOCKED` on `P1`.
+- [ ] `P1` (external): `ortho_config` v0.12.0 released and adopted on
+  Netsuke's `main`.
+- [ ] User confirms the start of implementation.
+- [ ] `EP-M0` CLI isolation policy: off for left-to-right locales, on for
+  right-to-left.
 - [ ] `EP-M1` key table, audit optional tier with per-rule atomicity and
-  coverage ledger, and `en-US` prose entries.
+  coverage ledger, and `en-GB` and `en-US` prose entries.
 - [ ] `EP-M2` rule prose localized at the runner boundary, with the pilot
-  `de` prose. End of PR A.
+  `de` prose.
 - [ ] `EP-M3` finding messages localizable end to end, with the pilot `de`
   messages and the inflection probe.
 - [ ] `EP-M4` cross-locale contract sweep, BDD feature, and property test.
-- [ ] `EP-M5` documentation, ADR amendment, changelog, and roadmap closure.
-  End of PR B.
+- [ ] `EP-M5` documentation, ADRs, changelog, and roadmap closure; open the
+  PR.
 
 ## Surprises & discoveries
 
@@ -329,6 +363,16 @@ as contingency for it.
   pattern such as `{ $location }: { $message }` would wrap both halves.
   Evidence: `fluent-bundle-0.16.0/src/resolver/pattern.rs:50-61`. Impact: `D13`
   composes the detached prefix in the adapter instead.
+- Observation (2026-11-30): ortho-config issue #718 ("Allow disabling Fluent
+  Unicode isolation marks in localized messages and clap errors") was closed by
+  ortho-config PR #748 (merged 2026-11-26), which adds
+  `FluentLocalizerBuilder::with_use_isolating(bool)`. The option is opt-in
+  (unset keeps isolating output) and applies to a whole localizer, covering
+  both the consumer and the built-in clap-error bundles, not to one message or
+  locale. It ships in `ortho_config` v0.12.0, which is pending; the latest
+  release is v0.11.0, and Netsuke pins 0.10.0. Evidence: the issue, PR #748's
+  diff, and `Cargo.toml` on `main` at `d0b073783`. The user confirmed v0.12.0
+  is pending (2026-11-30). Impact: `D4`; prerequisite `P1`; `EP-M0`.
 - Observation: the roadmap's success criterion names `rule` and `category`
   fields, but finding entries carry neither; the rule name appears as the span
   `label`, and `category` appears only in `--explain --json`. Evidence:
@@ -336,8 +380,9 @@ as contingency for it.
   Impact: `INV-ident` is stated over the fields that exist; no field is added.
 - Observation: user-facing rule prose contains two en-GB-only spellings:
   "behaviour" (`redundancy/duplication/mod.rs:99`) and "catalogue"
-  (`clarity/descriptions/mod.rs:32`). Evidence: grep and design review. Impact:
-  `D5`.
+  (`clarity/descriptions/mod.rs:32`). The existing catalogues already keep
+  regional spelling apart (`en-US` `color`, `en-GB` `colour`). Evidence: grep,
+  design review, and `diff` of the two English catalogues. Impact: `D5`.
 - Observation: the audit treats every `$word` in a message as a variable, so
   literal `$PATH`, `$in`, and `$out` in rule prose
   (`src/lint/rules/migration/mod.rs:41,94-104`) count as variables. Impact: a
@@ -355,6 +400,11 @@ as contingency for it.
 - Observation: `src/runner/check/tests.rs` installs the global localizer
   under a process-wide `localizer_test_lock`, and `text.rs` summary lines and
   the threshold error resolve through the global at display time. Impact: `D6`.
+- Observation: Netsuke has no production notion of text direction; only
+  `tests/locale_direction_tests.rs` lists `ar`, `fa`, and `he`. Impact: `EP-M0`
+  derives direction from the locale's script (to be confirmed against
+  `unic-langid`'s `LanguageIdentifier::character_direction`, which
+  `ortho_config` re-exports) and checks it against that test's list.
 - Observation: no existing test extracts each rule reference section's
   reported manifest; `tests/lint_rule_reference_tests.rs:208-220` only checks
   for a "Reported:" substring. Impact: the cross-locale sweep uses the in-crate
@@ -362,53 +412,65 @@ as contingency for it.
 
 ## Decision log
 
-- D1. Decision (proposed; needs approval): localize the per-finding message
-  as well as the three prose fields. Rationale: the roadmap's success criterion
-  requires the message in the selected locale; localizing only the remediation
-  would leave the headline English, which the user's reason for waiving 31.1.3
-  argues against. Rejected: prose-only scope with a new roadmap task for
-  messages (about 40% of the code, half-English output). Date/Author:
+- D1. Decision (accepted by the user, 2026-11-30): localize the per-finding
+  message as well as the three prose fields. Rationale: the roadmap's success
+  criterion requires the message in the selected locale; localizing only the
+  remediation would leave the headline English, which the user's reason for
+  waiving 31.1.3 argues against. Rejected: prose-only scope with a new roadmap
+  task for messages (about 40% of the code, half-English output). Date/Author:
   2026-11-15, planning agent.
-- D2. Decision (proposed; needs approval): give the build audit an optional
-  key tier defined by the key prefix `lint.`. Such keys must be present in
-  `en-US`, may be absent from other catalogues, must not be orphaned anywhere,
-  must use the same variables as `en-US` when present, and are all-or-nothing
-  per group: a catalogue carries every key of a rule (`lint.rule.<name>.*`) or
-  none of them, and every shared phrase (`lint.subject.*`) or none. A
-  translation coverage ledger (locale → translated rules over total) is pinned
-  by an `insta` snapshot so every change in coverage appears in PR diffs. The
-  tier's lifetime is decided by 31.2.4: keep it with a release-time coverage
-  gate before 31.4.4, or remove it once every locale is complete. Rationale:
-  matches ADR-0056's migration shape and its driver that per-rule work must
-  stay small; makes the fallback chain a real, testable path; atomicity
-  prevents a German message with English help. Rejected: (a) English copies in
-  all 34 non-source catalogues (about 9,000 placeholder lines that the
-  localization style guide calls a scaffold, which 31.2.4 must replace); (b)
-  translating all locales now (absorbs 31.2.4). Date/Author: 2026-11-15,
-  planning agent; revised after review.
-- D3. Decision (proposed; needs approval): translate every lint key into one
-  pilot locale, German (`de`), in this task. Rationale: end-to-end evidence
-  needs a locale whose output differs from English; German case and gender
-  exercise the phrase design early. Date/Author: 2026-11-15, planning agent.
-- D4. Decision (proposed; needs approval): accept Fluent isolation marks
-  around interpolated values in every locale, including `en-US`, and accept
-  double marking of interpolated phrases. Rationale: keeps right-to-left locales
-  (`ar`, `fa`, `he`) legible and matches every other localized CLI message;
-  isolation is not configurable per message in `ortho_l10n`. Rejected: rendering
-  `en-US` from compiled English to keep bytes unchanged — a source-locale
-  special case. Date/Author: 2026-11-15, planning agent; widened after review.
-- D5. Decision (proposed; needs approval): rule source prose is
-  spelling-neutral English. Reword "behaviour"
-  (`redundancy/duplication/mod.rs:99`) and "catalogue"
-  (`clarity/descriptions/mod.rs:32`) and the matching sentences in
-  `docs/netsuke-linter-rules.md`; add a test rejecting en-GB-only stems (`-our`,
-  `catalogue`, `analyse`, `centre`, `licence`, `artefact`, `-ise` forms listed
-  in the test) in registry prose and message templates. `en-GB` carries no lint
-  entries and permanently falls back to `en-US`; 31.2.4's "untranslated copy"
-  check excludes it. Rationale: avoids two English catalogues diverging;
-  contributors write en-GB by habit, so a one-time reword would not hold.
-  Module comments stay en-GB-oxendict. Date/Author: 2026-11-15, planning agent;
-  extended after review.
+- D2. Decision (accepted by the user, 2026-11-30): give the build audit an
+  optional key tier defined by the key prefix `lint.`. Such keys must be
+  present in `en-US`, may be absent from other catalogues, must not be orphaned
+  anywhere, must use the same variables as `en-US` when present, and are
+  all-or-nothing per group: a catalogue carries every key of a rule
+  (`lint.rule.<name>.*`) or none of them, and every shared phrase
+  (`lint.subject.*`) or none. A translation coverage ledger (locale →
+  translated rules over total) is pinned by an `insta` snapshot so every change
+  in coverage appears in PR diffs. The tier's lifetime is decided by 31.2.4:
+  keep it with a release-time coverage gate before 31.4.4, or remove it once
+  every locale is complete. Rationale: matches ADR-0056's migration shape and
+  its driver that per-rule work must stay small; makes the fallback chain a
+  real, testable path; atomicity prevents a German message with English help.
+  Rejected: (a) English copies in all 34 non-source catalogues (about 9,000
+  placeholder lines that the localization style guide calls a scaffold, which
+  31.2.4 must replace); (b) translating all locales now (absorbs 31.2.4).
+  Date/Author: 2026-11-15, planning agent; revised after review.
+- D3. Decision (accepted by the user, 2026-11-30): translate every lint key
+  into one pilot locale, German (`de`), in this task. Rationale: end-to-end
+  evidence needs a locale whose output differs from English; German case and
+  gender exercise the phrase design early. Date/Author: 2026-11-15, planning
+  agent.
+- D4. Decision (user decision, 2026-11-30: block on `ortho_config` v0.12.0):
+  do not ship lint findings with isolation marks in `en-US`. This plan waits
+  for prerequisite `P1` and then, in `EP-M0`, builds Netsuke's localizer with
+  `FluentLocalizerBuilder::with_use_isolating(false)` for left-to-right locales
+  and `true` for right-to-left locales (`ar`, `fa`, `he`). The switch is per
+  localizer, so the policy is CLI-wide: it covers every localized message and
+  clap error, not only lint output. Rationale: removes invisible characters
+  from left-to-right diagnostics, logs, and snapshots while keeping
+  right-to-left output legible, which is the direction-based default
+  ortho-config #718 proposed and PR #748 left to consumers. Rejected: (a)
+  accepting the marks in `en-US` (the user declined); (b) a lint-only localizer
+  with isolation disabled, which would make findings differ from the
+  surrounding CLI text; (c) isolation off everywhere, which drops right-to-left
+  safety; (d) folding the 0.10.0 → v0.12.0 upgrade into this plan, which would
+  mix a dependency migration carrying its own behavioural changes into a lint
+  localization PR. Date/Author: 2026-11-15, planning agent; revised 2026-11-30
+  on the user's decision. Recorded in its own ADR (`D10`).
+- D5. Decision (user decision, 2026-11-30: reversed): rule prose and message
+  templates stay in the house en-GB-oxendict spelling; nothing is reworded. The
+  `en-GB` catalogue carries every lint key byte-for-byte as the registry and
+  templates state it, and is the parity anchor (`INV-source-parity`). The
+  `en-US` catalogue, which the audit requires to be complete, carries American
+  spelling (`behavior`, `catalog`); a test binds it to `en-GB` modulo a short
+  declared spelling map (`INV-us-spelling`). The registry's English, the
+  compiled last-resort fallback, is therefore British English, which matters
+  only if both catalogues fail to render. Rationale: matches how the existing
+  catalogues already separate regional spelling, and keeps the registry and the
+  rule reference in the repository's house style. Rejected: spelling-neutral
+  rewording (the user's call). Date/Author: 2026-11-15, planning agent;
+  reversed 2026-11-30 by the user.
 - D6. Decision: inject the localizer into the check adapters as
   `&dyn Localizer` parameters, covering finding diagnostics, the JSON result,
   `--explain` text, and the `text.rs` summary and truncation lines (via
@@ -418,7 +480,7 @@ as contingency for it.
   display time, which in production is the same object; tests asserting human
   failure output use one locale. Rationale: pure, testable adapters without the
   global lock.
-- D7. Decision (proposed; needs approval; revised after review): every
+- D7. Decision (accepted by the user, 2026-11-30; revised after review): every
   message form is a static *template* declared in the lint core: a key constant
   from `crate::localization::lint_keys` and an English pattern using `{$name}`
   placeholders (for example
@@ -438,8 +500,8 @@ as contingency for it.
   key, arguments), and argument names declared beside each key for a static
   audit check. It removes the English template entirely but moves
   `lint_messages!` assertions to runner tests, degrades a runtime formatting
-  failure to a generic line, and extends the audit further; offered to the user
-  as an alternative at approval.
+  failure to a generic line, and extends the audit further. The user chose the
+  static templates.
 - D8. Decision: noun phrases naming the offending item ("target `x`",
   "action 3"), detached-finding locations, and the `bashism` rule's
   per-construct advice become phrases: a template plus plain (non-phrase)
@@ -455,14 +517,14 @@ as contingency for it.
   audit change requiring approval.
 - D9. Decision: no Verus or Kani in this task; see
   `Formal verification decision`.
-- D10. Decision: record `D1`, `D2`, `D4`, `D5`, `D7`, and `D8` in a new ADR
-  that amends ADR-0056 per `docs/documentation-style-guide.md` (an
+- D10. Decision: record `D1`, `D2`, `D5`, `D7`, and `D8` in a new ADR that
+  amends ADR-0056 per `docs/documentation-style-guide.md` (an
   `Amended by ADR-nnnn (YYYY-MM-DD)` banner in ADR-0056's Status section and an
-  `## Amendments` section; ADR-0056's accepted text is preserved). The ADR
-  lands in PR A with every decision, because the decisions were designed
-  together; PR B adds an implementation note if anything moved. Provisional
-  number 0082 (PR #808 holds 0075 to 0081); re-derive by sweeping every remote
-  branch before minting.
+  `## Amendments` section; ADR-0056's accepted text is preserved). Record `D4`,
+  the CLI-wide isolation policy, in a second ADR, because it governs every
+  localized message rather than the linter. Provisional numbers 0082 and 0083
+  (PR #808 held 0075 to 0081 at reconnaissance); re-derive both by sweeping
+  every remote branch before minting.
 - D11. Decision: `--explain` text output shows the localized summary,
   rationale, and remediation; its labels stay English until 31.2.2.
   `--explain --json` keeps reading the registry.
@@ -475,14 +537,10 @@ as contingency for it.
   localized message, rather than through a Fluent wrapper key, which would wrap
   the whole message in isolation marks. The colon stays untranslated
   punctuation; revisit under 31.2.2 if a locale needs different spacing.
-- D14. Decision (proposed; needs approval): deliver the implementation as
-  two stacked PRs split at the `EP-M2` plateau. PR A (`EP-M1`, `EP-M2`, the
-  ADR, and the translators' and developers' guide sections for the tier)
-  carries the audit contract change and the German prose; PR B (`EP-M3` to
-  `EP-M5`) carries the `FindingSink` API change across 24 rules, the messages,
-  the sweep, and the remaining documentation. Rationale: separates an audit
-  contract change and a catalogue review from a 24-rule API change; PR A alone
-  unblocks 31.2.3.
+- D14. Decision (user decision, 2026-11-30): deliver the implementation as a
+  single PR. Milestones remain separate commits and coherent plateaus, so the
+  history stays reviewable and each plateau is a rollback point. Rejected: two
+  stacked PRs split at `EP-M2` (the user's call).
 - D15. Decision: keep `ortho_l10n`'s default formatting-issue reporter
   (one `tracing` warning per failed lookup, silent in `--json`).
   `INV-format-clean` is the gate; a once-per-key reporter would change the
@@ -567,12 +625,16 @@ refer to that revision; relocate symbols with `rg -n '<symbol>' src tests`.
 - `src/cli/localization/mod.rs`: `LayeredLocalizer` consults the requested
   catalogue, then `en-US`; `build_localizer(Option<&str>)`; a catalogue that
   fails to parse or register is dropped with a warning, and a failing `en-US`
-  falls back to `NoOpLocalizer` (lines 109-168).
-  `ortho_config::Localizer::message(id, args, fallback)` returns `lookup` or
-  `fallback`; `FluentLocalizer::lookup` returns `None` for a missing message or
-  a formatting error, after reporting it.
+  falls back to `NoOpLocalizer` (lines 109-168). `build_consumer_localizer` and
+  `build_en_localizer` use `FluentLocalizerBuilder`; `EP-M0` adds the isolation
+  setting there. `ortho_config::Localizer::message(id, args, fallback)` returns
+  `lookup` or `fallback`; `FluentLocalizer::lookup` returns `None` for a
+  missing message or a formatting error, after reporting it.
 - `src/locale/catalogues.rs`: 35 embedded catalogues (`include_str!`);
-  `en-US` is the source locale.
+  `en-US` is the source locale. `en-GB` is a separate catalogue with British
+  spelling (`colour` where `en-US` has `color`).
+- `tests/locale_direction_tests.rs` lists the right-to-left catalogues (`ar`,
+  `fa`, `he`) and checks their leading direction marks.
 - Locale resolution: `--locale`, `NETSUKE_LOCALE`, configuration files (via
   `ortho_config`'s merged `Cli.locale`), then the system locale
   (`src/locale/resolution.rs`; `src/main.rs` `configure_runtime`). This task
@@ -616,7 +678,9 @@ refer to that revision; relocate symbols with `rg -n '<symbol>' src tests`.
 `--all-features`, then doctests), `make test-default-features`,
 `make markdownlint` (includes spelling), `make nixie`, and, because
 `build_l10n_audit/` and `build.rs` change, `make test-package-verify`. Verus
-(`make verus`) and Kani (`make kani-*`) exist but are not used (`D9`).
+(`make verus`) and Kani (`make kani-*`) exist but are not used (`D9`). At
+reconnaissance Netsuke pinned `ortho_config` 0.10.0 (`Cargo.toml` lines 155 and
+170); `P1` moves it to v0.12.0 before this plan starts.
 
 ### Signposts
 
@@ -629,7 +693,7 @@ Documentation: `docs/netsuke-design.md`, `docs/netsuke-linter-design.md`,
 `rust-router` (then `rust-types-and-apis` for the template and finding-text
 types and `rust-unit-testing` for `rstest` tables), `proptest`,
 `hexagonal-architecture` (port and adapter placement), `execplans`,
-`en-gb-oxendict` for documentation, and `pr-creation` for the two PRs.
+`en-gb-oxendict` for documentation, and `pr-creation` for the PR.
 
 ## Conformance basis
 
@@ -644,6 +708,8 @@ Upstream artefacts, inspected at `5c707ef33`:
 - `docs/netsuke-linter-design.md` sections 3.2, 5.2, 5.4, 9.1, 9.2, 12.
 - `docs/translators-guide.md`, `docs/localization-styleguide.md`,
   `docs/developers-guide.md` ("Fluent keys stay ungated").
+- ortho-config issue #718 and PR #748 (`with_use_isolating`, shipping in
+  v0.12.0), and the user's decisions of 2026-11-30.
 - No Terms of Reference document exists for this phase.
 
 Requirements:
@@ -658,6 +724,11 @@ Requirements:
   and the `--explain --json` document are byte-identical across locales.
 - `REQ-explain-json`: `--explain --json` stays in the source locale.
 - `REQ-core-pure`: the lint core has no localization framework dependency.
+- `REQ-no-marks-ltr` (user decision `D4`): lint output, like every localized
+  message, carries no isolation marks in left-to-right locales and keeps them
+  in right-to-left locales.
+- `REQ-regional-english` (user decision `D5`): rule prose stays en-GB in the
+  registry and `en-GB`; `en-US` carries American spelling.
 
 Gaps:
 
@@ -667,6 +738,8 @@ Gaps:
   normalization.
 - `GAP-visibility`: nothing reports translation coverage.
 - `GAP-adr`: ADR-0056 states localization is deferred.
+- `GAP-isolation`: the localizer cannot disable isolation before `P1`, and
+  Netsuke has no production text-direction classification.
 
 Trace:
 
@@ -680,7 +753,9 @@ roadmap 31.5.1 -> REQ-core-pure -> EP-M3 -> tests/lint_core_boundary_tests.rs
 GAP-audit -> D2 -> EP-M1 -> optional-tier and atomicity audit cases
 GAP-normalized -> L-normalized-injective -> EP-M1 -> declared_keys_stay_distinct_after_normalization
 GAP-visibility -> D2 -> EP-M1 -> lint_translation_coverage snapshot
-GAP-adr -> D10 -> EP-M2 (PR A) -> new ADR and ADR-0056 amendment banner
+GAP-adr -> D10 -> EP-M2 -> lint localization ADR and ADR-0056 amendment banner
+REQ-no-marks-ltr -> D4 -> P1, EP-M0 -> isolation_follows_text_direction
+REQ-regional-english -> D5 -> EP-M1 -> en_gb_prose_matches_the_registry, en_us_differs_from_en_gb_only_by_spelling
 ```
 
 ## Verification plan
@@ -694,9 +769,9 @@ templates (rule messages and shared phrases), each a pair `(key(m), eng(m))`
 where `eng(m)` is a string with `{$v}` placeholders. Let `K` be every declared
 message key (all tables) and `N(k)` the `ortho_l10n` normalization replacing
 every `.` with `-`. A catalogue `C_t` for tag `t` is a partial map from
-normalized keys to Fluent patterns; `C_src` is the `en-US` catalogue.
-`render(C, k, args)` is `Some(text)` when `C` has `N(k)` and formats without
-error, otherwise `None`.
+normalized keys to Fluent patterns; `C_src` is the `en-US` catalogue and `C_gb`
+the `en-GB` catalogue. `render(C, k, args)` is `Some(text)` when `C` has `N(k)`
+and formats without error, otherwise `None`.
 
 A finding `x` carries `rule(x)`, `location(x)` (a span or a phrase instance),
 and a text instance `T(x) = (m, args)` whose arguments are verbatim text,
@@ -710,6 +785,10 @@ resolve(t, k, args, e) = render(C_t, k, args)
                          orElse render(C_src, k, args)
                          orElse e
 ```
+
+Isolation: `iso(t)` is true exactly when `t`'s script is written right to left.
+When `iso(t)` is false, `render` inserts no U+2068 or U+2069; when true, it
+wraps each placeable.
 
 Prose: `prose_t(r, f) = resolve(t, key(r, f), {}, E(r, f))` where
 `key(r, f) = "lint.rule." ++ n(r) ++ "." ++ f`. Instances render bottom-up:
@@ -730,11 +809,18 @@ from `rule(x)`, `severity(x)`, and `location(x)` alone. Order is
   under every tag.
 - `INV-fallback` (`REQ-fallback`): `resolve` returns the first defined tier;
   its result is non-empty whenever `e` is non-empty and never equals the key.
-- `INV-source-parity`: for every `r` and `f`, `render(C_src, key(r, f), {})`
+- `INV-source-parity`: for every `r` and `f`, `render(C_gb, key(r, f), {})`
   equals `E(r, f)`; for every template `m` in `M`, rendering `key(m)` through
-  `C_src` with a distinct sentinel per placeholder, after removing isolation
-  marks, equals `eng(m)` interpolated with the same sentinels. No `en-US` lint
-  value contains a line feed.
+  `C_gb` with a distinct sentinel per placeholder equals `eng(m)` interpolated
+  with the same sentinels. No `en-GB` or `en-US` lint value contains a line
+  feed.
+- `INV-us-spelling`: for every lint key, the `en-US` value equals the `en-GB`
+  value after applying a declared, finite map of British to American spellings
+  to whole words, and the map is minimal: every pair in it is used by at least
+  one key.
+- `INV-isolation-policy`: for every one of the 35 shipped tags `t`, a message
+  rendered with an argument through `build_localizer(Some(t))` contains U+2068
+  and U+2069 exactly when `t` is `ar`, `fa`, or `he`.
 - `INV-format-clean`: for every catalogue `C_t` and every lint key it
   contains, rendering with one sentinel per `en-US` variable produces no
   formatting issue and contains every sentinel.
@@ -753,8 +839,6 @@ from `rule(x)`, `severity(x)`, and `location(x)` alone. Order is
 - `INV-interp`: the core interpolator replaces each `{$v}` with the value of
   argument `v` exactly once, copies all other text unchanged, and never
   re-reads text taken from an argument value.
-- `INV-spelling`: registry prose and templates contain none of the listed
-  en-GB-only stems.
 - `L-normalized-injective`: `N` is injective on `K`. Proof sketch: the audit
   requires `C_src` to contain every key in `K` (and no undeclared key). If
   `N(k1) = N(k2)` for `k1 ≠ k2`, loading `C_src` registers two messages with
@@ -778,15 +862,20 @@ from `rule(x)`, `severity(x)`, and `location(x)` alone. Order is
 - `AXIOM-fluent-lookup`: `ortho_l10n::FluentLocalizer::lookup` returns
   `Some` only for a present message that formats without error, tries the
   dotted then the normalized identifier, inserts isolation marks around
-  placeables, and reports formatting issues to the configured reporter
-  (`ortho_l10n` 0.10.0, `src/lib.rs:236-308`). Exercised through the real
-  catalogues in `EP-M2` to `EP-M4`.
+  placeables exactly when the localizer's isolation setting is on
+  (`with_use_isolating`, v0.12.0), and reports formatting issues to the
+  configured reporter (`ortho_l10n` 0.10.0, `src/lib.rs:236-308`; v0.12.0 for
+  the setting). Exercised through the real catalogues in `EP-M2` to `EP-M4`.
 - `AXIOM-fluent-duplicates`: `fluent-bundle` 0.16 `add_resource` reports a
   duplicate message identifier. Used by `L-normalized-injective`; exercised by
   a negative control in `EP-M1`.
 - `AXIOM-fluent-syntax`: an unescaped `}` in a pattern is a parse error
   (`fluent-syntax-0.12.0/src/parser/pattern.rs:177-179`), and multiline values
   keep line feeds. Exercised by the parse-all test and the no-newline assertion.
+- `AXIOM-direction`: the script direction reported for a locale (via
+  `unic-langid`, confirmed in `EP-M0`) is right to left for `ar`, `fa`, and
+  `he` and left to right for the other 32 shipped tags. Exercised exhaustively
+  by `INV-isolation-policy`.
 - `AXIOM-layering`: `crate::cli_localization::build_localizer(Some(t))`
   layers `C_t` over `C_src`. Repository-owned; exercised directly.
 - `AXIOM-locale-plumbing`: `configure_runtime` installs the localizer for the
@@ -823,11 +912,28 @@ from `rule(x)`, `severity(x)`, and `location(x)` alone. Order is
   Non-vacuity: removing one declared key, or listing another rule's template,
   fails it (seeded fault, reverted).
 - Obligation: `INV-source-parity`. Method: exhaustive over `R` × three
-  fields (byte equality) and over `M` with sentinel arguments, reading `C_src`
-  through a `FluentLocalizer` built from the embedded `en-US` text only, plus a
-  no-line-feed assertion. Artefacts: `en_us_prose_matches_the_registry`,
-  `en_us_templates_match_the_core`. Non-vacuity: altering one character of one
-  `en-US` entry, or of one template, fails it (seeded faults, reverted).
+  fields (byte equality) and over `M` with sentinel arguments, reading `C_gb`
+  through a `FluentLocalizer` built from the embedded `en-GB` text only, plus a
+  no-line-feed assertion over both English catalogues. Artefacts:
+  `en_gb_prose_matches_the_registry`, `en_gb_templates_match_the_core`.
+  Non-vacuity: altering one character of one `en-GB` entry, or of one template,
+  fails it (seeded faults, reverted).
+- Obligation: `INV-us-spelling`. Method: exhaustive over every lint key in
+  `en-US` and `en-GB`, mapping whole words through the declared map (initially
+  `behaviour`→`behavior` and `catalogue`→`catalog`, extended only as prose
+  requires) and comparing; then asserting every map pair was used. Artefact:
+  `en_us_differs_from_en_gb_only_by_spelling`. Non-vacuity: an `en-US` entry
+  that changes a non-spelling word fails it; an unused map pair fails the
+  minimality check.
+- Obligation: `INV-isolation-policy`. Method: exhaustive `rstest` over the 35
+  supported tags, rendering one message with an argument through
+  `build_localizer(Some(tag))` and asserting the presence or absence of U+2068
+  and U+2069; plus one end-to-end check of a clap error in `en-US`. Artefact:
+  `isolation_follows_text_direction` (in `tests/localization_tests.rs` or a
+  sibling). Non-vacuity: `ar`, `fa`, and `he` are witnesses for "present",
+  `en-US` and `de` for "absent"; a mutant that disables isolation everywhere
+  fails the `ar` case, and the 0.10.0-equivalent setting (always on) fails
+  `en-US`.
 - Obligation: `INV-format-clean`. Method: for each of the 35 catalogues,
   build a localizer with defaults disabled and an issue-collecting reporter
   (`with_error_reporter`), render every lint key the catalogue holds with
@@ -874,35 +980,33 @@ from `rule(x)`, `severity(x)`, and `location(x)` alone. Order is
   `tests/lint_core_boundary_tests.rs`. Non-vacuity: the matcher is unit-tested
   against sample lines naming `ortho_config` (rejected) and
   `crate::localization::lint_keys` (accepted).
-- Obligation: `INV-spelling`. Method: exhaustive scan of registry prose and
-  templates. Artefact: `rule_prose_is_spelling_neutral`. Non-vacuity: a sample
-  containing "behaviour" is rejected by the matcher.
 - Obligation: `REQ-localized`, `REQ-explain-json` end to end. Method: BDD
   scenarios through the real binary (below) and `assert_cmd` cases in
   `tests/check_command_tests/`. Oracle: expected text read from
   `locales/<tag>/messages.ftl` and rendered by a fresh `FluentLocalizer`
-  (independent of the runner), isolation marks stripped on both sides.
+  (independent of the runner) with the same isolation setting.
 
 ### Formal verification decision
 
 No Verus proof and no Kani harness are planned (`D9`). The candidate properties
-are `L-normalized-injective`, `INV-fallback`, `INV-ident`, and `INV-interp`.
-The first three range over domains closed at compile time — 24 rules, a
-declared key table, 35 embedded catalogues, three fallback tiers — and are
-enumerated completely by the tests above on every `make test`, which is a
-decision procedure for the shipped artefact. A Verus proof of
-`L-normalized-injective` would cover keys not yet written, but any such key
-enters the same exhaustive test before it can merge, so the proof would add no
-assurance the gate does not already give, while leaving the real risk (the
-Fluent adapter and catalogue contents) outside its model. `INV-interp` ranges
-over an unbounded string domain, but the interpolator is a single-pass scanner
-of about 30 lines whose correctness property is local; a property test against
-an independent oracle gives proportionate assurance, and a Verus model of Rust
-`String` scanning would verify a re-implementation rather than the code. Kani
-is unsuited to `String`-heavy code that calls `fluent-bundle`. The proof sketch
-is still recorded so the naming rule it implies is documented in the ADR and
-design document. Escalate if implementation reveals an obligation that neither
-an exhaustive test nor a property test can discharge.
+are `L-normalized-injective`, `INV-fallback`, `INV-ident`,
+`INV-isolation-policy`, and `INV-interp`. The first four range over domains
+closed at compile time — 24 rules, a declared key table, 35 embedded
+catalogues, three fallback tiers — and are enumerated completely by the tests
+above on every `make test`, which is a decision procedure for the shipped
+artefact. A Verus proof of `L-normalized-injective` would cover keys not yet
+written, but any such key enters the same exhaustive test before it can merge,
+so the proof would add no assurance the gate does not already give, while
+leaving the real risk (the Fluent adapter and catalogue contents) outside its
+model. `INV-interp` ranges over an unbounded string domain, but the
+interpolator is a single-pass scanner of about 30 lines whose correctness
+property is local; a property test against an independent oracle gives
+proportionate assurance, and a Verus model of Rust `String` scanning would
+verify a re-implementation rather than the code. Kani is unsuited to
+`String`-heavy code that calls `fluent-bundle`. The proof sketch is still
+recorded so the naming rule it implies is documented in the ADR and design
+document. Escalate if implementation reveals an obligation that neither an
+exhaustive test nor a property test can discharge.
 
 ### Suggested BDD features
 
@@ -928,6 +1032,13 @@ Feature: Localized lint findings
     Then the command should succeed
     And the first check finding message should be the "de" rendering of its message key
     And the first check finding help should be the "de" text of "lint.rule.manual-ninja-escape.remediation"
+    And the first check finding message should contain no bidi isolation marks
+
+  # REQ-no-marks-ltr, EP-M0 and EP-M3
+  Scenario: A right-to-left run keeps isolation marks around interpolated values
+    When netsuke is run with arguments "--locale ar --json check"
+    Then the command should succeed
+    And the first check finding message should contain bidi isolation marks
 
   # REQ-ident, EP-M4
   Scenario: Identifiers do not change with the locale
@@ -954,16 +1065,45 @@ Feature: Localized lint findings
     Then both outputs should be byte-identical
 ```
 
-The fallback and catalogue scenarios are added in `EP-M2` (PR A); the message
-scenarios in `EP-M3` and `EP-M4`. Step wording adapts to the existing step
-library; the inputs and observable outcomes are fixed here.
+The fallback and catalogue scenarios are added in `EP-M2`; the message and
+isolation scenarios in `EP-M3` and `EP-M4`. `ar` has no lint translations, so
+the right-to-left scenario renders `en-US` lint text through the Arabic
+localizer, whose isolation setting is on. Step wording adapts to the existing
+step library; the inputs and observable outcomes are fixed here.
 
 ## Plan of work
 
+### `EP-M0` CLI isolation policy (after `P1`)
+
+Assigned: `REQ-no-marks-ltr`, `GAP-isolation`, `D4`.
+
+1. Confirm `P1`: `Cargo.toml` requires `ortho_config` v0.12.0 or later, and
+   `FluentLocalizerBuilder::with_use_isolating` exists. If not, stop: the plan
+   stays `BLOCKED`.
+2. Red: add `isolation_follows_text_direction` (35 cases) and the `en-US`
+   clap-error case. Under the default setting the left-to-right cases fail.
+3. Green: in `src/cli/localization/mod.rs`, add
+   `fn isolates_placeables(locale: &LanguageIdentifier) -> bool`, true for
+   right-to-left scripts (use `LanguageIdentifier::character_direction` if the
+   re-exported `unic-langid` provides it; otherwise a documented match on the
+   language subtag, cross-checked against `tests/locale_direction_tests.rs`),
+   and call `with_use_isolating(isolates_placeables(&locale))` in
+   `build_consumer_localizer` and `build_en_localizer` (and the startup
+   localizer in `src/main_startup/mod.rs` if it builds its own).
+4. Update every test that asserted or normalized marks for a left-to-right
+   locale: find them with
+   `rg -n 'u\{206[89]\}|normalize_fluent_isolates|\x{2068}' src tests test_support`.
+   Keep `normalize_fluent_isolates` where right-to-left output is compared.
+5. Write the isolation-policy ADR (`D10`); add the users' guide note under
+   "Choose a language with --locale" and the changelog entry.
+
+End state: no localized message carries isolation marks in a left-to-right
+locale; right-to-left locales are unchanged.
+
 ### `EP-M1` key table, audit optional tier, and source entries
 
-Assigned: `REQ-keys`, `GAP-audit`, `GAP-normalized`, `GAP-visibility`, `D2`,
-`D5`.
+Assigned: `REQ-keys`, `REQ-regional-english`, `GAP-audit`, `GAP-normalized`,
+`GAP-visibility`, `D2`, `D5`.
 
 1. Red: add the audit tier and atomicity cases, the coverage ledger
    snapshot test, and the normalization test with controls. Run them; the tier
@@ -982,22 +1122,23 @@ Assigned: `REQ-keys`, `GAP-audit`, `GAP-normalized`, `GAP-visibility`, `D2`,
 3. Green, keys: add `src/localization/lint_keys.rs` with one `define_keys!`
    block holding the 72 prose keys; add it to `ALL_KEYS` and the `keys.rs`
    re-exports.
-4. Add the 72 `en-US` entries under a `## Lint rules` group comment in
-   `locales/en-US/messages.ftl`: one `##` comment per rule naming the rule,
+4. Add the 72 `en-GB` entries under a `## Lint rules` group comment in
+   `locales/en-GB/messages.ftl`: one `##` comment per rule naming the rule,
    single-line values copied byte-for-byte from the registry, literal braces as
    Fluent string literals, and a `#` comment where the text contains
    identifiers that must stay verbatim.
-5. Reword "behaviour" and "catalogue" in the registry and the matching
-   sentences in `docs/netsuke-linter-rules.md` (`D5`).
-6. Add `lint_rule_keys_are_declared`, `en_us_prose_matches_the_registry`,
-   `rule_prose_is_spelling_neutral`,
+5. Add the same 72 entries to `locales/en-US/messages.ftl` in American
+   spelling, changing only the words in the declared spelling map.
+6. Add `lint_rule_keys_are_declared`, `en_gb_prose_matches_the_registry`,
+   `en_us_differs_from_en_gb_only_by_spelling`,
    `every_present_lint_entry_formats_cleanly`, and
    `lint_entries_keep_identifiers_verbatim`.
 7. Run the focused tests, then the milestone gates.
 
-End state: catalogues and audit accept lint keys; nothing renders them yet.
+End state: catalogues and audit accept lint keys; `en-GB` and `en-US` carry the
+prose; nothing renders it yet.
 
-### `EP-M2` rule prose localized at the runner boundary (end of PR A)
+### `EP-M2` rule prose localized at the runner boundary
 
 Assigned: `REQ-fallback`, `REQ-explain-json`, `D3` (prose), `D6`, `D10`, `D11`.
 
@@ -1020,13 +1161,13 @@ Assigned: `REQ-fallback`, `REQ-explain-json`, `D3` (prose), `D6`, `D10`, `D11`.
 5. Confirm the `rule_catalogue` snapshot is unchanged; add a `--locale de`
    text case to `tests/check_command_tests/explanation.rs`; update the coverage
    ledger snapshot (`de`: prose complete).
-6. Write the new ADR and the ADR-0056 amendment (`D10`), the translators'
-   guide section on the `lint.` tier, atomicity, comments, and verbatim
-   identifiers, and the developers' guide note on lint keys and the injected
-   localizer. Index the ADR in `docs/contents.md`.
+6. Write the lint localization ADR and the ADR-0056 amendment (`D10`), the
+   translators' guide section on the `lint.` tier, atomicity, comments, and
+   verbatim identifiers, and the developers' guide note on lint keys and the
+   injected localizer. Index the ADR in `docs/contents.md`.
 
 End state: remediation and `--explain` prose are localized; messages are still
-English. PR A is opened here.
+English.
 
 ### `EP-M3` finding messages localizable end to end
 
@@ -1055,8 +1196,9 @@ Assigned: `GAP-message`, `REQ-localized`, `REQ-core-pure`, `D1`, `D3`
    descriptions `consequence` to message variants.
 5. Green, keys and catalogues: declare the template keys in
    `src/localization/lint_keys.rs` (or a second table file listed in
-   `KEY_SOURCES` if the first nears 400 lines); add `en-US` and `de` entries
-   with a `#` comment per message naming each variable and its meaning.
+   `KEY_SOURCES` if the first nears 400 lines); add `en-GB` (verbatim
+   templates), `en-US` (spelling map applied), and `de` entries, with a `#`
+   comment per message naming each variable and its meaning.
 6. Green, adapter: add `src/runner/check/l10n.rs` with
    `render_text(text, localizer)` and `render_phrase(phrase, localizer)`; use
    them in `FindingDiagnostic::new` for `message`, composing the detached
@@ -1067,10 +1209,11 @@ Assigned: `GAP-message`, `REQ-localized`, `REQ-core-pure`, `D1`, `D3`
    repository, and judge whether phrases allow acceptable grammar. Record the
    drafts and verdict in `Artefacts and notes`. If unacceptable, stop and
    escalate with the `D8` contingency.
-8. Update the `result_document` and `truncated_result_document` snapshots
-   and add one snapshot with a detached finding; review that differences are
-   only isolation marks. Update English string assertions that cross a
-   placeable to normalize isolation marks. Update the coverage ledger.
+8. Update the `result_document` and `truncated_result_document` snapshots and
+   add one with a detached finding. After `EP-M0` the `en-US` messages carry no
+   isolation marks, so the existing snapshots should be unchanged apart from
+   the new detached case; review any other difference as a real message change.
+   Update the coverage ledger.
 9. Refactor: remove now-unused `String` constructors; keep
    `crate::lint_messages!` asserting English.
 
@@ -1089,7 +1232,7 @@ Assigned: `REQ-ident`, `INV-order`.
 
 End state: all verification obligations discharged.
 
-### `EP-M5` documentation and delivery closure (end of PR B)
+### `EP-M5` documentation and delivery closure
 
 Assigned: `GAP-adr` (completion), `D10`.
 
@@ -1103,28 +1246,37 @@ Assigned: `GAP-adr` (completion), `D10`.
    passage (lines 309-318).
 3. `docs/developers-guide.md`: "Adding or changing a lint rule's text":
    declare templates beside the rule, list them in `RuleMeta::messages`, add
-   `en-US` entries, spelling-neutral prose, the key naming rule.
+   `en-GB` entries verbatim and `en-US` entries through the spelling map, keep
+   registry prose in en-GB-oxendict, follow the key naming rule; and the
+   localizer's isolation policy.
 4. `docs/users-guide.md` `netsuke check` section: findings follow
    `--locale`; identifiers and `--explain --json` do not; untranslated rules
-   fall back to English; interpolated values carry isolation marks, including
-   the doubled marks around item labels. Prose only; any fenced example gets a
-   `tested-example` marker and an `EXPECTED_EXAMPLE_IDS` entry.
+   fall back to English; in right-to-left locales interpolated values carry
+   isolation marks, doubled around item labels. Prose only; any fenced example
+   gets a `tested-example` marker and an `EXPECTED_EXAMPLE_IDS` entry.
 5. `CHANGELOG.md` entry; update the `RuleMeta` doc comment; add an
-   implementation note to the new ADR if anything moved; mark roadmap 31.2.1
-   done; set this plan to `COMPLETE` after reconciliation. Search for stale
-   claims with
+   implementation note to either ADR if anything moved; mark roadmap 31.2.1
+   done; open the single draft PR (`D14`); set this plan to `COMPLETE` after
+   reconciliation. Search for stale claims with
    `rg -n "not localized yet|English-only" docs --glob '!docs/execplans/**'`.
 
 ## Milestones and plateaus
 
-- `EP-M1`: catalogues and audit accept the `lint.` tier; `en-US` carries the
-  prose; coverage is visible. Requirements: `REQ-keys`, `GAP-audit`,
+- `EP-M0`: the localizer isolates placeables only for right-to-left locales.
+  Requirements: `REQ-no-marks-ltr`, `GAP-isolation`. Evidence:
+  `isolation_follows_text_direction` for all 35 tags, the clap-error case, and
+  the full gates. Conformance: no lint change; dependency already at `P1`; the
+  isolation ADR records the policy. Recovery: revert the milestone commits.
+  Remaining: everything lint. Compatibility: none (message bytes are prose, not
+  a contract).
+- `EP-M1`: catalogues and audit accept the `lint.` tier; `en-GB` and `en-US`
+  carry the prose; coverage is visible. Requirements: `REQ-keys`, `GAP-audit`,
   `GAP-normalized`, `GAP-visibility`. Evidence: audit tier and atomicity cases,
-  normalization test, prose parity, format-clean, verbatim-span, spelling, and
-  parse-all tests. Conformance: no output change; no public interface change
-  outside `build_l10n_audit` and `crate::localization`; audit change matches
-  `D2`. Recovery: revert the milestone commits. Remaining: nothing rendered.
-  Compatibility: none.
+  normalization test, `en-GB` prose parity, `en-US` spelling-map parity,
+  format-clean, verbatim-span, and parse-all tests. Conformance: no output
+  change; no public interface change outside `build_l10n_audit` and
+  `crate::localization`; audit change matches `D2`. Recovery: revert the
+  milestone commits. Remaining: nothing rendered. Compatibility: none.
 - `EP-M2`: prose localized; `de` prose present; ADR written. Requirements:
   `REQ-fallback`, `REQ-explain-json`. Evidence: fallback table, `de`
   explanation case, BDD fallback and catalogue scenarios, unchanged
@@ -1133,8 +1285,8 @@ Assigned: `GAP-adr` (completion), `D10`.
   messages English. Compatibility: none (internal adapters).
 - `EP-M3`: messages and locations localized. Requirements: `GAP-message`,
   `REQ-localized`, `REQ-core-pure`. Evidence: template parity, interpolator
-  property test, boundary test, updated snapshots differing only by isolation
-  marks, inflection probe verdict. Conformance: core framework-free; JSON field
+  property test, boundary test, snapshots unchanged apart from the new detached
+  case, inflection probe verdict. Conformance: core framework-free; JSON field
   set unchanged. Recovery: revert; `EP-M2` remains coherent. Compatibility: none
   (`Finding`, `FindingSink`, and `RuleMeta` are crate-internal pre-1.0 APIs
   updated with all callers).
@@ -1152,7 +1304,8 @@ through `tee` with `set -o pipefail`, logging to
 Focused commands (red, then green):
 
 ```plaintext
-EP-M1  cargo nextest run --all-features -E 'test(/audit|normaliz|lint_rule_keys|en_us_prose|formats_cleanly|verbatim|spelling|coverage/)'
+EP-M0  cargo nextest run --all-features -E 'test(/isolation|clap_error|localization/)'
+EP-M1  cargo nextest run --all-features -E 'test(/audit|normaliz|lint_rule_keys|en_gb_prose|en_us_differs|formats_cleanly|verbatim|coverage/)'
 EP-M2  cargo nextest run --all-features -E 'test(/prose|explanation|every_catalogue_parses/)'
 EP-M3  cargo nextest run --all-features -E 'test(/template|interp|boundary|result_document|check_command/)'
 EP-M4  cargo nextest run --all-features -E 'test(/locale_sweep/)' && \
@@ -1175,7 +1328,7 @@ make nixie                 2>&1 | tee "/tmp/nixie-netsuke-$B.out"
 ```
 
 `make test-package-verify` is required for `EP-M1` (audit and `build.rs`
-change) and at each PR's close; the others after every milestone. Commit after
+change) and at the PR's close; the others after every milestone. Commit after
 each green milestone with a message naming the milestone.
 
 ## Validation and acceptance
@@ -1188,6 +1341,8 @@ Acceptance, observable after `EP-M4`:
   `severity` is `warning`, the label is `manual-ninja-escape`, and the `url`
   ends `#manual-ninja-escape`, identical to the `en-US` run.
 - `netsuke --locale ja --json check` reports the `en-US` remediation text.
+- In the `en-US` and `de` runs, no `message` or `help` contains U+2068 or
+  U+2069; in `netsuke --locale ar --json check`, the finding message does.
 - `netsuke --locale de --json check --explain` is byte-identical to the
   `en-US` run.
 - `netsuke --locale de check --explain manual-ninja-escape` prints the German
@@ -1195,8 +1350,8 @@ Acceptance, observable after `EP-M4`:
 - `make test` passes; each new test fails before its milestone's change
   (recorded red evidence) and passes after.
 
-Acceptance after `EP-M2` (PR A): the remediation, `--explain` text, fallback,
-and catalogue criteria above hold; messages are still English.
+Intermediate plateau after `EP-M2`: the remediation, `--explain` text,
+fallback, and catalogue criteria above hold; messages are still English.
 
 Quality criteria: every gate in `Concrete steps` passes; every obligation in the
 `Verification plan` is discharged with its non-vacuity evidence recorded in
@@ -1230,9 +1385,10 @@ conditions adopted were: localize detached locations as phrases; carve
 `lint_keys` out of the boundary test; correct the Fluent authoring rules; make
 parity exhaustive through static templates; add per-rule atomicity, a coverage
 ledger, a sentinel-format check, and a verbatim-span check; split delivery into
-two PRs. Rejected or deferred proposals: messages rendered only from the
-catalogue (offered as the `D7` alternative); a `List` argument kind (`D8`
-accepts the separator limitation); a once-per-key warning reporter (`D15`).
+two PRs (later replaced by a single PR at the user's direction, `D14`).
+Rejected or deferred proposals: messages rendered only from the catalogue
+(offered as the `D7` alternative); a `List` argument kind (`D8` accepts the
+separator limitation); a once-per-key warning reporter (`D15`).
 
 Implementation transcripts (red, green, seeded faults, proptest class counts,
 the message inventory, and the inflection probe) are appended here per
@@ -1240,8 +1396,20 @@ milestone.
 
 ## Interfaces and dependencies
 
-No new dependencies. Signatures are targets; names may be refined during
-implementation if the `Decision log` records why.
+No new dependencies; `P1` supplies `ortho_config` v0.12.0. Signatures are
+targets; names may be refined during implementation if the `Decision log`
+records why.
+
+In `src/cli/localization/mod.rs` (`EP-M0`):
+
+```rust
+/// Report whether Fluent should isolate placeables for `locale`, which is
+/// true only for scripts written right to left.
+fn isolates_placeables(locale: &LanguageIdentifier) -> bool;
+```
+
+called as `builder.with_use_isolating(isolates_placeables(&locale))` wherever
+Netsuke builds a `FluentLocalizer`.
 
 In `src/lint/finding/text.rs` (framework-free core):
 
@@ -1352,3 +1520,21 @@ requires an ADR amendment.
   estimate; citations corrected (`tests/localization_tests.rs:75`); Purpose now
   states that the user's goal requires 31.2.4 before 31.4.4. Milestone order is
   unchanged; the ADR moves to `EP-M2`.
+- 2026-11-30: revised `D4` after ortho-config #718 closed (PR #748 adds
+  `FluentLocalizerBuilder::with_use_isolating`, shipping in the pending
+  v0.12.0). The isolation policy is now an explicit CLI-wide follow-up, not
+  part of this task. Lint tests and snapshots normalize the marks (an `insta`
+  filter added in `EP-M3`), so one pinned test is the only thing the follow-up
+  changes. Added the matching observation and risk mitigation. No change to
+  scope, milestones, budgets, or the other decisions.
+- 2026-11-30: applied the user's decisions. `D1`, `D2`, `D3`, and `D7`
+  accepted. `D4` now blocks on `ortho_config` v0.12.0: prerequisite `P1`
+  (upgrade, delivered separately) and a new `EP-M0` set a CLI-wide isolation
+  policy (off for left-to-right locales, on for `ar`, `fa`, `he`), replacing
+  the earlier "accept marks, follow up later" wording; the snapshot filter and
+  pinned-marks test are dropped. `D5` reversed: prose stays en-GB-oxendict,
+  `en-GB` gains lint entries as the parity anchor, `en-US` uses American
+  spelling bound by a spelling-map test, and the spelling-neutrality test is
+  removed. `D14` is now a single PR with merged budgets (files 80, code 2,400,
+  configuration 1,100, documentation 650). `D10` now names two ADRs. Status set
+  to `BLOCKED` on `P1`.
