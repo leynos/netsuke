@@ -58,7 +58,7 @@ _INDEXED_GITHUB = re.compile(r"(?<![\w.-])(?:github\s*\[|github\s*\.\s*event\s*\
 #: operator, brace, comma, or semicolon: those end the reference, so an unrelated
 #: `steps.pull_request` in the same field is not part of this chain.
 _PAYLOAD_PULL_REQUEST = re.compile(
-    r"(?<![\w.-])github\.event(?![\w-])[^&|=!{},;$]*\.pull_request(?![\w-])"
+    r"(?<![\w.-])github\.event(?![\w-])[^&|=!{},;<>$]*\.pull_request(?![\w-])"
 )
 #: A reference to the whole event or whole `github` context, which transfers
 #: every property including the pull request head. The exclusions keep a member
@@ -261,6 +261,9 @@ def expression_carries_payload_read(expression: str) -> bool:
     False
     >>> nested = "${{ matrix.github.event.pull_request.head.sha }}"
     >>> expression_carries_payload_read(nested)
+    False
+    >>> compared = "${{ github.event.action > steps.pull_request.outputs.head }}"
+    >>> expression_carries_payload_read(compared)
     False
     """
     text = context_reference_text(expression).casefold()
