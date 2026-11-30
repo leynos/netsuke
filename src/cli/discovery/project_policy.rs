@@ -187,7 +187,11 @@ pub(super) fn retain_layers_and_resolve_json(layers: Vec<ScopedFileLayer>) -> Re
             quarantine_env_grants(&mut value, project_chain, &mut resolved);
             validate_project_blocklist::<Vec<String>>(&value, "env_block_var", &mut resolved);
         }
-        if project_chain {
+        // Project scope covers an explicitly selected project file and every
+        // `extends` ancestor it loads, which carry no automatic-chain
+        // provenance. Those layers are project-controlled too, so their budget
+        // requests must narrow rather than join ordinary precedence.
+        if scope == FileScope::Project || project_chain {
             quarantine_manifest_budget(&mut value, &mut resolved);
         }
         if scope == FileScope::Project {

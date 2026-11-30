@@ -46,4 +46,6 @@ fn narrow_limit<T: Ord + Copy>(current: &mut Option<T>, candidate: Option<T>) {
 }
 
 #[cfg(test)]
+mod explicit_tests;
+#[cfg(test)]
 mod tests;
