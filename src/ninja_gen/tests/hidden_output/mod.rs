@@ -20,6 +20,22 @@ use camino::Utf8PathBuf;
 /// Prefix of the hidden output Ninja runs an executable `phony` edge against.
 const HIDDEN_PREFIX: &str = ".netsuke/phony/edge-";
 
+/// Generated Ninja text under inspection.
+#[derive(Clone, Copy)]
+struct Ninja<'a>(&'a str);
+
+impl<'a> Ninja<'a> {
+    /// Wrap generated text for inspection.
+    const fn new(text: &'a str) -> Self {
+        Self(text)
+    }
+
+    /// Borrow the underlying text.
+    const fn as_str(self) -> &'a str {
+        self.0
+    }
+}
+
 /// One action identifier, as a fixture names it.
 #[derive(Clone, Copy)]
 struct ActionId<'a>(&'a str);
@@ -100,15 +116,17 @@ fn hidden_statement_prefix() -> String {
 /// # Errors
 ///
 /// Returns an error when the text does not name exactly one hidden output.
-fn hidden_line(ninja: &str) -> Result<String> {
+fn hidden_line(ninja: Ninja<'_>) -> Result<String> {
     let prefix = hidden_statement_prefix();
     let lines: Vec<&str> = ninja
+        .as_str()
         .lines()
         .filter(|line| line.starts_with(&prefix))
         .collect();
     ensure!(
         lines.len() == 1,
-        "the generated text must name one hidden statement:\n{ninja}"
+        "the generated text must name one hidden statement:\n{}",
+        ninja.as_str()
     );
     lines
         .first()
@@ -124,13 +142,17 @@ fn hidden_line(ninja: &str) -> Result<String> {
 /// # Errors
 ///
 /// Returns an error when no statement runs that rule against a hidden output.
-fn hidden_output_for(ninja: &str, action_id: ActionId<'_>) -> Result<String> {
+fn hidden_output_for(ninja: Ninja<'_>, action_id: ActionId<'_>) -> Result<String> {
     let marker = format!(": {action_id} ");
     let line = ninja
+        .as_str()
         .lines()
         .find(|line| line.starts_with(&hidden_statement_prefix()) && line.contains(&marker))
         .with_context(|| {
-            format!("the text must run {action_id} against a hidden output:\n{ninja}")
+            format!(
+                "the text must run {action_id} against a hidden output:\n{}",
+                ninja.as_str()
+            )
         })?;
     line.strip_prefix("build ")
         .and_then(|rest| rest.split_once(marker.as_str()))
@@ -143,7 +165,7 @@ fn hidden_output_for(ninja: &str, action_id: ActionId<'_>) -> Result<String> {
 /// # Errors
 ///
 /// Returns an error when no hidden output is named.
-fn hidden_output(ninja: &str) -> Result<String> {
+fn hidden_output(ninja: Ninja<'_>) -> Result<String> {
     let line = hidden_line(ninja)?;
     let outputs = line
         .strip_prefix("build ")
@@ -158,9 +180,9 @@ fn hidden_output(ninja: &str) -> Result<String> {
 /// # Errors
 ///
 /// Returns an error when the hidden statement carries no command binding.
-fn hidden_command_line(ninja: &str) -> Result<String> {
+fn hidden_command_line(ninja: Ninja<'_>) -> Result<String> {
     let prefix = hidden_statement_prefix();
-    let mut lines = ninja.lines();
+    let mut lines = ninja.as_str().lines();
     lines
         .find(|line| line.starts_with(&prefix))
         .context("the generated text must name one hidden statement")?;
@@ -179,8 +201,8 @@ fn hidden_command_line(ninja: &str) -> Result<String> {
 /// # Errors
 ///
 /// Returns an error when the text names no public alias.
-fn alias_statement(ninja: &str) -> Result<Vec<String>> {
-    let mut lines = ninja.lines();
+fn alias_statement(ninja: Ninja<'_>) -> Result<Vec<String>> {
+    let mut lines = ninja.as_str().lines();
     let build_line = lines
         .find(|line| line.starts_with("build result.txt: phony"))
         .context("the public alias must exist")?;
