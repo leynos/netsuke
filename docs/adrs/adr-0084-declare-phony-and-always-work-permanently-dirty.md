@@ -283,6 +283,10 @@ manifest gains corrected behaviour without an edit:
   use them. Real-Ninja tests pin both outcomes. The manifest loader never sets
   `Action.depfile` or `Action.deps_format` in beta4, so only programmatic IR
   construction reaches this path today.
+  [ADR-0088](adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md)
+  closes the naming gap for such a caller: an opted-in action receives the
+  hidden path in `NETSUKE_PHONY_OUT`, so its recipe can write a matching
+  Makefile-style depfile that Ninja loads on the next invocation.
 - The force node is a real path in the build directory. If a file, directory,
   or symbolic link exists at `.netsuke/phony/force`, Ninja finds the phony
   node's output present and treats the forced edges as clean, so they stop
