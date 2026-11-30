@@ -297,7 +297,9 @@ Lessons worth keeping:
 
 1. A Linux development build with no `NETSUKE_PLATFORM_LINKER` links through
    `cc -fuse-ld=mold`.
-2. A build with `NETSUKE_PLATFORM_LINKER=1` links through `cc` alone.
+2. A build with `NETSUKE_PLATFORM_LINKER=1` loses mold selection: the
+   wrapper drops a forwarded `-fuse-ld=mold` as well as its own, and preserves
+   every other forwarded linker choice, including rustc's `-fuse-ld=lld`.
 3. Every excluded lane carries the opt-out: release and Kani in the Makefile
    composition, coverage in both workflows' steps, packaging in
    `build-and-package.yml` and `release.yml`.

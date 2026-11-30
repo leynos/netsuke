@@ -139,9 +139,25 @@ def _condition_problems(install: dict[str, object]) -> list[str]:
 
 
 def _path_export_problems(install: dict[str, object]) -> list[str]:
-    """Return the problems with the install step's ``PATH`` export."""
+    """Return the problems with the install step's ``PATH`` export.
+
+    The property is an append, not a mention: a script that names the tools
+    directory in a comment, or redirects it somewhere else, installs nothing
+    for later steps while still containing the path.
+
+    Returns
+    -------
+    list[str]
+        One entry per unmet property, or an empty list when the export holds.
+    """
     script = install.get("run")
-    if isinstance(script, str) and PATH_EXPORT in script:
+    lines = script.splitlines() if isinstance(script, str) else []
+    appends = [
+        line
+        for line in lines
+        if PATH_EXPORT in line and "$GITHUB_PATH" in line and ">>" in line
+    ]
+    if appends:
         return []
     return [
         f"the install must append `{PATH_EXPORT}` to `$GITHUB_PATH`, got {script!r}"
@@ -259,6 +275,16 @@ def test_the_helper_build_contract_rejects_each_defect_it_names() -> None:
         _install_step(run=f"make {INSTALL_TARGET}"),
         protected,
     ]), "an install that never extends PATH must fail"
+    assert helper_build_provisioning_problems([
+        _install_step(run=f'make {INSTALL_TARGET}\necho "{PATH_EXPORT}"'),
+        protected,
+    ]), "an install that names the directory without appending it must fail"
+    assert helper_build_provisioning_problems([
+        _install_step(
+            run=f'make {INSTALL_TARGET}\necho "{PATH_EXPORT}" > "$GITHUB_ENV"'
+        ),
+        protected,
+    ]), "an install that redirects the directory elsewhere must fail"
     assert helper_build_provisioning_problems([protected]), (
         "a lane with no install at all must fail"
     )
