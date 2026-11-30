@@ -1226,9 +1226,9 @@ by the status sidecar that keeps the caller's outcome after the unit is
 collected:
 
 ```bash
-run=$(date +%Y%m%dT%H%M%S)-$$-$RANDOM
-capture=/tmp/kani-ir-netsuke-4-2-2-kani-harnesses-for-cycle-canonicalization-$run.out
-unit=netsuke-kani-$run
+rundir=$(mktemp -d /tmp/kani-ir-netsuke-4-2-2-kani-harnesses-for-cycle-canonicalization.XXXXXXXX)
+capture=$rundir/output.log
+unit=netsuke-kani-${rundir##*.}
 caller_status=0
 
 CAPTURE="$capture" UNIT="$unit" systemd-run \
@@ -1266,12 +1266,13 @@ the reason the pipeline travels as the scope's payload.
 `--collect` unloads the unit once it finishes, so a failed run cannot
 accumulate. The status sidecar written by the invoking shell is what survives
 the unit: it records the caller's `$?` and the unit name, and the unit name
-still addresses the journal after collection. The run stem carries the second,
-the invoking pid and a random suffix, so a concurrent run cannot collide with
-this unit name and each run keeps its own capture, sidecar and journal. A run
-whose evidence includes the scope's own `Result` must instead defer collection,
-read the loaded unit, and reset it by exact name — see "Routine collection and
-deferred collection" in [`docs/developers-guide.md`](../developers-guide.md).
+still addresses the journal after collection. The run identity comes from
+`mktemp -d`, which allocates a directory only this invocation can own, so a
+concurrent run cannot collide with this unit name and each run keeps its own
+capture, sidecar and journal. A run whose evidence includes the scope's own
+`Result` must instead defer collection, read the loaded unit, and reset it by
+exact name — see "Routine collection and deferred collection" in
+[`docs/developers-guide.md`](../developers-guide.md).
 
 Expected shape of success:
 

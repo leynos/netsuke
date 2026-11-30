@@ -25,9 +25,10 @@
 //! A host missing any of these cannot run the wrapper at all. The dedicated
 //! `make test-kani-scope-wrapper` lane runs in strict mode, where a missing
 //! prerequisite fails the scenario, so a green run of that lane means the
-//! wrapper was really exercised. A non-strict run prints the reason and then
-//! passes the scenario; nextest records it as a pass and hides the output of
-//! passing tests, so such a run is not evidence that the wrapper was tested.
+//! wrapper was really exercised. A non-strict run prints the reason and passes
+//! the scenario; the suite's Nextest override shows that output, but the run
+//! still records a pass and is therefore not evidence that the wrapper was
+//! tested.
 //!
 //! # Reading scope evidence
 //!

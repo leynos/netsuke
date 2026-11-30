@@ -8416,9 +8416,9 @@ a finished run leaves a durable record and no failed unit behind. Composed in
 full, the wrapper around `make kani-ir` is:
 
 ```bash
-run=$(date +%Y%m%dT%H%M%S)-$$-$RANDOM
-capture=/tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation-$run.out
-unit=netsuke-kani-$run
+rundir=$(mktemp -d /tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation.XXXXXXXX)
+capture=$rundir/output.log
+unit=netsuke-kani-${rundir##*.}
 caller_status=0
 
 CAPTURE="$capture" UNIT="$unit" systemd-run \
@@ -8448,11 +8448,11 @@ itself; the payload's own shell expands them from the environment the
 invocation inherits, which is what keeps the unit name in the command and in
 the sidecar identical without writing it twice.
 
-The run stem in `$run` carries the second, the invoking pid and a random
-suffix. Two concurrent invocations therefore cannot share a unit name —
-`systemd-run` refuses a name that is already loaded — and each run writes its
-own capture, sidecar and journal instead of truncating the evidence of an
-earlier one.
+The run identity is allocated atomically: `mktemp -d` creates a directory only
+this invocation can own, and the unit name, capture, status sidecar and journal
+are all derived from it. Two concurrent invocations therefore cannot share a
+unit name — `systemd-run` refuses a name that is already loaded — and each run
+writes its own evidence instead of truncating an earlier run's.
 
 Two details keep the sidecar honest at a non-zero status. The
 `|| caller_status=$?` is what makes the snippet survive `set -e`: a bare
@@ -9423,6 +9423,12 @@ governs the non-doctest pass only, and deliberately stays small:
 - **A conservative slow timeout** (warn after 60s, terminate after five
   warning periods) so a hung test surfaces without failing the legitimately
   slow documentation end-to-end suites, which shell out to real Ninja.
+- **The scope-wrapper suite prints its skip reasons.** A missing host
+  prerequisite in `tests/kani_scope_wrapper_e2e_tests.rs` prints a line and
+  returns `Ok`, which Nextest records as a pass and would normally hide. A
+  `binary(kani_scope_wrapper_e2e_tests)` override sets
+  `success-output = "immediate"`, so the reason appears in a non-strict run's
+  log; the dedicated strict lane still turns the same condition into a failure.
 - **Direct compiler spawns carry a deadline.** A test that starts `rustc` for
   one small file (the helper compile in `test_support::command_helper` and the
   Kani and Ninja-escape UI suites) runs it through

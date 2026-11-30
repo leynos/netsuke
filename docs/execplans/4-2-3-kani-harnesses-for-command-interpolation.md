@@ -1238,9 +1238,9 @@ propagation. A double fork alone does not escape it: the descendant keeps the
 group it inherited, so the signal still reaches it.
 
 ```bash
-run=$(date +%Y%m%dT%H%M%S)-$$-$RANDOM
-capture=/tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation-$run.out
-unit=netsuke-kani-$run
+rundir=$(mktemp -d /tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation.XXXXXXXX)
+capture=$rundir/output.log
+unit=netsuke-kani-${rundir##*.}
 caller_status=0
 
 CAPTURE="$capture" UNIT="$unit" systemd-run \
@@ -1268,12 +1268,13 @@ printf 'unit=%s.scope caller_exit=%s\n' "$unit" "$caller_status" > "$capture.sta
 The unit is named so a failure can be addressed individually, and `--collect`
 unloads it whether it succeeded or failed, so a routine run leaves nothing for
 a later reset. The sidecar keeps the caller's `$?` and the unit name after the
-unit itself is gone; the name still addresses the journal. The run stem carries
-the second, the invoking pid and a random suffix, so a concurrent run cannot
-collide with this unit name and each run keeps its own capture, sidecar and
-journal. Read `Result=` only from a unit whose `LoadState` is `loaded`, and
-defer collection for a run whose evidence is that `Result` — see "Kani scope
-wrapper" in [`docs/developers-guide.md`](../developers-guide.md).
+unit itself is gone; the name still addresses the journal. The run identity
+comes from `mktemp -d`, which allocates a directory only this invocation can
+own, so a concurrent run cannot collide with this unit name and each run keeps
+its own capture, sidecar and journal. Read `Result=` only from a unit whose
+`LoadState` is `loaded`, and defer collection for a run whose evidence is that
+`Result` — see "Kani scope wrapper" in
+[`docs/developers-guide.md`](../developers-guide.md).
 
 To iterate on a single harness, add
 `KANI_FLAGS="--harness shell_variable_prefix_does_not_match"` to the `make`
