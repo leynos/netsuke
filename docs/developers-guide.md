@@ -14583,11 +14583,12 @@ resource contract. `ManifestBudget` creates one set of runtime counters for a
 single load and is shared by manifest expansion, expression evaluation, macro
 invocation, and field rendering. The limits cover per-evaluation MiniJinja
 fuel, aggregate manifest fuel, rendered bytes per value and per manifest,
-template source bytes, `foreach` cardinality, and aggregate expanded entries.
-Each evaluation reserves at most the per-evaluation fuel limit; successful
-expressions, macro calls, and renders refund unused fuel to the aggregate
-manifest allowance. The budget is intentionally manifest-local: callers create
-it at the loading boundary and pass the same handle through every stage.
+template source bytes, `foreach` cardinality, aggregate expanded entries, and
+the modelled bytes retained by expanded entries. Each evaluation reserves at
+most the per-evaluation fuel limit; successful expressions, macro calls, and
+renders refund unused fuel to the aggregate manifest allowance. The budget is
+intentionally manifest-local: callers create it at the loading boundary and
+pass the same handle through every stage.
 
 Budget-aware entry points include the `*_with_limits` manifest loaders,
 `expand_foreach_with_budget`, `render_manifest_with_budget`, and
@@ -14612,19 +14613,27 @@ iterator per visited sequence or map. Because those allocations are tied to
 charged nodes, the running total caps them, so the estimator cannot recurse
 without bound and its own memory stays proportional to the allowance rather
 than to arbitrary input nesting. The result is a structural model: it is
-neither an allocator heap measurement nor a serialized size.
+neither an allocator heap measurement nor a serialized size. The estimator
+returns `Result<usize, EstimateError>`: `Exceeded` covers the ceiling and
+arithmetic overflow, and `Iteration` carries the `MiniJinja` error for a value
+that cannot be enumerated. `expand::charge::estimate_error` maps `Exceeded` to
+the expanded-byte exhaustion and `Iteration` to a localized item diagnostic
+that keeps the engine error as its source.
 
-The charge order in `expand_foreach_item` is: per-`foreach` cardinality;
-aggregate expanded-entry count; the source estimate's availability (refused
-only once an item exists, so an empty `foreach` succeeds); item estimate
-against the remaining allowance; `when` evaluated against the borrowed source;
-aggregate byte charge of the source estimate, the item estimate, and the
-injected-key overhead; clone the source while skipping `foreach` and `when`;
-inject `vars.item` and `vars.index`. Filtered items therefore retain nothing,
-but an item larger than the remaining allowance is refused before its condition
-is evaluated. After serialization, any modelled growth of `vars.item` beyond
-the item estimate is charged separately. The source estimate is computed once
-per `foreach` entry, outside the item loop.
+The charges for one item live in `expand::charge::ItemCharger`. `charge_entry`
+performs the per-`foreach` cardinality check and the aggregate expanded-entry
+charge. `expand_foreach_item` then estimates the item against the remaining
+allowance, so an item larger than the remainder is refused before its condition
+is evaluated, and evaluates `when` against the borrowed source.
+`charge_retained` charges the source estimate, the item estimate, and the
+injected-key overhead before the clone; `clone_expansion_entry` copies the
+source while skipping `foreach` and `when`; injection adds `vars.item` and
+`vars.index`; `charge_growth` charges any modelled serialization growth of
+`vars.item` beyond the item estimate. Filtered items retain nothing, though
+every item is still estimated first: a filtered item after retained ones needs
+its own estimate to fit the remaining allowance. The source estimate is
+computed once per `foreach` entry, after a single iterator peek, so an empty
+iterator never estimates a source it will not clone.
 
 Adding a manifest-budget setting grows all eight inventories together:
 `ManifestBudgetLimits` and its default, the runtime `ManifestBudgetState`

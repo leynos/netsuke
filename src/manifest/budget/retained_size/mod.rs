@@ -15,10 +15,30 @@
 //! A lazy iterator is consumed while it is estimated; `MiniJinja` may present
 //! a fresh iterator for the later serialization, so a one-shot custom iterator
 //! is outside what this model can promise.
+//!
+//! Failures stay distinguishable: [`EstimateError::Exceeded`] is a budget
+//! outcome, while [`EstimateError::Iteration`] carries the engine error for a
+//! value the estimator could not enumerate. The expansion boundary maps each
+//! variant to its own diagnostic instead of reporting every failure as budget
+//! exhaustion.
 
 use crate::manifest::{ManifestMap, ManifestValue};
 use minijinja::value::{Value, ValueKind};
 use std::mem::size_of;
+
+/// Report why a retained-size estimate could not be completed.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum EstimateError {
+    /// The running total passed the ceiling or overflowed `usize`.
+    #[error("retained-size estimate exceeded its ceiling")]
+    Exceeded,
+    /// A `MiniJinja` value could not be enumerated for the estimate.
+    #[error("retained-size estimate could not enumerate a value")]
+    Iteration(#[source] Box<minijinja::Error>),
+}
+
+/// Result of one retained-size estimation.
+type EstimateResult = std::result::Result<usize, EstimateError>;
 
 /// Model each retained node as one JSON value slot.
 const NODE_BYTES: usize = size_of::<ManifestValue>();
@@ -34,13 +54,14 @@ pub(crate) fn is_expansion_local_key(key: &str) -> bool {
 
 /// Return the modelled bytes retained by cloning one source entry.
 ///
-/// `foreach` and `when` are skipped because the clone drops them. Returns
-/// `None` when the running total would exceed `ceiling` or overflow `usize`.
-pub(crate) fn source_map_bytes(map: &ManifestMap, ceiling: usize) -> Option<usize> {
-    let mut total = NODE_BYTES;
-    if total > ceiling {
-        return None;
-    }
+/// `foreach` and `when` are skipped because the clone drops them.
+///
+/// # Errors
+///
+/// Returns [`EstimateError::Exceeded`] when the running total would exceed
+/// `ceiling` or overflow `usize`.
+pub(crate) fn source_map_bytes(map: &ManifestMap, ceiling: usize) -> EstimateResult {
+    let mut total = add(0, NODE_BYTES, ceiling)?;
     for (key, value) in map {
         if is_expansion_local_key(key) {
             continue;
@@ -48,25 +69,31 @@ pub(crate) fn source_map_bytes(map: &ManifestMap, ceiling: usize) -> Option<usiz
         total = add(total, map_entry_bytes(key), ceiling)?;
         total = add(total, json_value_bytes(value, ceiling - total)?, ceiling)?;
     }
-    Some(total)
+    Ok(total)
 }
 
 /// Return the modelled bytes retained by cloning one `MiniJinja` iterator item.
 ///
 /// Bytes are charged as one numeric node per byte because serialization
-/// expands them into a number sequence. Undefined and null share one node.
-/// Unknown plain objects charge one node with no interior, and an iteration
-/// error is treated like an exceeded ceiling. Returns `None` when the running
-/// total would exceed `ceiling` or overflow `usize`.
-pub(crate) fn item_value_bytes(root: &Value, ceiling: usize) -> Option<usize> {
+/// expands them into a number sequence. Undefined and null share one node, and
+/// unknown plain objects charge one node with no interior.
+///
+/// # Errors
+///
+/// Returns [`EstimateError::Exceeded`] when the running total would exceed
+/// `ceiling` or overflow `usize`, and [`EstimateError::Iteration`] when a value
+/// cannot be enumerated.
+pub(crate) fn item_value_bytes(root: &Value, ceiling: usize) -> EstimateResult {
     walk(Work::Item(root.clone()), ceiling)
 }
 
 /// Return the modelled bytes retained by one serialized JSON value.
 ///
-/// Returns `None` when the running total would exceed `ceiling` or overflow
-/// `usize`.
-pub(crate) fn json_value_bytes(root: &ManifestValue, ceiling: usize) -> Option<usize> {
+/// # Errors
+///
+/// Returns [`EstimateError::Exceeded`] when the running total would exceed
+/// `ceiling` or overflow `usize`.
+pub(crate) fn json_value_bytes(root: &ManifestValue, ceiling: usize) -> EstimateResult {
     walk(Work::Json(root), ceiling)
 }
 
@@ -74,7 +101,7 @@ pub(crate) fn json_value_bytes(root: &ManifestValue, ceiling: usize) -> Option<u
 ///
 /// Both value families share this traversal so the ceiling and arithmetic
 /// policy cannot drift between them.
-fn walk(root: Work<'_>, ceiling: usize) -> Option<usize> {
+fn walk(root: Work<'_>, ceiling: usize) -> EstimateResult {
     let mut total = 0usize;
     let mut stack = vec![root];
     while let Some(work) = stack.pop() {
@@ -89,7 +116,7 @@ fn walk(root: Work<'_>, ceiling: usize) -> Option<usize> {
             Work::KeyClose => add(total, nested_key_overhead(), ceiling)?,
         };
     }
-    Some(total)
+    Ok(total)
 }
 
 /// Charge one item node and queue its children for the same traversal.
@@ -98,29 +125,52 @@ fn charge_item_node<'a>(
     total: usize,
     ceiling: usize,
     stack: &mut Vec<Work<'a>>,
-) -> Option<usize> {
+) -> EstimateResult {
     let charged = add(total, NODE_BYTES, ceiling)?;
     match value.kind() {
         ValueKind::String => add(charged, value.as_str().map_or(0, str::len), ceiling),
         ValueKind::Bytes => {
             let bytes = value.as_bytes().map_or(0, <[u8]>::len);
-            add(charged, bytes.checked_mul(NODE_BYTES)?, ceiling)
+            let scaled = bytes
+                .checked_mul(NODE_BYTES)
+                .ok_or(EstimateError::Exceeded)?;
+            add(charged, scaled, ceiling)
         }
         ValueKind::Seq | ValueKind::Iterable => {
-            let items: BoxedWork<'a> = Box::new(value.try_iter().ok()?.map(Work::Item));
+            let iter = value
+                .try_iter()
+                .map_err(|error| EstimateError::Iteration(Box::new(error)))?;
+            let items: BoxedWork<'a> = Box::new(iter.map(Work::Item));
             stack.push(Work::Items(items));
-            Some(charged)
+            Ok(charged)
         }
         ValueKind::Map => {
-            let pairs = value.as_object()?.try_iter_pairs()?;
+            let object = value.as_object().ok_or_else(|| iteration_error(value))?;
+            let pairs = object
+                .try_iter_pairs()
+                .ok_or_else(|| iteration_error(value))?;
             let entries: BoxedPairs<'a> =
                 Box::new(pairs.map(|(key, item)| (pair_key(key), Work::Item(item))));
             stack.push(Work::Pairs(entries));
-            Some(charged)
+            Ok(charged)
         }
         // Scalars, undefined, plain objects, invalid values, and any engine
         // kind this version does not model charge their node alone.
-        _ => Some(charged),
+        _ => Ok(charged),
+    }
+}
+
+/// Build the error for a value the estimator could not enumerate.
+///
+/// A value whose kind claims containers but which yields no iterator is an
+/// engine inconsistency, not a budget outcome, so it keeps its own variant.
+fn iteration_error(value: &Value) -> EstimateError {
+    match value.try_iter() {
+        Err(error) => EstimateError::Iteration(Box::new(error)),
+        Ok(_) => EstimateError::Iteration(Box::new(minijinja::Error::new(
+            minijinja::ErrorKind::InvalidOperation,
+            "value could not be enumerated for a retained-size estimate",
+        ))),
     }
 }
 
@@ -130,14 +180,14 @@ fn charge_json_node<'a>(
     total: usize,
     ceiling: usize,
     stack: &mut Vec<Work<'a>>,
-) -> Option<usize> {
+) -> EstimateResult {
     let charged = add(total, NODE_BYTES, ceiling)?;
     match value {
         ManifestValue::String(text) => add(charged, text.len(), ceiling),
         ManifestValue::Array(items) => {
             let work: BoxedWork<'a> = Box::new(items.iter().map(Work::Json));
             stack.push(Work::Items(work));
-            Some(charged)
+            Ok(charged)
         }
         ManifestValue::Object(map) => {
             let entries: BoxedPairs<'a> = Box::new(
@@ -145,9 +195,9 @@ fn charge_json_node<'a>(
                     .map(|(key, entry)| (PairKey::Known(map_entry_bytes(key)), Work::Json(entry))),
             );
             stack.push(Work::Pairs(entries));
-            Some(charged)
+            Ok(charged)
         }
-        _ => Some(charged),
+        _ => Ok(charged),
     }
 }
 
@@ -169,14 +219,14 @@ fn advance_pairs<'a>(
     total: usize,
     ceiling: usize,
     stack: &mut Vec<Work<'a>>,
-) -> Option<usize> {
-    pairs.next().map_or(Some(total), |(key, work)| {
+) -> EstimateResult {
+    pairs.next().map_or(Ok(total), |(key, work)| {
         stack.push(Work::Pairs(pairs));
         match key {
             PairKey::Known(bytes) => {
                 let charged = add(total, bytes, ceiling)?;
                 stack.push(work);
-                Some(charged)
+                Ok(charged)
             }
             PairKey::Nested(nested) => {
                 // Walk the key on the shared stack, then close its key charge
@@ -184,7 +234,7 @@ fn advance_pairs<'a>(
                 stack.push(work);
                 stack.push(Work::KeyClose);
                 stack.push(Work::Item(nested));
-                Some(total)
+                Ok(total)
             }
         }
     })
@@ -232,10 +282,10 @@ enum Work<'a> {
 }
 
 /// Add one modelled amount, refusing values beyond the ceiling.
-const fn add(total: usize, amount: usize, ceiling: usize) -> Option<usize> {
+const fn add(total: usize, amount: usize, ceiling: usize) -> EstimateResult {
     match total.checked_add(amount) {
-        Some(next) if next <= ceiling => Some(next),
-        _ => None,
+        Some(next) if next <= ceiling => Ok(next),
+        _ => Err(EstimateError::Exceeded),
     }
 }
 

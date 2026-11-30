@@ -64,8 +64,14 @@ pub(super) fn when_allows(
 ///
 /// Returns the modelled bytes of the serialized item so the caller can charge
 /// any growth beyond the pre-serialization estimate.
+///
+/// # Errors
+///
+/// Returns an error when `vars` is not an object or when the item cannot be
+/// serialized or estimated.
 pub(super) fn inject_iteration_vars(
     map: &mut ManifestMap,
+    context: &ExpansionContext<'_>,
     item: &Value,
     index: usize,
 ) -> Result<usize> {
@@ -90,8 +96,8 @@ pub(super) fn inject_iteration_vars(
     })?;
     let serialized_item = serde_json::to_value(item)
         .context(localization::message(keys::MANIFEST_FOREACH_SERIALISE_ITEM))?;
-    let serialized_bytes =
-        retained_size::json_value_bytes(&serialized_item, usize::MAX).unwrap_or(usize::MAX);
+    let serialized_bytes = retained_size::json_value_bytes(&serialized_item, usize::MAX)
+        .map_err(|error| super::charge::estimate_error(context, error))?;
     vars.insert("item".into(), serialized_item);
     vars.insert(
         "index".into(),

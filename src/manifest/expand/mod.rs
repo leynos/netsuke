@@ -7,10 +7,13 @@ use crate::manifest::budget::adapter::BudgetErrorExt;
 use anyhow::{Context, Result};
 use minijinja::Environment;
 
+mod charge;
 mod evaluation;
 #[cfg(test)]
 use evaluation::entry_name_hash;
 use evaluation::{inject_iteration_vars, parse_foreach_values, when_allows};
+
+use charge::{ItemCharger, estimate_error};
 
 /// Limit the number of filtered-entry records retained for telemetry.
 const FILTERED_ENTRY_RETENTION_LIMIT: usize = 64;
@@ -207,17 +210,22 @@ fn expand_foreach_target(
     let Some(expression) = map.get("foreach") else {
         return Ok(Vec::new());
     };
-    // Every admitted item retains one clone of this source, so its structural
-    // size is charged per item. Estimate it once, bounded by the configured
-    // limit. The refusal itself waits for the first item: an empty iterator
-    // clones nothing, so a large source is harmless there.
-    let source_bytes = retained_size::source_map_bytes(map, context.budget.expanded_bytes_limit());
     let values = parse_foreach_values(expression, context)?;
     let iter = values.try_iter().context(crate::localization::message(
         crate::localization::keys::MANIFEST_FOREACH_NOT_ITERABLE,
     ))?;
+    // Peek once so an empty iterator never estimates a source it will not
+    // clone: every admitted item retains one clone of this source, but an
+    // empty `foreach` clones nothing, so an oversized source is harmless.
+    let mut items = iter.enumerate().peekable();
+    let source_bytes = if items.peek().is_some() {
+        retained_size::source_map_bytes(map, context.budget.expanded_bytes_limit())
+            .map_err(|error| estimate_error(context, error))?
+    } else {
+        0
+    };
     let mut expanded = Vec::new();
-    for (index, item) in iter.enumerate() {
+    for (index, item) in items {
         let foreach_item = ForeachItem {
             source: map,
             source_bytes,
@@ -235,9 +243,8 @@ fn expand_foreach_target(
 struct ForeachItem<'a> {
     /// Holds the target or action mapping to clone after its budget charge.
     source: &'a ManifestMap,
-    /// Holds the modelled bytes retained by one source clone, or `None` when
-    /// the source alone cannot fit any admitted item.
-    source_bytes: Option<usize>,
+    /// Holds the modelled bytes retained by one source clone.
+    source_bytes: usize,
     /// Holds the current lazily consumed iterator item.
     item: &'a minijinja::value::Value,
     /// Identifies the zero-based iterator position.
@@ -250,36 +257,15 @@ fn expand_foreach_item(
     context: &ExpansionContext<'_>,
     report: &mut ExpansionReport,
 ) -> Result<Option<ManifestValue>> {
-    context
-        .budget
-        .check_foreach_cardinality(foreach_item.index)
-        .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
-    context
-        .budget
-        .charge_expanded_entry(ManifestBudgetStage::ExpansionAggregate)
-        .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
-    // A source that cannot fit any admitted clone is refused here, once an
-    // item exists; an empty iterator never reaches this point.
-    let source_bytes = foreach_item
-        .source_bytes
-        .ok_or_else(|| {
-            context
-                .budget
-                .expanded_bytes_exhaustion(ManifestBudgetStage::ExpansionAggregate)
-        })
-        .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
+    let charger = ItemCharger::new(context);
+    charger.charge_entry(foreach_item.index)?;
     // Refuse an item that cannot fit the remaining allowance before `when`
     // copies it into a temporary condition context.
     let item_bytes = retained_size::item_value_bytes(
         foreach_item.item,
         context.budget.remaining_expanded_bytes(),
     )
-    .ok_or_else(|| {
-        context
-            .budget
-            .expanded_bytes_exhaustion(ManifestBudgetStage::ExpansionAggregate)
-    })
-    .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
+    .map_err(|error| estimate_error(context, error))?;
     let resolution = when_allows(
         foreach_item.source,
         context,
@@ -294,56 +280,15 @@ fn expand_foreach_item(
         }
         WhenResolution::Conditional => true,
     };
-    charge_retained_bytes(source_bytes, item_bytes, context)?;
+    charger.charge_retained(foreach_item.source_bytes, item_bytes)?;
     let mut entry = clone_expansion_entry(foreach_item.source);
     if is_conditional {
         entry.insert("conditional".into(), ManifestValue::Bool(true));
     }
     let serialized_bytes =
-        inject_iteration_vars(&mut entry, foreach_item.item, foreach_item.index)?;
-    charge_serialized_growth(context, item_bytes, serialized_bytes)?;
+        inject_iteration_vars(&mut entry, context, foreach_item.item, foreach_item.index)?;
+    charger.charge_growth(item_bytes, serialized_bytes)?;
     Ok(Some(ManifestValue::Object(entry)))
-}
-
-/// Charge the source, item, and injected-key bytes retained by one expansion.
-fn charge_retained_bytes(
-    source_bytes: usize,
-    item_bytes: usize,
-    context: &ExpansionContext<'_>,
-) -> Result<()> {
-    let retained_bytes = source_bytes
-        .checked_add(item_bytes)
-        .and_then(|total| total.checked_add(retained_size::iteration_overhead()))
-        .ok_or_else(|| {
-            context
-                .budget
-                .expanded_bytes_exhaustion(ManifestBudgetStage::ExpansionAggregate)
-        })
-        .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
-    context
-        .budget
-        .charge_expanded_bytes(ManifestBudgetStage::ExpansionAggregate, retained_bytes)
-        .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
-    Ok(())
-}
-
-/// Charge modelled serialization growth beyond the item's earlier estimate.
-fn charge_serialized_growth(
-    context: &ExpansionContext<'_>,
-    item_bytes: usize,
-    serialized_bytes: usize,
-) -> Result<()> {
-    if serialized_bytes <= item_bytes {
-        return Ok(());
-    }
-    context
-        .budget
-        .charge_expanded_bytes(
-            ManifestBudgetStage::ExpansionAggregate,
-            serialized_bytes - item_bytes,
-        )
-        .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
-    Ok(())
 }
 
 /// Clone one source entry while dropping keys expansion itself consumes.

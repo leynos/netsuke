@@ -287,18 +287,27 @@ same node cost: bytes become one numeric node per byte, non-string keys add a
 key estimate plus a string node, undefined and null share one node, and an
 unknown plain object charges one node. Both estimators use checked arithmetic
 and an explicit work stack, and stop as soon as the total would exceed the
-ceiling.
+ceiling. Estimation is fallible in two distinguishable ways: `Exceeded` reports
+a ceiling or overflow, and `Iteration` carries the `MiniJinja` error for a
+value that could not be enumerated. The expansion boundary maps `Exceeded` to
+the expanded-byte exhaustion diagnostic and `Iteration` to a localized
+item-serialization diagnostic that keeps the engine error as its source, so an
+unreadable value is never reported as budget exhaustion.
 
 `when` is now evaluated against the borrowed source, so a filtered item is
 never cloned and never charged. The item estimate still runs first, so an item
 larger than the remaining allowance is refused even when `when` would filter
-it. A source estimate that exceeds the ceiling is refused only once an item
-exists, so an empty `foreach` retains nothing and succeeds. Retained items
-charge the source estimate, the item estimate, and the overhead of the `item`,
-`index`, `vars`, and `conditional` keys; after serialization, any modelled
-growth of `vars.item` is charged as a difference. The allowance is an operator
-setting that project configuration, including its `extends` chain, may narrow
-but not widen, and both build and manifest-query loads enforce it.
+it; a filtered item after retained ones therefore still needs its own estimate
+to fit the remaining allowance. A source estimate that exceeds the ceiling is
+refused only once an item exists, so an empty `foreach` retains nothing and
+succeeds. Retained items charge the source estimate, the item estimate, and the
+overhead of the `item`, `index`, `vars`, and `conditional` keys; after
+serialization, any modelled growth of `vars.item` is charged as a difference.
+One `ItemCharger` performs all three charges: the entry count and retained
+bytes are charged before the clone, and the growth charge follows
+serialization. The allowance is an operator setting that project configuration,
+including its `extends` chain, may narrow but not widen, and both build and
+manifest-query loads enforce it.
 
 Residual constraints are recorded here rather than claimed away:
 

@@ -6,7 +6,9 @@
 //! sequence. Filtered and limit-specific cases live in child modules.
 
 mod filters;
+mod growth;
 mod limits;
+mod properties;
 
 use crate::manifest::{
     ManifestBudgetLimits, ManifestMap, ManifestValue, budget::ManifestBudget,

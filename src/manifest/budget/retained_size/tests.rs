@@ -1,6 +1,7 @@
 //! Pin the structural estimator's model and its early-termination bounds.
 
 use super::*;
+use minijinja::value::{Enumerator, Object, ObjectRepr};
 use proptest::prelude::*;
 use std::sync::{Arc, Mutex};
 
@@ -21,6 +22,68 @@ fn json_strategy() -> impl Strategy<Value = ManifestValue> {
     })
 }
 
+/// Assert that an estimate succeeded with exactly the modelled bytes.
+fn assert_estimate(result: EstimateResult, expected: usize, message: &str) {
+    assert_eq!(result.expect(message), expected, "{message}");
+}
+
+/// Assert that an estimate stopped because it could not fit its ceiling.
+fn assert_exhausted(result: &EstimateResult, message: &str) {
+    assert!(
+        matches!(result, Err(EstimateError::Exceeded)),
+        "{message}: {result:?}"
+    );
+}
+
+/// Assert that an estimate reported a value it could not enumerate.
+fn assert_iteration_failure(result: &EstimateResult, message: &str) {
+    assert!(
+        matches!(result, Err(EstimateError::Iteration(_))),
+        "{message}: {result:?}"
+    );
+}
+
+/// Build an iterable value that claims a sequence but yields no iterator.
+fn opaque_iterable() -> Value {
+    /// Models a value whose kind promises iteration the engine cannot supply.
+    #[derive(Debug)]
+    struct OpaqueIterable;
+
+    impl Object for OpaqueIterable {
+        fn repr(self: &Arc<Self>) -> ObjectRepr {
+            ObjectRepr::Iterable
+        }
+
+        fn enumerate(self: &Arc<Self>) -> Enumerator {
+            Enumerator::NonEnumerable
+        }
+    }
+
+    Value::from_object(OpaqueIterable)
+}
+
+/// Build a map whose only key is an iterable the estimator cannot enumerate.
+fn map_with_opaque_key() -> Value {
+    /// Models a map whose key needs its own structural walk.
+    #[derive(Debug)]
+    struct OpaqueKeyMap;
+
+    impl Object for OpaqueKeyMap {
+        fn repr(self: &Arc<Self>) -> ObjectRepr {
+            ObjectRepr::Map
+        }
+
+        fn enumerate(self: &Arc<Self>) -> Enumerator {
+            Enumerator::KeyValueIter(Box::new(std::iter::once((
+                opaque_iterable(),
+                Value::from(1),
+            ))))
+        }
+    }
+
+    Value::from_object(OpaqueKeyMap)
+}
+
 #[test]
 fn undefined_null_bool_and_number_charge_one_node() {
     for value in [
@@ -29,35 +92,34 @@ fn undefined_null_bool_and_number_charge_one_node() {
         Value::from(true),
         Value::from(7),
     ] {
-        assert_eq!(
+        assert_estimate(
             item_value_bytes(&value, NODE_BYTES),
-            Some(NODE_BYTES),
-            "unexpected charge for {value:?}"
+            NODE_BYTES,
+            &format!("unexpected charge for {value:?}"),
         );
     }
 }
 
 #[test]
 fn strings_and_bytes_charge_their_payload() {
-    assert_eq!(
+    assert_estimate(
         json_value_bytes(&ManifestValue::String("abcd".into()), NODE_BYTES + 4),
-        Some(NODE_BYTES + 4),
-        "a JSON string must charge its node and payload"
+        NODE_BYTES + 4,
+        "a JSON string must charge its node and payload",
     );
-    assert_eq!(
+    assert_estimate(
         item_value_bytes(&Value::from("abcd"), NODE_BYTES + 4),
-        Some(NODE_BYTES + 4),
-        "a MiniJinja string must charge its node and payload"
+        NODE_BYTES + 4,
+        "a MiniJinja string must charge its node and payload",
     );
-    assert_eq!(
+    assert_estimate(
         item_value_bytes(&Value::from_bytes(vec![0; 4]), 5 * NODE_BYTES),
-        Some(5 * NODE_BYTES),
-        "bytes must charge one numeric node per byte"
+        5 * NODE_BYTES,
+        "bytes must charge one numeric node per byte",
     );
-    assert_eq!(
-        item_value_bytes(&Value::from_bytes(vec![0; 4]), 5 * NODE_BYTES - 1),
-        None,
-        "one byte below the byte charge must be refused"
+    assert_exhausted(
+        &item_value_bytes(&Value::from_bytes(vec![0; 4]), 5 * NODE_BYTES - 1),
+        "one byte below the byte charge must be refused",
     );
 }
 
@@ -68,15 +130,14 @@ fn non_string_keys_charge_a_key_estimate_and_a_string_node() {
     let value = Value::from_serialize(&map);
     let expected = 4 * NODE_BYTES + size_of::<String>() + INDEX_ENTRY_OVERHEAD;
 
-    assert_eq!(
+    assert_estimate(
         item_value_bytes(&value, expected),
-        Some(expected),
-        "a numeric key must charge its estimate and a string node"
+        expected,
+        "a numeric key must charge its estimate and a string node",
     );
-    assert_eq!(
-        item_value_bytes(&value, expected - 1),
-        None,
-        "one byte below the numeric-key charge must be refused"
+    assert_exhausted(
+        &item_value_bytes(&value, expected - 1),
+        "one byte below the numeric-key charge must be refused",
     );
 }
 
@@ -90,8 +151,8 @@ fn source_estimates_skip_keys_expansion_removes() {
         .expect("retained fixture must parse");
 
     assert_eq!(
-        source_map_bytes(&full, usize::MAX),
-        source_map_bytes(&retained, usize::MAX),
+        source_map_bytes(&full, usize::MAX).expect("the fixture must fit an unbounded ceiling"),
+        source_map_bytes(&retained, usize::MAX).expect("the fixture must fit an unbounded ceiling"),
         "foreach and when must not contribute to the retained source estimate"
     );
 }
@@ -101,10 +162,9 @@ fn traversal_stops_at_the_ceiling_for_an_endless_iterable() {
     let endless = || std::iter::repeat_with(|| Value::from(1));
     let value = Value::make_object_iterable((), move |()| Box::new(endless()));
 
-    assert_eq!(
-        item_value_bytes(&value, 1_000),
-        None,
-        "an endless iterable must stop at the ceiling"
+    assert_exhausted(
+        &item_value_bytes(&value, 1_000),
+        "an endless iterable must stop at the ceiling",
     );
 }
 
@@ -132,9 +192,25 @@ fn self_referential_map_key_stops_at_the_ceiling_without_recursion() {
         .expect("spawn estimator thread")
         .join()
         .expect("the estimator must not overflow its thread stack");
-    assert_eq!(
-        outcome, None,
-        "a self-referential map key must stop at the ceiling"
+    assert_exhausted(
+        &outcome,
+        "a self-referential map key must stop at the ceiling",
+    );
+}
+
+#[test]
+fn non_enumerable_item_reports_an_iteration_failure() {
+    assert_iteration_failure(
+        &item_value_bytes(&opaque_iterable(), usize::MAX),
+        "an item that cannot be enumerated must not be reported as a ceiling refusal",
+    );
+}
+
+#[test]
+fn non_enumerable_map_key_reports_an_iteration_failure() {
+    assert_iteration_failure(
+        &item_value_bytes(&map_with_opaque_key(), usize::MAX),
+        "a non-string key that cannot be enumerated must keep its own failure",
     );
 }
 

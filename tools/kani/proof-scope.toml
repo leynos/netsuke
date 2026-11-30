@@ -107,6 +107,7 @@ sources = [
   "src/manifest/env/mod.rs",
   "src/manifest/env/reader.rs",
   "src/manifest/env/telemetry.rs",
+  "src/manifest/expand/charge.rs",
   "src/manifest/expand/evaluation.rs",
   "src/manifest/expand/mod.rs",
   "src/manifest/glob/base.rs",
