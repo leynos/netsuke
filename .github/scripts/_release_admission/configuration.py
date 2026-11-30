@@ -163,19 +163,56 @@ def resolve_configuration(
         :attr:`Configuration.sinks`. :attr:`Configuration.output` is empty:
         see :func:`require_workflow_output` for why it arrives later.
 
-    Raises
-    ------
-    ConfigurationError
-        If a required variable is absent or empty, or if an enforcing run
-        leaves the tag or the evidence file unset.
+    A missing or unusable input reaches the caller as a
+    :class:`ConfigurationError` from :func:`_read_settings`.
 
     Notes
     -----
     The artefact spellings reach the sinks here and are never read again.
     """
-    # Required variables are resolved first, and the artefacts are created
-    # after them, because that is the order the shell refused them in and the
-    # contract tests pin each refusal's position.
+    return _build_configuration(_read_settings(variables), variables, destination)
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _Settings:
+    """Hold the environment values before they are assembled into settings.
+
+    Reading and refusing an input is a different step from assembling the value
+    the gate runs with, and each step stays short enough to read alone.
+    """
+
+    repository: str
+    revision: str
+    run_id: str
+    tag: str
+    evidence_file: str
+    enforcement: str
+    max_evidence_age_seconds: str
+    timeout_seconds: str
+    event_name: str
+    pull_request_head: str
+    producer_trusted: bool
+    evidence_digest: str
+
+
+def _read_settings(variables: cabc.Mapping[str, str]) -> _Settings:
+    """Read the environment the gate was told, refusing an unusable value.
+
+    Required variables are resolved first, and the artefacts are created after
+    this step, because that is the order the shell refused them in and the
+    contract tests pin each refusal's position.
+
+    Returns
+    -------
+    _Settings
+        The values read from the environment.
+
+    Raises
+    ------
+    ConfigurationError
+        If a required variable is absent or empty, or if an enforcing run
+        leaves the tag or the evidence file unset.
+    """
     repository = _required(variables, REPOSITORY_VARIABLE, REPOSITORY_DIAGNOSTIC)
     revision = _required(variables, REVISION_VARIABLE, REVISION_DIAGNOSTIC)
     run_id = _required(variables, RUN_ID_VARIABLE, RUN_ID_DIAGNOSTIC)
@@ -190,13 +227,13 @@ def resolve_configuration(
         raise ConfigurationError(evidence.TAG_DIAGNOSTIC)
     if refusing and not evidence_file:
         raise ConfigurationError(evidence.EVIDENCE_FILE_DIAGNOSTIC)
-    return Configuration(
+    return _Settings(
         repository=repository,
         revision=revision,
         run_id=run_id,
         tag=tag,
         evidence_file=evidence_file,
-        output="",
+        enforcement=enforcement,
         max_evidence_age_seconds=environment.optional(
             variables,
             evidence.MAX_AGE_VARIABLE,
@@ -205,7 +242,6 @@ def resolve_configuration(
         timeout_seconds=environment.optional(
             variables, TIMEOUT_VARIABLE, str(policy.DEFAULT_OPERATION_TIMEOUT_SECONDS)
         ),
-        enforcement=enforcement,
         event_name=environment.optional(variables, EVENT_NAME_VARIABLE, ""),
         pull_request_head=environment.optional(
             variables, PULL_REQUEST_HEAD_VARIABLE, ""
@@ -216,6 +252,36 @@ def resolve_configuration(
         evidence_digest=environment.optional(
             variables, evidence.EVIDENCE_DIGEST_VARIABLE, ""
         ),
+    )
+
+
+def _build_configuration(
+    settings: _Settings,
+    variables: cabc.Mapping[str, str],
+    destination: Destination,
+) -> Configuration:
+    """Assemble the resolved settings into the value the gate runs with.
+
+    Returns
+    -------
+    Configuration
+        The settings, with the adapter programs and sinks the run is wired from
+        and both artefact spellings inside its sinks.
+    """
+    return Configuration(
+        repository=settings.repository,
+        revision=settings.revision,
+        run_id=settings.run_id,
+        tag=settings.tag,
+        evidence_file=settings.evidence_file,
+        output="",
+        max_evidence_age_seconds=settings.max_evidence_age_seconds,
+        timeout_seconds=settings.timeout_seconds,
+        enforcement=settings.enforcement,
+        event_name=settings.event_name,
+        pull_request_head=settings.pull_request_head,
+        producer_trusted=settings.producer_trusted,
+        evidence_digest=settings.evidence_digest,
         programs=commands.Programs.from_environment(variables),
         sinks=telemetry.Sinks(
             metrics_file=destination.metrics_file.configured,
