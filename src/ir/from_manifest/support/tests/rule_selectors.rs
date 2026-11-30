@@ -130,7 +130,7 @@ fn small_rule_selector_keeps_the_untruncated_diagnostic(en_localizer: EnLocalize
 #[rstest::rstest]
 fn one_omitted_name_selects_the_singular_variant(en_localizer: EnLocalizer) {
     let _localizer = en_localizer;
-    let names: Vec<String> = (0..MAX_REPORTED_RULE_SELECTORS + 1)
+    let names: Vec<String> = (0..=MAX_REPORTED_RULE_SELECTORS)
         .rev()
         .map(|index| format!("name_{index:02}"))
         .collect();
@@ -180,6 +180,11 @@ proptest! {
     ) {
         let selected = smallest_names(&names, limit);
         prop_assert!(selected.len() <= limit.min(names.len()));
-        prop_assert!(selected.windows(2).all(|pair| pair[0] <= pair[1]));
+        prop_assert!(
+            selected
+                .iter()
+                .zip(selected.iter().skip(1))
+                .all(|(left, right)| left <= right)
+        );
     }
 }
