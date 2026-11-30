@@ -31,7 +31,7 @@ pub(super) mod support;
 
 mod detector;
 
-mod diagnostic_budget;
+mod diagnostics;
 
 mod scan_counter;
 use self::detector::CycleDetector;
@@ -73,7 +73,7 @@ pub(crate) struct CycleDetectionReport {
 pub(crate) fn analyse(graph: &BuildGraph) -> CycleDetectionReport {
     let mut detector = CycleDetector::new(graph);
     let cycle = detector.detect();
-    if detector.missing_dependencies_truncated {
+    if detector.missing_dependencies.is_truncated() {
         tracing::warn!(
             retained_records = detector.missing_dependencies.len(),
             "missing-dependency diagnostics truncated at the byte budget",
@@ -81,7 +81,7 @@ pub(crate) fn analyse(graph: &BuildGraph) -> CycleDetectionReport {
     }
     CycleDetectionReport {
         cycle,
-        missing_dependencies: detector.missing_dependencies,
+        missing_dependencies: detector.missing_dependencies.into_records(),
     }
 }
 

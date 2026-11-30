@@ -36,7 +36,7 @@ fn assert_missing_deps(case: &MissingDepsCase<'_>) -> Result<()> {
         "expected no cycle, got {visit:?}"
     );
     ensure!(
-        detector.missing_dependencies.as_slice() == expected.as_slice(),
+        detector.missing_dependencies.records() == expected.as_slice(),
         "missing dependencies {:?} did not match {expected:?}",
         detector.missing_dependencies
     );

@@ -259,7 +259,7 @@ fn missing_dependency_retention_stays_within_the_declared_byte_budget() -> Resul
     let report = analyse(&graph);
 
     ensure!(report.cycle.is_none(), "the generated graph is acyclic");
-    let budget = super::diagnostic_budget::missing_dependency_budget(&graph);
+    let budget = super::diagnostics::missing_dependency_budget(&graph);
     let retained: usize = report
         .missing_dependencies
         .iter()
