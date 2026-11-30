@@ -64,12 +64,16 @@
 //!   runs reported caller status 0 while the unit was retained as failed with
 //!   `Result=timeout`.
 //!
-//! The second shape is the explanation for a failed `netsuke-kani-wrapper-*-ok`
-//! unit left behind by an earlier run of this suite: the `-ok` in the name is
+//! The second shape is a *reachable* cause for a failed
+//! `netsuke-kani-wrapper-*-ok` unit left behind by an earlier run of this
+//! suite, not the established cause of those units. The `-ok` in the name is
 //! the scenario, not a claim about the scope, and a short cap on a loaded host
-//! is enough to fail a scope whose payload exited zero. No wrapper flag was at
-//! fault. The routine scenarios therefore use a wide runtime cap and never
-//! assert a timing bound, while the timeout scenarios keep the short one.
+//! is enough to fail a scope whose payload exited zero. Those particular units
+//! had been reset before the investigation began and their journal no longer
+//! covers the date, so what they recorded cannot be recovered and no wrapper
+//! flag is claimed to have been at fault. The routine scenarios therefore use a
+//! wide runtime cap and never assert a timing bound, which removes the reachable
+//! cause, while the timeout scenarios keep the short one.
 //!
 //! # Collection, and when not to collect
 //!

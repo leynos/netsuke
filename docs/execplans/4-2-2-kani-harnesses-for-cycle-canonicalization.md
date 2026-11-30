@@ -1227,6 +1227,10 @@ collected:
 
 ```bash
 rundir=$(mktemp -d /tmp/kani-ir-netsuke-4-2-2-kani-harnesses-for-cycle-canonicalization.XXXXXXXX)
+[ -n "$rundir" ] || {
+    echo "could not allocate a run directory" >&2
+    exit 1
+}
 capture=$rundir/output.log
 unit=netsuke-kani-${rundir##*/}
 caller_status=0

@@ -1239,6 +1239,10 @@ group it inherited, so the signal still reaches it.
 
 ```bash
 rundir=$(mktemp -d /tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation.XXXXXXXX)
+[ -n "$rundir" ] || {
+    echo "could not allocate a run directory" >&2
+    exit 1
+}
 capture=$rundir/output.log
 unit=netsuke-kani-${rundir##*/}
 caller_status=0
