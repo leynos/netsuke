@@ -187,6 +187,7 @@ fn action(recipe: Recipe) -> Action {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     }
 }
 

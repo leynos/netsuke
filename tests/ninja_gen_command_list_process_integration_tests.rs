@@ -65,6 +65,7 @@ fn run_command_list_with_progress(
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let edge = BuildEdge {
         action_id: "chain".into(),

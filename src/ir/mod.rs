@@ -21,6 +21,7 @@
 //!     deps_format: None,
 //!     pool: None,
 //!     restat: false,
+//!     names_hidden_output: false,
 //! };
 //! let mut graph = BuildGraph::default();
 //! graph.actions.insert("a".into(), action);
@@ -40,5 +41,5 @@ pub use cmd_interpolate::{INS_TOKEN, OUTS_TOKEN};
 pub(crate) use cmd_interpolate::shared_power_shell_entry_is_neutral;
 pub use graph::{
     Action, BuildEdge, BuildGraph, DependencyOrder, EdgeArena, EdgeId, EdgeOutputVisibility,
-    IrGenError,
+    HIDDEN_OUTPUT_VARIABLE, IrGenError,
 };

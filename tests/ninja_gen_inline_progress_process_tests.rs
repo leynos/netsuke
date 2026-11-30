@@ -90,6 +90,7 @@ fn command_action(command: StringOrList, description: Option<&str>) -> Action {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     }
 }
 

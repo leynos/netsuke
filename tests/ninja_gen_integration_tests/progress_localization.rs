@@ -92,6 +92,7 @@ fn arabic_generation_preserves_fluent_isolates_and_sanitizes_input() -> Result<(
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let edge = BuildEdge {
         action_id: "rtl-progress".into(),

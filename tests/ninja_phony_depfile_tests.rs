@@ -88,6 +88,7 @@ fn action(command: &str, depfile: Option<&str>, deps: Option<&str>) -> Action {
         deps_format: deps.map(str::to_owned),
         pool: None,
         restat: false,
+        names_hidden_output: false,
     }
 }
 

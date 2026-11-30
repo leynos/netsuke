@@ -22,6 +22,7 @@ pub(super) fn make_action(description: Option<&str>) -> Action {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     }
 }
 

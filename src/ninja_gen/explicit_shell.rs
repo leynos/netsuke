@@ -47,7 +47,7 @@ pub fn generate_with_shell(
 ///         isolation: CommandIsolation::Shared,
 ///     },
 ///     description: None, depfile: None, deps_format: None,
-///     pool: None, restat: false
+///     pool: None, restat: false, names_hidden_output: false
 /// });
 /// graph.insert_edge(BuildEdge {
 ///     action_id: "a".into(), inputs: Vec::new(),

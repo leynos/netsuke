@@ -293,7 +293,52 @@ pub struct Action {
     pub pool: Option<String>,
     /// Flag mirroring Ninja's `restat` behaviour for timestamp stability.
     pub restat: bool,
+    /// Whether this action's recipe names its edge's hidden executable output.
+    ///
+    /// An executable `phony` edge runs its recipe against a hidden output
+    /// beneath `.netsuke/phony`, and the declared names become a native Ninja
+    /// `phony` alias. Ninja compares every output fact about that edge —
+    /// including a Makefile-style depfile's primary target — against the hidden
+    /// path, which no recipe can spell: `{{ outs }}` is lowered from the
+    /// declared names, and a recipe dollar stays a literal shell dollar.
+    ///
+    /// An action that sets this flag receives the hidden path in the reserved
+    /// [`HIDDEN_OUTPUT_VARIABLE`] environment variable instead. Only a
+    /// programmatic caller can set it, because the manifest loader always uses
+    /// the default. An eligible edge overrides its rule's command to export the
+    /// variable, so the recipe reads it as an ordinary shell variable.
+    ///
+    /// A graph that attaches an opted-in action to an edge without a hidden
+    /// output is refused before any Ninja text is written.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub names_hidden_output: bool,
 }
+
+/// Return whether a flag still holds its default, so Serde can omit it.
+///
+/// Omitting the default keeps every action digest and every generated file
+/// byte-identical for callers that do not opt in.
+const fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// Reserved environment variable carrying an executable `phony` hidden output.
+///
+/// The generator assigns this variable in a prelude prepended to the recipe of
+/// an edge whose action sets [`Action::names_hidden_output`], and exports it
+/// before the recipe runs. POSIX and Bash recipes read `"$NETSUKE_PHONY_OUT"`;
+/// PowerShell recipes read `$env:NETSUKE_PHONY_OUT`. The variable is reserved
+/// for this purpose, so a recipe must not expect an inherited value of its own
+/// to survive.
+///
+/// # Examples
+///
+/// ```
+/// use netsuke::ir::HIDDEN_OUTPUT_VARIABLE;
+///
+/// assert_eq!(HIDDEN_OUTPUT_VARIABLE, "NETSUKE_PHONY_OUT");
+/// ```
+pub const HIDDEN_OUTPUT_VARIABLE: &str = "NETSUKE_PHONY_OUT";
 
 /// Desired visibility for output produced by one build edge.
 ///

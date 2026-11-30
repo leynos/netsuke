@@ -29,6 +29,7 @@ fn generate_posix(graph: &BuildGraph) -> Result<String, NinjaGenError> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     BuildEdge {
         action_id: "a".into(),
@@ -59,6 +60,7 @@ fn generate_posix(graph: &BuildGraph) -> Result<String, NinjaGenError> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     BuildEdge {
         action_id: "compile".into(),
@@ -87,6 +89,7 @@ fn generate_posix(graph: &BuildGraph) -> Result<String, NinjaGenError> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     BuildEdge {
         action_id: "b".into(),
@@ -115,6 +118,7 @@ fn generate_posix(graph: &BuildGraph) -> Result<String, NinjaGenError> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     BuildEdge {
         action_id: "b".into(),
@@ -143,6 +147,7 @@ fn generate_posix(graph: &BuildGraph) -> Result<String, NinjaGenError> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     BuildEdge {
         action_id: "b".into(),
@@ -171,6 +176,7 @@ fn generate_posix(graph: &BuildGraph) -> Result<String, NinjaGenError> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     BuildEdge {
         action_id: "b".into(),
@@ -230,6 +236,7 @@ fn generate_multiline_script_snapshot() {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     graph

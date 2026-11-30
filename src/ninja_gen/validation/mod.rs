@@ -179,6 +179,7 @@ mod tests {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         }
     }
 
@@ -194,6 +195,7 @@ mod tests {
                 deps_format: None,
                 pool: pool.map(str::to_owned),
                 restat: false,
+                names_hidden_output: false,
             },
         );
         graph
@@ -259,6 +261,7 @@ mod tests {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         };
         assert!(matches!(
             validate_action_recipe(&action, 1, RecipeShell::PowerShell),

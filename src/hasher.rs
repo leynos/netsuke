@@ -21,6 +21,7 @@
 //!     deps_format: None,
 //!     pool: None,
 //!     restat: false,
+//!     names_hidden_output: false,
 //! };
 //! let hash = ActionHasher::hash(&action).expect("failed to hash action");
 //! assert!(!hash.is_empty());
