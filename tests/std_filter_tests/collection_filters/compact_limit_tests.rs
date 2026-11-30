@@ -286,47 +286,27 @@ fn compact_accepts_a_small_empty_repetition() -> Result<()> {
     Ok(())
 }
 
-/// A reverse-sliced subject is compacted in its sliced order.
+/// A sliced subject is compacted in its sliced order, in either direction.
 ///
-/// Distinct retained values make the assertion order-sensitive: three
-/// identical members would survive a reordering just as well. `MiniJinja`
-/// materialises a reverse slice inside the iterator factory that `try_iter()`
-/// invokes, before `compact` can charge a member; ADR-0050 Addendum G records
-/// that upstream constraint.
-#[test]
-fn compact_preserves_a_reverse_sliced_subject() -> Result<()> {
+/// Distinct retained values make the assertions order-sensitive: identical
+/// members would survive a reordering just as well. The positive direction is
+/// a lazy `skip`; a very large start still costs the engine one scan inside
+/// `next()`. The reverse direction materialises its source inside the iterator
+/// factory that `try_iter()` invokes, before `compact` can charge a member.
+/// ADR-0050 Addendum G records both upstream constraints.
+#[rstest]
+#[case::reverse("{{ (['a', 'b', 'c', ''])[::-1] | compact | join(',') }}", "c,b,a")]
+#[case::positive("{{ (['', 'a', 'b', 'c'])[2:] | compact | join(',') }}", "b,c")]
+fn compact_preserves_a_sliced_subjects_order(
+    #[case] template: &str,
+    #[case] expected: &str,
+) -> Result<()> {
     let env = fallible::stdlib_env()?;
     let output = env
-        .render_str(
-            "{{ (['a', 'b', 'c', ''])[::-1] | compact | join(',') }}",
-            context! {},
-        )
-        .context("a reverse-sliced subject must compact in sliced order")?;
+        .render_str(template, context! {})
+        .context("a sliced subject must compact in sliced order")?;
     ensure!(
-        output == "c,b,a",
-        "compact must retain the non-blank members of a reverse slice in order, but rendered \
-         {output}"
-    );
-    Ok(())
-}
-
-/// A positively sliced subject is compacted from its slice start.
-///
-/// The positive direction is a lazy `skip`, so it is supported directly; a
-/// very large start still costs the engine one scan inside `next()`, which is
-/// the same engine-level constraint the reverse slice has. Distinct values
-/// keep the assertion order-sensitive.
-#[test]
-fn compact_preserves_a_positively_sliced_subject() -> Result<()> {
-    let env = fallible::stdlib_env()?;
-    let output = env
-        .render_str(
-            "{{ (['', 'a', 'b', 'c'])[2:] | compact | join(',') }}",
-            context! {},
-        )
-        .context("a positively sliced subject must compact from its start")?;
-    ensure!(
-        output == "b,c",
+        output == expected,
         "compact must retain the sliced members in order, but rendered {output}"
     );
     Ok(())
