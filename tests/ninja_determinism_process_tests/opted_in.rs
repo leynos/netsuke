@@ -14,6 +14,7 @@ use super::{Bundle, open_workspace, read_sidecars};
 use anyhow::{Context, Result, anyhow, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
+use std::io::Write as _;
 use std::process::Command;
 
 // ---------------------------------------------------------------------------
@@ -130,8 +131,10 @@ fn opted_in_bundle_worker() -> Result<()> {
     };
     stage_opted_in_bundle(Utf8Path::new(&directory))?;
     // A marker the parent requires: a selector that matches no test would
-    // otherwise exit successfully and look like a staged bundle.
-    println!("{STAGED_MARKER}");
+    // otherwise exit successfully and look like a staged bundle. It goes to
+    // standard error because the lint forbids `println!` outside a CLI.
+    writeln!(std::io::stderr().lock(), "{STAGED_MARKER}")
+        .context("report that the worker staged a bundle")?;
     Ok(())
 }
 
@@ -157,9 +160,9 @@ fn emit_opted_in_once() -> Result<Bundle> {
         String::from_utf8_lossy(&status.stderr),
     );
     ensure!(
-        String::from_utf8_lossy(&status.stdout).contains(STAGED_MARKER),
+        String::from_utf8_lossy(&status.stderr).contains(STAGED_MARKER),
         "the worker must stage a bundle; a selector that matches no test exits zero silently: {}",
-        String::from_utf8_lossy(&status.stdout),
+        String::from_utf8_lossy(&status.stderr),
     );
     let root = open_workspace(&directory)?;
     let build_file = root

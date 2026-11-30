@@ -15,7 +15,7 @@
 
 use crate::ast::{CommandIsolation, Recipe, StringOrList};
 use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder, EdgeOutputVisibility};
-use crate::ninja_gen::{GeneratedNinja, NinjaGenError, generate_bundle};
+use crate::ninja_gen::{GeneratedNinja, generate_bundle};
 use camino::Utf8PathBuf;
 use rstest::rstest;
 
