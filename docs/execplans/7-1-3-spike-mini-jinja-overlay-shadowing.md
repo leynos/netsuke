@@ -192,7 +192,7 @@ committed work only (stage new files with `git add -N` first when counting a
 dirty tree):
 
 ```sh
-git diff --numstat d0b073783 HEAD -- . ':(exclude)docs/execplans/' |
+git diff --numstat f50c3e8ed HEAD -- . ':(exclude)docs/execplans/' |
   awk '{ net = $1 - $2
          cat = ($3 ~ /^src\// || $3 ~ /proptest-regressions\//) ? "code" \
              : ($3 ~ /^docs\//) ? "docs" : "config"
@@ -569,6 +569,17 @@ Entries are by the planning agent unless stated otherwise.
   in #1139 with a `dylint.toml` change. The new base also brings the
   macro-aware cognitive-complexity ceiling of 9 (#1153), now a constraint. The
   tolerance base and every line reference in this plan were updated.
+- D22 (2026-12-01). Decision: rebase the completed branch onto `origin/main`
+  at `f50c3e8ed` before publication; the PR was `CONFLICTING` and five commits
+  behind. Replayed all eight branch commits with Git's built-in text merge
+  (`zdiff3`) under the command-scoped Weave bypass, because user-wide managed
+  enrolment selects Weave for `*.rs` and this is an unattended multi-commit
+  replay. One conflict: `docs/contents.md` gained main's 4-3-2 execplan entry
+  and this branch's 7-1-3 entry; both were kept, and the 7-1-3 description was
+  updated from "Approval-gated plan" to the completed evidence. The tolerance
+  base moved from `d0b073783` to `f50c3e8ed`, and the range-diff shows the
+  remaining seven commits unchanged. Effect on remaining work: gates and the
+  tolerance count were rerun on the rebased candidate.
 - D21 (2026-12-01). Decision: filtered registration was not needed (A11). The
   rebinding mechanism discharged A3 to A10, in particular
   `kernel::every_bounded_prelude_rebinds_positionally`,
@@ -645,8 +656,10 @@ Planning only up to 2026-12-01; implementation then proceeded.
 
 ## Context and orientation
 
-Baseline: `d0b073783` (`origin/main`, 2026-11-30); the planning branch is
-rebased onto it. The macro, overlay, and expression sources under
+Baseline: the planning work began at `d0b073783` (`origin/main`, 2026-11-30)
+and the completed branch was rebased onto `f50c3e8ed` (`origin/main`,
+2026-12-01) for publication (D22); the line references below are those of the
+planning baseline. The macro, overlay, and expression sources under
 `src/manifest/jinja_macros/` and `src/manifest/test_surface/` are unchanged
 since the first baseline (`5c707ef33`). `Cargo.toml:116` requires
 `minijinja = "2.24.0"` with `fuel` and `loader` on top of default features;
@@ -723,7 +736,8 @@ files explicitly and carry roughly 20% contingency.
 
 ## Conformance basis
 
-Upstream artefacts at baseline `d0b073783`:
+Upstream artefacts as identified at the planning baseline `d0b073783` (the
+feature diff is published on top of `f50c3e8ed`, D22):
 
 - `docs/roadmap.md` 7.1.3 (lines 1543-1551): RM-1, pin `add_function`
   replacement; RM-2, rewrite the prelude for substituted names; RM-3, pin
