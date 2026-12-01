@@ -249,7 +249,7 @@ fn path_components(path: &str) -> Vec<&str> {
 }
 
 /// Whether two output paths name the same output.
-fn same_output(left: &str, right: &str) -> bool {
+pub(super) fn same_output(left: &str, right: &str) -> bool {
     path_components(left) == path_components(right)
 }
 

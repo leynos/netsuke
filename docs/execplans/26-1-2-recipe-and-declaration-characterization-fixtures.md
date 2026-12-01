@@ -524,7 +524,7 @@ What exists now:
 - Four issues: #1231 (duplicate rule names in an uncomposed manifest), #1232
   (lexically aliased output paths), #1233 (empty and blank scalar commands),
   and #1234 (`defaults` resolution). Every `Hold` cites one.
-- 88 corpus manifests and a typed ledger with 72 `Preserve`, 16 `Replace`, and
+- 88 corpus manifests and a typed ledger with 67 `Preserve`, 16 `Replace`, and
   5 `Hold` rows.
 - An independent selection model, six contracts with negatives, a command-line
   suite, six diagnostic snapshots, two lint-consumer tests, five BDD scenarios,
@@ -1673,14 +1673,16 @@ var/selector_with_isolation:
 ```
 
 Save this script outside the repository and run
-`python3 probe.py target/debug/netsuke <this plan>`. It prints the exit
-statuses of `generate`, `graph`, `help targets`, and `check`, and the last
-cause.
+`python3 probe.py "$PWD/target/debug/netsuke" <this plan>`. The binary must be
+absolute: each run happens in a temporary workspace, so a relative path would
+resolve inside that workspace instead. It prints the exit statuses of
+`generate`, `graph`, `help targets`, and `check`, and the last cause.
 
 ```python
 import os, pathlib, re, subprocess, sys, tempfile
 
-binary, plan = sys.argv[1], pathlib.Path(sys.argv[2]).read_text()
+binary = os.path.abspath(sys.argv[1])
+plan = pathlib.Path(sys.argv[2]).read_text()
 block = plan.split("# characterization-inputs\n", 1)[1].split("```", 1)[0]
 env = {k: v for k, v in os.environ.items() if not k.startswith("NETSUKE")}
 for entry in re.split(r"^(?=\S)", block, flags=re.M):

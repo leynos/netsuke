@@ -3364,11 +3364,14 @@ renderer emits an empty edge-level `pool =` only when the shared rule declares
 edge-level choice does not affect action identity.
 
 - Actions are deduplicated using a SHA-256 hash of a canonical JSON
-  serialization of the parsed action. A recipe that refers to `ins` or `outs`
-  embeds shell-quoted file paths once interpolated, so two such targets share
-  an identifier only when both the command text and file sets match exactly. A
-  command with no placeholder acquires no path text at all, so two targets
-  whose command has no marker share one action whatever their outputs. The
+  serialization of the parsed action — its recipe, description, and execution
+  metadata — so two targets share an identifier only when every hashed field
+  agrees. A recipe that refers to `ins` or `outs` additionally embeds
+  shell-quoted file paths once interpolated, so its text differs with the
+  target's file sets; a recipe that uses only `ins` can therefore still share
+  an action across different outputs. A command with no placeholder acquires no
+  path text at all, so two targets whose command has no marker share one action
+  whatever their outputs, unless their selected-rule descriptions differ. The
   lowercase hex hash conforms to Ninja's rule-name grammar, so manifest
   lowering never produces an identifier the Ninja writer must reject. A caller
   that constructs `BuildGraph` directly must supply action keys and

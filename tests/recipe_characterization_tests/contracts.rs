@@ -19,7 +19,17 @@ use crate::{
 ///
 /// Returns an error naming each file without a row and each row without a file.
 pub fn corpus_files_match_ledger_rows(corpus: &[String], rows: &[Row]) -> Result<()> {
-    let row_paths: Vec<String> = rows.iter().map(Row::manifest_path).collect();
+    let mut row_paths: Vec<String> = rows.iter().map(Row::manifest_path).collect();
+    // Two rows for one manifest would satisfy both membership checks while
+    // breaking the "exactly one ledger row" contract, so duplicates are
+    // rejected before the counterparts are compared.
+    row_paths.sort();
+    let duplicate = row_paths.windows(2).find(|pair| pair[0] == pair[1]);
+    ensure!(
+        duplicate.is_none(),
+        "ledger names one manifest twice: {:?}",
+        duplicate.map(|pair| pair[0].clone())
+    );
     let missing_rows: Vec<&String> = corpus
         .iter()
         .filter(|path| !row_paths.iter().any(|row| row == *path))
@@ -131,6 +141,16 @@ fn check_row_outcome(
     manifest_of: &impl Fn(&Row) -> Result<netsuke::ast::NetsukeManifest>,
 ) -> Result<()> {
     // A row whose manifest does not load has no lowered model to compare.
+    // The inequality between a `Replace` row's replacement and its observation
+    // is model-independent, so it is checked before a manifest that will not
+    // load can skip the row.
+    if let Intent::Replace { by, .. } = &row.intent {
+        ensure!(
+            *by != row.observed,
+            "{} is a Replace row whose replacement equals its observation",
+            row.id
+        );
+    }
     let Ok(manifest) = manifest_of(row) else {
         return Ok(());
     };
@@ -157,11 +177,6 @@ fn check_row_outcome(
 /// else. A row whose model intent is a lowering error or a lowered graph is
 /// claiming that delegation is not involved, which contradicts `Replace`.
 fn check_replacement(row: &Row, by: &Observed, intended: &IntendedOutcome) -> Result<()> {
-    ensure!(
-        *by != row.observed,
-        "{} is a Replace row whose replacement equals its observation",
-        row.id
-    );
     let expected = match intended {
         IntendedOutcome::DelegationUnsupported { .. } => {
             Observed::LowerRejected(crate::ledger::LowerRejection::RuleDelegationUnsupported {

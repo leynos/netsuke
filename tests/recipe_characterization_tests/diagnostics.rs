@@ -85,6 +85,32 @@ fn normalize(stderr: &str) -> String {
         .to_owned()
 }
 
+/// Assert that a JSON document's diagnostic causes carry `expected`.
+///
+/// The document is parsed rather than searched as text, and the cause list is
+/// checked separately from the snapshot, so exchanging two scenarios' causes
+/// fails even after a snapshot is accepted.
+fn ensure_cause(json: &str, expected: &str) -> Result<()> {
+    let document: serde_json::Value =
+        serde_json::from_str(json).context("the JSON diagnostic should parse")?;
+    let causes = document
+        .get("diagnostics")
+        .and_then(|diagnostics| diagnostics.get(0))
+        .and_then(|diagnostic| diagnostic.get("causes"))
+        .and_then(serde_json::Value::as_array)
+        .context("the document should carry a cause list")?;
+    let joined = causes
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .collect::<Vec<_>>()
+        .join("\n");
+    ensure!(
+        joined.contains(expected),
+        "the causes should state {expected:?}: {joined}"
+    );
+    Ok(())
+}
+
 /// Assert that a stream resolves one snapshot, named for the case and form.
 macro_rules! assert_case_snapshot {
     ($name:literal, $text:expr) => {
@@ -115,6 +141,7 @@ fn empty_rule_diagnostic() -> Result<()> {
         json.contains("\"code\": null"),
         "a lowering failure carries a null code: {json}"
     );
+    ensure_cause(&json, "must reference a rule")?;
     assert_case_snapshot!("empty_rule_json", json);
     Ok(())
 }
@@ -131,9 +158,12 @@ fn multiple_rules_diagnostic() -> Result<()> {
         human.contains("must reference a single rule"),
         "the plural selector should be the reported cause: {human}"
     );
+    // The rendered list is `["r", "s"]`; asserting the whole ordered list
+    // fails on a missing or transposed name, which two substring checks would
+    // not.
     ensure!(
-        human.contains('r') && human.contains('s'),
-        "the sorted names should be reported: {human}"
+        human.contains("[\"r\", \"s\"]"),
+        "the sorted names should be reported as [\"r\", \"s\"]: {human}"
     );
     assert_case_snapshot!("multiple_rules_human", human);
     let json = diagnose(CASES[1].1, true)?;
@@ -141,6 +171,7 @@ fn multiple_rules_diagnostic() -> Result<()> {
         json.contains("\"code\": null"),
         "a lowering failure carries a null code: {json}"
     );
+    ensure_cause(&json, "must reference a single rule")?;
     assert_case_snapshot!("multiple_rules_json", json);
     Ok(())
 }
@@ -163,6 +194,7 @@ fn missing_recipe_diagnostic() -> Result<()> {
         json.contains("\"severity\": \"error\""),
         "the document should carry an error severity: {json}"
     );
+    ensure_cause(&json, "missing one of command, script, or rule")?;
     assert_case_snapshot!("missing_recipe_json", json);
     Ok(())
 }

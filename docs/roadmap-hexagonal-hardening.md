@@ -92,10 +92,10 @@ unrepresentable or rejected, and compatibility/canonical-edge evidence passes.
     semantics defer to `#699` rather than changing incidentally.
   - Dependencies: 26.1.1.
   - Completed 2026-11-30. The reviewed policy is
-    [ADR-0089](../adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md);
+    [ADR-0089](adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md);
     the corpus and ledger are `tests/data/recipe_characterization/` and
     `tests/recipe_characterization_tests/`
-    ([ExecPlan](../execplans/26-1-2-recipe-and-declaration-characterization-fixtures.md)).
+    ([ExecPlan](execplans/26-1-2-recipe-and-declaration-characterization-fixtures.md)).
     Note (`D-12`): `#699` merged on 2026-09-23 as ADR-0027, whose marker set
     ADR-0034 amends, so "defer to `#699`" now means defer to those records.
     RFC 0036 (`Proposed`, epic `#1104`) covers shell-text admission and is not

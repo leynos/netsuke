@@ -13,7 +13,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{ModelEntry, ModelManifest};
+use super::{ModelEntry, ModelManifest, same_output};
 
 /// A prerequisite cycle, if the graph has one.
 pub(super) fn cycle(manifest: &ModelManifest) -> Option<Vec<String>> {
@@ -41,11 +41,17 @@ pub(super) fn cycle(manifest: &ModelManifest) -> Option<Vec<String>> {
 
 /// Whether one entry still waits on an output some unresolved entry produces.
 fn entry_still_blocked(entry: &ModelEntry, produced: &[&str], unresolved: &[&ModelEntry]) -> bool {
+    // Prerequisites are compared as output paths, not as raw strings, so a
+    // prerequisite written `./out` is the same edge as `out` — the same
+    // relation `AXIOM-PATH-EQ` gives production.
     entry.prereqs.iter().any(|prereq| {
-        produced.contains(&prereq.as_str())
-            && unresolved
-                .iter()
-                .any(|other| other.outputs.iter().any(|output| output == prereq))
+        produced.iter().any(|output| same_output(output, prereq))
+            && unresolved.iter().any(|other| {
+                other
+                    .outputs
+                    .iter()
+                    .any(|output| same_output(output, prereq))
+            })
     })
 }
 
@@ -77,10 +83,15 @@ fn next_member_prereq(
 ) -> Option<String> {
     manifest
         .entries()
-        .find(|entry| entry.outputs.iter().any(|output| output == current))?
+        .find(|entry| {
+            entry
+                .outputs
+                .iter()
+                .any(|output| same_output(output, current))
+        })?
         .prereqs
         .iter()
-        .find(|prereq| members.contains(prereq.as_str()))
+        .find(|prereq| members.iter().any(|member| same_output(member, prereq)))
         .cloned()
 }
 
