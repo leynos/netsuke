@@ -221,8 +221,55 @@ pub fn observe(row: &Row) -> Result<Observed> {
         Err(EmitFailure::Panic(message)) => {
             bail!("manifest {path}: emission panicked unexpectedly: {message}")
         }
+        // In a build with debug assertions disabled the rejection is the typed
+        // `UnsafeNinjaValue`, which has other causes, so the graph must be
+        // shown to be otherwise emittable before the failure is attributed to
+        // delegation.
+        Err(EmitFailure::Error(_)) if has_unresolved_recipe(&graph) => {
+            verify_delegation_is_the_only_cause(&graph)
+                .with_context(|| format!("manifest {path}: emission failed unexpectedly"))?;
+            Ok(Observed::BackendRejectsDelegation(lowered))
+        }
         Err(EmitFailure::Error(error)) => {
             Err(error).with_context(|| format!("manifest {path}: emission failed unexpectedly"))
+        }
+    }
+}
+
+/// Whether any action's recipe is an unresolved rule reference.
+fn has_unresolved_recipe(graph: &BuildGraph) -> bool {
+    graph
+        .actions
+        .values()
+        .any(|action| matches!(action.recipe, Recipe::Rule { .. }))
+}
+
+/// Emit a copy of `graph` with every unresolved recipe replaced by a command.
+///
+/// Success proves the delegation rejection was the *only* reason emission
+/// failed, which `UnsafeNinjaValue` alone does not establish.
+///
+/// # Errors
+///
+/// Returns the emission failure when the graph still cannot be emitted.
+fn verify_delegation_is_the_only_cause(graph: &BuildGraph) -> Result<()> {
+    let mut probe = graph.clone();
+    for action in probe.actions.values_mut() {
+        if matches!(action.recipe, Recipe::Rule { .. }) {
+            action.recipe = Recipe::Command {
+                isolation: CommandIsolation::Shared,
+                command: StringOrList::String("true".to_owned()),
+            };
+        }
+    }
+    match emit(&probe) {
+        Ok(()) => Ok(()),
+        Err(EmitFailure::Delegation) => bail!("the probe still rejects delegation"),
+        Err(EmitFailure::Panic(message)) => {
+            bail!("the probe panicked: {message}")
+        }
+        Err(EmitFailure::Error(error)) => {
+            Err(error).context("the probe with delegations replaced still fails to emit")
         }
     }
 }

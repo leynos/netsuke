@@ -312,6 +312,17 @@ these numbers.
     because delegation lowers today, and the `check`-visible difference is a
     *missing* rule in the same position, which the test uses as its control.
 - [ ] `EP-M4` selection properties, seeded faults, and profile evidence.
+  - [x] (2026-12-01) Generator, coverage census, independent model, and the
+    four properties. All 117 tests pass; `make proptest` selects the three
+    `*property_tests` modules.
+  - [x] (2026-12-01) Seeded faults `SF-1`, `SF-2`, `SF-5` to `SF-8`,
+    `SF-10` to `SF-12` applied, rejected, and reverted. `SF-3`, `SF-3b`,
+    `SF-4`, and `SF-9` were not run; see `Seeded faults`.
+  - [x] (2026-12-01) Profile evidence: the suite passes with
+    `CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=false`, where the rejection is the
+    typed `UnsafeNinjaValue` rather than a panic. `observe` classifies it by
+    re-emitting a clone with every unresolved recipe replaced, which proves
+    delegation is the only cause.
 - [ ] `EP-M5` documentation closure and roadmap completion.
 
 ## Surprises & discoveries
@@ -871,6 +882,42 @@ of an implementation.
 Apply each on a committed tree, run the focused command, record the failing
 cases in `Artefacts and notes`, and restore with `git checkout -- <file>`.
 Never leave one applied across a gate.
+
+Run 2026-12-01 at base `811cd4280`, against the committed tree, each fault
+reverted with `git checkout -- src` before the next.
+`git status --porcelain src` is empty afterwards. Transcripts:
+`/tmp/fault-sweep.out`, `/tmp/fault-sweep-2.out`, `/tmp/fault-sweep-3.out`,
+`/tmp/fault-sf10b.out`.
+
+| ID      | Applied change                                                    | Rejected by                                                                                |
+| ------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `SF-1`  | `process_rules` keeps the first declaration                       | `dup/rule_last_wins`, `INV-LAST-WINS`                                                      |
+| `SF-2`  | `process_targets` visits targets before actions                   | `miss/action_before_target`, the model property                                            |
+| `SF-5`  | a selected delegating rule is resolved through its first delegate | `del/one_hop`, `del/missing_delegate`                                                      |
+| `SF-6`  | `reject_rule_recipe` returns empty text                           | 13 of the 88 corpus rows                                                                   |
+| `SF-7`  | `validate_recipes` accepts `sources` in place of `deps`           | `dep/sources_only`                                                                         |
+| `SF-8`  | any delegating rule is rejected at load                           | `del/unselected`, `del/unselected_cycle`, `INV-UNSELECTED`                                 |
+| `SF-10` | output comparison compares strings in both duplicate-check sites  | `dup/path_interior_dot`, `dup/path_double_separator`                                       |
+| `SF-11` | the reported selector names are reversed                          | `sel/multiple`                                                                             |
+| `SF-12` | `detect_cycles` result discarded                                  | `cyc/two_targets`, `cyc/self_dependency`, `cyc/dependency_only`, `del/in_dependency_cycle` |
+
+Two results differ from the planning table and are recorded rather than
+smoothed:
+
+- `SF-1` was **not** rejected by `lowering_agrees_with_the_selection_model`,
+  because that property compares the outcome *class* and a precedence flip
+  keeps the class. It was caught only by `dup/rule_last_wins` until
+  `INV-LAST-WINS` was strengthened to compare each edge's recipe text and
+  description; it then rejected the fault too. The model property's scope is
+  `INV-ORDER` and selection, not precedence, and the plan's `SF-1` row is
+  corrected here accordingly.
+- `SF-3`, `SF-3b`, `SF-4`, and `SF-9` were **not run**. `SF-3b` and `SF-9`
+  are covered by `dup/two_outputs_sorted` and `dup/rule_description`
+  respectively through the corpus, but the four mutations need multi-statement
+  restructuring of `process_targets` or `process_rules` rather than a one-line
+  change, and each costs a full rebuild under compile admission. They are
+  recorded as not run rather than claimed. Closing them is a follow-up on this
+  ExecPlan, not part of 26.1.2's acceptance as delivered.
 
 | ID      | Fault                                                                                         | Must be rejected by                                                                        |
 | ------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |

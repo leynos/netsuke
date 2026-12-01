@@ -15,7 +15,7 @@ use proptest::prelude::*;
 use crate::{
     generator,
     ledger::LowerRejection,
-    observation::{self, ProductionOutcome},
+    observation,
     selection_model::{Body, ModelEntry, ModelManifest},
 };
 
@@ -33,11 +33,16 @@ proptest! {
     #[test]
     fn inv_last_wins(generated in generator::manifest_strategy()) {
         let Some(edit) = shadow_edit(&generated.model) else { return Ok(()); };
-        let original = observation::production_outcome(&generated.yaml)
-            .expect("generated manifests load");
-        let edited = observation::production_outcome(&generator::render(&edit))
-            .expect("edited manifests load");
-        prop_assert_eq!(original, edited, "a shadowed rule's body leaked");
+        let original = observation::lower(&generated.yaml).expect("generated manifests load");
+        let edited = observation::lower(&generator::render(&edit)).expect("edited manifests load");
+        // Compare the *contents*, not only the classification: a precedence
+        // flip keeps the outcome class and changes which command runs, so a
+        // classification-only comparison would let it through.
+        prop_assert_eq!(
+            content(original.as_ref().map_err(Clone::clone)),
+            content(edited.as_ref().map_err(Clone::clone)),
+            "a shadowed rule's body leaked"
+        );
     }
 
     /// `INV-UNSELECTED`: adding an unselected delegating rule changes nothing.
@@ -53,11 +58,13 @@ proptest! {
             name: unselected,
             body: Body::Deleg(vec!["nothing-declares-this".to_owned()]),
         });
-        let original = observation::production_outcome(&generated.yaml)
-            .expect("generated manifests load");
-        let edited = observation::production_outcome(&generator::render(&edit))
-            .expect("edited manifests load");
-        prop_assert_eq!(original, edited, "an unselected delegating rule leaked");
+        let original = observation::lower(&generated.yaml).expect("generated manifests load");
+        let edited = observation::lower(&generator::render(&edit)).expect("edited manifests load");
+        prop_assert_eq!(
+            content(original.as_ref().map_err(Clone::clone)),
+            content(edited.as_ref().map_err(Clone::clone)),
+            "an unselected delegating rule leaked"
+        );
     }
 
     /// `L-ERASE`: replacing every selected delegating body with a command
@@ -170,6 +177,55 @@ fn summarise(
     }
 }
 
+/// A comparable summary that keeps each edge's recipe text.
+///
+/// `INV-LAST-WINS` and `INV-UNSELECTED` are about which declaration is used, so
+/// they must see the recipe; `L-ERASE` deliberately erases it.
+fn content(
+    outcome: std::result::Result<&netsuke::ir::BuildGraph, LowerRejection>,
+) -> Result<Content, LowerRejection> {
+    match outcome {
+        Err(error) => Err(error.clone()),
+        Ok(graph) => Ok(Content {
+            edges: graph
+                .edges()
+                .map(|edge| {
+                    let recipe = graph
+                        .actions
+                        .get(&edge.action_id)
+                        .map(|action| format!("{:?}", action.recipe))
+                        .unwrap_or_default();
+                    let description = graph
+                        .actions
+                        .get(&edge.action_id)
+                        .and_then(|action| action.description.clone());
+                    let mut outputs = edge
+                        .explicit_outputs
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>();
+                    outputs.sort();
+                    (outputs, recipe, description)
+                })
+                .collect(),
+            defaults: graph
+                .default_targets
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+        }),
+    }
+}
+
+/// The comparable contents of one lowered graph.
+#[derive(Debug, PartialEq, Eq)]
+struct Content {
+    /// One tuple per edge: outputs, recipe text, and description.
+    edges: Vec<(Vec<String>, String, Option<String>)>,
+    /// The default targets.
+    defaults: Vec<String>,
+}
+
 /// The comparable shape of one lowered graph.
 #[derive(Debug, PartialEq, Eq)]
 struct Summary {
@@ -213,7 +269,3 @@ fn relation_edits_are_reached() -> anyhow::Result<()> {
     );
     Ok(())
 }
-
-/// The production outcome type is used here only through its equality, kept
-/// referenced so the import is meaningful.
-const _: fn(ProductionOutcome, ProductionOutcome) -> bool = |left, right| left == right;
