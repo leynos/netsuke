@@ -6,7 +6,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: IN PROGRESS
+Status: COMPLETE
 
 Approved 2026-11-30, taking the recommended option for each outstanding
 decision: `D-1` Option A (reject selected delegation during lowering), `D-2`
@@ -323,7 +323,9 @@ these numbers.
     typed `UnsafeNinjaValue` rather than a panic. `observe` classifies it by
     re-emitting a clone with every unresolved recipe replaced, which proves
     delegation is the only cause.
-- [ ] `EP-M5` documentation closure and roadmap completion.
+- [x] (2026-12-01) `EP-M5` documentation closure: developers' guide
+  "Recipe and declaration characterization", repository layout, roadmap tick and
+  `D-12` notes, RFC 0026, and the ADR-0035 amendment.
 
 ## Surprises & discoveries
 
@@ -501,8 +503,64 @@ Found during planning. `Artefacts and notes` records the evidence.
 
 ## Outcomes & retrospective
 
-Not started. Complete this section at each milestone and before setting the
-status to `COMPLETE`.
+Delivered 2026-12-01 from base `d0b073783` in five commits.
+
+What exists now:
+
+- ADR-0089, accepted under `D-11`, reproducing every `POL-` heading verbatim,
+  with the options, lemmas, compatibility consequences, and the 26.2.2 handoff.
+  Linked from the design document, the roadmap, RFC 0026, and ADR-0035's
+  amendment.
+- Four issues: #1231 (duplicate rule names in an uncomposed manifest), #1232
+  (lexically aliased output paths), #1233 (empty and blank scalar commands),
+  and #1234 (`defaults` resolution). Every `Hold` cites one.
+- 88 corpus manifests and a typed ledger with 72 `Preserve`, 16 `Replace`, and
+  5 `Hold` rows.
+- An independent selection model, six contracts with negatives, a command-line
+  suite, six diagnostic snapshots, two lint-consumer tests, five BDD scenarios,
+  and three property suites over 1,024 generated manifests.
+- Seeded-fault evidence for nine of the thirteen planned faults.
+
+What went differently, and why:
+
+- The plan's fact types were `&'static`. That cannot be built from a `const fn`
+  or a `vec![]`, because temporaries are not promoted there. Owned `String` and
+  `Vec` types replaced them: no leaks, and the ledger reads the same.
+- `selection_model.rs` and `observation.rs` outgrew the 400-line cap and were
+  split, into `selection_model/{cycles,from_ast}.rs` and
+  `observation/classify.rs`.
+- The model property compares outcome *class*, so it cannot see a precedence
+  flip. `INV-LAST-WINS` was strengthened to compare each edge's recipe text and
+  description; before that, `SF-1` escaped it.
+- `check` **accepts** `del/conditional_entry`, because delegation lowers today.
+  The plan predicted correctly, but an early draft of the command-line test
+  asserted the opposite and was corrected by measurement.
+- Two model defects were found by the properties and fixed: the cycle detector
+  reported the path into a cycle rather than the cycle, and duplicate outputs
+  dropped multiplicity.
+- In a build with debug assertions disabled the rejection is the typed
+  `UnsafeNinjaValue`, which has other causes. `observe` now proves attribution
+  by re-emitting a clone with every unresolved recipe replaced.
+
+Not done, and recorded as such:
+
+- Seeded faults `SF-3`, `SF-3b`, `SF-4`, and `SF-9` were not run. `SF-3b` and
+  `SF-9` are covered by corpus rows without the mutation; `SF-3` and `SF-4`
+  need multi-statement restructuring and a full rebuild each under compile
+  admission. `Seeded faults` records this rather than claiming them.
+- The plan's stated budget of 3,800 code lines was exceeded; see the delta note
+  in `Progress`.
+
+Lessons:
+
+- A characterization suite must compare *content*, not classification, wherever
+  the claim is about which declaration or recipe is used. The class-level
+  comparison was the single largest blind spot and only a seeded fault exposed
+  it.
+- `#[files]` yields absolute paths, so a corpus-root prefix match fails; locate
+  the root within the path instead.
+- Assertions on localized messages must strip Fluent's direction-isolate marks,
+  which sit inside quoted identifiers.
 
 ## Context and orientation
 
