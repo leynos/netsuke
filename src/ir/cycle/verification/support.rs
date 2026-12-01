@@ -2,7 +2,7 @@
 
 use camino::{Utf8Path, Utf8PathBuf};
 
-use super::super::support::{canonicalize_cycle, canonicalize_cycle_by, path_eq, rotate_index};
+use super::super::support::{canonicalize_cycle, canonicalize_cycle_by, path_eq};
 
 /// Distinguish finite proof-node identifiers from bounds and slice indices.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -190,12 +190,19 @@ fn output_matches_rotation(
     output: &[CycleNodeId],
     start: RotationStart,
 ) -> bool {
+    let len = input_ids.len();
     let mut offset = 0;
-    while offset < input_ids.len() {
-        let Some(expected_id) = input_ids
-            .get(rotate_index(start.0, offset, input_ids.len()))
-            .copied()
-        else {
+    while offset < len {
+        // Compute the wrapped position here rather than through the production
+        // `rotate_index`, so a faulty production rotation cannot make this
+        // oracle agree with the defect it is meant to detect.
+        let position = start.0 + offset;
+        let index = if position < len {
+            position
+        } else {
+            position - len
+        };
+        let Some(expected_id) = input_ids.get(index).copied() else {
             return false;
         };
         if output.get(offset) != Some(&expected_id) {
