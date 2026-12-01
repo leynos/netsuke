@@ -272,11 +272,22 @@ observation.
       `check-fmt`, `lint` (four Whitaker passes, Python lint at 10.00/10, and
       the Actions lint), `doc-coverage` at 98.45%, `test` (6920 nextest cases
       and every doctest), `test-workflow-contracts`, and `markdownlint`.
-- [ ] Delivery. The pull request is stacked on `#1166`, which is `CONFLICTING`
-      with `main` and carries its own change request, so this branch cannot
-      merge until that prerequisite lands and GitHub retargets it to `main`.
-      Hosted CI runs only for a `main` base, so no hosted workflow has run
-      against this head.
+- [x] (2026-12-01) Rebase and re-gate. The branch was replayed onto the current
+      `#1166` head (`6e17ebae2`); the only conflict was additive in
+      `docs/contents.md`, where the base adds the ADR-0087 index entry and this
+      branch adds ADR-0088. All six gates pass on the rebased head `8c1333bab`:
+      `check-fmt`, `lint` (rustdoc, Clippy, Whitaker, Python lint at 10.00/10,
+      Actions lint), `doc-coverage` at 98.47%, `test` (7070 nextest cases and
+      every doctest), `test-workflow-contracts`, and `markdownlint`. The hosted
+      suite is also green on that head, including `build-test`, the Windows
+      build and lint jobs, `kani-smoke`, and the whole release family.
+- [ ] Delivery. The pull request is stacked on `#1166`, which is open with a
+      change request of its own and is being revised by another session. Landing
+      this branch first would carry the `.netsuke/phony` lowering into a feature
+      diff rather than to trunk, and rebasing or merging that prerequisite is
+      not this branch's decision. A fresh CodeRabbit review of `8c1333bab` is
+      queued on the shared queue (about eleven hours out), so the stale
+      change request on the earlier head is also still open.
 
 ## Surprises & discoveries
 
