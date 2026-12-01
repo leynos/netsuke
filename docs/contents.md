@@ -375,6 +375,9 @@ operator, user, and contributor references are easier to find.
 - [ADR-0087: Share one resource-bounds module](adrs/adr-0087-shared-resource-bounds-for-stdlib-helpers.md):
   One resource-bounds module across stdlib helpers, so the RFC 0006 ceilings,
   checked arithmetic, and typed refusals are written once.
+- [ADR-0090: Macro substitution rebinds imports to journalling wrappers](adrs/adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md):
+  A manifest macro is substituted or spied by rebinding its prelude record, in
+  place, to a generated journalling wrapper; spies capture the template.
 
 ## Proposals
 

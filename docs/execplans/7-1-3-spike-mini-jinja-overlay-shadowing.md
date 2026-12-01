@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS
+Status: COMPLETE
 
 Branch: `7-1-3-spike-mini-jinja-overlay-shadowing`
 
@@ -16,8 +16,8 @@ the user accepted every design deviation listed under
 `Design deviations (accepted)`, including the journalling wrappers and the
 captured template references that replace the accepted handle-based design. On
 2026-12-01 the user approved the plan for implementation (D15). Publishing this
-document is not evidence that any experiment has run, and roadmap 7.1.3 stays
-unchecked until EP-M5 closes.
+document was not evidence that any experiment had run; roadmap 7.1.3 stayed
+unchecked until EP-M5 closed, and is now checked on that evidence.
 
 ## Purpose / big picture
 
@@ -345,7 +345,20 @@ a failure; record infrastructure faults separately from semantic failures.
 - [x] (2026-12-01) EP-M4: A3 to A10 all pass against the rebinding mechanism,
   so filtered registration was not needed (A11, D21). No fallback code was
   written, and no claim is made that an unbuilt fallback passed.
-- [ ] EP-M5: record the design, write the ADR, and mark 7.1.3 done.
+- [x] (2026-12-01) EP-M5: record the design, write the ADR, and mark 7.1.3
+  done. Rewrote technical design §5.4 (per-record in-place wrapper rebinding,
+  the three routes, signature and call-block rules, journal shape, evidence),
+  amended §7 (macro spies capture a template, functions keep `shadowed`), §4.3
+  (`macro_substitutions` reassigned to 7.3.3, the C9 spike exemption, the
+  distinct overlay kind), and §14 (7.1.2 settled functions; this spike settled
+  macros; filtered registration unnecessary). Added
+  `docs/adrs/adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md`,
+  indexed it from `docs/contents.md`, added the developers' guide subsection
+  on the shared helpers, order-dependence, installer ownership, and focused
+  commands, ticked roadmap 7.1.3 and its four sub-bullets, and added the 7.3.3
+  handoff sub-bullets. Raised issues #1236 (macro call-block order dependence)
+  and #1237 (inaccurate ADR-0009 statement). `docs/users-guide.md` is unchanged
+  because the spike adds no user-visible behaviour.
 
 ## Surprises & discoveries
 
@@ -621,9 +634,14 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 26 code files changed against a 20-file tolerance, caused by the
-  400-line and sibling-prefix rules; recorded as D16 with no functional scope
+- Scope: 25 code files and 4,827 net code lines changed against tolerances of
+  20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
+  volume of tests A1 to A10 require; recorded as D16 with no functional scope
   growth.
+- EP-M5 (documentation) closes the trace from DEV-1 to DEV-5: the technical
+  design now states the accepted design, ADR-0090 records it, and roadmap 7.1.3
+  is ticked while 7.1.4 and 7.3.3 stay unchecked. The two follow-up issues keep
+  the characterized quirks visible without widening this change.
 
 ## Context and orientation
 
@@ -1542,12 +1560,24 @@ and the final implementation commits.
   The first run of the two A3 lookup faults tripped `-D warnings` on an unused
   `index` binding; the focused rerun renamed the binding and produced real test
   failures, as recorded in `/tmp/epm3-faults2.log`.
+- EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
+  `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
+  `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
+  `make test-workflow-contracts` (2614 passed, 3 skipped), `make markdownlint`
+  (including the spelling gate), and `make nixie`.
+- EP-M5 artefacts (2026-12-01): ADR-0090 at
+  `docs/adrs/adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md`
+  (highest minted number across all remotes after the sweep was 0089); issues
+  <https://github.com/leynos/netsuke/issues/1236> and
+  <https://github.com/leynos/netsuke/issues/1237>; documentation files changed
+  are the technical design, developers' guide, contents index, roadmap,
+  ADR-0090, and this plan.
 - EP-M3 gate run (2026-12-01), all on the same candidate and each exiting 0:
-  `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage`
-  (98.43%), `make test` (6990 nextest tests passed, 12 skipped, plus
-  doctests), `make test-workflow-contracts` (2614 passed, 3 skipped),
-  `make markdownlint`, and `make nixie`. Two lint rounds were needed: Clippy
-  flagged eight test/installer findings and Whitaker flagged the 405-line
+  `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
+  `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
+  `make test-workflow-contracts` (2614 passed, 3 skipped), `make markdownlint`,
+  and `make nixie`. Two lint rounds were needed: Clippy flagged eight
+  test/installer findings and Whitaker flagged the 405-line
   `jinja_macros/mod.rs` and a three-branch condition; both were fixed rather
   than suppressed.
 - EP-M2 seeded fault (2026-12-01): one extra space in `import_statement`:
@@ -1609,6 +1639,11 @@ write-up on the virtual machine design.[^learnings]
   `Status` moves from `DRAFT` to `APPROVED`. Effect on remaining work:
   implementation starts at EP-M1; the milestones and acceptance criteria are
   unchanged.
+- 2026-12-01, implementation: EP-M1 to EP-M5 were delivered in five gated
+  commits (characterization, helpers, installer and acceptance suites, the
+  fallback decision, and documentation). Two tolerance overages are recorded as
+  D16; the engine frame limit and the observer-ordering constraint are recorded
+  as D18 and D20. The milestones themselves were not reordered.
 
 [^env-docs]: <https://docs.rs/minijinja/2.24.0/minijinja/struct.Environment.html>
 

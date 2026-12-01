@@ -1548,15 +1548,16 @@ Objective: deliver the `netsuke test` command and YAML test dialect specified in
   - [x] Add differential tests showing the build path is unchanged
     (invariants I4 and I7).
 
-- [ ] 7.1.3. Spike MiniJinja overlay shadowing for macro substitution.
+- [x] 7.1.3. Spike MiniJinja overlay shadowing for macro substitution.
   Requires: 7.1.2. See
-  [technical design §5.4](netsuke-test-framework-technical-design.md).
-  - [ ] Pin `add_function` replacement semantics with a test.
-  - [ ] Rewrite the `MACRO_IMPORTS_GLOBAL` prelude for substituted names;
+  [technical design §5.4](netsuke-test-framework-technical-design.md) and
+  [ADR-0090](adrs/adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md).
+  - [x] Pin `add_function` replacement semantics with a test.
+  - [x] Rewrite the `MACRO_IMPORTS_GLOBAL` prelude for substituted names;
     `add_function` alone is shadowed by the generated
     `{% from ... import %}` statement at render time.
-  - [ ] Pin runner-side handle capture for spy passthrough.
-  - [ ] Fall back to filtered macro registration if shadowing fails.
+  - [x] Pin runner-side handle capture for spy passthrough.
+  - [x] Fall back to filtered macro registration if shadowing fails.
 
 - [ ] 7.1.4. Dogfood the seams before dialect work begins. Requires:
   7.1.1, 7.1.2, 7.1.3.
@@ -1605,6 +1606,14 @@ Objective: deliver the `netsuke test` command and YAML test dialect specified in
 - [ ] 7.3.3. Implement macro substitution doubles. Requires: 7.1.3, 7.3.1.
   - [ ] Register journalling wrappers over compiled stand-in macros.
   - [ ] Journal calls under `substitutes.<name>`.
+  - [ ] Promote the 7.1.3 test-only installer through `TemplateOverlays`
+    (ADR-0090) and remove its `#[cfg(test)]` gate.
+  - [ ] Add the `macro_substitutions` loader option deferred by 7.1.3.
+  - [ ] Amend ADR-0070's spy statement for macros; functions keep the
+    `shadowed` handle.
+  - [ ] Settle the journal namespace with 7.3.1 (`mocks.<name>` versus
+    `substitutes.<name>`).
+  - [ ] Decide whether manifest templates may reach the observer global.
 
 ### 7.4. Fixture engine
 
