@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT
+Status: IN PROGRESS
 
 Branch: `7-1-3-spike-mini-jinja-overlay-shadowing`
 
@@ -14,10 +14,10 @@ Roadmap item: `7.1.3` in `docs/roadmap.md`.
 The plan has been revised after a four-perspective expert review. On 2026-11-30
 the user accepted every design deviation listed under
 `Design deviations (accepted)`, including the journalling wrappers and the
-captured template references that replace the accepted handle-based design.
-Implementation still awaits explicit approval of the plan itself and must not
-begin before then. Publishing this document is not evidence that any experiment
-has run, and roadmap 7.1.3 stays unchecked until EP-M5 closes.
+captured template references that replace the accepted handle-based design. On
+2026-12-01 the user approved the plan for implementation (D15). Publishing this
+document is not evidence that any experiment has run, and roadmap 7.1.3 stays
+unchecked until EP-M5 closes.
 
 ## Purpose / big picture
 
@@ -314,8 +314,13 @@ a failure; record infrastructure faults separately from semantic failures.
   untouched files on the old base. `main` had already cleared them in #1139
   (`min_bump_lines = 15` in `dylint.toml`), so the branch was rebased onto
   `d0b073783` (D14) and the plan's line references were re-derived.
-- [ ] Obtain explicit implementation approval of the plan.
-- [ ] EP-M1: characterize the engine boundary.
+- [x] (2026-12-01) Obtain explicit implementation approval of the plan (D15).
+- [x] (2026-12-01) EP-M1: characterize the engine boundary. Added
+  `src/manifest/tests/macros/substitution/{mod.rs,characterization.rs}` and
+  wired the module from `src/manifest/tests/macros/mod.rs`. Seventeen tests pin
+  MJ-1 to MJ-8, the prelude format snapshot, the localized compile-failure
+  chain, and the captured-global state hop; all pass on the first green run
+  after the fixture bugs below were fixed.
 - [ ] EP-M2: extract the import and compile helpers.
 - [ ] EP-M3: prove per-record prelude rebinding with journalling wrappers.
 - [ ] EP-M4: decide the fallback: record it as unnecessary, or build it.
@@ -369,6 +374,36 @@ a failure; record infrastructure faults separately from semantic failures.
   skipped silently, because the filter already matches other tests. Impact:
   name the new module `substitution_property_tests` and verify selection with a
   listing count (`Concrete steps`).
+- Observation (EP-M1): a call block that crosses a global hop fails with
+  `InvalidOperation` ("template state went away") only when the callee actually
+  references `caller`. If it does not, the global's macro rejects the call
+  block first with `TooManyArguments` ("unknown keyword argument `caller`"),
+  which is the correct no-`caller` diagnosis. Impact: the MJ-8 characterization
+  uses a callee that references `caller`, and the wrapper must omit
+  `caller=caller` when its target accepts no call block so the same
+  `TooManyArguments` diagnosis survives.
+- Observation (EP-M1): the registration error chain is localized, and
+  interpolated values carry Fluent isolate marks. Impact: the compile-failure
+  characterization normalizes with `normalize_fluent_isolates` before matching.
+- Observation (EP-M1): `make_macro_fn` stays `pub(super)`, so the
+  characterization suite captures the production global value from
+  `Environment::globals` rather than constructing one. Impact: EP-M3's
+  installer reuses `make_macro_fn` from inside `jinja_macros`, where it is
+  visible, and the test modules reach the installer through a `cfg(test)`
+  re-export.
+- Observation (EP-M1): one 486-line `characterization.rs` trips Whitaker's
+  `module-max-lines` ceiling of 400, and naming the split files
+  `characterization_*.rs` trips
+  `tests/workflow_contracts/rust_module_layout_test.py`, which rejects sibling
+  modules sharing a first prefix unless an exception with a disparate-concern
+  rationale is recorded. Impact: the suite is split into `characterization.rs`,
+  `argument_shapes.rs`, and `macro_capture.rs`, whose prefixes are distinct; no
+  contract exception was needed. The planned file count grows by two code
+  files, still within the 20-file tolerance.
+- Observation (EP-M1): `make test-workflow-contracts` re-ran green after the
+  layout fix, so the earlier `dispatch_concurrency_test.py` deadline failure is
+  confirmed as the known main-side timing flake recorded in `Progress`
+  (2026-11-30), not a regression from this branch.
 
 ## Decision log
 
@@ -467,6 +502,10 @@ Entries are by the planning agent unless stated otherwise.
   in #1139 with a `dylint.toml` change. The new base also brings the
   macro-aware cognitive-complexity ceiling of 9 (#1153), now a constraint. The
   tolerance base and every line reference in this plan were updated.
+- D15 (2026-12-01, the user). Decision: approve the plan for implementation.
+  Effect: implementation starts at EP-M1; `Status` is `APPROVED` until the
+  first milestone commit, and `COMPLETE` is claimed only when A1 to A11 are
+  discharged and EP-M5 has landed.
 
 ## Outcomes & retrospective
 
@@ -1328,6 +1367,38 @@ names, red-stage failure excerpts, seeded-fault patch text and the tests each
 failed, the property-listing counts, the ADR number and path, the issue links,
 and the final implementation commits.
 
+- EP-M1 focused run (2026-12-01):
+  `cargo nextest run --lib --all-features -E 'test(/macros::substitution/)'`
+  reported 17 tests run, 17 passed, 3450 skipped; log
+  `/tmp/subst-test-7-1-3.log`. The A1 tests are
+  `manifest::tests::macros::substitution::characterization::*`:
+  `lookup_order_is_local_then_context_then_global`,
+  `replacing_a_global_leaves_an_earlier_clone_unchanged`,
+  `template_and_global_inserts_do_not_leak_from_a_clone`,
+  `prelude_import_shadows_the_global_on_the_template_path_only`,
+  `the_last_import_of_a_duplicated_name_wins`,
+  `undefined_arguments_trigger_defaults_and_value_arguments_accept_them`,
+  `a_string_argument_rejects_undefined`,
+  `macro_calls_reject_invalid_argument_shapes`,
+  `macro_attributes_report_arguments_and_caller_style`,
+  `an_earlier_import_is_captured_with_a_working_call_block`,
+  `a_later_import_is_reached_through_the_global`,
+  `a_recursive_macro_binds_its_own_name`,
+  `a_captured_global_survives_replacement_but_not_a_call_block`,
+  `macro_compile_failure_keeps_the_localized_context_chain`,
+  `the_prelude_snapshot_pins_the_production_format`,
+  `mixed_registration_order_calls_reach_both_neighbours`, and
+  `sentinel_templates_leave_the_prelude_absent`.
+- EP-M1 gate run (2026-12-01), all on the same candidate and each exiting 0:
+  `make check-fmt`, `make typecheck` (51m20s), `make lint` (rustdoc, Clippy,
+  Whitaker, Python, Actions), `make doc-coverage` (98.42% against the 80%
+  threshold), `make test` (6918 nextest tests passed, 12 skipped, plus
+  doctests), `make test-workflow-contracts` (2614 passed, 3 skipped; the first
+  run failed on the module-prefix grouping and the known
+  `dispatch_concurrency_test.py` deadline flake, then passed after the rename),
+  `make markdownlint`, and `make nixie`. Logs are
+  `/tmp/<target>-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`.
+
 Research inputs (2026-11-15): MiniJinja 2.24.0 source in the shared Cargo
 registry (paths under `Axioms`); the docs.rs `Environment`[^env-docs] and
 syntax[^syntax-docs] pages, retrieved through Firecrawl; and the maintainer's
@@ -1371,6 +1442,10 @@ write-up on the virtual machine design.[^learnings]
   and the ADR ceiling were updated, and the Whitaker complexity limits were
   added as a constraint. Effect on remaining work: EP-M3 functions must stay
   within cognitive complexity 9.
+- 2026-12-01, approval: the user approved the plan for implementation (D15).
+  `Status` moves from `DRAFT` to `APPROVED`. Effect on remaining work:
+  implementation starts at EP-M1; the milestones and acceptance criteria are
+  unchanged.
 
 [^env-docs]: <https://docs.rs/minijinja/2.24.0/minijinja/struct.Environment.html>
 
