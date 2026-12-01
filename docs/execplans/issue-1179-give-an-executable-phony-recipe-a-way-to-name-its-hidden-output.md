@@ -4,7 +4,7 @@ This ExecPlan is a living document. Keep `Progress`, `Surprises & discoveries`,
 `Decision log`, and `Outcomes & retrospective` current as implementation
 proceeds.
 
-Status: APPROVED
+Status: COMPLETE
 
 The two approval gates named in the issue's plan — the shape of the new
 `Action` field and the reserved variable name — were answered by the maintainer
@@ -266,7 +266,17 @@ observation.
       verified and fixed: the design example now doubles the recipe dollar, the
       POSIX emission tests name `RecipeShell::Posix` instead of relying on the
       host default, and the process-test support moved into `opted_in.rs`.
-- [ ] (2026-11-30) Close-out: re-review, readiness, and merge.
+- [x] (2026-12-01) Close-out of the implementation. Five CodeRabbit rounds were
+      answered and the sixth reported zero findings; the hosted review's change
+      request was answered in `fefd1fb63`. All six gates pass on that head:
+      `check-fmt`, `lint` (four Whitaker passes, Python lint at 10.00/10, and
+      the Actions lint), `doc-coverage` at 98.45%, `test` (6920 nextest cases
+      and every doctest), `test-workflow-contracts`, and `markdownlint`.
+- [ ] Delivery. The pull request is stacked on `#1166`, which is `CONFLICTING`
+      with `main` and carries its own change request, so this branch cannot
+      merge until that prerequisite lands and GitHub retargets it to `main`.
+      Hosted CI runs only for a `main` base, so no hosted workflow has run
+      against this head.
 
 ## Surprises & discoveries
 
@@ -336,7 +346,34 @@ observation.
 
 ## Outcomes & retrospective
 
-Not yet complete. Filled in at `EP-M5`.
+The feature works as designed. A programmatic caller sets
+`Action::names_hidden_output`, and an eligible executable `phony` edge then
+emits an edge-level `command` that exports the hidden path as
+`NETSUKE_PHONY_OUT`; the recipe writes a Makefile-style depfile naming that
+path and Ninja orders the discovered producer before it on the next invocation.
+Both writers, both shells, and the serial bundle path are covered, and graphs
+that do not opt in are byte-identical.
+
+What the work cost, and why:
+
+- Three of the six review rounds found defects in the *tests*, not the feature:
+  an assertion satisfied by an ordinary rule's command, a rotation property
+  that sampled instead of enumerating, and a host-default shell assumption that
+  would have failed on Windows. Each was a case where the test passed for the
+  wrong reason, which is the failure mode a review is worth paying for.
+- One round found a real layering defect: the Ninja-specific variable name had
+  been placed in the domain IR. Moving it to the backend was the correct fix
+  and the hexagonal boundary made the answer obvious once asked.
+- The generator had a real bug the review caught: an implicit-only `phony` edge
+  would have emitted `build  | stamp: phony …`, which Ninja cannot parse. It is
+  now refused by the preflight and pinned by a test.
+- Two Ninja facts were discovered by measurement rather than assumed: edge-level
+  bindings are evaluated eagerly in file scope, and Ninja deletes a depfile
+  after reading it in `deps` mode. Both are recorded in the repository's agent
+  memory and in the developers' guide.
+
+The remaining work is delivery, not implementation: the prerequisite pull
+request must land first.
 
 ## Revision note
 
