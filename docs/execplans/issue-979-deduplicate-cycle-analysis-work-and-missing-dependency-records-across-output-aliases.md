@@ -31,10 +31,11 @@ counts.
 After this change, cycle detection keys traversal by the canonical `EdgeId`.
 Each edge is expanded exactly once per analysis pass, regardless of how many
 aliases index it. Missing dependencies are recorded once per examined
-dependency entry, under the alias by which the edge was first entered, so the
-report stays proportional to the declared dependency entries. Cycle witnesses
-still name real aliases, so existing single-output diagnostics and user-facing
-error text are unchanged.
+dependency entry, under the alias by which the edge was first entered, so an
+untruncated report stays proportional to the declared dependency entries; a
+byte budget can truncate the retained prefix and logs that fact. Cycle
+witnesses still name real aliases, so existing single-output diagnostics and
+user-facing error text are unchanged.
 
 A manifest such as one target named `[out0, out1, out2]` with absent `sources`
 `[ext0, ext1, ext2]` currently retains nine `(alias, dependency)` pairs; after
@@ -94,12 +95,12 @@ The first revision moved the base to the post-rebase `main` tip and set 26
 files and 1250 code lines. The second revision follows the two pre-readiness
 assessment rounds, which required the dynamic byte budget, truncation
 telemetry, the independent exact-record oracle, and the mutation reseed; the
-measured delta at this candidate is 28 non-ExecPlan files and 1454 net lines
-including 70 documentation lines, so the limits are 30 files and 1500 code
-lines. The user supplied and approved the underlying scope in the issue's
-coding plan, and the assessments are the review authority for the hardening.
-Further scope growth beyond these limits remains a stop condition; no earlier
-plan repeatedly raised these budgets.
+measured delta against the final base is 28 non-ExecPlan files and 1522 net
+lines including 70 documentation lines (1452 code lines), so the limits are 30
+files and 1500 code lines. The user supplied and approved the underlying scope
+in the issue's coding plan, and the assessments are the review authority for
+the hardening. Further scope growth beyond these limits remains a stop
+condition; no earlier plan repeatedly raised these budgets.
 
 ## Risks
 
@@ -178,6 +179,11 @@ plan repeatedly raised these budgets.
   original-issue, and proof assessments are clear for `c51f56bd5`; the PR is
   ready for review. Formal review and merge remain.
 
+- [x] (2026-12-01 06:20Z) Revalidated all six mutation-sensitivity faults at
+  the final head `c8fdda8d8`; each named harness reported
+  `VERIFICATION: FAILED` and the long-cycle property failed as constructed.
+  Updated the plan summary and tolerance measurement to the truncation-aware,
+  final-base values.
 - [ ] `EP-M5` merge: reconcile the formal review for the final head and
   squash-merge once the required checks and approval cover it.
 
@@ -353,9 +359,9 @@ After the rebase onto `main` `a9de89269`, the candidate at `65c823f01` passed
 the full nine-gate set, hosted CI, and the local CodeScene delta. The
 pre-readiness assessments then identified a residual byte amplification, a
 stale ADR statement, generator gaps, and a shared rotation oracle; those were
-repaired in the assessment-remediation commits. The remaining delivery work is
-the assessment confirmation, the readiness transition, the formal review, and
-the authorized merge (`EP-M5`).
+repaired in the assessment-remediation commits. The assessments and readiness
+transition are complete for the final candidate; the formal review and
+authorized merge remain (`EP-M5`).
 
 ## Context and orientation
 
@@ -445,7 +451,12 @@ Methods and evidence:
   rotation oracle no longer shares production's `rotate_index`. Mutation
   patches are regenerated where the detector moved; `make test-kani-mutations`
   proves they apply and compile, and each refreshed patch was re-run against
-  its named harness at this head to confirm the seeded fault fails.
+  its named harness at the candidate head to confirm the seeded fault fails.
+  The six faults (four-node reversal, direct, transitive, order-only, and
+  implicit-output Kani harnesses, plus the long-cycle property) were
+  established at `10c904c68` and revalidated at `c8fdda8d8` on 2026-12-01:
+  every named target reported `VERIFICATION:- FAILED` or the expected Proptest
+  failure.
 - Gates: `make check-fmt`, `make lint`, `make doc-coverage`, `make test`,
   `make kani-check`, `make kani-full`, `make test-kani-mutations`, and
   `make test-workflow-contracts`.
@@ -484,3 +495,7 @@ so the cycle assertion itself must fail.
 - 2026-12-01: moved the tolerance base to `d0b07378`, recorded decision D21,
   and marked the assessment and readiness part of `EP-M5` complete while the
   formal review and merge remain.
+- 2026-12-01 (later): qualified the summary for truncation, updated the
+  tolerance measurement to the final base, marked assessments and readiness
+  complete in the outcomes, and recorded the candidate-specific
+  mutation-sensitivity revalidation.
