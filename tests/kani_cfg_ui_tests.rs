@@ -1,9 +1,11 @@
-//! Compile-time tests for Kani cfg wiring.
+//! Compile-time tests for Cargo cfg wiring.
 //!
-//! These tests keep the `cfg(kani)` contract visible outside the Kani runner:
-//! ordinary Cargo builds must know that `cfg(kani)` is intentional, while
-//! misspelled cfg names should still be rejected when the same check-cfg policy
-//! is applied.
+//! These tests keep the `cfg(kani)` and `cfg(netsuke_runtime)` contracts
+//! visible outside the Kani runner: ordinary Cargo builds must know that both
+//! names are intentional, while misspelled cfg names should still be rejected
+//! when the same check-cfg policy is applied. The runtime/Kani case pins the
+//! split gate that keeps presentation-only nested messages out of the domain
+//! proofs.
 
 use std::{
     io,
@@ -99,22 +101,131 @@ fn unknown_cfg_is_rejected_by_compile_time_policy() -> io::Result<()> {
     Ok(())
 }
 
-fn rustc_with_kani_check_cfg(source: &str) -> io::Result<Output> {
-    let output_dir = tempfile::tempdir()?;
-    compile_ui_fixture(source, &output_dir.path().join("ui-test-bin"))
+/// Verify that `cfg(netsuke_runtime)` is accepted by the check-cfg policy.
+#[test]
+fn netsuke_runtime_is_accepted_by_compile_time_policy() -> io::Result<()> {
+    let output = rustc_with_cfg_policy(
+        "tests/ui/netsuke_runtime_compile_pass.rs",
+        &["netsuke_runtime"],
+        &["netsuke_runtime"],
+    )?;
+    if !output.status.success() {
+        return Err(io::Error::other(format!(
+            "cfg(netsuke_runtime) should be accepted:\n{}",
+            stderr(&output),
+        )));
+    }
+    Ok(())
 }
 
+/// Verify that a misspelled `netsuke_runtime` cfg is still rejected.
+#[test]
+fn misspelled_netsuke_runtime_is_rejected_by_compile_time_policy() -> io::Result<()> {
+    let output = rustc_with_cfg_policy(
+        "tests/ui/netsuke_runtime_typo_compile_fail.rs",
+        &["netsuke_runtime"],
+        &["netsuke_runtime"],
+    )?;
+    let stderr = stderr(&output);
+
+    if output.status.success() {
+        return Err(io::Error::other(
+            "a misspelled netsuke_runtime cfg should be rejected by rustc",
+        ));
+    }
+    if !stderr.contains("unexpected `cfg` condition name") {
+        return Err(io::Error::other(format!(
+            "stderr should explain the unexpected cfg:\n{stderr}",
+        )));
+    }
+    if !stderr.contains("`netsuke_runtim`") {
+        return Err(io::Error::other(format!(
+            "stderr should name the rejected cfg:\n{stderr}",
+        )));
+    }
+    Ok(())
+}
+
+/// Verify that the runtime/Kani split compiles under the check-cfg policy.
+#[test]
+fn netsuke_runtime_kani_gate_compiles_under_compile_time_policy() -> io::Result<()> {
+    let output = rustc_with_cfg_policy(
+        "tests/ui/netsuke_runtime_kani_gate_compile_pass.rs",
+        &["kani", "netsuke_runtime"],
+        &["kani", "netsuke_runtime"],
+    )?;
+    if !output.status.success() {
+        return Err(io::Error::other(format!(
+            "the netsuke_runtime/kani gate should compile:\n{}",
+            stderr(&output),
+        )));
+    }
+    Ok(())
+}
+
+/// Compile a fixture with only `cfg(kani)` declared as expected.
+///
+/// # Errors
+///
+/// Return an error if the temporary output directory cannot be created or the
+/// compiler cannot be started within the deadline.
+fn rustc_with_kani_check_cfg(source: &str) -> io::Result<Output> {
+    rustc_with_cfg_policy(source, &["kani"], &["kani"])
+}
+
+/// Compile a fixture with the supplied cfgs and check-cfg declarations.
+///
+/// # Errors
+///
+/// Return an error if the temporary output directory cannot be created or the
+/// compiler cannot be started within the deadline.
+fn rustc_with_cfg_policy(
+    source: &str,
+    cfgs: &[&str],
+    check_cfg_names: &[&str],
+) -> io::Result<Output> {
+    let output_dir = tempfile::tempdir()?;
+    compile_ui_fixture_with(
+        source,
+        &output_dir.path().join("ui-test-bin"),
+        cfgs,
+        check_cfg_names,
+    )
+}
+
+/// Compile a fixture with `cfg(kani)` alone, as the policy fixture expects.
+///
+/// # Errors
+///
+/// Return an error if the compiler cannot be started within the deadline.
 fn compile_ui_fixture(source: &str, output_path: &Path) -> io::Result<Output> {
+    compile_ui_fixture_with(source, output_path, &["kani"], &["kani"])
+}
+
+/// Compile one UI fixture with the supplied cfg flags and declarations.
+///
+/// # Errors
+///
+/// Return an error if the compiler cannot be started within the deadline.
+fn compile_ui_fixture_with(
+    source: &str,
+    output_path: &Path,
+    cfgs: &[&str],
+    check_cfg_names: &[&str],
+) -> io::Result<Output> {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let source_path = manifest_dir.join(source);
 
     // nested-cargo-allow: timed the spawn is bounded by `output_within`'s deadline
     let mut compile = Command::new(rustc());
+    compile.arg("--edition=2024").arg("--crate-type=bin");
+    for cfg in cfgs {
+        compile.arg(format!("--cfg={cfg}"));
+    }
+    for name in check_cfg_names {
+        compile.arg(format!("--check-cfg=cfg({name})"));
+    }
     compile
-        .arg("--edition=2024")
-        .arg("--crate-type=bin")
-        .arg("--cfg=kani")
-        .arg("--check-cfg=cfg(kani)")
         .arg("-Dunexpected-cfgs")
         .arg(source_path)
         .arg("-o")
@@ -122,6 +233,7 @@ fn compile_ui_fixture(source: &str, output_path: &Path) -> io::Result<Output> {
     output_within(&mut compile, COMPILE_DEADLINE)
 }
 
+/// Locate the compiler Cargo selected, falling back to the PATH entry.
 #[expect(
     clippy::disallowed_methods,
     reason = "locating build artefacts Cargo reports through the environment; there is no seam to inject and no process state to isolate"
@@ -130,6 +242,7 @@ fn rustc() -> PathBuf {
     std::env::var_os("RUSTC").map_or_else(|| Path::new("rustc").to_path_buf(), PathBuf::from)
 }
 
+/// Read a compiler invocation's standard error as lossy text.
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
