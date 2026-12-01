@@ -24,7 +24,7 @@ use rstest_bdd_macros::then;
 fn recipe_for(world: &TestWorld, target: &str) -> Result<Recipe> {
     let graph = world
         .build_graph
-        .with_ref(|graph| graph.clone())
+        .with_ref(std::clone::Clone::clone)
         .context("build graph should be available")?;
     let edge = graph
         .edges()
