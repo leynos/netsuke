@@ -113,7 +113,19 @@ pub(super) const JOURNAL_SETTLE_INTERVAL: Duration = Duration::from_millis(200);
 /// itself worked, and the scenarios decide what an absent journal means for
 /// the claim they are making.
 pub(super) fn journal_extract(unit: &Unit) -> Journal {
-    match (sync_journal(), read_journal(unit)) {
+    journal_outcome(sync_journal(), read_journal(unit))
+}
+
+/// Decide what a sync/read pair means, without running either.
+///
+/// Split out so the combined-failure branch has a direct test: a live host
+/// refuses the sync under Varlink but still answers the read, so the branch
+/// where both fail cannot be produced on demand.
+fn journal_outcome(
+    sync: std::result::Result<(), String>,
+    read: std::result::Result<String, String>,
+) -> Journal {
+    match (sync, read) {
         // Both halves failed. Reporting only the read failure would hide that
         // journald never flushed, so each reason is kept.
         (Err(sync_reason), Err(read_reason)) => {
@@ -266,6 +278,47 @@ mod tests {
         ensure!(
             journal.unavailable_reason() == Some("no socket"),
             "an unreadable journal must say why"
+        );
+        Ok(())
+    }
+
+    /// When the sync and the read both fail, both reasons are reported.
+    ///
+    /// This is the branch a live host cannot produce on demand: the reference
+    /// host refuses the sync under Varlink but still answers the read, so the
+    /// combined failure is decided here from injected outcomes.
+    #[test]
+    fn a_combined_failure_keeps_both_reasons() -> Result<()> {
+        let journal = super::journal_outcome(
+            Err("sync refused: permission denied".to_owned()),
+            Err("read failed: no socket".to_owned()),
+        );
+        let reason = journal
+            .unavailable_reason()
+            .ok_or_else(|| anyhow::anyhow!("a combined failure must be unavailable"))?;
+        ensure!(
+            reason.contains("read failed: no socket"),
+            "the read failure must survive, got {reason:?}"
+        );
+        ensure!(
+            reason.contains("sync refused: permission denied"),
+            "the sync failure must survive, got {reason:?}"
+        );
+        Ok(())
+    }
+
+    /// A failed sync with a readable extract is a warning, not a failure.
+    #[test]
+    fn a_readable_extract_after_failed_sync_is_unsynced() -> Result<()> {
+        let journal =
+            super::journal_outcome(Err("sync refused".to_owned()), Ok("entries".to_owned()));
+        ensure!(
+            journal.text() == "entries",
+            "the extract must survive a refused sync"
+        );
+        ensure!(
+            journal.unsynced_reason() == Some("sync refused"),
+            "the refused sync must be reported as unsynced"
         );
         Ok(())
     }

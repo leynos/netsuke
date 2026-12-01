@@ -118,7 +118,10 @@ fn poll_until(
 /// answers the latter with the default `inactive`, which is indistinguishable
 /// from a clean stop.
 pub(super) fn wait_until_unloaded(unit: &Unit) -> Result<()> {
-    poll_until(unit, "LoadState", |load| load != "loaded", "collection")
+    // Only `not-found` proves the manager no longer holds the unit. A value
+    // such as `error` or `bad-setting` is a unit that exists in some other
+    // state, so accepting "anything but loaded" would call it collected.
+    poll_until(unit, "LoadState", |load| load == "not-found", "collection")
 }
 
 /// Poll until the unit is active, so a scenario can act on a running scope.
