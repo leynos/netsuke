@@ -21,34 +21,6 @@ use std::fmt::Write as _;
 use tempfile::tempdir;
 use test_support::fs as test_fs;
 
-
-use super::super::{
-    ManifestBudgetLimits, from_path_for_manifest_query_with_limits, from_str_with_limits,
-};
-use anyhow::{Context, Result, ensure};
-use metrics_util::{
-    MetricKind,
-    debugging::{DebugValue, DebuggingRecorder},
-};
-use rstest::{fixture, rstest};
-use std::fmt::Write as _;
-use tempfile::tempdir;
-use test_support::fs as test_fs;
-
-
-use super::super::{
-    ManifestBudgetLimits, from_path_for_manifest_query_with_limits, from_str_with_limits,
-};
-use anyhow::{Context, Result, ensure};
-use metrics_util::{
-    MetricKind,
-    debugging::{DebugValue, DebuggingRecorder},
-};
-use rstest::{fixture, rstest};
-use std::fmt::Write as _;
-use tempfile::tempdir;
-use test_support::fs as test_fs;
-
 /// Return deliberately small limits while preserving room for fixture YAML.
 #[fixture]
 fn small_limits() -> ManifestBudgetLimits {

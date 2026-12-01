@@ -2,15 +2,10 @@
 use super::{
     ManifestMap, ManifestValue,
     budget::{ManifestBudget, ManifestBudgetStage, retained_size},
-    budget::{CardinalityLimit, ManifestBudget, ManifestBudgetStage},
 };
 use crate::manifest::budget::adapter::BudgetErrorExt;
 use anyhow::{Context, Result};
 use minijinja::Environment;
-
-
-//! Expands manifest foreach directives into concrete targets and actions.
-};
 
 mod charge;
 
@@ -290,14 +285,13 @@ fn expand_foreach_item(
         WhenResolution::Conditional => true,
     };
     charger.charge_retained(foreach_item.source_bytes, item_bytes)?;
+    let mut entry = clone_expansion_entry(foreach_item.source);
     if is_conditional {
         entry.insert("conditional".into(), ManifestValue::Bool(true));
     }
-    charger.charge_growth(item_bytes, serialized_bytes)?;
-
-    let mut entry = clone_expansion_entry(foreach_item.source);
     let serialized_bytes =
         inject_iteration_vars(&mut entry, context, foreach_item.item, foreach_item.index)?;
+    charger.charge_growth(item_bytes, serialized_bytes)?;
     Ok(Some(ManifestValue::Object(entry)))
 }
 

@@ -170,7 +170,7 @@ fn is_blank(value: &Value) -> bool {
 /// inside its own iterator methods — construction, `skip`, the scan a
 /// repetition of an empty sequence performs in one `next()`, and the
 /// materialization a reverse slice performs — happens before any member is
-/// available, so it is outside this bound. ADR-0050 Addendum G records those
+/// available, so it is outside this bound. ADR-0050 Addendum H records those
 /// engine-level constraints, including why the size hint cannot be trusted to
 /// detect an empty repetition: the engine computes it with unchecked
 /// multiplication.

@@ -272,7 +272,7 @@ fn counted_source_is_an_iterable_subject() {
 /// count inside one `next()` when the source is empty, and reports an
 /// unchecked `len * n` size hint, so a huge count is an engine-level CPU
 /// hazard that this filter's per-member charge cannot intercept. ADR-0050
-/// Addendum G records that constraint.
+/// Addendum H records that constraint.
 #[test]
 fn compact_accepts_a_small_empty_repetition() -> Result<()> {
     let env = fallible::stdlib_env()?;
@@ -293,7 +293,7 @@ fn compact_accepts_a_small_empty_repetition() -> Result<()> {
 /// a lazy `skip`; a very large start still costs the engine one scan inside
 /// `next()`. The reverse direction materialises its source inside the iterator
 /// factory that `try_iter()` invokes, before `compact` can charge a member.
-/// ADR-0050 Addendum G records both upstream constraints.
+/// ADR-0050 Addendum H records both upstream constraints.
 #[rstest]
 #[case::reverse("{{ (['a', 'b', 'c', ''])[::-1] | compact | join(',') }}", "c,b,a")]
 #[case::positive("{{ (['', 'a', 'b', 'c'])[2:] | compact | join(',') }}", "b,c")]
