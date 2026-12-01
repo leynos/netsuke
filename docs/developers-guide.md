@@ -6803,14 +6803,39 @@ validates:
 
 - the `uses:` reference targets `mutation-cargo.yml` pinned to a full,
   lowercase-hex commit SHA;
-- the `with:` block carries exactly the expected configuration (the
-  `#[cfg(kani)]` module excludes and `--all-features`);
+- the `with:` block carries exactly the expected configuration: the
+  `#[cfg(kani)]` module excludes, `--all-features`, `install-mold` enabled as
+  the string `"true"` the shared workflow declares, and a `setup-commands`
+  block that runs `make check-build-tools` before the baseline;
+- that `setup-commands` block also records how the worker resolves its
+  linker: `cargo -Zunstable-options config get target` shows the configuration
+  the worker discovered, `test -x .cargo/mold-linker` shows the wrapper the
+  `linker` key names is present and executable, and a `printf` per variable
+  reports `RUSTFLAGS`, `CARGO_ENCODED_RUSTFLAGS`, and `NETSUKE_PLATFORM_LINKER`
+  in the run log, so a run that selected the wrong linker can be diagnosed from
+  its log rather than inferred;
 - job permissions are least-privilege (`contents: read`, `id-token: write`)
   and the workflow-level default token scope is empty;
 - `concurrency` serializes runs per ref without cancelling one in progress;
   and
 - the triggers keep the daily schedule and a plain `workflow_dispatch` with
   no legacy branch input.
+
+The caller must never assign any of those reported variables — `RUSTFLAGS`,
+`CARGO_ENCODED_RUSTFLAGS`, or `NETSUKE_PLATFORM_LINKER` — at any scope: not on
+the workflow, a job, a step, or a reusable-workflow argument. An assigned
+`RUSTFLAGS` displaces every `rustflags` table in `.cargo/config.toml`, and an
+assigned opt-out removes the mold selection the configuration's `linker` key
+provides; either one silently returns the worker to the shape this workflow
+exists to avoid. Printing the variables is not assigning them: `printf` reads a
+value without setting one. The rule is enforced by
+[`tests/workflow_contracts/mutation_caller_variables.py`](../tests/workflow_contracts/mutation_caller_variables.py),
+which names the variables and walks the parsed workflow for them at every
+scope, and
+[`tests/workflow_contracts/mutation_caller_guard_test.py`](../tests/workflow_contracts/mutation_caller_guard_test.py),
+which holds the guard and a parametrized negative control that seeds an
+override for each name. Both modules run under the same
+`make test-workflow-contracts` target as the caller test.
 
 Before merging this mutation-testing workflow documentation change, follow the
 authoritative [Quality gates](#quality-gates) guidance and record the output of
@@ -7333,7 +7358,7 @@ committed to `.cargo/config.toml`, which Cargo auto-discovers, so a bare
 `cargo build` in the repository gets them as well as every Make target. The
 Linux table also names a repository-owned `linker` wrapper, which keeps mold
 selected when a caller exports its own `RUSTFLAGS`; see *Selection survives an
-exported `RUSTFLAGS`* below. Release, packaging, and coverage builds are
+exported `RUSTFLAGS`* below. Release, packaging, coverage, and Kani builds are
 excluded, and the exclusions are enforced rather than assumed; see *Exclusions*
 below.
 
@@ -7560,9 +7585,10 @@ file among others to keep the directive from returning.
 
 ### Exclusions
 
-Two build shapes are excluded from the standard, and each exclusion works by
-two mechanisms: displacement for the `rustflags` tables and an explicit opt-out
-for the `linker` key.
+Three build shapes are excluded from the standard, and each exclusion works by
+two mechanisms: it assigns `RUSTFLAGS`, which displaces the `rustflags` tables,
+and it sets an explicit opt-out for the `linker` key, which that assignment
+does not displace.
 
 **Release and packaging.** A `[target.*]` table applies to every profile, so
 `make release` assigns `RUSTFLAGS` — to the caller's inherited value, or to
@@ -7610,6 +7636,18 @@ later step alike (ADR-0039). `tests/workflow_contracts/nextest_lane_rules.py`
 derives those jobs from the workflows and the Makefile rather than listing
 them, and `tests/workflow_contracts/nextest_lane_mold_test.py` proves each
 clause by mutation.
+
+**Kani.** `KANI_RUSTFLAGS` denies warnings but takes none of the standard:
+`cargo kani` drives `rustc` through `kani-compiler` on its own bundled
+toolchain, where `-Zthreads=8` and `-fuse-ld=mold` would neither apply nor be
+honoured. It keeps the caller's inherited flags by assigning
+`RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }-D warnings"`, and that assignment
+displaces the `rustflags` tables; because it does not displace the `linker`
+key, the variable also sets `NETSUKE_PLATFORM_LINKER=1`.
+[ADR-0086](adrs/adr-0086-select-the-pinned-mold-through-cargos-linker-key.md)
+records the wrapper and its opt-out, and
+`tests/makefile_test_target/rustflags.rs` holds `KANI_RUSTFLAGS` to both
+policies.
 
 ### Why Cranelift is not part of the standard
 

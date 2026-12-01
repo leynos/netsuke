@@ -706,7 +706,7 @@ and is a prerequisite of `make build`, `make test`, `make lint`, and
 runs. Linux hosts use `mold`; macOS and Windows keep their platform linker,
 which the `cfg(target_os = "linux")` gate in the configuration expresses.
 
-Two build shapes are excluded and must stay excluded:
+Three build shapes are excluded and must stay excluded:
 
 - **Release and packaging.** The release recipe assigns `RUSTFLAGS` so the
   configuration's `rustflags` tables do not apply, and sets
@@ -717,6 +717,10 @@ Two build shapes are excluded and must stay excluded:
   claim. The coverage steps assign `RUSTFLAGS` at the step itself, carry neither
   `-Zthreads` nor the linker flag, and set `NETSUKE_PLATFORM_LINKER=1` for the
   same reason.
+- **Kani.** `KANI_RUSTFLAGS` takes none of the standard, because `cargo kani`
+  drives `rustc` through `kani-compiler` on its own bundled toolchain. It keeps
+  the inherited flags, appends `-D warnings` by assigning `RUSTFLAGS`, and sets
+  `NETSUKE_PLATFORM_LINKER=1` so the `linker` key is opted out too.
 
 Cargo picks a single `rustflags` source rather than merging them: a matching
 `[target.*]` table replaces `[build] rustflags`, and an externally set
