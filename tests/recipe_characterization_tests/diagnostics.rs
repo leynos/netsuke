@@ -125,8 +125,8 @@ macro_rules! assert_case_snapshot {
 
 /// The human and JSON baselines one case must produce.
 struct Baseline {
-    /// The case index into [`CASES`].
-    index: usize,
+    /// The corpus manifest the baseline describes.
+    manifest: &'static str,
     /// The phrase the human rendering must carry.
     human_cause: &'static str,
     /// The phrase the structured causes must carry.
@@ -144,14 +144,14 @@ struct Baseline {
 /// snapshot names, so they share one body: a case that stopped asserting one
 /// of the three contract halves would otherwise pass unnoticed.
 fn check_baseline(baseline: &Baseline) -> Result<()> {
-    let human = diagnose(CASES[baseline.index].1, false)?;
+    let human = diagnose(baseline.manifest, false)?;
     ensure!(
         human.contains(baseline.human_cause),
         "the human rendering should state {:?}: {human}",
         baseline.human_cause
     );
     assert_case_snapshot!(baseline.snapshots.0, human);
-    let json = diagnose(CASES[baseline.index].1, true)?;
+    let json = diagnose(baseline.manifest, true)?;
     if baseline.lowers {
         ensure!(
             json.contains("\"code\": null"),
@@ -176,7 +176,7 @@ fn check_baseline(baseline: &Baseline) -> Result<()> {
 #[test]
 fn empty_rule_diagnostic() -> Result<()> {
     check_baseline(&Baseline {
-        index: 0,
+        manifest: CASES[0].1,
         human_cause: "must reference a rule",
         json_cause: "must reference a rule",
         lowers: true,
@@ -200,7 +200,7 @@ fn multiple_rules_diagnostic() -> Result<()> {
         "the sorted names should be reported as [\"r\", \"s\"]: {human}"
     );
     check_baseline(&Baseline {
-        index: 1,
+        manifest: CASES[1].1,
         human_cause: "must reference a single rule",
         json_cause: "must reference a single rule",
         lowers: true,
@@ -216,7 +216,7 @@ fn multiple_rules_diagnostic() -> Result<()> {
 #[test]
 fn missing_recipe_diagnostic() -> Result<()> {
     check_baseline(&Baseline {
-        index: 2,
+        manifest: CASES[2].1,
         human_cause: "missing one of command, script, or rule",
         json_cause: "missing one of command, script, or rule",
         lowers: false,
