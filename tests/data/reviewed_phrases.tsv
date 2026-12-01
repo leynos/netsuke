@@ -1,0 +1,34 @@
+# tag	superseded serial-only phrase	reviewed generated-build-state anchor
+ar	تبعيات Netsuke التسلسلية	حالة البناء المُنشأة
+cs	sériových závislostí	vygenerovaný stav sestavení
+cy	dibyniaethau cyfresol	cyflwr adeiladu
+da	serielle afhængighedstilstand	genererede build-tilstand
+de	seriellen Abhängigkeitsstatus	generierten Build-Zustand
+el	σειριακών εξαρτήσεων	παραγόμενη κατάσταση δόμησης
+es-419	dependencias seriales	estado de compilación generado
+es-ES	dependencias seriales	estado de compilación generado
+fa	وابستگی‌های ترتیبی	وضعیت ساخت تولید‌شده
+fi	sarjariippuvuuksien	luodun koontitilan
+fr	dépendances séquentielles	état de build généré
+gd	eisimeileachdan shreathach	staid togail
+he	התלויות הסדרתיות	מצב ה-Build שנוצר
+hi	क्रमिक निर्भरता	उत्पन्न बिल्ड स्थिति
+hu	soros függőségi	generált build-állapota
+id	dependensi serial	status build yang dihasilkan
+it	dipendenze seriali	stato di build generato
+ja	直列依存関係	Netsukeが生成するビルド状態
+ko	직렬 종속성	생성된 빌드 상태
+nb	serielle avhengighetstilstand	genererte byggetilstand
+nl	seriële afhankelijkheidsstatus	gegenereerde buildtoestand
+pl	szeregowych zależności	wygenerowanego stanu kompilacji
+pt-BR	dependências seriais	estado de build gerado
+pt-PT	dependências seriais	estado de compilação gerado
+ro	dependențelor seriale	starea de build generată
+ru	последовательных зависимостей	сгенерированного состояния сборки
+sv	seriella beroendetillstånd	tillståndsinformation som Netsuke genererar
+th	การขึ้นต่อกันแบบลำดับ	สถานะการสร้างที่ Netsuke สร้างขึ้น
+tr	seri bağımlılık durumu	oluşturulan derleme durumu
+uk	послідовних залежностей	згенерованого стану збирання
+vi	phụ thuộc tuần tự	trạng thái bản dựng do Netsuke tạo ra
+zh-Hans	串行依赖状态	Netsuke生成的构建状态
+zh-Hant	序列相依性狀態	Netsuke 產生的建置狀態
