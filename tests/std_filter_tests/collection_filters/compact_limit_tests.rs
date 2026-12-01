@@ -34,7 +34,8 @@ use super::fallible;
 ///
 /// The integration-test crate sees the public stdlib surface only, so the
 /// number is restated here. `docs/users-guide.md` states the same ceiling, and
-/// the manifest unit tests pin the crate-internal constant against it.
+/// the manifest budget unit tests pin the crate-internal constants against the
+/// documented values.
 const PER_CALL_LIMIT: usize = 100_000;
 
 /// A source several times the ceiling, so a bounded filter must stop early.

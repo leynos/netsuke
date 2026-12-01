@@ -6,9 +6,11 @@
 //! pulling millions of members, and so a regression cannot hide behind a
 //! default that is merely large.
 
-use crate::manifest::budget::ManifestBudget;
+use crate::manifest::budget::{
+    ManifestBudget, ManifestBudgetExhaustion, ManifestBudgetKind, ManifestBudgetStage,
+};
 use crate::manifest::{
-    ManifestBudgetLimits, from_path_for_manifest_query_with_budget, from_str_with_budget,
+    ManifestBudgetLimits, from_path_for_manifest_query_with_budget, from_str, from_str_with_budget,
 };
 use anyhow::{Context, Result, ensure};
 use metrics_util::{
@@ -16,6 +18,7 @@ use metrics_util::{
     debugging::{DebugValue, DebuggingRecorder},
 };
 use rstest::rstest;
+use std::fmt::Write as _;
 use tempfile::tempdir;
 use test_support::{EnLocalizer, en_localizer, fluent::normalize_fluent_isolates};
 
@@ -31,6 +34,15 @@ fn budget_with(collection_call_items: usize, collection_items: usize) -> Result<
 /// Render the diagnostic exactly as a user sees it.
 fn rendered(error: &anyhow::Error) -> String {
     normalize_fluent_isolates(&format!("{error:#}"))
+}
+
+/// Find the typed exhaustion carried by a manifest-load failure.
+fn exhaustion_of(error: &anyhow::Error) -> ManifestBudgetExhaustion {
+    error
+        .chain()
+        .find_map(|source| source.downcast_ref::<ManifestBudgetExhaustion>())
+        .copied()
+        .expect("the load failure must carry typed budget exhaustion")
 }
 
 /// Copy one metric key's labels so they outlive the snapshot entry.
@@ -278,6 +290,92 @@ fn telemetry_uses_only_the_closed_collection_labels(en_localizer: EnLocalizer) -
             ]
         ),
         "the counter must carry exactly the stage and budget labels: {counter_labels:?}"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn default_budget_admits_the_exact_call_ceiling() -> Result<()> {
+    let yaml = concat!(
+        "netsuke_version: 1.0.0\n",
+        "targets:\n",
+        "  - name: exact\n",
+        "    command: \"{{ ([''] * 100000) | compact | length }}\"\n",
+    );
+    let manifest = from_str(yaml).context("the default call ceiling must admit 100,000 members")?;
+    ensure!(
+        manifest.targets.len() == 1,
+        "the exact-ceiling manifest must load its single target"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn default_call_ceiling_rejects_the_hundred_thousand_and_first_member() -> Result<()> {
+    let yaml = concat!(
+        "netsuke_version: 1.0.0\n",
+        "targets:\n",
+        "  - name: over\n",
+        "    command: \"{{ ([''] * 100001) | compact | length }}\"\n",
+    );
+    let error =
+        from_str(yaml).expect_err("the 100,001st member must exceed the default call ceiling");
+    let exhaustion = exhaustion_of(&error);
+    ensure!(
+        exhaustion.kind == ManifestBudgetKind::CollectionCallItems,
+        "the default call ceiling must report its own counter: {exhaustion:?}"
+    );
+    ensure!(
+        exhaustion.stage == ManifestBudgetStage::Collection,
+        "the default call ceiling must report the per-call stage: {exhaustion:?}"
+    );
+    ensure!(
+        exhaustion.limit == 100_000,
+        "the default call ceiling must be 100,000: {exhaustion:?}"
+    );
+    Ok(())
+}
+
+/// Build a manifest whose targets each compact exactly 100,000 members.
+fn full_call_manifest(calls: usize) -> String {
+    let mut yaml = String::from("netsuke_version: 1.0.0\ntargets:\n");
+    for index in 0..calls {
+        writeln!(
+            yaml,
+            "  - name: call-{index}\n    command: \"{{{{ ([''] * 100000) | compact | length }}}}\""
+        )
+        .expect("write manifest fixture");
+    }
+    yaml
+}
+
+#[rstest]
+fn default_aggregate_admits_ten_full_calls() -> Result<()> {
+    let manifest = from_str(&full_call_manifest(10))
+        .context("ten 100,000-member calls must fit the default aggregate")?;
+    ensure!(
+        manifest.targets.len() == 10,
+        "the exact-aggregate manifest must load all ten targets"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn default_aggregate_rejects_the_eleventh_full_call() -> Result<()> {
+    let error = from_str(&full_call_manifest(11))
+        .expect_err("the eleventh full call must exhaust the manifest aggregate");
+    let exhaustion = exhaustion_of(&error);
+    ensure!(
+        exhaustion.kind == ManifestBudgetKind::CollectionItems,
+        "the default aggregate must report the manifest-wide counter: {exhaustion:?}"
+    );
+    ensure!(
+        exhaustion.stage == ManifestBudgetStage::CollectionAggregate,
+        "the default aggregate must report the aggregate stage: {exhaustion:?}"
+    );
+    ensure!(
+        exhaustion.limit == 1_000_000,
+        "the default aggregate must be 1,000,000: {exhaustion:?}"
     );
     Ok(())
 }

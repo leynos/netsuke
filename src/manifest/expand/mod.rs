@@ -331,4 +331,3 @@ fn expand_static_target(
 
 #[cfg(test)]
 mod tests;
-// weave: run 'weave explain src/manifest/expand/mod.rs' for per-hunk detail, 'weave check' to verify your resolution

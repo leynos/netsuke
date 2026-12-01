@@ -291,4 +291,3 @@ mod tests {
         Ok(())
     }
 }
-// weave: run 'weave explain src/manifest/budget/types.rs' for per-hunk detail, 'weave check' to verify your resolution

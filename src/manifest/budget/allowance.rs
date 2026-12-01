@@ -253,4 +253,64 @@ mod tests {
             "a standalone over-width call must report the four-member call ceiling"
         );
     }
+
+    /// Verify both production constructors expose the documented call ceiling.
+    #[test]
+    fn production_constructors_use_the_documented_call_ceiling() {
+        let constructed = ManifestBudget::new(ManifestBudgetLimits::default())
+            .expect("default public limits must construct manifest accounting");
+        for (label, budget) in [("default", ManifestBudget::default()), ("new", constructed)] {
+            let allowance = budget.collection_allowance();
+            charge_all_below(&allowance, 100_000);
+
+            let error = allowance
+                .charge_member(100_000)
+                .expect_err("the 100,001st member must exceed the documented call ceiling");
+            let exhaustion = exhaustion_of(&error);
+            assert_eq!(
+                exhaustion.kind,
+                ManifestBudgetKind::CollectionCallItems,
+                "{label} accounting must use the documented per-call counter"
+            );
+            assert_eq!(
+                exhaustion.stage,
+                ManifestBudgetStage::Collection,
+                "{label} accounting must report the per-call stage"
+            );
+            assert_eq!(
+                exhaustion.limit, 100_000,
+                "{label} accounting must use the documented per-call ceiling"
+            );
+        }
+    }
+
+    /// Verify the production default shares the documented aggregate across calls.
+    #[test]
+    fn production_default_shares_the_documented_aggregate() {
+        let budget = ManifestBudget::default();
+        for _ in 0..10 {
+            let allowance = budget.collection_allowance();
+            charge_all_below(&allowance, 100_000);
+        }
+
+        let eleventh = budget.collection_allowance();
+        let error = eleventh
+            .charge_member(0)
+            .expect_err("the eleventh full call must exhaust the documented aggregate");
+        let exhaustion = exhaustion_of(&error);
+        assert_eq!(
+            exhaustion.kind,
+            ManifestBudgetKind::CollectionItems,
+            "the documented aggregate must report the manifest-wide counter"
+        );
+        assert_eq!(
+            exhaustion.stage,
+            ManifestBudgetStage::CollectionAggregate,
+            "the documented aggregate must report the aggregate stage"
+        );
+        assert_eq!(
+            exhaustion.limit, 1_000_000,
+            "the documented aggregate must be 1,000,000"
+        );
+    }
 }

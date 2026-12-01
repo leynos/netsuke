@@ -371,4 +371,3 @@ mod tests {
         }
     }
 }
-// weave: run 'weave explain src/manifest/budget/mod.rs' for per-hunk detail, 'weave check' to verify your resolution

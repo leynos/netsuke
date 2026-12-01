@@ -268,4 +268,3 @@ fn ensure_resolved(value: Value, attr: &str, item: &Value) -> Result<Value, Erro
         Ok(value)
     }
 }
-// weave: run 'weave explain src/stdlib/collections/mod.rs' for per-hunk detail, 'weave check' to verify your resolution
