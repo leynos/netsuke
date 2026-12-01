@@ -15,6 +15,7 @@ use minijinja::{
 };
 
 use crate::localization::{self, keys};
+use crate::manifest::CollectionAllowance;
 
 mod flatten;
 
@@ -27,9 +28,13 @@ mod tests;
 /// One [`flatten::FlattenBudget`] is created here and captured by the
 /// `flatten` filter, so every call on this environment draws from the same
 /// allowance. An environment is built once per manifest load, which is the
-/// scope the manifest budget uses.
-pub(crate) fn register_filters(env: &mut Environment<'_>) {
-    register_filters_with_limits(env, flatten::FlattenLimits::DEFAULT);
+/// scope the manifest budget uses. The `compact` allowance arrives from that
+/// same manifest budget, so both filters charge the load's shared counters.
+pub(crate) fn register_filters(
+    env: &mut Environment<'_>,
+    collection_allowance: &CollectionAllowance,
+) {
+    register_filters_with_limits(env, flatten::FlattenLimits::DEFAULT, collection_allowance);
 }
 
 /// Register the collection filters under an explicit flatten allowance.
@@ -38,13 +43,20 @@ pub(crate) fn register_filters(env: &mut Environment<'_>) {
 /// the production ceilings. The extra parameter is what lets the sibling
 /// `tests` module drive the *registration* path — not just the filter — with
 /// ceilings small enough that a cumulative breach is reached in a few calls.
-fn register_filters_with_limits(env: &mut Environment<'_>, limits: flatten::FlattenLimits) {
+fn register_filters_with_limits(
+    env: &mut Environment<'_>,
+    limits: flatten::FlattenLimits,
+    collection_allowance: &CollectionAllowance,
+) {
     let flatten_budget = Arc::new(flatten::FlattenBudget::new(limits));
+    let compact_allowance = collection_allowance.clone();
     env.add_filter("uniq", |values: Value| uniq_filter(&values));
     env.add_filter("flatten", move |values: Value| {
         flatten::flatten_filter(&values, &flatten_budget)
     });
-    env.add_filter("compact", |values: Value| compact_filter(&values));
+    env.add_filter("compact", move |values: Value| {
+        compact_filter(&values, &compact_allowance)
+    });
     env.add_filter("group_by", |values: Value, attr: String| {
         group_by_filter(&values, &attr)
     });
@@ -147,13 +159,32 @@ fn is_blank(value: &Value) -> bool {
 
 /// Drop blank members from a sequence, preserving order.
 ///
+/// Each member is charged to the collection allowance before the blank check
+/// and before any append. A call therefore examines at most `limit + 1`
+/// members — the last pull is the one that discovers exhaustion — and retains
+/// at most `limit`. The retained vector is built without a second
+/// serialization pass, and it is never preallocated from the subject's size
+/// hint.
+///
+/// The allowance bounds members the subject yields. Work `MiniJinja` performs
+/// inside its own iterator methods — construction, `skip`, the scan a
+/// repetition of an empty sequence performs in one `next()`, and the
+/// materialization a reverse slice performs — happens before any member is
+/// available, so it is outside this bound. ADR-0050 Addendum H records those
+/// engine-level constraints, including why the size hint cannot be trusted to
+/// detect an empty repetition: the engine computes it with unchecked
+/// multiplication.
+///
 /// # Errors
 ///
 /// Returns an error naming the received kind when the subject is not a
 /// sequence. See decision D8: `Value::try_iter()` is not a sequence check — it
 /// accepts a map (yielding its keys) and a string (yielding its characters), so
 /// `{{ my_map | compact }}` would quietly return the map's keys.
-fn compact_filter(values: &Value) -> Result<Value, Error> {
+///
+/// Returns a resource-limit error when the call or manifest collection
+/// allowance is exhausted.
+fn compact_filter(values: &Value, allowance: &CollectionAllowance) -> Result<Value, Error> {
     let kind = values.kind();
     if !matches!(kind, ValueKind::Seq | ValueKind::Iterable) {
         return Err(Error::new(
@@ -164,8 +195,18 @@ fn compact_filter(values: &Value) -> Result<Value, Error> {
         ));
     }
 
-    let kept: Vec<Value> = values.try_iter()?.filter(|item| !is_blank(item)).collect();
-    Ok(Value::from_serialize(kept))
+    // No `size_hint` preallocation: a lazy repetition reports `len * n`, and
+    // reserving against it would reintroduce the allocation hazard this bound
+    // exists to prevent. The hint is also unchecked upstream, so it cannot be
+    // trusted to prove that an iterator is empty.
+    let mut kept = Vec::new();
+    for (index, item) in values.try_iter()?.enumerate() {
+        allowance.charge_member(index)?;
+        if !is_blank(&item) {
+            kept.push(item);
+        }
+    }
+    Ok(Value::from_iter(kept))
 }
 
 /// Cluster items of `values` by the resolved value of `attr`, preserving

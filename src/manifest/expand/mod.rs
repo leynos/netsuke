@@ -8,7 +8,9 @@ use anyhow::{Context, Result};
 use minijinja::Environment;
 
 mod charge;
+
 mod evaluation;
+
 pub(crate) mod retained_value;
 #[cfg(test)]
 use evaluation::entry_name_hash;
@@ -85,6 +87,7 @@ impl ExpansionReport {
         self.filtered_entries.len() < FILTERED_ENTRY_RETENTION_LIMIT
     }
 }
+
 /// Context shared by expansion operations.
 ///
 /// `env` is the Jinja environment used to render templates. `section` is the

@@ -4,20 +4,33 @@ use anyhow::{Result, ensure};
 
 /// Default maximum `MiniJinja` instructions reserved for one evaluation.
 pub const DEFAULT_EVALUATION_FUEL: u64 = 1_000_000;
+
 /// Default maximum bytes produced by one rendered manifest value.
 pub const DEFAULT_RENDERED_VALUE_BYTES: usize = 1_048_576;
+
 /// Default maximum rendered bytes produced by one manifest.
 pub const DEFAULT_RENDERED_MANIFEST_BYTES: usize = 16_777_216;
+
 /// Default maximum source bytes consumed by templates and macro imports.
 pub const DEFAULT_SOURCE_BYTES: usize = 4_194_304;
+
 /// Default maximum items consumed by one `foreach` expression.
 pub const DEFAULT_FOREACH_CARDINALITY: usize = 10_000;
+
 /// Default maximum targets and actions emitted by expansion.
 pub const DEFAULT_EXPANDED_ENTRIES: usize = 50_000;
+
 /// Default maximum modelled bytes retained by manifest expansion.
 pub const DEFAULT_EXPANDED_BYTES: usize = 268_435_456;
+
 /// Default maximum `MiniJinja` instructions reserved across one manifest.
 pub const DEFAULT_MANIFEST_FUEL: u64 = 100_000_000;
+
+/// Default maximum members consumed by one native collection filter call.
+pub(crate) const DEFAULT_COLLECTION_CALL_ITEMS: usize = 100_000;
+
+/// Default maximum members consumed by native collection filters per manifest.
+pub(crate) const DEFAULT_COLLECTION_ITEMS: usize = 1_000_000;
 
 /// Configure the resource ceilings applied to a single manifest evaluation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -115,11 +128,15 @@ pub(crate) enum ManifestBudgetStage {
     Source,
     /// Execute `MiniJinja` instructions.
     Fuel,
+    /// Consume one native collection filter's input.
+    Collection,
+    /// Account native collection consumption across the manifest.
+    CollectionAggregate,
 }
 
 impl ManifestBudgetStage {
     /// Return every permitted telemetry stage in its stable vocabulary.
-    pub(crate) const fn all() -> [Self; 8] {
+    pub(crate) const fn all() -> [Self; 10] {
         [
             Self::Render,
             Self::Foreach,
@@ -129,6 +146,8 @@ impl ManifestBudgetStage {
             Self::ByteAggregate,
             Self::Source,
             Self::Fuel,
+            Self::Collection,
+            Self::CollectionAggregate,
         ]
     }
 
@@ -143,6 +162,8 @@ impl ManifestBudgetStage {
             Self::ByteAggregate => "byte_aggregate",
             Self::Source => "source",
             Self::Fuel => "fuel",
+            Self::Collection => "collection",
+            Self::CollectionAggregate => "collection_aggregate",
         }
     }
 }
@@ -162,6 +183,10 @@ pub(crate) enum ManifestBudgetKind {
     ForeachCardinality,
     /// Counts target and action entries emitted by expansion.
     ExpandedEntries,
+    /// Counts members consumed by one native collection filter call.
+    CollectionCallItems,
+    /// Counts members consumed by collection filters across one manifest.
+    CollectionItems,
     /// Counts modelled bytes retained by expanded `foreach` entries.
     ExpandedBytes,
 }
@@ -177,6 +202,8 @@ impl ManifestBudgetKind {
             Self::ForeachCardinality => "foreach_cardinality",
             Self::ExpandedEntries => "expanded_entries",
             Self::ExpandedBytes => "expanded_bytes",
+            Self::CollectionCallItems => "collection_call_items",
+            Self::CollectionItems => "collection_items",
         }
     }
 }

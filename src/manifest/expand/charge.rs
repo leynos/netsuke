@@ -11,7 +11,9 @@
 
 use super::ExpansionContext;
 use crate::manifest::budget::adapter::BudgetErrorExt;
-use crate::manifest::budget::{ManifestBudgetExhaustion, ManifestBudgetStage, retained_size};
+use crate::manifest::budget::{
+    CardinalityLimit, ManifestBudgetExhaustion, ManifestBudgetStage, retained_size,
+};
 use anyhow::Result;
 use minijinja::ErrorKind;
 
@@ -38,7 +40,7 @@ impl<'a> ItemCharger<'a> {
     pub(super) fn charge_entry(&self, index: usize) -> Result<()> {
         self.context
             .budget
-            .check_foreach_cardinality(index)
+            .check_cardinality(index, CardinalityLimit::Foreach)
             .map_err(budget_error)?;
         self.context
             .budget

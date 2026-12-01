@@ -15,7 +15,7 @@ use std::sync::{Arc, OnceLock};
 /// Render one filter expression against a freshly registered environment.
 fn render_filter(template: &str, ctx: Value) -> Result<Value, Error> {
     let mut env = Environment::new();
-    register_filters(&mut env);
+    register_filters(&mut env, &CollectionAllowance::standalone());
     env.compile_expression(template)?.eval(ctx)
 }
 
@@ -299,7 +299,7 @@ fn flatten_loop_through_registration_shares_one_budget(
     #[case] fragment: &str,
 ) -> Result<()> {
     let mut env = Environment::new();
-    register_filters_with_limits(&mut env, limits);
+    register_filters_with_limits(&mut env, limits, &CollectionAllowance::standalone());
     // One empty list is one visit and no leaf per call.
     let ctx = context! { ns => Value::from(Vec::<Value>::new()) };
     let err = match env.render_str(template, ctx) {
