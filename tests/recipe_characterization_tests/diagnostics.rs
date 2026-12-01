@@ -113,7 +113,7 @@ fn ensure_cause(json: &str, expected: &str) -> Result<()> {
 
 /// Assert that a stream resolves one snapshot, named for the case and form.
 macro_rules! assert_case_snapshot {
-    ($name:literal, $text:expr) => {
+    ($name:expr, $text:expr) => {
         insta::with_settings!({
             prepend_module_to_snapshot => false,
             snapshot_path => "../snapshots/recipe_characterization",
@@ -123,6 +123,51 @@ macro_rules! assert_case_snapshot {
     };
 }
 
+/// The human and JSON baselines one case must produce.
+struct Baseline {
+    /// The case index into [`CASES`].
+    index: usize,
+    /// The phrase the human rendering must carry.
+    human_cause: &'static str,
+    /// The phrase the structured causes must carry.
+    json_cause: &'static str,
+    /// Whether a lowering failure (null code) or a load failure (error
+    /// severity) is expected.
+    lowers: bool,
+    /// The snapshot names for the human and JSON forms.
+    snapshots: (&'static str, &'static str),
+}
+
+/// Assert one case's baselines and resolve its snapshots.
+///
+/// Every case differs only in its manifest, its expected cause, and its
+/// snapshot names, so they share one body: a case that stopped asserting one
+/// of the three contract halves would otherwise pass unnoticed.
+fn check_baseline(baseline: &Baseline) -> Result<()> {
+    let human = diagnose(CASES[baseline.index].1, false)?;
+    ensure!(
+        human.contains(baseline.human_cause),
+        "the human rendering should state {:?}: {human}",
+        baseline.human_cause
+    );
+    assert_case_snapshot!(baseline.snapshots.0, human);
+    let json = diagnose(CASES[baseline.index].1, true)?;
+    if baseline.lowers {
+        ensure!(
+            json.contains("\"code\": null"),
+            "a lowering failure carries a null code: {json}"
+        );
+    } else {
+        ensure!(
+            json.contains("\"severity\": \"error\""),
+            "the document should carry an error severity: {json}"
+        );
+    }
+    ensure_cause(&json, baseline.json_cause)?;
+    assert_case_snapshot!(baseline.snapshots.1, json);
+    Ok(())
+}
+
 /// `sel/empty_list` reports `EmptyRule`, in both forms.
 ///
 /// # Errors
@@ -130,20 +175,13 @@ macro_rules! assert_case_snapshot {
 /// Returns an error when the semantic cause is not the empty selector.
 #[test]
 fn empty_rule_diagnostic() -> Result<()> {
-    let human = diagnose(CASES[0].1, false)?;
-    ensure!(
-        human.contains("must reference a rule"),
-        "the empty selector should be the reported cause: {human}"
-    );
-    assert_case_snapshot!("empty_rule_human", human);
-    let json = diagnose(CASES[0].1, true)?;
-    ensure!(
-        json.contains("\"code\": null"),
-        "a lowering failure carries a null code: {json}"
-    );
-    ensure_cause(&json, "must reference a rule")?;
-    assert_case_snapshot!("empty_rule_json", json);
-    Ok(())
+    check_baseline(&Baseline {
+        index: 0,
+        human_cause: "must reference a rule",
+        json_cause: "must reference a rule",
+        lowers: true,
+        snapshots: ("empty_rule_human", "empty_rule_json"),
+    })
 }
 
 /// `sel/multiple` reports `MultipleRules` with the sorted names.
@@ -153,27 +191,21 @@ fn empty_rule_diagnostic() -> Result<()> {
 /// Returns an error when the cause or the reported names disagree.
 #[test]
 fn multiple_rules_diagnostic() -> Result<()> {
-    let human = diagnose(CASES[1].1, false)?;
-    ensure!(
-        human.contains("must reference a single rule"),
-        "the plural selector should be the reported cause: {human}"
-    );
     // The rendered list is `["r", "s"]`; asserting the whole ordered list
     // fails on a missing or transposed name, which two substring checks would
     // not.
+    let human = diagnose(CASES[1].1, false)?;
     ensure!(
         human.contains("[\"r\", \"s\"]"),
         "the sorted names should be reported as [\"r\", \"s\"]: {human}"
     );
-    assert_case_snapshot!("multiple_rules_human", human);
-    let json = diagnose(CASES[1].1, true)?;
-    ensure!(
-        json.contains("\"code\": null"),
-        "a lowering failure carries a null code: {json}"
-    );
-    ensure_cause(&json, "must reference a single rule")?;
-    assert_case_snapshot!("multiple_rules_json", json);
-    Ok(())
+    check_baseline(&Baseline {
+        index: 1,
+        human_cause: "must reference a single rule",
+        json_cause: "must reference a single rule",
+        lowers: true,
+        snapshots: ("multiple_rules_human", "multiple_rules_json"),
+    })
 }
 
 /// `dep/nothing` fails at load, so its diagnostic names the missing recipe.
@@ -183,18 +215,11 @@ fn multiple_rules_diagnostic() -> Result<()> {
 /// Returns an error when the load cause is not reported.
 #[test]
 fn missing_recipe_diagnostic() -> Result<()> {
-    let human = diagnose(CASES[2].1, false)?;
-    ensure!(
-        human.contains("missing one of command, script, or rule"),
-        "the missing recipe should be the reported cause: {human}"
-    );
-    assert_case_snapshot!("missing_recipe_human", human);
-    let json = diagnose(CASES[2].1, true)?;
-    ensure!(
-        json.contains("\"severity\": \"error\""),
-        "the document should carry an error severity: {json}"
-    );
-    ensure_cause(&json, "missing one of command, script, or rule")?;
-    assert_case_snapshot!("missing_recipe_json", json);
-    Ok(())
+    check_baseline(&Baseline {
+        index: 2,
+        human_cause: "missing one of command, script, or rule",
+        json_cause: "missing one of command, script, or rule",
+        lowers: false,
+        snapshots: ("missing_recipe_human", "missing_recipe_json"),
+    })
 }

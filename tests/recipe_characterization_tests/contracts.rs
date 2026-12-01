@@ -24,11 +24,13 @@ pub fn corpus_files_match_ledger_rows(corpus: &[String], rows: &[Row]) -> Result
     // breaking the "exactly one ledger row" contract, so duplicates are
     // rejected before the counterparts are compared.
     row_paths.sort();
-    let duplicate = row_paths.windows(2).find(|pair| pair[0] == pair[1]);
+    let duplicate = row_paths.windows(2).find_map(|pair| match pair {
+        [first, second] if first == second => Some(first.clone()),
+        _ => None,
+    });
     ensure!(
         duplicate.is_none(),
-        "ledger names one manifest twice: {:?}",
-        duplicate.map(|pair| pair[0].clone())
+        "ledger names one manifest twice: {duplicate:?}"
     );
     let missing_rows: Vec<&String> = corpus
         .iter()

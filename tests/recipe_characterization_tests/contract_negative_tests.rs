@@ -106,14 +106,22 @@ fn policy_headings_match_cited_policies_rejects_an_unknown_heading() {
     );
 }
 
-/// A `Replace` row whose replacement equals its observation is rejected when
-/// its manifest does load.
-#[test]
-fn replacement_rows_reject_an_equal_replacement_for_a_loaded_manifest() {
-    let observed = Observed::Emitted(Lowered {
-        edges: Vec::new(),
-        defaults: Vec::new(),
-    });
+/// A `Replace` row equal to its observation is rejected.
+///
+/// The check is model-independent, so it must fire whether or not the row's
+/// manifest loads: a loading failure must not silently skip the row.
+#[rstest::rstest]
+#[case::loaded(true, "a loaded row is rejected too")]
+#[case::unloaded(false, "an unloaded row is rejected too")]
+fn replacement_rows_reject_an_equal_replacement(#[case] loads: bool, #[case] note: &str) {
+    let observed = if loads {
+        Observed::Emitted(Lowered {
+            edges: Vec::new(),
+            defaults: Vec::new(),
+        })
+    } else {
+        Observed::LoadRejected(LoadRejection::MissingRecipe)
+    };
     let row = Row {
         id: "sel/direct_command",
         family: Family::Selection,
@@ -128,12 +136,16 @@ fn replacement_rows_reject_an_equal_replacement_for_a_loaded_manifest() {
         },
     };
     let error = contracts::replacement_rows_state_the_policy_outcome(&[row], |_| {
-        load("netsuke_version: \"1.0.0\"\ntargets:\n  - name: out\n    command: echo a\n")
+        if loads {
+            load("netsuke_version: \"1.0.0\"\ntargets:\n  - name: out\n    command: echo a\n")
+        } else {
+            anyhow::bail!("this manifest does not load")
+        }
     });
     let message = format!("{}", error.expect_err("an equal replacement must fail"));
     assert!(
         message.contains("equals its observation"),
-        "the failure should name the equal replacement: {message}"
+        "the failure should name the equal replacement, {note}: {message}"
     );
 }
 
@@ -147,36 +159,6 @@ fn corpus_files_match_ledger_rows_rejects_a_duplicate_row() {
     assert!(
         message.contains("names one manifest twice"),
         "the failure should name the duplicate: {message}"
-    );
-}
-
-/// A `Replace` row equal to its observation is rejected before loading.
-///
-/// The manifest cannot load, so the model comparison is skipped; the
-/// inequality is model-independent and must still be reported.
-#[test]
-fn replacement_rows_reject_an_equal_replacement_without_loading() {
-    let observed = crate::ledger::Observed::LoadRejected(LoadRejection::MissingRecipe);
-    let row = Row {
-        id: "sel/direct_command",
-        family: Family::Selection,
-        observed: observed.clone(),
-        intent: Intent::Replace {
-            policy: Policy::Delegation,
-            by: observed,
-            owner: crate::ledger::RoadmapTask {
-                id: "26.2.2",
-                roadmap: crate::ledger::HARDENING_ROADMAP,
-            },
-        },
-    };
-    let error = contracts::replacement_rows_state_the_policy_outcome(&[row], |_| {
-        anyhow::bail!("this manifest does not load")
-    });
-    let message = format!("{}", error.expect_err("an equal replacement must fail"));
-    assert!(
-        message.contains("equals its observation"),
-        "the failure should name the equal replacement: {message}"
     );
 }
 
