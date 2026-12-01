@@ -194,6 +194,7 @@ fn conditional_delegation_passes_every_command() -> Result<()> {
 }
 
 /// The conditional entry's control: a *missing* rule behind the same `when`.
+#[cfg(feature = "lint")]
 fn workspace_with_missing_rule() -> Result<TempDir> {
     let workspace = tempfile::tempdir().context("create a control workspace")?;
     std::fs::write(

@@ -25,16 +25,22 @@ mod contract_negative_tests;
 mod contracts;
 #[path = "recipe_characterization_tests/diagnostics.rs"]
 mod diagnostics;
+#[path = "recipe_characterization_tests/generator.rs"]
+mod generator;
 #[path = "recipe_characterization_tests/ledger.rs"]
 mod ledger;
 #[path = "recipe_characterization_tests/lint_consumers.rs"]
 mod lint_consumers;
 #[path = "recipe_characterization_tests/observation.rs"]
 mod observation;
+#[path = "recipe_characterization_tests/relation_property_tests.rs"]
+mod relation_property_tests;
 #[path = "recipe_characterization_tests/rows/mod.rs"]
 mod rows;
 #[path = "recipe_characterization_tests/selection_model.rs"]
 mod selection_model;
+#[path = "recipe_characterization_tests/selection_property_tests.rs"]
+mod selection_property_tests;
 
 /// Observe every corpus manifest and compare it with its ledger row.
 ///

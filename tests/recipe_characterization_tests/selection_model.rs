@@ -267,8 +267,10 @@ fn duplicate_outputs(entry: &ModelEntry, seen: &[&str]) -> Option<Vec<String>> {
     if duplicates.is_empty() {
         None
     } else {
+        // Duplicates are retained: an output listed twice by one entry is
+        // reported twice, matching how production names every colliding
+        // occurrence.
         duplicates.sort();
-        duplicates.dedup();
         Some(duplicates)
     }
 }
@@ -313,6 +315,41 @@ pub fn intended_outcome(manifest: &ModelManifest) -> IntendedOutcome {
         Some(path) => IntendedOutcome::Error(ModelError::Cycle(path)),
         None => IntendedOutcome::Lowered,
     }
+}
+
+/// One outcome class of the model, for the coverage census.
+///
+/// A class is named for what a reader would call the outcome, so a class that
+/// the generator reaches rarely is visible as a gap rather than as a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ObservedOutcomeClass {
+    /// Lowering succeeds with no delegation involved.
+    Lowered,
+    /// A selected rule delegates.
+    Delegation,
+    /// An output is produced twice.
+    DuplicateOutput,
+    /// A prerequisite cycle.
+    Cycle,
+    /// A selector named no rule.
+    EmptyRule,
+    /// A selector named several rules.
+    MultipleRules,
+    /// A selector named an undeclared rule.
+    RuleNotFound,
+}
+
+impl ObservedOutcomeClass {
+    /// Every class, so the census can require each one.
+    pub const ALL: [Self; 7] = [
+        Self::Lowered,
+        Self::Delegation,
+        Self::DuplicateOutput,
+        Self::Cycle,
+        Self::EmptyRule,
+        Self::MultipleRules,
+        Self::RuleNotFound,
+    ];
 }
 
 /// What `POL-DELEGATION` requires for a manifest.
