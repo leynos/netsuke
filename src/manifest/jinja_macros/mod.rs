@@ -19,15 +19,25 @@ mod expression;
 mod imports;
 mod invocation;
 mod query_classification;
+#[cfg(test)]
+mod substitution;
 pub(crate) use expression::{ExpressionEvaluation, evaluate_with_state};
 pub(crate) use query_classification::QueryEvaluation;
 use query_classification::classify_query_evaluation;
+#[cfg(test)]
+pub(crate) use substitution::{
+    CallerStyle, CapturedMacro, DoubleInstallation, DoubleMode, ImportRecord, MacroDouble,
+    MacroDoubleError, MacroObservation, MacroObserver, install_bare_stand_in, install_globals_only,
+    install_macro_doubles, install_self_calling_loop, rebind, rebuild_records, render_prelude,
+    wrapper_source,
+};
 pub(crate) mod telemetry;
 
 // Only the manifest test suite reaches the helper through the parent path;
 // `invocation` imports it from the sibling module directly.
 #[cfg(test)]
 pub(crate) use call::call_macro_value;
+pub(crate) use imports::parse_macro_name;
 use imports::{macro_imports, macro_template_name, register_macro_import};
 use invocation::{make_macro_fn, validate_macro};
 
@@ -123,49 +133,6 @@ pub(crate) fn render_when_template(
 /// Return whether a `MiniJinja` failure originated at the budget boundary.
 fn is_budget_error(error: &Error) -> bool {
     matches!(error.kind(), ErrorKind::OutOfFuel | ErrorKind::WriteFailure)
-}
-
-/// Extract the macro identifier from a signature string.
-///
-/// The signature must follow the form `name(params)` where `name` is a valid
-/// Jinja identifier and `params` is a parameter list (possibly empty).
-///
-/// # Errors
-///
-/// Returns an error if the signature is empty, lacks a parameter list, or the
-/// identifier before `(` is empty.
-///
-/// # Examples
-///
-/// ```rust,ignore
-/// let name = parse_macro_name("greet(name)").expect("valid signature");
-/// assert_eq!(name, "greet");
-/// ```
-pub(crate) fn parse_macro_name(signature: &str) -> Result<String> {
-    let trimmed = signature.trim();
-    if trimmed.is_empty() {
-        return Err(anyhow::anyhow!(
-            "{}",
-            localization::message(keys::MANIFEST_MACRO_SIGNATURE_MISSING_IDENTIFIER)
-                .with_arg("signature", signature)
-        ));
-    }
-    let Some((name_segment, _rest)) = trimmed.split_once('(') else {
-        return Err(anyhow::anyhow!(
-            "{}",
-            localization::message(keys::MANIFEST_MACRO_SIGNATURE_MISSING_PARAMS)
-                .with_arg("signature", signature)
-        ));
-    };
-    let identifier = name_segment.trim();
-    if identifier.is_empty() {
-        return Err(anyhow::anyhow!(
-            "{}",
-            localization::message(keys::MANIFEST_MACRO_SIGNATURE_MISSING_IDENTIFIER)
-                .with_arg("signature", signature)
-        ));
-    }
-    Ok(identifier.to_owned())
 }
 
 /// Register a single manifest macro in the Jinja environment.

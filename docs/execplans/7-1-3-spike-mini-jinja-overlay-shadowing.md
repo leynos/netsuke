@@ -332,8 +332,19 @@ a failure; record infrastructure faults separately from semantic failures.
   `import_statement` fault fails the A1 prelude snapshot
   (`macro_capture::the_prelude_snapshot_pins_the_production_format`) before
   being reversed.
-- [ ] EP-M3: prove per-record prelude rebinding with journalling wrappers.
-- [ ] EP-M4: decide the fallback: record it as unnecessary, or build it.
+- [x] (2026-12-01) EP-M3: prove per-record prelude rebinding with journalling
+  wrappers. Added the `cfg(test)` installer under
+  `src/manifest/jinja_macros/substitution/` (`mod.rs` types, `install.rs`,
+  `controls.rs`, `scan.rs`, `wrapper.rs`, `kernel.rs`), re-exported through
+  `jinja_macros`, and added the acceptance suites under
+  `src/manifest/tests/macros/substitution/` (`kernel`, `rebinding`,
+  `wrapper_shape`, `call_shapes`, `installation`, `budget`, `telemetry`,
+  `pipeline`, `support`, and `substitution_property_tests`). All 86
+  substitution tests and all 5 property tests pass. Twelve seeded faults each
+  failed its named test and were reversed; see `Artefacts`.
+- [x] (2026-12-01) EP-M4: A3 to A10 all pass against the rebinding mechanism,
+  so filtered registration was not needed (A11, D21). No fallback code was
+  written, and no claim is made that an unbuilt fallback passed.
 - [ ] EP-M5: record the design, write the ADR, and mark 7.1.3 done.
 
 ## Surprises & discoveries
@@ -414,6 +425,39 @@ a failure; record infrastructure faults separately from semantic failures.
   layout fix, so the earlier `dispatch_concurrency_test.py` deadline failure is
   confirmed as the known main-side timing flake recorded in `Progress`
   (2026-11-30), not a regression from this branch.
+- Observation (EP-M3): the observer global must be registered *before* any
+  wrapper template is compiled. Compiling a wrapper renders it once to validate
+  it, and the wrapper macro encloses the observer at build time, so a later
+  registration would leave the closure holding undefined. Impact: D20.
+- Observation (EP-M3): a recursive target macro *named* the public name
+  self-binds when it is built (`StoreLocal` overwrites the closure entry that
+  `Enclose` just wrote, MJ-8), so its recursive call never leaves its own state
+  and the engine frame limit stops it after one dispatch. A differently named
+  target keeps the public name free and binds the wrapper global, which is the
+  global-hop loop NC3 exists to bound. Impact: NC3 uses a differently named
+  body (D17), and the D6 rejection remains the real guard for stand-ins.
+- Observation (EP-M3): `MiniJinja` 2.24.0 has an engine frame limit of 500
+  (`Context::check_depth`, `environment.rs` `MAX_RECURSION`), reported as
+  `ErrorKind::InvalidOperation` with "recursion limit exceeded". A8's
+  "recursion limit" is this limit, and a self-recursive macro reaches it with
+  the same kind when spied; a separate fuel-bound case covers the smaller
+  bound. Impact: D18.
+- Observation (EP-M3): budget-exhaustion diagnostics are localized and carry
+  Fluent isolate marks between prose and values ("during ⁨render⁩"). Impact: the
+  budget tests normalize with `normalize_fluent_isolates` before matching a
+  stage.
+- Observation (EP-M3): `parse_macro_name` moved from `jinja_macros/mod.rs`
+  into `imports.rs` (and is re-exported for the overlay namespace check), and
+  `compile_macro_template` stayed in `mod.rs`; together with the original
+  module split this keeps every file under Whitaker's 400-line cap. The
+  observation comparison was also reduced to one tuple comparison to satisfy
+  the conditional-branch lint.
+- Observation (EP-M3): implementation changed 25 code files against the
+  20-file tolerance, while staying far inside the line budgets. The overage is
+  structural: the 400-line module cap and the sibling-prefix layout contract
+  force the production and test modules into smaller files, and no accepted
+  requirement was added. Impact: D16 records the overage for review rather than
+  silently rewriting the tolerance.
 
 ## Decision log
 
@@ -512,6 +556,44 @@ Entries are by the planning agent unless stated otherwise.
   in #1139 with a `dylint.toml` change. The new base also brings the
   macro-aware cognitive-complexity ceiling of 9 (#1153), now a constraint. The
   tolerance base and every line reference in this plan were updated.
+- D21 (2026-12-01). Decision: filtered registration was not needed (A11). The
+  rebinding mechanism discharged A3 to A10, in particular
+  `kernel::every_bounded_prelude_rebinds_positionally`,
+  `rebinding::substitute_wrapper_observes_and_replaces`,
+  `rebinding::spy_wrapper_passes_through_and_observes`,
+  `rebinding::nc3_self_calling_wrapper_is_stopped_by_the_observer_ceiling`,
+  `call_shapes::spy_preserves_the_baseline_outcome`,
+  `installation::a_failing_stand_in_leaves_the_environment_unchanged`,
+  `budget::recursion_limit_parity`,
+  `telemetry::spied_template_path_emits_no_invocation_metric`, and
+  `pipeline::expansion_and_rendering_dispatch_through_the_wrappers`. No
+  fallback was built; the rejection criteria in EP-M4 were never met.
+- D16 (2026-12-01). Decision: continue past the 20-code-file tolerance with
+  the overage recorded. Rationale: 26 code files changed, but the additions are
+  splits forced by the mandatory 400-line cap and the sibling-prefix layout
+  contract, not new functionality; net code lines and every other budget stay
+  inside their limits. Reversible: yes; the suites could be merged only by
+  exceeding the line cap. Escalated: recorded here and in the PR for reviewer
+  visibility.
+- D17 (2026-12-01). Decision: NC3's recursive target macro is named
+  `__netsuke_double_recursive_body`, not the public name. Rationale: a macro
+  named the public name self-binds at build time (MJ-8), so its recursive call
+  never reaches the wrapper; a different name binds the wrapper global and
+  exercises the global-hop loop the observer ceiling must stop. The D6
+  rejection remains the installer's guard for stand-ins.
+- D18 (2026-12-01). Decision: A8's recursion parity is asserted twice: against
+  the engine frame limit (500, `InvalidOperation` "recursion limit exceeded")
+  and against a fuel bound (`OutOfFuel`). Rationale: `MiniJinja` 2.24.0 does
+  have a frame limit; the earlier plan text implied fuel was the only bound.
+- D19 (2026-12-01). Decision: the journal records a declared `caller`
+  parameter as `'<caller>'` when it is defined and as undefined when it is
+  omitted, so the omitted/passed distinction survives both `caller` styles.
+  Refines D4; no state-bound macro value is ever stored.
+- D20 (2026-12-01). Decision: installation registers the observer global on
+  the candidate environment before compiling any wrapper. Rationale: the
+  wrapper encloses the observer when it is built during validation, so a later
+  registration would not reach the closure. The candidate is still assigned
+  only on success, so INV-9 is unchanged.
 - D15 (2026-12-01, the user). Decision: approve the plan for implementation.
   Effect: implementation starts at EP-M1; `Status` is `APPROVED` until the
   first milestone commit, and `COMPLETE` is claimed only when A1 to A11 are
@@ -519,12 +601,29 @@ Entries are by the planning agent unless stated otherwise.
 
 ## Outcomes & retrospective
 
-Planning only. No experiment, implementation, or Rust gate has run for this
-spike. The revision identified the engine facts that rule out the literal §5.4
-design and the order-dependence of macro-to-macro calls, replaced the design
-with per-record journalling wrappers, and stated the evidence each milestone
-must produce. Fill this section with results, rejected candidates, and lessons
-at each milestone.
+Planning only up to 2026-12-01; implementation then proceeded.
+
+- EP-M1 (characterization) passed on its first green run after fixture bugs
+  were fixed, confirming all eight axioms. The strongest finding was the
+  state-hop split: a call block reaches an earlier import but not a global, and
+  only a callee that references `caller` reports the state hop as
+  `InvalidOperation`.
+- EP-M2 (helpers) was behaviour-neutral: the prelude snapshot failed under a
+  one-character format fault and passed again after reversal, and every
+  existing macro, overlay, budget, and telemetry test passed unchanged.
+- EP-M3 (installer) works on all three routes. Per-record, in-place rebinding
+  is what preserves duplicate-name semantics: a caller defined between two
+  records of one name still reaches the earlier record's wrapper. The negative
+  controls behave as designed: NC1 and NC2 render real text with zero
+  observations, and NC3's global-hop loop is stopped by the observer ceiling.
+  The engine frame limit (500) is a second, stronger bound for self-recursive
+  macros, which self-bind at build time.
+- Lesson: the observer must be registered before wrappers compile, and any
+  same-named recursive target self-binds; both are recorded as decisions D17
+  and D20 so 7.3.3 does not rediscover them.
+- Scope: 26 code files changed against a 20-file tolerance, caused by the
+  400-line and sibling-prefix rules; recorded as D16 with no functional scope
+  growth.
 
 ## Context and orientation
 
@@ -896,13 +995,15 @@ non-vacuity check.
   clone taken after installation shares the observer. Seeded fault: mutating
   the input environment before the failing compile must fail the
   unchanged-environment assertion.
-- A8 (INV-11), budget tests in `installation.rs`: fuel exhaustion inside a
+- A8 (INV-11), budget tests in `budget.rs`: fuel exhaustion inside a
   substituted macro on the template path (render stage) and the expression path
-  (macro stage); the per-value output cap; and source bytes, succeeding at a
-  limit equal to the rewritten prelude plus the template body and failing one
-  byte below. A chain of wrapped macros reaches the recursion limit with the
-  same error kind as the unwrapped chain. Each test asserts the typed failure
-  and its stage, not just an error.
+  (expression stage); the per-value output cap (render writer and macro-value
+  boundary); source bytes, succeeding at a limit equal to the rewritten prelude
+  plus the template body and failing one byte below; and recursion parity
+  against both the engine frame limit (500, `InvalidOperation` "recursion limit
+  exceeded") and a fuel bound (`OutOfFuel`). The expression output-cap case
+  shares the installation's budget, because the global wrapper captures it.
+  Each test asserts the typed failure and its stage, not just an error (D18).
 - A9 (INV-13), tests in `telemetry.rs` using the `DebuggingRecorder` pattern
   from `src/manifest/tests/macro_invocation_telemetry.rs`: a spied
   template-path call emits zero invocation increments, an expression-path call
@@ -1408,6 +1509,47 @@ and the final implementation commits.
   `dispatch_concurrency_test.py` deadline flake, then passed after the rename),
   `make markdownlint`, and `make nixie`. Logs are
   `/tmp/<target>-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`.
+- EP-M3 focused run (2026-12-01):
+  `cargo nextest run --lib --all-features --no-fail-fast -E
+  'test(/macros::substitution/)'`
+  reported 86 tests run, 86 passed, 3452 skipped (`/tmp/epm3-test.log`). The
+  property filter (`Makefile:325` spelling) lists 224 tests and includes all
+  five new properties: `rebuilt_prelude_matches_the_live_registration`,
+  `rebinding_matches_the_binding_oracle`,
+  `real_environment_sentinels_follow_the_model`,
+  `spies_preserve_the_baseline_across_paths`, and
+  `call_blocks_preserve_the_baseline`
+  (`/tmp/proptest-list-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
+- EP-M3 seeded faults (2026-12-01), each applied uncommitted, run against its
+  named test, and reversed (`/tmp/epm3-faults.log`, `/tmp/epm3-faults2.log`;
+  restore verified byte-for-byte):
+
+  | Fault                                              | Named test                                            | Result        |
+  | -------------------------------------------------- | ----------------------------------------------------- | ------------- |
+  | A2 off-by-one record index                         | `rebuilt_prelude_matches_the_live_registration`       | RED           |
+  | A2 skip duplicate names                            | `rebuild_records_keeps_duplicate_names`               | RED           |
+  | A3 prefix matching with `starts_with`              | `every_bounded_prelude_rebinds_positionally`          | RED           |
+  | A3 rebind only the first duplicate                 | `duplicate_names_keep_every_record`                   | RED           |
+  | A3 wrap only the last record of a name             | `duplicate_names_keep_every_record`                   | RED           |
+  | A3 drop unselected records                         | `every_bounded_prelude_rebinds_positionally`          | RED           |
+  | A3 append instead of rebinding in place            | `every_bounded_prelude_rebinds_positionally`          | RED           |
+  | A4 wrapper calls its target twice                  | `spy_wrapper_passes_through_and_observes`             | RED           |
+  | A4 substitute wrapper runs the original            | `substitute_wrapper_observes_and_replaces`            | RED           |
+  | A6 wrapper always forwards `caller`                | `spy_preserves_the_baseline_outcome`                  | RED (7 cases) |
+  | A6 wrapper drops its last parameter                | `spy_preserves_the_baseline_outcome`                  | RED (4 cases) |
+  | A7 mutate the environment before a failing compile | `a_failing_stand_in_leaves_the_environment_unchanged` | RED           |
+
+  The first run of the two A3 lookup faults tripped `-D warnings` on an unused
+  `index` binding; the focused rerun renamed the binding and produced real test
+  failures, as recorded in `/tmp/epm3-faults2.log`.
+- EP-M3 gate run (2026-12-01), all on the same candidate and each exiting 0:
+  `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage`
+  (98.43%), `make test` (6990 nextest tests passed, 12 skipped, plus
+  doctests), `make test-workflow-contracts` (2614 passed, 3 skipped),
+  `make markdownlint`, and `make nixie`. Two lint rounds were needed: Clippy
+  flagged eight test/installer findings and Whitaker flagged the 405-line
+  `jinja_macros/mod.rs` and a three-branch condition; both were fixed rather
+  than suppressed.
 - EP-M2 seeded fault (2026-12-01): one extra space in `import_statement`:
 
   ```diff
