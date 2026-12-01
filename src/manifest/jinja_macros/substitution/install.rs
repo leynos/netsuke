@@ -63,6 +63,12 @@ fn validate_doubles(
     }
     let mut seen = BTreeSet::new();
     for double in doubles {
+        if double.public_name == OBSERVER_GLOBAL {
+            return Err(MacroDoubleError::ReservedName {
+                name: double.public_name.clone(),
+                kind: ReservedNameKind::ExistingGlobal,
+            });
+        }
         if !seen.insert(double.public_name.as_str()) {
             return Err(MacroDoubleError::DuplicateDouble {
                 name: double.public_name.clone(),

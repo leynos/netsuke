@@ -15,13 +15,10 @@ use super::support::{
 };
 use super::{Probe, counting_probe, definition};
 use crate::ast::MacroDefinition;
-use crate::manifest::jinja_macros::{
-    DoubleInstallation, MacroDouble, MacroDoubleError, install_bare_stand_in, install_globals_only,
-    install_self_calling_loop,
-};
+use crate::manifest::jinja_macros::{MacroDouble, MacroDoubleError, install_self_calling_loop};
 
 /// Two fixture macros with probe-guarded bodies.
-fn fixture_definitions() -> Vec<MacroDefinition> {
+pub(super) fn fixture_definitions() -> Vec<MacroDefinition> {
     vec![
         definition(
             "greet(name='World')",
@@ -35,7 +32,7 @@ fn fixture_definitions() -> Vec<MacroDefinition> {
 }
 
 /// The stand-in used by the substitution rows.
-fn greet_stand_in() -> MacroDouble {
+pub(super) fn greet_stand_in() -> MacroDouble {
     substitute(
         "greet",
         "stub(who='World')",
@@ -43,8 +40,15 @@ fn greet_stand_in() -> MacroDouble {
     )
 }
 
-/// The mechanism's own expectation for `{{ greet('Ada') }}`.
-fn substitute_expectation() -> Expectation {
+/// A spy's expected outcome for `{{ greet('Ada') }}`.
+pub(super) fn spy_expectation() -> Expectation {
+    Expectation::renders("Hello Ada")
+        .observing(vec![observed("greet", vec![Value::from("Ada")], false)])
+        .probing(&[("original_greet", 1), ("stand_in_greet", 0)])
+}
+
+/// The substitute mechanism's own expectation for `{{ greet('Ada') }}`.
+pub(super) fn substitute_expectation() -> Expectation {
     Expectation::renders("Stand Ada")
         .observing(vec![observed("greet", vec![Value::from("Ada")], false)])
         .probing(&[("stand_in_greet", 1), ("original_greet", 0)])
@@ -149,93 +153,6 @@ fn spy_wrappers_pass_through_and_observe() -> AnyResult<()> {
         );
         check_observed(&outcome, &row.expectation)
             .map_err(|error| anyhow::anyhow!("{}: {error}", row.name))?;
-    }
-    Ok(())
-}
-
-/// The defective installation a negative control exercises.
-#[derive(Clone, Copy)]
-enum Control {
-    /// Replace only the public global (NC1).
-    GlobalOnly,
-    /// Import the bare stand-in (NC2).
-    BareImport,
-}
-
-impl Control {
-    /// Return the control's label for failure messages.
-    const fn label(self) -> &'static str {
-        match self {
-            Self::GlobalOnly => "NC1 global replacement",
-            Self::BareImport => "NC2 bare stand-in import",
-        }
-    }
-
-    /// Install the control into `env`.
-    fn install(
-        self,
-        env: &mut minijinja::Environment<'static>,
-        installation: &DoubleInstallation<'_>,
-    ) -> Result<(), MacroDoubleError> {
-        match self {
-            Self::GlobalOnly => install_globals_only(env, installation),
-            Self::BareImport => install_bare_stand_in(env, installation),
-        }
-    }
-}
-
-/// One negative-control row: the control, its rendered text, and its probes.
-type ControlRow = (Control, &'static str, Vec<(&'static str, usize)>);
-
-/// The two negative-control rows.
-fn control_rows() -> Vec<ControlRow> {
-    vec![
-        (
-            Control::GlobalOnly,
-            "Hello Ada",
-            vec![("original_greet", 1), ("stand_in_greet", 0)],
-        ),
-        (
-            Control::BareImport,
-            "Stand Ada",
-            vec![("stand_in_greet", 1), ("original_greet", 0)],
-        ),
-    ]
-}
-
-/// Each negative control renders real text with no observation.
-#[test]
-fn negative_controls_are_rejected_by_the_verdict() -> AnyResult<()> {
-    for (control, rendered, probes) in control_rows() {
-        let observer = RecordingObserver::new();
-        let counting_probe = Probe::default();
-        let definitions = fixture_definitions();
-        let (mut env, budget) = prepare(&definitions, &counting_probe)?;
-        control
-            .install(
-                &mut env,
-                &DoubleInstallation {
-                    manifest_macros: &definitions,
-                    doubles: &[greet_stand_in()],
-                    observer: observer.observer(),
-                    budget: &budget,
-                },
-            )
-            .map_err(|error| anyhow::anyhow!("{}: {error}", control.label()))?;
-
-        let outcome = run(&env, &observer, &counting_probe, "{{ greet('Ada') }}");
-        check_observed(
-            &outcome,
-            &Expectation::renders(rendered)
-                .observing(vec![])
-                .probing(&probes),
-        )
-        .map_err(|error| anyhow::anyhow!("{}: {error}", control.label()))?;
-        ensure!(
-            check_observed(&outcome, &substitute_expectation()).is_err(),
-            "{} must not satisfy the mechanism verdict",
-            control.label()
-        );
     }
     Ok(())
 }

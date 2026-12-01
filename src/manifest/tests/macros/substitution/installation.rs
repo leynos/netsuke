@@ -161,6 +161,8 @@ enum Rejection {
     ExistingObserverGlobal,
     /// A stand-in parameter using a generated prefix.
     GeneratedPrefixParameter,
+    /// A substitute whose public name is the observer global, with no record.
+    UnboundObserverName,
 }
 
 impl Rejection {
@@ -171,6 +173,7 @@ impl Rejection {
             Self::MissingSpyTarget => "missing spy target",
             Self::ExistingObserverGlobal => "existing observer global",
             Self::GeneratedPrefixParameter => "generated-prefix parameter",
+            Self::UnboundObserverName => "unbound observer name",
         }
     }
 
@@ -197,6 +200,12 @@ impl Rejection {
                 observer,
                 counting_probe,
             ),
+            Self::UnboundObserverName => install_error(
+                &definitions,
+                &[substitute(OBSERVER_GLOBAL, "stub()", "S")],
+                observer,
+                counting_probe,
+            ),
             Self::ExistingObserverGlobal => {
                 let (mut env, budget) = prepare(&definitions, counting_probe)?;
                 env.add_global(OBSERVER_GLOBAL, "taken");
@@ -219,9 +228,9 @@ impl Rejection {
         match self {
             Self::DuplicateDouble => matches!(error, MacroDoubleError::DuplicateDouble { .. }),
             Self::MissingSpyTarget => matches!(error, MacroDoubleError::MissingSpyTarget { .. }),
-            Self::ExistingObserverGlobal | Self::GeneratedPrefixParameter => {
-                matches!(error, MacroDoubleError::ReservedName { .. })
-            }
+            Self::ExistingObserverGlobal
+            | Self::GeneratedPrefixParameter
+            | Self::UnboundObserverName => matches!(error, MacroDoubleError::ReservedName { .. }),
         }
     }
 }
@@ -234,6 +243,7 @@ fn invalid_installations_are_rejected() -> AnyResult<()> {
         Rejection::MissingSpyTarget,
         Rejection::ExistingObserverGlobal,
         Rejection::GeneratedPrefixParameter,
+        Rejection::UnboundObserverName,
     ];
     for rejection in rejections {
         let observer = RecordingObserver::new();
