@@ -152,6 +152,11 @@ mod schema_version;
 #[path = "assert_cmd_tests/runner_diagnostics.rs"]
 mod runner_diagnostics;
 
+/// Cover localized rejection diagnostics in human and JSON output.
+#[cfg(unix)]
+#[path = "assert_cmd_tests/localized_rejection_diagnostics.rs"]
+mod localized_rejection_diagnostics;
+
 /// Snapshot the human-readable causes of manifest, graph, and Ninja failures.
 #[path = "assert_cmd_tests/human_failure_causes.rs"]
 mod human_failure_causes;

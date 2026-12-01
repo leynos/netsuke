@@ -1,0 +1,6 @@
+---
+source: tests/assert_cmd_tests/localized_rejection_diagnostics.rs
+expression: rendered
+---
+X Erreur : Impossible de construire le graphe à partir du manifeste.
+  x Interpolation de commande non valide : accent grave non apparié.

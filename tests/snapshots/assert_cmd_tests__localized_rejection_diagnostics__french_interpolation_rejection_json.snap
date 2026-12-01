@@ -1,0 +1,27 @@
+---
+source: tests/assert_cmd_tests/localized_rejection_diagnostics.rs
+expression: rendered
+---
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "netsuke",
+    "version": "[version]"
+  },
+  "diagnostics": [
+    {
+      "message": "Impossible de construire le graphe à partir du manifeste.",
+      "code": null,
+      "severity": "error",
+      "help": null,
+      "url": null,
+      "causes": [
+        "Interpolation de commande non valide : accent grave non apparié."
+      ],
+      "source": null,
+      "primary_span": null,
+      "labels": [],
+      "related": []
+    }
+  ]
+}
