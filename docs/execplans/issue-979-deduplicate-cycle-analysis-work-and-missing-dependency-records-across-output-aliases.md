@@ -5,7 +5,11 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: COMPLETE
+Status: IN PROGRESS
+
+Implementation and all applicable gates are complete for the current candidate;
+the delivery lifecycle (assessment confirmation, formal review, and merge) is
+in progress.
 
 Branch:
 `issue-979-deduplicate-cycle-analysis-work-and-missing-dependency-records-across-output-aliases`
@@ -61,9 +65,11 @@ the change it retains three, all naming the entry alias `out0`. A user running
 
 ## Tolerances (exception triggers)
 
-Comparison base is `git diff --numstat` against commit `a9de89269`, the live
-`main` tip the branch was rebased onto. ExecPlan files are excluded from every
-count.
+Comparison base is `git diff --numstat` against commit `d0b07378`, the live
+`main` tip the branch was rebased onto for the final candidate. ExecPlan files
+are excluded from every count. The earlier `a9de89269` base was superseded when
+`main` advanced by 71 unrelated files; counts against that base mix upstream
+changes with this feature and are not the feature delta.
 
 - Files: stop if more than 30 non-ExecPlan files change.
 - Code: stop if net code changes exceed 1500 lines across production and tests.
@@ -168,8 +174,12 @@ plan repeatedly raised these budgets.
   generated record comparison truncation-aware, added a focused test that
   compares a truncated report with the independent walk's prefix and rechecks
   the byte bound, and recorded decision D20. Six oracle tests pass.
-- [ ] `EP-M5`: Complete the pre-readiness assessments, mark the PR ready,
-  reconcile the formal review, and merge.
+- [x] (2026-12-01 05:30Z) `EP-M5` assessments and readiness: the ExecPlan,
+  original-issue, and proof assessments are clear for `c51f56bd5`; the PR is
+  ready for review. Formal review and merge remain.
+
+- [ ] `EP-M5` merge: reconcile the formal review for the final head and
+  squash-merge once the required checks and approval cover it.
 
 ## Surprises & discoveries
 
@@ -311,6 +321,15 @@ plan repeatedly raised these budgets.
   untruncated reports; the focused test covers the prefix, flag, and byte bound
   that the small generated graphs cannot reach. Date/Author: 2026-11-30,
   babysitting agent after the third assessment round.
+
+- D21. Decision: move the tolerance comparison base to `d0b07378` and keep
+  the limits at 30 files and 1500 code lines. Rationale: the final rebase moved
+  the target; against the current base the feature measures 28 non-ExecPlan
+  files and 1522 net lines including 70 documentation lines (1452 code lines),
+  within the limits. Counting against the superseded `a9de89269` base mixes in
+  71 unrelated upstream files. This is the lifecycle owner's decision on the
+  candidate the supplied plan and the assessments cover. Date/Author:
+  2026-12-01, babysitting agent after the fifth assessment round.
 
 ## Outcomes & retrospective
 
@@ -462,3 +481,6 @@ so the cycle assertion itself must fail.
   revision.
 - 2026-11-30 (fourth): recorded the truncation-aware V2, the independent-prefix
   test, and decision D20.
+- 2026-12-01: moved the tolerance base to `d0b07378`, recorded decision D21,
+  and marked the assessment and readiness part of `EP-M5` complete while the
+  formal review and merge remain.
