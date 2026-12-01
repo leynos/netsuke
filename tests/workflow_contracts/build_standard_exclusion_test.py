@@ -138,6 +138,29 @@ def _condition_problems(install: dict[str, object]) -> list[str]:
     return [f"the install must be gated on `{LINUX_CONDITION}`, got {condition!r}"]
 
 
+def _is_path_export(line: str) -> bool:
+    """Return whether ``line`` appends the tools directory to ``GITHUB_PATH``.
+
+    A commented-out command contains the same tokens as a live one, so the
+    leading ``#`` has to be rejected explicitly; otherwise deleting the append
+    but leaving it commented would keep the contract green.
+
+    Returns
+    -------
+    bool
+        True when the line is a live append of the tools directory, not a
+        comment and not a redirection elsewhere.
+    """
+    stripped = line.strip()
+    return (
+        bool(stripped)
+        and not stripped.startswith("#")
+        and PATH_EXPORT in stripped
+        and "$GITHUB_PATH" in stripped
+        and ">>" in stripped
+    )
+
+
 def _path_export_problems(install: dict[str, object]) -> list[str]:
     """Return the problems with the install step's ``PATH`` export.
 
@@ -152,11 +175,7 @@ def _path_export_problems(install: dict[str, object]) -> list[str]:
     """
     script = install.get("run")
     lines = script.splitlines() if isinstance(script, str) else []
-    appends = [
-        line
-        for line in lines
-        if PATH_EXPORT in line and "$GITHUB_PATH" in line and ">>" in line
-    ]
+    appends = [line for line in lines if _is_path_export(line)]
     if appends:
         return []
     return [
@@ -285,6 +304,12 @@ def test_the_helper_build_contract_rejects_each_defect_it_names() -> None:
         ),
         protected,
     ]), "an install that redirects the directory elsewhere must fail"
+    assert helper_build_provisioning_problems([
+        _install_step(
+            run=(f'make {INSTALL_TARGET}\n# echo "{PATH_EXPORT}" >> "$GITHUB_PATH"')
+        ),
+        protected,
+    ]), "a commented-out export must not satisfy the contract"
     assert helper_build_provisioning_problems([protected]), (
         "a lane with no install at all must fail"
     )
