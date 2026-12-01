@@ -15039,10 +15039,10 @@ item iterator is consumed by the estimate, and a custom one-shot iterator may
 behave differently when `when` or injection serializes it again. The pinned
 MiniJinja 2.24.0 and serde_json 1.0.151 serializer internals were not verified
 against their sources for a tighter charge. Native callbacks are outside
-MiniJinja fuel, so helpers that can consume an unbounded iterator charge their
-own allowance. `CollectionAllowance` in `src/manifest/budget/allowance.rs` has
-two modes: `Manifest`, which wraps the load's `ManifestBudget` and charges both
-a per-call ceiling and a manifest-wide aggregate, and `Standalone`, which
+MiniJinja fuel, so `compact` charges its own allowance for each member it
+yields. `CollectionAllowance` in `src/manifest/budget/allowance.rs` has two
+modes: `Manifest`, which wraps the load's `ManifestBudget` and charges both a
+per-call ceiling and a manifest-wide aggregate, and `Standalone`, which
 enforces the per-call ceiling alone because no manifest evaluation exists to
 charge. The public `register` and `register_with_config` functions use
 `Standalone`; the loader passes `budget.collection_allowance()` through
