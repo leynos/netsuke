@@ -646,17 +646,25 @@ The cleaner model is:
 Every parse creates one manifest budget shared by `foreach`, `when`, macro
 calls, field rendering, and manifest-query rendering. MiniJinja fuel counts
 instructions; Netsuke counts template-plus-import source bytes, rendered bytes,
-`foreach` values, and expanded target/action entries. The defaults are
-1,000,000 instructions per evaluation, 100,000,000 instructions per manifest, 1
-MiB per value, 16 MiB rendered bytes, 4 MiB source bytes, 10,000 iterator
-values, and 50,000 expanded entries. Each evaluation reserves at most the
-per-evaluation fuel limit; successful expressions, macro calls, and renders
-refund unused fuel to the aggregate manifest allowance, while exhausted
-evaluations do not. Trusted operator configuration may lower these limits;
-project configuration, including every file in the project's `extends` chain,
-must not widen them. A malformed, non-positive, or otherwise unrepresentable
-budget value is a configuration error rather than an omitted setting. The
-loader emits a localized redacted exhaustion diagnostic before constructing
+`foreach` values, expanded target/action entries, and the modelled bytes that
+expanded entries retain. The defaults are 1,000,000 instructions per
+evaluation, 100,000,000 instructions per manifest, 1 MiB per value, 16 MiB
+rendered bytes, 4 MiB source bytes, 10,000 iterator values, 50,000 expanded
+entries, and 268,435,456 bytes (256 MiB) of retained expansion bytes. The
+retained-byte charge is a structural estimate taken before each `foreach`
+clone; it models each value node, string payload, and map entry rather than
+measuring the heap. Each evaluation reserves at most the per-evaluation fuel
+limit; successful expressions, macro calls, and renders refund unused fuel to
+the aggregate manifest allowance, while exhausted evaluations do not. Trusted
+operator configuration may lower these limits; project configuration, including
+every file in the project's `extends` chain, must not widen them, and
+`manifest_expanded_bytes` follows the same narrowing-only rule. A malformed,
+non-positive, or otherwise unrepresentable budget value is a configuration
+error rather than an omitted setting. The source and item charge is taken
+before an expansion clone is constructed, so an entry that cannot fit the
+remaining allowance is refused first; only serialization growth observed while
+writing `vars.item` is charged after that allocation. The loader otherwise
+emits a localized redacted exhaustion diagnostic before constructing
 proportional output or cloned expansion data.
 
 Large sets of similar outputs or setup actions can clutter a manifest when
@@ -4564,23 +4572,27 @@ silent success that loaded system policy.
 One `ManifestBudget` spans expansion, `when`, macro invocation, normal field
 rendering, and manifest-query rendering. `MiniJinja` fuel counts instructions;
 Netsuke charges template-plus-import source bytes, rendered bytes, `foreach`
-values, and expanded target/action entries. Defaults are 1,000,000 instructions
-per evaluation, 100,000,000 per manifest, 1 MiB per value, 16 MiB rendered
-bytes, 4 MiB source bytes, 10,000 iterator values, and 50,000 expanded entries.
-Each evaluation reserves at most the per-evaluation fuel limit; successful
-expressions, macro calls, and renders refund unused fuel to the aggregate
-manifest allowance, while exhausted evaluations do not.
+values, expanded target/action entries, and the modelled bytes that expanded
+entries retain. Defaults are 1,000,000 instructions per evaluation, 100,000,000
+per manifest, 1 MiB per value, 16 MiB rendered bytes, 4 MiB source bytes,
+10,000 iterator values, 50,000 expanded entries, and 268,435,456 bytes (256
+MiB) of retained expansion bytes. The retained-byte ceiling is charged as a
+structural estimate taken before each `foreach` clone. Each evaluation reserves
+at most the per-evaluation fuel limit; successful expressions, macro calls, and
+renders refund unused fuel to the aggregate manifest allowance, while exhausted
+evaluations do not.
 
 Budget configuration follows the normal precedence ladder, except that the
 project-owned configuration chain is a monotonic-narrowing layer: values from
 the project file and its `extends` parents may lower any effective ceiling but
-may not raise one established by a more-trusted source. Invalid budget values
-are rejected during configuration merge instead of being silently discarded.
-Exhaustion returns a localized redacted diagnostic and closed-vocabulary
-telemetry for full loads; manifest-query loading suppresses the
-budget-exhaustion metric at the loading boundary. Other instrumentation remains
-owned by the boundaries that invoke it. This loader-level contract complements
-the independent
+may not raise one established by a more-trusted source. That rule covers
+`manifest_expanded_bytes` as well as the fuel, rendered-byte, source-byte,
+cardinality, and entry ceilings. Invalid budget values are rejected during
+configuration merge instead of being silently discarded. Exhaustion returns a
+localized redacted diagnostic and closed-vocabulary telemetry for full loads;
+manifest-query loading suppresses the budget-exhaustion metric at the loading
+boundary. Other instrumentation remains owned by the boundaries that invoke it.
+This loader-level contract complements the independent
 [fetch and shell helper limits](#network--command-functions--filters), which
 bound external I/O rather than manifest evaluation work.
 

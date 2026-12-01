@@ -31,6 +31,7 @@ sections that match the features they use.
 | Required                                   | `RunnerError` matches        | Add arms for `NinjaSpawnFailed` and `NinjaFailed`, or a wildcard arm.                                                         |
 | Required                                   | Shell ANSI-C recipes         | Move `{{ ins }}` and `{{ outs }}` outside `$'…'` for POSIX and Bash.                                                          |
 | Required                                   | Backtick substitutions       | Move markers out of the newly rejected nesting; see [the section below](#backtick-substitutions-restore-their-owning-region). |
+| Review if enabled                          | Large `foreach` expansions   | Raise `manifest_expanded_bytes` if retained clones exceed 256 MiB.                                                            |
 
 _Table 1: migration obligations for the beta series and console-pool option._
 
@@ -340,7 +341,18 @@ The v0.1.0 release applies resource limits while Netsuke parses, expands, and
 renders a manifest, including in `help targets` queries. The defaults are
 1,000,000 instructions per evaluation, 100,000,000 instructions per manifest, 1
 MiB per rendered value, 16 MiB of rendered output, 4 MiB of template source,
-10,000 `foreach` values, and 50,000 expanded entries.
+10,000 `foreach` values, 50,000 expanded entries, and 256 MiB of modelled bytes
+retained by expanded `foreach` entries.
+
+The retained-byte ceiling is new in this release. Before cloning an entry for
+one `foreach` item, Netsuke estimates the structure that clone retains and
+charges the estimate to one shared allowance. A manifest that previously loaded
+can now fail with `Manifest resource budget exhausted` when its expanded
+entries retain more than 256 MiB in total. Raise the ceiling through the
+`manifest_expanded_bytes` configuration key, the
+`NETSUKE_MANIFEST_EXPANDED_BYTES` environment variable, or the
+`--manifest-expanded-bytes` flag when a manifest genuinely needs more; project
+configuration and its `extends` chain may only narrow the value.
 
 The limits use the existing configuration precedence. Operators can set or
 narrow them through trusted configuration, environment variables, or CLI flags;

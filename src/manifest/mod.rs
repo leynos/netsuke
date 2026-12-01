@@ -21,7 +21,7 @@ mod budget;
 use budget::adapter::BudgetErrorExt;
 pub(crate) use budget::adapter::budget_exhaustion_message;
 mod diagnostics;
-mod expand;
+pub(crate) mod expand;
 // `glob_paths` is the module's only boundary: every other item, including the
 // `GlobEntryResult` alias, stays module-private. Denying `unreachable_pub`
 // here rejects `pub` items unreachable from the crate root. The `glob_paths`
@@ -329,6 +329,8 @@ fn expand_and_render(request: ExpansionRequest<'_, '_, '_>) -> Result<NetsukeMan
 mod env;
 pub use env::{ENV_LOOKUP_OUTCOME_VALUES, ENV_LOOKUP_TOTAL};
 pub use schema_version::{SCHEMA_ADMISSION_OUTCOME_VALUES, SCHEMA_ADMISSION_TOTAL};
+#[cfg(test)]
+pub(crate) mod lazy_sequence;
 #[cfg(test)]
 mod tests;
 mod workspace;

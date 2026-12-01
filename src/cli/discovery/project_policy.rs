@@ -187,7 +187,11 @@ pub(super) fn retain_layers_and_resolve_json(layers: Vec<ScopedFileLayer>) -> Re
             quarantine_env_grants(&mut value, project_chain, &mut resolved);
             validate_project_blocklist::<Vec<String>>(&value, "env_block_var", &mut resolved);
         }
-        if project_chain {
+        // Project scope covers an explicitly selected project file and every
+        // `extends` ancestor it loads, which carry no automatic-chain
+        // provenance. Those layers are project-controlled too, so their budget
+        // requests must narrow rather than join ordinary precedence.
+        if scope == FileScope::Project || project_chain {
             quarantine_manifest_budget(&mut value, &mut resolved);
         }
         if scope == FileScope::Project {
@@ -290,6 +294,7 @@ fn take_project_manifest_budget_request(
         source_bytes: parse_project_policy_field(fields, "manifest_source_bytes")?,
         foreach_cardinality: parse_project_policy_field(fields, "manifest_foreach_cardinality")?,
         expanded_entries: parse_project_policy_field(fields, "manifest_expanded_entries")?,
+        expanded_bytes: parse_project_policy_field(fields, "manifest_expanded_bytes")?,
     };
     for field in [
         "manifest_evaluation_fuel",
@@ -299,6 +304,7 @@ fn take_project_manifest_budget_request(
         "manifest_source_bytes",
         "manifest_foreach_cardinality",
         "manifest_expanded_entries",
+        "manifest_expanded_bytes",
     ] {
         if fields
             .get(field)
@@ -315,6 +321,7 @@ fn take_project_manifest_budget_request(
         "manifest_source_bytes",
         "manifest_foreach_cardinality",
         "manifest_expanded_entries",
+        "manifest_expanded_bytes",
     ] {
         fields.remove(field);
     }

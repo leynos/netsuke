@@ -14641,11 +14641,12 @@ resource contract. `ManifestBudget` creates one set of runtime counters for a
 single load and is shared by manifest expansion, expression evaluation, macro
 invocation, and field rendering. The limits cover per-evaluation MiniJinja
 fuel, aggregate manifest fuel, rendered bytes per value and per manifest,
-template source bytes, `foreach` cardinality, and aggregate expanded entries.
-Each evaluation reserves at most the per-evaluation fuel limit; successful
-expressions, macro calls, and renders refund unused fuel to the aggregate
-manifest allowance. The budget is intentionally manifest-local: callers create
-it at the loading boundary and pass the same handle through every stage.
+template source bytes, `foreach` cardinality, aggregate expanded entries, and
+the modelled bytes retained by expanded entries. Each evaluation reserves at
+most the per-evaluation fuel limit; successful expressions, macro calls, and
+renders refund unused fuel to the aggregate manifest allowance. The budget is
+intentionally manifest-local: callers create it at the loading boundary and
+pass the same handle through every stage.
 
 Budget-aware entry points include the `*_with_limits` manifest loaders,
 `expand_foreach_with_budget`, `render_manifest_with_budget`, and
@@ -14655,6 +14656,70 @@ same accounting path. Query loading selects the `ManifestQuery` stdlib
 registration, which suppresses budget-exhaustion telemetry at the loading
 boundary and omits the expansion-report observer, while other instrumentation
 remains owned by the boundaries that invoke it.
+
+`ManifestBudgetLimits::expanded_bytes` bounds the structural size of `foreach`
+entries retained by expansion. `manifest::budget::retained_size` models each
+retained node as one `serde_json::Value` slot, each string's byte length, and
+each order-preserving map entry as a key `String`, an index slot, a control
+byte, and the key bytes. A `MiniJinja` item uses the same node cost: bytes
+become one numeric node per byte, a non-string map key adds its own estimate
+plus a string node, undefined and null share one node, and an unknown plain
+object charges one node.
+
+The budget domain does not name a template-engine type. An engine value reaches
+the estimator through `retained_size::RetainedNode`, implemented in
+`manifest::expand::retained_value`, which is the adapter half of the boundary:
+`RetainedValue` borrows a `MiniJinja` value for its structural description and
+`OwnedValue` owns an iterator item for as long as its traversal needs it.
+Engine iteration failures become `retained_size::UnreadableNode`, carrying the
+engine error as the estimate's source. Keep a new engine value kind in the
+adapter, and keep the model and traversal engine-free. Both value families
+drive one `Work` stack with checked arithmetic, and stop as soon as the running
+total would pass the ceiling. The traversal does allocate: the work stack
+itself and one boxed child iterator per visited sequence or map. Because those
+allocations are tied to charged nodes, the running total caps them, so the
+estimator cannot recurse without bound and its own memory stays proportional to
+the allowance rather than to arbitrary input nesting. The result is a
+structural model: it is neither an allocator heap measurement nor a serialized
+size. The estimator returns `Result<usize, EstimateError>`: `Exceeded` covers
+the ceiling and arithmetic overflow, and `Unreadable` carries the adapter error
+for a value that could not be enumerated. `expand::charge::estimate_error` maps
+`Exceeded` to the expanded-byte exhaustion and `Unreadable` to a localized item
+diagnostic that keeps the source.
+
+The charges for one item live in `expand::charge::ItemCharger`. `charge_entry`
+performs the per-`foreach` cardinality check and the aggregate expanded-entry
+charge. `expand_foreach_item` then estimates the item against the remaining
+allowance, so an item larger than the remainder is refused before its condition
+is evaluated, and evaluates `when` against the borrowed source.
+`charge_retained` charges the source estimate, the item estimate, and the
+injected-key overhead before the clone; `clone_expansion_entry` copies the
+source while skipping `foreach` and `when`; injection adds `vars.item` and
+`vars.index`; `charge_growth` charges any modelled serialization growth of
+`vars.item` beyond the item estimate. Filtered items retain nothing, though
+every item is still estimated first: a filtered item after retained ones needs
+its own estimate to fit the remaining allowance. The source estimate is
+computed once per `foreach` entry, after a single iterator peek, so an empty
+iterator never estimates a source it will not clone.
+
+Adding a manifest-budget setting grows all eight inventories together:
+`ManifestBudgetLimits` and its default, the runtime `ManifestBudgetState`
+counter, the `ManifestBudgetKind` vocabulary, `CliConfig` and the `Cli` flag
+with its `Default` literal, `ProjectManifestBudgetRequest`,
+`reconcile_manifest_budget`, and the `ManifestBudgetField` test inventory.
+Missing one leaves either an unconfigurable ceiling or a value that project
+configuration cannot narrow. Because `ManifestBudgetLimits` is public, adding a
+field is also a breaking change for downstream code that builds it with a
+complete struct literal; the workspace's own complete literals live in the
+budget tests and the BDD step module.
+
+Residual constraints: the estimate cannot see allocator overhead or mapped
+capacity; the temporary `when` context clones the source `vars` and serializes
+the item before the charge; `serde_json::to_value` remains recursive; a lazy
+item iterator is consumed by the estimate, and a custom one-shot iterator may
+behave differently when `when` or injection serializes it again. The pinned
+MiniJinja 2.24.0 and serde_json 1.0.151 serializer internals were not verified
+against their sources for a tighter charge.
 
 The runner boundary promotes a budget exhaustion to the typed
 `RunnerError::ManifestBudgetExceeded` variant. Its localized terminal
