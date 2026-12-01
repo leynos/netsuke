@@ -28,11 +28,10 @@ const CONDITIONAL: &str = "tests/data/recipe_characterization/del/conditional_en
 
 /// A workspace holding one corpus manifest as its `Netsukefile`.
 fn workspace_with(manifest: &str) -> Result<TempDir> {
-    let source = std::fs::read_to_string(manifest)
-        .with_context(|| format!("read corpus manifest {manifest}"))?;
+    let source = crate::files::read_repo_file(manifest)?;
     let workspace = tempfile::tempdir().context("create a characterization workspace")?;
-    std::fs::write(workspace.path().join("Netsukefile"), source)
-        .context("write the workspace Netsukefile")?;
+    let dir = crate::files::open_dir(workspace.path())?;
+    crate::files::write_file(&dir, "Netsukefile", &source)?;
     Ok(workspace)
 }
 
@@ -198,8 +197,10 @@ fn conditional_delegation_passes_every_command() -> Result<()> {
 #[cfg(feature = "lint")]
 fn workspace_with_missing_rule() -> Result<TempDir> {
     let workspace = tempfile::tempdir().context("create a control workspace")?;
-    std::fs::write(
-        workspace.path().join("Netsukefile"),
+    let dir = crate::files::open_dir(workspace.path())?;
+    crate::files::write_file(
+        &dir,
+        "Netsukefile",
         concat!(
             "netsuke_version: \"1.0.0\"\n",
             "targets:\n",
@@ -209,7 +210,6 @@ fn workspace_with_missing_rule() -> Result<TempDir> {
             "    rule: nope\n",
             "    when: \"env('NETSUKE_CHARACTERIZE', default='') == 'on'\"\n",
         ),
-    )
-    .context("write the control Netsukefile")?;
+    )?;
     Ok(workspace)
 }

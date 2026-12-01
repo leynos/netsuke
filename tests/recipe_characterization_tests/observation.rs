@@ -204,8 +204,7 @@ fn paths_of(paths: &[Utf8PathBuf]) -> Vec<String> {
 /// reason is a normal observation.
 pub fn observe(row: &Row) -> Result<Observed> {
     let path = row.manifest_path();
-    let source =
-        std::fs::read_to_string(&path).with_context(|| format!("read corpus manifest {path}"))?;
+    let source = crate::files::read_repo_file(&path)?;
     let manifest = match manifest::from_str_with_env(&source, &empty_env()) {
         Ok(manifest) => manifest,
         Err(error) => return Ok(Observed::LoadRejected(classify_load(&path, &error)?)),

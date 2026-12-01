@@ -33,11 +33,10 @@ const CASES: [(&str, &str); 3] = [
 
 /// A workspace holding one corpus manifest as its `Netsukefile`.
 fn workspace_with(manifest: &str) -> Result<TempDir> {
-    let source = std::fs::read_to_string(manifest)
-        .with_context(|| format!("read corpus manifest {manifest}"))?;
+    let source = crate::files::read_repo_file(manifest)?;
     let workspace = tempfile::tempdir().context("create a diagnostics workspace")?;
-    std::fs::write(workspace.path().join("Netsukefile"), source)
-        .context("write the workspace Netsukefile")?;
+    let dir = crate::files::open_dir(workspace.path())?;
+    crate::files::write_file(&dir, "Netsukefile", &source)?;
     Ok(workspace)
 }
 

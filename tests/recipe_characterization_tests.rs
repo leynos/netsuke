@@ -25,6 +25,8 @@ mod contract_negative_tests;
 mod contracts;
 #[path = "recipe_characterization_tests/diagnostics.rs"]
 mod diagnostics;
+#[path = "recipe_characterization_tests/files.rs"]
+mod files;
 #[path = "recipe_characterization_tests/generator.rs"]
 mod generator;
 #[path = "recipe_characterization_tests/ledger.rs"]
@@ -88,7 +90,7 @@ fn every_family_is_covered() -> Result<()> {
 /// Returns an error naming a policy one of the three lacks.
 #[test]
 fn policy_headings_match_cited_policies() -> Result<()> {
-    let adr = std::fs::read_to_string(
+    let adr = files::read_repo_file(
         "docs/adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md",
     )?;
     contracts::policy_headings_match_cited_policies(&adr_policy_headings(&adr), rows::all())
@@ -113,7 +115,7 @@ fn adr_policy_headings(adr: &str) -> Vec<String> {
 #[test]
 fn replacement_rows_state_the_policy_outcome() -> Result<()> {
     contracts::replacement_rows_state_the_policy_outcome(rows::all(), |row| {
-        let source = std::fs::read_to_string(row.manifest_path())?;
+        let source = files::read_repo_file(&row.manifest_path())?;
         netsuke::manifest::from_str_with_env(&source, &observation::empty_env())
     })
 }
@@ -128,7 +130,7 @@ fn corpus_excludes_placeholder_and_shell_text() -> Result<()> {
     let sources = contracts::corpus_paths()?
         .into_iter()
         .map(|path| {
-            let source = std::fs::read_to_string(&path)?;
+            let source = files::read_repo_file(&path)?;
             Ok((path, source))
         })
         .collect::<Result<Vec<_>>>()?;

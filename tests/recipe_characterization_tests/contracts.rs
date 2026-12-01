@@ -323,14 +323,15 @@ fn find<'a>(rows: &'a [Row], id: &str) -> Result<&'a Row> {
 /// Returns an error when the corpus directory cannot be read.
 pub fn corpus_paths() -> Result<Vec<String>> {
     let mut paths = Vec::new();
+    let root = crate::files::repo_root()?;
     for family in Family::ALL {
         let directory = format!("{}{}", rows::CORPUS_ROOT, family.directory());
-        for entry_result in std::fs::read_dir(&directory)
+        for entry_result in root
+            .read_dir(&directory)
             .with_context(|| format!("read corpus directory {directory}"))?
         {
             let entry = entry_result.context("read a corpus directory entry")?;
-            let file_name = entry.file_name();
-            let name = file_name.to_string_lossy();
+            let name = entry.file_name()?;
             if let Some(stem) = name.strip_suffix(".yml") {
                 paths.push(format!("{directory}/{stem}.yml"));
             }
