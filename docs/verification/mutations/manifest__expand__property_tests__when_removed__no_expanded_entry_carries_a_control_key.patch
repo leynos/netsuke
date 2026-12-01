@@ -1,13 +1,13 @@
-diff --git a/src/manifest/expand/evaluation.rs b/src/manifest/expand/evaluation.rs
-index 660bac351..c336ecdf9 100644
---- a/src/manifest/expand/evaluation.rs
-+++ b/src/manifest/expand/evaluation.rs
-@@ -41,7 +41,7 @@ pub(super) fn when_allows(
-     iteration: Option<(&Value, usize)>,
-     retain_filtered_entry: bool,
- ) -> Result<WhenResolution> {
--    let Some(when_val) = map.shift_remove("when") else {
-+    let Some(when_val) = map.get("when").cloned() else {
-         return Ok(WhenResolution::Include);
-     };
-     let expr = as_str(&when_val, "when")?;
+diff --git a/src/manifest/expand/mod.rs b/src/manifest/expand/mod.rs
+index 3f9e4e9ec..273cc6e65 100644
+--- a/src/manifest/expand/mod.rs
++++ b/src/manifest/expand/mod.rs
+@@ -296,7 +296,7 @@ fn expand_foreach_item(
+ fn clone_expansion_entry(source: &ManifestMap) -> ManifestMap {
+     source
+         .iter()
+-        .filter(|(key, _)| !retained_size::is_expansion_local_key(key))
++        .filter(|(key, _)| key.as_str() == "when" || !retained_size::is_expansion_local_key(key))
+         .map(|(key, value)| (key.clone(), value.clone()))
+         .collect()
+ }

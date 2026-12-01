@@ -1,13 +1,20 @@
 diff --git a/src/manifest/expand/mod.rs b/src/manifest/expand/mod.rs
-index aef7e79f1..30c396852 100644
+index 3f9e4e9ec..b4612d116 100644
 --- a/src/manifest/expand/mod.rs
 +++ b/src/manifest/expand/mod.rs
-@@ -250,7 +250,7 @@ fn expand_foreach_item(
-         .charge_expanded_entry(ManifestBudgetStage::ExpansionAggregate)
-         .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
-     let mut entry = foreach_item.source.clone();
--    entry.shift_remove("foreach");
+@@ -294,11 +294,10 @@ fn expand_foreach_item(
+ 
+ /// Clone one source entry while dropping keys expansion itself consumes.
+ fn clone_expansion_entry(source: &ManifestMap) -> ManifestMap {
+-    source
+-        .iter()
+-        .filter(|(key, _)| !retained_size::is_expansion_local_key(key))
+-        .map(|(key, value)| (key.clone(), value.clone()))
+-        .collect()
++    let mut entry = source.clone();
++    entry.remove("when");
 +    entry.remove("foreach");
-     match when_allows(
-         &mut entry,
-         context,
++    entry
+ }
+ 
+ /// Expand a target without `foreach` after evaluating its optional `when` clause.

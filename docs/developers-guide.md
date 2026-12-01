@@ -11092,9 +11092,8 @@ rather than defaulting to a partially expanded `ManifestValue`.
 
 An entry without `foreach` is not passed through unchanged: it loses `when`,
 which is evaluated and removed, and keeps every other key in authoring order.
-The full contract is stated as clauses `C-1` to `C-5` in
-`docs/netsuke-design.md` section 2.5 and is verified by the suites described
-under *Manifest expansion suites* above.
+The contract is clauses `C-1` to `C-5` in `docs/netsuke-design.md` section 2.5,
+verified under *Manifest expansion suites* above.
 
 Minimal target-level example:
 

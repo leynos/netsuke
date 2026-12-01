@@ -777,10 +777,10 @@ can cite them.
   every other key. A `foreach` entry that has no `vars` gains `vars` at the end.
   `item` and `index` are appended to the `vars` key sequence, or keep their
   position when the author already wrote that key. Static entries gain no keys.
-  Both control-key removals use `shift_remove`, because
-  `serde_json::Map::remove` is a `swap_remove` under `preserve_order` and would
-  move the entry's last key into the vacated slot whenever two or more keys
-  follow the control key.
+  A `foreach` entry is cloned in source order with both control keys skipped,
+  so no removal happens there. A static entry removes `when` with
+  `shift_remove`: `serde_json::Map::remove` is a `swap_remove` under
+  `preserve_order` and would move the last key into the vacated slot.
 - `C-3` **Iteration values.** `item` is the iteration value as the evaluator
   returns it, and `index` is its zero-based position as a `u64`. Both override
   colliding user `vars` entries in place. Sequence order is preserved, but the
