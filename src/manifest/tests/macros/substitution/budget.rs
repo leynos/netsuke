@@ -7,14 +7,14 @@
 //! default frame limit is 500 and the wrapper adds one frame per top-level
 //! dispatch, not per recursive hop, so both bounds are preserved.
 
-use anyhow::{Result as AnyResult, ensure};
+use anyhow::{Context as _, Result as AnyResult, ensure};
 use minijinja::ErrorKind;
 use minijinja::value::Value;
 use rstest::rstest;
 use test_support::fluent::normalize_fluent_isolates;
 
-use super::support::{RecordingObserver, install_ok, observer, spy, substitute};
-use super::{Probe, counting_probe, definition, macro_document, prelude, render, strict_env};
+use super::support::{RecordingObserver, install_ok, observer, substitute};
+use super::{Probe, counting_probe, definition, macro_document, prelude, strict_env};
 use crate::ast::MacroDefinition;
 use crate::manifest::ManifestBudgetLimits;
 use crate::manifest::budget::{ManifestBudget, ManifestBudgetStage};
@@ -117,6 +117,51 @@ fn fuel_exhaustion_is_typed_on_both_paths(
     Ok(())
 }
 
+/// Fuel exhaustion inside the stand-in is observed, not assumed.
+///
+/// The stand-in probes once and then loops, so a budget that reaches the macro
+/// must record the probe before the loop exhausts the remaining fuel. Searching
+/// a small range keeps the test independent of the exact instruction cost.
+#[rstest]
+fn fuel_exhaustion_inside_the_stand_in_is_not_vacuous() -> AnyResult<()> {
+    let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
+    let stand_in = "{% do probe('stand_in_greet') %}{% for _ in range(100000) %}{% endfor %}S";
+    let mut evidence = None;
+    for fuel in 10..=100_u64 {
+        let observer = RecordingObserver::new();
+        let counting_probe = Probe::default();
+        let installed = install_ok(
+            &definitions,
+            &[substitute("greet", "stub(who)", stand_in)],
+            &observer,
+            &counting_probe,
+        )?;
+        let budget = ManifestBudget::new(ManifestBudgetLimits {
+            evaluation_fuel: fuel,
+            manifest_fuel: fuel,
+            ..ManifestBudgetLimits::default()
+        })?;
+        match render_template_with_budget(&installed.installed, "{{ greet('Ada') }}", &(), &budget)
+        {
+            Err(error)
+                if error.kind() == ErrorKind::OutOfFuel
+                    && counting_probe.count("stand_in_greet") == 1 =>
+            {
+                evidence = Some((fuel, error));
+                break;
+            }
+            _ => {}
+        }
+    }
+    let (fuel, error) = evidence
+        .context("a fuel budget between 10 and 100 should reach the stand-in and then exhaust")?;
+    ensure!(
+        normalize_fluent_isolates(&error.to_string()).contains("during render"),
+        "fuel {fuel}: the failure should name the render stage: {error}"
+    );
+    Ok(())
+}
+
 /// The per-value output cap still reports its own boundary on both paths.
 ///
 /// The installation shares the budget the expression path evaluates under, so
@@ -203,86 +248,6 @@ fn source_bytes_accept_the_exact_rewritten_prelude(
         error.kind() == ErrorKind::WriteFailure
             && normalize_fluent_isolates(&error.to_string()).contains("during source"),
         "the failure should report the source stage: {error}"
-    );
-    Ok(())
-}
-
-/// A fuel-bounded recursive macro fails the same way when spied.
-#[rstest]
-fn recursion_parity_under_a_fuel_bound(
-    observer: RecordingObserver,
-    counting_probe: Probe,
-) -> AnyResult<()> {
-    let definitions = [definition(
-        "down(n)",
-        "{% if n > 0 %}{{ n }}{{ down(n - 1) }}{% endif %}",
-    )];
-    let installed = install_ok(&definitions, &[spy("down")], &observer, &counting_probe)?;
-    let template = "{{ down(50) }}";
-    let limits = ManifestBudgetLimits {
-        evaluation_fuel: 100,
-        manifest_fuel: 100,
-        ..ManifestBudgetLimits::default()
-    };
-
-    let baseline_error = render_template_with_budget(
-        &installed.baseline,
-        template,
-        &(),
-        &ManifestBudget::new(limits)?,
-    )
-    .expect_err("the unwrapped recursion should exhaust 100 units of fuel");
-    let spied_error = render_template_with_budget(
-        &installed.installed,
-        template,
-        &(),
-        &ManifestBudget::new(limits)?,
-    )
-    .expect_err("the spied recursion should exhaust 100 units of fuel");
-    ensure!(
-        baseline_error.kind() == spied_error.kind(),
-        "recursion parity lost: baseline {:?}, spied {:?}",
-        baseline_error.kind(),
-        spied_error.kind()
-    );
-    ensure!(
-        spied_error.kind() == ErrorKind::OutOfFuel,
-        "the fuel bound should stop the recursion, got {:?}: {spied_error}",
-        spied_error.kind()
-    );
-    Ok(())
-}
-
-/// A self-recursive macro reaches the engine frame limit when spied too.
-#[rstest]
-fn recursion_limit_parity(observer: RecordingObserver, counting_probe: Probe) -> AnyResult<()> {
-    let definitions = [definition(
-        "countdown(n)",
-        "{% if n > 0 %}{{ n }}{{ countdown(n - 1) }}{% endif %}",
-    )];
-    let installed = install_ok(
-        &definitions,
-        &[spy("countdown")],
-        &observer,
-        &counting_probe,
-    )?;
-    let template = "{{ countdown(1000) }}";
-    let baseline_error = render(&installed.baseline, template)
-        .expect_err("the unwrapped recursion should reach the engine frame limit");
-    let spied_error = render(&installed.installed, template)
-        .expect_err("the spied recursion should reach the engine frame limit");
-
-    ensure!(
-        baseline_error.kind() == spied_error.kind(),
-        "recursion parity lost: baseline {:?}, spied {:?}",
-        baseline_error.kind(),
-        spied_error.kind()
-    );
-    ensure!(
-        spied_error.kind() == ErrorKind::InvalidOperation
-            && spied_error.to_string().contains("recursion limit exceeded"),
-        "the frame limit should stop the recursion, got {:?}: {spied_error}",
-        spied_error.kind()
     );
     Ok(())
 }

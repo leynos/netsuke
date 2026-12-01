@@ -118,16 +118,68 @@ proptest! {
     }
 }
 
-/// Return the earlier callee for `index`, if the generated case has one.
+/// Return the callee for `index`, if the generated case has one.
 ///
-/// Callees always point earlier, so the call graph is acyclic and the model
-/// terminates without a depth bound.
-fn callee_of(callees: &[Option<usize>], index: usize) -> Option<usize> {
+/// A callee may be defined earlier or later; the property rejects cyclic
+/// cases, so the model always terminates.
+fn callee_of(callees: &[Option<usize>], index: usize, names_len: usize) -> Option<usize> {
     callees
         .get(index)
         .copied()
         .flatten()
-        .filter(|target| *target < index)
+        .filter(|target| *target < names_len && *target != index)
+}
+
+/// Return whether the generated call graph contains a cycle.
+///
+/// Kahn's algorithm over the generated edges: a graph is acyclic exactly when
+/// every node can be removed with its incoming edges.
+fn introduces_cycle(callees: &[Option<usize>]) -> bool {
+    let mut indegree = indegrees(callees);
+    removable_count(callees, &mut indegree) < callees.len()
+}
+
+/// Count the incoming generated edges for each node.
+fn indegrees(callees: &[Option<usize>]) -> Vec<usize> {
+    let mut indegree = vec![0_usize; callees.len()];
+    for target in callees.iter().flatten().copied() {
+        if let Some(slot) = indegree.get_mut(target) {
+            *slot += 1;
+        }
+    }
+    indegree
+}
+
+/// Remove nodes with no incoming edge and return how many were removed.
+fn removable_count(callees: &[Option<usize>], indegree: &mut [usize]) -> usize {
+    let mut ready: Vec<usize> = (0..indegree.len())
+        .filter(|index| indegree.get(*index) == Some(&0))
+        .collect();
+    let mut removed = 0;
+    while let Some(index) = ready.pop() {
+        removed += 1;
+        release_target(callees, indegree, index, &mut ready);
+    }
+    removed
+}
+
+/// Drop one incoming edge from `index`'s target and queue it when it reaches 0.
+fn release_target(
+    callees: &[Option<usize>],
+    indegree: &mut [usize],
+    index: usize,
+    ready: &mut Vec<usize>,
+) {
+    let Some(Some(target)) = callees.get(index).copied() else {
+        return;
+    };
+    let Some(slot) = indegree.get_mut(target) else {
+        return;
+    };
+    *slot = slot.saturating_sub(1);
+    if *slot == 0 {
+        ready.push(target);
+    }
 }
 
 /// Return the sentinel a direct call should render and the macro it observes.
@@ -141,7 +193,7 @@ fn expected_sentinel(
     if selected.get(index).copied().unwrap_or(false) {
         return (format!("S{name}"), names.get(index).copied());
     }
-    if let Some(target) = callee_of(callees, index) {
+    if let Some(target) = callee_of(callees, index, names.len()) {
         return expected_sentinel(names, callees, selected, target);
     }
     (format!("O{name}"), None)
@@ -157,11 +209,12 @@ proptest! {
         selected in prop::collection::vec(any::<bool>(), 0..=3),
         callees in prop::collection::vec(prop::option::of(0..3_usize), 0..=3),
     ) {
+        prop_assume!(!introduces_cycle(&callees));
         let definitions: Vec<MacroDefinition> = names
             .iter()
             .enumerate()
             .map(|(index, name)| {
-                let body = callee_of(&callees, index).map_or_else(
+                let body = callee_of(&callees, index, names.len()).map_or_else(
                     || format!("{{% do probe('original_{name}') %}}O{name}"),
                     |target| {
                         let callee = names.get(target).copied().unwrap_or_default();

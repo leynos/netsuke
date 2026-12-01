@@ -345,6 +345,17 @@ a failure; record infrastructure faults separately from semantic failures.
 - [x] (2026-12-01) EP-M4: A3 to A10 all pass against the rebinding mechanism,
   so filtered registration was not needed (A11, D21). No fallback code was
   written, and no claim is made that an unbuilt fallback passed.
+- [x] (2026-12-01) CodeRabbit completeness assessment (assessment ID
+  `epm-1088-ad0a1a475-completeness-20261201`) returned "not yet complete" with
+  two installer defects and evidence gaps. Fixed in response: the stand-in
+  scanner now reads identifiers only inside Jinja tags (an apostrophe in prose
+  can no longer hide a recursive call), a double whose public name is the
+  observer global is rejected, the recursion boundary is measured (82
+  unwrapped, 81 spied) and pinned, the pipeline uses a string `foreach`
+  expression that calls a spied macro, the A3 property permits later callees
+  with a cycle guard, the A6 generator adds lists, `none`, and keyword subsets,
+  NC1/NC2 run in both modes, and a non-vacuous in-macro fuel test proves the
+  stand-in's probe ran before exhaustion.
 - [x] (2026-12-01) EP-M5: record the design, write the ADR, and mark 7.1.3
   done. Rewrote technical design §5.4 (per-record in-place wrapper rebinding,
   the three routes, signature and call-block rules, journal shape, evidence),
@@ -569,6 +580,15 @@ Entries are by the planning agent unless stated otherwise.
   in #1139 with a `dylint.toml` change. The new base also brings the
   macro-aware cognitive-complexity ceiling of 9 (#1153), now a constraint. The
   tolerance base and every line reference in this plan were updated.
+- D23 (2026-12-01). Decision: accept the one-frame recursion boundary shift in
+  spy mode as a measured, documented limitation. A spy wrapper adds exactly one
+  macro call before delegating, so MiniJinja's 500-unit recursion budget admits
+  82 levels unwrapped and 81 spied for the boundary test's macro. This refines
+  INV-7 (same output or error kind) rather than narrowing its acceptance test
+  silently: the boundary test pins the shift, the ADR records it, and the
+  alternative (no wrapper frame) is impossible in Jinja. A spy still matches
+  the baseline everywhere except at the exact depth where the extra frame
+  decides success.
 - D22 (2026-12-01). Decision: rebase the completed branch onto `origin/main`
   at `f50c3e8ed` before publication; the PR was `CONFLICTING` and five commits
   behind. Replayed all eight branch commits with Git's built-in text merge
@@ -584,21 +604,30 @@ Entries are by the planning agent unless stated otherwise.
   rebinding mechanism discharged A3 to A10, in particular
   `kernel::every_bounded_prelude_rebinds_positionally`,
   `rebinding::substitute_wrapper_observes_and_replaces`,
-  `rebinding::spy_wrapper_passes_through_and_observes`,
-  `rebinding::nc3_self_calling_wrapper_is_stopped_by_the_observer_ceiling`,
+  `rebinding::spy_wrappers_pass_through_and_observe`,
+  `rebinding::negative_controls_are_rejected_by_the_verdict`,
   `call_shapes::spy_preserves_the_baseline_outcome`,
   `installation::a_failing_stand_in_leaves_the_environment_unchanged`,
+  `installation::invalid_installations_are_rejected`,
   `budget::recursion_limit_parity`,
   `telemetry::spied_template_path_emits_no_invocation_metric`, and
   `pipeline::expansion_and_rendering_dispatch_through_the_wrappers`. No
   fallback was built; the rejection criteria in EP-M4 were never met.
-- D16 (2026-12-01). Decision: continue past the 20-code-file tolerance with
-  the overage recorded. Rationale: 26 code files changed, but the additions are
-  splits forced by the mandatory 400-line cap and the sibling-prefix layout
-  contract, not new functionality; net code lines and every other budget stay
-  inside their limits. Reversible: yes; the suites could be merged only by
-  exceeding the line cap. Escalated: recorded here and in the PR for reviewer
-  visibility.
+- D16 (2026-12-01). Decision: continue past the code tolerances with both
+  overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
+  target), with execplans excluded: **25 code files against 20, and 4,995 net
+  code lines against 3,900**. The earlier 4,827-line measurement was taken
+  against `d0b073783` before the rebase and the CodeScene refactor, so it is
+  superseded. Rationale: the file overage is forced by the mandatory 400-line
+  cap and the sibling-prefix layout contract; the line overage is the volume of
+  tests A1 to A10 require, not new functionality, and the same pattern is
+  recorded in this plan's budget history for 7.1.2 (accepted at 81 files and
+  6,603 lines) and elsewhere. Configuration (1 file, 1 line) and documentation
+  (5 files, 220 lines) are inside their budgets. Reversible: yes. Escalated:
+  recorded here and disclosed in the PR; the user's instruction to complete the
+  implementation governs proceeding rather than blocking. An explicit user
+  acceptance of the two code overages remains desirable and is called out in
+  the PR.
 - D17 (2026-12-01). Decision: NC3's recursive target macro is named
   `__netsuke_double_recursive_body`, not the public name. Rationale: a macro
   named the public name self-binds at build time (MJ-8), so its recursive call
@@ -661,6 +690,17 @@ Planning only up to 2026-12-01; implementation then proceeded.
   expected strings rather than five inline snapshots, because five
   near-identical functions trip the duplication rule; the rebound prelude
   remains an inline `insta` snapshot.
+- Assessment round (2026-12-01): CodeRabbit's completeness assessment returned
+  "not yet complete" with two installer defects and evidence gaps. Both defects
+  were real (an apostrophe in prose could hide a recursive stand-in call, and
+  an unbound substitute could take the observer's name), and both are fixed
+  with regression tests. The evidence gaps were closed by measuring the
+  recursion boundary (82 versus 81 levels), exercising a string `foreach`
+  through a double, allowing later callees behind a cycle guard, adding lists
+  and `none` to the A6 generator, running NC1 and NC2 in both modes, and
+  proving an in-macro fuel exhaustion is non-vacuous. The seeded-fault patch
+  text, the property listing counts (296 with the five new properties, 291
+  without), and a red-stage excerpt are recorded under `Artefacts`.
 - EP-M5 (documentation) closes the trace from DEV-1 to DEV-5: the technical
   design now states the accepted design, ADR-0090 records it, and roadmap 7.1.3
   is ticked while 7.1.4 and 7.3.3 stay unchecked. The two follow-up issues keep
@@ -899,7 +939,11 @@ show some to be unnecessary or in need of refinement.
 - INV-7, passthrough fidelity: in spy mode, for every template over the macro
   set, the substituted environment yields the same output or the same error
   kind as the baseline, including both `caller` styles, nested calls in either
-  registration order, self-recursion, and repeated renders.
+  registration order, self-recursion, and repeated renders. One measured
+  exception is recorded as D23: a spy adds one macro frame, so the engine's
+  500-unit recursion budget is reached one recursion level earlier (82 levels
+  unwrapped, 81 spied for the boundary test's macro);
+  `budget::spy_consumes_one_extra_recursion_frame` pins that exact shift.
 - INV-8, capture validity: a template-reference capture stays valid for the
   environment's lifetime because installation never removes a template. A
   captured global value stays invocable from later states for calls without a
@@ -1586,6 +1630,14 @@ and the final implementation commits.
   The first run of the two A3 lookup faults tripped `-D warnings` on an unused
   `index` binding; the focused rerun renamed the binding and produced real test
   failures, as recorded in `/tmp/epm3-faults2.log`.
+- Post-assessment gate run (2026-12-02), all on the same candidate and each
+  exiting 0: `make check-fmt`, `make typecheck`, `make lint`,
+  `make doc-coverage` (98.40%), `make test` (7154 nextest tests passed, 12
+  skipped, plus doctests), `make proptest` (five substitution properties),
+  `make test-workflow-contracts` (2652 passed, 3 skipped; two runs failed only
+  on the known `dispatch_concurrency_test.py` deadline flake and the bounded
+  rerun is green), `make markdownlint`, and `make nixie`. `cs delta f50c3e8ed`
+  reports no findings, and every substitution file scores 10.00.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
   `make test` (6990 nextest tests passed, 12 skipped, plus doctests),

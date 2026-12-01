@@ -2,10 +2,12 @@
 //!
 //! `MiniJinja` does not expose the names a macro encloses, so the installer
 //! cannot ask the engine which free names a stand-in captured. Instead it scans
-//! the stand-in's own signature and body for bare identifier tokens. The scan
-//! is deliberately conservative: it skips strings and `{# #}` comments, and a
-//! false rejection is preferred to a stand-in that silently recurses through
-//! the public global or captures a generated name.
+//! the stand-in's own signature and body for identifier tokens that Jinja would
+//! evaluate: identifiers inside `{{ ... }}` and `{% ... %}`, with string
+//! literals and `{# ... #}` comments skipped. Literal template text is not a
+//! name lookup, so a word or an apostrophe in prose cannot hide or invent one.
+//! The scan stays conservative about `{% raw %}` blocks: it treats their
+//! contents as code, so a false rejection is preferred to a missed recursion.
 
 use super::{DOUBLE_PREFIX, MacroDoubleError, OBSERVER_GLOBAL, ReservedNameKind};
 use crate::manifest::jinja_macros::parse_macro_name;
@@ -25,7 +27,10 @@ pub(crate) fn check_stand_in_source(
     signature: &str,
     body: &str,
 ) -> Result<(), MacroDoubleError> {
-    for name in identifiers(signature).into_iter().chain(identifiers(body)) {
+    for name in expression_identifiers(signature)
+        .into_iter()
+        .chain(template_identifiers(body))
+    {
         if name.starts_with(DOUBLE_PREFIX) || name == OBSERVER_GLOBAL {
             return Err(MacroDoubleError::ReservedName {
                 name,
@@ -35,7 +40,9 @@ pub(crate) fn check_stand_in_source(
     }
     let stand_in_name = parse_macro_name(signature).ok();
     if stand_in_name.as_deref() != Some(public_name)
-        && identifiers(body).iter().any(|name| name == public_name)
+        && template_identifiers(body)
+            .iter()
+            .any(|name| name == public_name)
     {
         return Err(MacroDoubleError::StandInRecurses {
             name: public_name.to_owned(),
@@ -44,25 +51,104 @@ pub(crate) fn check_stand_in_source(
     Ok(())
 }
 
-/// Return the bare identifier tokens in `source`, skipping strings and
-/// comments.
-fn identifiers(source: &str) -> Vec<String> {
+/// Return the identifiers `source` mentions as a Jinja expression.
+fn expression_identifiers(source: &str) -> Vec<String> {
+    scan(source, ScanMode::Expression)
+}
+
+/// Return the identifiers `source` mentions inside Jinja template tags.
+fn template_identifiers(source: &str) -> Vec<String> {
+    scan(source, ScanMode::Template)
+}
+
+/// How much of `source` is Jinja code rather than literal text.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ScanMode {
+    /// The whole source is one expression, such as a macro signature.
+    Expression,
+    /// Only `{{ ... }}` and `{% ... %}` regions are code.
+    Template,
+}
+
+/// Return the code identifiers in `source` under `mode`.
+fn scan(source: &str, mode: ScanMode) -> Vec<String> {
     let characters: Vec<char> = source.chars().collect();
-    let mut tokens = Vec::new();
-    let mut index = 0;
-    while let Some(character) = characters.get(index).copied() {
-        index = match character {
-            '\'' | '"' => skip_quoted(&characters, index),
-            '{' if characters.get(index + 1) == Some(&'#') => skip_comment(&characters, index),
+    let mut scanner = TagScanner {
+        characters: &characters,
+        mode,
+        tokens: Vec::new(),
+        in_tag: mode == ScanMode::Expression,
+    };
+    scanner.run()
+}
+
+/// Mutable state for one scan over a character buffer.
+struct TagScanner<'a> {
+    /// Characters being scanned.
+    characters: &'a [char],
+    /// Whether the whole source is an expression or only tags are code.
+    mode: ScanMode,
+    /// Identifiers collected so far.
+    tokens: Vec<String>,
+    /// Whether the scanner is inside a Jinja tag.
+    in_tag: bool,
+}
+
+impl TagScanner<'_> {
+    /// Run the scan and return the collected identifiers.
+    fn run(&mut self) -> Vec<String> {
+        let mut index = 0;
+        while let Some(character) = self.characters.get(index).copied() {
+            index = if self.in_tag {
+                self.scan_tag(index, character)
+            } else {
+                self.next_template_token(index)
+            };
+        }
+        std::mem::take(&mut self.tokens)
+    }
+
+    /// Consume one character inside a Jinja tag.
+    fn scan_tag(&mut self, index: usize, character: char) -> usize {
+        match character {
+            '\'' | '"' => skip_quoted(self.characters, index),
+            '}' | '%' if self.closes_template(index) => {
+                self.in_tag = false;
+                index + 2
+            }
             _ if is_identifier_start(character) => {
-                let (token, next) = take_identifier(&characters, index);
-                tokens.push(token);
+                let (token, next) = take_identifier(self.characters, index);
+                self.tokens.push(token);
                 next
             }
             _ => index + 1,
-        };
+        }
     }
-    tokens
+
+    /// Return whether the tag opened at `index` closes here.
+    fn closes_template(&self, index: usize) -> bool {
+        self.mode == ScanMode::Template && self.characters.get(index + 1) == Some(&'}')
+    }
+
+    /// Advance over literal text until a Jinja tag or comment opens.
+    fn next_template_token(&mut self, index: usize) -> usize {
+        if self.characters.get(index) != Some(&'{') {
+            return index + 1;
+        }
+        self.open_delimiter(index)
+    }
+
+    /// Consume an opening `{{`, `{%`, `{#`, or a literal brace.
+    fn open_delimiter(&mut self, index: usize) -> usize {
+        match self.characters.get(index + 1).copied() {
+            Some('{' | '%') => {
+                self.in_tag = true;
+                index + 2
+            }
+            Some('#') => skip_comment(self.characters, index),
+            _ => index + 1,
+        }
+    }
 }
 
 /// Skip a quoted string starting at `open`, honouring backslash escapes.
@@ -114,4 +200,60 @@ fn take_identifier(characters: &[char], start: usize) -> (String, usize) {
     }
     let slice = characters.get(start..end).unwrap_or(&[]);
     (slice.iter().collect(), end)
+}
+
+#[cfg(test)]
+mod tests {
+    //! Pin the scanner's treatment of prose, strings, and comments.
+
+    use super::{check_stand_in_source, template_identifiers};
+    use crate::manifest::jinja_macros::MacroDoubleError;
+
+    #[test]
+    fn literal_prose_is_not_scanned_as_code() {
+        assert!(
+            template_identifiers("greet is a word in prose").is_empty(),
+            "literal text must not produce identifiers"
+        );
+        assert!(
+            template_identifiers("don't panic").is_empty(),
+            "an apostrophe in prose must not open a string"
+        );
+    }
+
+    #[test]
+    fn an_apostrophe_cannot_hide_a_recursive_call() {
+        let error = check_stand_in_source("m", "stub()", "don't {{ m() }}")
+            .expect_err("the apostrophe must not hide the recursive call");
+        assert!(
+            matches!(error, MacroDoubleError::StandInRecurses { .. }),
+            "the recursive call should be rejected, got {error}"
+        );
+    }
+
+    #[test]
+    fn a_reserved_name_in_a_string_is_allowed() {
+        check_stand_in_source(
+            "m",
+            "stub()",
+            "{% do probe('__netsuke_double_observe') %}ok",
+        )
+        .expect("a reserved name inside a string is not a lookup");
+    }
+
+    #[test]
+    fn a_reserved_name_as_an_identifier_is_rejected() {
+        let error = check_stand_in_source("m", "stub()", "{{ __netsuke_double_observe() }}")
+            .expect_err("an identifier using the reserved name must be rejected");
+        assert!(
+            matches!(error, MacroDoubleError::ReservedName { .. }),
+            "the reserved identifier should be rejected, got {error}"
+        );
+    }
+
+    #[test]
+    fn a_comment_is_not_scanned_as_code() {
+        check_stand_in_source("m", "stub()", "{# m() is only a comment #}ok")
+            .expect("a comment mentioning the public name is not a call");
+    }
 }

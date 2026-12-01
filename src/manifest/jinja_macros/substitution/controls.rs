@@ -32,20 +32,39 @@ pub(crate) fn install_globals_only(
     env: &mut Environment<'static>,
     installation: &DoubleInstallation<'_>,
 ) -> Result<(), MacroDoubleError> {
-    checked_records(env, installation.manifest_macros)?;
+    let records = checked_records(env, installation.manifest_macros)?;
     let mut candidate = env.clone();
     let stand_ins = compile_stand_ins(&mut candidate, installation)?;
     for double in installation.doubles {
-        if matches!(double.mode, DoubleMode::Substitute { .. }) {
-            let target = require_stand_in(&stand_ins, &double.public_name)?;
-            candidate.add_function(
-                double.public_name.clone(),
-                make_macro_fn(
-                    target.template,
-                    target.macro_name,
-                    installation.budget.clone(),
-                ),
-            );
+        match &double.mode {
+            DoubleMode::Substitute { .. } => {
+                let target = require_stand_in(&stand_ins, &double.public_name)?;
+                candidate.add_function(
+                    double.public_name.clone(),
+                    make_macro_fn(
+                        target.template,
+                        target.macro_name,
+                        installation.budget.clone(),
+                    ),
+                );
+            }
+            DoubleMode::Spy => {
+                let last_template = records
+                    .iter()
+                    .rev()
+                    .find(|record| record.name == double.public_name)
+                    .map(|record| record.template.clone());
+                if let Some(spy_template) = last_template {
+                    candidate.add_function(
+                        double.public_name.clone(),
+                        make_macro_fn(
+                            spy_template,
+                            double.public_name.clone(),
+                            installation.budget.clone(),
+                        ),
+                    );
+                }
+            }
         }
     }
     *env = candidate;

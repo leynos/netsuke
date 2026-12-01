@@ -11,8 +11,8 @@ use super::super::support::{Outcome, RecordingObserver, install_ok, spy};
 use super::super::{Probe, definition};
 use crate::ast::MacroDefinition;
 
-/// The values a generated call may pass.
-const VALUES: [&str; 4] = ["'a'", "'b'", "1", "2"];
+/// The values a generated call may pass: strings, integers, a list, and none.
+const VALUES: [&str; 6] = ["'a'", "'b'", "1", "2", "[1, 2]", "none"];
 
 /// Return whether two outcomes agree on text or on error kind.
 fn same_outcome(baseline: &Result<String, Error>, spied: &Result<String, Error>) -> bool {
@@ -54,14 +54,16 @@ fn signature_and_body(parameters: usize, trailing_defaults: usize, style: u8) ->
 }
 
 /// Build a call's argument list from the generated positional prefix and
-/// optional keyword.
-fn call_arguments(positional: usize, keyword: Option<(usize, &str)>) -> String {
+/// keyword subset.
+fn call_arguments(positional: usize, keywords: &[(usize, &str)]) -> String {
     let mut arguments: Vec<String> = (0..positional)
         .map(|index| VALUES.get(index).copied().unwrap_or("'a'").to_owned())
         .collect();
-    if let Some((index, value)) = keyword {
-        arguments.push(format!("p{index}={value}"));
-    }
+    arguments.extend(
+        keywords
+            .iter()
+            .map(|(index, value)| format!("p{index}={value}")),
+    );
     arguments.join(", ")
 }
 
@@ -85,8 +87,19 @@ proptest! {
         trailing_defaults in 0..=2_usize,
         style in 0..=2_u8,
         positional in 0..=4_usize,
-        keyword in prop::option::of((0..3_usize, prop::sample::select(VALUES.to_vec()))),
+        keywords in prop::collection::vec(
+            (0..3_usize, prop::sample::select(VALUES.to_vec())),
+            0..=2,
+        ),
     ) {
+        prop_assume!(
+            keywords
+                .iter()
+                .map(|(index, _value)| *index)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                == keywords.len()
+        );
         let trailing = if style == 2 { 0 } else { trailing_defaults };
         let (signature, body) = signature_and_body(parameters, trailing, style);
         let definitions: [MacroDefinition; 1] = [definition(&signature, &body)];
@@ -94,12 +107,14 @@ proptest! {
         let observer = RecordingObserver::new();
         let installed = install_ok(&definitions, &[spy("m")], &observer, &probe)
             .map_err(|error| TestCaseError::fail(format!("installation: {error}")))?;
-        let arguments = call_arguments(positional, keyword);
+        let arguments = call_arguments(positional, &keywords);
         let template = format!("{{{{ m({arguments}) }}}}");
 
         let arity = parameters + usize::from(style == 2);
-        let duplicates = keyword.is_some_and(|(index, _value)| index < positional);
-        let unknown = keyword.is_some_and(|(index, _value)| index >= parameters);
+        let duplicates = keywords
+            .iter()
+            .any(|(index, _value)| *index < positional);
+        let unknown = keywords.iter().any(|(index, _value)| *index >= parameters);
         let accepted = positional <= arity && !duplicates && !unknown;
 
         let baseline = run(&installed.baseline, &observer, &probe, &template);
@@ -160,7 +175,7 @@ proptest! {
         let observer = RecordingObserver::new();
         let installed = install_ok(&definitions, &[spy("m")], &observer, &probe)
             .map_err(|error| TestCaseError::fail(format!("installation: {error}")))?;
-        let arguments = call_arguments(positional, None);
+        let arguments = call_arguments(positional, &[]);
         let template = format!("{{% call m({arguments}) %}}B{{% endcall %}}");
         let accepted = positional <= parameters;
 

@@ -92,6 +92,14 @@ statements insufficient:
   `substitutes.<name>`) stays open for 7.3.1.
 - The test-only installer and its acceptance suites are promoted through
   `TemplateOverlays` by 7.3.3 or deleted; they add no public surface now.
+- A spy adds exactly one macro call before delegating, so MiniJinja's
+  500-unit recursion budget admits one recursion level fewer than the unwrapped
+  macro (measured at 82 versus 81 levels for the boundary test's macro). The
+  shift is pinned by a boundary test and recorded as plan decision D23; it is
+  the only known spy-fidelity difference.
+- The stand-in source scan reads identifiers only inside Jinja tags and skips
+  strings and comments, so literal prose (including apostrophes) neither hides
+  a recursive call nor makes a benign stand-in fail.
 - The existing order-dependence of call blocks between manifest macros is
   user-visible and now characterized; it is raised as a separate issue rather
   than changed here.

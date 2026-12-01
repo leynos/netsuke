@@ -24,11 +24,13 @@ macros:
     body: "{% do probe('compile_cmd') %}{{ src }}:{{ flags }}"
   - signature: "truthy()"
     body: "{% do probe('truthy') %}true"
+  - signature: "pick(src)"
+    body: "{% do probe('pick') %}{{ src }}"
   - signature: "decorate(prefix)"
     body: "{% do probe('decorate') %}{{ prefix }}{{ caller() }}"
 targets:
   - name: "rendered-{{ item }}"
-    foreach: [a, b]
+    foreach: "[pick('a'), pick('b')]"
     command: "{{ compile_cmd(item) }}"
   - name: compiled-when
     when: "compile_cmd('x') == 'x:'"
@@ -95,6 +97,11 @@ fn assert_dispatch_counts(counting_probe: &Probe, observer: &RecordingObserver) 
         counting_probe.calls()
     );
     ensure!(
+        counting_probe.count("pick") == 2,
+        "the string foreach expression should call pick twice: {:?}",
+        counting_probe.calls()
+    );
+    ensure!(
         counting_probe.count("decorate") == 1,
         "decorate should run once for the rendered call block: {:?}",
         counting_probe.calls()
@@ -102,13 +109,15 @@ fn assert_dispatch_counts(counting_probe: &Probe, observer: &RecordingObserver) 
     ensure!(
         observer.names()
             == [
+                "pick",
+                "pick",
                 "compile_cmd",
                 "truthy",
                 "compile_cmd",
                 "compile_cmd",
                 "decorate"
             ],
-        "both conditions then both commands then the call block: {:?}",
+        "the foreach expression, conditions, commands, then the call block: {:?}",
         observer.names()
     );
     Ok(())
@@ -126,6 +135,7 @@ fn expansion_and_rendering_dispatch_through_the_wrappers(
             "{% do probe('compile_cmd') %}{{ src }}:{{ flags }}",
         ),
         definition("truthy()", "{% do probe('truthy') %}true"),
+        definition("pick(src)", "{% do probe('pick') %}{{ src }}"),
         definition(
             "decorate(prefix)",
             "{% do probe('decorate') %}{{ prefix }}{{ caller() }}",
@@ -133,7 +143,12 @@ fn expansion_and_rendering_dispatch_through_the_wrappers(
     ];
     let installed = install_ok(
         &definitions,
-        &[spy("compile_cmd"), spy("truthy"), spy("decorate")],
+        &[
+            spy("compile_cmd"),
+            spy("truthy"),
+            spy("pick"),
+            spy("decorate"),
+        ],
         &observer,
         &counting_probe,
     )?;
