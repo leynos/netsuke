@@ -14,6 +14,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
 use assert_cmd::Command;
+use netsuke::locale_resolution::{LocaleEnvProvider, SystemEnv};
 use tempfile::TempDir;
 
 /// The manifest that selects a delegating rule.
@@ -42,11 +43,11 @@ fn workspace_with(manifest: &str) -> Result<TempDir> {
 fn netsuke(workspace: &Path) -> Command {
     let mut command = assert_cmd::cargo::cargo_bin_cmd!("netsuke");
     command.current_dir(workspace).env_clear();
-    if let Some(path) = std::env::var_os("PATH") {
+    if let Some(path) = SystemEnv.var("PATH") {
         command.env("PATH", path);
     }
     if cfg!(windows)
-        && let Some(system_root) = std::env::var_os("SystemRoot")
+        && let Some(system_root) = SystemEnv.var("SystemRoot")
     {
         command.env("SystemRoot", system_root);
     }

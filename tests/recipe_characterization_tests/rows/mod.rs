@@ -195,12 +195,10 @@ pub fn lookup_by_path(path: &str) -> Result<&'static Row> {
 pub fn identifier_of_path(path: &str) -> Result<&str> {
     let normalised = path.replace('\\', "/");
     let marker = CORPUS_ROOT;
-    let start = normalised
-        .find(marker)
-        .map(|index| index + marker.len())
+    let (_, after_root) = normalised
+        .split_once(marker)
         .with_context(|| format!("{path} is outside {marker}"))?;
-    let trimmed = &normalised[start..];
-    let identifier = trimmed
+    let identifier = after_root
         .strip_suffix(".yml")
         .with_context(|| format!("{path} is not a .yml manifest"))?;
     ensure!(
@@ -208,10 +206,15 @@ pub fn identifier_of_path(path: &str) -> Result<&str> {
         "{path} names the corpus root itself"
     );
     // The returned slice borrows `normalised`, which dies at the end of this
-    // function, so re-slice the caller's `path` at the same byte offsets. The
+    // function, so re-derive the same suffix from the caller's `path`. The
     // separators are ASCII and unaffected by the backslash replacement, so the
-    // offsets agree.
-    Ok(&path[start..path.len() - ".yml".len()])
+    // split points agree.
+    let (_, from_path) = path
+        .split_once(marker)
+        .with_context(|| format!("{path} is outside {marker}"))?;
+    from_path
+        .strip_suffix(".yml")
+        .with_context(|| format!("{path} is not a .yml manifest"))
 }
 
 /// The corpus root, relative to the repository root.

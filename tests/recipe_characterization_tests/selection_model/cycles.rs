@@ -62,7 +62,7 @@ fn cycle_path(manifest: &ModelManifest, remaining: &[&ModelEntry]) -> Option<Vec
     loop {
         let next = next_member_prereq(manifest, &members, &current)?;
         if let Some(position) = path.iter().position(|node| *node == next) {
-            return Some(close_cycle(&path[position..]));
+            return path.get(position..).map(close_cycle);
         }
         path.push(next.clone());
         current = next;
@@ -90,13 +90,9 @@ fn close_cycle(cycle: &[String]) -> Vec<String> {
         .iter()
         .enumerate()
         .min_by(|left, right| left.1.cmp(right.1))
-        .map(|(index, _)| index)
-        .unwrap_or(0);
-    let mut rotated: Vec<String> = cycle[smallest..]
-        .iter()
-        .chain(&cycle[..smallest])
-        .cloned()
-        .collect();
+        .map_or(0, |(index, _)| index);
+    let (head, tail) = cycle.split_at(smallest);
+    let mut rotated: Vec<String> = tail.iter().chain(head).cloned().collect();
     if let Some(first) = rotated.first().cloned() {
         rotated.push(first);
     }

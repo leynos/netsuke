@@ -12,6 +12,7 @@
 //! pinning a contract and pinning a spelling.
 
 use anyhow::{Context, Result, ensure};
+use netsuke::locale_resolution::{LocaleEnvProvider, SystemEnv};
 use tempfile::TempDir;
 
 /// The manifests whose diagnostics are pinned.
@@ -50,11 +51,11 @@ fn diagnose(manifest: &str, json: bool) -> Result<String> {
     let workspace = workspace_with(manifest)?;
     let mut command = assert_cmd::cargo::cargo_bin_cmd!("netsuke");
     command.current_dir(workspace.path()).env_clear();
-    if let Some(path) = std::env::var_os("PATH") {
+    if let Some(path) = SystemEnv.var("PATH") {
         command.env("PATH", path);
     }
     if cfg!(windows)
-        && let Some(system_root) = std::env::var_os("SystemRoot")
+        && let Some(system_root) = SystemEnv.var("SystemRoot")
     {
         command.env("SystemRoot", system_root);
     }
@@ -132,7 +133,7 @@ fn multiple_rules_diagnostic() -> Result<()> {
         "the plural selector should be the reported cause: {human}"
     );
     ensure!(
-        human.contains("r") && human.contains("s"),
+        human.contains('r') && human.contains('s'),
         "the sorted names should be reported: {human}"
     );
     assert_case_snapshot!("multiple_rules_human", human);

@@ -1,10 +1,12 @@
 //! A generated domain of loadable manifests, and the YAML the model renders.
 //!
-//! The domain is the one the ExecPlan's `Methods per obligation` states, and it
+//! The domain is the one the `ExecPlan`'s *Methods per obligation* states, and it
 //! is deliberately small: a handful of names and entries, so that a failing
 //! case shrinks to something a reader can hold in their head. Every generated
 //! manifest is *loadable*, because the property compares lowering with a model
 //! of lowering rather than with a model of loading.
+
+use std::fmt::Write as _;
 
 use proptest::prelude::*;
 
@@ -27,9 +29,9 @@ pub struct Generated {
 
 /// A strategy producing loadable manifests over the stated domain.
 pub fn manifest_strategy() -> impl Strategy<Value = Generated> {
-    let rules = prop::collection::vec(rule_strategy(), 1..=5);
-    let entries = prop::collection::vec(entry_strategy(), 1..=4);
-    (rules, entries, 0usize..=4).prop_map(|(rules, entries, action_count)| {
+    let rule_list = prop::collection::vec(rule_strategy(), 1..=5);
+    let entry_list = prop::collection::vec(entry_strategy(), 1..=4);
+    (rule_list, entry_list, 0usize..=4).prop_map(|(rules, entries, action_count)| {
         let actions = entries
             .iter()
             .take(action_count)
@@ -130,10 +132,17 @@ pub fn render(model: &ModelManifest) -> String {
     if !model.rules.is_empty() {
         yaml.push_str("rules:\n");
         for rule in &model.rules {
-            yaml.push_str(&format!("  - name: {}\n", quote(&rule.name)));
+            writeln!(yaml, "  - name: {}", quote(&rule.name))
+                .expect("writing to a String cannot fail");
             match &rule.body {
-                Body::Exec(tag) => yaml.push_str(&format!("    command: echo {}\n", quote(tag))),
-                Body::Deleg(names) => yaml.push_str(&format!("    rule: {}\n", list(names))),
+                Body::Exec(tag) => {
+                    writeln!(yaml, "    command: echo {}", quote(tag))
+                        .expect("writing to a String cannot fail");
+                }
+                Body::Deleg(names) => {
+                    writeln!(yaml, "    rule: {}", list(names))
+                        .expect("writing to a String cannot fail");
+                }
             }
         }
     }
@@ -154,14 +163,22 @@ fn render_entries(yaml: &mut String, section: &str, entries: &[ModelEntry]) {
     yaml.push_str(section);
     yaml.push_str(":\n");
     for entry in entries {
-        yaml.push_str(&format!("  - name: {}\n", list(&entry.outputs)));
+        writeln!(yaml, "  - name: {}", list(&entry.outputs))
+            .expect("writing to a String cannot fail");
         match &entry.choice {
             Choice::DependencyOnly => {}
-            Choice::Inline(tag) => yaml.push_str(&format!("    command: echo {}\n", quote(tag))),
-            Choice::Names(names) => yaml.push_str(&format!("    rule: {}\n", list(names))),
+            Choice::Inline(tag) => {
+                writeln!(yaml, "    command: echo {}", quote(tag))
+                    .expect("writing to a String cannot fail");
+            }
+            Choice::Names(names) => {
+                writeln!(yaml, "    rule: {}", list(names))
+                    .expect("writing to a String cannot fail");
+            }
         }
         if !entry.prereqs.is_empty() {
-            yaml.push_str(&format!("    deps: {}\n", list(&entry.prereqs)));
+            writeln!(yaml, "    deps: {}", list(&entry.prereqs))
+                .expect("writing to a String cannot fail");
         }
     }
 }

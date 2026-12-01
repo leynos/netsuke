@@ -1,6 +1,6 @@
 //! `INV-ORDER` and agreement between lowering and the selection model.
 //!
-//! The obligations are the ExecPlan's: `lowering_agrees_with_the_selection_model`
+//! The obligations are the `ExecPlan`'s: `lowering_agrees_with_the_selection_model`
 //! checks production against an independently written model over a generated
 //! domain, and `generator_reaches_every_class` shows that domain reaches every
 //! outcome class rather than only the uninteresting ones.
@@ -90,7 +90,7 @@ pub fn sample_domain() -> Vec<generator::Generated> {
     use proptest::test_runner::{Config, TestRng, TestRunner};
     let mut runner = TestRunner::new_with_rng(
         Config {
-            cases: SAMPLE_SIZE as u32,
+            cases: u32::try_from(SAMPLE_SIZE).unwrap_or(u32::MAX),
             ..Config::default()
         },
         TestRng::deterministic_rng(proptest::test_runner::RngAlgorithm::ChaCha),

@@ -27,7 +27,7 @@ fn base_row() -> Row {
 
 /// A corpus file with no ledger row is reported by name.
 #[test]
-fn corpus_files_match_ledger_rows_rejects_a_missing_row() -> Result<()> {
+fn corpus_files_match_ledger_rows_rejects_a_missing_row() {
     let rows = vec![base_row()];
     let error = contracts::corpus_files_match_ledger_rows(
         &[
@@ -41,12 +41,11 @@ fn corpus_files_match_ledger_rows_rejects_a_missing_row() -> Result<()> {
         message.contains("no ledger row") && message.contains("unrecorded"),
         "the failure should name the unrecorded manifest: {message}"
     );
-    Ok(())
 }
 
 /// A row without a file is reported by name.
 #[test]
-fn corpus_files_match_ledger_rows_rejects_a_missing_file() -> Result<()> {
+fn corpus_files_match_ledger_rows_rejects_a_missing_file() {
     let rows = vec![base_row()];
     let error = contracts::corpus_files_match_ledger_rows(&[], &rows);
     let message = format!("{}", error.expect_err("an unmatched row must fail"));
@@ -54,12 +53,11 @@ fn corpus_files_match_ledger_rows_rejects_a_missing_file() -> Result<()> {
         message.contains("no corpus manifest"),
         "the failure should name the missing manifest: {message}"
     );
-    Ok(())
 }
 
 /// A family with no rows is rejected.
 #[test]
-fn every_family_is_covered_rejects_an_empty_family() -> Result<()> {
+fn every_family_is_covered_rejects_an_empty_family() {
     let rows = vec![base_row()];
     let error = contracts::every_family_is_covered(&rows);
     let message = format!("{}", error.expect_err("an empty family must fail"));
@@ -67,12 +65,11 @@ fn every_family_is_covered_rejects_an_empty_family() -> Result<()> {
         message.contains("has no rows"),
         "the failure should name the empty family: {message}"
     );
-    Ok(())
 }
 
 /// A policy the enumeration lacks is rejected.
 #[test]
-fn policy_headings_match_cited_policies_rejects_an_uncited_policy() -> Result<()> {
+fn policy_headings_match_cited_policies_rejects_an_uncited_policy() {
     let rows = vec![base_row()];
     let headings: Vec<String> = Policy::ALL
         .iter()
@@ -84,12 +81,11 @@ fn policy_headings_match_cited_policies_rejects_an_uncited_policy() -> Result<()
         message.contains("is not cited by any row"),
         "the failure should name the uncited policy: {message}"
     );
-    Ok(())
 }
 
 /// A policy heading the enumeration lacks is rejected.
 #[test]
-fn policy_headings_match_cited_policies_rejects_an_unknown_heading() -> Result<()> {
+fn policy_headings_match_cited_policies_rejects_an_unknown_heading() {
     let rows: Vec<Row> = Policy::ALL
         .iter()
         .map(|policy| Row {
@@ -108,12 +104,11 @@ fn policy_headings_match_cited_policies_rejects_an_unknown_heading() -> Result<(
         message.contains("POL-INVENTED"),
         "the failure should name the unknown heading: {message}"
     );
-    Ok(())
 }
 
 /// A `Replace` row whose replacement equals its observation is rejected.
 #[test]
-fn replacement_rows_reject_a_replacement_equal_to_the_observation() -> Result<()> {
+fn replacement_rows_reject_a_replacement_equal_to_the_observation() {
     let observed = Observed::LoadRejected(LoadRejection::MissingRecipe);
     let row = Row {
         id: "sel/direct_command",
@@ -137,13 +132,12 @@ fn replacement_rows_reject_a_replacement_equal_to_the_observation() -> Result<()
         error.is_ok(),
         "a row whose manifest does not load is skipped, not silently accepted"
     );
-    Ok(())
 }
 
 /// A `Replace` row whose replacement equals its observation is rejected when
 /// its manifest does load.
 #[test]
-fn replacement_rows_reject_an_equal_replacement_for_a_loaded_manifest() -> Result<()> {
+fn replacement_rows_reject_an_equal_replacement_for_a_loaded_manifest() {
     let observed = Observed::Emitted(Lowered {
         edges: Vec::new(),
         defaults: Vec::new(),
@@ -169,12 +163,11 @@ fn replacement_rows_reject_an_equal_replacement_for_a_loaded_manifest() -> Resul
         message.contains("equals its observation"),
         "the failure should name the equal replacement: {message}"
     );
-    Ok(())
 }
 
 /// Corpus text containing a placeholder marker is rejected.
 #[test]
-fn corpus_excludes_placeholder_text() -> Result<()> {
+fn corpus_excludes_placeholder_text() {
     let sources = vec![(
         "tests/data/recipe_characterization/var/scalar.yml".to_owned(),
         "netsuke_version: \"1.0.0\"\ntargets:\n  - name: out\n    command: echo {{ins}}\n"
@@ -186,12 +179,11 @@ fn corpus_excludes_placeholder_text() -> Result<()> {
         message.contains("ins"),
         "the failure should name the marker: {message}"
     );
-    Ok(())
 }
 
 /// Corpus text containing a dollar sign is rejected.
 #[test]
-fn corpus_excludes_shell_text() -> Result<()> {
+fn corpus_excludes_shell_text() {
     let sources = vec![(
         "tests/data/recipe_characterization/var/scalar.yml".to_owned(),
         "netsuke_version: \"1.0.0\"\ntargets:\n  - name: out\n    command: echo $HOME\n".to_owned(),
@@ -202,18 +194,20 @@ fn corpus_excludes_shell_text() -> Result<()> {
         message.contains("dollar sign"),
         "the failure should name the construct: {message}"
     );
-    Ok(())
 }
 
 /// A comment may mention a marker, because comments explain its absence.
 #[test]
-fn corpus_allows_a_marker_in_a_comment() -> Result<()> {
+fn corpus_allows_a_marker_in_a_comment() {
     let sources = vec![(
         "tests/data/recipe_characterization/var/scalar.yml".to_owned(),
         "# no {{ ins }} marker here\nnetsuke_version: \"1.0.0\"\ntargets:\n  - name: out\n    command: echo a\n"
             .to_owned(),
     )];
-    contracts::corpus_excludes_placeholder_and_shell_text(&sources)
+    assert!(
+        contracts::corpus_excludes_placeholder_and_shell_text(&sources).is_ok(),
+        "a marker in a comment is allowed"
+    );
 }
 
 /// Load one manifest with the corpus's empty environment.

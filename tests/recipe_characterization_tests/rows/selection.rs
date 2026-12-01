@@ -91,7 +91,7 @@ pub static ROWS: std::sync::LazyLock<Vec<Row>> = std::sync::LazyLock::new(|| {
             family: Family::Selection,
             observed: Observed::LowerRejected(crate::ledger::LowerRejection::RuleNotFound {
                 target: "out".to_owned(),
-                rule: "".to_owned(),
+                rule: String::new(),
             }),
             intent: Intent::Preserve(Policy::Selection),
         },

@@ -130,15 +130,14 @@ fn check_row_outcome(
     row: &Row,
     manifest_of: &impl Fn(&Row) -> Result<netsuke::ast::NetsukeManifest>,
 ) -> Result<()> {
-    let manifest = match manifest_of(row) {
-        Ok(manifest) => manifest,
-        // A row whose manifest does not load has no lowered model to compare.
-        Err(_) => return Ok(()),
+    // A row whose manifest does not load has no lowered model to compare.
+    let Ok(manifest) = manifest_of(row) else {
+        return Ok(());
     };
     let model = selection_model::ModelManifest::from_manifest(&manifest);
     match &row.intent {
         Intent::Replace { by, .. } => {
-            check_replacement(row, by.clone(), &selection_model::intended_outcome(&model))
+            check_replacement(row, by, &selection_model::intended_outcome(&model))
         }
         Intent::Preserve(_) | Intent::Hold { .. } => {
             // A `Preserve` or `Hold` row records what lowering does now, so it
@@ -157,9 +156,9 @@ fn check_row_outcome(
 /// The model's intent is a delegation rejection for such a row, and nothing
 /// else. A row whose model intent is a lowering error or a lowered graph is
 /// claiming that delegation is not involved, which contradicts `Replace`.
-fn check_replacement(row: &Row, by: Observed, intended: &IntendedOutcome) -> Result<()> {
+fn check_replacement(row: &Row, by: &Observed, intended: &IntendedOutcome) -> Result<()> {
     ensure!(
-        by != row.observed,
+        *by != row.observed,
         "{} is a Replace row whose replacement equals its observation",
         row.id
     );
@@ -176,7 +175,7 @@ fn check_replacement(row: &Row, by: Observed, intended: &IntendedOutcome) -> Res
         ),
     };
     ensure!(
-        by == expected,
+        *by == expected,
         "{} records {by:?} but the model intends {expected:?}",
         row.id
     );
@@ -288,11 +287,7 @@ const FORBIDDEN: &[(&str, &str)] = &[
 fn find_outside_comment(source: &str, needle: &str) -> Option<usize> {
     let mut offset = 0;
     for line in source.split('\n') {
-        let code = match line.find('#') {
-            Some(hash) if !inside_quote_before(line, hash) => &line[..hash],
-            _ => line,
-        };
-        if let Some(index) = code.find(needle) {
+        if let Some(index) = code_part(line).find(needle) {
             return Some(offset + index);
         }
         offset += line.len() + 1;
@@ -300,15 +295,18 @@ fn find_outside_comment(source: &str, needle: &str) -> Option<usize> {
     None
 }
 
-/// Whether a `#` at `hash` sits inside an unbalanced quote.
-///
-/// A cheap heuristic: an even number of quotes before `hash` means the `#` is
-/// outside a string. A manifest that defeats it still cannot smuggle a marker
-/// past the semantic contracts, so this only has to cover the comments the
-/// corpus actually writes.
-fn inside_quote_before(line: &str, hash: usize) -> bool {
-    let quotes = line[..hash].matches(['"', '\'']).count();
-    quotes % 2 == 1
+/// The part of one line before an unquoted `#` comment.
+fn code_part(line: &str) -> &str {
+    let mut quote: Option<char> = None;
+    for (index, character) in line.char_indices() {
+        match (quote, character) {
+            (None, '"' | '\'') => quote = Some(character),
+            (Some(open), close) if close == open => quote = None,
+            (None, '#') => return line.get(..index).unwrap_or(line),
+            _ => {}
+        }
+    }
+    line
 }
 
 /// Find a row by identifier.
@@ -331,8 +329,8 @@ pub fn corpus_paths() -> Result<Vec<String>> {
             .with_context(|| format!("read corpus directory {directory}"))?
         {
             let entry = entry_result.context("read a corpus directory entry")?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
+            let file_name = entry.file_name();
+            let name = file_name.to_string_lossy();
             if let Some(stem) = name.strip_suffix(".yml") {
                 paths.push(format!("{directory}/{stem}.yml"));
             }

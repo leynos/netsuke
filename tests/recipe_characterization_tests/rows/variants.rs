@@ -73,7 +73,7 @@ pub static ROWS: std::sync::LazyLock<Vec<Row>> = std::sync::LazyLock::new(|| {
         Row {
             id: "var/empty_script",
             family: Family::Variant,
-            observed: emitted(vec![edge(&["out"], RecipeFact::Script("".to_owned()))]),
+            observed: emitted(vec![edge(&["out"], RecipeFact::Script(String::new()))]),
             intent: Intent::Preserve(Policy::RecipeForms),
         },
         Row {
@@ -81,7 +81,7 @@ pub static ROWS: std::sync::LazyLock<Vec<Row>> = std::sync::LazyLock::new(|| {
             family: Family::Variant,
             // An empty *scalar* is a real command, distinct from the
             // dependency-only marker, which only the absent value produces.
-            observed: emitted(vec![edge(&["out"], RecipeFact::Command("".to_owned()))]),
+            observed: emitted(vec![edge(&["out"], RecipeFact::Command(String::new()))]),
             intent: Intent::Hold {
                 policy: Policy::RecipeForms,
                 issue: BLANK_COMMAND_ISSUE,

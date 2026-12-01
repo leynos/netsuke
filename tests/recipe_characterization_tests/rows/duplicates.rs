@@ -7,7 +7,7 @@
 use crate::{
     ledger::{Family, Intent, LoadRejection, LowerRejection, Observed, Policy, Row},
     observation::RecipeFact,
-    rows::{described, edge, emitted, group},
+    rows::{edge, emitted, group},
 };
 
 /// Issue #1232, which decides lexical aliases of output paths.
@@ -176,15 +176,6 @@ pub static ROWS: std::sync::LazyLock<Vec<Row>> = std::sync::LazyLock::new(|| {
         },
     ]
 });
-
-/// A description-carrying edge, so the `described` helper stays referenced
-/// even when no row happens to need it in this family.
-const _: fn() = || {
-    let _ = described(
-        edge(&["out"], RecipeFact::Command("echo 1".to_owned())),
-        "D",
-    );
-};
 
 /// Every `dup/*` row, as a slice.
 #[must_use]

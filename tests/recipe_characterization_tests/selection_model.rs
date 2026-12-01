@@ -1,6 +1,6 @@
 //! An independent model of what lowering does to a manifest value.
 //!
-//! This model is written from the ExecPlan's abstract specification, not from
+//! This model is written from the `ExecPlan`'s abstract specification, not from
 //! `netsuke::ir`. It shares no import with the code it models: it finds the
 //! winning rule by reverse linear search where production uses a map, reports
 //! duplicates by pairwise comparison where production uses an index, and
@@ -120,7 +120,6 @@ impl SelectionFailure {
     pub fn to_lower_rejection(&self) -> LowerRejection {
         let target = self.target.clone();
         match &self.selection {
-            Selection::EmptyRule => LowerRejection::EmptyRule { target },
             Selection::MultipleRules(rules) => LowerRejection::MultipleRules {
                 target,
                 rules: rules.clone(),
@@ -129,8 +128,11 @@ impl SelectionFailure {
                 target,
                 rule: name.clone(),
             },
-            Selection::Selected { .. } => {
-                unreachable!("a successful selection is not a failure")
+            // Unreachable: this conversion is called only on a failure, so the
+            // selected case reports the empty-selector error rather than
+            // inventing an outcome.
+            Selection::Selected { .. } | Selection::EmptyRule => {
+                LowerRejection::EmptyRule { target }
             }
         }
     }
@@ -178,13 +180,13 @@ impl ModelManifest {
         };
         match names.as_slice() {
             [] => Some(Selection::EmptyRule),
-            [name] => match self.winner(name) {
-                Some(body) => Some(Selection::Selected {
+            [name] => Some(self.winner(name).map_or_else(
+                || Selection::RuleNotFound(name.clone()),
+                |body| Selection::Selected {
                     name: name.clone(),
                     body: body.clone(),
-                }),
-                None => Some(Selection::RuleNotFound(name.clone())),
-            },
+                },
+            )),
             _ => {
                 let mut sorted = names.clone();
                 sorted.sort();
@@ -311,10 +313,9 @@ pub fn intended_outcome(manifest: &ModelManifest) -> IntendedOutcome {
         }
         seen.extend(entry.outputs.iter().map(String::as_str));
     }
-    match cycles::cycle(manifest) {
-        Some(path) => IntendedOutcome::Error(ModelError::Cycle(path)),
-        None => IntendedOutcome::Lowered,
-    }
+    cycles::cycle(manifest).map_or(IntendedOutcome::Lowered, |path| {
+        IntendedOutcome::Error(ModelError::Cycle(path))
+    })
 }
 
 /// One outcome class of the model, for the coverage census.
@@ -381,13 +382,13 @@ pub fn observed_outcome(manifest: &ModelManifest) -> IntendedOutcome {
         return IntendedOutcome::Error(error);
     }
     for entry in manifest.entries() {
-        if let Some(Selection::Selected { name, body }) = manifest.select(&entry.choice) {
-            if matches!(body, Body::Deleg(_)) {
-                return IntendedOutcome::DelegationUnsupported {
-                    target: entry.outputs.first().cloned().unwrap_or_default(),
-                    rule: name,
-                };
-            }
+        if let Some(Selection::Selected { name, body }) = manifest.select(&entry.choice)
+            && matches!(body, Body::Deleg(_))
+        {
+            return IntendedOutcome::DelegationUnsupported {
+                target: entry.outputs.first().cloned().unwrap_or_default(),
+                rule: name,
+            };
         }
     }
     IntendedOutcome::Lowered

@@ -89,12 +89,17 @@ proptest! {
 /// An edited manifest whose first shadowed rule has a fresh body.
 fn shadow_edit(model: &ModelManifest) -> Option<ModelManifest> {
     let (index, _) = model.rules.iter().enumerate().find(|(index, rule)| {
-        model.rules[index + 1..]
+        model
+            .rules
+            .get(index + 1..)
+            .unwrap_or_default()
             .iter()
             .any(|later| later.name == rule.name)
     })?;
     let mut edit = model.clone();
-    edit.rules[index].body = Body::Exec("shadowed-replacement".to_owned());
+    if let Some(rule) = edit.rules.get_mut(index) {
+        rule.body = Body::Exec("shadowed-replacement".to_owned());
+    }
     Some(edit)
 }
 
@@ -124,10 +129,8 @@ fn erase_selected_delegations(model: &ModelManifest) -> ModelManifest {
 /// The rule name one entry selects, when that rule delegates.
 fn selected_name(model: &ModelManifest, entry: &ModelEntry) -> Option<String> {
     match model.select(&entry.choice)? {
-        crate::selection_model::Selection::Selected { name, body }
-            if matches!(body, Body::Deleg(_)) =>
-        {
-            Some(name)
+        crate::selection_model::Selection::Selected { name, body } => {
+            matches!(body, Body::Deleg(_)).then_some(name)
         }
         _ => None,
     }
@@ -193,8 +196,7 @@ fn content(
                     let recipe = graph
                         .actions
                         .get(&edge.action_id)
-                        .map(|action| format!("{:?}", action.recipe))
-                        .unwrap_or_default();
+                        .map_or_else(String::new, |action| format!("{:?}", action.recipe));
                     let description = graph
                         .actions
                         .get(&edge.action_id)
@@ -226,11 +228,14 @@ struct Content {
     defaults: Vec<String>,
 }
 
+/// One edge with its action identity erased.
+type ErasedEdge = (Vec<String>, Vec<String>, Vec<String>, bool, bool);
+
 /// The comparable shape of one lowered graph.
 #[derive(Debug, PartialEq, Eq)]
 struct Summary {
-    /// One tuple per edge, in arena order, with action identity erased.
-    edges: Vec<(Vec<String>, Vec<String>, Vec<String>, bool, bool)>,
+    /// One record per edge, in arena order, with action identity erased.
+    edges: Vec<ErasedEdge>,
     /// The default targets.
     defaults: Vec<String>,
 }

@@ -342,11 +342,10 @@ fn host_binding() -> Utf8PathBuf {
 
 /// Extract the helper text from a panic payload, if it is a string.
 fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> Option<String> {
-    if let Some(text) = payload.downcast_ref::<&str>() {
-        Some((*text).to_owned())
-    } else {
-        payload.downcast_ref::<String>().cloned()
-    }
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
 }
 
 /// What production does with one manifest, reduced to what a property compares.
