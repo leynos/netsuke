@@ -66,6 +66,17 @@ filter = 'test(/^coverage_map_status_is_reported($|::)/)'
 success-output = "immediate"
 
 [[profile.default.overrides]]
+# The scope-wrapper suite reports an absent host prerequisite by printing the
+# reason and returning `Ok`, which Nextest records as a pass and would
+# otherwise hide. Immediate success output keeps that reason in a non-strict
+# run's log; the dedicated `make test-kani-scope-wrapper` lane runs strict, so
+# the same condition is a failure there. A binary filter is used because the
+# reason is per scenario and naming all sixteen tests would tie this policy to
+# the suite's current size.
+filter = 'binary(kani_scope_wrapper_e2e_tests)'
+success-output = "immediate"
+
+[[profile.default.overrides]]
 # These cases create their build file through `NamedTempFile::new()`, which
 # the Windows runner's shared `%TEMP%` intermittently denies. The fixture
 # retries a transient `PermissionDenied` a bounded number of times and prints
