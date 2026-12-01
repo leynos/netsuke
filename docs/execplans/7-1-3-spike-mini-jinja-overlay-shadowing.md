@@ -321,7 +321,17 @@ a failure; record infrastructure faults separately from semantic failures.
   MJ-1 to MJ-8, the prelude format snapshot, the localized compile-failure
   chain, and the captured-global state hop; all pass on the first green run
   after the fixture bugs below were fixed.
-- [ ] EP-M2: extract the import and compile helpers.
+- [x] (2026-12-01) EP-M2: extract the import and compile helpers. Added
+  `src/manifest/jinja_macros/imports.rs` (`macro_template_name`,
+  `import_statement`, `register_macro_import`, `macro_imports`), extracted
+  `MacroTemplateRequest` and `compile_macro_template` from
+  `register_macro_with_budget`, and widened `capture_macro` to `pub(super)`.
+  Added `src/manifest/jinja_macros/imports.rs` to
+  `tools/kani/proof-scope.toml`. The focused macro, overlay, budget, telemetry,
+  and characterization suites pass (77 tests), and the seeded one-character
+  `import_statement` fault fails the A1 prelude snapshot
+  (`macro_capture::the_prelude_snapshot_pins_the_production_format`) before
+  being reversed.
 - [ ] EP-M3: prove per-record prelude rebinding with journalling wrappers.
 - [ ] EP-M4: decide the fallback: record it as unnecessary, or build it.
 - [ ] EP-M5: record the design, write the ADR, and mark 7.1.3 done.
@@ -1398,6 +1408,17 @@ and the final implementation commits.
   `dispatch_concurrency_test.py` deadline flake, then passed after the rename),
   `make markdownlint`, and `make nixie`. Logs are
   `/tmp/<target>-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`.
+- EP-M2 seeded fault (2026-12-01): one extra space in `import_statement`:
+
+  ```diff
+  -    format!("{{% from '{template}' import {name} %}}")
+  +    format!("{{% from '{template}' import {name}  %}}")
+  ```
+
+  With the fault applied, `the_prelude_snapshot_pins_the_production_format`
+  failed (`EXIT:100`, `/tmp/epm2-fault-run.log`) showing the doubly spaced
+  imports. The file was restored byte-for-byte, the pending insta snapshot was
+  deleted, and the test passed again.
 
 Research inputs (2026-11-15): MiniJinja 2.24.0 source in the shared Cargo
 registry (paths under `Axioms`); the docs.rs `Environment`[^env-docs] and
