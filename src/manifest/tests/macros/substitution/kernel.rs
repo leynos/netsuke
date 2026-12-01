@@ -84,8 +84,9 @@ fn selections() -> Vec<Vec<&'static str>> {
         .collect()
 }
 
-/// Check INV-1 and INV-2 at every prefix of one rebinding.
-fn check_prefixes(
+/// Check INV-1: every record keeps its position and carries the expected
+/// wrapper or its original template.
+fn check_records(
     original: &[ImportRecord],
     rebound: &[ImportRecord],
     selected: &[&str],
@@ -112,19 +113,49 @@ fn check_prefixes(
             after.template
         );
     }
-    for position in 0..=original.len() {
-        for name in ALPHABET.iter().copied().chain(["unbound"]) {
-            let expected = match binding_index(original, position, name) {
-                Some(index) if selected.contains(&name) => Some(format!("w{index}")),
-                Some(_index) => binding(original, position, name),
-                None => None,
-            };
-            ensure!(
-                binding(rebound, position, name) == expected,
-                "prefix {position} name {name:?}: expected {expected:?}, got {:?}",
-                binding(rebound, position, name)
-            );
-        }
+    Ok(())
+}
+
+/// Return every (prefix, name) pair the binding check covers.
+fn prefix_cases(length: usize) -> impl Iterator<Item = (usize, &'static str)> {
+    (0..=length).flat_map(|position| {
+        ALPHABET
+            .iter()
+            .copied()
+            .chain(["unbound"])
+            .map(move |name| (position, name))
+    })
+}
+
+/// Return the template `name` should bind at `position` after rebinding.
+fn expected_binding(
+    original: &[ImportRecord],
+    position: usize,
+    name: &str,
+    selected: &[&str],
+) -> Option<String> {
+    match binding_index(original, position, name) {
+        Some(index) if selected.contains(&name) => Some(format!("w{index}")),
+        Some(_index) => binding(original, position, name),
+        None => None,
+    }
+}
+
+/// Check INV-2 and L-1: every prefix binds the wrapper of the record the
+/// original prelude bound, and unselected names never move.
+fn check_prefixes(
+    original: &[ImportRecord],
+    rebound: &[ImportRecord],
+    selected: &[&str],
+) -> AnyResult<()> {
+    check_records(original, rebound, selected)?;
+    for (position, name) in prefix_cases(original.len()) {
+        let expected = expected_binding(original, position, name, selected);
+        ensure!(
+            binding(rebound, position, name) == expected,
+            "prefix {position} name {name:?}: expected {expected:?}, got {:?}",
+            binding(rebound, position, name)
+        );
     }
     Ok(())
 }

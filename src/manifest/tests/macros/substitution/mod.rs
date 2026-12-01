@@ -94,16 +94,28 @@ pub(crate) fn prelude(env: &Environment<'static>) -> Option<String> {
     })
 }
 
+/// A sentinel template's name, exported macro, and fixed rendered text.
+#[derive(Clone, Copy)]
+pub(crate) struct Sentinel<'a> {
+    /// Template name to register.
+    pub(crate) template: &'a str,
+    /// Macro the template exports.
+    pub(crate) macro_name: &'a str,
+    /// Fixed text the macro renders.
+    pub(crate) output: &'a str,
+}
+
 /// Register a template exporting one macro that renders fixed text.
 pub(crate) fn sentinel_template(
     env: &mut Environment<'static>,
-    template: &str,
-    macro_name: &str,
-    output: &str,
+    sentinel: Sentinel<'_>,
 ) -> AnyResult<()> {
-    let source = format!("{{% macro {macro_name}() %}}{output}{{% endmacro %}}");
-    env.add_template_owned(template.to_owned(), source)
-        .with_context(|| format!("sentinel template {template} should compile"))?;
+    let source = format!(
+        "{{% macro {}() %}}{}{{% endmacro %}}",
+        sentinel.macro_name, sentinel.output
+    );
+    env.add_template_owned(sentinel.template.to_owned(), source)
+        .with_context(|| format!("sentinel template {} should compile", sentinel.template))?;
     Ok(())
 }
 

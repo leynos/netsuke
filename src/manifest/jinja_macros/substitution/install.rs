@@ -13,7 +13,7 @@ use minijinja::{Environment, Error};
 
 use super::kernel::{ImportRecord, rebind, rebuild_records, render_prelude};
 use super::scan::check_stand_in_source;
-use super::wrapper::{CapturedMacro, capture_target, wrapper_source};
+use super::wrapper::{CapturedMacro, MacroSite, capture_target, wrapper_source};
 use super::{
     DOUBLE_PREFIX, DoubleInstallation, DoubleMode, MacroDouble, MacroDoubleError, MacroObservation,
     MacroObserver, OBSERVER_GLOBAL, ReservedNameKind,
@@ -145,7 +145,13 @@ pub(super) fn compile_stand_ins(
             detail: format!("{error:#}"),
         })?;
         check_stand_in_source(&double.public_name, &stand_in.signature, &stand_in.body)?;
-        let target = capture_target(env, &template, &macro_name)?;
+        let target = capture_target(
+            env,
+            MacroSite {
+                template: &template,
+                macro_name: &macro_name,
+            },
+        )?;
         targets.insert(double.public_name.clone(), target);
     }
     Ok(targets)
@@ -177,7 +183,13 @@ fn plan_wrappers(
         };
         let target = match mode {
             DoubleMode::Substitute { .. } => require_stand_in(stand_ins, &record.name)?,
-            DoubleMode::Spy => capture_target(env, &record.template, &record.name)?,
+            DoubleMode::Spy => capture_target(
+                env,
+                MacroSite {
+                    template: &record.template,
+                    macro_name: &record.name,
+                },
+            )?,
         };
         plans.push(WrapperPlan {
             position,

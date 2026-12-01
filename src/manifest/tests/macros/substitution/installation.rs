@@ -150,81 +150,101 @@ fn a_failing_stand_in_leaves_the_environment_unchanged(
     Ok(())
 }
 
-/// A second double for one name is rejected.
-#[rstest]
-fn a_duplicate_double_is_rejected(
-    observer: RecordingObserver,
-    counting_probe: Probe,
-) -> AnyResult<()> {
-    let definitions = [definition("greet(name)", "Hello {{ name }}")];
-    let error = install_error(
-        &definitions,
-        &[spy("greet"), spy("greet")],
-        &observer,
-        &counting_probe,
-    )?;
-    ensure!(
-        matches!(error, MacroDoubleError::DuplicateDouble { .. }),
-        "the duplicate should be rejected, got {error}"
-    );
-    Ok(())
+/// One installation shape that the installer must reject.
+#[derive(Clone, Copy)]
+enum Rejection {
+    /// Two doubles naming one macro.
+    DuplicateDouble,
+    /// A spy with no prelude record.
+    MissingSpyTarget,
+    /// A global already named like the observer.
+    ExistingObserverGlobal,
+    /// A stand-in parameter using a generated prefix.
+    GeneratedPrefixParameter,
 }
 
-/// A spy for a name with no prelude record is rejected.
-#[rstest]
-fn a_spy_without_a_record_is_rejected(
-    observer: RecordingObserver,
-    counting_probe: Probe,
-) -> AnyResult<()> {
-    let definitions = [definition("greet(name)", "Hello {{ name }}")];
-    let error = install_error(&definitions, &[spy("absent")], &observer, &counting_probe)?;
-    ensure!(
-        matches!(error, MacroDoubleError::MissingSpyTarget { .. }),
-        "the missing spy target should be rejected, got {error}"
-    );
-    Ok(())
+impl Rejection {
+    /// Return the rejection's label for failure messages.
+    const fn label(self) -> &'static str {
+        match self {
+            Self::DuplicateDouble => "duplicate double",
+            Self::MissingSpyTarget => "missing spy target",
+            Self::ExistingObserverGlobal => "existing observer global",
+            Self::GeneratedPrefixParameter => "generated-prefix parameter",
+        }
+    }
+
+    /// Run the installation that this rejection describes.
+    fn install(
+        self,
+        observer: &RecordingObserver,
+        counting_probe: &Probe,
+    ) -> AnyResult<MacroDoubleError> {
+        let definitions = [definition("greet(name)", "Hello {{ name }}")];
+        match self {
+            Self::DuplicateDouble => install_error(
+                &definitions,
+                &[spy("greet"), spy("greet")],
+                observer,
+                counting_probe,
+            ),
+            Self::MissingSpyTarget => {
+                install_error(&definitions, &[spy("absent")], observer, counting_probe)
+            }
+            Self::GeneratedPrefixParameter => install_error(
+                &definitions,
+                &[substitute("greet", "stub(__netsuke_double_target_x)", "S")],
+                observer,
+                counting_probe,
+            ),
+            Self::ExistingObserverGlobal => {
+                let (mut env, budget) = prepare(&definitions, counting_probe)?;
+                env.add_global(OBSERVER_GLOBAL, "taken");
+                install_macro_doubles(
+                    &mut env,
+                    &DoubleInstallation {
+                        manifest_macros: &definitions,
+                        doubles: &[spy("greet")],
+                        observer: observer.observer(),
+                        budget: &budget,
+                    },
+                )
+                .map_or_else(Ok, |()| anyhow::bail!("installation should fail"))
+            }
+        }
+    }
+
+    /// Return whether `error` is the variant this rejection expects.
+    fn matches(self, error: &MacroDoubleError) -> bool {
+        match self {
+            Self::DuplicateDouble => matches!(error, MacroDoubleError::DuplicateDouble { .. }),
+            Self::MissingSpyTarget => matches!(error, MacroDoubleError::MissingSpyTarget { .. }),
+            Self::ExistingObserverGlobal | Self::GeneratedPrefixParameter => {
+                matches!(error, MacroDoubleError::ReservedName { .. })
+            }
+        }
+    }
 }
 
-/// An existing global named like the observer blocks installation.
-#[rstest]
-fn an_existing_observer_global_is_rejected(
-    observer: RecordingObserver,
-    counting_probe: Probe,
-) -> AnyResult<()> {
-    let definitions = [definition("greet(name)", "Hello {{ name }}")];
-    let (mut env, budget) = prepare(&definitions, &counting_probe)?;
-    env.add_global(OBSERVER_GLOBAL, "taken");
-    let error = install_macro_doubles(
-        &mut env,
-        &DoubleInstallation {
-            manifest_macros: &definitions,
-            doubles: &[spy("greet")],
-            observer: observer.observer(),
-            budget: &budget,
-        },
-    )
-    .expect_err("the existing observer global should block installation");
-
-    ensure!(
-        matches!(error, MacroDoubleError::ReservedName { .. }),
-        "the collision should be a reserved name, got {error}"
-    );
-    Ok(())
-}
-
-/// A stand-in parameter using the generated prefix is rejected.
-#[rstest]
-fn a_generated_prefix_parameter_is_rejected(
-    observer: RecordingObserver,
-    counting_probe: Probe,
-) -> AnyResult<()> {
-    let definitions = [definition("greet(name)", "Hello {{ name }}")];
-    let doubles = [substitute("greet", "stub(__netsuke_double_target_x)", "S")];
-    let error = install_error(&definitions, &doubles, &observer, &counting_probe)?;
-    ensure!(
-        matches!(error, MacroDoubleError::ReservedName { .. }),
-        "the generated-prefix parameter should be rejected, got {error}"
-    );
+/// Every invalid installation returns its typed rejection.
+#[test]
+fn invalid_installations_are_rejected() -> AnyResult<()> {
+    let rejections = [
+        Rejection::DuplicateDouble,
+        Rejection::MissingSpyTarget,
+        Rejection::ExistingObserverGlobal,
+        Rejection::GeneratedPrefixParameter,
+    ];
+    for rejection in rejections {
+        let observer = RecordingObserver::new();
+        let counting_probe = Probe::default();
+        let error = rejection.install(&observer, &counting_probe)?;
+        ensure!(
+            rejection.matches(&error),
+            "{}: expected its own rejection, got {error}",
+            rejection.label()
+        );
+    }
     Ok(())
 }
 

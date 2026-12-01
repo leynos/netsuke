@@ -55,7 +55,16 @@ pub(crate) struct CapturedMacro {
     pub(crate) caller: CallerStyle,
 }
 
-/// Capture the macro `template` exports under `macro_name`.
+/// A template and the macro it exports.
+#[derive(Clone, Copy)]
+pub(crate) struct MacroSite<'a> {
+    /// Template that exports the macro.
+    pub(crate) template: &'a str,
+    /// Macro exported by the template.
+    pub(crate) macro_name: &'a str,
+}
+
+/// Capture the macro `site` names.
 ///
 /// # Errors
 ///
@@ -63,28 +72,28 @@ pub(crate) struct CapturedMacro {
 /// loaded, or when its attributes cannot be read.
 pub(crate) fn capture_target(
     env: &Environment<'_>,
-    template: &str,
-    macro_name: &str,
+    site: MacroSite<'_>,
 ) -> Result<CapturedMacro, MacroDoubleError> {
-    let (_state, value) =
-        capture_macro(env, template, macro_name).map_err(|error| MacroDoubleError::Capture {
-            template: template.to_owned(),
-            name: macro_name.to_owned(),
+    let (_state, value) = capture_macro(env, site.template, site.macro_name).map_err(|error| {
+        MacroDoubleError::Capture {
+            template: site.template.to_owned(),
+            name: site.macro_name.to_owned(),
             detail: error.to_string(),
-        })?;
+        }
+    })?;
     let arguments = macro_arguments(&value).map_err(|detail| MacroDoubleError::Capture {
-        template: template.to_owned(),
-        name: macro_name.to_owned(),
+        template: site.template.to_owned(),
+        name: site.macro_name.to_owned(),
         detail,
     })?;
     let caller = caller_style(&value, &arguments).map_err(|detail| MacroDoubleError::Capture {
-        template: template.to_owned(),
-        name: macro_name.to_owned(),
+        template: site.template.to_owned(),
+        name: site.macro_name.to_owned(),
         detail,
     })?;
     Ok(CapturedMacro {
-        template: template.to_owned(),
-        macro_name: macro_name.to_owned(),
+        template: site.template.to_owned(),
+        macro_name: site.macro_name.to_owned(),
         arguments,
         caller,
     })
@@ -148,7 +157,10 @@ pub(crate) fn wrapper_source(public_name: &str, target: &CapturedMacro) -> Strin
         "false"
     };
     let forwarded = forwarding_arguments(target, &parameters);
-    let alias = target_alias(public_name);
+    // The alias carries the reserved prefix, so it can never equal the public
+    // name: a wrapper whose macro name equalled its target alias would
+    // overwrite the target in its own closure and recurse.
+    let alias = format!("{DOUBLE_PREFIX}target_{public_name}");
     format!(
         concat!(
             "{{% from '{template}' import {macro} as {alias} %}}\n",
@@ -167,16 +179,6 @@ pub(crate) fn wrapper_source(public_name: &str, target: &CapturedMacro) -> Strin
         caller_flag = caller_flag,
         forwarded = forwarded,
     )
-}
-
-/// Return the private alias a wrapper imports its target under.
-///
-/// The alias is derived from the public name and always carries the reserved
-/// prefix, so it can never equal the public name. That matters: a wrapper whose
-/// macro name equalled its target alias would overwrite the target in its own
-/// closure and recurse.
-fn target_alias(public_name: &str) -> String {
-    format!("{DOUBLE_PREFIX}target_{public_name}")
 }
 
 /// Render the target call's argument list, forwarding a call block if needed.

@@ -50,6 +50,70 @@ fn command_of(target: &crate::ast::Target) -> AnyResult<&str> {
     }
 }
 
+/// Expand, deserialize, and render the pipeline manifest.
+fn render_pipeline(
+    env: &minijinja::Environment<'static>,
+    budget: &ManifestBudget,
+) -> AnyResult<NetsukeManifest> {
+    let mut doc: ManifestValue = serde_saphyr::from_str(PIPELINE_MANIFEST)?;
+    expand_foreach_with_budget(&mut doc, env, budget, false)?;
+    let manifest: NetsukeManifest = serde_json::from_value(doc)?;
+    render_manifest_with_budget(manifest, env, budget)
+}
+
+/// Assert the expanded target names and their rendered commands.
+fn assert_rendered_targets(rendered: &NetsukeManifest) -> AnyResult<()> {
+    let names: Vec<String> = rendered
+        .targets
+        .iter()
+        .flat_map(|target| target.name.to_string_vec())
+        .collect();
+    ensure!(
+        names
+            == [
+                "rendered-a",
+                "rendered-b",
+                "compiled-when",
+                "template-when",
+                "call-block"
+            ],
+        "the pipeline should expand and render every target: {names:?}"
+    );
+    let commands: AnyResult<Vec<&str>> = rendered.targets.iter().map(command_of).collect();
+    ensure!(
+        commands? == ["a:", "b:", "echo compiled", "echo template", "Hi W"],
+        "the rendered commands should use the spied macros"
+    );
+    Ok(())
+}
+
+/// Assert the probe and observation counts for every dispatch route.
+fn assert_dispatch_counts(counting_probe: &Probe, observer: &RecordingObserver) -> AnyResult<()> {
+    ensure!(
+        counting_probe.count("compile_cmd") == 3,
+        "compile_cmd should run for one condition and two foreach items: {:?}",
+        counting_probe.calls()
+    );
+    ensure!(
+        counting_probe.count("decorate") == 1,
+        "decorate should run once for the rendered call block: {:?}",
+        counting_probe.calls()
+    );
+    ensure!(
+        observer.names()
+            == [
+                "compile_cmd",
+                "truthy",
+                "compile_cmd",
+                "compile_cmd",
+                "decorate"
+            ],
+        "both conditions then both commands then the call block: {:?}",
+        observer.names()
+    );
+    Ok(())
+}
+
 /// The full expansion and render pipeline observes every route exactly once.
 #[rstest]
 fn expansion_and_rendering_dispatch_through_the_wrappers(
@@ -74,54 +138,8 @@ fn expansion_and_rendering_dispatch_through_the_wrappers(
         &counting_probe,
     )?;
     let budget = ManifestBudget::default();
-    let mut doc: ManifestValue = serde_saphyr::from_str(PIPELINE_MANIFEST)?;
+    let rendered = render_pipeline(&installed.installed, &budget)?;
 
-    expand_foreach_with_budget(&mut doc, &installed.installed, &budget, false)?;
-    let manifest: NetsukeManifest = serde_json::from_value(doc)?;
-    let rendered = render_manifest_with_budget(manifest, &installed.installed, &budget)?;
-
-    let names: Vec<String> = rendered
-        .targets
-        .iter()
-        .flat_map(|target| target.name.to_string_vec())
-        .collect();
-    ensure!(
-        names
-            == [
-                "rendered-a",
-                "rendered-b",
-                "compiled-when",
-                "template-when",
-                "call-block"
-            ],
-        "the pipeline should expand and render every target: {names:?}"
-    );
-    let commands: AnyResult<Vec<&str>> = rendered.targets.iter().map(command_of).collect();
-    ensure!(
-        commands? == ["a:", "b:", "echo compiled", "echo template", "Hi W"],
-        "the rendered commands should use the spied macros"
-    );
-    ensure!(
-        counting_probe.count("compile_cmd") == 3,
-        "compile_cmd should run for one condition and two foreach items: {:?}",
-        counting_probe.calls()
-    );
-    ensure!(
-        counting_probe.count("decorate") == 1,
-        "decorate should run once for the rendered call block: {:?}",
-        counting_probe.calls()
-    );
-    ensure!(
-        observer.names()
-            == [
-                "compile_cmd",
-                "truthy",
-                "compile_cmd",
-                "compile_cmd",
-                "decorate"
-            ],
-        "both conditions then both commands then the call block: {:?}",
-        observer.names()
-    );
-    Ok(())
+    assert_rendered_targets(&rendered)?;
+    assert_dispatch_counts(&counting_probe, &observer)
 }

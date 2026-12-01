@@ -6,7 +6,7 @@
 //! left them. These tests pin that baseline before the installer exists.
 
 use super::{
-    Probe, assert_rendered, counting_probe, definition, macro_document, prelude,
+    Probe, Sentinel, assert_rendered, counting_probe, definition, macro_document, prelude,
     register_definitions, render, sentinel_template, strict_env,
 };
 use crate::localization::{self, keys};
@@ -169,7 +169,14 @@ fn sentinel_templates_leave_the_prelude_absent(
     counting_probe: Probe,
 ) -> AnyResult<()> {
     counting_probe.install(&mut strict_env);
-    sentinel_template(&mut strict_env, "sentinel", "greet", "sentinel text")?;
+    sentinel_template(
+        &mut strict_env,
+        Sentinel {
+            template: "sentinel",
+            macro_name: "greet",
+            output: "sentinel text",
+        },
+    )?;
 
     ensure!(
         prelude(&strict_env).is_none(),
