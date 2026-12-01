@@ -165,34 +165,26 @@ fn replacement_rows_reject_an_equal_replacement_for_a_loaded_manifest() {
     );
 }
 
-/// Corpus text containing a placeholder marker is rejected.
-#[test]
-fn corpus_excludes_placeholder_text() {
+/// Corpus text containing a forbidden construct is rejected, naming it.
+///
+/// One table rather than one test per construct: the cases differ only in the
+/// command text and the phrase the diagnostic should carry, and a new
+/// construct belongs beside the others it is checked with.
+#[rstest::rstest]
+#[case::placeholder_marker("echo {{ins}}", "ins")]
+#[case::shell_variable("echo $HOME", "dollar sign")]
+fn corpus_excludes_forbidden_text(#[case] command: &str, #[case] expected: &str) {
+    let source =
+        format!("netsuke_version: \"1.0.0\"\ntargets:\n  - name: out\n    command: {command}\n");
     let sources = vec![(
         "tests/data/recipe_characterization/var/scalar.yml".to_owned(),
-        "netsuke_version: \"1.0.0\"\ntargets:\n  - name: out\n    command: echo {{ins}}\n"
-            .to_owned(),
+        source,
     )];
     let error = contracts::corpus_excludes_placeholder_and_shell_text(&sources);
-    let message = format!("{}", error.expect_err("a marker must fail"));
+    let message = format!("{}", error.expect_err("a forbidden construct must fail"));
     assert!(
-        message.contains("ins"),
-        "the failure should name the marker: {message}"
-    );
-}
-
-/// Corpus text containing a dollar sign is rejected.
-#[test]
-fn corpus_excludes_shell_text() {
-    let sources = vec![(
-        "tests/data/recipe_characterization/var/scalar.yml".to_owned(),
-        "netsuke_version: \"1.0.0\"\ntargets:\n  - name: out\n    command: echo $HOME\n".to_owned(),
-    )];
-    let error = contracts::corpus_excludes_placeholder_and_shell_text(&sources);
-    let message = format!("{}", error.expect_err("a dollar sign must fail"));
-    assert!(
-        message.contains("dollar sign"),
-        "the failure should name the construct: {message}"
+        message.contains(expected),
+        "the failure should name {expected:?}: {message}"
     );
 }
 
