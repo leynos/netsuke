@@ -7912,17 +7912,19 @@ test run no faster), so there is no case for adopting it.
   overrides every `rustflags` table in a Cargo configuration file, which is
   precisely why the Makefile restates the flags rather than relying on the
   file. Exporting `RUSTFLAGS` in the shell no longer silences the linker for
-  these targets, because they compose rather than replace; it does still
-  silence it for a bare `cargo build`.
+  these targets, because they compose rather than replace, and a bare
+  `cargo build` keeps it too: the exported value displaces the `rustflags`
+  tables, but not the `linker` key, so the wrapper still selects mold.
 - **`RUSTDOC_FLAGS`.** Make defaults this caller-overridable variable to
   `--cfg docsrs -D warnings` and exports it as Cargo's supported `RUSTDOCFLAGS`
   environment variable for `make doctest`, the rustdoc stage of
   `make lint-clippy`, and `make doc-coverage`. The unsupported `RUSTDOC_FLAGS`
   name is not exported, so Cargo cannot warn about it. Caller overrides retain
   their literal contents, including quotes in Rust `--cfg` values.
-- **Release, packaging, and coverage.** See *Exclusions* above. These are the
-  two shapes the standard must not reach, and each is held out by a different
-  mechanism.
+- **Release, packaging, coverage, and Kani.** See *Exclusions* above. These are
+  the three shapes the standard must not reach, and each is held out by two
+  mechanisms: an assigned `RUSTFLAGS` displaces the `rustflags` tables, and an
+  explicit `NETSUKE_PLATFORM_LINKER=1` opts out of the `linker` key.
 - **Formal verification.** Kani manages its own supporting nightly toolchain
   during `cargo kani setup`, and drives `rustc` through `kani-compiler`.
   Reading the compiler invocations a `cargo kani` run produces shows
