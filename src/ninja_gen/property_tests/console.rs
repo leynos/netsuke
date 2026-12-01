@@ -107,6 +107,7 @@ fn custom_pool_direct_graph(count: usize) -> BuildGraph {
             deps_format: None,
             pool: Some(CUSTOM_POOL.into()),
             restat: false,
+            names_hidden_output: false,
         },
     );
     for index in 0..count {

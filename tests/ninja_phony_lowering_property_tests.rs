@@ -126,6 +126,7 @@ fn action_for(spec: &EdgeSpec) -> Action {
         deps_format: None,
         pool: None,
         restat: spec.restat,
+        names_hidden_output: false,
     }
 }
 

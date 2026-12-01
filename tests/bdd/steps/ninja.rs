@@ -40,6 +40,7 @@ fn dependency_only_console_graph(world: &TestWorld) -> Result<()> {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     graph

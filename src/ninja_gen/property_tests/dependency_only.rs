@@ -24,6 +24,7 @@ fn dependency_only_graph(dependencies: &[String], order: DependencyOrder) -> Bui
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     assert!(

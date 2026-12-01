@@ -37,6 +37,8 @@
 
 #[path = "ninja_determinism_process_tests/diagnostics.rs"]
 mod diagnostics;
+#[path = "ninja_determinism_process_tests/opted_in.rs"]
+mod opted_in;
 
 use anyhow::{Context, Result, anyhow, ensure};
 use camino::{Utf8Path, Utf8PathBuf};

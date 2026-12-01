@@ -117,6 +117,7 @@ fn isolated_power_shell_lists_use_fresh_encoded_children() -> Result<()> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let mut rendered = String::new();
     NamedAction {
@@ -148,6 +149,7 @@ fn isolated_power_shell_rejects_child_command_lines_over_the_windows_limit() -> 
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let error = NamedAction {
         id: "oversized_child",
@@ -186,6 +188,7 @@ fn isolated_power_shell_parent_uses_response_file_for_large_lists() -> Result<()
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let mut rendered = String::new();
     NamedAction {

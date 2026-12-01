@@ -10,7 +10,9 @@ use crate::ir::{BuildEdge, BuildGraph};
 use crate::ninja_gen::edge_metadata;
 use crate::ninja_gen::escape::NinjaValue;
 use crate::ninja_gen::output_dirs;
-use crate::ninja_gen::{DisplayEdge, NinjaGenError, edge_requires_gates, ordered_edges};
+use crate::ninja_gen::{
+    DisplayEdge, NinjaGenError, RecipeInterpreter, edge_requires_gates, ordered_edges,
+};
 use camino::Utf8PathBuf;
 use std::fmt::Write as _;
 
@@ -24,12 +26,14 @@ pub(super) fn render_edges(
     graph: &BuildGraph,
     out: &mut String,
     localizer: &dyn ortho_config::Localizer,
+    interpreter: RecipeInterpreter<'_>,
 ) -> Result<Vec<GeneratedDyndep>, NinjaGenError> {
     let mut renderer = EdgeRenderer {
         graph,
         out,
         stages: SerialStages::default(),
         localizer,
+        interpreter,
     };
     for edge in ordered_edges(graph.edges()) {
         renderer.render_edge(edge)?;
@@ -47,12 +51,14 @@ struct EdgeRenderer<'a> {
     stages: SerialStages,
     /// Resolved locale reused for every inline progress label.
     localizer: &'a dyn ortho_config::Localizer,
+    /// Recipe interpreter selected for this generation.
+    interpreter: RecipeInterpreter<'a>,
 }
 
 impl EdgeRenderer<'_> {
     /// Render one graph edge, applying staged dyndep lowering when required.
     fn render_edge(&mut self, edge: &BuildEdge) -> Result<(), NinjaGenError> {
-        let metadata = edge_metadata::for_edge(self.graph, edge, self.localizer)?;
+        let metadata = edge_metadata::for_edge(self.graph, edge, self.localizer, self.interpreter)?;
         let rendered_action = RenderedAction {
             name: metadata.action_name,
             restat: metadata.restat,
@@ -62,6 +68,7 @@ impl EdgeRenderer<'_> {
             action: rendered_action,
             description: metadata.description.as_ref(),
             hidden_output: metadata.hidden_output.as_ref(),
+            hidden_command: metadata.hidden_command.as_ref(),
             needs_force: metadata.needs_force,
         };
         if edge_requires_gates(edge) {
@@ -100,6 +107,7 @@ impl EdgeRenderer<'_> {
                 implicit_deps,
                 description: rendered_edge.description,
                 hidden_output: rendered_edge.hidden_output,
+                hidden_command: rendered_edge.hidden_command,
                 needs_force: rendered_edge.needs_force,
                 directory_nodes: &directory_nodes,
             }
@@ -117,6 +125,8 @@ struct RenderedEdge<'a> {
     description: Option<&'a NinjaValue>,
     /// Hidden output for an executable `phony` edge.
     hidden_output: Option<&'a Utf8PathBuf>,
+    /// Edge-level recipe override naming that output, when opted in.
+    hidden_command: Option<&'a crate::ninja_gen::hidden_output::HiddenOutputCommand>,
     /// Whether the statement depends on the shared force node.
     needs_force: bool,
 }

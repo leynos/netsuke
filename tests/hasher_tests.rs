@@ -18,6 +18,7 @@ use rstest::rstest;
         deps_format: Some("gcc".into()),
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     "0fe3670f0746dcec34768df158d814ac099e416b6045e7e213d0aabd6aa761cb"
 )]
@@ -29,6 +30,7 @@ use rstest::rstest;
         deps_format: None,
         pool: None,
         restat: true,
+        names_hidden_output: false,
     },
     "9b0289f92ea0e374eecdaf50c8c9080547635aaff38d07fe2a278af6894c3207"
 )]
@@ -43,6 +45,7 @@ use rstest::rstest;
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     "9733343b512253e636fbacfea40ef4f5771d49409fcda026aec7c7ce2f5405ec"
 )]
@@ -54,6 +57,7 @@ use rstest::rstest;
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     "9b53c477668394e59eca5b34416ef7ad7fb5799ca96dd283e81d7acda6c56006"
 )]
@@ -68,6 +72,7 @@ use rstest::rstest;
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     },
     "57023b1c00f7daf410d3d2077346e38014d3612c278aadef73a8484c94bdcb77"
 )]
@@ -80,6 +85,7 @@ use rstest::rstest;
         deps_format: None,
         pool: None,
         restat: true,
+        names_hidden_output: false,
     },
     "d5f1a262a95b75db3a7a79a5855eb27b6b430833e7ba93538502a16ebd03f50b"
 )]
@@ -104,6 +110,7 @@ fn isolated_command_list_has_a_distinct_action_hash() -> Result<()> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let isolated = Action {
         recipe: Recipe::Command {
@@ -115,11 +122,39 @@ fn isolated_command_list_has_a_distinct_action_hash() -> Result<()> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
 
     ensure!(
         ActionHasher::hash(&shared)? != ActionHasher::hash(&isolated)?,
         "action identity must include an isolated command-list mode"
+    );
+    Ok(())
+}
+
+#[test]
+fn naming_the_hidden_output_has_a_distinct_action_hash() -> Result<()> {
+    let default = Action {
+        recipe: Recipe::Command {
+            command: "cc -MF \"$NETSUKE_PHONY_OUT.d\" -o build/out src/out.c".into(),
+            isolation: CommandIsolation::Shared,
+        },
+        description: None,
+        depfile: Some("deps.d".into()),
+        deps_format: None,
+        pool: None,
+        restat: false,
+        names_hidden_output: false,
+    };
+    let opted_in = Action {
+        names_hidden_output: true,
+        ..default.clone()
+    };
+
+    ensure!(
+        ActionHasher::hash(&default)? != ActionHasher::hash(&opted_in)?,
+        "an action that names its hidden output must not deduplicate against \
+         one that does not, because the two emit different commands"
     );
     Ok(())
 }

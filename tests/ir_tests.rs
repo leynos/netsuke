@@ -31,6 +31,7 @@ fn create_action_and_edge() {
         deps_format: Some("gcc".into()),
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let edge = BuildEdge {
         action_id: "id".into(),
@@ -67,6 +68,7 @@ fn build_graph_duplicate_action_ids() {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let action2 = Action {
         recipe: Recipe::Command {
@@ -78,6 +80,7 @@ fn build_graph_duplicate_action_ids() {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let first_insert = graph.actions.insert("a".into(), action1);
     assert!(first_insert.is_none());

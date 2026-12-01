@@ -21,6 +21,7 @@ fn dependency_only_serial_bundle_uses_phony_without_a_recipe() -> Result<()> {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     graph

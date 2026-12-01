@@ -15,6 +15,16 @@ pub enum NinjaGenError {
         /// Localized error message.
         message: LocalizedMessage,
     },
+    /// An action names its hidden output on an edge that does not have one.
+    #[error(
+        "action {action_id} names its hidden phony output, but the edge producing {outputs:?} has no hidden executable output"
+    )]
+    HiddenOutputUnavailable {
+        /// Action that requests the hidden-output reference.
+        action_id: String,
+        /// Explicit and implicit outputs identifying the ineligible edge.
+        outputs: Vec<String>,
+    },
     /// A dependency-only edge cannot request Ninja's console pool.
     #[error("{message}")]
     ConsoleDependencyOnly {

@@ -266,6 +266,37 @@ pub struct Action {
     pub pool: Option<String>,
     /// Flag mirroring Ninja's `restat` behaviour for timestamp stability.
     pub restat: bool,
+    /// Whether this action asks for a reference to its edge's phony output.
+    ///
+    /// An executable `phony` edge runs its recipe against a generated output
+    /// rather than a declared one, so a recipe that must address that output
+    /// cannot derive its name from the declared outputs. An action that sets
+    /// this flag asks the selected backend to make the real output reachable
+    /// from the recipe.
+    ///
+    /// This is a backend-neutral request: it says nothing about how a backend
+    /// satisfies it. The Ninja backend answers it with the reserved
+    /// `NETSUKE_PHONY_OUT` environment variable, which
+    /// [ADR-0088](../adrs/adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md)
+    /// records. Only a programmatic caller can set it, because the manifest
+    /// loader always uses the default.
+    ///
+    /// A graph that attaches an opted-in action to an edge without a phony
+    /// output is refused before any backend text is written.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub names_hidden_output: bool,
+}
+
+/// Return whether a flag still holds its default, so Serde can omit it.
+///
+/// Omitting the default keeps every action digest and every generated file
+/// byte-identical for callers that do not opt in.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "Serde skip_serializing_if predicates receive a borrowed field"
+)]
+const fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Desired visibility for output produced by one build edge.

@@ -25,6 +25,7 @@ fn generate_simple_ninja() -> Result<()> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let edge = BuildEdge {
         action_id: "a".into(),
@@ -164,6 +165,7 @@ fn generate_script_ninja_round_trips() -> Result<()> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let edge = BuildEdge {
         action_id: "a".into(),
@@ -344,6 +346,7 @@ fn generate_posix(graph: &BuildGraph) -> Result<String, NinjaGenError> {
 mod bash_binding;
 mod command_syntax;
 mod console;
+mod hidden_output;
 mod isolated_command_list;
 #[path = "legacy_shell.rs"]
 mod power_shell;

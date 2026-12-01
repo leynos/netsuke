@@ -1103,13 +1103,40 @@ generated output beneath `.netsuke/phony`, so:
 A `depfile` on an executable phony action is a rule binding, so the hidden
 statement inherits it. Without a `deps` binding, Ninja reads the depfile at
 scan time and accepts it only when its first target names the edge's first
-output, the hidden path. A recipe cannot name that path: `{{ outs }}` is
-lowered from the declared names during graph construction, and `$out` is a
+output, the hidden path. A manifest recipe cannot name that path: `{{ outs }}`
+is lowered from the declared names during graph construction, and `$out` is a
 literal shell variable, as for every other recipe. A Makefile-style depfile
-written by such a recipe therefore orders nothing. A rule that also sets `deps`
-differs: Ninja records the depfile's inputs against the hidden output in its
-dependency log, so they order later builds, though a build cannot use inputs it
-records itself.
+written by such a recipe therefore orders nothing.
+
+A Rust caller that builds the IR directly can opt in, and then the recipe can
+name the path. Set `Action::names_hidden_output` to `true` and read the reserved
+`NETSUKE_PHONY_OUT` environment variable: `"$NETSUKE_PHONY_OUT"` on POSIX and
+Bash, `$env:NETSUKE_PHONY_OUT` on PowerShell. Netsuke renders that action's
+recipe again with a generated prelude that assigns and exports the variable for
+the edge, and writes the result as an edge-level `command`, so the rule itself
+stays shared with every other edge of the action. A recipe such as
+`printf '%s: generated.h\n' "$NETSUKE_PHONY_OUT" > deps.d` writes a depfile
+whose primary target is the hidden path, and Ninja loads it on the next
+invocation, so the discovered producer runs before the recipe. Ninja cannot
+read a depfile the recipe is about to write, so the first invocation cannot use
+inputs it discovers itself; that same-invocation case stays out of scope.
+
+The opt-in fails closed. Generation refuses an opted-in action attached to an
+edge that cannot carry a hidden output — a non-phony edge, a dependency-only
+action, or an edge with no **explicit** output — with
+`NinjaGenError::HiddenOutputUnavailable`, which names the action and the edge's
+outputs. An executable phony edge whose outputs are all implicit is refused
+too: its public alias would begin with an empty output list, which Ninja's
+parser rejects. A rule that also sets `deps` needs no opt-in: Ninja records the
+depfile's inputs against the hidden output in its dependency log, so they order
+later builds, though a build cannot use inputs it records itself.
+
+The `depfile` path itself stays literal: a `depfile` of `$out.d` names the file
+`$out.d`, not a path relative to the output, so every edge that writes one
+needs a path unique to it. A typed hidden-output-relative depfile binding is
+follow-up work. Manifests cannot reach any of this today: the manifest loader
+never sets `Action::depfile` or `Action::deps_format`, so the opt-in is a
+programmatic IR surface.
 
 A target with `always: true` and no `phony` flag keeps its declared output, so
 it may produce a real file. Netsuke makes its edge permanently dirty, so the
@@ -3488,7 +3515,10 @@ Netsuke reduces some common quoting mistakes, but it is not a sandbox:
   description, `depfile`, `deps`, or `pool` is doubled, so a `depfile` of
   `$out.d` is written as `$$out.d` and Ninja reads the literal name rather than
   a variable reference. Generation rejects newline, carriage-return, and NUL
-  characters in those fields.
+  characters in those fields. A recipe that must name an executable phony
+  edge's hidden output cannot use any of those spellings; it opts in to the
+  reserved `NETSUKE_PHONY_OUT` variable described under
+  [Rely on phony and always work running](#rely-on-phony-and-always-work-running).
 - Because that dollar is a literal, a description does not expand Ninja
   variables. A description of `CC $out` prints `CC $out`, not the output path.
   Dynamic metadata has no replacement mechanism yet; a description that names

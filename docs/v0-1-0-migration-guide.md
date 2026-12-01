@@ -94,12 +94,14 @@ public fields and neither is `#[non_exhaustive]`. Use
 `EdgeOutputVisibility::Buffered` for ordinary edges and `Immediate` when the
 manifest's `console: true` behaviour is required.
 
-`NinjaGenError` gains two variants, `ConsoleDependencyOnly` and
+`NinjaGenError` gains three variants: `ConsoleDependencyOnly` and
 `ConsolePoolConflict`, because generation now rejects a dependency-only edge
 that asked for console scheduling and a console edge whose action selects a
-different pool. The enum is public and is not `#[non_exhaustive]`, so a caller
-that matches it exhaustively must add an arm for each variant, or a `_` arm.
-Callers that only format or propagate the error need no change.
+different pool, and `HiddenOutputUnavailable`, because generation refuses an
+action that asks to name its edge's phony output on an edge that has none. The
+enum is public and is not `#[non_exhaustive]`, so a caller that matches it
+exhaustively must add an arm for each variant, or a `_` arm. Callers that only
+format or propagate the error need no change.
 
 The edge, not the action, now selects the console pool. An `Action::pool` of
 `Some("console")` no longer gives a `Buffered` edge console scheduling, because
@@ -505,6 +507,17 @@ receive timing summaries on stderr. Callers that need to capture or redirect
 those summaries can opt into `VerboseTimingReporter::with_writer`; the
 [developers' guide](developers-guide.md#verbose-timing-sink) documents the
 owned sink and completion-ordering contract.
+
+### `Action` gains the hidden-output opt-in
+
+`netsuke::ir::Action` gains `names_hidden_output: bool`. It defaults to `false`
+and is omitted from the serialized action **only at that default**, so an
+action that does not opt in keeps its digest and its generated text; an action
+that sets it serializes the `true`. A caller that constructs `Action` as a
+struct literal must now name the field; a caller that deserializes one receives
+the default when the field is absent. The
+[users' guide](users-guide.md#rely-on-phony-and-always-work-running) describes
+what opting in does and when a graph is refused for it.
 
 ### `InvalidCommand` carries a fixed rejection reason
 

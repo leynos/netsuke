@@ -21,6 +21,7 @@
 //!     deps_format: None,
 //!     pool: None,
 //!     restat: false,
+//!     names_hidden_output: false,
 //! };
 //! let mut graph = BuildGraph::default();
 //! graph.actions.insert("a".into(), action);

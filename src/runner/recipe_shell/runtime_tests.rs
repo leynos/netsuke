@@ -162,6 +162,7 @@ fn bash_preflight_probes_the_selected_absolute_path() -> anyhow::Result<()> {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     let bundle = crate::ninja_gen::dyndep::generate_bundle_with_interpreter(

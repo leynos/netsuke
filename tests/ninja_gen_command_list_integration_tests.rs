@@ -117,6 +117,7 @@ const fn command_list_action(entries: Vec<String>, isolation: CommandIsolation) 
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     }
 }
 

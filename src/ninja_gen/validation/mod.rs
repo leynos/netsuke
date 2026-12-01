@@ -1,4 +1,12 @@
 //! Validate recipes and metadata before Ninja rendering.
+//!
+//! The hidden-output eligibility preflight lives in its own module because it
+//! owns a graph-wide rule, while the rest of this module validates one action at
+//! a time; the parent re-exports both so callers keep one import path.
+
+mod hidden_output;
+
+pub(in crate::ninja_gen) use hidden_output::validate_hidden_output_bindings;
 
 use super::command_list::{CommandListEntry, CommandListEntryError, command_list_entry_error};
 use super::{CONSOLE_POOL, NinjaGenError, RecipeShell, escape::validate_ninja_value};
@@ -175,6 +183,7 @@ mod tests {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         }
     }
 
@@ -190,6 +199,7 @@ mod tests {
                 deps_format: None,
                 pool: pool.map(str::to_owned),
                 restat: false,
+                names_hidden_output: false,
             },
         );
         graph
@@ -255,6 +265,7 @@ mod tests {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         };
         assert!(matches!(
             validate_action_recipe(&action, 1, RecipeShell::PowerShell),
