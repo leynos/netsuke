@@ -57,6 +57,7 @@ proptest! {
         edit.rules.push(crate::selection_model::ModelRule {
             name: unselected,
             body: Body::Deleg(vec!["nothing-declares-this".to_owned()]),
+            description: None,
         });
         let original = observation::lower(&generated.yaml).expect("generated manifests load");
         let edited = observation::lower(&generator::render(&edit)).expect("edited manifests load");
@@ -87,20 +88,38 @@ proptest! {
 }
 
 /// An edited manifest whose first shadowed rule has a fresh body.
+///
+/// The rule must also be *selected*: a shadowed declaration no entry reaches
+/// is invisible to lowering, so editing it would make the invariant vacuous
+/// for the property's actual subject.
 fn shadow_edit(model: &ModelManifest) -> Option<ModelManifest> {
     let (index, _) = model.rules.iter().enumerate().find(|(index, rule)| {
-        model
+        let is_shadowed = model
             .rules
             .get(index + 1..)
             .unwrap_or_default()
             .iter()
-            .any(|later| later.name == rule.name)
+            .any(|later| later.name == rule.name);
+        is_shadowed && selects_name(model, &rule.name)
     })?;
     let mut edit = model.clone();
     if let Some(rule) = edit.rules.get_mut(index) {
         rule.body = Body::Exec("shadowed-replacement".to_owned());
+        // The description is part of the shadowed declaration too, so the edit
+        // changes it as well; otherwise a precedence leak through descriptions
+        // would go unnoticed.
+        rule.description = Some("shadowed-description".to_owned());
     }
     Some(edit)
+}
+
+/// Whether any entry's selector names `name`.
+fn selects_name(model: &ModelManifest, name: &str) -> bool {
+    model
+        .actions
+        .iter()
+        .chain(&model.targets)
+        .any(|entry| matches!(&entry.choice, crate::selection_model::Choice::Names(names) if names.iter().any(|selected| selected == name)))
 }
 
 /// A rule name no entry selects and no rule declares.

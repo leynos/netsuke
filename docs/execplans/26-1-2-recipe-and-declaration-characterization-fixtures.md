@@ -955,7 +955,7 @@ Run 2026-12-01 at base `811cd4280`, against the committed tree, each fault
 reverted with `git checkout -- src` before the next.
 `git status --porcelain src` is empty afterwards. Transcripts:
 `/tmp/fault-sweep.out`, `/tmp/fault-sweep-2.out`, `/tmp/fault-sweep-3.out`,
-`/tmp/fault-sf10b.out`.
+`/tmp/fault-sf10b.out`, `/tmp/fault-sweep-4.out`, `/tmp/sf9d.out`.
 
 | ID      | Applied change                                                    | Rejected by                                                                                |
 | ------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -968,6 +968,10 @@ reverted with `git checkout -- src` before the next.
 | `SF-10` | output comparison compares strings in both duplicate-check sites  | `dup/path_interior_dot`, `dup/path_double_separator`                                       |
 | `SF-11` | the reported selector names are reversed                          | `sel/multiple`                                                                             |
 | `SF-12` | `detect_cycles` result discarded                                  | `cyc/two_targets`, `cyc/self_dependency`, `cyc/dependency_only`, `del/in_dependency_cycle` |
+| `SF-3`  | the duplicate check runs after selector resolution                | `dup/output_before_selection`                                                              |
+| `SF-3b` | the duplicate pre-check is deleted (`insert_edge` still rejects)  | `dup/two_outputs_sorted`                                                                   |
+| `SF-4`  | `detect_cycles` runs after every entry                            | `cyc/selection_error_first`, the model property                                            |
+| `SF-9`  | a shadowed rule's description wins when the winner has none       | `dup/rule_description`, `INV-LAST-WINS`                                                    |
 
 Two results differ from the planning table and are recorded rather than
 smoothed:
@@ -979,13 +983,16 @@ smoothed:
   description; it then rejected the fault too. The model property's scope is
   `INV-ORDER` and selection, not precedence, and the plan's `SF-1` row is
   corrected here accordingly.
-- `SF-3`, `SF-3b`, `SF-4`, and `SF-9` were **not run**. `SF-3b` and `SF-9`
-  are covered by `dup/two_outputs_sorted` and `dup/rule_description`
-  respectively through the corpus, but the four mutations need multi-statement
-  restructuring of `process_targets` or `process_rules` rather than a one-line
-  change, and each costs a full rebuild under compile admission. They are
-  recorded as not run rather than claimed. Closing them is a follow-up on this
-  ExecPlan, not part of 26.1.2's acceptance as delivered.
+- `SF-3`, `SF-3b`, `SF-4`, and `SF-9` were run on 2026-12-01 after the review,
+  and all four are rejected. Transcript: `/tmp/fault-sweep-4.out` and
+  `/tmp/sf9d.out`; `git status --porcelain src` is empty afterwards. `SF-9`
+  exposed a real gap: the generated domain carried no rule descriptions, so
+  `INV-LAST-WINS` could not see a description fault. The domain now generates
+  descriptions, `shadow_edit` changes the shadowed declaration's description as
+  well as its body, and `shadow_edit` requires the shadowed rule to be
+  *selected*, because a declaration no entry reaches cannot exercise the
+  invariant. With those three changes `INV-LAST-WINS` rejects `SF-9`, where
+  before only the corpus row did.
 
 | ID      | Fault                                                                                         | Must be rejected by                                                                        |
 | ------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |

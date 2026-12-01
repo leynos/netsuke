@@ -60,10 +60,12 @@ fn rule_strategy() -> impl Strategy<Value = ModelRule> {
             3 => Just(Body::Exec(String::new())),
         ],
         0usize..1000,
+        proptest::option::of(0usize..1000),
     )
-        .prop_map(|(name, body, serial)| ModelRule {
+        .prop_map(|(name, body, serial, described)| ModelRule {
             name: (*name).to_owned(),
             body: unique_body(body, serial),
+            description: described.map(|tag| format!("desc-{tag}")),
         })
 }
 
@@ -143,6 +145,12 @@ pub fn render(model: &ModelManifest) -> String {
                     writeln!(yaml, "    rule: {}", list(names))
                         .expect("writing to a String cannot fail");
                 }
+            }
+            // A rule's description becomes the action's description, so it is
+            // part of what `INV-LAST-WINS` must see.
+            if let Some(description) = &rule.description {
+                writeln!(yaml, "    description: {}", quote(description))
+                    .expect("writing to a String cannot fail");
             }
         }
     }

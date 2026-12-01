@@ -21,6 +21,7 @@ impl ModelManifest {
                 .map(|(index, rule)| ModelRule {
                     name: rule.name.clone(),
                     body: body_of(&rule.recipe, index),
+                    description: rule.description.clone(),
                 })
                 .collect(),
             actions: manifest

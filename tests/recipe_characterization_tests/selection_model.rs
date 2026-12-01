@@ -38,6 +38,8 @@ pub struct ModelRule {
     pub name: String,
     /// The rule's body.
     pub body: Body,
+    /// The rule's description, which becomes the action's description.
+    pub description: Option<String>,
 }
 
 /// How an entry chooses what to run.
