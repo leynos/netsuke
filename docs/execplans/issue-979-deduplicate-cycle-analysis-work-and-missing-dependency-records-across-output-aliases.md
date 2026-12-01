@@ -431,12 +431,13 @@ Methods and evidence:
 - Focused `rstest` cases in `src/ir/cycle/tests.rs` assert exact witnesses,
   exact missing-record vectors, and exact scan counts via a test-only
   thread-local counter. Red evidence: these fail on `56d1e0a2`.
-- A `proptest` module generates multi-alias graphs with explicit, implicit,
-  and order-only outputs and dependencies, resolvable and absent entries, and
-  optional back edges of every class; it asserts V1–V4 against declared data and
-  `edge_oracle`, and compares every acyclic report with the independent
-  `expected_missing_records` walk. Oracle self-tests cover shared absent paths
-  across edges, absent order-only entries, and cyclic graphs.
+- A `proptest` module generates multi-alias graphs with explicit and implicit
+  outputs and input, implicit, and order-only dependencies, resolvable and
+  absent entries, and optional back edges of every class; it asserts V1–V4
+  against declared data and `edge_oracle`, and compares every acyclic report
+  with the independent `expected_missing_records` walk. Oracle self-tests cover
+  shared absent paths across edges, absent order-only entries, and cyclic
+  graphs.
 - The byte-budget regression proves the retained-byte bound, the truncation
   flag, and sticky truncation; a focused test compares a truncated report with
   the proper prefix of the independent walk and rechecks the byte bound; a

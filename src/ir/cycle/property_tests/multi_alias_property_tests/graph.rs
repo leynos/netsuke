@@ -318,7 +318,7 @@ fn apply_back_arc(edges: &mut [BuildEdge], alias_counts: &[AliasCounts], back_ar
     push_dependency(edge, dependency, kind);
 }
 
-/// Sum every declared `inputs` and `implicit_deps` entry in the graph.
+/// Sum every declared `inputs`, `implicit_deps`, and `order_only_deps` entry.
 pub(super) fn declared_entries(graph: &BuildGraph) -> usize {
     graph
         .edges()
