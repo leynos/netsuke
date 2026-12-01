@@ -177,7 +177,7 @@ pub fn lookup(id: &str) -> Result<&'static Row> {
 ///
 /// Returns an error when the path is outside the corpus root or names no row.
 pub fn lookup_by_path(path: &str) -> Result<&'static Row> {
-    lookup(identifier_of_path(path)?)
+    lookup(&identifier_of_path(path)?)
 }
 
 /// Strip everything up to and including the corpus root, and the `.yml`
@@ -192,7 +192,7 @@ pub fn lookup_by_path(path: &str) -> Result<&'static Row> {
 /// # Errors
 ///
 /// Returns an error when the path names no corpus manifest.
-pub fn identifier_of_path(path: &str) -> Result<&str> {
+pub fn identifier_of_path(path: &str) -> Result<String> {
     let normalised = path.replace('\\', "/");
     let marker = CORPUS_ROOT;
     let (_, after_root) = normalised
@@ -205,16 +205,10 @@ pub fn identifier_of_path(path: &str) -> Result<&str> {
         !identifier.is_empty(),
         "{path} names the corpus root itself"
     );
-    // The returned slice borrows `normalised`, which dies at the end of this
-    // function, so re-derive the same suffix from the caller's `path`. The
-    // separators are ASCII and unaffected by the backslash replacement, so the
-    // split points agree.
-    let (_, from_path) = path
-        .split_once(marker)
-        .with_context(|| format!("{path} is outside {marker}"))?;
-    from_path
-        .strip_suffix(".yml")
-        .with_context(|| format!("{path} is not a .yml manifest"))
+    // The identifier is owned because Windows yields backslashes and a `\\?\`
+    // verbatim prefix, so it is derived from the normalized copy rather than
+    // sliced out of the caller's string.
+    Ok(identifier.to_owned())
 }
 
 /// The corpus root, relative to the repository root.

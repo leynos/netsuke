@@ -188,6 +188,25 @@ fn corpus_excludes_forbidden_text(#[case] command: &str, #[case] expected: &str)
     );
 }
 
+/// Corpus identifiers resolve from Windows and Unix path forms alike.
+///
+/// A Windows runner reports the manifest with backslashes and a `\\?\`
+/// verbatim prefix, which the identifier must survive; a Unix runner reports
+/// forward slashes. Both name the same row.
+#[test]
+fn corpus_identifiers_accept_both_separators() {
+    let unix = "tests/data/recipe_characterization/cyc/two_targets.yml";
+    let windows =
+        "\\\\?\\D:\\a\\netsuke\\tests\\data\\recipe_characterization\\cyc\\two_targets.yml";
+    let from_unix = crate::rows::identifier_of_path(unix).expect("a Unix path resolves");
+    let from_windows = crate::rows::identifier_of_path(windows).expect("a Windows path resolves");
+    assert_eq!(
+        from_unix, from_windows,
+        "both separators should name the same identifier"
+    );
+    assert_eq!(from_unix, "cyc/two_targets");
+}
+
 /// A comment may mention a marker, because comments explain its absence.
 #[test]
 fn corpus_allows_a_marker_in_a_comment() {
