@@ -16,8 +16,18 @@
 //!   two real renders happened to agree.
 
 pub(crate) mod argument_shapes;
+pub(crate) mod budget;
+pub(crate) mod call_shapes;
 pub(crate) mod characterization;
+pub(crate) mod installation;
+pub(crate) mod kernel;
 pub(crate) mod macro_capture;
+pub(crate) mod pipeline;
+pub(crate) mod rebinding;
+pub(crate) mod substitution_property_tests;
+pub(crate) mod support;
+pub(crate) mod telemetry;
+pub(crate) mod wrapper_shape;
 
 use std::sync::{Arc, Mutex, PoisonError};
 

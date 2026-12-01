@@ -10,9 +10,11 @@
 //! That keeps ordinary builds byte-identical and lets templates read the text,
 //! whose length is charged to the source budget on every render.
 
+use anyhow::Result;
 use minijinja::Environment;
 
 use super::MACRO_IMPORTS_GLOBAL;
+use crate::localization::{self, keys};
 
 /// Return the template name production registers for macro `index`.
 ///
@@ -44,6 +46,49 @@ pub(super) fn macro_template_name(index: usize, name: &str) -> String {
 /// ```
 pub(super) fn import_statement(template: &str, name: &str) -> String {
     format!("{{% from '{template}' import {name} %}}")
+}
+
+/// Extract the macro identifier from a signature string.
+///
+/// The signature must follow the form `name(params)` where `name` is a valid
+/// Jinja identifier and `params` is a parameter list (possibly empty).
+///
+/// # Errors
+///
+/// Returns an error if the signature is empty, lacks a parameter list, or the
+/// identifier before `(` is empty.
+///
+/// # Examples
+///
+/// ```rust,ignore
+/// let name = parse_macro_name("greet(name)").expect("valid signature");
+/// assert_eq!(name, "greet");
+/// ```
+pub(crate) fn parse_macro_name(signature: &str) -> Result<String> {
+    let trimmed = signature.trim();
+    if trimmed.is_empty() {
+        return Err(anyhow::anyhow!(
+            "{}",
+            localization::message(keys::MANIFEST_MACRO_SIGNATURE_MISSING_IDENTIFIER)
+                .with_arg("signature", signature)
+        ));
+    }
+    let Some((name_segment, _rest)) = trimmed.split_once('(') else {
+        return Err(anyhow::anyhow!(
+            "{}",
+            localization::message(keys::MANIFEST_MACRO_SIGNATURE_MISSING_PARAMS)
+                .with_arg("signature", signature)
+        ));
+    };
+    let identifier = name_segment.trim();
+    if identifier.is_empty() {
+        return Err(anyhow::anyhow!(
+            "{}",
+            localization::message(keys::MANIFEST_MACRO_SIGNATURE_MISSING_IDENTIFIER)
+                .with_arg("signature", signature)
+        ));
+    }
+    Ok(identifier.to_owned())
 }
 
 /// Append a `from ... import` statement for one macro to the import global.

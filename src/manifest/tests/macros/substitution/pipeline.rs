@@ -1,0 +1,127 @@
+//! A10: the substitution installer through the real load pipeline.
+//!
+//! Expansion and rendering are separate boundaries: `when` conditions and
+//! string `foreach` expressions take the expression path, rendered fields take
+//! the template path, and the template fallback for `when` takes the template
+//! path during expansion. One manifest exercises all four.
+
+use anyhow::{Context as _, Result as AnyResult, ensure};
+use rstest::rstest;
+
+use super::support::{RecordingObserver, install_ok, observer, spy};
+use super::{Probe, counting_probe, definition};
+use crate::ast::{NetsukeManifest, Recipe};
+use crate::manifest::budget::ManifestBudget;
+use crate::manifest::{
+    ManifestValue, expand::expand_foreach_with_budget, render::render_manifest_with_budget,
+};
+
+/// The manifest that exercises every dispatch route.
+const PIPELINE_MANIFEST: &str = r#"
+netsuke_version: "1.0.0"
+macros:
+  - signature: "compile_cmd(src, flags='')"
+    body: "{% do probe('compile_cmd') %}{{ src }}:{{ flags }}"
+  - signature: "truthy()"
+    body: "{% do probe('truthy') %}true"
+  - signature: "decorate(prefix)"
+    body: "{% do probe('decorate') %}{{ prefix }}{{ caller() }}"
+targets:
+  - name: "rendered-{{ item }}"
+    foreach: [a, b]
+    command: "{{ compile_cmd(item) }}"
+  - name: compiled-when
+    when: "compile_cmd('x') == 'x:'"
+    command: echo compiled
+  - name: template-when
+    when: "{{ truthy() }}"
+    command: echo template
+  - name: call-block
+    command: "{% call decorate('Hi ') %}W{% endcall %}"
+"#;
+
+/// Return the rendered command of `target`.
+fn command_of(target: &crate::ast::Target) -> AnyResult<&str> {
+    match &target.recipe {
+        Recipe::Command { command, .. } => command
+            .as_single()
+            .context("the probe command must render to one string"),
+        other => anyhow::bail!("the probe target is not a command: {other:?}"),
+    }
+}
+
+/// The full expansion and render pipeline observes every route exactly once.
+#[rstest]
+fn expansion_and_rendering_dispatch_through_the_wrappers(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [
+        definition(
+            "compile_cmd(src, flags='')",
+            "{% do probe('compile_cmd') %}{{ src }}:{{ flags }}",
+        ),
+        definition("truthy()", "{% do probe('truthy') %}true"),
+        definition(
+            "decorate(prefix)",
+            "{% do probe('decorate') %}{{ prefix }}{{ caller() }}",
+        ),
+    ];
+    let installed = install_ok(
+        &definitions,
+        &[spy("compile_cmd"), spy("truthy"), spy("decorate")],
+        &observer,
+        &counting_probe,
+    )?;
+    let budget = ManifestBudget::default();
+    let mut doc: ManifestValue = serde_saphyr::from_str(PIPELINE_MANIFEST)?;
+
+    expand_foreach_with_budget(&mut doc, &installed.installed, &budget, false)?;
+    let manifest: NetsukeManifest = serde_json::from_value(doc)?;
+    let rendered = render_manifest_with_budget(manifest, &installed.installed, &budget)?;
+
+    let names: Vec<String> = rendered
+        .targets
+        .iter()
+        .flat_map(|target| target.name.to_string_vec())
+        .collect();
+    ensure!(
+        names
+            == [
+                "rendered-a",
+                "rendered-b",
+                "compiled-when",
+                "template-when",
+                "call-block"
+            ],
+        "the pipeline should expand and render every target: {names:?}"
+    );
+    let commands: AnyResult<Vec<&str>> = rendered.targets.iter().map(command_of).collect();
+    ensure!(
+        commands? == ["a:", "b:", "echo compiled", "echo template", "Hi W"],
+        "the rendered commands should use the spied macros"
+    );
+    ensure!(
+        counting_probe.count("compile_cmd") == 3,
+        "compile_cmd should run for one condition and two foreach items: {:?}",
+        counting_probe.calls()
+    );
+    ensure!(
+        counting_probe.count("decorate") == 1,
+        "decorate should run once for the rendered call block: {:?}",
+        counting_probe.calls()
+    );
+    ensure!(
+        observer.names()
+            == [
+                "compile_cmd",
+                "truthy",
+                "compile_cmd",
+                "compile_cmd",
+                "decorate"
+            ],
+        "both conditions then both commands then the call block: {:?}",
+        observer.names()
+    );
+    Ok(())
+}

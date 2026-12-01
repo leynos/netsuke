@@ -1,0 +1,289 @@
+//! A7: installation atomicity, spy capture lifetime, and rejection rules.
+
+use anyhow::{Result as AnyResult, ensure};
+use minijinja::value::Value;
+use rstest::rstest;
+
+use super::support::{
+    Expectation, RecordingObserver, check_observed, install_error, install_ok, observed, observer,
+    prepare, run, spy, substitute,
+};
+use super::{Probe, counting_probe, definition, prelude};
+use crate::manifest::jinja_macros::{DoubleInstallation, MacroDoubleError, install_macro_doubles};
+
+/// The observer global name the installer reserves.
+const OBSERVER_GLOBAL: &str = "__netsuke_double_observe";
+
+/// A captured spy target stays valid across three renders.
+#[rstest]
+fn spy_capture_survives_the_capture_scope_and_three_renders(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [
+        definition("greet(name='World')", "Hello {{ name }}"),
+        definition("decorate(prefix)", "{{ prefix }}{{ caller() }}"),
+    ];
+    let installed = install_ok(
+        &definitions,
+        &[spy("greet"), spy("decorate")],
+        &observer,
+        &counting_probe,
+    )?;
+
+    for _round in 0..3 {
+        check_observed(
+            &run(
+                &installed.installed,
+                &observer,
+                &counting_probe,
+                "{{ greet('Ada') }}{% call decorate('Hi ') %}W{% endcall %}",
+            ),
+            &Expectation::renders("Hello AdaHi W").observing(vec![
+                observed("greet", vec![Value::from("Ada")], false),
+                observed("decorate", vec![Value::from("Hi ")], true),
+            ]),
+        )?;
+        observer.reset();
+    }
+    Ok(())
+}
+
+/// Every record of a duplicated name is rebound in place, so an earlier caller
+/// still reaches the earlier record's original.
+#[rstest]
+fn duplicate_records_are_rebound_where_they_stand(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [
+        definition("dup()", "first"),
+        definition("caller()", "{{ dup() }}"),
+        definition("dup()", "second"),
+    ];
+    let installed = install_ok(&definitions, &[spy("dup")], &observer, &counting_probe)?;
+
+    check_observed(
+        &run(
+            &installed.installed,
+            &observer,
+            &counting_probe,
+            "{{ caller() }}",
+        ),
+        &Expectation::renders("first").observing(vec![observed("dup", vec![], false)]),
+    )?;
+    observer.reset();
+    check_observed(
+        &run(
+            &installed.installed,
+            &observer,
+            &counting_probe,
+            "{{ dup() }}",
+        ),
+        &Expectation::renders("second").observing(vec![observed("dup", vec![], false)]),
+    )?;
+    Ok(())
+}
+
+/// Return every global name in `env`, sorted.
+fn global_names(env: &minijinja::Environment<'static>) -> Vec<String> {
+    let mut names: Vec<String> = env
+        .globals()
+        .map(|(name, _value)| name.to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// Return every template name in `env`, sorted.
+fn template_names(env: &minijinja::Environment<'static>) -> Vec<String> {
+    let mut names: Vec<String> = env
+        .templates()
+        .map(|(name, _template)| name.to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// A failing second stand-in leaves the prelude, globals, and templates alone.
+#[rstest]
+fn a_failing_stand_in_leaves_the_environment_unchanged(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [definition("alpha()", "A"), definition("beta()", "B")];
+    let doubles = [
+        substitute("alpha", "stand_a()", "SA"),
+        substitute("beta", "stand_b()", "{% if %}"),
+    ];
+    let (mut env, budget) = prepare(&definitions, &counting_probe)?;
+    let before_prelude = prelude(&env);
+    let before_globals = global_names(&env);
+    let before_templates = template_names(&env);
+
+    let error = install_macro_doubles(
+        &mut env,
+        &DoubleInstallation {
+            manifest_macros: &definitions,
+            doubles: &doubles,
+            observer: observer.observer(),
+            budget: &budget,
+        },
+    )
+    .expect_err("the second stand-in should fail to compile");
+    ensure!(
+        matches!(&error, MacroDoubleError::StandInCompile { name, .. } if name == "beta"),
+        "the error should name beta, got {error}"
+    );
+    ensure!(
+        prelude(&env) == before_prelude,
+        "a failed installation must not rewrite the prelude"
+    );
+    ensure!(
+        global_names(&env) == before_globals,
+        "a failed installation must not add globals"
+    );
+    ensure!(
+        template_names(&env) == before_templates,
+        "a failed installation must not add templates"
+    );
+    Ok(())
+}
+
+/// A second double for one name is rejected.
+#[rstest]
+fn a_duplicate_double_is_rejected(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [definition("greet(name)", "Hello {{ name }}")];
+    let error = install_error(
+        &definitions,
+        &[spy("greet"), spy("greet")],
+        &observer,
+        &counting_probe,
+    )?;
+    ensure!(
+        matches!(error, MacroDoubleError::DuplicateDouble { .. }),
+        "the duplicate should be rejected, got {error}"
+    );
+    Ok(())
+}
+
+/// A spy for a name with no prelude record is rejected.
+#[rstest]
+fn a_spy_without_a_record_is_rejected(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [definition("greet(name)", "Hello {{ name }}")];
+    let error = install_error(&definitions, &[spy("absent")], &observer, &counting_probe)?;
+    ensure!(
+        matches!(error, MacroDoubleError::MissingSpyTarget { .. }),
+        "the missing spy target should be rejected, got {error}"
+    );
+    Ok(())
+}
+
+/// An existing global named like the observer blocks installation.
+#[rstest]
+fn an_existing_observer_global_is_rejected(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [definition("greet(name)", "Hello {{ name }}")];
+    let (mut env, budget) = prepare(&definitions, &counting_probe)?;
+    env.add_global(OBSERVER_GLOBAL, "taken");
+    let error = install_macro_doubles(
+        &mut env,
+        &DoubleInstallation {
+            manifest_macros: &definitions,
+            doubles: &[spy("greet")],
+            observer: observer.observer(),
+            budget: &budget,
+        },
+    )
+    .expect_err("the existing observer global should block installation");
+
+    ensure!(
+        matches!(error, MacroDoubleError::ReservedName { .. }),
+        "the collision should be a reserved name, got {error}"
+    );
+    Ok(())
+}
+
+/// A stand-in parameter using the generated prefix is rejected.
+#[rstest]
+fn a_generated_prefix_parameter_is_rejected(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [definition("greet(name)", "Hello {{ name }}")];
+    let doubles = [substitute("greet", "stub(__netsuke_double_target_x)", "S")];
+    let error = install_error(&definitions, &doubles, &observer, &counting_probe)?;
+    ensure!(
+        matches!(error, MacroDoubleError::ReservedName { .. }),
+        "the generated-prefix parameter should be rejected, got {error}"
+    );
+    Ok(())
+}
+
+/// An installation in one clone leaves a sibling clone untouched.
+#[rstest]
+fn installation_is_isolated_from_a_sibling_clone(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
+    let (mut env, budget) = prepare(&definitions, &counting_probe)?;
+    let sibling = env.clone();
+    install_macro_doubles(
+        &mut env,
+        &DoubleInstallation {
+            manifest_macros: &definitions,
+            doubles: &[substitute("greet", "stub(who)", "Stand {{ who }}")],
+            observer: observer.observer(),
+            budget: &budget,
+        },
+    )?;
+
+    check_observed(
+        &run(&sibling, &observer, &counting_probe, "{{ greet('Ada') }}"),
+        &Expectation::renders("Hello Ada").observing(vec![]),
+    )?;
+    check_observed(
+        &run(&env, &observer, &counting_probe, "{{ greet('Ada') }}"),
+        &Expectation::renders("Stand Ada").observing(vec![observed(
+            "greet",
+            vec![Value::from("Ada")],
+            false,
+        )]),
+    )?;
+    Ok(())
+}
+
+/// A clone taken after installation shares the installed observer.
+#[rstest]
+fn a_clone_after_installation_shares_the_observer(
+    observer: RecordingObserver,
+    counting_probe: Probe,
+) -> AnyResult<()> {
+    let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
+    let installed = install_ok(
+        &definitions,
+        &[substitute("greet", "stub(who)", "Stand {{ who }}")],
+        &observer,
+        &counting_probe,
+    )?;
+    let shared = installed.installed.clone();
+
+    check_observed(
+        &run(&shared, &observer, &counting_probe, "{{ greet('Ada') }}"),
+        &Expectation::renders("Stand Ada").observing(vec![observed(
+            "greet",
+            vec![Value::from("Ada")],
+            false,
+        )]),
+    )?;
+    Ok(())
+}
