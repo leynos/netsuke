@@ -192,6 +192,16 @@ in one does not offset another.
 | Documentation | 13    | 850       | One ADR of about 350 lines and nine amended documents.                     |
 | Configuration | 4     | 40        | `typos.toml` regeneration or a CodeScene rule, if either proves necessary. |
 
+Measured on 2026-12-01 at HEAD `fba8995d6` with the commands above: code 28
+files and 4,632 net lines (**832 over the 3,800 cap**); fixtures 94 files and
+856 net lines (within 110/1,200); documentation 9 files and 468 net lines
+(within 13/850); configuration none (within 4/40). The code overage is
+escalated rather than absorbed: it is entirely test code, and its cause is that
+the plan counted rows as "about nine lines" each when a typed row with exact
+edge facts costs twelve to twenty, plus the 580 lines the generated property
+domain needed. No production line was added, and `src/`, `locales/`, `build.rs`,
+`build_l10n_audit/`, and `benches/` are unchanged.
+
 Stop and escalate if:
 
 - any limit above is exceeded, or any constraint would be violated;
