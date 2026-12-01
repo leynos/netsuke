@@ -9,7 +9,7 @@
 //! [`super::argument_shapes`] and [`super::macro_capture`].
 
 use super::{
-    MACRO_IMPORTS_GLOBAL, assert_rendered, definition, register_definitions, render,
+    MACRO_IMPORTS_GLOBAL, Sentinel, assert_rendered, definition, register_definitions, render,
     sentinel_template, strict_env,
 };
 use anyhow::{Context as _, Result as AnyResult, ensure};
@@ -113,8 +113,22 @@ fn prelude_import_shadows_the_global_on_the_template_path_only(
 fn the_last_import_of_a_duplicated_name_wins(
     mut strict_env: Environment<'static>,
 ) -> AnyResult<()> {
-    sentinel_template(&mut strict_env, "first", "m", "one")?;
-    sentinel_template(&mut strict_env, "second", "m", "two")?;
+    sentinel_template(
+        &mut strict_env,
+        Sentinel {
+            template: "first",
+            macro_name: "m",
+            output: "one",
+        },
+    )?;
+    sentinel_template(
+        &mut strict_env,
+        Sentinel {
+            template: "second",
+            macro_name: "m",
+            output: "two",
+        },
+    )?;
     strict_env.add_global(
         MACRO_IMPORTS_GLOBAL,
         "{% from 'first' import m %}{% from 'second' import m %}",

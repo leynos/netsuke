@@ -39,43 +39,49 @@ fn limits_with_source(source_bytes: usize) -> ManifestBudgetLimits {
     }
 }
 
-/// A template-path call that exhausts fuel reports the render stage.
-#[rstest]
-fn fuel_exhaustion_on_the_template_path_is_typed(
-    observer: RecordingObserver,
-    counting_probe: Probe,
-) -> AnyResult<()> {
-    let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
-    let installed = install_ok(
-        &definitions,
-        &[substitute("greet", "stub(who)", "Stand {{ who }}")],
-        &observer,
-        &counting_probe,
-    )?;
-    let budget = ManifestBudget::new(ManifestBudgetLimits {
-        evaluation_fuel: 1,
-        manifest_fuel: 1,
-        ..ManifestBudgetLimits::default()
-    })?;
-    let error =
-        render_template_with_budget(&installed.installed, "{{ greet('Ada') }}", &(), &budget)
-            .expect_err("one unit of fuel cannot render the wrapped call");
-
-    ensure!(
-        error.kind() == ErrorKind::OutOfFuel,
-        "fuel exhaustion should keep its kind, got {:?}: {error}",
-        error.kind()
-    );
-    ensure!(
-        normalize_fluent_isolates(&error.to_string()).contains("during render"),
-        "the failure should name the render stage: {error}"
-    );
-    Ok(())
+/// Which dispatch path a fuel-exhaustion case exercises.
+#[derive(Clone, Copy)]
+enum FuelPath {
+    /// The prelude-aware template render.
+    Template,
+    /// A compiled expression evaluated with retained state.
+    Expression,
 }
 
-/// An expression-path call that exhausts fuel reports the expression stage.
+impl FuelPath {
+    /// Return the localized stage label the failure should name.
+    const fn stage(self) -> &'static str {
+        match self {
+            Self::Template => "during render",
+            Self::Expression => "during when",
+        }
+    }
+
+    /// Dispatch the wrapped call along this path.
+    fn dispatch(
+        self,
+        env: &minijinja::Environment<'static>,
+        budget: &ManifestBudget,
+    ) -> Result<String, minijinja::Error> {
+        match self {
+            Self::Template => render_template_with_budget(env, "{{ greet('Ada') }}", &(), budget),
+            Self::Expression => evaluate_with_state(
+                env,
+                budget,
+                &ExpressionEvaluation {
+                    expression: "greet('Ada')",
+                    context: &Value::UNDEFINED,
+                    stage: ManifestBudgetStage::When,
+                },
+            )
+            .map(|value| value.to_string()),
+        }
+    }
+}
+
+/// One unit of fuel is exhausted on either path with the matching stage.
 #[rstest]
-fn fuel_exhaustion_on_the_expression_path_is_typed(
+fn fuel_exhaustion_is_typed_on_both_paths(
     observer: RecordingObserver,
     counting_probe: Probe,
 ) -> AnyResult<()> {
@@ -86,31 +92,28 @@ fn fuel_exhaustion_on_the_expression_path_is_typed(
         &observer,
         &counting_probe,
     )?;
-    let budget = ManifestBudget::new(ManifestBudgetLimits {
-        evaluation_fuel: 1,
-        manifest_fuel: 1,
-        ..ManifestBudgetLimits::default()
-    })?;
-    let error = evaluate_with_state(
-        &installed.installed,
-        &budget,
-        &ExpressionEvaluation {
-            expression: "greet('Ada')",
-            context: &Value::UNDEFINED,
-            stage: ManifestBudgetStage::When,
-        },
-    )
-    .expect_err("one unit of fuel cannot evaluate the wrapped call");
 
-    ensure!(
-        error.kind() == ErrorKind::OutOfFuel,
-        "fuel exhaustion should keep its kind, got {:?}: {error}",
-        error.kind()
-    );
-    ensure!(
-        normalize_fluent_isolates(&error.to_string()).contains("during when"),
-        "the failure should name the expression stage: {error}"
-    );
+    for path in [FuelPath::Template, FuelPath::Expression] {
+        let budget = ManifestBudget::new(ManifestBudgetLimits {
+            evaluation_fuel: 1,
+            manifest_fuel: 1,
+            ..ManifestBudgetLimits::default()
+        })?;
+        let error = path
+            .dispatch(&installed.installed, &budget)
+            .expect_err("one unit of fuel cannot complete the wrapped call");
+        ensure!(
+            error.kind() == ErrorKind::OutOfFuel,
+            "{}: fuel exhaustion should keep its kind, got {:?}: {error}",
+            path.stage(),
+            error.kind()
+        );
+        ensure!(
+            normalize_fluent_isolates(&error.to_string()).contains(path.stage()),
+            "the failure should name {}: {error}",
+            path.stage()
+        );
+    }
     Ok(())
 }
 

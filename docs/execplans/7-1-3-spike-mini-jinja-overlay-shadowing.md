@@ -649,6 +649,18 @@ Planning only up to 2026-12-01; implementation then proceeded.
   20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
   volume of tests A1 to A10 require; recorded as D16 with no functional scope
   growth.
+- CodeScene (2026-12-01): the hosted delta reported eight introduced findings
+  in the new test and installer files (five duplication groups, one bumpy road,
+  two string-heavy-argument ratios, and one 71-line test). All eight were
+  refactored rather than suppressed: the duplicated tests became table-driven
+  cases with shared helpers, `check_prefixes` was split, `sentinel_template` and
+  `capture_target` group their string arguments into `Sentinel` and
+  `MacroSite`, the one-use alias formatter was inlined, and the pipeline test
+  gained three helpers. Every file now scores 10.00 and `cs delta` against
+  `f50c3e8ed` is empty. The five wrapper-shape pins use one table of exact
+  expected strings rather than five inline snapshots, because five
+  near-identical functions trip the duplication rule; the rebound prelude
+  remains an inline `insta` snapshot.
 - EP-M5 (documentation) closes the trace from DEV-1 to DEV-5: the technical
   design now states the accepted design, ADR-0090 records it, and roadmap 7.1.3
   is ticked while 7.1.4 and 7.3.3 stay unchecked. The two follow-up issues keep

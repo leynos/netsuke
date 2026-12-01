@@ -13,7 +13,7 @@ use super::install::{
     checked_records, compile_stand_ins, mode_for, register_observer, require_stand_in,
 };
 use super::kernel::{rebind, render_prelude};
-use super::wrapper::{capture_target, wrapper_source};
+use super::wrapper::{MacroSite, capture_target, wrapper_source};
 use super::{DOUBLE_PREFIX, DoubleInstallation, DoubleMode, MacroDoubleError, MacroObserver};
 use crate::manifest::budget::ManifestBudget;
 use crate::manifest::jinja_macros::{
@@ -148,7 +148,13 @@ pub(crate) fn install_self_calling_loop(
         name: public_name.to_owned(),
         detail: format!("{error:#}"),
     })?;
-    let target = capture_target(&candidate, &target_template, &target_macro)?;
+    let target = capture_target(
+        &candidate,
+        MacroSite {
+            template: &target_template,
+            macro_name: &target_macro,
+        },
+    )?;
     let wrapper = format!("{DOUBLE_PREFIX}loop_wrapper_{public_name}");
     // The global is installed before the wrapper compiles so the target's
     // build-time capture of the public name resolves to this wrapper.
