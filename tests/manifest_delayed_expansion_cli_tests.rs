@@ -15,6 +15,9 @@ const DELAYED_INPUT_BYTES: usize = 100;
 /// Number of `{{ ins }}` markers repeated in the delayed recipe.
 const DELAYED_MARKERS: usize = 4;
 
+/// Distinctive command text that must never appear in a diagnostic.
+const DELAYED_COMMAND_MARKER: &str = "s3cr3t-command";
+
 /// Aggregate binding bytes the repeated markers expand to.
 const DELAYED_EXPANSION_BYTES: usize = DELAYED_INPUT_BYTES * DELAYED_MARKERS;
 
@@ -46,9 +49,10 @@ fn delayed_expansion_manifest() -> String {
             "targets:\n",
             "  - name: out.txt\n",
             "    sources: {input}\n",
-            "    command: 'echo {markers}'\n",
+            "    command: 'echo {command_marker} {markers}'\n",
         ),
         input = input,
+        command_marker = DELAYED_COMMAND_MARKER,
         markers = std::iter::repeat_n(marker, DELAYED_MARKERS)
             .collect::<Vec<_>>()
             .join(" "),
@@ -92,6 +96,7 @@ fn delayed_path_expansion_is_enforced_before_output(
         .output()
         .context("run generate with a delayed-expansion ceiling")?;
     let stderr = normalize_fluent_isolates(&String::from_utf8_lossy(&output.stderr));
+    let stdout = String::from_utf8_lossy(&output.stdout);
     ensure!(
         !output.status.success(),
         "over-budget delayed expansion must fail"
@@ -114,8 +119,15 @@ fn delayed_path_expansion_is_enforced_before_output(
         "expected the localized delayed-expansion diagnostic: {stderr}"
     );
     ensure!(
-        !stderr.contains(DELAYED_INPUT_PREFIX),
-        "diagnostic leaked a path binding"
+        stderr.contains("netsuke::runner::manifest_budget_exceeded"),
+        "human and JSON output must name the stable diagnostic code: {stderr}"
+    );
+    ensure!(
+        !stderr.contains(DELAYED_COMMAND_MARKER)
+            && !stdout.contains(DELAYED_COMMAND_MARKER)
+            && !stderr.contains(DELAYED_INPUT_PREFIX)
+            && !stdout.contains(DELAYED_INPUT_PREFIX),
+        "diagnostic or result output leaked command or path text"
     );
     ensure!(
         !workspace.path().join("build.ninja").exists(),

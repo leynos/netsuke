@@ -15,16 +15,36 @@ use anyhow::Result as AnyResult;
 use rstest::rstest;
 
 /// Render a manifest and lower it under one delayed-expansion ceiling.
-fn lower_with_expansion_limit(yaml: &str, limit: usize) -> AnyResult<BuildGraph> {
+fn lower_with_shell_and_limit(
+    yaml: &str,
+    shell: RecipeShell,
+    limit: usize,
+) -> AnyResult<BuildGraph> {
     let manifest = manifest::from_str(yaml)?;
     Ok(BuildGraph::from_manifest_for_shell_with_limits(
         &manifest,
-        RecipeShell::Posix,
+        shell,
         &crate::manifest::ManifestBudgetLimits {
             rendered_manifest_bytes: limit,
             ..crate::manifest::ManifestBudgetLimits::default()
         },
     )?)
+}
+
+/// Render a manifest and lower it under one POSIX delayed-expansion ceiling.
+fn lower_with_expansion_limit(yaml: &str, limit: usize) -> AnyResult<BuildGraph> {
+    lower_with_shell_and_limit(yaml, RecipeShell::Posix, limit)
+}
+
+/// Assert that an expansion equal to the ceiling is admitted.
+fn assert_exact_ceiling_admitted(yaml: &str, shell: RecipeShell, limit: usize) {
+    let graph = lower_with_shell_and_limit(yaml, shell, limit)
+        .expect("an expansion equal to the ceiling must be admitted");
+    assert_eq!(
+        graph.actions.len(),
+        1,
+        "the admitted expansion must register its action"
+    );
 }
 
 /// Assert that lowering refused the expansion at the expected ceiling.
@@ -116,6 +136,17 @@ struct AggregateCase {
     ),
     limit: 1,
 })]
+#[case::mixed_markers(AggregateCase {
+    description: "both marker kinds in one command",
+    yaml: concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    sources: [a]\n",
+        "    command: 'cp {{ ins }} {{ outs }} {{ ins }}'\n",
+    ),
+    limit: 4,
+})]
 fn expansion_budget_is_aggregate_across_recipes(#[case] case: AggregateCase) {
     assert_budget_exceeded(
         lower_with_expansion_limit(case.yaml, case.limit),
@@ -125,21 +156,124 @@ fn expansion_budget_is_aggregate_across_recipes(#[case] case: AggregateCase) {
 }
 
 /// A charge equal to the remaining allowance must be admitted.
-#[test]
-fn exact_ceiling_admits_the_expansion() {
-    let yaml = concat!(
+#[rstest]
+#[case::scalar_command(
+    concat!(
         "netsuke_version: '1.0.0'\n",
         "targets:\n",
         "  - name: out.txt\n",
         "    sources: [a]\n",
         "    command: 'echo {{ ins }} {{ ins }}'\n",
+    ),
+    RecipeShell::Posix,
+    2
+)]
+#[case::command_list(
+    concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    sources: [a]\n",
+        "    command:\n",
+        "      - 'echo {{ ins }}'\n",
+        "      - 'echo {{ ins }}'\n",
+    ),
+    RecipeShell::Posix,
+    2
+)]
+#[case::posix_script(
+    concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    sources: [a]\n",
+        "    script: 'echo {{ ins }} {{ outs }}'\n",
+    ),
+    RecipeShell::Posix,
+    4
+)]
+#[case::heredoc_delimiter(
+    concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    script: |\n",
+        "      cat <<{{ outs }}\n",
+        "      body\n",
+        "      out\n",
+    ),
+    RecipeShell::Posix,
+    3
+)]
+#[case::power_shell_command(
+    concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    sources: [a]\n",
+        "    command: 'Write-Output {{ ins }}'\n",
+    ),
+    RecipeShell::PowerShell,
+    3
+)]
+#[case::power_shell_script(
+    concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    script: 'Write-Output {{ outs }}'\n",
+    ),
+    RecipeShell::PowerShell,
+    5
+)]
+#[case::shared_power_shell_list(
+    concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    sources: [a]\n",
+        "    command:\n",
+        "      - 'Write-Output {{ ins }}'\n",
+        "      - 'Write-Output {{ ins }}'\n",
+    ),
+    RecipeShell::PowerShell,
+    6
+)]
+#[case::mixed_markers(
+    concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    sources: [a]\n",
+        "    command: 'cp {{ ins }} {{ outs }} {{ ins }}'\n",
+    ),
+    RecipeShell::Posix,
+    5
+)]
+fn exact_ceiling_admits_the_expansion(
+    #[case] yaml: &str,
+    #[case] shell: RecipeShell,
+    #[case] limit: usize,
+) {
+    assert_exact_ceiling_admitted(yaml, shell, limit);
+}
+
+/// The shared PowerShell list path charges every entry against one ceiling.
+#[test]
+fn shared_power_shell_list_rejects_one_byte_over_its_aggregate() {
+    let yaml = concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    sources: [a]\n",
+        "    command:\n",
+        "      - 'Write-Output {{ ins }}'\n",
+        "      - 'Write-Output {{ ins }}'\n",
     );
-    let graph = lower_with_expansion_limit(yaml, 2)
-        .expect("an expansion equal to the ceiling must be admitted");
-    assert_eq!(
-        graph.actions.len(),
-        1,
-        "the admitted expansion must register its action"
+    assert_budget_exceeded(
+        lower_with_shell_and_limit(yaml, RecipeShell::PowerShell, 5),
+        5,
+        "a shared PowerShell list one byte over its aggregate",
     );
 }
 
