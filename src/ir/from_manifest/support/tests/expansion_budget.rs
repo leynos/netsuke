@@ -15,28 +15,60 @@ use anyhow::Result as AnyResult;
 use rstest::rstest;
 
 /// Manifest repeating the input marker in one scalar command.
-const REPEATED_INS: &str = include_str!("expansion_budget/repeated_ins.yml");
+const REPEATED_INS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/repeated_ins.yml"
+));
 /// Manifest with two command-list entries that each use the input marker.
-const COMMAND_LIST: &str = include_str!("expansion_budget/command_list.yml");
+const COMMAND_LIST: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/command_list.yml"
+));
 /// Manifest with two targets sharing one rule and distinct outputs.
-const SHARED_RULE: &str = include_str!("expansion_budget/shared_rule.yml");
+const SHARED_RULE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/shared_rule.yml"
+));
 /// Manifest with two targets resolving to the same action.
-const EQUIVALENT_ACTIONS: &str = include_str!("expansion_budget/equivalent_actions.yml");
+const EQUIVALENT_ACTIONS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/equivalent_actions.yml"
+));
 /// Manifest repeating both marker kinds in one command.
-const MIXED_MARKERS: &str = include_str!("expansion_budget/mixed_markers.yml");
+const MIXED_MARKERS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/mixed_markers.yml"
+));
 /// Manifest whose POSIX script uses both marker kinds.
-const POSIX_SCRIPT: &str = include_str!("expansion_budget/posix_script.yml");
+const POSIX_SCRIPT: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/posix_script.yml"
+));
 /// Manifest whose heredoc delimiter uses the output marker.
-const HEREDOC_DELIMITER: &str = include_str!("expansion_budget/heredoc_delimiter.yml");
+const HEREDOC_DELIMITER: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/heredoc_delimiter.yml"
+));
 /// Manifest with a PowerShell command using the input marker.
-const POWER_SHELL_COMMAND: &str = include_str!("expansion_budget/power_shell_command.yml");
+const POWER_SHELL_COMMAND: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/power_shell_command.yml"
+));
 /// Manifest with a PowerShell script using the output marker.
-const POWER_SHELL_SCRIPT: &str = include_str!("expansion_budget/power_shell_script.yml");
+const POWER_SHELL_SCRIPT: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/power_shell_script.yml"
+));
 /// Manifest with a shared PowerShell command list using the input marker twice.
-const SHARED_POWER_SHELL_LIST: &str = include_str!("expansion_budget/shared_power_shell_list.yml");
+const SHARED_POWER_SHELL_LIST: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/shared_power_shell_list.yml"
+));
 /// Manifest whose POSIX script expansion exceeds a small ceiling.
-const POSIX_SCRIPT_OVER_CEILING: &str =
-    include_str!("expansion_budget/posix_script_over_ceiling.yml");
+const POSIX_SCRIPT_OVER_CEILING: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/src/test_data/expansion_budget/posix_script_over_ceiling.yml"
+));
 
 /// Render a manifest and lower it under one delayed-expansion ceiling.
 fn lower_with_shell_and_limit(
