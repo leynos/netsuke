@@ -128,3 +128,38 @@ fn lex(text: &str) -> Result<Vec<String>> {
         anyhow::anyhow!("the caller's extra-args contains an unterminated quote: {text}")
     })
 }
+
+#[cfg(test)]
+mod tests {
+    //! Unit tests for the caller's argument lexing.
+
+    use super::lex;
+
+    #[test]
+    fn lex_splits_quoted_and_escaped_arguments() {
+        let args = lex("--all-features '--exclude=a b' \"--file=c d\" e\\ f")
+            .expect("a quoted argument list must lex");
+        assert_eq!(
+            args,
+            ["--all-features", "--exclude=a b", "--file=c d", "e f"],
+            "quoting and escaping must be preserved"
+        );
+    }
+
+    #[test]
+    fn lex_accepts_empty_input() {
+        assert!(
+            lex("   ").expect("blank input must lex").is_empty(),
+            "blank input must produce no arguments"
+        );
+    }
+
+    #[test]
+    fn lex_rejects_an_unterminated_quote() {
+        let error = lex("'unterminated").expect_err("an unterminated quote must fail");
+        assert!(
+            error.to_string().contains("unterminated"),
+            "the error must name the unterminated quote: {error}"
+        );
+    }
+}

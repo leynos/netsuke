@@ -304,12 +304,10 @@ fn is_not_kani(predicate: &Meta) -> bool {
     if !inner.path.is_ident("not") {
         return false;
     }
-    let mut only_kani = false;
-    let parsed = inner.parse_nested_meta(|meta| {
-        only_kani = meta.path.is_ident("kani");
-        Ok(())
-    });
-    parsed.is_ok() && only_kani
+    // Parsing one identifier, rather than walking nested metadata, rejects
+    // `not(kani, test)` and `not(test, kani)` alike: neither is the direct
+    // form this locator claims to understand.
+    syn::parse2::<syn::Ident>(inner.tokens.clone()).is_ok_and(|ident| ident == "kani")
 }
 
 /// Render an attribute for a diagnostic.
@@ -327,4 +325,50 @@ pub fn containing(subjects: &[Subject], line: usize) -> Option<&Subject> {
     subjects
         .iter()
         .find(|subject| (subject.start..=subject.end).contains(&line))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Unit tests for the narrow cfg-gate reader.
+
+    use syn::{Attribute, parse_quote};
+
+    use super::{Gate, gate_of};
+
+    #[test]
+    fn gate_of_reads_the_direct_gates() {
+        let kani: Vec<Attribute> = vec![parse_quote!(#[cfg(kani)])];
+        let production: Vec<Attribute> = vec![parse_quote!(#[cfg(not(kani))])];
+        let plain: Vec<Attribute> = vec![parse_quote!(#[must_use])];
+
+        assert_eq!(
+            gate_of(&kani).expect("cfg(kani) must be recognised"),
+            Gate::Kani,
+            "cfg(kani) must map to the Kani gate"
+        );
+        assert_eq!(
+            gate_of(&production).expect("cfg(not(kani)) must be recognised"),
+            Gate::NotKani,
+            "cfg(not(kani)) must map to the production gate"
+        );
+        assert_eq!(
+            gate_of(&plain).expect("an unrelated attribute is ungated"),
+            Gate::None,
+            "an attribute that is not a cfg must leave the item ungated"
+        );
+    }
+
+    #[test]
+    fn gate_of_rejects_a_cfg_it_does_not_recognise() {
+        let any: Vec<Attribute> = vec![parse_quote!(#[cfg(any(kani, test))])];
+        let mixed: Vec<Attribute> = vec![parse_quote!(#[cfg(not(test, kani))])];
+
+        for attrs in [&any, &mixed] {
+            let error = gate_of(attrs).expect_err("an unrecognised cfg must fail");
+            assert!(
+                error.to_string().contains("does not identify"),
+                "the error must name the unrecognised cfg: {error}"
+            );
+        }
+    }
 }
