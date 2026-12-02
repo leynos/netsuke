@@ -7767,9 +7767,12 @@ file among others to keep the directive from returning.
 ### Exclusions
 
 Three build shapes are excluded from the standard, and each exclusion works by
-two mechanisms: it assigns `RUSTFLAGS`, which displaces the `rustflags` tables,
-and it sets an explicit opt-out for the `linker` key, which that assignment
-does not displace.
+two mechanisms: it assigns `RUSTFLAGS`, which displaces the configuration's
+`rustflags` tables, and it sets an explicit opt-out for the `linker` key, which
+that assignment does not displace. The assignment removes only the flags the
+configuration supplied. The release and Kani recipes compose the caller's
+inherited value (`RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }…"`), so a flag the
+caller already exported, such as `-Zthreads=8`, survives there.
 
 **Release and packaging.** A `[target.*]` table applies to every profile, so
 `make release` assigns `RUSTFLAGS` — to the caller's inherited value, or to
