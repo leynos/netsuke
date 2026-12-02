@@ -17,9 +17,16 @@ Run via ``make test-workflow-contracts``.
 import pytest
 from workflow_loading import (
     MUTATION_TESTING_WORKFLOW_PATH,
+    REPO_ROOT,
     load_workflow,
     require_mapping,
 )
+
+#: The shared workflow input that pins the installed cargo-mutants release.
+CARGO_MUTANTS_VERSION_INPUT = "cargo-mutants-version"
+
+#: The repository file the selection target checks the installed tool against.
+CARGO_MUTANTS_VERSION_PATH = "tools/cargo-mutants/VERSION"
 
 
 def _mutation_job() -> dict[str, object]:
@@ -37,14 +44,40 @@ def _mutation_job() -> dict[str, object]:
 
 
 def mutation_with_block() -> dict[str, object]:
-    """Return the caller's ``with:`` block.
+    """Return the caller's ``with:`` block, after checking its tool pin.
+
+    The caller's ``cargo-mutants-version`` must equal the repository's pin in
+    ``tools/cargo-mutants/VERSION``. That file is also what
+    ``make test-mutation-selection`` checks the installed tool against, so the
+    lane and the selection observation cannot drift onto different releases.
 
     Returns
     -------
     dict[str, object]
         The parsed ``jobs.mutation.with`` mapping.
     """
-    return require_mapping(_mutation_job().get("with"), "jobs.mutation.with")
+    with_block = require_mapping(_mutation_job().get("with"), "jobs.mutation.with")
+    require_cargo_mutants_version(with_block)
+    return with_block
+
+
+def require_cargo_mutants_version(with_block: dict[str, object]) -> None:
+    """Fail unless the caller's tool version matches the repository pin."""
+    pinned = (
+        (REPO_ROOT / CARGO_MUTANTS_VERSION_PATH).read_text(encoding="utf-8").strip()
+    )
+    actual = require_str(
+        with_block.get(CARGO_MUTANTS_VERSION_INPUT),
+        f"jobs.mutation.with.{CARGO_MUTANTS_VERSION_INPUT}",
+        "; the lane installs this version and the selection test checks the "
+        "installed tool against the same file",
+    )
+    if actual != pinned:
+        pytest.fail(
+            f"jobs.mutation.with.{CARGO_MUTANTS_VERSION_INPUT} must match "
+            f"{CARGO_MUTANTS_VERSION_PATH}: caller has {actual!r}, pin has "
+            f"{pinned!r}"
+        )
 
 
 def require_str(value: object, description: str, consequence: str = "") -> str:

@@ -286,13 +286,14 @@ def test_flag_guard_rejects_a_seeded_override() -> None:
 def test_with_block_carries_the_caller_configuration() -> None:
     """The caller passes exactly the documented configuration.
 
-    The exclusion list is excluded from this comparison on purpose. Its value is
-    observed where it has an effect — the selection run the pinned tool answers
-    — rather than compared here against a second copy of the same literal. Every
-    other input is still pinned exactly, so an added or dropped one fails.
+    The exclusion list and the pinned cargo-mutants version are excluded from
+    this comparison on purpose. The former is observed by the selection run;
+    the latter is checked by the support helper. Every other input is pinned
+    exactly, so an added or dropped one fails.
     """
     with_block = dict(mutation_with_block())
     with_block.pop(EXCLUDE_GLOBS_INPUT, None)
+    with_block.pop("cargo-mutants-version", None)
     assert with_block == EXPECTED_WITH, (
         "jobs.mutation.with must be exactly the documented configuration "
         "(--all-features to match the CI baseline, install-mold so the worker "

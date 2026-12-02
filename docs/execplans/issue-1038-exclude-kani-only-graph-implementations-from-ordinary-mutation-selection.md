@@ -29,9 +29,16 @@ The six, from `mutation-report-root-0/missed.txt` of run
 | `src/ir/graph/mod.rs:194` | `target_for_output` with `None`                                        |
 | `src/ir/graph/mod.rs:194` | `target_for_output` with `Some((Box::leak(..), Box::leak(..)))`        |
 
-The fix is four item-level `#[mutants::skip]` attributes. What needs proving is
-not that the attributes exist but that the lane's **selection** changed: those
-four are gone from the inventory, and nothing else was lost.
+The fix is four item-level `#[mutants::skip]` attributes at the original base.
+What needs proving is not that the attributes exist but that the lane's
+**selection** changed: those four are gone from the inventory, and nothing else
+was lost.
+
+That four-skip description is the original-base scope. #1198 later consolidated
+`edge_id_for_output` and `target_for_output` into shared logic, so the final
+tree carries two skips (`insert_edge` and `output_index`); the contract's
+fourteen subjects are two proof-only, one production twin, and eleven shared
+methods. The inventory comparison below records both bases.
 
 ## Constraints
 
@@ -54,6 +61,14 @@ four are gone from the inventory, and nothing else was lost.
   `tests/mutation_selection*` support, `tools/cargo-mutants/`, the caller
   workflow contract, `ci.yml`, the developers' guide, and this plan, stop and
   re-plan.
+
+  Scope revision recorded 2026-12-02 at assessment: the implementation
+  necessarily also adds the `mutants` dependency and the `quote`/`proc-macro2`
+  development dependencies to `Cargo.toml` and `Cargo.lock`, the
+  `test-mutation-selection` Makefile target and its target-contract entry, and
+  the caller workflow's `cargo-mutants-version` input. These are part of the
+  accepted design rather than out-of-scope drift; the original list omitted the
+  dependency and target plumbing.
 - Oracle: if the pinned tool cannot answer the selection question through
   `--list --json`, stop rather than fall back to source inspection.
 - Kani compatibility: if the attributes break the Kani lane, stop; that lane is
@@ -250,5 +265,6 @@ mutation lane's and the proof lane's business, and the guide says so.
 its 900 s prewarm allowance under compile-admission starvation, with zero
 compilation units admitted in the second run. The one thing this change could
 have broken there — line shifts displacing the committed proof patches — was
-checked directly: all 30 patches still pass `git apply --check`. The timeout is
-filed as separate work rather than recorded as a pass.
+checked directly: all 43 patches on the final tree pass `git apply --check`
+(the original base had 30). The timeout is filed as separate work rather than
+recorded as a pass.

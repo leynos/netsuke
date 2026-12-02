@@ -60,6 +60,11 @@ jobs:
       # Match the CI baseline (`make test` runs --all-features) so
       # feature-gated tests (legacy-digests) run against mutants.
       extra-args: "--all-features"
+      # Pin the tool the selection contract verifies. The shared workflow's
+      # default is 27.1.0 today, but an explicit value stops the lane and
+      # tools/cargo-mutants/VERSION drifting apart. The workflow contract
+      # asserts this value equals that file.
+      cargo-mutants-version: "27.1.0"
       # Install the pinned mold through setup-rust, which appends it to
       # GITHUB_PATH for every later step. Every build target here depends
       # on the `check-build-tools` prerequisite, so without this the
