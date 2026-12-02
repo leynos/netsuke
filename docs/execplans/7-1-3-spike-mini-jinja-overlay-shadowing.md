@@ -371,6 +371,19 @@ a failure; record infrastructure faults separately from semantic failures.
   handoff sub-bullets. Raised issues #1236 (macro call-block order dependence)
   and #1237 (inaccurate ADR-0009 statement). `docs/users-guide.md` is unchanged
   because the spike adds no user-visible behaviour.
+- [x] (2026-12-02) Third completeness assessment (assessment ID
+  `epm-1088-3b53f4daa-completeness-followup-20261202`) returned "not yet
+  complete" on three findings. All three are repaired: the raw scan now
+  examines each `{%` independently in `substitution/raw.rs` and has an
+  embedded-statement installation regression, so an opener such as `{% ignored`
+  before `endraw` cannot hide a recursive call; the execution record carries
+  the genuine pre-EP-M3 listing (291 at `29cac7ee3` versus 296 at the final
+  head) and twelve complete patches with file and hunk headers verified with
+  `git apply --check`; and INV-7 and D23 claim only the extra frame and the
+  measured 82/81 exemplar, with A5/A6 as sampled non-boundary coverage. Owner
+  acceptance of D16 (28 code files, 5,661 net lines) and D23 is required and
+  escalated; it cannot be obtained in this run because the interactive request
+  to the plan owner was aborted.
 
 ## Surprises & discoveries
 
@@ -1913,6 +1926,18 @@ and the final implementation commits.
   earlier heads, and the failing examples are exactly the two documented in
   `Progress` (2026-11-30). `cs delta f50c3e8ed` reports no findings, and every
   substitution file scores 10.00.
+- Final-candidate gate run (2026-12-02) at `099b572f7`, all on the same
+  candidate and each exiting 0: `make check-fmt`, `make typecheck`, `make lint`,
+  `make doc-coverage` (98.40%), `make test` (7162 nextest tests passed, 12
+  skipped, plus doctests), `make proptest`, `make markdownlint`, and
+  `make nixie`. The substitution filter `test(/macros::substitution/)` ran 92
+  tests under the all-features gate and 92 under the default feature set, all
+  passing
+  (`/tmp/subst-default-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
+  `make test-workflow-contracts` was not rerun locally for this candidate; the
+  hosted workflow-contracts job is green for this head. `cs delta f50c3e8ed`
+  reports no findings. Hosted CI reports 23 checks passed and 9 skipped, with
+  none pending or failed.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
   `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
