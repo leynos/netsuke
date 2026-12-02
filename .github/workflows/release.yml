@@ -27,10 +27,10 @@ name: Release Binary
         description: >-
           The Netsuke ref the downstream migration canaries build. Empty, the
           default, builds the commit this run is for. `auto` selects the
-          newest `-rcN` tag while it is also the newest version tag, and
+          newest RC by numeric sequence while it is also the newest version tag, and
           otherwise `main`. Any other value is resolved as a Git ref, and a
           branch name also as its `origin/` remote-tracking branch. A
-          publishing run admits only canaries that built its own commit.
+          publishing run always builds its own commit.
         required: false
         type: string
         default: ''
@@ -642,6 +642,7 @@ jobs:
       github.event_name != 'pull_request' ||
       github.event.action == 'ready_for_review' ||
       github.event.action == 'reopened'
+    needs: metadata
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -687,7 +688,8 @@ jobs:
       - id: resolve
         name: Resolve the release candidate
         env:
-          CANDIDATE_REF: ${{ inputs.candidate-ref }}
+          CANDIDATE_REF: >-
+            ${{ needs.metadata.outputs.should_publish != 'true' && inputs.candidate-ref || '' }}
         # Run from the caller's checkout, so Git resolves its refs, but with
         # `--no-config`, so its `uv.toml` cannot redirect uv.
         run: >-
@@ -871,10 +873,59 @@ jobs:
           netsuke-commit: ${{ needs.release-candidate.outputs.commit }}
           netsuke-version: ${{ needs.release-candidate.outputs.version }}
 
+  release-history-scan:
+    # Scan all ancestors of the exact candidate on an unshallowed checkout.
+    # Match the canary rehearsal events so maintainers can exercise the scan
+    # before a tag push.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.action == 'ready_for_review' ||
+      github.event.action == 'reopened'
+    needs: metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      admission-proof: ${{ steps.scan.outputs.admission-proof }}
+    steps:
+      - uses: >-
+          actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        # v7.0.1
+        with:
+          ref: ${{ needs.metadata.outputs.candidate_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scan
+        name: Scan the candidate history with pinned Gitleaks
+        shell: bash
+        env:
+          CANDIDATE_COMMIT: ${{ needs.metadata.outputs.candidate_commit }}
+          GITLEAKS_VERSION: '8.30.1'
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          actual_commit="$(git rev-parse HEAD)"
+          test "$actual_commit" = "$CANDIDATE_COMMIT"
+          test "$(git rev-parse --is-shallow-repository)" = false
+          scan_dir="$(mktemp -d "$RUNNER_TEMP/netsuke-history.XXXXXXXX")"
+          archive="$scan_dir/gitleaks.tar.gz"
+          release="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl --fail --silent --show-error --location --max-time 120 \
+            --output "$archive" "$release/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          printf '%s  %s\n' "$GITLEAKS_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$scan_dir" gitleaks
+          printf '[extend]\nuseDefault = true\n' >"$scan_dir/config.toml"
+          "$scan_dir/gitleaks" git --redact=100 --no-banner --ignore-gitleaks-allow \
+            --config "$scan_dir/config.toml" --gitleaks-ignore-path "$scan_dir" \
+            --log-opts "--full-history --diff-merges=first-parent $actual_commit" .
+          printf 'admission-proof=%s %s\n' \
+            "$actual_commit" "$(date -u +%FT%TZ)" >>"$GITHUB_OUTPUT"
+
   release-admission-evidence:
-    # The release-admission evidence producer. It reads every downstream
-    # canary's provenance record and writes the schema-1 manifest the admission
-    # gate verifies, declaring one result per canary: a failure, never an
+    # Combine the scan and package job outputs with the downstream provenance
+    # records in the schema-1 manifest the admission gate verifies. Each
+    # downstream canary has one result: a failure, never an
     # omission, when a canary failed, was skipped, or built another candidate.
     # It runs whatever the canaries concluded, so a failed canary reaches
     # admission as a refused result rather than as a skipped job.
@@ -890,6 +941,8 @@ jobs:
       - metadata
       - downstream-canaries
       - downstream-canaries-windows
+      - release-history-scan
+      - package-crate
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -929,6 +982,10 @@ jobs:
           RELEASE_TAG: ${{ needs.metadata.outputs.release_tag || github.ref_name }}
           LINUX_RESULT: ${{ needs.downstream-canaries.result }}
           WINDOWS_RESULT: ${{ needs.downstream-canaries-windows.result }}
+          HISTORY_SCAN_RESULT: ${{ needs.release-history-scan.result }}
+          HISTORY_SCAN_PROOF: ${{ needs.release-history-scan.outputs.admission-proof }}
+          RELEASE_CANDIDATE_RESULT: ${{ needs.package-crate.result }}
+          RELEASE_CANDIDATE_PROOF: ${{ needs.package-crate.outputs.admission-proof }}
         run: >-
           uv run --no-config --no-project --script
           gate/.github/scripts/write_release_admission_evidence.py
@@ -936,6 +993,8 @@ jobs:
           --tag "$RELEASE_TAG" --run-id "$GITHUB_RUN_ID"
           --provenance-dir "$RUNNER_TEMP/downstream-canary-provenance"
           --linux-result "$LINUX_RESULT" --windows-result "$WINDOWS_RESULT"
+          --history-scan-result "$HISTORY_SCAN_RESULT" --history-scan-proof "$HISTORY_SCAN_PROOF"
+          --release-candidate-result "$RELEASE_CANDIDATE_RESULT" --release-candidate-proof "$RELEASE_CANDIDATE_PROOF"
           --output "$RUNNER_TEMP/release-admission-evidence/evidence.json"
           --github-output "$GITHUB_OUTPUT"
       - name: Upload the release-admission evidence
@@ -962,6 +1021,8 @@ jobs:
     # explicitly; this job installs no `mold`.
     env:
       NETSUKE_PLATFORM_LINKER: '1'
+    outputs:
+      admission-proof: ${{ steps.admission_proof.outputs.admission-proof }}
     steps:
       - uses: >-
           actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1031,6 +1092,17 @@ jobs:
         if: always()
         shell: bash
         run: printf 'ended_ns=%s\n' "$(date +%s%N)" >>"$GITHUB_OUTPUT"
+      - id: admission_proof
+        name: Record candidate packaging evidence
+        shell: bash
+        env:
+          CANDIDATE_COMMIT: ${{ needs.metadata.outputs.candidate_commit }}
+        run: |
+          set -euo pipefail
+          actual_commit="$(git rev-parse HEAD)"
+          test "$actual_commit" = "$CANDIDATE_COMMIT"
+          printf 'admission-proof=%s %s\n' \
+            "$actual_commit" "$(date -u +%FT%TZ)" >>"$GITHUB_OUTPUT"
       - name: Record release operation observability
         if: always()
         env:

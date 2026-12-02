@@ -8,6 +8,7 @@ pin the producer's one obligation: every downstream canary is declared, and
 only a canary that passed against this release's commit is declared a success.
 """
 
+import datetime as dt
 import hashlib
 import importlib.util
 import json
@@ -55,6 +56,7 @@ RELEASE = {
     "tag": "v0.1.0",
     "run-id": "1234",
 }
+PRODUCERS = ("history-scan", "release-candidate")
 
 
 def _record(canary: str, *, commit: str = COMMIT, passed: bool = True) -> object:
@@ -89,19 +91,26 @@ def _produce(
     tmp_path: Path,
     records: cabc.Mapping[str, object],
     *,
-    linux: str = "success",
-    windows: str = "success",
+    job_flags: cabc.Mapping[str, str] | None = None,
 ) -> tuple[manifest.Manifest, bytes, str]:
     """Run the producer and return the parsed manifest, its bytes and digest."""
     provenance = tmp_path / "provenance"
     _write_records(provenance, records)
     output = tmp_path / "evidence" / "evidence.json"
     github_output = tmp_path / "github-output"
-    arguments = [f"--{name}={value}" for name, value in RELEASE.items()]
+    defaults = {
+        **dict.fromkeys(
+            (f"{name}-result" for name in ("linux", "windows", *PRODUCERS)),
+            "success",
+        ),
+        **dict.fromkeys((f"{name}-proof" for name in PRODUCERS), ""),
+    }
+    arguments = [
+        f"--{name}={value}"
+        for name, value in {**RELEASE, **defaults, **(job_flags or {})}.items()
+    ]
     arguments += [
         f"--provenance-dir={provenance}",
-        f"--linux-result={linux}",
-        f"--windows-result={windows}",
         f"--output={output}",
         f"--github-output={github_output}",
     ]
@@ -129,9 +138,7 @@ def test_passing_canaries_are_declared_successes_and_attributed(
 ) -> None:
     """Every passing canary is a success, and the digest names the file.
 
-    The producer declares only the downstream results it observed: the RFC
-    0005 results have producers of their own, so the verifier still reports
-    them missing, which keeps publication closed until those producers exist.
+    No scan or package proof is supplied, so both results remain missing.
     """
     parsed, document, digest = _produce(tmp_path, _passing_records())
 
@@ -152,7 +159,59 @@ def test_passing_canaries_are_declared_successes_and_attributed(
     )
     assert evidence.verify(parsed, candidate).error_category == (
         policy.ErrorCategory.MISSING_EVIDENCE
-    ), "the history scan and release-candidate results are not this producer's"
+    ), "the verifier must require the history scan and release candidate"
+
+
+@pytest.mark.parametrize("name", PRODUCERS)
+@pytest.mark.parametrize(
+    ("defect", "expected_category"),
+    [
+        ("none", policy.ErrorCategory.NONE),
+        ("failed", policy.ErrorCategory.UNKNOWN),
+        ("missing", policy.ErrorCategory.MISSING_EVIDENCE),
+        ("stale", policy.ErrorCategory.STALE_EVIDENCE),
+        ("commit", policy.ErrorCategory.UNKNOWN),
+        ("malformed", policy.ErrorCategory.UNKNOWN),
+    ],
+)
+def test_real_verifier_checks_each_producer_proof(
+    tmp_path: Path, name: str, defect: str, expected_category: policy.ErrorCategory
+) -> None:
+    """Run the verifier against candidate-bound proof from each job."""
+    completed = dt.datetime.now(dt.UTC).replace(microsecond=0)
+    passing = f"{COMMIT} {completed.isoformat()}"
+    proofs = dict.fromkeys(PRODUCERS, passing)
+    proofs[name] = {
+        "missing": "",
+        "stale": f"{COMMIT} {(completed - dt.timedelta(days=2)).isoformat()}",
+        "commit": passing.replace(COMMIT, OTHER_COMMIT),
+        "malformed": f"{COMMIT} yesterday",
+    }.get(defect, passing)
+    job_flags = {f"{kind}-proof": proof for kind, proof in proofs.items()}
+    job_flags[f"{name}-result"] = "failure" if defect == "failed" else "success"
+    parsed, _, _ = _produce(tmp_path, _passing_records(), job_flags=job_flags)
+    candidate = evidence.Candidate(
+        repository=RELEASE["repository"],
+        commit=COMMIT,
+        tag=RELEASE["tag"],
+        run_id=RELEASE["run-id"],
+    )
+
+    freshness = evidence.classify_freshness(
+        parsed,
+        now=completed.timestamp(),
+        max_age_seconds=evidence.DEFAULT_EVIDENCE_MAX_AGE_SECONDS,
+    )
+    verdict = (
+        freshness
+        if freshness.outcome == policy.Outcome.FAILURE
+        else evidence.verify(parsed, candidate)
+    )
+    assert verdict.error_category == expected_category, f"{name}: {defect}"
+    if defect == "none":
+        assert parsed.results[name.replace("-", "_")].observed_at == completed, (
+            "the verifier must see the producer's actual completion time"
+        )
 
 
 @pytest.mark.parametrize(
@@ -201,7 +260,7 @@ def test_an_unproven_canary_is_declared_a_failure(
         if record is not None
     }
 
-    parsed, _, _ = _produce(tmp_path, merged, linux=linux)
+    parsed, _, _ = _produce(tmp_path, merged, job_flags={"linux-result": linux})
 
     expected = dict.fromkeys(downstream.RESULTS, "success")
     expected[downstream.result_name(failed)] = "failure"
@@ -224,7 +283,11 @@ def test_a_job_that_did_not_succeed_fails_its_canaries(
     A record can be uploaded before a later step fails the job, so the job's
     own result is required as well.
     """
-    parsed, _, _ = _produce(tmp_path, _passing_records(), linux=linux, windows=windows)
+    parsed, _, _ = _produce(
+        tmp_path,
+        _passing_records(),
+        job_flags={"linux-result": linux, "windows-result": windows},
+    )
 
     expected = {
         downstream.result_name(canary): (

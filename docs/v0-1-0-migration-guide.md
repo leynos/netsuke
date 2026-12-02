@@ -1849,9 +1849,10 @@ input, because the producer runs inside the workflow; a caller that expected a
 publish to proceed now sees the admission job fail and every job that writes
 skipped. The admission job also runs the gate from this repository's own
 workflow commit, so a calling workflow cannot supply an older or modified gate
-that reports a more favourable decision. The `history_scan` and
-`release_candidate` results still have no producer, so publication stays
-unavailable until both exist.
+that reports a more favourable decision. The manifest includes the
+`history_scan` result from the candidate's full-history scan and the
+`release_candidate` result from candidate packaging and offline validation.
+Publication remains unavailable while the interim producer-trust block stands.
 
 See [Install Netsuke](users-guide.md#install-netsuke) for the caller-visible
 rules and the conditions the manifest must satisfy.

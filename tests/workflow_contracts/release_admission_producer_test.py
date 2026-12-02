@@ -22,6 +22,7 @@ import sys
 import typing as typ
 
 import pytest
+from actions_expression_evaluator import evaluate_expression
 from workflow_loading import (
     RELEASE_WORKFLOW_PATH,
     REPO_ROOT,
@@ -38,6 +39,7 @@ if typ.TYPE_CHECKING:
 PRODUCER_JOB = "release-admission-evidence"
 ADMISSION_JOB = "release-admission-canaries"
 CANARY_JOBS = ("downstream-canaries", "downstream-canaries-windows")
+PROOF_JOBS = ("release-history-scan", "package-crate")
 #: Every canary row, Linux then Windows, as the verifier must require them.
 LINUX_CANARIES = (
     "repovec-appliance",
@@ -170,8 +172,8 @@ def test_producer_runs_after_every_canary_whatever_they_concluded() -> None:
     it; only a cancelled run or a failed metadata job stops it.
     """
     job = workflow_job(_release(), PRODUCER_JOB)
-    assert job.get("needs") == ["metadata", *CANARY_JOBS], (
-        "the producer must wait for metadata and both canary jobs"
+    assert job.get("needs") == ["metadata", *CANARY_JOBS, *PROOF_JOBS], (
+        "the producer must wait for metadata, both canary jobs and both proof jobs"
     )
     assert job.get("if") == PRODUCER_GUARD, (
         "the producer must run whatever the canaries concluded"
@@ -209,6 +211,47 @@ def test_producer_runs_this_repositorys_script_and_publishes_its_digest() -> Non
     )
     assert upload.get("if-no-files-found") == "error", (
         "a missing manifest must fail the producer"
+    )
+
+
+@pytest.mark.parametrize(
+    ("job_name", "prefix", "step_id"),
+    [
+        ("release-history-scan", "HISTORY_SCAN", "scan"),
+        ("package-crate", "RELEASE_CANDIDATE", "admission_proof"),
+    ],
+)
+def test_producer_reads_proof_from_the_job_that_performed_the_check(
+    job_name: str, prefix: str, step_id: str
+) -> None:
+    """Keep admission evidence on the direct job-output path."""
+    job = workflow_job(_release(), job_name)
+    assert job.get("permissions") == {"contents": "read"}, (
+        f"{job_name} must remain read-only"
+    )
+    assert job.get("outputs") == {
+        "admission-proof": "${{ steps." + step_id + ".outputs.admission-proof }}"
+    }, f"{job_name} must publish the checked revision and completion time"
+    write = _step(PRODUCER_JOB, "Write the release-admission evidence")
+    env = require_mapping(write.get("env"), "manifest environment")
+    assert env.get(f"{prefix}_PROOF") == (
+        "${{ needs." + job_name + ".outputs.admission-proof }}"
+    ), f"manifest proof must come from {job_name}'s own output"
+    assert env.get(f"{prefix}_RESULT") == "${{ needs." + job_name + ".result }}", (
+        f"manifest must also consider {job_name}'s final conclusion"
+    )
+
+
+def test_history_scan_checks_out_every_ancestor_of_the_candidate() -> None:
+    """Keep the scan on the run's candidate and prevent a shallow checkout."""
+    checkout_step, *_ = job_steps(_release(), "release-history-scan")
+    checkout = require_mapping(checkout_step.get("with"), "scan checkout")
+    assert checkout.get("ref") == "${{ needs.metadata.outputs.candidate_commit }}", (
+        "history scan must scan the same commit the admission gate evaluates"
+    )
+    assert checkout.get("fetch-depth") == 0, "history scan needs the full ancestry"
+    assert checkout.get("persist-credentials") is False, (
+        "history scan tools must not inherit the checkout token"
     )
 
 
@@ -262,6 +305,32 @@ def test_release_candidate_runs_this_repositorys_resolver() -> None:
     )
     assert "--no-config" in str(resolve.get("run")), (
         "the caller's uv configuration must not apply"
+    )
+
+
+@pytest.mark.parametrize(
+    ("publish", "candidate_ref", "expected"),
+    [
+        ("true", "auto", ""),
+        ("true", "refs/tags/v0.1.0-rc2", ""),
+        ("false", "auto", "auto"),
+        ("false", "refs/tags/v0.1.0-rc2", "refs/tags/v0.1.0-rc2"),
+    ],
+)
+def test_only_rehearsals_get_a_candidate_override(
+    publish: str, candidate_ref: str, expected: str
+) -> None:
+    """Keep the caller's rehearsal input out of the publishing candidate."""
+    resolve = _step("release-candidate", "Resolve the release candidate")
+    env = require_mapping(resolve.get("env"), "resolver environment")
+    expression = str(env["CANDIDATE_REF"])
+    context = {
+        "needs": {"metadata": {"outputs": {"should_publish": publish}}},
+        "inputs": {"candidate-ref": candidate_ref},
+    }
+
+    assert evaluate_expression(expression, context) == expected, (
+        "publishing must pass the empty request that resolves GITHUB_SHA"
     )
 
 
