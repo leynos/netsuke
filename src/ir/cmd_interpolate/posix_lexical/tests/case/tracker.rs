@@ -36,8 +36,12 @@ fn keyword_after_a_long_continuation_run_is_recognised() {
     let template =
         format!("echo \"$(coproc \"jobs\" c{run}ase x in x) echo {INS_TOKEN} ;; esac)\"");
     for interpolate in both_interpolators() {
-        let error = interpolate(&template, &hostile_bash_bindings())
-            .expect_err("a continued keyword after a long run must fail closed");
+        let error = interpolate(
+            &template,
+            &hostile_bash_bindings(),
+            &mut RecipeExpansionBudget::default(),
+        )
+        .expect_err("a continued keyword after a long run must fail closed");
         assert!(
             matches!(error, IrGenError::InvalidCommand { .. }),
             "the marker must not be lowered for the outer quote context: {error:?}"
@@ -76,7 +80,12 @@ fn case_in_a_comment_does_not_open_a_construct() {
     let expected = "echo $(printf x # case\n) y input";
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(&template, &bindings()).expect("a commented 'case' is not a keyword"),
+            interpolate(
+                &template,
+                &bindings(),
+                &mut RecipeExpansionBudget::default()
+            )
+            .expect("a commented 'case' is not a keyword"),
             expected,
             "a commented 'case' must not open a construct"
         );
@@ -171,7 +180,7 @@ fn unquoted_power_shell_case_boundary_fails_closed() {
     let template = format!("Write-Output $(Write-Output case)#{INS_TOKEN}");
 
     for interpolate in both_interpolators() {
-        let error = interpolate(&template, &bindings)
+        let error = interpolate(&template, &bindings, &mut RecipeExpansionBudget::default())
             .expect_err("an unquoted PowerShell case boundary must fail closed");
         assert!(
             matches!(error, IrGenError::AmbiguousSubstitutionBoundary { .. }),
@@ -196,7 +205,7 @@ fn power_shell_boundary_scan_does_not_fold_continuations() {
     let template = "Write-Output $(Write-Output ' c\\\nase ')#value";
 
     for interpolate in both_interpolators() {
-        let output = interpolate(template, &bindings)
+        let output = interpolate(template, &bindings, &mut RecipeExpansionBudget::default())
             .expect("PowerShell preserves the backslash and newline");
         assert_eq!(
             output, template,
@@ -272,8 +281,12 @@ fn process_substitution_subject_keeps_the_substitution_boundary() {
 
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(&template, &bindings())
-                .expect("a process substitution is a supported case subject"),
+            interpolate(
+                &template,
+                &bindings(),
+                &mut RecipeExpansionBudget::default()
+            )
+            .expect("a process substitution is a supported case subject"),
             expected,
             "the marker after the real closer must lower to its path"
         );
@@ -330,19 +343,30 @@ fn pattern_list_grammar_keeps_the_substitution_boundary(
     for interpolate in both_interpolators() {
         let Some(context) = rejection else {
             assert_eq!(
-                interpolate(&expanded, &bindings()).expect(acceptance),
+                interpolate(
+                    &expanded,
+                    &bindings(),
+                    &mut RecipeExpansionBudget::default()
+                )
+                .expect(acceptance),
                 expanded,
                 "a supported `case` substitution must keep its text"
             );
             continue;
         };
-        let error = interpolate(&expanded, &hostile).expect_err(context);
+        let error = interpolate(&expanded, &hostile, &mut RecipeExpansionBudget::default())
+            .expect_err(context);
         assert!(
             matches!(error, IrGenError::InvalidCommand { .. }),
             "the marker must not be lowered for the outer quote context: {error:?}"
         );
         assert!(
-            interpolate(&expanded, &bindings()).is_err(),
+            interpolate(
+                &expanded,
+                &bindings(),
+                &mut RecipeExpansionBudget::default()
+            )
+            .is_err(),
             "a marker inside the substitution must stay inside it"
         );
     }

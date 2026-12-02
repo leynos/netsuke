@@ -5,9 +5,8 @@
 //! path semantics. PowerShell scripts use `SubstitutionTraversal` instead.
 
 use super::{
-    CommandBindings, IrGenError, Placeholder, QuoteContext, RejectionReason, append_binding,
-    budget::RecipeExpansionBudget,
-    find_script_substitution, invalid_command_error,
+    BindingCharge, BindingSite, IrGenError, Placeholder, PlaceholderTraversal, QuoteContext,
+    RejectionReason, find_script_substitution, invalid_command_error,
     posix_lexical::{
         InertCharacterOutcome, PosixCharacter, PosixLexicalState, SourceChar,
         ansic_quote_is_ambiguous,
@@ -33,10 +32,8 @@ pub(super) struct ScriptSubstitutionTraversal<'template, 'bindings, 'budget> {
     template: &'template str,
     /// Retain the single character buffer traversed by the pass.
     chars: &'template [char],
-    /// Reuse shell-specific path substitutions prepared for the enclosing recipe.
-    bindings: &'bindings CommandBindings,
-    /// Charge every binding append against the lowering pass's shared ceiling.
-    budget: &'budget mut RecipeExpansionBudget,
+    /// Charge and append shell-specific path substitutions.
+    charge: BindingCharge<'bindings, 'budget>,
     /// Accumulate substituted output without a second traversal.
     output: String,
     /// Record the active ordinary POSIX shell quoting mode.
@@ -69,14 +66,12 @@ impl<'template, 'bindings, 'budget> ScriptSubstitutionTraversal<'template, 'bind
     pub(super) fn new(
         template: &'template str,
         chars: &'template [char],
-        bindings: &'bindings CommandBindings,
-        budget: &'budget mut RecipeExpansionBudget,
+        charge: BindingCharge<'bindings, 'budget>,
     ) -> Self {
         Self {
             template,
             chars,
-            bindings,
-            budget,
+            charge,
             output: String::with_capacity(template.len()),
             quote_context: ShellQuoteContext::Unquoted,
             backtick_region: None,
@@ -289,12 +284,12 @@ impl<'template, 'bindings, 'budget> ScriptSubstitutionTraversal<'template, 'bind
             // An ANSI-C site is rejected above, so this arm is unreachable.
             ShellQuoteContext::AnsiC => QuoteContext::AnsiC,
         };
-        append_binding(
+        self.charge.append(
             &mut self.output,
-            self.bindings,
-            placeholder,
-            context,
-            self.budget,
+            BindingSite {
+                placeholder,
+                context,
+            },
         )?;
         Ok(pos + skip)
     }
@@ -353,5 +348,15 @@ impl<'template, 'bindings, 'budget> ScriptSubstitutionTraversal<'template, 'bind
     /// Finish the traversal and return the generated shell text.
     pub(super) fn finish(self) -> String {
         self.output
+    }
+}
+
+impl PlaceholderTraversal for ScriptSubstitutionTraversal<'_, '_, '_> {
+    fn append_substitution_at_position(&mut self, pos: usize) -> Result<usize, IrGenError> {
+        ScriptSubstitutionTraversal::append_substitution_at_position(self, pos)
+    }
+
+    fn finish(self) -> String {
+        ScriptSubstitutionTraversal::finish(self)
     }
 }

@@ -11,6 +11,7 @@ use crate::ir::cmd_interpolate::{binding_preparations, reset_binding_preparation
 use crate::ir::{INS_TOKEN, OUTS_TOKEN};
 use crate::manifest;
 use crate::recipe_shell::RecipeShell;
+use rstest::rstest;
 
 /// Render a manifest and lower it under one delayed-expansion ceiling.
 fn lower_with_expansion_limit(yaml: &str, limit: usize) -> Result<BuildGraph, IrGenError> {
@@ -26,7 +27,12 @@ fn lower_with_expansion_limit(yaml: &str, limit: usize) -> Result<BuildGraph, Ir
 }
 
 /// Assert that lowering refused the expansion at the expected ceiling.
-fn assert_budget_exceeded(result: Result<BuildGraph, IrGenError>, expected_limit: u64) {
+fn assert_budget_exceeded(
+    result: Result<BuildGraph, IrGenError>,
+    expected_limit: usize,
+    context: &str,
+) {
+    let expected_limit = u64::try_from(expected_limit).expect("a test budget ceiling must fit u64");
     let error = result.expect_err("delayed binding expansion must exceed the ceiling");
     assert!(
         matches!(
@@ -34,27 +40,37 @@ fn assert_budget_exceeded(result: Result<BuildGraph, IrGenError>, expected_limit
             IrGenError::RecipeExpansionBudgetExceeded { limit, .. }
                 if limit == expected_limit
         ),
-        "unexpected error for a {expected_limit}-byte ceiling: {error:?}"
+        "unexpected error for {context} at a {expected_limit}-byte ceiling: {error:?}"
     );
 }
 
-/// A command that repeats one marker must charge every append.
-#[test]
-fn repeated_markers_in_one_command_share_one_ceiling() {
-    let yaml = concat!(
+/// One manifest shape and the ceiling below its aggregate expansion.
+#[derive(Clone, Copy, Debug)]
+struct AggregateCase {
+    /// Name the aggregate boundary the case exercises.
+    description: &'static str,
+    /// Manifest source that splits the expansion across the boundary.
+    yaml: &'static str,
+    /// Ceiling below the case's aggregate binding bytes.
+    limit: usize,
+}
+
+/// A charge spans every command entry, target, and action in one lowering pass.
+#[rstest]
+#[case::repeated_markers(AggregateCase {
+    description: "two markers in one command",
+    yaml: concat!(
         "netsuke_version: '1.0.0'\n",
         "targets:\n",
         "  - name: out.txt\n",
         "    sources: [a]\n",
         "    command: 'echo {{ ins }} {{ ins }}'\n",
-    );
-    assert_budget_exceeded(lower_with_expansion_limit(yaml, 1), 1);
-}
-
-/// Command-list entries draw from the same ceiling rather than one per entry.
-#[test]
-fn command_list_entries_share_one_ceiling() {
-    let yaml = concat!(
+    ),
+    limit: 1,
+})]
+#[case::command_list(AggregateCase {
+    description: "two command-list entries",
+    yaml: concat!(
         "netsuke_version: '1.0.0'\n",
         "targets:\n",
         "  - name: out.txt\n",
@@ -62,14 +78,12 @@ fn command_list_entries_share_one_ceiling() {
         "    command:\n",
         "      - 'echo {{ ins }}'\n",
         "      - 'echo {{ ins }}'\n",
-    );
-    assert_budget_exceeded(lower_with_expansion_limit(yaml, 1), 1);
-}
-
-/// Two targets sharing a rule draw from the same ceiling.
-#[test]
-fn targets_sharing_a_rule_share_one_ceiling() {
-    let yaml = concat!(
+    ),
+    limit: 1,
+})]
+#[case::shared_rule(AggregateCase {
+    description: "two targets sharing a rule",
+    yaml: concat!(
         "netsuke_version: '1.0.0'\n",
         "rules:\n",
         "  - name: copy\n",
@@ -81,14 +95,12 @@ fn targets_sharing_a_rule_share_one_ceiling() {
         "  - name: out2\n",
         "    sources: [b]\n",
         "    rule: copy\n",
-    );
-    assert_budget_exceeded(lower_with_expansion_limit(yaml, 5), 5);
-}
-
-/// Equivalent actions are charged before deduplication.
-#[test]
-fn equivalent_actions_are_charged_before_deduplication() {
-    let yaml = concat!(
+    ),
+    limit: 5,
+})]
+#[case::equivalent_actions(AggregateCase {
+    description: "two equivalent actions",
+    yaml: concat!(
         "netsuke_version: '1.0.0'\n",
         "rules:\n",
         "  - name: show\n",
@@ -100,8 +112,15 @@ fn equivalent_actions_are_charged_before_deduplication() {
         "  - name: out2\n",
         "    sources: [a]\n",
         "    rule: show\n",
+    ),
+    limit: 1,
+})]
+fn expansion_budget_is_aggregate_across_recipes(#[case] case: AggregateCase) {
+    assert_budget_exceeded(
+        lower_with_expansion_limit(case.yaml, case.limit),
+        case.limit,
+        case.description,
     );
-    assert_budget_exceeded(lower_with_expansion_limit(yaml, 1), 1);
 }
 
 /// A charge equal to the remaining allowance must be admitted.
@@ -143,8 +162,8 @@ fn large_command_list_prepares_path_bindings_once() {
             inputs: &[Utf8PathBuf::from("input")],
             outputs: &[Utf8PathBuf::from("output")],
             shell: RecipeShell::Posix,
+            budget: &mut budget,
         },
-        &mut budget,
     )
     .expect("shell-safe command list should lower");
     assert_eq!(

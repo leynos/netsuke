@@ -52,7 +52,8 @@ fn case_behind_a_compound_command_prefix_keeps_the_substitution_open(
     let bindings = hostile_bash_bindings();
 
     for interpolate in both_interpolators() {
-        let error = interpolate(&template, &bindings).expect_err(context);
+        let error = interpolate(&template, &bindings, &mut RecipeExpansionBudget::default())
+            .expect_err(context);
         assert!(
             matches!(error, IrGenError::InvalidCommand { .. }),
             "the marker must not be lowered for the outer quote context: {error:?}"
@@ -75,8 +76,12 @@ fn coproc_simple_command_keeps_the_case_terminator_a_keyword() {
 
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(&template, &bash_bindings())
-                .expect("Bash accepts this case and closes the substitution after it"),
+            interpolate(
+                &template,
+                &bash_bindings(),
+                &mut RecipeExpansionBudget::default()
+            )
+            .expect("Bash accepts this case and closes the substitution after it"),
             expected,
             "the marker after the real closer must lower to its path"
         );
@@ -149,57 +154,54 @@ fn unreadable_words_keep_the_substitution_open(#[case] substitution: &str, #[cas
     let bindings = hostile_bash_bindings();
 
     for interpolate in both_interpolators() {
-        let error = interpolate(&template, &bindings)
+        let error = interpolate(&template, &bindings, &mut RecipeExpansionBudget::default())
             .expect_err("a marker in the arm must stay encoded for the substitution");
         assert!(
             matches!(error, IrGenError::InvalidCommand { .. }),
             "{context}: the marker must not be lowered for the outer quote context: {error:?}"
         );
         assert!(
-            interpolate(&template, &bash_bindings()).is_err(),
+            interpolate(
+                &template,
+                &bash_bindings(),
+                &mut RecipeExpansionBudget::default()
+            )
+            .is_err(),
             "{context}: a marker inside the substitution must stay inside it"
         );
     }
 }
 
-// Verify a line-continued `esac` still closes the case.
+// Verify line continuations keep their shell meaning around `case`.
 //
 // Bash deletes a backslash-newline pair before tokenizing, so `es\<newline>ac`
 // is the construct's terminator rather than pattern text. Treating every escape
 // as non-literal would leave the construct open past the real closer and reject
-// a marker that the shell reads as ordinary outer text.
-#[test]
-fn continued_esac_still_closes_the_case() {
-    let template = format!("echo \"$(case x in x) printf y ;; es\\\nac)\" {OUTS_TOKEN}");
-    let expected = "echo \"$(case x in x) printf y ;; es\\\nac)\" output";
+// a marker that the shell reads as ordinary outer text. Conversely, the guard
+// still needs a whole-word `in` after the keyword, so argument data that merely
+// spells the keyword with a continuation must keep interpolating.
+#[rstest]
+#[case::continued_esac(
+    format!("echo \"$(case x in x) printf y ;; es\\\nac)\" {OUTS_TOKEN}"),
+    format!("echo \"$(case x in x) printf y ;; es\\\nac)\" output"),
+    "Bash reads the continued esac as the case terminator"
+)]
+#[case::continued_case_argument(
+    format!("echo \"$(echo c\\\nase)\" {OUTS_TOKEN}"),
+    format!("echo \"$(echo c\\\nase)\" output"),
+    "continued argument data must not fail closed"
+)]
+fn continued_case_tokens_keep_their_shell_meaning(
+    #[case] template: String,
+    #[case] expected: String,
+    #[case] expectation: &str,
+) {
     let bindings = bash_bindings();
 
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(&template, &bindings)
-                .expect("Bash reads the continued esac as the case terminator"),
-            expected,
-            "the marker after the real closer must lower to its path"
-        );
-    }
-}
-
-// Verify a continued `case` used as argument data is not rejected.
-//
-// The guard still needs a whole-word `in` after the keyword, so argument data
-// that merely spells the keyword with a continuation must keep interpolating.
-// Rejecting it would make the continuation-aware scan stricter than the
-// construct it is guarding.
-#[test]
-fn continued_case_argument_with_a_later_marker_is_accepted() {
-    let template = format!("echo \"$(echo c\\\nase)\" {OUTS_TOKEN}");
-    let expected = "echo \"$(echo c\\\nase)\" output";
-    let bindings = bash_bindings();
-
-    for interpolate in both_interpolators() {
-        assert_eq!(
-            interpolate(&template, &bindings)
-                .expect("continued argument data must not fail closed"),
+            interpolate(&template, &bindings, &mut RecipeExpansionBudget::default())
+                .expect(expectation),
             expected,
             "the marker after the substitution must lower to its path"
         );
@@ -217,7 +219,7 @@ fn case_argument_without_a_construct_is_accepted() {
     let template = "echo \"$(echo case)\"";
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(template, &bindings())
+            interpolate(template, &bindings(), &mut RecipeExpansionBudget::default())
                 .expect("a 'case' argument with no construct must be accepted"),
             template,
             "argument data must not fail closed: {template}"
@@ -237,7 +239,7 @@ fn prefixed_case_substitution_without_markers_is_accepted(#[case] template: &str
     let bindings = hostile_bash_bindings();
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(template, &bindings)
+            interpolate(template, &bindings, &mut RecipeExpansionBudget::default())
                 .expect("a time- or coproc-prefixed case is supported Bash syntax"),
             template,
             "the prefixed case substitution must be left unchanged: {template}"
@@ -261,7 +263,7 @@ fn marker_after_a_prefixed_case_substitution_is_lowered(#[case] substitution: &s
 
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(&template, &bindings)
+            interpolate(&template, &bindings, &mut RecipeExpansionBudget::default())
                 .expect("a marker after a prefixed case substitution must be lowered"),
             expected,
             "the marker must lower to its path after the real closer"

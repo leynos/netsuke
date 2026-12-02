@@ -186,8 +186,8 @@ impl BuildGraph {
                     inputs: &inputs,
                     outputs: &outputs,
                     shell: context.shell,
+                    budget: &mut *context.expansion_budget,
                 },
-                &mut *context.expansion_budget,
             )?;
 
             let edge = BuildEdge {

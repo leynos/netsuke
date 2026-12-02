@@ -7,8 +7,8 @@
 use proptest::{prelude::*, test_runner::TestCaseError};
 
 use super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, PathSubstitutions, RecipeExpansionBudget,
-    RecipeShell, substitute,
+    BindingCharge, CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, PathSubstitutions,
+    RecipeExpansionBudget, RecipeShell, substitute,
 };
 
 /// Bound every generated template to the documented residual-range maximum.
@@ -132,7 +132,14 @@ pub(super) fn assert_matches_specification(
     bindings: &CommandBindings,
 ) -> Result<(), TestCaseError> {
     let specification = specification(template, bindings);
-    let substitution = substitute(template, bindings, &mut RecipeExpansionBudget::default());
+    let mut budget = RecipeExpansionBudget::default();
+    let substitution = substitute(
+        template,
+        BindingCharge {
+            bindings,
+            budget: &mut budget,
+        },
+    );
 
     match (substitution, specification) {
         (Ok(actual_output), Ok(expected_output)) => prop_assert_eq!(actual_output, expected_output),

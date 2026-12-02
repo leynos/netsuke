@@ -6,9 +6,9 @@
 //! lowering for the active quote context.
 
 use super::{
-    CommandBindings, IrGenError, QuoteContext, RejectionReason, append_binding,
-    budget::RecipeExpansionBudget, command_substitution::CommandSubstitution, find_substitution,
-    invalid_command_error, posix_lexical::PosixLexicalState,
+    BindingCharge, BindingSite, IrGenError, PlaceholderTraversal, QuoteContext, RejectionReason,
+    command_substitution::CommandSubstitution, find_substitution, invalid_command_error,
+    posix_lexical::PosixLexicalState,
 };
 use crate::recipe_shell::RecipeShell;
 
@@ -39,10 +39,8 @@ pub(super) struct SubstitutionTraversal<'template, 'bindings, 'budget> {
     template: &'template str,
     /// Retain the single character buffer traversed by the pass.
     chars: &'template [char],
-    /// Reuse shell-specific path substitutions prepared for the enclosing action.
-    bindings: &'bindings CommandBindings,
-    /// Charge every binding append against the lowering pass's shared ceiling.
-    budget: &'budget mut RecipeExpansionBudget,
+    /// Charge and append shell-specific path substitutions.
+    charge: BindingCharge<'bindings, 'budget>,
     /// Accumulate substituted output without a second traversal.
     output: String,
     /// Record whether the current position is protected by backticks.
@@ -64,25 +62,22 @@ impl<'template, 'bindings, 'budget> SubstitutionTraversal<'template, 'bindings, 
     pub(super) fn new(
         template: &'template str,
         chars: &'template [char],
-        bindings: &'bindings CommandBindings,
-        budget: &'budget mut RecipeExpansionBudget,
+        charge: BindingCharge<'bindings, 'budget>,
     ) -> Self {
-        Self::with_power_shell_fail_closed(template, chars, bindings, budget, false)
+        Self::with_power_shell_fail_closed(template, chars, charge, false)
     }
 
     /// Initialise a traversal that inherits a shared script's fail-closed state.
     pub(super) fn with_power_shell_fail_closed(
         template: &'template str,
         chars: &'template [char],
-        bindings: &'bindings CommandBindings,
-        budget: &'budget mut RecipeExpansionBudget,
+        charge: BindingCharge<'bindings, 'budget>,
         is_fail_closed: bool,
     ) -> Self {
         Self {
             template,
             chars,
-            bindings,
-            budget,
+            charge,
             output: String::with_capacity(template.len()),
             in_backticks: false,
             power_shell_lexical: PowerShellLexicalState::with_inherited_fail_closed(is_fail_closed),
@@ -104,7 +99,7 @@ impl<'template, 'bindings, 'budget> SubstitutionTraversal<'template, 'bindings, 
                 RejectionReason::UnsupportedMarkerPosition,
             )
         })?;
-        if self.bindings.shell == RecipeShell::PowerShell {
+        if self.charge.bindings.shell == RecipeShell::PowerShell {
             let character = PowerShellSourceCharacter::new(self.chars, pos).ok_or_else(|| {
                 invalid_command_error(
                     self.template.to_owned(),
@@ -194,12 +189,12 @@ impl<'template, 'bindings, 'budget> SubstitutionTraversal<'template, 'bindings, 
             return Ok(pos + 1);
         };
         let context = self.active_quote_context();
-        append_binding(
+        self.charge.append(
             &mut self.output,
-            self.bindings,
-            placeholder,
-            context,
-            self.budget,
+            BindingSite {
+                placeholder,
+                context,
+            },
         )?;
         Ok(pos + skip)
     }
@@ -207,6 +202,16 @@ impl<'template, 'bindings, 'budget> SubstitutionTraversal<'template, 'bindings, 
     /// Finish the traversal and return the generated shell text.
     pub(super) fn finish(self) -> String {
         self.output
+    }
+}
+
+impl PlaceholderTraversal for SubstitutionTraversal<'_, '_, '_> {
+    fn append_substitution_at_position(&mut self, pos: usize) -> Result<usize, IrGenError> {
+        SubstitutionTraversal::append_substitution_at_position(self, pos)
+    }
+
+    fn finish(self) -> String {
+        SubstitutionTraversal::finish(self)
     }
 }
 // weave: run 'weave explain src/ir/cmd_interpolate/substitution/mod.rs' for per-hunk detail, 'weave check' to verify your resolution

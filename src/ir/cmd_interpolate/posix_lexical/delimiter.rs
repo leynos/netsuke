@@ -10,10 +10,9 @@
 //! at: a mis-tracked terminator would let marker lowering resume inside text
 //! the shell still holds as heredoc data.
 
-use super::super::{
-    CommandBindings, Placeholder, QuoteContext, append_binding, budget::RecipeExpansionBudget,
-    find_substitution,
-};
+use std::ops::Range;
+
+use super::super::{BindingCharge, BindingSite, Placeholder, QuoteContext, find_substitution};
 use super::{
     DelimiterRejection, EscapeBeforeMarker, HeredocRenderError, SourceChar,
     backslash_escapes_marker,
@@ -204,36 +203,35 @@ fn escaped_character(chars: &[char], pos: usize) -> Result<char, DelimiterReject
 /// pass's shared byte ceiling.
 pub(super) fn render_delimiter(
     chars: &[char],
-    start: usize,
-    end: usize,
-    bindings: &CommandBindings,
-    budget: &mut RecipeExpansionBudget,
+    word: Range<usize>,
+    mut charge: BindingCharge<'_, '_>,
 ) -> Result<String, HeredocRenderError> {
     let mut rendered = String::new();
     let mut quote_context = DelimiterQuoteContext::Unquoted;
-    let mut pos = start;
-    while pos < end
+    let mut pos = word.start;
+    while pos < word.end
         && let Some(ch) = chars.get(pos).copied()
     {
         let is_single_quoted = matches!(quote_context, DelimiterQuoteContext::Single);
-        if backslash_escapes_marker(chars, pos, is_single_quoted, Some(end)) {
+        if backslash_escapes_marker(chars, pos, is_single_quoted, Some(word.end)) {
             return Err(HeredocRenderError::Escape(EscapeBeforeMarker));
         }
-        if let Some(next) = escaped_delimiter_character(chars, pos, end, quote_context) {
+        if let Some(next) = escaped_delimiter_character(chars, pos, word.end, quote_context) {
             rendered.push(ch);
             rendered.push(next);
             pos += 2;
             continue;
         }
-        if let Some((placeholder, skip)) = matching_delimiter_marker(chars, pos, end) {
-            append_binding(
-                &mut rendered,
-                bindings,
-                placeholder,
-                quote_context.into(),
-                budget,
-            )
-            .map_err(HeredocRenderError::Budget)?;
+        if let Some((placeholder, skip)) = matching_delimiter_marker(chars, pos, word.end) {
+            charge
+                .append(
+                    &mut rendered,
+                    BindingSite {
+                        placeholder,
+                        context: quote_context.into(),
+                    },
+                )
+                .map_err(HeredocRenderError::Budget)?;
             pos += skip;
             continue;
         }

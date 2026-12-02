@@ -26,7 +26,8 @@ fn migration_remedies_preserve_the_recipe_text(#[case] template: &str) {
     let bindings = bindings();
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(template, &bindings).expect("the documented remedy must be accepted"),
+            interpolate(template, &bindings, &mut RecipeExpansionBudget::default())
+                .expect("the documented remedy must be accepted"),
             template,
             "the documented remedy must leave the recipe unchanged: {template}"
         );
@@ -59,7 +60,7 @@ fn case_substitution_without_comment_boundary_is_accepted() {
     let expected = "echo $(case x in x) :;; esac) y input";
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(&template, &bindings)
+            interpolate(&template, &bindings, &mut RecipeExpansionBudget::default())
                 .expect("a complete case substitution without ')#' must be accepted"),
             expected,
             "a complete case substitution without a comment boundary must be accepted"
@@ -132,7 +133,8 @@ fn case_arm_markers_inside_substitutions_are_refused(
     let expanded = template.replace("{INS_TOKEN}", INS_TOKEN);
     let bindings = hostile_posix_bindings();
     for interpolate in interpolators.select() {
-        let error = interpolate(&expanded, &bindings).expect_err(context);
+        let error = interpolate(&expanded, &bindings, &mut RecipeExpansionBudget::default())
+            .expect_err(context);
         assert!(
             matches!(error, IrGenError::InvalidCommand { .. }),
             "the marker must not be lowered for the outer quote context: {error:?}"
@@ -163,7 +165,8 @@ fn supported_case_subjects_keep_the_substitution_boundary(#[case] substitution: 
     let expected = format!("echo \"$({substitution}\" input");
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(&template, &bindings).expect("a quoted subject is a supported case header"),
+            interpolate(&template, &bindings, &mut RecipeExpansionBudget::default())
+                .expect("a quoted subject is a supported case header"),
             expected,
             "a supported case substitution must keep its text and lower the outer marker"
         );
@@ -234,7 +237,7 @@ fn ambiguous_boundary_diagnostic_reports_position_past_the_snippet_limit() {
     let bindings = hostile_posix_bindings();
 
     for interpolate in both_interpolators() {
-        let error = interpolate(&template, &bindings)
+        let error = interpolate(&template, &bindings, &mut RecipeExpansionBudget::default())
             .expect_err("an ambiguous boundary past the snippet limit must fail closed");
         let IrGenError::AmbiguousSubstitutionBoundary { position, message } = error else {
             panic!("unexpected error: {error:?}");
@@ -309,7 +312,7 @@ fn brace_grouped_case_substitution_without_markers_is_accepted() {
     let bindings = bindings();
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(template, &bindings)
+            interpolate(template, &bindings, &mut RecipeExpansionBudget::default())
                 .expect("a case inside a brace group is supported shell syntax"),
             template,
             "a brace-grouped case substitution must be left unchanged: {template}"
@@ -328,8 +331,12 @@ fn marker_after_a_brace_grouped_case_substitution_is_lowered() {
     let expected = "echo \"$( { case x in x) printf y ;; esac; } )\" output";
     for interpolate in both_interpolators() {
         assert_eq!(
-            interpolate(&template, &bindings())
-                .expect("a marker after the grouped substitution must be lowered"),
+            interpolate(
+                &template,
+                &bindings(),
+                &mut RecipeExpansionBudget::default()
+            )
+            .expect("a marker after the grouped substitution must be lowered"),
             expected,
             "a marker after the grouped substitution must lower to its path"
         );

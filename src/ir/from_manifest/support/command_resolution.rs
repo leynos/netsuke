@@ -8,19 +8,20 @@ use super::{ActionBindings, RecipeShell};
 use crate::ast::{CommandIsolation, StringOrList};
 use crate::ir::IrGenError;
 use crate::ir::cmd_interpolate::{
-    CommandBindings, PowerShellListCarry, RecipeExpansionBudget, interpolate_command_with_bindings,
-    interpolate_script_with_bindings, interpolate_shared_power_shell_entry,
+    BindingCharge, CommandBindings, PowerShellListCarry, RecipeExpansionBudget,
+    interpolate_command_with_bindings, interpolate_script_with_bindings,
+    interpolate_shared_power_shell_entry,
 };
 
 /// Resolves input and output bindings in every command representation.
 pub(super) fn resolve_command(
     command: StringOrList,
-    bindings: ActionBindings<'_>,
+    bindings: ActionBindings<'_, '_>,
     isolation: CommandIsolation,
-    budget: &mut RecipeExpansionBudget,
 ) -> Result<StringOrList, IrGenError> {
     let command_bindings = CommandBindings::new(bindings.inputs, bindings.outputs, bindings.shell);
     let is_shared_power_shell = bindings.shell == RecipeShell::PowerShell && isolation.is_shared();
+    let budget = bindings.budget;
     match command {
         StringOrList::String(scalar_command) => Ok(StringOrList::String(
             interpolate_command_with_bindings(&scalar_command, &command_bindings, budget)?,
@@ -55,13 +56,12 @@ fn resolve_shared_power_shell_list(
     let mut carry = PowerShellListCarry::new();
     let mut resolved = Vec::with_capacity(items.len());
     for (index, item) in items.into_iter().enumerate() {
-        let (interpolated, next) = interpolate_shared_power_shell_entry(
-            &item,
-            command_bindings,
-            carry,
-            index + 1,
-            budget,
-        )?;
+        let charge = BindingCharge {
+            bindings: command_bindings,
+            budget: &mut *budget,
+        };
+        let (interpolated, next) =
+            interpolate_shared_power_shell_entry(&item, charge, carry, index + 1)?;
         resolved.push(interpolated);
         carry = next;
     }
@@ -71,12 +71,11 @@ fn resolve_shared_power_shell_list(
 /// Resolves input and output bindings in a script without interpreting shell syntax.
 pub(super) fn resolve_script(
     script: &str,
-    bindings: ActionBindings<'_>,
-    budget: &mut RecipeExpansionBudget,
+    bindings: ActionBindings<'_, '_>,
 ) -> Result<String, IrGenError> {
     interpolate_script_with_bindings(
         script,
         &CommandBindings::new(bindings.inputs, bindings.outputs, bindings.shell),
-        budget,
+        bindings.budget,
     )
 }

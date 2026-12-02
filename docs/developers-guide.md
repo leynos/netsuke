@@ -15250,18 +15250,18 @@ Delayed path-placeholder expansion has its own IR-owned counter.
 `manifest_rendered_manifest_bytes` seeds `RecipeExpansionBudget` in
 `src/ir/cmd_interpolate/budget.rs`, and
 `BuildGraph::from_manifest_for_shell_with_limits` lends one budget through
-every action and target. Every binding append must go through the module's
-`append_binding` helper, which charges the encoded binding's byte length before
-appending it. Three sites currently append a binding: `substitution/mod.rs`
-(`append_unprotected_character`), `script_substitution/mod.rs`
-(`append_substitution_or_character`), and `posix_lexical/delimiter.rs`
-(`render_delimiter`). Do not append a binding with a direct `push_str`: that
-would bypass the charge and allocate bytes the budget refuses. Literal
-characters, including `$(` and template text, stay uncharged because rendering
-already bounded them. `register_action` resolves the recipe before consulting
-the action hash, so equivalent actions each pay; keep that order. Exhaustion is
-the typed `IrGenError::RecipeExpansionBudgetExceeded`, which the runner
-promotes with stage `graph_construction`.
+every action and target. Every binding append must go through
+`BindingCharge::append` in `src/ir/cmd_interpolate/bindings.rs`, which charges
+the encoded binding's byte length before appending it. Three sites currently
+append a binding: `substitution/mod.rs` (`append_unprotected_character`),
+`script_substitution/mod.rs` (`append_substitution_or_character`), and
+`posix_lexical/delimiter.rs` (`render_delimiter`). Do not append a binding with
+a direct `push_str`: that would bypass the charge and allocate bytes the budget
+refuses. Literal characters, including `$(` and template text, stay uncharged
+because rendering already bounded them. `register_action` resolves the recipe
+before consulting the action hash, so equivalent actions each pay; keep that
+order. Exhaustion is the typed `IrGenError::RecipeExpansionBudgetExceeded`,
+which the runner promotes with stage `graph_construction`.
 
 The runner boundary promotes a budget exhaustion to the typed
 `RunnerError::ManifestBudgetExceeded` variant. Its localized terminal

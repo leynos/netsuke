@@ -7,8 +7,8 @@
 //! literal backslash, and that a rendered word must be consumed entirely.
 
 use super::super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeExpansionBudget, RecipeShell,
-    interpolate_command_with_bindings, interpolate_script_with_bindings,
+    BindingCharge, CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeExpansionBudget,
+    RecipeShell, interpolate_command_with_bindings, interpolate_script_with_bindings,
 };
 use super::super::{
     HeredocRenderError, delimiter::render_delimiter, delimiter::rendered_terminator,
@@ -52,12 +52,14 @@ fn bindings_for(shell: RecipeShell, path: &HostilePath<'_>) -> CommandBindings {
 /// Render one complete delimiter word from its source characters.
 fn render_word(source: &str, bindings: &CommandBindings) -> Result<String, HeredocRenderError> {
     let chars: Vec<char> = source.chars().collect();
+    let mut budget = RecipeExpansionBudget::default();
     render_delimiter(
         &chars,
-        0,
-        chars.len(),
-        bindings,
-        &mut RecipeExpansionBudget::default(),
+        0..chars.len(),
+        BindingCharge {
+            bindings,
+            budget: &mut budget,
+        },
     )
 }
 

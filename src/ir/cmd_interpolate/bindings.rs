@@ -10,7 +10,7 @@ use std::cell::Cell;
 
 use camino::Utf8PathBuf;
 
-use super::{Placeholder, QuoteContext};
+use super::{BindingSite, IrGenError, Placeholder, QuoteContext, RecipeExpansionBudget};
 use crate::recipe_shell::RecipeShell;
 use crate::shell_word;
 
@@ -72,6 +72,38 @@ impl CommandBindings {
             QuoteContext::Single(_) | QuoteContext::AnsiC => &paths.single_quoted,
             QuoteContext::Double(_) => &paths.double_quoted,
         }
+    }
+}
+
+/// Pair one recipe's prepared bindings with the budget that charges appends.
+pub(crate) struct BindingCharge<'bindings, 'budget> {
+    /// Reuse the recipe's prepared path encodings.
+    pub(crate) bindings: &'bindings CommandBindings,
+    /// Charge every appended binding against the lowering pass's ceiling.
+    pub(crate) budget: &'budget mut RecipeExpansionBudget,
+}
+
+impl BindingCharge<'_, '_> {
+    /// Charge one binding and append it only when the charge succeeds.
+    ///
+    /// Binding append is the amplification point: the template carries a short
+    /// marker, while the binding may repeat every input or output path.
+    /// Charging before `push_str` keeps a rejected expansion from allocating
+    /// at all.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`IrGenError::RecipeExpansionBudgetExceeded`] when the binding
+    /// would take the lowering pass past its shared byte ceiling.
+    pub(super) fn append(
+        &mut self,
+        output: &mut String,
+        site: BindingSite,
+    ) -> Result<(), IrGenError> {
+        let substitution = self.bindings.substitution(site.placeholder, site.context);
+        self.budget.charge(substitution.len())?;
+        output.push_str(substitution);
+        Ok(())
     }
 }
 

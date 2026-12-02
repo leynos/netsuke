@@ -12,8 +12,8 @@ use super::super::posix_lexical::{
     PosixCharacter, SourceChar, ansic_quote_is_ambiguous, backslash_escapes_marker,
 };
 use super::{
-    IrGenError, MarkerProtection, QuoteContext, RejectionReason, SubstitutionTraversal,
-    invalid_command_error,
+    BindingCharge, IrGenError, MarkerProtection, QuoteContext, RejectionReason,
+    SubstitutionTraversal, invalid_command_error,
 };
 
 impl SubstitutionTraversal<'_, '_, '_> {
@@ -204,7 +204,13 @@ impl SubstitutionTraversal<'_, '_, '_> {
         };
         let declaration = self
             .posix_lexical
-            .append_heredoc_declaration(&mut character, self.bindings, self.budget)
+            .append_heredoc_declaration(
+                &mut character,
+                BindingCharge {
+                    bindings: self.charge.bindings,
+                    budget: &mut *self.charge.budget,
+                },
+            )
             .map_err(|error| match error {
                 HeredocRenderError::Escape(_) => invalid_command_error(
                     self.template.to_owned(),

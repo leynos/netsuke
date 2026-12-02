@@ -7,8 +7,8 @@
 //! module keeps one responsibility.
 
 use super::super::{
-    IrGenError, RejectionReason, invalid_command_error, invalid_heredoc_boundary_error,
-    invalid_heredoc_delimiter_error,
+    BindingCharge, IrGenError, RejectionReason, invalid_command_error,
+    invalid_heredoc_boundary_error, invalid_heredoc_delimiter_error,
     posix_lexical::{
         HeredocBoundary, HeredocDeclaration, HeredocRenderError, NewlineContext, PosixCharacter,
         SourceChar,
@@ -53,7 +53,13 @@ impl ScriptSubstitutionTraversal<'_, '_, '_> {
         };
         let declaration = self
             .posix_lexical
-            .append_heredoc_declaration(&mut character, self.bindings, self.budget)
+            .append_heredoc_declaration(
+                &mut character,
+                BindingCharge {
+                    bindings: self.charge.bindings,
+                    budget: &mut *self.charge.budget,
+                },
+            )
             .map_err(|error| match error {
                 HeredocRenderError::Escape(_) => invalid_command_error(
                     self.template.to_owned(),

@@ -23,14 +23,15 @@ mod command_resolution;
 mod sort_utils;
 
 /// The `{{ ins }}`/`{{ outs }}` substitution views for one action under construction.
-#[derive(Clone, Copy)]
-pub(super) struct ActionBindings<'a> {
+pub(super) struct ActionBindings<'a, 'budget> {
     /// Paths the target's recipe consumes via `{{ ins }}`.
     pub(super) inputs: &'a [Utf8PathBuf],
     /// Paths the target's recipe produces via `{{ outs }}`.
     pub(super) outputs: &'a [Utf8PathBuf],
     /// Shell-specific lowering context for recipe paths in the legacy recipe.
     pub(super) shell: RecipeShell,
+    /// Shared ceiling for the delayed binding appends this action charges.
+    pub(super) budget: &'budget mut RecipeExpansionBudget,
 }
 
 /// Register one action under its content hash, deduplicating identical ones.
@@ -49,11 +50,10 @@ pub(super) fn register_action(
     actions: &mut IrHashMap<String, Action>,
     recipe: Recipe,
     description: Option<&str>,
-    bindings: ActionBindings<'_>,
-    budget: &mut RecipeExpansionBudget,
+    bindings: ActionBindings<'_, '_>,
 ) -> Result<String, IrGenError> {
     let action = Action {
-        recipe: resolve_recipe(recipe, bindings, budget)?,
+        recipe: resolve_recipe(recipe, bindings)?,
         description: description.map(ToOwned::to_owned),
         depfile: None,
         deps_format: None,
@@ -79,20 +79,16 @@ pub(super) fn register_action(
 }
 
 /// Resolves action bindings in the recipe variant supplied by a manifest.
-fn resolve_recipe(
-    recipe: Recipe,
-    bindings: ActionBindings<'_>,
-    budget: &mut RecipeExpansionBudget,
-) -> Result<Recipe, IrGenError> {
+fn resolve_recipe(recipe: Recipe, bindings: ActionBindings<'_, '_>) -> Result<Recipe, IrGenError> {
     match recipe {
         Recipe::Command {
             command, isolation, ..
         } => Ok(Recipe::Command {
-            command: resolve_command(command, bindings, isolation, budget)?,
+            command: resolve_command(command, bindings, isolation)?,
             isolation,
         }),
         Recipe::Script { script } => Ok(Recipe::Script {
-            script: resolve_script(&script, bindings, budget)?,
+            script: resolve_script(&script, bindings)?,
         }),
         rule @ Recipe::Rule { .. } => Ok(rule),
     }

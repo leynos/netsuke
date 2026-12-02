@@ -72,10 +72,22 @@ pub(super) fn assert_both_traversals_lower_with(
     bindings: &CommandBindings,
     lowering: &Lowering<'_>,
 ) {
-    for result in [
-        substitute(recipe.0, bindings, &mut RecipeExpansionBudget::default()),
-        substitute_script(recipe.0, bindings, &mut RecipeExpansionBudget::default()),
-    ] {
+    let mut budget = RecipeExpansionBudget::default();
+    let command = substitute(
+        recipe.0,
+        BindingCharge {
+            bindings,
+            budget: &mut budget,
+        },
+    );
+    let script = substitute_script(
+        recipe.0,
+        BindingCharge {
+            bindings,
+            budget: &mut budget,
+        },
+    );
+    for result in [command, script] {
         let lowered = result.expect(lowering.rule);
         assert_eq!(lowered, lowering.text, "{}", lowering.rule);
     }
@@ -101,10 +113,22 @@ pub(super) fn hostile_bindings() -> CommandBindings {
 /// that the scanner declined to place a pending body.
 pub(super) fn assert_both_traversals_reject_heredoc_boundary(recipe: Recipe<'_>, rule: &str) {
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Posix);
-    for result in [
-        substitute(recipe.0, &bindings, &mut RecipeExpansionBudget::default()),
-        substitute_script(recipe.0, &bindings, &mut RecipeExpansionBudget::default()),
-    ] {
+    let mut budget = RecipeExpansionBudget::default();
+    let command = substitute(
+        recipe.0,
+        BindingCharge {
+            bindings: &bindings,
+            budget: &mut budget,
+        },
+    );
+    let script = substitute_script(
+        recipe.0,
+        BindingCharge {
+            bindings: &bindings,
+            budget: &mut budget,
+        },
+    );
+    for result in [command, script] {
         let error = result.expect_err(rule);
         assert!(
             matches!(error, IrGenError::InvalidCommand { .. }),

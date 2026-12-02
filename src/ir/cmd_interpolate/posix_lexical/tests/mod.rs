@@ -6,8 +6,8 @@ mod escaped_delimiters;
 mod support;
 
 use super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeExpansionBudget, RecipeShell,
-    interpolate_script_with_bindings,
+    BindingCharge, CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeExpansionBudget,
+    RecipeShell, interpolate_command_with_bindings, interpolate_script_with_bindings,
 };
 use super::{HeredocRenderError, PosixCharacter, PosixLexicalState};
 
@@ -16,7 +16,8 @@ use rstest::rstest;
 use support::*;
 
 /// Signature shared by the POSIX command and script interpolators.
-type Interpolator = fn(&str, &CommandBindings) -> Result<String, IrGenError>;
+type Interpolator =
+    fn(&str, &CommandBindings, &mut RecipeExpansionBudget) -> Result<String, IrGenError>;
 
 /// Reject a delimiter marker preceded by an active escape in either traversal.
 ///
@@ -29,11 +30,11 @@ type Interpolator = fn(&str, &CommandBindings) -> Result<String, IrGenError>;
 fn delimiter_markers_after_an_active_escape_are_rejected(#[case] template: String) {
     let bindings = bindings();
     for lowering in [
-        interpolate_script_with_default_budget
-            as fn(&str, &CommandBindings) -> Result<String, IrGenError>,
-        interpolate_command_with_default_budget,
+        interpolate_script_with_bindings
+            as fn(&str, &CommandBindings, &mut RecipeExpansionBudget) -> Result<String, IrGenError>,
+        interpolate_command_with_bindings,
     ] {
-        let error = lowering(&template, &bindings)
+        let error = lowering(&template, &bindings, &mut RecipeExpansionBudget::default())
             .expect_err("a delimiter marker after an active escape must fail closed");
         assert!(
             matches!(
@@ -251,10 +252,13 @@ fn a_rejected_delimiter_declaration_writes_no_path_text() {
         output: &mut output,
     };
 
+    let mut budget = RecipeExpansionBudget::default();
     let result = state.append_heredoc_declaration(
         &mut character,
-        &bindings,
-        &mut RecipeExpansionBudget::default(),
+        BindingCharge {
+            bindings: &bindings,
+            budget: &mut budget,
+        },
     );
 
     assert!(

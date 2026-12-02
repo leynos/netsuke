@@ -94,7 +94,7 @@ impl SubstitutionTraversal<'_, '_, '_> {
     /// splicing it, so the scan reads the source contiguously. POSIX and Bash
     /// always check, with continuations spliced away.
     fn reject_ambiguous_boundary(&self, boundary: &SubstitutionBoundary) -> Result<(), IrGenError> {
-        let source = if self.bindings.shell == RecipeShell::PowerShell {
+        let source = if self.charge.bindings.shell == RecipeShell::PowerShell {
             if !self.matches_unquoted_quote_context() {
                 return Ok(());
             }

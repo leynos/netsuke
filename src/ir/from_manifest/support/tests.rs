@@ -356,8 +356,8 @@ proptest! {
                 inputs: &[Utf8PathBuf::from("input")],
                 outputs: &[Utf8PathBuf::from("output")],
                 shell: RecipeShell::Posix,
+                budget: &mut budget,
             },
-            &mut budget,
         ).expect("shell-safe generated entries should interpolate");
         let action = actions.get(&action_id).expect("registered action should be available");
         let Recipe::Command { command, .. } = &action.recipe else {

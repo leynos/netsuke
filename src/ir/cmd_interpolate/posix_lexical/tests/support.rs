@@ -12,22 +12,6 @@ use super::Interpolator;
 
 use camino::Utf8PathBuf;
 
-/// Interpolate a command using a fresh production-default expansion budget.
-pub(super) fn interpolate_command_with_default_budget(
-    template: &str,
-    bindings: &CommandBindings,
-) -> Result<String, IrGenError> {
-    interpolate_command_with_bindings(template, bindings, &mut RecipeExpansionBudget::default())
-}
-
-/// Interpolate a script using a fresh production-default expansion budget.
-pub(super) fn interpolate_script_with_default_budget(
-    template: &str,
-    bindings: &CommandBindings,
-) -> Result<String, IrGenError> {
-    interpolate_script_with_bindings(template, bindings, &mut RecipeExpansionBudget::default())
-}
-
 /// Path whose unquoted encoding is executable shell syntax inside double quotes.
 pub(super) const HOSTILE_PATH: &str = "x\"; touch injected; echo \"y";
 
@@ -36,15 +20,15 @@ pub(super) const HOSTILE_DOUBLE_QUOTED: &str = "x\\\"; touch injected; echo \\\"
 
 /// Both POSIX interpolators that share the comment scanner.
 const BOTH_INTERPOLATORS: [Interpolator; 2] = [
-    interpolate_command_with_default_budget,
-    interpolate_script_with_default_budget,
+    interpolate_command_with_bindings,
+    interpolate_script_with_bindings,
 ];
 
 /// The script interpolator on its own.
 ///
 /// A `command:` recipe cannot express the script-only forms, so a case that
 /// needs a heredoc or a second line exercises the script traversal alone.
-const SCRIPT_INTERPOLATOR: [Interpolator; 1] = [interpolate_script_with_default_budget];
+const SCRIPT_INTERPOLATOR: [Interpolator; 1] = [interpolate_script_with_bindings];
 
 /// Build bindings for one simple input and output path pair.
 pub(super) fn bindings() -> CommandBindings {
@@ -122,7 +106,7 @@ pub(super) fn assert_output(
     let bindings = hostile_posix_bindings();
     for interpolate in interpolators.select() {
         assert_eq!(
-            interpolate(template, &bindings).expect(context),
+            interpolate(template, &bindings, &mut RecipeExpansionBudget::default()).expect(context),
             expected,
             "{context}"
         );
@@ -138,7 +122,8 @@ pub(super) fn assert_output(
 pub(super) fn assert_both_reject(template: &str, context: &str) {
     let bindings = hostile_posix_bindings();
     for interpolate in both_interpolators() {
-        let error = interpolate(template, &bindings).expect_err(context);
+        let error = interpolate(template, &bindings, &mut RecipeExpansionBudget::default())
+            .expect_err(context);
         assert!(
             matches!(error, IrGenError::AmbiguousSubstitutionBoundary { .. }),
             "{context}: unexpected error {error:?}"

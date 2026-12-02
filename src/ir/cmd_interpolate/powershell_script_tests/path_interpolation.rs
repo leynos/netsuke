@@ -21,57 +21,46 @@ fn power_shell_scripts_preserve_shell_variables_without_path_data() {
 }
 
 /// Encode apostrophes in paths as PowerShell single-quoted literal escapes.
-#[test]
-fn power_shell_scripts_double_apostrophes_in_unquoted_paths() {
-    let bindings = CommandBindings::new(
-        &[Utf8PathBuf::from("source's file")],
-        &[Utf8PathBuf::from("output's file")],
-        RecipeShell::PowerShell,
-    );
+#[rstest]
+#[case::apostrophes(
+    &["source's file"][..],
+    &["output's file"][..],
+    "Copy-Item 'source''s file' 'output''s file'"
+)]
+#[case::unicode_apostrophe(
+    &["source’s file"][..],
+    &[][..],
+    "Copy-Item 'source’’s file'"
+)]
+#[case::typographic_apostrophe(
+    &["; New-Item pwned’ ; Write-Output x"][..],
+    &[][..],
+    "Copy-Item '; New-Item pwned’’ ; Write-Output x'"
+)]
+fn power_shell_scripts_encode_apostrophes_as_path_data(
+    #[case] inputs: &[&str],
+    #[case] outputs: &[&str],
+    #[case] expected: &str,
+) {
+    let inputs: Vec<Utf8PathBuf> = inputs.iter().map(|path| Utf8PathBuf::from(*path)).collect();
+    let outputs: Vec<Utf8PathBuf> = outputs
+        .iter()
+        .map(|path| Utf8PathBuf::from(*path))
+        .collect();
+    let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::PowerShell);
+    let template = if outputs.is_empty() {
+        format!("Copy-Item {INS_TOKEN}")
+    } else {
+        format!("Copy-Item {INS_TOKEN} {OUTS_TOKEN}")
+    };
     let actual = interpolate_script_with_bindings(
-        &format!("Copy-Item {INS_TOKEN} {OUTS_TOKEN}"),
+        &template,
         &bindings,
         &mut RecipeExpansionBudget::default(),
     )
-    .expect("PowerShell apostrophes should be doubled inside literal paths");
+    .expect("PowerShell must encode apostrophes as literal path data");
 
-    assert_eq!(actual, "Copy-Item 'source''s file' 'output''s file'");
-}
-
-/// Keep the right single quotation mark as path data in an unquoted site.
-#[test]
-fn power_shell_scripts_quote_unicode_apostrophes_as_path_data() {
-    let bindings = CommandBindings::new(
-        &[Utf8PathBuf::from("source’s file")],
-        &[],
-        RecipeShell::PowerShell,
-    );
-    let actual = interpolate_script_with_bindings(
-        &format!("Copy-Item {INS_TOKEN}"),
-        &bindings,
-        &mut RecipeExpansionBudget::default(),
-    )
-    .expect("a Unicode right single quotation mark is ordinary path data");
-
-    assert_eq!(actual, "Copy-Item 'source’’s file'");
-}
-
-/// Double a typographic apostrophe in a hostile path before PowerShell parses it.
-#[test]
-fn power_shell_scripts_escape_typographic_apostrophes_in_path_data() {
-    let bindings = CommandBindings::new(
-        &[Utf8PathBuf::from("; New-Item pwned’ ; Write-Output x")],
-        &[],
-        RecipeShell::PowerShell,
-    );
-    let actual = interpolate_script_with_bindings(
-        &format!("Copy-Item {INS_TOKEN}"),
-        &bindings,
-        &mut RecipeExpansionBudget::default(),
-    )
-    .expect("the PowerShell literal encoder must preserve typographic apostrophes");
-
-    assert_eq!(actual, "Copy-Item '; New-Item pwned’’ ; Write-Output x'");
+    assert_eq!(actual, expected);
 }
 
 /// Keep quoted PowerShell marker rejection distinct from POSIX quoting support.

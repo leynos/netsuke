@@ -7,7 +7,7 @@
 //! shell still holds as heredoc data. The copied body that follows lives here
 //! too, because it compares each line against the queued delimiter.
 
-use super::super::{CommandBindings, budget::RecipeExpansionBudget};
+use super::super::BindingCharge;
 use super::delimiter::{parse_delimiter, render_delimiter, rendered_terminator};
 use super::{
     DelimiterRejection, HeredocRenderError, PosixCharacter, PosixLexicalState, SourceChar,
@@ -62,8 +62,7 @@ impl PosixLexicalState {
     pub(in crate::ir::cmd_interpolate) fn append_heredoc_declaration(
         &mut self,
         character: &mut PosixCharacter<'_, '_>,
-        bindings: &CommandBindings,
-        budget: &mut RecipeExpansionBudget,
+        charge: BindingCharge<'_, '_>,
     ) -> Result<HeredocDeclaration, HeredocRenderError> {
         let Some(operator) = heredoc_operator(character) else {
             return Ok(HeredocDeclaration::NotADeclaration);
@@ -71,7 +70,7 @@ impl PosixLexicalState {
         match operator {
             HeredocOperator::HereString => Ok(copy_here_string_operator(character)),
             HeredocOperator::Heredoc(word) => {
-                self.copy_heredoc_declaration(character, word, bindings, budget)
+                self.copy_heredoc_declaration(character, word, charge)
             }
         }
     }
@@ -84,14 +83,13 @@ impl PosixLexicalState {
         &mut self,
         character: &mut PosixCharacter<'_, '_>,
         word: HeredocWord,
-        bindings: &CommandBindings,
-        budget: &mut RecipeExpansionBudget,
+        charge: BindingCharge<'_, '_>,
     ) -> Result<HeredocDeclaration, HeredocRenderError> {
         let parsed = match parse_delimiter(character.chars, word.start) {
             Ok(parsed) => parsed,
             Err(reason) => return Ok(HeredocDeclaration::Rejected(reason)),
         };
-        let rendered = render_delimiter(character.chars, word.start, parsed.end, bindings, budget)?;
+        let rendered = render_delimiter(character.chars, word.start..parsed.end, charge)?;
         let terminator = match rendered_terminator(&rendered) {
             Ok(terminator) => terminator,
             Err(reason) => return Ok(HeredocDeclaration::Rejected(reason)),
