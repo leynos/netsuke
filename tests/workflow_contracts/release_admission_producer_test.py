@@ -18,6 +18,7 @@ Run via ``make test-workflow-contracts``.
 """
 
 import importlib.util
+import shlex
 import sys
 import typing as typ
 
@@ -252,6 +253,25 @@ def test_history_scan_checks_out_every_ancestor_of_the_candidate() -> None:
     assert checkout.get("fetch-depth") == 0, "history scan needs the full ancestry"
     assert checkout.get("persist-credentials") is False, (
         "history scan tools must not inherit the checkout token"
+    )
+
+
+def test_history_scan_isolates_both_implicit_ignore_file_locations() -> None:
+    """Keep candidate-controlled ignore files out of the scanner's inputs."""
+    scan = _step(
+        "release-history-scan", "Scan the candidate history with pinned Gitleaks"
+    )
+    shell = str(scan["run"]).replace("\\\n", "")
+    commands = [shlex.split(line, comments=True) for line in shell.splitlines()]
+    scanner = next(
+        argv for argv in commands if argv[:2] == ["$scan_dir/gitleaks", "git"]
+    )
+    assert ["cd", "$scan_dir"] in commands[: commands.index(scanner)], (
+        "the scanner must run in its private directory"
+    )
+    assert scanner[-1] == "$git_dir", "the scanner must take Git metadata as its source"
+    assert "git rev-parse --absolute-git-dir" in shell, (
+        "the source location must resolve from the candidate's checkout"
     )
 
 

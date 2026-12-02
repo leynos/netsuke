@@ -168,8 +168,8 @@ The producer also reads two direct job outputs from the same workflow run.
 
 - `release-history-scan` checks out the candidate with its full history and
   runs checksum-pinned Gitleaks with the built-in rules over its reachable
-  commits. It redacts findings in the job log and honours only the job's own
-  configuration.
+  commits. Gitleaks reads the Git metadata from a private runner directory,
+  using the job's configuration and redacting findings in the log.
 - `package-crate` produces `release_candidate` after packaging the exact
   candidate, validating the resulting crate offline, and uploading the package
   and its identity record.
