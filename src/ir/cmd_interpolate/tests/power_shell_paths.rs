@@ -1,4 +1,11 @@
 //! PowerShell path-binding interpolation tests.
+//!
+//! These cases complement `power_shell_tests` and `powershell_script_tests` by
+//! pinning how one path is encoded when it is substituted directly into a
+//! command: literal backticks inside single-quoted paths must survive, and a
+//! PowerShell escaped double quote must pass the syntax guard. The shared
+//! `assert_power_shell_path_interpolation` helper keeps each path-pair case to
+//! its expected command.
 
 use super::*;
 
