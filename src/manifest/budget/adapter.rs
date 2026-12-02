@@ -69,10 +69,13 @@ pub(crate) fn recipe_expansion_message(limit: u64) -> LocalizedMessage {
     })
 }
 
-/// Record delayed recipe-expansion exhaustion at the runner promotion boundary.
+/// Record delayed recipe-expansion exhaustion for a full build load.
 ///
-/// Returns the closed stage and budget labels so the caller can emit one
-/// warning with the same vocabulary without reaching into the budget types.
+/// Manifest-query loads suppress build usage telemetry (ADR-0050 Addendum E),
+/// so the runner calls this only when the selected command records that
+/// telemetry. Returns the closed stage and budget labels so the caller can
+/// emit one warning with the same vocabulary without reaching into the budget
+/// types.
 pub(crate) fn record_recipe_expansion_exhaustion() -> (&'static str, &'static str) {
     let stage = ManifestBudgetStage::GraphConstruction.as_str();
     let budget = ManifestBudgetKind::RecipeExpansionBytes.as_str();

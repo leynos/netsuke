@@ -17,7 +17,7 @@ mod manifest_structure_telemetry;
 mod reporter;
 #[cfg(test)]
 pub(crate) mod test_fixtures;
-use crate::cli::{BuildArgs, Cli, Commands};
+use crate::cli::{BuildArgs, Cli, Commands, HelpArgs, HelpTopic};
 use crate::display_plan::DisplayPlan;
 use crate::localization::keys;
 use crate::manifest;
@@ -114,8 +114,9 @@ struct ExecutionContext<'a> {
 ///
 /// Returns an error if manifest generation or the Ninja process fails.
 pub fn run(cli: &Cli, plan: DisplayPlan) -> Result<()> {
+    let records_telemetry = records_build_budget_telemetry(cli);
     run_with_ninja_program_resolver(cli, plan, None, process::resolve_ninja_program)
-        .map_err(error::promote_manifest_budget)
+        .map_err(|error| error::promote_manifest_budget(error, records_telemetry))
 }
 
 /// Execute parsed commands with a Ninja executable selected by the caller.
@@ -138,8 +139,34 @@ pub fn run(cli: &Cli, plan: DisplayPlan) -> Result<()> {
 ///
 /// Returns an error if manifest generation or the selected Ninja process fails.
 pub fn run_with_ninja_program(cli: &Cli, plan: DisplayPlan, program: &Utf8Path) -> Result<()> {
+    let records_telemetry = records_build_budget_telemetry(cli);
     run_with_ninja_program_resolver(cli, plan, Some(program), || program.to_owned())
-        .map_err(error::promote_manifest_budget)
+        .map_err(|error| error::promote_manifest_budget(error, records_telemetry))
+}
+
+/// Report whether the selected command contributes build-budget telemetry.
+///
+/// An absent command defaults to `build`, which is a full load.
+fn records_build_budget_telemetry(cli: &Cli) -> bool {
+    cli.command
+        .as_ref()
+        .is_none_or(command_records_build_budget_telemetry)
+}
+
+/// Report whether one command's manifest load contributes build-budget telemetry.
+///
+/// Discovery queries (`check` and `help targets`) select the `ManifestQuery`
+/// registration, which ADR-0050 Addendum E excludes from the usage counters.
+/// Every other command uses a full or test load with its own telemetry policy.
+const fn command_records_build_budget_telemetry(command: &Commands) -> bool {
+    match command {
+        #[cfg(feature = "lint")]
+        Commands::Check(_) => false,
+        Commands::Help(HelpArgs {
+            topic: Some(HelpTopic::Targets(_)),
+        }) => false,
+        _ => true,
+    }
 }
 
 /// Dispatch a command after resolving Ninja only for commands that require it.

@@ -380,11 +380,12 @@ pass, so splitting an expansion across recipes does not reset it. Raise the
 ceiling through the `manifest_rendered_manifest_bytes` configuration key, the
 `NETSUKE_MANIFEST_RENDERED_MANIFEST_BYTES` environment variable, or the
 `--manifest-rendered-manifest-bytes` flag when a manifest genuinely needs more;
-project configuration and its `extends` chain may only narrow the value. The
-failure records one `netsuke_manifest_budget_exhausted_total` count labelled
-`stage="graph_construction"` and `budget="recipe_expansion_bytes"`, and the
-build path reports `error_category="recipe_expansion_budget_exceeded"` in its
-graph-generation telemetry. See the
+project configuration and its `extends` chain may only narrow the value. A
+build failure records one `netsuke_manifest_budget_exhausted_total` count
+labelled `stage="graph_construction"` and `budget="recipe_expansion_bytes"`,
+and the build path reports `error_category="recipe_expansion_budget_exceeded"`
+in its graph-generation telemetry. Manifest-query loads (`check` and
+`help targets`) report the diagnostic without that counter. See the
 [resource budgets](users-guide.md#resource-budgets) section for the complete
 reference and diagnostic.
 

@@ -15318,14 +15318,18 @@ refuses. Literal characters, including `$(` and template text, stay uncharged
 because rendering already bounded them. `register_action` resolves the recipe
 before consulting the action hash, so equivalent actions each pay; keep that
 order. Exhaustion is the typed `IrGenError::RecipeExpansionBudgetExceeded`,
-which the runner promotes with stage `graph_construction`. Promotion also
-records one `netsuke_manifest_budget_exhausted_total` count with
-`budget="recipe_expansion_bytes"` and emits one bounded warning carrying the
-stage, budget, and limit. The build path's graph-generation telemetry labels
-the failure `error_category="recipe_expansion_budget_exceeded"`. Manifest-query
-loads (`check` and `help targets`) preserve recipe bodies without full
-rendering, so they reach this charge only when a body already contains the
-rendered marker; the effective limits are still passed to those constructors.
+which the runner promotes with stage `graph_construction`. For a full build
+load, promotion also records one `netsuke_manifest_budget_exhausted_total`
+count with `budget="recipe_expansion_bytes"` and emits one bounded warning
+carrying the stage, budget, and limit. The build path's graph-generation
+telemetry labels the failure
+`error_category="recipe_expansion_budget_exceeded"`.
+`runner::command_records_build_budget_telemetry` suppresses the counter and
+warning for manifest-query commands, matching ADR-0050 Addendum E; the redacted
+diagnostic is preserved. Manifest-query loads (`check` and `help targets`)
+preserve recipe bodies without full rendering, so they reach this charge only
+when a body already contains the rendered marker; the effective limits are
+still passed to those constructors.
 
 The runner boundary promotes a budget exhaustion to the typed
 `RunnerError::ManifestBudgetExceeded` variant. Its localized terminal

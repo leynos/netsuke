@@ -143,18 +143,25 @@ pub enum RunnerError {
 /// diagnostic. Drop the enclosing error chain because template errors, recipe
 /// text, and command contexts can contain project-controlled or secret-bearing
 /// data. The promoted variant retains only the counter's fixed stage and limit.
-/// Delayed expansion is also recorded in the manifest budget-exhaustion counter
-/// and one bounded warning here, because its failure occurs after manifest
-/// evaluation's own telemetry boundary.
-pub(super) fn promote_manifest_budget(error: anyhow::Error) -> anyhow::Error {
+/// For a full build load, delayed expansion is also recorded in the manifest
+/// budget-exhaustion counter and one bounded warning here, because its failure
+/// occurs after manifest evaluation's own telemetry boundary. Manifest-query
+/// loads keep the redacted diagnostic but contribute no usage telemetry, as
+/// ADR-0050 Addendum E requires.
+pub(super) fn promote_manifest_budget(
+    error: anyhow::Error,
+    records_telemetry: bool,
+) -> anyhow::Error {
     if let Some(limit) = delayed_expansion_limit(&error) {
-        let (stage, budget) = crate::manifest::record_recipe_expansion_exhaustion();
-        tracing::warn!(
-            stage,
-            budget,
-            limit,
-            "delayed recipe expansion exhausted its manifest budget"
-        );
+        if records_telemetry {
+            let (stage, budget) = crate::manifest::record_recipe_expansion_exhaustion();
+            tracing::warn!(
+                stage,
+                budget,
+                limit,
+                "delayed recipe expansion exhausted its manifest budget"
+            );
+        }
         let message = crate::manifest::recipe_expansion_message(limit);
         return RunnerError::ManifestBudgetExceeded { message }.into();
     }
@@ -205,7 +212,7 @@ mod tests {
         let error = from_str_with_limits(yaml, ManifestBudgetLimits::default())
             .expect_err("the repetition must exceed the per-call collection ceiling")
             .context("s3cr3t outer context");
-        let promoted = promote_manifest_budget(error);
+        let promoted = promote_manifest_budget(error, true);
 
         let diagnostic = promoted
             .downcast_ref::<RunnerError>()
@@ -249,7 +256,7 @@ mod tests {
         )
         .expect_err("source must exceed its budget")
         .context("secret outer context");
-        let promoted = promote_manifest_budget(error);
+        let promoted = promote_manifest_budget(error, true);
         assert!(matches!(
             promoted.downcast_ref::<RunnerError>(),
             Some(RunnerError::ManifestBudgetExceeded { .. })
@@ -273,7 +280,7 @@ mod tests {
         let recorder = DebuggingRecorder::new();
         let snapshotter = recorder.snapshotter();
         let promoted = metrics::with_local_recorder(&recorder, || {
-            promote_manifest_budget(delayed_expansion_error(64))
+            promote_manifest_budget(delayed_expansion_error(64), true)
         });
 
         assert!(
@@ -319,11 +326,41 @@ mod tests {
         );
     }
 
+    /// A manifest-query failure keeps the diagnostic but records no counter.
+    #[test]
+    fn query_scope_delayed_expansion_records_no_usage_telemetry() {
+        let recorder = DebuggingRecorder::new();
+        let snapshotter = recorder.snapshotter();
+        let promoted = metrics::with_local_recorder(&recorder, || {
+            promote_manifest_budget(delayed_expansion_error(64), false)
+        });
+
+        assert!(
+            matches!(
+                promoted.downcast_ref::<RunnerError>(),
+                Some(RunnerError::ManifestBudgetExceeded { .. })
+            ),
+            "a query failure must still promote to the typed runner variant"
+        );
+        let rendered = normalize_fluent_isolates(&format!("{promoted:#}"));
+        assert!(
+            rendered.contains("graph_construction") && rendered.contains("64"),
+            "the query failure must keep its redacted stage and limit: {rendered}"
+        );
+        let snapshot = snapshotter.snapshot().into_vec();
+        assert!(
+            snapshot.iter().all(|(key, _, _, _)| {
+                key.key().name() != "netsuke_manifest_budget_exhausted_total"
+            }),
+            "a manifest-query failure must not contribute build usage telemetry"
+        );
+    }
+
     #[test]
     fn unrelated_errors_keep_their_type_and_context() {
         let error = anyhow::Error::new(std::io::Error::other("original failure"))
             .context("original context");
-        let promoted = promote_manifest_budget(error);
+        let promoted = promote_manifest_budget(error, true);
         assert!(promoted.downcast_ref::<std::io::Error>().is_some());
         assert_eq!(
             format!("{promoted:#}"),

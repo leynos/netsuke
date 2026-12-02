@@ -21,6 +21,8 @@ use tracing_subscriber::filter::LevelFilter;
 #[cfg(feature = "lint")]
 mod check_dispatch_tests;
 
+mod budget_telemetry_scope;
+
 mod manifest_structure_telemetry_tests;
 
 mod ninja_build_telemetry_tests;

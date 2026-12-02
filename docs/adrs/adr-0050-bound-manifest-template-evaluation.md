@@ -423,11 +423,13 @@ build, generate, check, and help-targets graph-validation paths pass the
 effective ceiling. The existing constructors retain the default ceiling.
 Exhaustion is promoted at the runner boundary to the redacted
 `Manifest resource budget exhausted` diagnostic with stage `graph_construction`
-and the numeric limit. The same boundary records one
-`netsuke_manifest_budget_exhausted_total` count labelled
+and the numeric limit. For a build or generate load, the same boundary records
+one `netsuke_manifest_budget_exhausted_total` count labelled
 `stage="graph_construction"` and `budget="recipe_expansion_bytes"`, emits one
 bounded warning with those fields and the limit, and the build path labels the
-failure `error_category="recipe_expansion_budget_exceeded"`.
+failure `error_category="recipe_expansion_budget_exceeded"`. Manifest-query
+loads keep the redacted diagnostic but suppress the counter and warning, as
+Addendum E requires.
 
 Manifest-query rendering preserves recipe bodies verbatim instead of replacing
 `{{ ins }}` and `{{ outs }}` with the internal marker, so query graph
