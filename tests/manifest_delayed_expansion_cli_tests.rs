@@ -18,6 +18,23 @@ const DELAYED_MARKERS: usize = 4;
 /// Aggregate binding bytes the repeated markers expand to.
 const DELAYED_EXPANSION_BYTES: usize = DELAYED_INPUT_BYTES * DELAYED_MARKERS;
 
+/// Bytes the host shell's path encoder adds around each binding.
+///
+/// PowerShell wraps every path in a single-quoted literal, adding two bytes per
+/// marker; POSIX leaves this safe ASCII path bare.
+const fn host_quoting_overhead() -> usize {
+    if cfg!(windows) {
+        2 * DELAYED_MARKERS
+    } else {
+        0
+    }
+}
+
+/// Binding bytes the repeated markers expand to under the host shell.
+const fn host_expansion_bytes() -> usize {
+    DELAYED_EXPANSION_BYTES + host_quoting_overhead()
+}
+
 /// Build a manifest whose rendered template is short but whose expansion is not.
 fn delayed_expansion_manifest() -> String {
     let padding = DELAYED_INPUT_BYTES - DELAYED_INPUT_PREFIX.len();
@@ -54,7 +71,7 @@ fn delayed_path_expansion_is_enforced_before_output(
         workspace.path().join("Netsukefile"),
         delayed_expansion_manifest(),
     )?;
-    let limit = (DELAYED_EXPANSION_BYTES - 1).to_string();
+    let limit = (host_expansion_bytes() - 1).to_string();
     let mut command = cargo_bin_cmd!("netsuke");
     command.current_dir(workspace.path()).env_clear().args([
         "--config",
@@ -125,7 +142,7 @@ fn delayed_path_expansion_at_the_exact_ceiling_generates_output() -> Result<()> 
             "--locale",
             "en-US",
             "--manifest-rendered-manifest-bytes",
-            &DELAYED_EXPANSION_BYTES.to_string(),
+            &host_expansion_bytes().to_string(),
             "generate",
             "--output",
             "build.ninja",
