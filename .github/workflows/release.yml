@@ -921,6 +921,7 @@ jobs:
           actual_commit="$(git rev-parse HEAD)"
           test "$actual_commit" = "$CANDIDATE_COMMIT"
           test "$(git rev-parse --is-shallow-repository)" = false
+          git_dir="$(git rev-parse --absolute-git-dir)"
           scan_dir="$(mktemp -d "$RUNNER_TEMP/netsuke-history.XXXXXXXX")"
           archive="$scan_dir/gitleaks.tar.gz"
           release="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
@@ -929,9 +930,12 @@ jobs:
           printf '%s  %s\n' "$GITLEAKS_SHA256" "$archive" | sha256sum --check
           tar -xzf "$archive" -C "$scan_dir" gitleaks
           printf '[extend]\nuseDefault = true\n' >"$scan_dir/config.toml"
+          # Gitleaks also reads ignore files from its source and current
+          # directory. Keep both out of the candidate's working tree.
+          cd "$scan_dir"
           "$scan_dir/gitleaks" git --redact=100 --no-banner --ignore-gitleaks-allow \
             --config "$scan_dir/config.toml" --gitleaks-ignore-path "$scan_dir" \
-            --log-opts "--full-history --diff-merges=first-parent $actual_commit" .
+            --log-opts "--full-history --diff-merges=first-parent $actual_commit" "$git_dir"
           printf 'admission-proof=%s %s\n' \
             "$actual_commit" "$(date -u +%FT%TZ)" >>"$GITHUB_OUTPUT"
 
