@@ -329,6 +329,21 @@ mod tests {
     }
 
     #[test]
+    fn a_leading_marker_does_not_hide_a_raw_block() {
+        for body in [
+            "{%- raw %}{{ '{% endraw %}{{ m() }}",
+            "{%+ raw %}{{ '{% endraw %}{{ m() }}",
+        ] {
+            let error = check_stand_in_source("m", "stub()", body)
+                .expect_err("the opening marker must not stop the raw block being skipped");
+            assert!(
+                matches!(error, MacroDoubleError::StandInRecurses { .. }),
+                "the call after the raw block should be rejected for {body:?}, got {error}"
+            );
+        }
+    }
+
+    #[test]
     fn nested_map_braces_do_not_close_the_tag() {
         let error = check_stand_in_source("m", "stub()", "{{ {'x': {}} and m() }}")
             .expect_err("nested map braces must not hide the recursive call");

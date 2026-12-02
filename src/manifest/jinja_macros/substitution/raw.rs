@@ -6,11 +6,12 @@
 //! scanner can skip the whole block. They are pure functions over characters
 //! and hold no engine state.
 //!
-//! Tag recognition mirrors the engine's own `skip_basic_tag` grammar: one
-//! optional whitespace-control marker may follow `{%` on the terminator only,
-//! and a trailing marker must abut `%}` with no intervening space. Accepting a
-//! marker separated from `%}` would end a raw block early, leaving the
-//! scanner's view of what is code different from the engine's.
+//! Tag recognition mirrors the engine's start-marker and `skip_basic_tag`
+//! grammar: one optional whitespace-control marker may follow `{%` on either
+//! tag, and a trailing marker must abut `%}` with no intervening space.
+//! Accepting a marker separated from `%}` would end a raw block early, and
+//! refusing a leading marker would miss a raw block that the engine opens,
+//! leaving the scanner's view of what is code different from the engine's.
 
 use super::scan::{find_index, is_identifier_continue};
 
@@ -27,15 +28,6 @@ struct At<'a> {
 #[derive(Clone, Copy)]
 struct TagName(&'static str);
 
-/// Whether the grammar accepts a whitespace-control marker after `{%`.
-#[derive(Clone, Copy)]
-enum LeadingControl {
-    /// The opening `raw` tag: no marker after `{%`.
-    Refused,
-    /// The `endraw` terminator: one marker after `{%` is allowed.
-    Allowed,
-}
-
 /// Return the index just past a raw block opened at `index`, if there is one.
 ///
 /// `MiniJinja` ignores interior syntax until `{% endraw %}`, and finds the
@@ -43,11 +35,7 @@ enum LeadingControl {
 /// opening tag with the next `%}`. The scan therefore advances past every
 /// `{%` in raw text until one matches the engine's terminator grammar.
 pub(super) fn raw_block_end(characters: &[char], index: usize) -> Option<usize> {
-    let open_end = basic_tag_end(
-        At { characters, index },
-        TagName("raw"),
-        LeadingControl::Refused,
-    )?;
+    let open_end = basic_tag_end(At { characters, index }, TagName("raw"))?;
     let mut search = open_end;
     while let Some(candidate) = next_statement(At {
         characters,
@@ -59,7 +47,6 @@ pub(super) fn raw_block_end(characters: &[char], index: usize) -> Option<usize> 
                 index: candidate,
             },
             TagName("endraw"),
-            LeadingControl::Allowed,
         ) {
             return Some(end);
         }
@@ -68,19 +55,20 @@ pub(super) fn raw_block_end(characters: &[char], index: usize) -> Option<usize> 
     None
 }
 
-/// Match `MiniJinja`'s `skip_basic_tag` grammar at `at`.
+/// Match the engine's block-tag grammar at `at`.
 ///
-/// The engine strips one optional control marker after `{%` only for the
-/// terminator; the opening `raw` tag may not carry one. The name is followed
-/// by optional ASCII whitespace, one optional trailing marker, and then `%}`
-/// with nothing between.
-fn basic_tag_end(at: At<'_>, name: TagName, leading: LeadingControl) -> Option<usize> {
+/// The start-marker finder consumes one optional control marker after `{%`
+/// before either tag is tested, and `skip_basic_tag` accepts one on the
+/// terminator, so both `raw` and `endraw` may carry a leading marker. The name
+/// is followed by optional ASCII whitespace, one optional trailing marker, and
+/// then `%}` with nothing between.
+fn basic_tag_end(at: At<'_>, name: TagName) -> Option<usize> {
     ensure_block_start(at)?;
     let after_open = At {
         characters: at.characters,
         index: at.index + 2,
     };
-    let after_marker = skip_optional_marker(after_open, leading);
+    let after_marker = marker_after(after_open);
     let after_space = skip_ascii_whitespace(after_marker);
     ensure_word(after_space, name)?;
     let close = At {
@@ -94,15 +82,6 @@ fn basic_tag_end(at: At<'_>, name: TagName, leading: LeadingControl) -> Option<u
 fn ensure_block_start(at: At<'_>) -> Option<()> {
     (at.characters.get(at.index) == Some(&'{') && at.characters.get(at.index + 1) == Some(&'%'))
         .then_some(())
-}
-
-/// Skip one leading control marker when the engine's grammar allows it.
-fn skip_optional_marker(at: At<'_>, leading: LeadingControl) -> At<'_> {
-    if matches!(leading, LeadingControl::Allowed) {
-        marker_after(at)
-    } else {
-        at
-    }
 }
 
 /// Skip one whitespace-control marker at `at`, if present.
