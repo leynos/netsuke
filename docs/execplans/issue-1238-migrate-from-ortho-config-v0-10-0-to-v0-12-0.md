@@ -225,15 +225,15 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   `&error`. Evidence: `rustc` rejected `matches!(&error, ...)` with "expected
   `Arc<OrthoError>`, found `OrthoError`". Impact: only the test shape, but it
   records that the merge boundary shares its error type across layers.
-- Observation: the anticipated relative-base risk materialised, but only in a
+- Observation: the anticipated relative-base risk materialized, but only in a
   test's discriminator, not in production. The test
   `relative_base_cannot_enter_the_fallback_scan` asserted that the dependency
-  emits `relative-base/netsuke/config.toml` as written so that the sanitised
+  emits `relative-base/netsuke/config.toml` as written so that the sanitized
   view could be shown to hide it. v0.12.0 anchors the relative base to the
   source's working directory and emits an absolute path, so that precondition
   became false while the production invariant — no fallback candidate derives
   from a relative base — still held. The test now accepts either shape through
-  `ends_with` and adds a second assertion that the sanitised list contains no
+  `ends_with` and adds a second assertion that the sanitized list contains no
   relative-base candidate at all. Evidence: `test-final.out` and
   `test-default-features-final.out` both fail only this case; the pre-migration
   baseline passed it.
@@ -294,7 +294,7 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   and its own transitive set. Date/Author: 2026-12-02, agent.
 - D9. Decision: widen the relative-base discriminator to accept both the
   as-written and the working-directory-anchored candidate shape, and add an
-  absence assertion for the sanitised list. Rationale: v0.12.0 legitimately
+  absence assertion for the sanitized list. Rationale: v0.12.0 legitimately
   changed how the dependency admits a relative base, so pinning one spelling
   would encode an upstream implementation detail; the production promise is
   that no candidate derives from a relative base, and that is now asserted
