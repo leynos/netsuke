@@ -1,10 +1,13 @@
 //! Exercise delayed path-placeholder expansion through the real binary.
 
 use anyhow::{Context, Result, ensure};
-use assert_cmd::cargo::cargo_bin_cmd;
+use assert_cmd::{Command, cargo::cargo_bin_cmd};
 use rstest::rstest;
 use tempfile::tempdir;
 use test_support::{fluent::normalize_fluent_isolates, fs as test_fs};
+
+/// Stable diagnostic code for any manifest budget exhaustion.
+const BUDGET_CODE: &str = "netsuke::runner::manifest_budget_exceeded";
 
 /// Path prefix used to make delayed expansion much larger than its marker.
 const DELAYED_INPUT_PREFIX: &str = "secret-input-";
@@ -59,6 +62,51 @@ fn delayed_expansion_manifest() -> String {
     )
 }
 
+/// Configure the delayed-expansion ceiling from the flag or environment.
+fn configure_budget(command: &mut Command, use_flag: bool, limit: &str) {
+    if use_flag {
+        command.args(["--manifest-rendered-manifest-bytes", limit]);
+    } else {
+        command.env("NETSUKE_MANIFEST_RENDERED_MANIFEST_BYTES", limit);
+    }
+}
+
+/// Assert the JSON diagnostic carries the stable budget code.
+fn assert_json_budget_code(stderr: &str) -> Result<()> {
+    let document: serde_json::Value =
+        serde_json::from_str(stderr).context("delayed-expansion diagnostic must be valid JSON")?;
+    ensure!(
+        document
+            .pointer("/diagnostics/0/code")
+            .and_then(serde_json::Value::as_str)
+            == Some(BUDGET_CODE),
+        "delayed-expansion diagnostic must have a stable code: {stderr}"
+    );
+    Ok(())
+}
+
+/// Assert the diagnostic is localized, names its code, and leaks no data.
+fn assert_redacted_diagnostic(stderr: &str, stdout: &str, limit: &str) -> Result<()> {
+    ensure!(
+        stderr.contains("Manifest resource budget exhausted")
+            && stderr.contains("graph_construction")
+            && stderr.contains(limit),
+        "expected the localized delayed-expansion diagnostic: {stderr}"
+    );
+    ensure!(
+        stderr.contains(BUDGET_CODE),
+        "human and JSON output must name the stable diagnostic code: {stderr}"
+    );
+    ensure!(
+        !stderr.contains(DELAYED_COMMAND_MARKER)
+            && !stdout.contains(DELAYED_COMMAND_MARKER)
+            && !stderr.contains(DELAYED_INPUT_PREFIX)
+            && !stdout.contains(DELAYED_INPUT_PREFIX),
+        "diagnostic or result output leaked command or path text"
+    );
+    Ok(())
+}
+
 /// Delayed path expansion is bounded by the rendered-manifest ceiling.
 #[rstest]
 #[case::cli_flag_human(true, false)]
@@ -83,11 +131,7 @@ fn delayed_path_expansion_is_enforced_before_output(
         "--locale",
         "en-US",
     ]);
-    if use_flag {
-        command.args(["--manifest-rendered-manifest-bytes", &limit]);
-    } else {
-        command.env("NETSUKE_MANIFEST_RENDERED_MANIFEST_BYTES", &limit);
-    }
+    configure_budget(&mut command, use_flag, &limit);
     if json {
         command.arg("--json");
     }
@@ -102,33 +146,9 @@ fn delayed_path_expansion_is_enforced_before_output(
         "over-budget delayed expansion must fail"
     );
     if json {
-        let document: serde_json::Value = serde_json::from_str(&stderr)
-            .context("delayed-expansion diagnostic must be valid JSON")?;
-        ensure!(
-            document
-                .pointer("/diagnostics/0/code")
-                .and_then(serde_json::Value::as_str)
-                == Some("netsuke::runner::manifest_budget_exceeded"),
-            "delayed-expansion diagnostic must have a stable code: {stderr}"
-        );
+        assert_json_budget_code(&stderr)?;
     }
-    ensure!(
-        stderr.contains("Manifest resource budget exhausted")
-            && stderr.contains("graph_construction")
-            && stderr.contains(&limit),
-        "expected the localized delayed-expansion diagnostic: {stderr}"
-    );
-    ensure!(
-        stderr.contains("netsuke::runner::manifest_budget_exceeded"),
-        "human and JSON output must name the stable diagnostic code: {stderr}"
-    );
-    ensure!(
-        !stderr.contains(DELAYED_COMMAND_MARKER)
-            && !stdout.contains(DELAYED_COMMAND_MARKER)
-            && !stderr.contains(DELAYED_INPUT_PREFIX)
-            && !stdout.contains(DELAYED_INPUT_PREFIX),
-        "diagnostic or result output leaked command or path text"
-    );
+    assert_redacted_diagnostic(&stderr, &stdout, &limit)?;
     ensure!(
         !workspace.path().join("build.ninja").exists(),
         "delayed-expansion failure must precede generated output"
