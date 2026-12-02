@@ -258,17 +258,19 @@ fn invalid_installations_are_rejected() -> AnyResult<()> {
     Ok(())
 }
 
-/// Nested map braces cannot hide a recursive stand-in call.
-#[test]
-fn nested_map_braces_cannot_hide_a_recursive_stand_in() -> AnyResult<()> {
+/// Scanner bypasses cannot hide a recursive stand-in call.
+#[rstest]
+#[case::nested_map("{{ {'x': {}} and greet() }}")]
+#[case::raw_block("{% raw %}{{ '{% endraw %}{{ greet() }}")]
+fn stand_in_scanner_cannot_be_bypassed(#[case] body: &'static str) -> AnyResult<()> {
     let definitions = [definition("greet(name)", "Hello {{ name }}")];
-    let doubles = [substitute("greet", "stub()", "{{ {'x': {}} and greet() }}")];
+    let doubles = [substitute("greet", "stub()", body)];
     let observer = RecordingObserver::new();
     let counting_probe = Probe::default();
     let error = install_error(&definitions, &doubles, &observer, &counting_probe)?;
     ensure!(
         matches!(error, MacroDoubleError::StandInRecurses { .. }),
-        "the nested-map recursive stand-in should be rejected, got {error}"
+        "the stand-in should be rejected, got {error}"
     );
     Ok(())
 }

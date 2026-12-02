@@ -153,14 +153,90 @@ impl TagScanner<'_> {
     /// Consume an opening `{{`, `{%`, `{#`, or a literal brace.
     fn open_delimiter(&mut self, index: usize) -> usize {
         match self.characters.get(index + 1).copied() {
-            Some('{' | '%') => {
+            Some('{') => {
                 self.in_tag = true;
                 index + 2
+            }
+            Some('%') => {
+                if let Some(end) = raw_block_end(self.characters, index) {
+                    end
+                } else {
+                    self.in_tag = true;
+                    index + 2
+                }
             }
             Some('#') => skip_comment(self.characters, index),
             _ => index + 1,
         }
     }
+}
+
+/// Return the index just past a raw block opened at `index`, if there is one.
+///
+/// `MiniJinja` ignores interior syntax until `{% endraw %}`, so the scanner must
+/// skip the whole block rather than treat its contents as code.
+fn raw_block_end(characters: &[char], index: usize) -> Option<usize> {
+    if characters.get(index) != Some(&'{') || characters.get(index + 1) != Some(&'%') {
+        return None;
+    }
+    let open_end = statement_end(characters, index)?;
+    if tag_content(characters, index, open_end)? != "raw" {
+        return None;
+    }
+    let mut search = open_end;
+    while let Some(candidate) = next_statement(characters, search) {
+        let end = statement_end(characters, candidate)?;
+        if tag_content(characters, candidate, end)? == "endraw" {
+            return Some(end);
+        }
+        search = end;
+    }
+    None
+}
+
+/// Return the first index at or after `from` that satisfies `predicate`.
+fn find_index(
+    characters: &[char],
+    from: usize,
+    predicate: impl Fn(usize, char) -> bool,
+) -> Option<usize> {
+    let mut index = from;
+    while let Some(character) = characters.get(index).copied() {
+        if predicate(index, character) {
+            return Some(index);
+        }
+        index += 1;
+    }
+    None
+}
+
+/// Return the index just past the `%}` that closes the statement at `open`.
+fn statement_end(characters: &[char], open: usize) -> Option<usize> {
+    find_index(characters, open + 2, |index, character| {
+        character == '%' && characters.get(index + 1) == Some(&'}')
+    })
+    .map(|index| index + 2)
+}
+
+/// Return the next `{%` at or after `from`.
+fn next_statement(characters: &[char], from: usize) -> Option<usize> {
+    find_index(characters, from, |index, character| {
+        character == '{' && characters.get(index + 1) == Some(&'%')
+    })
+}
+
+/// Return the trimmed tag text between `open` and `end`, without controls.
+fn tag_content(characters: &[char], open: usize, end: usize) -> Option<String> {
+    let slice = characters.get(open + 2..end.checked_sub(2)?)?;
+    Some(
+        slice
+            .iter()
+            .collect::<String>()
+            .trim_matches(|character: char| {
+                character == '-' || character == '+' || character.is_whitespace()
+            })
+            .to_owned(),
+    )
 }
 
 /// Skip a quoted string starting at `open`, honouring backslash escapes.
@@ -181,14 +257,10 @@ fn skip_quoted(characters: &[char], open: usize) -> usize {
 
 /// Skip a `{# ... #}` comment starting at `open`.
 fn skip_comment(characters: &[char], open: usize) -> usize {
-    let mut index = open + 2;
-    while let Some(character) = characters.get(index).copied() {
-        if character == '#' && characters.get(index + 1) == Some(&'}') {
-            return index + 2;
-        }
-        index += 1;
-    }
-    index
+    find_index(characters, open + 2, |index, character| {
+        character == '#' && characters.get(index + 1) == Some(&'}')
+    })
+    .map_or(characters.len(), |index| index + 2)
 }
 
 /// Return whether `character` can start a Jinja identifier.
@@ -261,6 +333,22 @@ mod tests {
             matches!(error, MacroDoubleError::ReservedName { .. }),
             "the reserved identifier should be rejected, got {error}"
         );
+    }
+
+    #[test]
+    fn a_raw_block_cannot_hide_a_recursive_call() {
+        let error = check_stand_in_source("m", "stub()", "{% raw %}{{ '{% endraw %}{{ m() }}")
+            .expect_err("the raw block must not hide the recursive call");
+        assert!(
+            matches!(error, MacroDoubleError::StandInRecurses { .. }),
+            "the recursive call after the raw block should be rejected, got {error}"
+        );
+    }
+
+    #[test]
+    fn a_raw_block_body_is_literal_text() {
+        check_stand_in_source("m", "stub()", "{% raw %}{{ m() }}{% endraw %}ok")
+            .expect("a public name inside a raw block is not a call");
     }
 
     #[test]
