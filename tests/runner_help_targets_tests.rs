@@ -26,6 +26,9 @@ mod fixtures;
 #[path = "runner_help_targets_tests/query_helpers.rs"]
 mod query_helpers;
 
+#[path = "runner_help_targets_tests/sections.rs"]
+mod sections;
+
 use fixtures::create_test_manifest;
 
 /// Write a manifest with actions, targets, defaults, and one entry whose
