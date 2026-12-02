@@ -2151,8 +2151,10 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   declares one result per canary, writes the schema-1 manifest, and publishes
   the manifest's SHA-256 as the job's `evidence_sha256` output. The admission
   job checks the uploaded `release-admission-evidence` document against that
-  digest. The producer declares only the downstream results: `history_scan` and
-  `release_candidate` have no producer yet.
+  digest. The producer reads `history_scan` and `release_candidate` from the
+  jobs that scanned the candidate history and validated the packaged crate. It
+  checks the jobs' conclusions and candidate commits and preserves the
+  observations' original timestamps.
 
 The canary jobs run on GitHub-hosted runners. On a pull request they run only
 when it is marked ready for review or reopened, and never gate it: they are
@@ -3425,13 +3427,12 @@ dispatched ref's `github.sha`, while the downstream canaries build the selected
 candidate; admission is report-only on a dispatch, so a candidate other than
 `github.sha` produces evidence that cannot admit a release.
 
-The `auto` rule's exact ordering remains an open question on
-[#598](https://github.com/leynos/netsuke/issues/598). An undotted `rcN` is
-compared as text, so `rc10` ranks below `rc2`; whether it should rank
-numerically is undecided. A stable tag outranks an RC of the same version, so
-`auto` falls back to `main` rather than rehearsing the newest RC; whether a
-stable tag should supersede an RC is also undecided. Pass an explicit
-`candidate-ref` when a rehearsal must pin a particular candidate.
+For `auto`, compare `rcN` and `rc.N` by numeric sequence within the same
+version. For example, `rc10` follows `rc2`, and the dotted spelling wins when
+both tags name the same sequence. A stable tag of the same or a later version
+supersedes the RC and sends `auto` to `main`. Pass an explicit `candidate-ref`
+to rehearse a superseded RC. A publishing run always uses its triggering
+commit, including when a reusable workflow caller supplies `candidate-ref`.
 
 The dry run still enters the `release` job to rehearse staging. The package
 jobs upload their package artefacts under `should_upload_package_artifacts`;
@@ -3854,9 +3855,9 @@ repository's workflow can name the producer's job output, so a caller cannot
 supply a digest for a document it uploaded: an enforcing run cannot admit such
 a document, and it treats an unset, empty, or malformed digest the same way.
 Attribution is judged after identity and results, so the refusal is reported as
-`untrusted_evidence` only for a document that passes those checks. Until
-`history_scan` and `release_candidate` have producers, the refusal is
-`missing_evidence`.
+`untrusted_evidence` only for a document that passes those checks. A successful
+scan or package job that emits no proof leaves a required result missing, and
+the verifier reports `missing_evidence`.
 
 The digest does not lift the interim publication block. The workflow still ships
 `NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED` as `false`, and an enforcing run

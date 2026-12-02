@@ -50,11 +50,12 @@ The candidate is resolved once per run by `release-candidate`, using
 - A tag release and a pull request's dry run build the commit the run is for.
 - A manual dispatch builds the candidate its `candidate-ref` input selects,
   which defaults to `auto`.
-- A reusable-workflow caller may set `release.yml`'s `candidate-ref` input to
-  another ref, or to `auto`, which selects the newest `-rcN` tag while it is
-  also the newest version tag, and otherwise `main`. Admission only ever counts
-  canaries that built the run's own commit, so a run of another candidate
-  reports them as failures in observation mode.
+- A reusable-workflow rehearsal may set `release.yml`'s `candidate-ref` input
+  to another ref, or to `auto`. The latter selects the newest version tag if it
+  is an RC and selects `main` otherwise. It compares RC sequences numerically
+  and prefers `rc.N` over `rcN` at the same rank. A stable version supersedes
+  the RC for that version. Admission reports another candidate's canaries as
+  failures in observation mode. Publishing runs use the run's own commit.
 
 A maintainer starts a rehearsal with:
 
@@ -163,10 +164,21 @@ passes those checks. An interim block stays beside that check: the workflow
 admits no manifest, attributed or not, until #598's live admitted and refused
 publishing runs are demonstrated.
 
-The producer declares the downstream results only. The `history_scan` and
-`release_candidate` results have no producer yet, so an enforcing run still
-refuses with `missing_evidence`, and publication stays fail-closed until they
-exist.
+The producer also reads two direct job outputs from the same workflow run.
+
+- `release-history-scan` checks out the candidate with its full history and
+  runs checksum-pinned Gitleaks with the built-in rules over its reachable
+  commits. It redacts findings in the job log and honours only the job's own
+  configuration.
+- `package-crate` produces `release_candidate` after packaging the exact
+  candidate, validating the resulting crate offline, and uploading the package
+  and its identity record.
+
+Both jobs report the observed checkout SHA and actual completion time. A failed
+job or mismatched record yields a failure. A successful job without a record
+leaves the evidence missing. The verifier applies its 24-hour default freshness
+window to each original observation, including when GitHub reuses a successful
+job's output on a rerun of failed jobs.
 
 ## Deliberate migration boundaries
 

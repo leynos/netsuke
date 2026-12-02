@@ -682,3 +682,49 @@ counter. Producer trust is unchanged:
 [#598](https://github.com/leynos/netsuke/issues/598) remains the
 trusted-producer tracking issue. A rehearsal's observed success still is not
 publication approval.
+
+## Addendum (2026-12-02) Candidate evidence and proposed live demonstration
+
+The `release-history-scan` job uses the metadata job's commit as its checkout
+ref. It scans every commit reachable from that revision with checksum-pinned
+Gitleaks, built-in rules and redacted output. The existing `package-crate` job
+supplies `release_candidate` after packaging and offline validation of the same
+commit and successful artefact upload. The manifest producer takes both records
+from their direct job outputs in the same run and checks each job conclusion
+and commit. The manifest preserves the completion times so the verifier can
+enforce freshness. The package result covers crate identity and validation. RFC
+0005 tracks the wider release verification programme.
+
+The following GitHub-only procedure is proposed for maintainer approval on
+[#598](https://github.com/leynos/netsuke/issues/598). The approval must name a
+maintainer-controlled sandbox repository with Actions enabled and authorize the
+tags and the draft release upload. Record the approved repository and scope on
+the issue before starting.
+
+1. Prepare two commits in the sandbox from the reviewed producer revision.
+   Keep the admission code, digest binding, downstream pins and GitHub draft
+   publisher's admission predicates. Point the workflow-owned checkouts at the
+   sandbox so their immutable workflow SHAs resolve there. Keep
+   `contents: read` and `actions: read` on evidence jobs and allow
+   `contents: write` on the sandbox's GitHub draft publisher. Disable the
+   registry publisher and remove its OIDC scope. Leave public release
+   finalization disabled. Use no production secrets, tokens or environments.
+2. Assign separate unused sandbox prerelease versions in the candidate's Cargo
+   metadata and matching MSI-compatible tags, proposed as `v0.1.0-beta59801` and
+   `v0.1.0-beta59802`. Record the reviewed diffs, full SHAs and tag targets.
+   Keep the sandbox trust literal `false` on the first commit and set it to
+   `true` on the second. Push each tag only to the approved sandbox remote.
+3. For the first run, require complete, fresh, candidate-matching evidence
+   from all producers. Confirm enforcement refuses it as `untrusted_evidence`,
+   every release-write job is skipped, and the sandbox has no release for the
+   refused tag. A missing artefact or an earlier validation failure does not
+   exercise attribution.
+4. For the second run, require the same producer checks and an enforcing
+   `success` for the tag SHA. Confirm the sandbox GitHub draft publisher
+   uploads the declared assets. Record the draft inventory and verify its
+   assets against the staged digests.
+5. Retain the run URLs and attempts, job conclusions and gate outputs,
+   immutable refs, evidence manifests and digests, redacted scan logs,
+   downstream provenance, and before-and-after release lookups. Post the
+   evidence and scope of the demonstration to #598. Keep the shipped literal
+   `false` until both demonstrations meet the agreed acceptance criteria.

@@ -167,31 +167,30 @@ with `missing_evidence` and writes nothing until the release workflow produces a
 canary jobs conclude, including when they were skipped, as on a draft pull
 request's dry run. It records a canary whose provenance record is missing as
 that canary's failure. A produced manifest is therefore not proof that every
-canary ran. A caller supplies no new input for it. The history-scan and
-release-candidate results have no producer yet, so an enforcing run still
-refuses with `missing_evidence` until they exist. The admission job runs the
-gate from this repository's own workflow commit, so a calling workflow cannot
-substitute a gate that reports a more favourable decision. It also checks out
-the caller's candidate separately, because the gate fetches the candidate
-commit from the caller's repository; a calling workflow's own commit is
-therefore judged even when this repository does not contain it, and the two
-checkouts are what let the same job do both. The gate admits only evidence that
-names the repository, commit, tag, and workflow run under release, was issued
-inside its freshness window, reports every required result as successful, and
-hashes to the digest the producer job published. The identity fields are
-compared with the run, which shows the manifest agrees with the candidate. The
-digest is a content binding, not a statement of who uploaded the document: a
-manifest whose bytes differ from the producer's output does not hash to the
-published digest, so an enforcing run cannot admit it. If the manifest passes
-the identity and result checks, which run first, the refusal is reported as
-`untrusted_evidence`. Identical bytes from another job hash to the same digest,
-so the digest does not identify the uploading job. Attribution of the uploader
-rests on the producer's job output being nameable only by this workflow,
-together with the interim block, `NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED`,
-which the workflow ships as `false`. Until #598's live publishing runs are
-demonstrated, that block refuses every manifest with that category, the
-producer's own included. Observation mode is unaffected: a pull-request dry run
-still reports the manifest it read.
+canary ran. The same manifest includes the history scan and candidate packaging
+results, with the original completion times. A caller supplies no new input for
+it. The admission job runs the gate from this repository's own workflow commit,
+so a calling workflow cannot substitute a gate that reports a more favourable
+decision. It also checks out the caller's candidate separately, because the
+gate fetches the candidate commit from the caller's repository; a calling
+workflow's own commit is therefore judged even when this repository does not
+contain it, and the two checkouts are what let the same job do both. The gate
+admits only evidence that names the repository, commit, tag, and workflow run
+under release, was issued inside its freshness window, reports every required
+result as successful, and hashes to the digest the producer job published. The
+identity fields are compared with the run, which shows the manifest agrees with
+the candidate. The digest is a content binding, not a statement of who uploaded
+the document: a manifest whose bytes differ from the producer's output does not
+hash to the published digest, so an enforcing run cannot admit it. If the
+manifest passes the identity and result checks, which run first, the refusal is
+reported as `untrusted_evidence`. Identical bytes from another job hash to the
+same digest, so the digest does not identify the uploading job. Attribution of
+the uploader rests on the producer's job output being nameable only by this
+workflow, together with the interim block,
+`NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED`, which the workflow ships as
+`false`. Until #598's live publishing runs are demonstrated, that block refuses
+every manifest with that category, the producer's own included. Observation
+mode is unaffected: a pull-request dry run still reports the manifest it read.
 
 A pull-request run is judged against the pull request's own head commit rather
 than the synthetic merge commit `GITHUB_SHA` names, so the dry run reaches the
