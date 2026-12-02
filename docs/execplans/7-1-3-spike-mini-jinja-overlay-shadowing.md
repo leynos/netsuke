@@ -1996,6 +1996,19 @@ and the final implementation commits.
   skipped, plus doctests), `make proptest`, `make markdownlint`, and
   `make nixie`. This candidate carries the CodeScene refactor of `raw.rs`; the
   file scores 10.00 and `cs delta f50c3e8ed` reports no findings.
+- Round-7 gate run (2026-12-02) at `a764c97c9`: `make check-fmt`,
+  `make typecheck`, `make lint`, `make doc-coverage` (98.40%), `make proptest`,
+  `make markdownlint`, and `make nixie` exited 0. The first `make test` run
+  failed once on
+  `stdlib::collections::flatten::property::the_generated_corpus_reaches_nesting_and_sharing`,
+  an untouched seed-dependent corpus property; it passed 20 of 20 isolated
+  reruns, and the full rerun exited 0 with 7167 nextest tests passed, 12
+  skipped, plus doctests
+  (`/tmp/test7b-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`). The
+  substitution filter ran 97 tests and passed all 97 under both
+  `--all-features` and the default feature set. This candidate carries the
+  leading-marker fix; `raw.rs` scores 10.00 and `cs delta f50c3e8ed` reports no
+  findings.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
   `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
