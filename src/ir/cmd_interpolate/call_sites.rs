@@ -1,6 +1,6 @@
 //! Bind each reachable interpolation rejection to the reason it reports.
 //!
-//! The tables in `rejection.rs` prove that every variant renders its own fixed
+//! The tables in `rejection/tests.rs` prove that every variant renders its own fixed
 //! text; these cases prove the call sites choose the intended variant. Swapping
 //! two reasons at their call sites would keep every table row passing while a
 //! reader was told the wrong thing about the recipe.
@@ -139,6 +139,7 @@ fn every_rejection_path_reports_its_reason(
     #[case] template: String,
     #[case] expected: &'static str,
 ) {
+    let _en_localizer = test_support::en_localizer();
     let error = lowering.reject(&template, shell);
     assert_eq!(
         rejection_reason(&error),

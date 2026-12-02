@@ -194,6 +194,9 @@ enum MessageArg {
     Text(String),
     /// A count that selects plural variants.
     Count(usize),
+    /// A message rendered later with the outer message's localizer.
+    #[cfg(all(netsuke_runtime, not(kani)))]
+    Message(LocalizedMessage),
 }
 
 impl LocalizedMessage {
@@ -231,9 +234,35 @@ impl LocalizedMessage {
         self
     }
 
+    /// Attach a nested message rendered with the outer message's localizer.
+    ///
+    /// Use `outer.with_message("reason", message(reason_key))` for bounded
+    /// diagnostic fragments. Both lookups use the same localizer at render
+    /// time; its per-key English fallback still applies independently.
+    #[must_use]
+    #[cfg(all(netsuke_runtime, not(kani)))]
+    pub(crate) fn with_message(mut self, name: &'static str, value: Self) -> Self {
+        self.args.push((name, MessageArg::Message(value)));
+        self
+    }
+
+    /// Omit presentation-only nesting from Kani's domain-policy proofs.
+    ///
+    /// Those proofs inspect error variants and retained fields, not rendered
+    /// text. Excluding the recursive argument type also keeps its drop glue
+    /// out of their symbolic paths, matching the IR's argument adapters.
+    #[must_use]
+    #[cfg(all(netsuke_runtime, kani))]
+    pub(crate) fn with_message(self, _name: &'static str, _value: Self) -> Self {
+        self
+    }
+
     /// Build the `LocalizationArgs` map, returning `None` when no arguments
     /// are attached.
-    fn args_map(&self) -> Option<LocalizationArgs<'_>> {
+    fn args_map(
+        &self,
+        #[cfg(all(netsuke_runtime, not(kani)))] localizer: &dyn Localizer,
+    ) -> Option<LocalizationArgs<'_>> {
         if self.args.is_empty() {
             return None;
         }
@@ -242,6 +271,8 @@ impl LocalizedMessage {
             let value = match arg {
                 MessageArg::Text(text) => text.clone().into(),
                 MessageArg::Count(count) => (*count).into(),
+                #[cfg(all(netsuke_runtime, not(kani)))]
+                MessageArg::Message(message) => message.render_with(localizer).into(),
             };
             args.insert(*name, value);
         }
@@ -256,7 +287,10 @@ impl LocalizedMessage {
     /// label through that handle: `message.render_with(localizer)`.
     #[must_use]
     pub(crate) fn render_with(&self, localizer: &dyn Localizer) -> String {
-        let args = self.args_map();
+        let args = self.args_map(
+            #[cfg(all(netsuke_runtime, not(kani)))]
+            localizer,
+        );
         localizer.message(self.key, args.as_ref(), self.key)
     }
 }
@@ -313,3 +347,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, netsuke_runtime))]
+mod nested_message_tests;

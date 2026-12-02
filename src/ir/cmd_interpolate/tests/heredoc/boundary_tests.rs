@@ -13,8 +13,7 @@
 use super::super::*;
 use super::support::{
     HOSTILE_UNQUOTED, Lowering, Recipe, assert_both_traversals_lower,
-    assert_both_traversals_lower_with, assert_both_traversals_reject_heredoc_boundary,
-    hostile_bindings,
+    assert_both_traversals_lower_with, assert_both_traversals_reject, hostile_bindings,
 };
 use rstest::rstest;
 
@@ -131,8 +130,10 @@ fn a_complete_heredoc_inside_one_substitution_frame_is_accepted() {
 #[case::parameter_expansion("cat <<EOF ${x\n}\nbody\nEOF")]
 #[case::closed_frame("cat $(echo <<EOF)\nbody\nEOF")]
 fn pending_body_at_an_untracked_newline_is_rejected(#[case] template: &str) {
-    assert_both_traversals_reject_heredoc_boundary(
+    assert_both_traversals_reject(
         Recipe(template),
+        RecipeShell::Posix,
+        "unsupported heredoc boundary",
         "a newline that is not the declaring command line's boundary must fail closed",
     );
 }
@@ -233,6 +234,32 @@ fn untrackable_boundaries_fail_closed_in_both_traversals(
             "the diagnostic must name {reason:?}: {error}"
         );
     }
+}
+
+#[rstest]
+#[case::posix(RecipeShell::Posix)]
+#[case::bash(RecipeShell::Bash)]
+fn untracked_newlines_fail_closed_for_each_posix_script_shell(#[case] shell: RecipeShell) {
+    assert_both_traversals_reject(
+        Recipe("cat <<EOF $(echo hi\n)\nbody\nEOF"),
+        shell,
+        "unsupported heredoc boundary",
+        "a pending body at a nested-region newline must fail closed",
+    );
+}
+
+#[rstest]
+#[case::after_declaration("cat <<EOF $'a\\'b'\nbody\nEOF")]
+#[case::before_declaration("cat $'a\\'b' <<EOF\nbody\nEOF")]
+#[case::split_by_continuation("cat $\\\n'a\\'b' <<EOF\nbody\nEOF")]
+#[case::before_declaration_with_marker(&format!("cat $'a\\'b' <<EOF\n{INS_TOKEN}\nEOF\necho {OUTS_TOKEN}"))]
+fn ambiguous_ansic_quote_is_rejected(#[case] template: &str) {
+    assert_both_traversals_reject(
+        Recipe(template),
+        RecipeShell::Bash,
+        "escape-bearing ANSI-C quote",
+        "an escape-bearing ANSI-C quote must fail closed",
+    );
 }
 
 // Verify an escape-free ANSI-C quote keeps the supported lowering.

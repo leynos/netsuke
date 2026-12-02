@@ -132,13 +132,19 @@ pub(super) fn hostile_bindings() -> CommandBindings {
     )
 }
 
-/// Assert both traversals reject a heredoc boundary they cannot place safely.
+/// Assert both traversals reject a recipe with the expected English reason.
 ///
-/// The rejection must use the dedicated heredoc diagnostic rather than any
-/// invalid-command error: a caller reading the message has to be able to tell
-/// that the scanner declined to place a pending body.
-pub(super) fn assert_both_traversals_reject_heredoc_boundary(recipe: Recipe<'_>, rule: &str) {
-    let bindings = CommandBindings::new(&[], &[], RecipeShell::Posix);
+/// Share the traversal and locale setup within the heredoc test group. Each
+/// case supplies its shell, bounded reason fragment, and failed expectation;
+/// neither traversal may accept the recipe or report an unrelated rejection.
+pub(super) fn assert_both_traversals_reject(
+    recipe: Recipe<'_>,
+    shell: RecipeShell,
+    reason: &str,
+    rule: &str,
+) {
+    let _en_localizer = test_support::en_localizer();
+    let bindings = CommandBindings::new(&[], &[], shell);
     let mut budget = RecipeExpansionBudget::default();
     let command = substitute(
         recipe.0,
@@ -161,8 +167,8 @@ pub(super) fn assert_both_traversals_reject_heredoc_boundary(recipe: Recipe<'_>,
             "{rule}: expected an invalid-command error, got {error:?}"
         );
         assert!(
-            error.to_string().contains("unsupported heredoc boundary"),
-            "{rule}: the diagnostic must name the rejected boundary: {error}"
+            error.to_string().contains(reason),
+            "{rule}: the diagnostic must contain {reason:?}: {error}"
         );
     }
 }

@@ -72,6 +72,10 @@ the syntax it refused instead of quoting the rejected command, because a
 rendered recipe may already contain a value that `env()` resolved while the
 manifest was rendered. The amendment below states the contract.
 
+Amended on 2026-11-29 for issue #1178. Rejection causes now use Fluent keys in
+the selected locale; the static `reason` field and retained `command` remain
+unchanged.
+
 ## Date
 
 2026-09-19
@@ -1020,3 +1024,24 @@ and `parameter_expansion.rs`, keeping each module within the workspace's
 `src/ir/cmd_interpolate/tests/heredoc/boundary_tests.rs`; the quoted-newline
 injection path runs through real Ninja and `/bin/sh` in
 `tests/ninja_dollar_escaping_tests/heredoc.rs`.
+
+## Amendment — 2026-11-29: Localize interpolation rejection causes (#1178)
+
+This amendment supersedes the earlier statements that rejection reasons are
+fixed English text inside the localized sentence and that adding a rejection
+variant needs no catalogue entry. The bounded static English descriptions
+remain unchanged in `IrGenError::InvalidCommand.reason` for Rust callers; the
+displayed cause is now selected from Fluent and follows the active locale.
+`command` remains available to callers that inspect the error, but neither it
+nor rendered recipe text enters a message argument. This keeps the redaction
+boundary established by #1145.
+
+The 19 reason keys cover all variants that reach `ir.invalid_command`:
+`RejectionReason` (eight interpolation variants), `DelimiterRejection` (seven
+delimiter variants), and `HeredocActivationRejection` (four boundary variants).
+Exhaustive enum-to-key mappings live beside each enum, and all 35 registered
+catalogues define the complete set. The nested reason message is rendered with
+the same localizer as the outer `ir.invalid_command` message at display time.
+Netsuke's layered localizer supplies per-key English fallback when a locale
+lacks a translation. The outer `$reason` argument and message template remain
+unchanged.

@@ -59,12 +59,10 @@ fn unicode_separator_does_not_shorten_a_heredoc_delimiter() {
 /// Assert one lowering leaves everything before the terminator untouched.
 ///
 /// The prefix is compared exactly rather than searched for the input path.
-/// Lowering into executable text escapes the path, so a `contains` check for
-/// the raw path would pass even after the path had been moved into the body;
-/// an exact comparison catches any lowering at all, including a lowered
-/// marker. Both traversals must reach the same result: the security boundary
-/// is the heredoc body's contents, so checking only the script route would let
-/// a regression in `SubstitutionTraversal` pass unnoticed.
+/// Lowering escapes paths, so searching for a raw path can miss its insertion
+/// into the body. Exact comparison catches all lowering, including markers.
+/// Check both traversals: testing only the script route would miss regressions
+/// in `SubstitutionTraversal` at this boundary.
 fn assert_heredoc_body_stays_inert(result: Result<String, IrGenError>, body: &InertBody<'_>) {
     let interpolated = result.expect("a Unicode separator must not end the delimiter early");
     let (inert_body, active) = interpolated
@@ -164,6 +162,7 @@ fn an_empty_continuation_keeps_tab_stripping_active() {
 #[case::unquoted_backtick(Recipe("cat <<`delim`\nbody\n`delim`"))]
 #[case::double_quoted_backtick(Recipe("cat <<\"`delim`\"\nbody\n`delim`"))]
 fn unsupported_heredoc_delimiters_are_rejected_in_both_traversals(#[case] recipe: Recipe<'_>) {
+    let _en_localizer = test_support::en_localizer();
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Posix);
     for result in lower_both(recipe.0, &bindings) {
         let error = result.expect_err("unsupported heredoc delimiter syntax must be rejected");
@@ -210,6 +209,7 @@ fn a_delimiter_marker_rendering_as_multiple_words_is_rejected(
     #[case] outputs: Vec<Utf8PathBuf>,
     #[case] template: String,
 ) {
+    let _en_localizer = test_support::en_localizer();
     let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::Posix);
     for result in lower_both(&template, &bindings) {
         let error = result.expect_err("a multi-word rendered delimiter must be rejected");

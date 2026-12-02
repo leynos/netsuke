@@ -69,6 +69,7 @@ fn render_word(source: &str, bindings: &CommandBindings) -> Result<String, Hered
 /// rendered diagnostic names only the fixed escape reason. The template must
 /// therefore match the error field and must not appear in its display text.
 fn assert_invalid_command(error: &IrGenError, template: &str) {
+    let _lock = test_support::localizer_test_lock().expect("localizer test lock must be available");
     let IrGenError::InvalidCommand {
         command, reason, ..
     } = error
@@ -82,6 +83,14 @@ fn assert_invalid_command(error: &IrGenError, template: &str) {
     assert_eq!(
         *reason, "escape sequence before a recipe marker",
         "the diagnostic must name the active escape"
+    );
+    let expected = crate::localization::message(
+        crate::localization::keys::IR_INVALID_COMMAND_REASON_ESCAPE_BEFORE_MARKER,
+    )
+    .to_string();
+    assert!(
+        error.to_string().contains(&expected),
+        "the displayed diagnostic must name the localized escape reason: {error}"
     );
     assert!(
         !error.to_string().contains(template),
