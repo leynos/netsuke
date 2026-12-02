@@ -8,11 +8,16 @@
 //! sort performs `O(m log m)` comparisons where a quadratic sort performs
 //! `m × (m − 1) / 2` on reverse-ordered input. Both bounds are far below the
 //! counts the quadratic algorithms produce, so the tests reject those
-//! algorithms for their work rather than for timing noise.
+//! algorithms for their work rather than for timing noise. A property test
+//! compares the shipped collector with a quadratic reference scan over
+//! generated small alphabets.
 
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::rc::Rc;
+
+use proptest::prelude::*;
 
 use super::super::sort_utils::collect_colliding_outputs;
 
@@ -190,4 +195,52 @@ fn duplicate_diagnostics_sort_with_a_linearithmic_comparison_budget() {
         budget,
         QUADRATIC_COMPARISONS
     );
+}
+
+proptest! {
+    /// Match the shipped collector against a quadratic reference scan.
+    #[test]
+    fn collect_colliding_outputs_matches_the_reference_scan(
+        outputs in prop::collection::vec("[a-c]", 0..12),
+        indexed_flags in prop::collection::vec(any::<bool>(), 3),
+    ) {
+        let mut indexed = HashSet::new();
+        for (key, is_indexed) in ["a", "b", "c"].into_iter().zip(indexed_flags) {
+            if is_indexed {
+                indexed.insert(key.to_owned());
+            }
+        }
+
+        let result = collect_colliding_outputs(
+            &outputs,
+            |key: &String| indexed.contains(key),
+            String::cmp,
+            BuildHasherDefault::<TestHasher>::default(),
+        );
+
+        let mut seen: Vec<&String> = Vec::new();
+        let mut expected = Vec::new();
+        for output in &outputs {
+            if indexed.contains(output) || seen.contains(&output) {
+                expected.push(output.clone());
+            } else {
+                seen.push(output);
+            }
+        }
+        if expected.len() > 1 {
+            expected.sort_by(String::cmp);
+        }
+        let expected_collisions = if expected.is_empty() {
+            None
+        } else {
+            Some(expected)
+        };
+
+        prop_assert!(
+            result == expected_collisions,
+            "collector must match the reference scan; got {:?}, expected {:?}",
+            result,
+            expected_collisions
+        );
+    }
 }
