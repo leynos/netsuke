@@ -5,7 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: IN PROGRESS
+Status: COMPLETE
 
 Branch: `issue-1238-migrate-from-ortho-config-v0-10-0-to-v0-12-0`
 
@@ -181,13 +181,13 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   citations updated.
 - [x] (2026-12-02 04:05Z) `EP-M4` Documentation, changelog and provenance
   records updated.
-- [ ] `EP-M5` Full gate set green; draft pull request opened.
-  First final batch (`eaa4f99a8`): check-fmt, typecheck, doc-coverage,
-  markdownlint and nixie passed; lint, lint-default-features and both test
-  feature sets failed on branch-caused findings, and the workflow contracts
-  failed one load-sensitive Hypothesis deadline. Fixes applied for the Clippy
-  backticks and the relative-base discriminator; full batch re-running on the
-  fixed tree.
+- [x] (2026-12-02 10:05Z) `EP-M5` Full gate set green; draft pull request
+  #1245 opened. On the rebased head `75674ea6a` (base `main` `658da22bf`):
+  check-fmt, typecheck, lint, lint-default-features, doc-coverage (98.38%),
+  test (nextest 7122/7122 passed, 14 skipped; doctests 224 passed, 67 ignored),
+  test-default-features (6738/6738 passed, 14 skipped), test-workflow-contracts
+  (2654 passed, 3 skipped), markdownlint and nixie all pass. Hosted CI has 23
+  passing checks and 10 skipped by design; CodeScene approved the head.
 
 ## Surprises & discoveries
 
@@ -243,6 +243,15 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   `make lint` then failed on "item in documentation is missing backticks".
   Impact: iterate with `cargo clippy -- -D warnings`, not `cargo check`, before
   handing a batch to the gate runner.
+- Observation: the first full final batch (`eaa4f99a8`) failed and was rerun.
+  It found two Clippy `doc_markdown` sites, one invalid relative-base
+  discriminator, and one load-sensitive workflow-contract deadline; all four
+  are recorded separately above. Fixes landed in `310eef589` and `9ab15a8d5`;
+  after rebasing onto main `658da22bf`, the `*-final5` batch passed every gate
+  without a retry. Evidence: `lint-final.out`, `test-final.out`,
+  `test-workflow-contracts-final.out` and their `*-final5` successors. Impact:
+  the plan records the reruns rather than presenting the first batch as the
+  final result.
 - Observation: `make test-workflow-contracts` failed one unchanged Hypothesis
   test on a 200 ms deadline (294.99 ms on the first call, 172.71 ms on the
   retry) under host saturation. Evidence: the test file is byte-identical to
@@ -304,10 +313,36 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
 
 ## Outcomes & retrospective
 
-To be completed at delivery. Expected outcome: all gates green, the dependency
-graph reports 0.12.0 everywhere, the release-help metadata snapshot is
-unchanged apart from any newly optional key, and the three applicability
-verdicts are pinned by tests.
+Delivered the migration from `ortho_config` 0.10.0 to 0.12.0 on the library,
+build-dependency and build-slice fixture manifests, with `cargo-orthohelp`
+0.12.0 pinned in the release lane. The resolved graph reports 0.12.0 for
+`ortho_config`, `ortho_config_macros` and `ortho_l10n`; the root lock diff is
+twelve lines; `test_support/Cargo.lock` carries the same pins. No Netsuke
+public type changed and no runtime behaviour changed.
+
+The upstream source breaks were three documentation-metadata literals. Each
+behavioural correction the guides describe was checked against the code and
+pinned: explicit selection is owned by `src/cli/discovery/selector.rs`; the
+required-values check runs at `merge_from_layers` but is satisfied by the
+defaults layer; and `CsvEnv` never reaches Netsuke's `EnvironmentLayer`. One
+anticipated interaction landed: v0.12.0 anchors a relative base to the source's
+working directory, which invalidated the discriminator in
+`relative_base_cannot_enter_the_fallback_scan`. The production invariant held,
+and the test now asserts the absence directly rather than one spelling.
+
+Generated output is verified end to end. The real `cargo-orthohelp` 0.12.0
+rendered the manual page through `scripts/generate-release-help.sh` and passed
+the script's surface check; the 0.10.0 reader rendered the same tree
+byte-for-byte identically. Hosted CI's `Install cargo-orthohelp`,
+`Validate cargo-orthohelp version` and `Generate release help` steps all passed
+at the 0.12.0 pin.
+
+What could be done differently: the first final batch was dispatched before a
+local Clippy run, so a full cycle was spent discovering `doc_markdown` findings
+that `cargo check` cannot see. Iterate with `cargo clippy -- -D warnings`
+before handing a batch to the gate runner. The workflow-contract gate's
+Hypothesis deadline also flaked twice under host load; the final rebased run
+passed without a retry.
 
 ## Context and orientation
 
@@ -647,6 +682,28 @@ cf9bfb6f...e7eaf  docs/ortho-config-users-guide.md
 b19d19d0...f98da  docs/ortho-config-v0-11-0-migration-guide.md
 1df1d8a6...d47e1  docs/ortho-config-v0-12-0-migration-guide.md
 ```
+
+Delivered candidate `75674ea6a` (rebased onto main `658da22bf`), final gate
+evidence in `/tmp/netsuke-1238/logs/<gate>-final5.{out,exit,timing}`:
+
+```plaintext
+check-fmt                PASS   5 s    675 Rust/Python files; 251 Markdown unchanged
+typecheck                PASS   67 s   ty check + cargo check (all targets/features)
+lint                     PASS   823 s  rustdoc, Clippy, 4 Whitaker passes, Python, YAML
+lint-default-features    PASS   444 s  rustdoc + Clippy, default features
+doc-coverage             PASS   251 s  aggregate 98.38% (80% threshold)
+test                     PASS   486 s  nextest 7122/7122, 14 skipped; doctests 224 passed, 67 ignored
+test-default-features    PASS   368 s  nextest 6738/6738, 14 skipped; same doctest totals
+test-workflow-contracts  PASS  1111 s  2654 passed, 3 skipped; 70 script doctests
+markdownlint             PASS    46 s  spelling clean; 251 files, 0 issues
+nixie                    PASS     1 s  all diagrams validated
+```
+
+Hosted CI on the same head: 23 checks pass, 10 skipped by design, no failures;
+`Install cargo-orthohelp`, `Validate cargo-orthohelp version` and
+`Generate release help` all pass; CodeScene approved the head. CodeScene's
+local delta (`cs delta 689d364bf 75674ea6a --error-on-warnings`) reports
+`status=no-issues-found` over 16 eligible files.
 
 `EP-M1` baseline inventory at commit `7a89bd16d`, compiler
 `rustc 1.102.0-nightly (ac8310ba6 2026-11-09)` on the `nightly-2026-11-10` pin,

@@ -8335,6 +8335,17 @@ code. Keep fixture tests beside the fixture when they exercise a local
 invariant; use the `tests/build_tools_*.rs` integration crates when the
 assertion spans the application-facing sandbox or Makefile contract.
 
+`test_support` also carries a committed `Cargo.lock` snapshot. Cargo resolves
+the package through the workspace's root lock, so an ordinary build never
+rewrites the nested file. Regenerate it from the root lock's pins after a
+dependency change: copy `test_support/Cargo.toml` into a scratch directory,
+point its `netsuke` path dependency at the worktree, add an empty
+`[workspace]`/`[workspace.lints.clippy]` and a stub `src/lib.rs`, seed
+`Cargo.lock` from the root lock, run `cargo metadata --offline`, and copy the
+result back. Seeding from the root lock keeps every root pin and changes only
+packages whose resolved graphs really differ; a fresh resolution would also
+move unrelated packages to newer patch versions.
+
 ### Benchmark evidence
 
 `make bench-build` measures three build shapes with one repeatable command: the
