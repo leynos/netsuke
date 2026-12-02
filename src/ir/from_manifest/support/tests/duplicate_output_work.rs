@@ -1,32 +1,55 @@
-//! Deterministic work-count tests for duplicate-output collection.
+//! Deterministic operation-count tests for duplicate-output collection.
 //!
 //! The reported defect was quadratic CPU work, so these tests bound the
-//! algorithm's operations rather than its wall-clock time. Under the default
-//! keyed hasher, a hash-set scan performs at most one equality check per
-//! distinct output in expectation, and the stable comparison sort performs
-//! `O(m log m)` comparisons where a quadratic sort performs
-//! `m × (m − 1) / 2` on reverse-ordered input. Both bounds are far below the
-//! counts the quadratic algorithms produce, so the tests reject those
-//! algorithms for their work rather than for timing noise.
+//! algorithm's operations rather than its wall-clock time. An injected
+//! deterministic hasher makes the membership equality count reproducible;
+//! production keeps the keyed `RandomState`. Under the test hasher, a hash-set
+//! scan performs at most one equality check per distinct output, and the
+//! stable comparison sort performs `O(m log m)` comparisons where a quadratic
+//! sort performs `m × (m − 1) / 2` on reverse-ordered input. Both bounds are
+//! far below the counts the quadratic algorithms produce, so the tests reject
+//! those algorithms for their work rather than for timing noise.
 
 use std::cell::Cell;
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::rc::Rc;
 
 use super::super::sort_utils::collect_colliding_outputs;
 
-/// A key that counts equality checks and delegates hashing to its value.
+/// A deterministic hasher that returns the key's precomputed hash unchanged.
+#[derive(Default)]
+struct TestHasher(u64);
+
+impl Hasher for TestHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = self.0.wrapping_mul(31).wrapping_add(u64::from(*byte));
+        }
+    }
+
+    fn write_u64(&mut self, value: u64) {
+        self.0 = value;
+    }
+}
+
+/// A key that counts equality checks and hashes through a precomputed value.
 #[derive(Clone)]
 struct CountingKey {
     value: String,
+    hash: u64,
     equality_checks: Rc<Cell<usize>>,
 }
 
 impl CountingKey {
     /// Build one key sharing `equality_checks` with its siblings.
-    fn new(value: String, equality_checks: &Rc<Cell<usize>>) -> Self {
+    fn new(value: String, hash: u64, equality_checks: &Rc<Cell<usize>>) -> Self {
         Self {
             value,
+            hash,
             equality_checks: Rc::clone(equality_checks),
         }
     }
@@ -43,8 +66,17 @@ impl Eq for CountingKey {}
 
 impl Hash for CountingKey {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.value.hash(state);
+        state.write_u64(self.hash);
     }
+}
+
+/// Mix a test index into a well-spread hasher input.
+fn deterministic_hash(index: usize) -> u64 {
+    let seed = u64::try_from(index).expect("a test index fits in u64");
+    let first = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let second = (first ^ (first >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let third = (second ^ (second >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    third ^ (third >> 31)
 }
 
 /// Compare two keys by value without recording an equality check.
@@ -52,26 +84,38 @@ fn compare_values(left: &CountingKey, right: &CountingKey) -> std::cmp::Ordering
     left.value.cmp(&right.value)
 }
 
-/// Membership stays expected-linear when every sibling output is distinct.
+/// Membership stays linear when every sibling output is distinct.
 ///
-/// The default `RandomState` keys `SipHash` per set, so distinct keys collide
-/// only with negligible probability and an insertion makes no equality check
-/// unless a hash collides. The total equality count therefore stays at most
-/// one per output in expectation; a quadratic scan makes `n(n-1)/2` checks.
-/// An adversarial or broken `Hash` could still force extra checks, so this is
-/// an expected-complexity check rather than a worst-case bound.
+/// The helper accepts its set hasher so this test injects a deterministic one
+/// and makes the equality count reproducible; production passes `RandomState`.
+/// Hashbrown compares candidates only where control fingerprints match, so an
+/// occasional equality check is normal even when full hashes differ. The bound
+/// therefore allows one check per output, while a quadratic scan makes
+/// `n(n-1)/2` checks. The production guarantee remains expected-time because
+/// an adversarial `Hash` could force more collisions.
 #[test]
-fn sibling_membership_stays_expected_linear_under_random_state_hashing() {
+fn sibling_membership_stays_linear_under_a_deterministic_hasher() {
     const OUTPUT_COUNT: usize = 4096;
     // Consecutive integers multiply to an even value, so shifting halves the
     // product exactly without the repository's disallowed division operator.
     const QUADRATIC_CHECKS: usize = (OUTPUT_COUNT * (OUTPUT_COUNT - 1)) >> 1;
     let equality_checks = Rc::new(Cell::new(0));
     let outputs: Vec<CountingKey> = (0..OUTPUT_COUNT)
-        .map(|index| CountingKey::new(format!("out/{index:04}.o"), &equality_checks))
+        .map(|index| {
+            CountingKey::new(
+                format!("out/{index:04}.o"),
+                deterministic_hash(index),
+                &equality_checks,
+            )
+        })
         .collect();
 
-    let collisions = collect_colliding_outputs(&outputs, |_| false, compare_values);
+    let collisions = collect_colliding_outputs(
+        &outputs,
+        |_| false,
+        compare_values,
+        BuildHasherDefault::<TestHasher>::default(),
+    );
 
     assert!(
         collisions.is_none(),
@@ -81,7 +125,7 @@ fn sibling_membership_stays_expected_linear_under_random_state_hashing() {
     assert!(
         checks <= OUTPUT_COUNT,
         concat!(
-            "membership must stay expected-linear in the output count; saw {} ",
+            "membership must stay linear in the output count; saw {} ",
             "equality checks for {} outputs, while a quadratic scan would ",
             "perform {}"
         ),
@@ -101,7 +145,13 @@ fn duplicate_diagnostics_sort_with_a_linearithmic_comparison_budget() {
     let equality_checks = Rc::new(Cell::new(0));
     let outputs: Vec<CountingKey> = (0..COLLISION_COUNT)
         .rev()
-        .map(|index| CountingKey::new(format!("out/{index:04}.o"), &equality_checks))
+        .map(|index| {
+            CountingKey::new(
+                format!("out/{index:04}.o"),
+                deterministic_hash(index),
+                &equality_checks,
+            )
+        })
         .collect();
     let comparisons = Cell::new(0);
 
@@ -112,6 +162,7 @@ fn duplicate_diagnostics_sort_with_a_linearithmic_comparison_budget() {
             comparisons.set(comparisons.get() + 1);
             compare_values(left, right)
         },
+        BuildHasherDefault::<TestHasher>::default(),
     )
     .expect("every indexed output must be reported as a collision");
 

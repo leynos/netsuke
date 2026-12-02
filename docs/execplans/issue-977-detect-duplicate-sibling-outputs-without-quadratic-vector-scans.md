@@ -203,14 +203,17 @@ test modules while keeping the diff reviewable.
   Rationale: it still applies cleanly and still seeds its Kani-visible fault in
   the unchanged body of the Kani-gated `has_seen_output`; regenerating it would
   add no evidence. Date/Author: 2026-12-02, implementer.
-- D7. Decision: reframe the membership work-count test as an expected-time
-  bound, add the repeated graph-owned collision case, and state the design
-  complexity as expected linear membership plus `O(m log m)` sorting.
-  Rationale: both hosted assessments correctly observed that `RandomState`
-  makes the per-output equality count probabilistic, that the incorporated
-  plan's `[a, a, a]` multiplicity case was not pinned, and that the design
-  bullet omitted sorting. The production algorithm and hasher are unchanged.
-  Date/Author: 2026-12-02, implementer.
+- D7. Decision: add the repeated graph-owned collision case, state the design
+  complexity as expected linear membership plus `O(m log m)` sorting, and add a
+  hasher parameter to `collect_colliding_outputs` so tests inject a
+  deterministic hasher. Rationale: both hosted assessments observed that
+  `RandomState` makes the per-output equality count probabilistic and that the
+  incorporated plan's `[a, a, a]` multiplicity case was not pinned; the
+  follow-up assessment correctly added that hashbrown can compare on control
+  fingerprints without a full hash collision, so an expected-value assertion
+  over a random seed is not reproducible. Production still passes
+  `RandomState::new()`; only the test seam is deterministic. Date/Author:
+  2026-12-02, implementer.
 - D8. Decision: rebase the branch onto `main` at `658da22bf` before renewing the
   assessments. Rationale: both assessments asked for evidence on the current
   base; the branch was three commits behind, and the three new base commits do
@@ -312,10 +315,11 @@ by `path_cmp`; the expected result is `None` when it is empty.
 ### Invariants and lemmas
 
 - `INV-linear-membership`: for pairwise distinct unindexed outputs, sibling
-  membership performs at most one equality check per output in expectation
-  under the keyed `RandomState` hasher, so its total is at most `n` unless a
-  SipHash collision occurs. This is an expected-time bound, not a worst-case
-  guarantee against an adversarial `Hash`.
+  membership performs at most one equality check per output under the test's
+  deterministic hasher, so the test bound is reproducible. Production retains
+  the keyed `RandomState`, where the guarantee is expected-time: hashbrown can
+  compare on control-fingerprint matches even when full hashes differ, and an
+  adversarial `Hash` could force more checks.
 - `INV-stable-diagnostics`: sorting collision occurrences is stable, and every
   colliding occurrence is retained in encounter order for equal paths.
 - `INV-preserved-diagnostics`: for all manifests, the reported `outputs` vector
@@ -345,9 +349,9 @@ by `path_cmp`; the expected result is `None` when it is empty.
   Evidence: observation of failure before the remediation (quadratic count
   above `n`), passing afterwards at `≤ 4096` checks for 4,096 keys.
   Non-vacuity: the pre-fix helper is a real quadratic scan; the assertion fails
-  on it for the intended reason. The bound is expected-time: a SipHash
-  collision or an adversarial `Hash` could add equality checks, so the test
-  does not claim a worst-case guarantee.
+  on it for the intended reason. The test injects a deterministic `TestHasher`
+  so the count is reproducible; production passes `RandomState::new()`, where
+  the guarantee is expected-time rather than worst-case.
 - Obligation: `INV-stable-diagnostics` and `INV-preserved-diagnostics`.
   Method: named integration characterization cases through
   `BuildGraph::from_manifest`. Artefact:
@@ -518,22 +522,26 @@ Production interface:
 
 ```rust
 #[cfg(not(kani))]
-pub(super) fn collect_colliding_outputs<T, IsIndexed, Compare>(
+pub(super) fn collect_colliding_outputs<T, IsIndexed, Compare, S>(
     outputs: &[T],
     is_indexed: IsIndexed,
     compare: Compare,
+    hasher: S,
 ) -> Option<Vec<T>>
 where
     T: Clone + Eq + Hash,
     IsIndexed: Fn(&T) -> bool,
-    Compare: Fn(&T, &T) -> std::cmp::Ordering;
+    Compare: Fn(&T, &T) -> std::cmp::Ordering,
+    S: BuildHasher;
 ```
 
 It is owned by `src/ir/from_manifest/support/sort_utils.rs`, is crate-private,
-and has one production caller. Tests access it through the support module. No
-dependency changes are authorized or needed; `HashSet`, `Hash`, and
-`slice::sort_by` come from the standard library, and Camino is already a
-dependency.
+and has one production caller, which passes `RandomState::new()` so the keyed
+hasher resists manifest hash-flooding. Tests access it through the support
+module and inject a deterministic hasher, making their equality counts
+reproducible without weakening production. No dependency changes are authorized
+or needed; `HashSet`, `Hash`, `BuildHasher`, and `slice::sort_by` come from the
+standard library, and Camino is already a dependency.
 
 ## Revision note
 

@@ -16117,8 +16117,8 @@ Pre-insertion validation of a target's own output list is separate from
 `insert_edge`'s all-or-nothing check. `find_duplicate_graph_outputs` in
 `src/ir/from_manifest/support/mod.rs` reports outputs already claimed by the
 graph or repeated by an earlier sibling in the same target. Production
-membership uses a `HashSet` keyed by the same Camino paths with the default
-`RandomState` hasher, so expected membership work is linear in the target's
+membership uses a `HashSet` keyed by the same Camino paths with
+`RandomState::new()`, so expected membership work is linear in the target's
 output count; the keyed SipHash state retains protection against manifest
 hash-flooding. There is no outputs-per-target cap: the manifest's byte and fuel
 budgets bound the admitted input only indirectly.
@@ -16128,10 +16128,12 @@ already collided. Collisions sort stably by the existing `Utf8Path` ordering in
 `O(m log m)`, and paths that compare equal keep their encounter order and their
 original spelling. Camino compares and orders paths by `std::path::Path`
 components, so repeated separators and interior `.` segments compare equal, and
-on Windows `\` is a separator. The complexity contract is checked by operation
-counts in `src/ir/from_manifest/support/tests/duplicate_output_work.rs`: the
-membership count is an expected bound under the keyed hasher, and the sort
-count is linearithmic. Neither test uses a timing threshold.
+on Windows `\` is a separator. The helper accepts its set hasher so the
+operation-count test injects a deterministic one; production always passes
+`RandomState::new()`. The membership count is therefore reproducible in the
+test and expected-time in production, where hashbrown can compare on
+control-fingerprint matches even when full hashes differ. The sort count is
+linearithmic. Neither test uses a timing threshold.
 
 The Kani build deliberately keeps different shapes: `find_duplicates` scans a
 bounded vector with the one-byte `path_eq`, and `sort_paths` is a no-op. Those

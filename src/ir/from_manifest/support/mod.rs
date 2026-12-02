@@ -4,6 +4,8 @@
 //! `BuildGraph` implementation remains focused on orchestration while Kani can
 //! still verify the production duplicate-output and rule-resolution paths.
 
+#[cfg(not(kani))]
+use std::collections::hash_map::RandomState;
 use std::sync::Arc;
 
 use camino::Utf8PathBuf;
@@ -339,6 +341,7 @@ fn find_duplicate_graph_outputs(
         outputs,
         |output| graph.edge_id_for_output(output.as_path()).is_some(),
         |left, right| path_cmp(left.as_path(), right.as_path()),
+        RandomState::new(),
     )
 }
 

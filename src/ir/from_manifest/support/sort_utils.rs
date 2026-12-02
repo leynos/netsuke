@@ -11,7 +11,7 @@ use std::cell::Cell;
 #[cfg(not(kani))]
 use std::collections::HashSet;
 #[cfg(not(kani))]
-use std::hash::Hash;
+use std::hash::{BuildHasher, Hash};
 
 #[cfg(kani)]
 use camino::Utf8PathBuf;
@@ -26,20 +26,27 @@ use super::super::super::cycle::support::path_eq;
 /// `is_indexed` reports whether the graph already claims an output, so a
 /// colliding occurrence is recorded without entering the sibling set.
 /// `compare` orders the collected occurrences for deterministic diagnostics.
+/// `hasher` seeds the sibling set; production passes [`RandomState`] so the
+/// keyed hasher resists manifest hash-flooding, while tests inject a
+/// deterministic hasher to make operation counts reproducible.
 ///
 /// Returns `None` when no output collides.
+///
+/// [`RandomState`]: std::collections::hash_map::RandomState
 #[cfg(not(kani))]
-pub(super) fn collect_colliding_outputs<T, IsIndexed, Compare>(
+pub(super) fn collect_colliding_outputs<T, IsIndexed, Compare, S>(
     outputs: &[T],
     is_indexed: IsIndexed,
     compare: Compare,
+    hasher: S,
 ) -> Option<Vec<T>>
 where
     T: Clone + Eq + Hash,
     IsIndexed: Fn(&T) -> bool,
     Compare: Fn(&T, &T) -> std::cmp::Ordering,
+    S: BuildHasher,
 {
-    let mut seen: HashSet<&T> = HashSet::new();
+    let mut seen: HashSet<&T, S> = HashSet::with_hasher(hasher);
     let mut collisions = Vec::new();
     for output in outputs {
         // The indexed predicate runs first so a colliding occurrence never
