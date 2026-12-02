@@ -7,8 +7,10 @@ be kept up to date as work proceeds.
 
 Status: IN PROGRESS
 
-The user supplied the approved coding plan and explicitly requested
-implementation, so the approval gate is satisfied by that standing instruction.
+The implementation and all local gates are complete for the current candidate;
+the delivery lifecycle through merge remains in progress. The user supplied the
+approved coding plan and explicitly requested implementation, so the approval
+gate is satisfied by that standing instruction.
 
 Branch:
 `issue-977-detect-duplicate-sibling-outputs-without-quadratic-vector-scans`
@@ -136,8 +138,17 @@ test modules while keeping the diff reviewable.
   repeated graph-owned collision case, and state the membership plus sorting
   complexity in the design document. The standalone `make kani-check` result is
   also recorded above.
-- [ ] Rebase onto the current `main`, re-run affected gates, and renew the
-  assessments against the new head and plan revision.
+- [x] (2026-12-02) Rebased onto `main` at `658da22bf` and then, after `main`
+  advanced again, onto `b6498432e`. Re-ran `make check-fmt`, `make lint`,
+  `make doc-coverage` (98.41%), `make test`, `make markdownlint`,
+  `make kani-check`, and `make kani-ir` (24 of 24 harnesses) on the rebased
+  candidate at `a9a21efeb`; the later test-only commits do not change the
+  measured documentation items or the Kani closure.
+- [x] Hosted assessment rounds R1-R5 resolved every reported finding: the
+  expected-time membership bound, the repeated graph-owned and same-spelling
+  triple cases, the design complexity statement, the deterministic hasher seam,
+  the fixed-input module comment, and the reversed multi-output fixture. A
+  reference-model Proptest now covers the shipped collector.
 - [ ] Complete the delivery lifecycle through merge.
 
 ## Surprises & discoveries
@@ -214,10 +225,11 @@ test modules while keeping the diff reviewable.
   over a random seed is not reproducible. Production still passes
   `RandomState::new()`; only the test seam is deterministic. Date/Author:
   2026-12-02, implementer.
-- D8. Decision: rebase the branch onto `main` at `658da22bf` before renewing the
-  assessments. Rationale: both assessments asked for evidence on the current
-  base; the branch was three commits behind, and the three new base commits do
-  not conflict with this change. Date/Author: 2026-12-02, implementer.
+- D8. Decision: rebase the branch onto the live `main` before renewing
+  assessments, first to `658da22bf` and then, after `main` advanced again, to
+  `b6498432e`. Rationale: the assessments asked for evidence on the current
+  base; the new base commits did not conflict. The final candidate is based on
+  `b6498432e`. Date/Author: 2026-12-02, implementer.
 
 ## Outcomes & retrospective
 
