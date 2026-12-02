@@ -90,10 +90,12 @@
   upstream bound is user-visible: a single `extends` chain may now name at most
   64 files, counting the file that starts it, and a longer chain fails with a
   diagnostic naming the limit instead of loading unboundedly. An explicitly
-  selected chain, or a project or user configuration chain, fails the load; a
-  chain reached only through automatic discovery is reported when no later
-  candidate loads. The v0.11.0 and v0.12.0 migration guides are vendored under
-  `docs/` ([#1238](https://github.com/leynos/netsuke/issues/1238))
+  selected chain, or a project or user configuration chain, fails the load. A
+  chain reached only through automatic discovery is not fatal by itself: when
+  no candidate loads, discovery reports the first retained failure, which may
+  belong to a different candidate. The v0.11.0 and v0.12.0 migration guides are
+  vendored under `docs/`
+  ([#1238](https://github.com/leynos/netsuke/issues/1238))
 - **Breaking:** reject dependency cycles through `sources`, `deps`, or
   `order_only_deps` during whole-manifest IR validation, including cycles in
   targets not requested by Ninja. The crate-private `missing_dependencies`

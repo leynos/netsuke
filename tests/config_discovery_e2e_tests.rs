@@ -263,68 +263,89 @@ proptest! {
 
 /// Write a `depth`-file TOML `extends` chain and return the entry path.
 ///
-/// `link_0` is the root ancestor, each later link extends the one before it,
-/// and `config.toml` extends the last link. Every file carries `level =
-/// <index>`, an unknown setting the schema ignores, so the chain is otherwise
-/// empty. The chain contains exactly `depth` files including the entry.
-fn write_extends_chain(dir: &std::path::Path, depth: usize) -> Result<std::path::PathBuf> {
+/// `link_0` is the root ancestor and carries `root_body`, each later link
+/// extends the one before it, and `config.toml` extends the last link. The
+/// chain contains exactly `depth` files including the entry.
+fn write_extends_chain(
+    dir: &std::path::Path,
+    depth: usize,
+    root_body: &str,
+) -> Result<std::path::PathBuf> {
     ensure!(depth >= 1, "a chain contains at least the entry file");
     for index in 0..depth - 1 {
         let body = if index == 0 {
-            format!("level = {index}\n")
+            root_body.to_owned()
         } else {
-            format!("level = {index}\nextends = \"link_{}.toml\"\n", index - 1)
+            format!("extends = \"link_{}.toml\"\n", index - 1)
         };
         test_fs::write(dir.join(format!("link_{index}.toml")), body)
             .with_context(|| format!("write chain link {index}"))?;
     }
     let entry = if depth <= 1 {
-        String::from("level = 0\n")
+        root_body.to_owned()
     } else {
-        format!(
-            "level = {}\nextends = \"link_{}.toml\"\n",
-            depth - 1,
-            depth - 2
-        )
+        format!("extends = \"link_{}.toml\"\n", depth - 2)
     };
     test_fs::write(dir.join("config.toml"), entry).context("write chain entry")?;
     Ok(dir.join("config.toml"))
 }
 
+/// Settings written to a generated chain's root ancestor.
+#[derive(Clone, Copy)]
+enum RootBody {
+    /// An empty file.
+    Empty,
+    /// `json = true`, so the graph response is structured JSON.
+    Json,
+}
+
+impl RootBody {
+    /// Return this variant's TOML body.
+    const fn as_toml(self) -> &'static str {
+        match self {
+            Self::Empty => "",
+            Self::Json => "json = true\n",
+        }
+    }
+}
+
 /// Run the binary's graph workflow with an `extends` chain of `depth` files.
 ///
-/// The child starts from a fresh workspace with a closed environment and
-/// selects the generated chain through `--config`; each caller asserts the
-/// outcome it expects.
-fn run_graph_with_chain(depth: usize, context: &str) -> Result<std::process::Output> {
-    let temp = workspace(context)?;
-    let entry = write_extends_chain(temp.path(), depth)?;
+/// The child runs from a fresh workspace with the chain as `--config`.
+fn run_graph_with_chain(depth: usize, body: RootBody) -> Result<std::process::Output> {
+    let context = format!("a {depth}-file extends chain");
+    let temp = workspace(&context)?;
+    let entry = write_extends_chain(temp.path(), depth, body.as_toml())?;
     let workspace_path = utf8_workspace_path(&temp)?;
     isolated_netsuke_command(&workspace_path)
         .arg("--config")
         .arg(&entry)
         .arg("graph")
         .output()
-        .with_context(|| format!("run graph with a {depth}-file chain for {context}"))
+        .with_context(|| format!("run graph with {context}"))
 }
 
 /// A chain exactly at the upstream limit completes the binary workflow.
 ///
 /// `OrthoConfig` v0.12.0 bounds one `extends` chain at `MAX_EXTENDS_DEPTH`
-/// files, counting the entry file. This drives the real binary so the
-/// admitted boundary is proven at the process boundary, not only in the
-/// loader.
+/// files, counting the entry file, so the admitted boundary is proven through
+/// the real binary.
 #[test]
 fn a_chain_at_the_extends_limit_completes_the_binary_workflow() -> Result<()> {
-    let output = run_graph_with_chain(
-        ortho_config::MAX_EXTENDS_DEPTH,
-        "chain at the extends limit",
-    )?;
-
+    let output = run_graph_with_chain(ortho_config::MAX_EXTENDS_DEPTH, RootBody::Json)?;
     ensure!(
         output.status.success(),
         "a chain at the limit should complete the workflow: {}",
         String::from_utf8_lossy(&output.stderr)
+    );
+    // The root ancestor's `json = true` must reach the merged configuration,
+    // so the graph response is JSON rather than the DOT rendering.
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let response: Value =
+        serde_json::from_str(&stdout).with_context(|| format!("parse graph JSON: {stdout}"))?;
+    ensure!(
+        response.get("schema_version").is_some(),
+        "the ancestor's json setting should select the structured response: {stdout}"
     );
     Ok(())
 }
@@ -335,11 +356,7 @@ fn a_chain_at_the_extends_limit_completes_the_binary_workflow() -> Result<()> {
 /// operator sees why a previously accepted configuration no longer loads.
 #[test]
 fn a_chain_past_the_extends_limit_fails_the_binary_workflow() -> Result<()> {
-    let output = run_graph_with_chain(
-        ortho_config::MAX_EXTENDS_DEPTH + 1,
-        "chain past the extends limit",
-    )?;
-
+    let output = run_graph_with_chain(ortho_config::MAX_EXTENDS_DEPTH + 1, RootBody::Empty)?;
     ensure!(
         !output.status.success(),
         "a chain past the limit must fail the workflow"

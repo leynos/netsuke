@@ -2159,8 +2159,9 @@ A configuration file may name an `extends` parent, and that parent may name its
 own. A single chain may name at most 64 files, counting the file that starts
 it, and a longer chain is rejected before the excess file is read with a
 diagnostic naming the limit. An explicitly selected chain, or a project or user
-configuration chain, fails the load; a chain reached only through automatic
-discovery is reported when no later candidate loads.
+configuration chain, fails the load. A chain reached only through automatic
+discovery is not fatal by itself: when no candidate loads, discovery reports
+the first retained failure, which may belong to a different candidate.
 
 System and user configuration are discovered from platform conventions rather
 than merged as two separately named Netsuke layers. Netsuke checks every user

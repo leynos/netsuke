@@ -416,10 +416,11 @@ names the limit and the chain admitted so far.
 
 An explicitly selected chain (`--config` or `NETSUKE_CONFIG`) and a project or
 user configuration chain fail the load when they exceed the limit. A chain
-reached only through the dependency's automatic candidate walk is reported only
-when no later candidate loads, so a later candidate can still supply
-configuration. Flatten any chain longer than 64 files: merge inherited values
-into fewer files, or remove a link that no longer carries settings.
+reached only through the dependency's automatic candidate walk is not fatal by
+itself: when no candidate loads, discovery reports the first retained failure,
+which may belong to a different candidate. Flatten any chain longer than 64
+files: merge inherited values into fewer files, or remove a link that no longer
+carries settings.
 
 ## Declare the manifest schema version
 

@@ -21,7 +21,8 @@ boundary in the same change because no shipped 0.11 release is supported for
 downstream use. A user must observe exactly the behaviour they get today:
 configuration precedence (defaults < files < environment < CLI), discovery,
 localized output, generated man pages and PowerShell help, and exit status and
-stream contracts all stay as they are.
+stream contracts all stay as they are. The one exception is the upstream 64-file
+`extends` bound recorded in `D10` and documented in the users' guide.
 
 The migration is observable as: `cargo tree -i ortho_config` reports 0.12.0 in
 both the root workspace and the build-script dependency graph;
@@ -58,7 +59,9 @@ capabilities.
 
 - Preserve existing behaviour for configuration precedence, file discovery,
   localized output, generated documentation, and exit-status and stream
-  contracts. No observable behaviour may change.
+  contracts. No observable behaviour may change except the upstream 64-file
+  `extends` bound accepted in `D10`, whose documentation and boundary tests are
+  part of this plan.
 - The three imported upstream documents are byte-for-byte upstream text, and
   the SHA-256 digests in the issue are the acceptance evidence. Do not edit
   inside them; record relative-link mappings in `docs/contents.md` instead.
@@ -341,21 +344,19 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   boundaries are pinned through Netsuke's loader and the real binary. It is an
   exception to the issue's preservation requirement and is surfaced in the PR
   body for the maintainer's acceptance at merge. Date/Author: 2026-12-02, agent.
-- D11. Decision: record, rather than avoid, the configuration-budget tolerance
-  breach. Rationale: the regenerated `test_support/Cargo.lock` is 373 net added
-  lines against the PR base, taking the configuration category to 479 net lines
-  against the plan's 150-line tolerance. The issue explicitly requires
-  regenerating every maintained lockfile, and the file's staleness (a 0.8-era
-  snapshot last touched in #523) makes a minimal targeted edit impossible. The
-  comparison must be read against its base. Measured against the PR base
-  `658da22bf`, this change is 28 non-ExecPlan files with 288 net Rust lines,
-  373 net configuration lines and 42 net authored documentation lines. Measured
-  against the surveyed baseline `689d364bf`, main's intervening
-  mutation-selection work contributes the extra 2,190 net Rust lines and most
-  of the 479 net configuration lines, and those changes are inherited rather
-  than authored here. Against either base, only the configuration category
-  exceeds its budget, and only because of the lockfile the issue requires.
-  Date/Author: 2026-12-02, agent.
+- D11. Decision: record, rather than avoid, the two budget exceptions.
+  Measured against the PR base `658da22bf`, this change is 33 non-ExecPlan
+  files with 426 net Rust lines, 373 net configuration lines and 62 net
+  authored documentation lines. The Rust budget is 400 and the configuration
+  budget is 150: the code category is exceeded by the binary-boundary
+  end-to-end tests the review assessments required (121 net lines in
+  `tests/config_discovery_e2e_tests.rs`), and the configuration category by the
+  regenerated `test_support/Cargo.lock` that the issue requires. The file
+  budget (40) and documentation budget (400) are within limits. Measured from
+  the surveyed baseline `689d364bf`, the comparison also contains main's
+  inherited mutation-selection work (57 non-ExecPlan files, 2,311 net Rust
+  lines, 479 net configuration lines). These are the authorized exceptions,
+  caused by explicit requirements rather than scope drift.
 
 ## Outcomes & retrospective
 
@@ -514,7 +515,9 @@ The observable model is a configuration value assembled from four ordered layers
 documentation value assembled from the derive and the Clap command. The
 migration must preserve two relations: the merged value for any (files,
 environment, argv) input is unchanged, and the rendered documentation value is
-unchanged except where upstream adds an optional, omitted key.
+unchanged except where upstream adds an optional, omitted key. The `extends`
+bound accepted in `D10` is the one input class excluded from the first
+relation, and it is pinned by its own boundary tests.
 
 ### Invariants and lemmas
 
