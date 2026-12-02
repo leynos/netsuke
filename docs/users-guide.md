@@ -2271,7 +2271,11 @@ actions each pay their binding bytes even when only one action is stored. Only
 the appended binding bytes are charged; literal recipe text was already bounded
 by rendering. Exhaustion reports the same redacted
 `Manifest resource budget exhausted` diagnostic with stage `graph_construction`
-and the numeric ceiling, and retains no command or path text.
+and the numeric ceiling, and retains no command or path text. The failure also
+records one `netsuke_manifest_budget_exhausted_total` count labelled
+`stage="graph_construction"` and `budget="recipe_expansion_bytes"`; on the
+build path, graph-generation telemetry labels it
+`error_category="recipe_expansion_budget_exceeded"`.
 
 `shell_join` additionally enforces a fixed 1 MiB ceiling on the encoded command
 line it builds. Unlike the budgets here, that ceiling is not configurable: it

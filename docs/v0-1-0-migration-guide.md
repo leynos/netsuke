@@ -9,30 +9,31 @@ sections that match the features they use.
 
 ## Impact at a glance
 
-| Priority                                   | Area                         | What to do                                                                                                                    |
-| ------------------------------------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Required                                   | Checkout source builds       | Use the pinned Rust toolchain before building from a checkout.                                                                |
-| Required                                   | Linux checkout builds        | Install the pinned `mold` linker before building from a checkout.                                                             |
-| Required                                   | Windows MSI installations    | Remove the old `PATH` entry; uninstall beta2 and beta3 by hand.                                                               |
-| Review if enabled                          | Manifest scheduling          | Opt in only where immediate console output is useful.                                                                         |
-| Required                                   | `Target` literals            | Add `description` and `console` to every literal.                                                                             |
-| Required                                   | `BuildEdge` literals         | Add `output_visibility` to every literal.                                                                                     |
-| Review if enabled                          | Rust `Action.pool` choices   | Move console scheduling onto the edge; keep custom pools off it.                                                              |
-| Required                                   | `NinjaGenError` matches      | Add arms for the two new console variants.                                                                                    |
-| Required                                   | `InvalidCommand` matches     | Bind `reason` instead of the removed `snippet` field.                                                                         |
-| Required                                   | Shared PowerShell lists      | Close each entry's regions, or merge it with the next entry.                                                                  |
-| Required                                   | File-reading filters         | Move reads that leave the workspace into it, or name a path beneath it.                                                       |
-| Review if enabled                          | `compact` collection limits  | Expect a resource-limit error above 100,000 members per call or 1,000,000 per manifest.                                       |
-| Optional                                   | Existing manifests           | Omit `console` to retain ordinary scheduling; it defaults to false.                                                           |
-| Optional                                   | Scripts parsing stdout       | Tolerate the forwarding-failure warning on stdout.                                                                            |
-| Optional                                   | Scripts parsing stderr       | Tolerate the additional cause lines in human output.                                                                          |
-| Optional                                   | Configured shell definitions | Declare `[[shells]]` only in operator configuration.                                                                          |
-| Required                                   | Reusable release callers     | Pass `publish: true` to publish from a reusable call.                                                                         |
-| Review if automation parses Netsuke errors | Ninja failure diagnostics    | Match the two diagnostic codes instead of the old summary text.                                                               |
-| Required                                   | `RunnerError` matches        | Add arms for `NinjaSpawnFailed` and `NinjaFailed`, or a wildcard arm.                                                         |
-| Required                                   | Shell ANSI-C recipes         | Move `{{ ins }}` and `{{ outs }}` outside `$'…'` for POSIX and Bash.                                                          |
-| Required                                   | Backtick substitutions       | Move markers out of the newly rejected nesting; see [the section below](#backtick-substitutions-restore-their-owning-region). |
-| Review if enabled                          | Large `foreach` expansions   | Raise `manifest_expanded_bytes` if retained clones exceed 256 MiB.                                                            |
+| Priority                                   | Area                               | What to do                                                                                                                    |
+| ------------------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Required                                   | Checkout source builds             | Use the pinned Rust toolchain before building from a checkout.                                                                |
+| Required                                   | Linux checkout builds              | Install the pinned `mold` linker before building from a checkout.                                                             |
+| Required                                   | Windows MSI installations          | Remove the old `PATH` entry; uninstall beta2 and beta3 by hand.                                                               |
+| Review if enabled                          | Manifest scheduling                | Opt in only where immediate console output is useful.                                                                         |
+| Required                                   | `Target` literals                  | Add `description` and `console` to every literal.                                                                             |
+| Required                                   | `BuildEdge` literals               | Add `output_visibility` to every literal.                                                                                     |
+| Review if enabled                          | Rust `Action.pool` choices         | Move console scheduling onto the edge; keep custom pools off it.                                                              |
+| Required                                   | `NinjaGenError` matches            | Add arms for the two new console variants.                                                                                    |
+| Required                                   | `InvalidCommand` matches           | Bind `reason` instead of the removed `snippet` field.                                                                         |
+| Required                                   | Shared PowerShell lists            | Close each entry's regions, or merge it with the next entry.                                                                  |
+| Required                                   | File-reading filters               | Move reads that leave the workspace into it, or name a path beneath it.                                                       |
+| Review if enabled                          | `compact` collection limits        | Expect a resource-limit error above 100,000 members per call or 1,000,000 per manifest.                                       |
+| Optional                                   | Existing manifests                 | Omit `console` to retain ordinary scheduling; it defaults to false.                                                           |
+| Optional                                   | Scripts parsing stdout             | Tolerate the forwarding-failure warning on stdout.                                                                            |
+| Optional                                   | Scripts parsing stderr             | Tolerate the additional cause lines in human output.                                                                          |
+| Optional                                   | Configured shell definitions       | Declare `[[shells]]` only in operator configuration.                                                                          |
+| Required                                   | Reusable release callers           | Pass `publish: true` to publish from a reusable call.                                                                         |
+| Review if automation parses Netsuke errors | Ninja failure diagnostics          | Match the two diagnostic codes instead of the old summary text.                                                               |
+| Required                                   | `RunnerError` matches              | Add arms for `NinjaSpawnFailed` and `NinjaFailed`, or a wildcard arm.                                                         |
+| Required                                   | Shell ANSI-C recipes               | Move `{{ ins }}` and `{{ outs }}` outside `$'…'` for POSIX and Bash.                                                          |
+| Required                                   | Backtick substitutions             | Move markers out of the newly rejected nesting; see [the section below](#backtick-substitutions-restore-their-owning-region). |
+| Review if enabled                          | Large `foreach` expansions         | Raise `manifest_expanded_bytes` if retained clones exceed 256 MiB.                                                            |
+| Review if enabled                          | Delayed path-placeholder expansion | Raise `manifest_rendered_manifest_bytes` if expanded `{{ ins }}`/`{{ outs }}` path lists exceed the 16 MiB default.           |
 
 _Table 1: migration obligations for the beta series and console-pool option._
 
@@ -363,6 +364,29 @@ but cannot widen it. Invalid or non-positive values now fail configuration
 loading. See the [resource budgets](users-guide.md#resource-budgets) section
 for the complete key, environment-variable, and flag reference, along with the
 failure diagnostic.
+
+## Bound delayed path-placeholder expansion
+
+The v0.1.0 release also applies the rendered-manifest ceiling to delayed
+path-placeholder expansion during graph construction. Manifest rendering leaves
+a short internal marker where a recipe writes `{{ ins }}` or `{{ outs }}`;
+lowering later replaces each accepted marker with its complete path list. Those
+binding bytes were previously unbounded. A manifest that previously loaded can
+now fail with `Manifest resource budget exhausted` at stage
+`graph_construction` when its expanded path lists exceed the 16 MiB default.
+
+The allowance is shared by every command, target, and action in one lowering
+pass, so splitting an expansion across recipes does not reset it. Raise the
+ceiling through the `manifest_rendered_manifest_bytes` configuration key, the
+`NETSUKE_MANIFEST_RENDERED_MANIFEST_BYTES` environment variable, or the
+`--manifest-rendered-manifest-bytes` flag when a manifest genuinely needs more;
+project configuration and its `extends` chain may only narrow the value. The
+failure records one `netsuke_manifest_budget_exhausted_total` count labelled
+`stage="graph_construction"` and `budget="recipe_expansion_bytes"`, and the
+build path reports `error_category="recipe_expansion_budget_exceeded"` in its
+graph-generation telemetry. See the
+[resource budgets](users-guide.md#resource-budgets) section for the complete
+reference and diagnostic.
 
 ## Bound `flatten` traversal
 

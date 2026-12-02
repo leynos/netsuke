@@ -50,20 +50,6 @@ the environment, or CLI flags. Malformed, non-positive, and unrepresentable
 budget values are rejected during configuration merge rather than treated as
 absent.
 
-Delayed path-placeholder expansion during IR lowering draws from the same
-rendered-manifest ceiling through an IR-owned counter. Rendering replaces each
-`{{ ins }}` and `{{ outs }}` with a short internal marker, so the renderer
-cannot observe the bytes its later expansion will allocate. Lowering therefore
-charges every binding append before it writes the binding, and one counter
-spans every command, target, and action in the pass. Only appended binding
-bytes are charged: literal template text was already bounded by rendering.
-Charging happens before action deduplication, so equivalent actions pay
-separately and a stored action cannot share another action's charge. The
-per-value and expanded-entry ceilings continue to bound the per-target template
-copies that carry the markers, while this counter bounds the multiplication
-that happens when markers become path lists. Exhaustion is reported through the
-same redacted diagnostic with stage `graph_construction`.
-
 After a successful full manifest load, the runner continues to call
 `record_manifest_structure` for the bounded fixed-vocabulary structural counts
 defined by
@@ -413,6 +399,50 @@ Remaining constraints, recorded so they are not read as covered:
 This addendum narrows the exposure for one filter. It does not discharge the
 internal macro and capture buffering gap that Addenda A–D record, and it does
 not change the guarantee those addenda state.
+
+## Addendum I: Delayed path-placeholder expansion account (2026-12-02)
+
+[#978](https://github.com/leynos/netsuke/issues/978) reported that delayed
+`{{ ins }}` and `{{ outs }}` expansion multiplied rendered template bytes
+without a bound: rendering leaves a short internal marker where a recipe writes
+the placeholder, and lowering later replaces each accepted marker with its
+complete encoded path list.
+
+The decision adds an IR-owned `RecipeExpansionBudget`, seeded from
+`rendered_manifest_bytes` and shared by every command, target, and action in
+one lowering pass. Lowering charges every binding append before it writes the
+binding, so a refused append does not allocate; only appended binding bytes are
+charged because literal template text was already bounded by rendering.
+Charging happens before action deduplication, so equivalent actions pay
+separately. The per-value and expanded-entry ceilings continue to bound the
+per-target template copies that carry the markers, while this counter bounds
+the multiplication that happens when markers become path lists.
+
+`BuildGraph::from_manifest_for_shell_with_limits` accepts the limits, and the
+build, generate, check, and help-targets graph-validation paths pass the
+effective ceiling. The existing constructors retain the default ceiling.
+Exhaustion is promoted at the runner boundary to the redacted
+`Manifest resource budget exhausted` diagnostic with stage `graph_construction`
+and the numeric limit. The same boundary records one
+`netsuke_manifest_budget_exhausted_total` count labelled
+`stage="graph_construction"` and `budget="recipe_expansion_bytes"`, emits one
+bounded warning with those fields and the limit, and the build path labels the
+failure `error_category="recipe_expansion_budget_exceeded"`.
+
+Manifest-query rendering preserves recipe bodies verbatim instead of replacing
+`{{ ins }}` and `{{ outs }}` with the internal marker, so query graph
+validation does not charge those template spellings. The effective limits still
+govern the query paths, and the query command tests exercise that wiring with
+the rendered marker spelling.
+
+Residual constraints:
+
+- The budget bounds delayed binding bytes, not the resolved recipe text or the
+  action hash's memory use.
+- A refusal stops lowering at the first charge that does not fit; it does not
+  report the full expansion that would have been produced.
+- The counter and warning are emitted after lowering fails, so a refused query
+  or build does not expose how many targets were processed before the charge.
 
 ## References
 
