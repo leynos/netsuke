@@ -89,9 +89,11 @@
   behavioural corrections do not apply and are pinned by regression tests. One
   upstream bound is user-visible: a single `extends` chain may now name at most
   64 files, counting the file that starts it, and a longer chain fails with a
-  diagnostic naming the limit instead of loading unboundedly. The v0.11.0 and
-  v0.12.0 migration guides are vendored under `docs/`
-  ([#1238](https://github.com/leynos/netsuke/issues/1238))
+  diagnostic naming the limit instead of loading unboundedly. An explicitly
+  selected chain, or a project or user configuration chain, fails the load; a
+  chain reached only through automatic discovery is reported when no later
+  candidate loads. The v0.11.0 and v0.12.0 migration guides are vendored under
+  `docs/` ([#1238](https://github.com/leynos/netsuke/issues/1238))
 - **Breaking:** reject dependency cycles through `sources`, `deps`, or
   `order_only_deps` during whole-manifest IR validation, including cycles in
   targets not requested by Ninja. The crate-private `missing_dependencies`

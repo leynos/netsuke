@@ -328,16 +328,25 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   behaviour change that also makes the walk iterative and bounds file reads;
   reimplementing a chain loader in Netsuke to evade it would duplicate tested
   dependency behaviour for a configuration shape no repository file or test
-  uses. The limit is documented in `docs/users-guide.md` and the changelog, and
-  the 64- and 65-file boundaries are pinned through Netsuke's loader.
-  Date/Author: 2026-12-02, agent.
+  uses. The limit is documented in `docs/users-guide.md`,
+  `docs/v0-1-0-migration-guide.md` and the changelog, and the 64- and 65-file
+  boundaries are pinned through Netsuke's loader and the real binary. It is an
+  exception to the issue's preservation requirement and is surfaced in the PR
+  body for the maintainer's acceptance at merge. Date/Author: 2026-12-02, agent.
 - D11. Decision: record, rather than avoid, the configuration-budget tolerance
   breach. Rationale: the regenerated `test_support/Cargo.lock` is 373 net added
   lines against the PR base, taking the configuration category to 479 net lines
   against the plan's 150-line tolerance. The issue explicitly requires
   regenerating every maintained lockfile, and the file's staleness (a 0.8-era
-  snapshot last touched in #523) makes a minimal targeted edit impossible. No
-  other category exceeds its budget; this entry is the authorized exception.
+  snapshot last touched in #523) makes a minimal targeted edit impossible. The
+  comparison must be read against its base. Measured against the PR base
+  `658da22bf`, this change is 28 non-ExecPlan files with 288 net Rust lines,
+  373 net configuration lines and 42 net authored documentation lines. Measured
+  against the surveyed baseline `689d364bf`, main's intervening
+  mutation-selection work contributes the extra 2,190 net Rust lines and most
+  of the 479 net configuration lines, and those changes are inherited rather
+  than authored here. Against either base, only the configuration category
+  exceeds its budget, and only because of the lockfile the issue requires.
   Date/Author: 2026-12-02, agent.
 
 ## Outcomes & retrospective
@@ -347,7 +356,8 @@ build-dependency and build-slice fixture manifests, with `cargo-orthohelp`
 0.12.0 pinned in the release lane. The resolved graph reports 0.12.0 for
 `ortho_config`, `ortho_config_macros` and `ortho_l10n`; the root lock diff is
 twelve lines; `test_support/Cargo.lock` carries the same pins. No Netsuke
-public type changed and no runtime behaviour changed.
+public type changed. The runtime behaviour change is the single upstream
+`extends` bound recorded in `D10`; every other behaviour is preserved.
 
 The upstream source breaks were three documentation-metadata literals. Each
 behavioural correction the guides describe was checked against the code and
@@ -739,8 +749,10 @@ b19d19d0...f98da  docs/ortho-config-v0-11-0-migration-guide.md
 1df1d8a6...d47e1  docs/ortho-config-v0-12-0-migration-guide.md
 ```
 
-Delivered candidate `75674ea6a` (rebased onto main `658da22bf`), final gate
-evidence in `/tmp/netsuke-1238/logs/<gate>-final5.{out,exit,timing}`:
+Delivered candidate `b2d0e9e62` (rebased onto main `658da22bf`), final gate
+evidence in `/tmp/netsuke-1238/logs/<gate>-final6.{out,exit,timing}`. The two
+later commits (`6438f0843` and its parent) touch only the execplan, and the
+documentation gates were re-run on `6438f0843`:
 
 ```plaintext
 check-fmt                PASS   5 s    675 Rust/Python files; 251 Markdown unchanged
@@ -748,9 +760,9 @@ typecheck                PASS   67 s   ty check + cargo check (all targets/featu
 lint                     PASS   823 s  rustdoc, Clippy, 4 Whitaker passes, Python, YAML
 lint-default-features    PASS   444 s  rustdoc + Clippy, default features
 doc-coverage             PASS   251 s  aggregate 98.38% (80% threshold)
-test                     PASS   486 s  nextest 7122/7122, 14 skipped; doctests 224 passed, 67 ignored
-test-default-features    PASS   368 s  nextest 6738/6738, 14 skipped; same doctest totals
-test-workflow-contracts  PASS  1111 s  2654 passed, 3 skipped; 70 script doctests
+test                     PASS   881 s  nextest 7127/7127, 14 skipped; doctests 224 passed, 67 ignored
+test-default-features    PASS   694 s  nextest 6743/6743, 14 skipped; same doctest totals
+test-workflow-contracts  PASS   960 s  2654 passed, 3 skipped; 70 script doctests
 markdownlint             PASS    46 s  spelling clean; 251 files, 0 issues
 nixie                    PASS     1 s  all diagrams validated
 ```
@@ -822,10 +834,12 @@ en-US/Netsuke-help.xml     27762 bytes  64af6918f787a141…f4b7a431
 en-US/about_Netsuke.help.txt 290 bytes  identical
 ```
 
+The migrated tree rendered with the 0.12.0 reader matches all five artefacts as
+well, so the result holds with the exact reader the release script installs.
 That establishes the generated man page and PowerShell help are unchanged
-across the migration, and that the renderer version does not change the man
-page either. Every spelling in `RENDERED_MAN_EXCERPT` occurs in the real
-render, and `--default-targets` occurs zero times.
+across the migration, and that the renderer version does not change them
+either. Every spelling in `RENDERED_MAN_EXCERPT` occurs in the real render, and
+`--default-targets` occurs zero times.
 
 ## Interfaces and dependencies
 
