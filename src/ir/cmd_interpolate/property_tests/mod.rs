@@ -346,6 +346,7 @@ proptest! {
     }
 }
 
+mod ansi_c;
 mod boundary;
 mod hash_boundary;
 mod shared_list;
