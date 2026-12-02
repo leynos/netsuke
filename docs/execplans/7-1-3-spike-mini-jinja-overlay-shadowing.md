@@ -396,6 +396,14 @@ a failure; record infrastructure faults separately from semantic failures.
   to end: each patch passes `git apply --check`, compiles, fails its named test
   (fault 10 in 5 of 12 cases, fault 11 in 9 of 12), and reverses byte-for-byte.
   The patches and logs are recorded under `Artefacts`.
+- [x] (2026-12-02) CodeScene's hosted review then failed the candidate on two
+  introduced advisory rules in `substitution/raw.rs`: `basic_tag_end` reached
+  cyclomatic complexity 9, and the first split raised the file's primitive
+  argument share above the 30% threshold. Both were refactored rather than
+  suppressed: a source position is now `At`, a tag name `TagName`, and the
+  leading-marker permission `LeadingControl`, so helpers carry domain types and
+  each condition stays small. Behaviour is unchanged (all 7164 tests pass), the
+  file scores 10.00, and `cs delta f50c3e8ed` is empty.
 
 ## Surprises & discoveries
 
@@ -1971,6 +1979,12 @@ and the final implementation commits.
   (`/tmp/subst-default2-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
   The twelve seeded faults were re-run against this tree; the verified patch
   text above records the results.
+- Round-6 gate run (2026-12-02) at `f347a4030`, all on the same candidate and
+  each exiting 0: `make check-fmt`, `make typecheck`, `make lint`,
+  `make doc-coverage` (98.40%), `make test` (7164 nextest tests passed, 12
+  skipped, plus doctests), `make proptest`, `make markdownlint`, and
+  `make nixie`. This candidate carries the CodeScene refactor of `raw.rs`; the
+  file scores 10.00 and `cs delta f50c3e8ed` reports no findings.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
   `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
