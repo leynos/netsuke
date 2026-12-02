@@ -83,7 +83,7 @@ fn collect_diag_file_layers_uses_injected_explicit_config() -> anyhow::Result<()
 
 /// An invalid explicit selector fails even when a valid project file exists.
 ///
-/// OrthoConfig v0.12.0 makes a non-empty `ConfigDiscoveryBuilder::env_var`
+/// `OrthoConfig` v0.12.0 makes a non-empty `ConfigDiscoveryBuilder::env_var`
 /// selector fail closed. Netsuke registers no selector with the dependency and
 /// performs explicit selection itself, so this pins the equivalent Netsuke-owned
 /// rule: `--config` naming a missing file is an error, and the project file

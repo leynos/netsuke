@@ -1,6 +1,6 @@
-//! Pins the boundary where OrthoConfig's required-value check runs.
+//! Pins the boundary where `OrthoConfig`'s required-value check runs.
 //!
-//! OrthoConfig v0.12.0 makes the derive's `merge_from_layers` report an absent
+//! `OrthoConfig` v0.12.0 makes the derive's `merge_from_layers` report an absent
 //! schema requirement through `OrthoError::MissingRequiredValues` instead of
 //! leaving it to Serde. Netsuke never calls a derived *loader*, but it does call
 //! the generated `merge_from_layers`, so the check runs at this composition

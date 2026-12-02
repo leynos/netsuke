@@ -182,6 +182,12 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
 - [x] (2026-12-02 04:05Z) `EP-M4` Documentation, changelog and provenance
   records updated.
 - [ ] `EP-M5` Full gate set green; draft pull request opened.
+  First final batch (`eaa4f99a8`): check-fmt, typecheck, doc-coverage,
+  markdownlint and nixie passed; lint, lint-default-features and both
+  test feature sets failed on branch-caused findings, and the workflow
+  contracts failed one load-sensitive Hypothesis deadline. Fixes applied
+  for the Clippy backticks and the relative-base discriminator; full
+  batch re-running on the fixed tree.
 
 ## Surprises & discoveries
 
@@ -219,6 +225,28 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   `&error`. Evidence: `rustc` rejected `matches!(&error, ...)` with "expected
   `Arc<OrthoError>`, found `OrthoError`". Impact: only the test shape, but it
   records that the merge boundary shares its error type across layers.
+- Observation: the anticipated relative-base risk materialised, but only in a
+  test's discriminator, not in production. `relative_base_cannot_enter_the_
+  fallback_scan` asserted that the dependency emits `relative-base/netsuke/
+  config.toml` as written so that the sanitised view could be shown to hide
+  it. v0.12.0 anchors the relative base to the source's working directory and
+  emits an absolute path, so that precondition became false while the
+  production invariant — no fallback candidate derives from a relative base —
+  still held. The test now accepts either shape through `ends_with` and adds a
+  second assertion that the sanitised list contains no relative-base candidate
+  at all. Evidence: `test-final.out` and `test-default-features-final.out`
+  both fail only this case; the pre-migration baseline passed it.
+- Observation: `cargo check --all-targets -D warnings` does not run Clippy
+  lints, so the two new `clippy::doc_markdown` findings in module docs reached
+  the gate stage. Evidence: `cargo check` passed before the gate run, and
+  `make lint` then failed on "item in documentation is missing backticks".
+  Impact: iterate with `cargo clippy -- -D warnings`, not `cargo check`, before
+  handing a batch to the gate runner.
+- Observation: `make test-workflow-contracts` failed one unchanged Hypothesis
+  test on a 200 ms deadline (294.99 ms on the first call, 172.71 ms on the
+  retry) under host saturation. Evidence: the test file is byte-identical to
+  the base commit and the assertion passed on retry. Impact: a load-sensitive
+  flake, rerun on the final batch and reported separately from branch defects.
 
 ## Decision log
 
@@ -263,6 +291,15 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   moved 115 unrelated packages to newer patch versions; seeding the root lock
   and pruning keeps every package the root pins and changes only OrthoConfig
   and its own transitive set. Date/Author: 2026-12-02, agent.
+- D9. Decision: widen the relative-base discriminator to accept both the
+  as-written and the working-directory-anchored candidate shape, and add an
+  absence assertion for the sanitised list. Rationale: v0.12.0 legitimately
+  changed how the dependency admits a relative base, so pinning one spelling
+  would encode an upstream implementation detail; the production promise is
+  that no candidate derives from a relative base, and that is now asserted
+  directly. The discriminator remains, so the test still fails if the
+  dependency stops admitting relative bases altogether.
+  Date/Author: 2026-12-02, agent.
 
 ## Outcomes & retrospective
 
