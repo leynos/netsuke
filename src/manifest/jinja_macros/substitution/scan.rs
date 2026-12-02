@@ -6,9 +6,10 @@
 //! evaluate: identifiers inside `{{ ... }}` and `{% ... %}`, with string
 //! literals and `{# ... #}` comments skipped. Literal template text is not a
 //! name lookup, so a word or an apostrophe in prose cannot hide or invent one.
-//! The scan stays conservative about `{% raw %}` blocks: it treats their
-//! contents as code, so a false rejection is preferred to a missed recursion.
+//! Raw blocks are skipped to the matching `{% endraw %}`, because `MiniJinja`
+//! ignores interior syntax until then.
 
+use super::raw::raw_block_end;
 use super::{DOUBLE_PREFIX, MacroDoubleError, OBSERVER_GLOBAL, ReservedNameKind};
 use crate::manifest::jinja_macros::parse_macro_name;
 
@@ -171,31 +172,8 @@ impl TagScanner<'_> {
     }
 }
 
-/// Return the index just past a raw block opened at `index`, if there is one.
-///
-/// `MiniJinja` ignores interior syntax until `{% endraw %}`, so the scanner must
-/// skip the whole block rather than treat its contents as code.
-fn raw_block_end(characters: &[char], index: usize) -> Option<usize> {
-    if characters.get(index) != Some(&'{') || characters.get(index + 1) != Some(&'%') {
-        return None;
-    }
-    let open_end = statement_end(characters, index)?;
-    if tag_content(characters, index, open_end)? != "raw" {
-        return None;
-    }
-    let mut search = open_end;
-    while let Some(candidate) = next_statement(characters, search) {
-        let end = statement_end(characters, candidate)?;
-        if tag_content(characters, candidate, end)? == "endraw" {
-            return Some(end);
-        }
-        search = end;
-    }
-    None
-}
-
 /// Return the first index at or after `from` that satisfies `predicate`.
-fn find_index(
+pub(super) fn find_index(
     characters: &[char],
     from: usize,
     predicate: impl Fn(usize, char) -> bool,
@@ -208,35 +186,6 @@ fn find_index(
         index += 1;
     }
     None
-}
-
-/// Return the index just past the `%}` that closes the statement at `open`.
-fn statement_end(characters: &[char], open: usize) -> Option<usize> {
-    find_index(characters, open + 2, |index, character| {
-        character == '%' && characters.get(index + 1) == Some(&'}')
-    })
-    .map(|index| index + 2)
-}
-
-/// Return the next `{%` at or after `from`.
-fn next_statement(characters: &[char], from: usize) -> Option<usize> {
-    find_index(characters, from, |index, character| {
-        character == '{' && characters.get(index + 1) == Some(&'%')
-    })
-}
-
-/// Return the trimmed tag text between `open` and `end`, without controls.
-fn tag_content(characters: &[char], open: usize, end: usize) -> Option<String> {
-    let slice = characters.get(open + 2..end.checked_sub(2)?)?;
-    Some(
-        slice
-            .iter()
-            .collect::<String>()
-            .trim_matches(|character: char| {
-                character == '-' || character == '+' || character.is_whitespace()
-            })
-            .to_owned(),
-    )
 }
 
 /// Skip a quoted string starting at `open`, honouring backslash escapes.
@@ -269,7 +218,7 @@ const fn is_identifier_start(character: char) -> bool {
 }
 
 /// Return whether `character` can continue a Jinja identifier.
-const fn is_identifier_continue(character: char) -> bool {
+pub(super) const fn is_identifier_continue(character: char) -> bool {
     character.is_ascii_alphanumeric() || character == '_'
 }
 
@@ -342,6 +291,20 @@ mod tests {
         assert!(
             matches!(error, MacroDoubleError::StandInRecurses { .. }),
             "the recursive call after the raw block should be rejected, got {error}"
+        );
+    }
+
+    #[test]
+    fn an_embedded_statement_does_not_hide_the_endraw() {
+        let error = check_stand_in_source(
+            "m",
+            "stub()",
+            "{% raw %}{% ignored {% endraw %}{{ m() }}{{ \"{% endraw %}\" }}",
+        )
+        .expect_err("the first valid endraw must end the raw block");
+        assert!(
+            matches!(error, MacroDoubleError::StandInRecurses { .. }),
+            "the recursive call after the endraw should be rejected, got {error}"
         );
     }
 
