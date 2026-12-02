@@ -5,7 +5,10 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: COMPLETE
+Status: BLOCKED
+
+Conformance waits on explicit plan-owner acceptance of D16 and D23; the
+implementation and local validation are complete.
 
 Branch: `7-1-3-spike-mini-jinja-overlay-shadowing`
 
@@ -381,7 +384,7 @@ a failure; record infrastructure faults separately from semantic failures.
   head) and twelve complete patches with file and hunk headers verified with
   `git apply --check`; and INV-7 and D23 claim only the extra frame and the
   measured 82/81 exemplar, with A5/A6 as sampled non-boundary coverage. Owner
-  acceptance of D16 (28 code files, 5,736 net lines) and D23 is required and
+  acceptance of D16 (28 code files, 5,766 net lines) and D23 is required and
   escalated; it cannot be obtained in this run because the interactive request
   to the plan owner was aborted.
 - [x] (2026-12-02) Fourth completeness assessment (assessment ID
@@ -414,7 +417,23 @@ a failure; record infrastructure faults separately from semantic failures.
   the installation cases `leading_marker_minus` and `leading_marker_plus`. The
   scope record was also stale: the measured code change at that head was 28
   files and 5,740 net lines, not the earlier 5,661; D16 and the final
-  references now state the final measurement of 28 files and 5,736 net lines.
+  references are kept at the current measured value, and the sixth-assessment
+  entry records the final candidate's measurement.
+- [x] (2026-12-03) Sixth completeness assessment (assessment ID
+  `epm-1088-805afc953-completeness-followup-20261202`) resolved the
+  opening-marker and scope findings and returned one new defect plus a status
+  correction. `check_stand_in_source` now scans the signature for the public
+  name as well as the body, because `MiniJinja` includes default expressions in
+  the macro closure: `stub(x=m())` would call the rebound global when the
+  argument is omitted. Regressions:
+  `scan::tests::a_default_cannot_hide_a_recursive_call`,
+  `scan::tests::a_self_named_default_may_recurse`, and
+  `installation::a_stand_in_default_cannot_call_the_public_name`. The header
+  status is `BLOCKED` while D16 and D23 await plan-owner acceptance, per the
+  plan's milestone rule that an unapproved deviation sets `Status: BLOCKED`.
+  With the signature check and its regressions, the final candidate measures 28
+  code files and 5,766 net code lines (documentation 5 files/228 lines;
+  configuration 1 file/1 line).
 
 ## Surprises & discoveries
 
@@ -522,7 +541,7 @@ a failure; record infrastructure faults separately from semantic failures.
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
 - Observation (EP-M3): implementation changed 28 code files against the
-  20-file tolerance and 5,736 net code lines against 3,900, measured against
+  20-file tolerance and 5,766 net code lines against 3,900, measured against
   `f50c3e8ed` after the assessment fixes. The file overage is structural: the
   400-line module cap and the sibling-prefix layout contract force the
   production and test modules into smaller files. The line overage is the
@@ -662,7 +681,7 @@ Entries are by the planning agent unless stated otherwise.
   fallback was built; the rejection criteria in EP-M4 were never met.
 - D16 (2026-12-01). Decision: continue past the code tolerances with both
   overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
-  target), with execplans excluded: **28 code files against 20, and 5,736 net
+  target), with execplans excluded: **28 code files against 20, and 5,766 net
   code lines against 3,900** after the assessment fixes. Earlier measurements
   (4,827 lines against `d0b073783`; 4,995 lines at the first rebased head) are
   superseded. Rationale: the file overage is forced by the mandatory 400-line
@@ -721,7 +740,7 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 28 code files and 5,736 net code lines changed against tolerances of
+- Scope: 28 code files and 5,766 net code lines changed against tolerances of
   20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
   volume of tests A1 to A10 require; recorded as D16 with no functional scope
   growth. Explicit owner acceptance of the exception is escalated in the PR and

@@ -15,35 +15,38 @@ use crate::manifest::jinja_macros::parse_macro_name;
 
 /// Reject a stand-in that mentions a generated name or its own public name.
 ///
-/// A stand-in named like the public name keeps its self-reference in-state, so
-/// that one case is allowed.
+/// The signature is checked as well as the body because `MiniJinja` includes
+/// default expressions in a macro's closure analysis: `stub(x=m())` calls the
+/// rebound public global when `x` is omitted. A stand-in named like the public
+/// name keeps its self-reference in-state, so that one case is allowed.
 ///
 /// # Errors
 ///
 /// Returns [`MacroDoubleError::ReservedName`] when the stand-in names a
-/// generated name, and [`MacroDoubleError::StandInRecurses`] when it calls the
-/// public name from a differently named macro.
+/// generated name, and [`MacroDoubleError::StandInRecurses`] when its defaults
+/// or body call the public name from a differently named macro.
 pub(crate) fn check_stand_in_source(
     public_name: &str,
     signature: &str,
     body: &str,
 ) -> Result<(), MacroDoubleError> {
-    for name in expression_identifiers(signature)
-        .into_iter()
-        .chain(template_identifiers(body))
-    {
-        if name.starts_with(DOUBLE_PREFIX) || name == OBSERVER_GLOBAL {
+    let signature_names = expression_identifiers(signature);
+    let body_names = template_identifiers(body);
+    for name in signature_names.iter().chain(&body_names) {
+        if name.starts_with(DOUBLE_PREFIX) || name.as_str() == OBSERVER_GLOBAL {
             return Err(MacroDoubleError::ReservedName {
-                name,
+                name: name.clone(),
                 kind: ReservedNameKind::Generated,
             });
         }
     }
     let stand_in_name = parse_macro_name(signature).ok();
-    if stand_in_name.as_deref() != Some(public_name)
-        && template_identifiers(body)
+    let is_self_named = stand_in_name.as_deref() == Some(public_name);
+    if !is_self_named
+        && signature_names
             .iter()
-            .any(|name| name == public_name)
+            .chain(&body_names)
+            .any(|name| name.as_str() == public_name)
     {
         return Err(MacroDoubleError::StandInRecurses {
             name: public_name.to_owned(),
@@ -252,6 +255,22 @@ mod tests {
             template_identifiers("don't panic").is_empty(),
             "an apostrophe in prose must not open a string"
         );
+    }
+
+    #[test]
+    fn a_default_cannot_hide_a_recursive_call() {
+        let error = check_stand_in_source("m", "stub(x=m())", "{{ x }}")
+            .expect_err("a public-name call in a default must be rejected");
+        assert!(
+            matches!(error, MacroDoubleError::StandInRecurses { .. }),
+            "the default's call should be rejected, got {error}"
+        );
+    }
+
+    #[test]
+    fn a_self_named_default_may_recurse() {
+        check_stand_in_source("m", "m(x=m())", "{{ x }}")
+            .expect("a self-named stand-in keeps its self-reference in-state");
     }
 
     #[test]
