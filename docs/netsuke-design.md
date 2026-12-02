@@ -1428,8 +1428,10 @@ intent and keeping diagnostics and serialized output predictable (clause `C-2`,
 *Expansion invariants* in section 2.5). Targets also accept optional `phony` and
 `always` booleans. They default to `false`, making it explicit when an action
 should run regardless of file timestamps. Both flags reach the emitter
-unchanged: `phony` selects the hidden-output and alias lowering and `always`
-makes the edge permanently dirty (§5.4). Targets listed in the `actions`
+unchanged and apply to executable edges: `phony` selects the hidden-output and
+alias lowering and `always` makes the edge permanently dirty (§5.4). A
+dependency-only aggregate renders as Ninja's built-in `phony` rule with no
+recipe, so neither flag changes its statement. Targets listed in the `actions`
 section are deserialized using a custom helper so they are always treated as
 `phony` tasks. This ensures preparation actions never generate build artefacts.
 Convenience functions in `src/manifest/mod.rs` load a manifest from a string or
@@ -2830,9 +2832,11 @@ pub enum EdgeOutputVisibility {
 }
 
 /// Represents a single build statement, analogous to a Ninja 'build' edge.
-/// It connects a set of inputs to a set of outputs via an Action. The `phony`
-/// flag marks a logical operation, lowered to a `phony` alias over a hidden
-/// output, and `always` marks work that must run on every invocation.
+/// It connects a set of inputs to a set of outputs via an Action. On an
+/// executable edge, the `phony` flag marks a logical operation, lowered to a
+/// `phony` alias over a hidden output, and `always` marks work that must run
+/// whenever the edge is reached. A dependency-only edge already renders as
+/// Ninja's `phony` rule, so neither flag changes its statement.
 pub struct BuildEdge {
     /// The unique identifier of the Action used for this edge.
     pub action_id: String,
@@ -3229,8 +3233,10 @@ structures to the Ninja file syntax.
      [ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md).
    - A non-phony edge whose `always` flag is set keeps its declared output and
      gains the shared `.netsuke/phony/force` node as an implicit dependency, so
-     the recipe runs on each invocation while the retained `restat` still
-     prunes downstream work when the output is unchanged.
+     the recipe runs whenever execution reaches the edge while the retained
+     `restat` still prunes downstream work when the output is unchanged. An
+     `always` target outside the selected graph is not reached, so it does not
+     run on that invocation.
 
    The force statement `build .netsuke/phony/force: phony` is written once,
    after the rules and before the first edge, and only when a rendered edge
