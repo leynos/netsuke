@@ -14,6 +14,30 @@ use crate::recipe_shell::RecipeShell;
 use anyhow::Result as AnyResult;
 use rstest::rstest;
 
+/// Manifest repeating the input marker in one scalar command.
+const REPEATED_INS: &str = include_str!("expansion_budget/repeated_ins.yml");
+/// Manifest with two command-list entries that each use the input marker.
+const COMMAND_LIST: &str = include_str!("expansion_budget/command_list.yml");
+/// Manifest with two targets sharing one rule and distinct outputs.
+const SHARED_RULE: &str = include_str!("expansion_budget/shared_rule.yml");
+/// Manifest with two targets resolving to the same action.
+const EQUIVALENT_ACTIONS: &str = include_str!("expansion_budget/equivalent_actions.yml");
+/// Manifest repeating both marker kinds in one command.
+const MIXED_MARKERS: &str = include_str!("expansion_budget/mixed_markers.yml");
+/// Manifest whose POSIX script uses both marker kinds.
+const POSIX_SCRIPT: &str = include_str!("expansion_budget/posix_script.yml");
+/// Manifest whose heredoc delimiter uses the output marker.
+const HEREDOC_DELIMITER: &str = include_str!("expansion_budget/heredoc_delimiter.yml");
+/// Manifest with a PowerShell command using the input marker.
+const POWER_SHELL_COMMAND: &str = include_str!("expansion_budget/power_shell_command.yml");
+/// Manifest with a PowerShell script using the output marker.
+const POWER_SHELL_SCRIPT: &str = include_str!("expansion_budget/power_shell_script.yml");
+/// Manifest with a shared PowerShell command list using the input marker twice.
+const SHARED_POWER_SHELL_LIST: &str = include_str!("expansion_budget/shared_power_shell_list.yml");
+/// Manifest whose POSIX script expansion exceeds a small ceiling.
+const POSIX_SCRIPT_OVER_CEILING: &str =
+    include_str!("expansion_budget/posix_script_over_ceiling.yml");
+
 /// Render a manifest and lower it under one delayed-expansion ceiling.
 fn lower_with_shell_and_limit(
     yaml: &str,
@@ -80,71 +104,27 @@ struct AggregateCase {
 #[rstest]
 #[case::repeated_markers(AggregateCase {
     description: "two markers in one command",
-    yaml: concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out.txt\n",
-        "    sources: [a]\n",
-        "    command: 'echo {{ ins }} {{ ins }}'\n",
-    ),
+    yaml: REPEATED_INS,
     limit: 1,
 })]
 #[case::command_list(AggregateCase {
     description: "two command-list entries",
-    yaml: concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out.txt\n",
-        "    sources: [a]\n",
-        "    command:\n",
-        "      - 'echo {{ ins }}'\n",
-        "      - 'echo {{ ins }}'\n",
-    ),
+    yaml: COMMAND_LIST,
     limit: 1,
 })]
 #[case::shared_rule(AggregateCase {
     description: "two targets sharing a rule",
-    yaml: concat!(
-        "netsuke_version: '1.0.0'\n",
-        "rules:\n",
-        "  - name: copy\n",
-        "    command: 'cp {{ ins }} {{ outs }}'\n",
-        "targets:\n",
-        "  - name: out1\n",
-        "    sources: [a]\n",
-        "    rule: copy\n",
-        "  - name: out2\n",
-        "    sources: [b]\n",
-        "    rule: copy\n",
-    ),
+    yaml: SHARED_RULE,
     limit: 5,
 })]
 #[case::equivalent_actions(AggregateCase {
     description: "two equivalent actions",
-    yaml: concat!(
-        "netsuke_version: '1.0.0'\n",
-        "rules:\n",
-        "  - name: show\n",
-        "    command: 'cat {{ ins }}'\n",
-        "targets:\n",
-        "  - name: out1\n",
-        "    sources: [a]\n",
-        "    rule: show\n",
-        "  - name: out2\n",
-        "    sources: [a]\n",
-        "    rule: show\n",
-    ),
+    yaml: EQUIVALENT_ACTIONS,
     limit: 1,
 })]
 #[case::mixed_markers(AggregateCase {
     description: "both marker kinds repeated in one command",
-    yaml: concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    sources: [a]\n",
-        "    command: 'cp {{ ins }} {{ ins }} {{ outs }} {{ outs }}'\n",
-    ),
+    yaml: MIXED_MARKERS,
     limit: 7,
 })]
 fn expansion_budget_is_aggregate_across_recipes(#[case] case: AggregateCase) {
@@ -157,99 +137,14 @@ fn expansion_budget_is_aggregate_across_recipes(#[case] case: AggregateCase) {
 
 /// A charge equal to the remaining allowance must be admitted.
 #[rstest]
-#[case::scalar_command(
-    concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out.txt\n",
-        "    sources: [a]\n",
-        "    command: 'echo {{ ins }} {{ ins }}'\n",
-    ),
-    RecipeShell::Posix,
-    2
-)]
-#[case::command_list(
-    concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    sources: [a]\n",
-        "    command:\n",
-        "      - 'echo {{ ins }}'\n",
-        "      - 'echo {{ ins }}'\n",
-    ),
-    RecipeShell::Posix,
-    2
-)]
-#[case::posix_script(
-    concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    sources: [a]\n",
-        "    script: 'echo {{ ins }} {{ outs }}'\n",
-    ),
-    RecipeShell::Posix,
-    4
-)]
-#[case::heredoc_delimiter(
-    concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    script: |\n",
-        "      cat <<{{ outs }}\n",
-        "      body\n",
-        "      out\n",
-    ),
-    RecipeShell::Posix,
-    3
-)]
-#[case::power_shell_command(
-    concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    sources: [a]\n",
-        "    command: 'Write-Output {{ ins }}'\n",
-    ),
-    RecipeShell::PowerShell,
-    3
-)]
-#[case::power_shell_script(
-    concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    script: 'Write-Output {{ outs }}'\n",
-    ),
-    RecipeShell::PowerShell,
-    5
-)]
-#[case::shared_power_shell_list(
-    concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    sources: [a]\n",
-        "    command:\n",
-        "      - 'Write-Output {{ ins }}'\n",
-        "      - 'Write-Output {{ ins }}'\n",
-    ),
-    RecipeShell::PowerShell,
-    6
-)]
-#[case::mixed_markers(
-    concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    sources: [a]\n",
-        "    command: 'cp {{ ins }} {{ ins }} {{ outs }} {{ outs }}'\n",
-    ),
-    RecipeShell::Posix,
-    8
-)]
+#[case::scalar_command(REPEATED_INS, RecipeShell::Posix, 2)]
+#[case::command_list(COMMAND_LIST, RecipeShell::Posix, 2)]
+#[case::posix_script(POSIX_SCRIPT, RecipeShell::Posix, 4)]
+#[case::heredoc_delimiter(HEREDOC_DELIMITER, RecipeShell::Posix, 3)]
+#[case::power_shell_command(POWER_SHELL_COMMAND, RecipeShell::PowerShell, 3)]
+#[case::power_shell_script(POWER_SHELL_SCRIPT, RecipeShell::PowerShell, 5)]
+#[case::shared_power_shell_list(SHARED_POWER_SHELL_LIST, RecipeShell::PowerShell, 6)]
+#[case::mixed_markers(MIXED_MARKERS, RecipeShell::Posix, 8)]
 fn exact_ceiling_admits_the_expansion(
     #[case] yaml: &str,
     #[case] shell: RecipeShell,
@@ -261,15 +156,8 @@ fn exact_ceiling_admits_the_expansion(
 /// A normal POSIX script append is charged before it can pass the ceiling.
 #[test]
 fn posix_script_rejects_an_expansion_over_the_ceiling() {
-    let yaml = concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    sources: [a, b]\n",
-        "    script: 'echo {{ ins }} {{ ins }} {{ ins }}'\n",
-    );
     assert_budget_exceeded(
-        lower_with_expansion_limit(yaml, 8),
+        lower_with_expansion_limit(POSIX_SCRIPT_OVER_CEILING, 8),
         8,
         "a POSIX script over its ceiling",
     );
@@ -278,17 +166,8 @@ fn posix_script_rejects_an_expansion_over_the_ceiling() {
 /// The shared PowerShell list path charges every entry against one ceiling.
 #[test]
 fn shared_power_shell_list_rejects_one_byte_over_its_aggregate() {
-    let yaml = concat!(
-        "netsuke_version: '1.0.0'\n",
-        "targets:\n",
-        "  - name: out\n",
-        "    sources: [a]\n",
-        "    command:\n",
-        "      - 'Write-Output {{ ins }}'\n",
-        "      - 'Write-Output {{ ins }}'\n",
-    );
     assert_budget_exceeded(
-        lower_with_shell_and_limit(yaml, RecipeShell::PowerShell, 5),
+        lower_with_shell_and_limit(SHARED_POWER_SHELL_LIST, RecipeShell::PowerShell, 5),
         5,
         "a shared PowerShell list one byte over its aggregate",
     );

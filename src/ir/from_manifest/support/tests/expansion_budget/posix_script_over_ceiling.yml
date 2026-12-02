@@ -1,0 +1,5 @@
+netsuke_version: '1.0.0'
+targets:
+  - name: out
+    sources: [a, b]
+    script: 'echo {{ ins }} {{ ins }} {{ ins }}'
