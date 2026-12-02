@@ -1,10 +1,10 @@
 //! Fallback-environment tests for the user-scope base rule.
 //!
 //! The user pass rejects an empty or non-absolute base, but `ortho_config`
-//! 0.10.0 filters only empty values. These tests pin both halves of the rule:
-//! the candidate derivation ignores such a value, and the environment view
-//! handed to the dependency's own scan hides it, so it cannot return as a
-//! working-directory relative candidate.
+//! 0.12.0 anchors a relative value to the source's working directory. These
+//! tests pin both halves of the rule: the candidate derivation ignores such a
+//! value, and the environment view handed to the dependency's own scan hides
+//! it, so it cannot return as a working-directory relative candidate.
 
 use crate::cli::discovery::discovery_env_source;
 use crate::cli::discovery::layers::config_discovery;

@@ -3,6 +3,7 @@
 use super::*;
 use crate::cli::test_support::TestEnv;
 use anyhow::{Context, ensure};
+use camino::Utf8PathBuf;
 use cap_std::{ambient_authority, fs::Dir};
 use rstest::rstest;
 use std::path::PathBuf;
@@ -77,5 +78,40 @@ fn collect_diag_file_layers_uses_injected_explicit_config() -> anyhow::Result<()
         "should include the injected explicit config layer at {expected_path}"
     );
 
+    Ok(())
+}
+
+/// An invalid explicit selector fails even when a valid project file exists.
+///
+/// OrthoConfig v0.12.0 makes a non-empty `ConfigDiscoveryBuilder::env_var`
+/// selector fail closed. Netsuke registers no selector with the dependency and
+/// performs explicit selection itself, so this pins the equivalent Netsuke-owned
+/// rule: `--config` naming a missing file is an error, and the project file
+/// automatic discovery would have found cannot stand in for it. The two
+/// branches are exclusive in `collect_file_layers_with_env`; this test is what
+/// keeps them so.
+#[test]
+fn invalid_explicit_selector_fails_despite_a_valid_project_file() -> anyhow::Result<()> {
+    let dir = tempdir()?;
+    let root = Dir::open_ambient_dir(dir.path(), ambient_authority())?;
+    root.write(".netsuke.toml", b"json = true\n")?;
+    let directory = Utf8PathBuf::from_path_buf(dir.path().to_path_buf())
+        .map_err(|path| anyhow::anyhow!("temporary path should be UTF-8: {path:?}"))?;
+    let cli = Cli {
+        config: Some(dir.path().join("missing.toml")),
+        directory: Some(directory),
+        ..Cli::default()
+    };
+
+    let outcome = discover_file_layers(&cli, &TestEnv::default());
+
+    ensure!(
+        outcome.first_error().is_some(),
+        "a missing explicit --config file must fail even though a project file exists"
+    );
+    ensure!(
+        outcome.layers().is_empty(),
+        "automatic discovery must not supply layers when the explicit selector fails"
+    );
     Ok(())
 }

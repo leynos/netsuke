@@ -229,7 +229,7 @@ trust_project_fetch_policy = true
 /// Reject a non-finite project fetch blocklist instead of letting the JSON
 /// conversion turn it into a `null` that clears the operator's deny entries.
 ///
-/// The repository's `ortho_config` 0.10.0 pipeline converts a non-finite TOML
+/// The repository's `ortho_config` 0.12.0 pipeline converts a non-finite TOML
 /// float to `null` and its append merge treats `null` as a reset, so this
 /// regression must fail loading rather than simply assert the loaded policy.
 #[rstest]

@@ -57,7 +57,7 @@ pub(super) fn project_scope_file(directory: Option<&Path>) -> Option<PathBuf> {
 
 /// Collect the user-scope configuration candidates in preference order.
 ///
-/// `OrthoConfig` 0.10.0 interleaves `XDG_CONFIG_DIRS` — a system scope — between
+/// `OrthoConfig` 0.12.0 interleaves `XDG_CONFIG_DIRS` — a system scope — between
 /// the `XDG_CONFIG_HOME` and home user candidates, and its walk stops at the
 /// first file that loads. A valid system file therefore hides the user's own
 /// configuration, including the environment and fetch restrictions it carries.

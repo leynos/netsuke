@@ -1,6 +1,6 @@
 //! User-before-system discovery regression matrix.
 //!
-//! `ortho_config` 0.10.0 probes `XDG_CONFIG_DIRS` before its home fallbacks, so
+//! `ortho_config` 0.12.0 probes `XDG_CONFIG_DIRS` before its home fallbacks, so
 //! a valid system file can suppress a restrictive user file whenever
 //! `XDG_CONFIG_HOME` does not name that user file directly. These cases pin the
 //! Netsuke-owned user pass that must consider every user location before any

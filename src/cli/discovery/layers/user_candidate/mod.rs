@@ -1,6 +1,6 @@
 //! The Netsuke-owned user-scope discovery pass and its fail-closed reasons.
 //!
-//! `OrthoConfig` 0.10.0 interleaves `XDG_CONFIG_DIRS` between the user and home
+//! `OrthoConfig` 0.12.0 interleaves `XDG_CONFIG_DIRS` between the user and home
 //! candidates, so a system file can hide the user's own configuration. Netsuke
 //! therefore walks the user locations itself before handing the dependency's
 //! scan the sanitised remainder, and it rejects a candidate that is present but

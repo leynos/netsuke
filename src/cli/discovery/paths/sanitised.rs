@@ -1,8 +1,8 @@
 //! Environment view that hides unusable user base values from the fallback.
 //!
-//! `OrthoConfig` 0.10.0 filters only empty base values, so its own scan would
-//! resolve a relative one against the working directory and load configuration
-//! from wherever the tool happened to run. [`SanitisedUserBases`] applies the
+//! `OrthoConfig` 0.12.0 accepts a relative base value and anchors it to the
+//! source's working directory, so its own scan would load configuration from
+//! wherever the tool happened to run. [`SanitisedUserBases`] applies the
 //! predicate the Netsuke user pass uses, so a value that pass rejected cannot
 //! come back through the dependency's fallback lookups.
 

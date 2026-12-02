@@ -42,7 +42,7 @@ impl ReleaseHelpCli {
         // configuration field's CLI shape.
         let command = configured_command(None);
         keys::CLI_ABOUT.clone_into(&mut metadata.about_id);
-        // `ortho_config` 0.10.0's derive defaults the root `synopsis_id` to the
+        // `ortho_config` 0.12.0's derive defaults the root `synopsis_id` to the
         // generated `<app>-usage` identifier, which no catalogue declares, so
         // `cargo-orthohelp` printed `[missing: netsuke-usage]` into the man
         // page. `None` selects the generator's option-listing fallback, which
@@ -168,8 +168,12 @@ fn documented_subcommand(root: &DocMetadata, name: &str, about_id: &str) -> DocM
         fields: Vec::new(),
         subcommands: Vec::new(),
         windows: None,
-        // Netsuke declares no behavioural metadata and no profile selector.
+        // Netsuke declares no behavioural, rendering, structured-output or
+        // profile metadata; each omission is the upstream "undeclared" value
+        // rather than a claim inferred from the command name or its flags.
         behaviour: None,
+        renderer: None,
+        output: None,
         profiles: None,
     }
 }
