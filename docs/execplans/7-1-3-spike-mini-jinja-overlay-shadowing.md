@@ -2028,6 +2028,15 @@ and the final implementation commits.
   `--all-features` and the default feature set. This candidate carries the
   leading-marker fix; `raw.rs` scores 10.00 and `cs delta f50c3e8ed` reports no
   findings.
+- Round-8 gate run (2026-12-03) at `cc345bc16`: `make check-fmt`,
+  `make typecheck`, `make lint`, `make doc-coverage` (98.40%), `make test`
+  (7170 nextest tests passed, 12 skipped, plus doctests), `make proptest`,
+  `make markdownlint`, and `make nixie` exited 0. The substitution filter ran
+  100 tests and passed all 100 under both `--all-features` and the default
+  feature set
+  (`/tmp/subst-default2-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
+  This candidate carries the signature-default check and the final
+  28-file/5,766-line scope; `cs delta f50c3e8ed` reports no findings.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
   `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
