@@ -315,6 +315,20 @@ mod tests {
     }
 
     #[test]
+    fn an_endraw_control_marker_must_abut_the_close() {
+        let error = check_stand_in_source(
+            "m",
+            "stub()",
+            "{% raw %}{% endraw + %}{{ '{% endraw %}{{ m() }}",
+        )
+        .expect_err("a spaced control marker is not a valid endraw");
+        assert!(
+            matches!(error, MacroDoubleError::StandInRecurses { .. }),
+            "the later valid endraw must expose the recursive call, got {error}"
+        );
+    }
+
+    #[test]
     fn nested_map_braces_do_not_close_the_tag() {
         let error = check_stand_in_source("m", "stub()", "{{ {'x': {}} and m() }}")
             .expect_err("nested map braces must not hide the recursive call");

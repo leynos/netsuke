@@ -384,6 +384,18 @@ a failure; record infrastructure faults separately from semantic failures.
   acceptance of D16 (28 code files, 5,661 net lines) and D23 is required and
   escalated; it cannot be obtained in this run because the interactive request
   to the plan owner was aborted.
+- [x] (2026-12-02) Fourth completeness assessment (assessment ID
+  `epm-1088-641a7a683-completeness-followup-20261202`) returned "not yet
+  complete" on two findings. Both are repaired. First, `raw_block_end` now
+  matches `MiniJinja` 2.24.0's `skip_basic_tag` grammar exactly: only `endraw`
+  may carry a leading control marker, and a trailing marker must abut `%}`, so
+  `{% endraw + %}` no longer ends a raw block early. Regressions: the scan unit
+  test `an_endraw_control_marker_must_abut_the_close` and the installation case
+  `control_marker_spacing`, both using the assessment's exact body. Second, all
+  twelve seeded faults were regenerated against the final tree and re-run end
+  to end: each patch passes `git apply --check`, compiles, fails its named test
+  (fault 10 in 5 of 12 cases, fault 11 in 9 of 12), and reverses byte-for-byte.
+  The patches and logs are recorded under `Artefacts`.
 
 ## Surprises & discoveries
 
@@ -1637,7 +1649,9 @@ and the final implementation commits.
   (`/tmp/proptest-list-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
 - EP-M3 seeded faults (2026-12-01), each applied uncommitted, run against its
   named test, and reversed (`/tmp/epm3-faults.log`, `/tmp/epm3-faults2.log`;
-  restore verified byte-for-byte):
+  restore verified byte-for-byte). Re-run against the final tree on 2026-12-02;
+  the verified patch text below supersedes the earlier snippets and records the
+  end-to-end results:
 
   | Fault                                              | Named test                                            | Result        |
   | -------------------------------------------------- | ----------------------------------------------------- | ------------- |
@@ -1662,10 +1676,15 @@ and the final implementation commits.
   `substitute_wrapper_observes_and_replaces` failed with
   `Error: expected rendered text "Stand Ada", got "Hello Ada"`; the file was
   restored byte-for-byte (`/tmp/epm3-red-stage.log`).
-- EP-M3 seeded fault patch text (2026-12-01). Each patch below was
-  verified with `git apply --check` against the tree at the time of writing,
-  applied uncommitted, run against its named test, and reversed. The individual
-  patches are also at `/tmp/fault-NN.patch`.
+- Seeded-fault patch text (2026-12-02). The twelve patches below were
+  regenerated against the final tree and each was verified end to end:
+  `git apply --check` passed, the patch was applied uncommitted with the gate's
+  `RUSTFLAGS`, the named test ran and failed, and `git apply -R` restored the
+  file byte-for-byte. Every patch compiles; the failures are test failures, not
+  build failures. Logs are `/tmp/fault-runs/fault-NN.log`, the summary is
+  `/tmp/fault-runs/summary.log`, and the individual patches are at
+  `/tmp/faults/fault-NN.patch`. Fault 10 failed 5 of 12 cases and fault 11
+  failed 9 of 12; the rest failed their single named test.
 
   Fault 1 — A2 off-by-one record index:
 
@@ -1786,12 +1805,10 @@ and the final implementation commits.
   ```diff
   --- a/src/manifest/jinja_macros/substitution/kernel.rs
   +++ b/src/manifest/jinja_macros/substitution/kernel.rs
-  @@ -74,6 +74,9 @@
+  @@ -74,6 +74,7 @@
        let mut rebound: Vec<ImportRecord> = records
            .iter()
            .enumerate()
-  +        .iter()
-  +        .enumerate()
   +        .filter(|(index, _record)| wrappers.contains_key(index))
            .map(|(index, record)| ImportRecord {
                template: wrappers
@@ -1849,12 +1866,18 @@ and the final implementation commits.
   ```diff
   --- a/src/manifest/jinja_macros/substitution/install.rs
   +++ b/src/manifest/jinja_macros/substitution/install.rs
-  @@ -188,7 +188,7 @@
+  @@ -188,7 +188,13 @@
                continue;
            };
            let target = match mode {
   -            DoubleMode::Substitute { .. } => require_stand_in(stand_ins, &record.name)?,
-  +            DoubleMode::Substitute { .. } => capture_target(env, &record.template, &record.name)?,
+  +            DoubleMode::Substitute { .. } => capture_target(
+  +                env,
+  +                MacroSite {
+  +                    template: &record.template,
+  +                    macro_name: &record.name,
+  +                },
+  +            )?,
                DoubleMode::Spy => capture_target(
                    env,
                    MacroSite {
