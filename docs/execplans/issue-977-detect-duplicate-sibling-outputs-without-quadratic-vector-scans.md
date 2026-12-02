@@ -239,7 +239,8 @@ occurrence, its spelling, and the previous ordering. The characterization tests
 pass before and after the remediation, and the work-count tests reject the
 quadratic algorithms with exact operation counts. The bounded Kani proofs and
 the full 24-harness sweep pass. `make check-fmt`, `make lint`,
-`make doc-coverage`, and `make test` all pass on the final candidate, and the
+`make doc-coverage`, and `make test` all pass on the code-bearing candidate,
+the documentation-only head re-runs the formatting and Markdown gates, and the
 first CodeRabbit review reported zero findings.
 
 Two deviations from the supplied coding plan were necessary and are recorded in
@@ -519,13 +520,18 @@ EP-M2 Kani focused:
   duplicate_output_always_rejected: 1 successfully verified harness
   multiple_rule_shape_is_rejected: 1 successfully verified harness
 
-EP-M2/EP-M3 gates on the final candidate:
+EP-M2/EP-M3 gates on the initial candidate (base 689d364bf, head 332744fa9):
   make kani-ir:     24 successfully verified harnesses, 0 failures
   make check-fmt:   all checks passed
   make lint:        exit 0 (Rustdoc, Clippy, Whitaker, Python, Actions)
   make doc-coverage: 98.40% aggregate, threshold 80%
   make test:        exit 0 (nextest workspace and doctests)
   coderabbit review --agent --committed: 0 findings
+
+EP-M3 gates on the rebased candidate (base b6498432e):
+  head a9a21efeb: doc-coverage 98.41%, markdownlint pass, kani-ir 24 of 24
+  head e0c1bba2a: check-fmt, lint, and test pass (test/fixture delta)
+  head 8cfc10e60: fmt, check-fmt, and markdownlint pass (ExecPlan delta)
 ```
 
 ## Interfaces and dependencies
