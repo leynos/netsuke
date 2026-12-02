@@ -6976,10 +6976,14 @@ validates:
 
 - the `uses:` reference targets `mutation-cargo.yml` pinned to a full,
   lowercase-hex commit SHA;
-- the `with:` block carries exactly the expected configuration: the
-  `#[cfg(kani)]` module excludes, `--all-features`, `install-mold` enabled as
-  the string `"true"` the shared workflow declares, and a `setup-commands`
-  block that runs `make check-build-tools` before the baseline;
+- the `with:` block carries the expected configuration: `--all-features`,
+  `install-mold` enabled as the string `"true"` the shared workflow declares,
+  and a `setup-commands` block that runs `make check-build-tools` before the
+  baseline; `cargo-mutants-version` must equal `tools/cargo-mutants/VERSION`;
+- `exclude-globs` is checked for shape rather than pinned: each entry must be
+  one literal, repository-relative `.rs` path, while
+  `make test-mutation-selection` observes the lane's actual selection for the
+  fourteen designated implementations in `src/ir/graph/mod.rs`;
 - that `setup-commands` block also records how the worker resolves its
   linker: `cargo -Zunstable-options config get target` shows the configuration
   the worker discovered, `test -x .cargo/mold-linker` shows the wrapper the
@@ -7001,11 +7005,11 @@ workflow's own `setup-rust` step exports `RUSTFLAGS` in the worker; the caller
 must not add another assignment. An assigned `RUSTFLAGS` displaces every
 `rustflags` table in `.cargo/config.toml`, which drops the other flags those
 tables carry — including `-Zthreads=8` — but it does not remove mold selection,
-because the `linker` key still invokes the wrapper. Assigning
-`NETSUKE_PLATFORM_LINKER` is the setting that removes that selection. Either
-assignment stops the worker matching the standard this workflow exists to
-exercise. Printing the variables is not assigning them: `printf` reads a value
-without setting one. The rule is enforced by
+because the `linker` key still invokes the wrapper. Setting
+`NETSUKE_PLATFORM_LINKER=1` is what removes that selection. Either assignment
+stops the worker matching the standard this workflow exists to exercise.
+Printing the variables is not assigning them: `printf` reads a value without
+setting one. The rule is enforced by
 [`tests/workflow_contracts/mutation_caller_variables.py`](../tests/workflow_contracts/mutation_caller_variables.py),
 which names the variables and walks the parsed workflow for them at every
 scope, and
