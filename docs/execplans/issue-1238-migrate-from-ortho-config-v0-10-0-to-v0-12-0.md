@@ -191,6 +191,12 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   test-default-features (6738/6738 passed, 14 skipped), test-workflow-contracts
   (2654 passed, 3 skipped), markdownlint and nixie all pass. Hosted CI has 23
   passing checks and 10 skipped by design; CodeScene approved the head.
+- [x] (2026-12-03 00:15Z) Round-three review repairs and final gates. The
+  success-case binary test now asserts the ancestor's `json = true` reaches the
+  merged configuration; the automatic-discovery wording was corrected in all
+  three guides; `D11` records both measured budget exceptions; and the plan's
+  parity claims cross-reference `D10`. The ten-gate batch (`*-final9`) is green
+  on `bde163619`.
 - [x] (2026-12-02 21:40Z) Round-two review repairs and final gates. Binary
   tests now cover the 64/65-file `extends` boundaries and a missing
   `NETSUKE_CONFIG` at the process boundary; the users' guide, changelog and
@@ -760,21 +766,21 @@ b19d19d0...f98da  docs/ortho-config-v0-11-0-migration-guide.md
 1df1d8a6...d47e1  docs/ortho-config-v0-12-0-migration-guide.md
 ```
 
-Delivered candidate `754661503` (rebased onto main `658da22bf`), final gate
-evidence in `/tmp/netsuke-1238/logs/<gate>-final8.{out,exit,timing}`. The
+Delivered candidate `bde163619` (rebased onto main `658da22bf`), final gate
+evidence in `/tmp/netsuke-1238/logs/<gate>-final9.{out,exit,timing}`. The
 execplan-only commit that records this evidence follows the gated head and is
 validated by `make check-fmt`, `make markdownlint` and `make nixie`.
 
 ```plaintext
-check-fmt                PASS     5 s  675 Rust/Python files; 251 Markdown unchanged
-typecheck                PASS   196 s  ty check + cargo check (all targets/features)
-lint                     PASS  1406 s  rustdoc, Clippy, 4 Whitaker passes, Python, YAML
-lint-default-features    PASS   185 s  rustdoc + Clippy, default features
-doc-coverage             PASS   686 s  aggregate 98.38% (80% threshold)
-test                     PASS   513 s  nextest 7130/7130, 14 skipped; doctests 224 passed, 67 ignored
-test-default-features    PASS   190 s  nextest 6746/6746, 14 skipped; same doctest totals
-test-workflow-contracts  PASS   869 s  2654 passed, 3 skipped; 70 script doctests
-markdownlint             PASS    46 s  spelling clean; 251 files, 0 issues
+check-fmt                PASS     2 s  675 Rust/Python files; 251 Markdown unchanged
+typecheck                PASS    18 s  ty check + cargo check (all targets/features)
+lint                     PASS   438 s  rustdoc, Clippy, 4 Whitaker passes, Python, YAML
+lint-default-features    PASS    48 s  rustdoc + Clippy, default features
+doc-coverage             PASS   220 s  aggregate 98.38% (80% threshold)
+test                     PASS   141 s  nextest 7130/7130, 14 skipped; doctests 224 passed, 67 ignored
+test-default-features    PASS   128 s  nextest 6746/6746, 14 skipped; same doctest totals
+test-workflow-contracts  PASS   860 s  2654 passed, 3 skipped; 70 script doctests
+markdownlint             PASS    45 s  spelling clean; 251 files, 0 issues
 nixie                    PASS     1 s  all diagrams validated
 ```
 
