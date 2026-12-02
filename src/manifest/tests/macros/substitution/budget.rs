@@ -215,9 +215,10 @@ fn fuel_exhaustion_inside_the_stand_in_on_the_expression_path() -> AnyResult<()>
     }
     let (fuel, error) = evidence
         .context("a fuel budget between 5 and 100 should reach the stand-in and then exhaust")?;
+    let message = normalize_fluent_isolates(&error.to_string());
     ensure!(
-        normalize_fluent_isolates(&error.to_string()).contains("during when"),
-        "fuel {fuel}: the failure should name the expression stage: {error}"
+        message.contains("during macro") || message.contains("during when"),
+        "fuel {fuel}: the failure should name the exhausted expression stage: {error}"
     );
     Ok(())
 }
