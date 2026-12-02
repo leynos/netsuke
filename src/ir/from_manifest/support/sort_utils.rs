@@ -1,47 +1,61 @@
-//! Deterministic, Kani-friendly sorting and comparison helpers.
+//! Deterministic sorting, membership, and comparison helpers.
 //!
 //! Kept separate from [`super::super`]'s manifest-lowering modules so the
 //! duplicate-output and rule-resolution paths stay within the repository's
-//! 400-line cap. The implementations avoid `std::slice::sort` and full-width
-//! comparisons so the Kani harnesses can verify the orderings with bounded
-//! symbolic input.
+//! 400-line cap. Production duplicate detection uses a hash set and the
+//! standard stable sort; the Kani build keeps bounded, dependency-free shapes
+//! so its harnesses can verify the orderings with symbolic input.
 
 #[cfg(all(test, not(kani)))]
 use std::cell::Cell;
+#[cfg(not(kani))]
+use std::collections::HashSet;
+#[cfg(not(kani))]
+use std::hash::Hash;
 
+#[cfg(kani)]
 use camino::Utf8PathBuf;
-
-use super::super::super::cycle::support::path_eq;
 
 #[cfg(kani)]
 use super::super::super::cycle::support::first_byte_cmp;
-#[cfg(not(kani))]
-use super::super::super::cycle::support::path_cmp;
+#[cfg(kani)]
+use super::super::super::cycle::support::path_eq;
 
-/// Sort `values` in place with a stable insertion sort driven by `cmp`.
+/// Collect outputs that collide with the graph or with an earlier sibling.
 ///
-/// Deliberately dependency-free and deterministic for the Kani harnesses.
+/// `is_indexed` reports whether the graph already claims an output, so a
+/// colliding occurrence is recorded without entering the sibling set.
+/// `compare` orders the collected occurrences for deterministic diagnostics.
+///
+/// Returns `None` when no output collides.
 #[cfg(not(kani))]
-pub(super) fn insertion_sort_by<T, F>(values: &mut [T], cmp: F)
+pub(super) fn collect_colliding_outputs<T, IsIndexed, Compare>(
+    outputs: &[T],
+    is_indexed: IsIndexed,
+    compare: Compare,
+) -> Option<Vec<T>>
 where
-    F: Fn(&T, &T) -> std::cmp::Ordering,
+    T: Clone + Eq + Hash,
+    IsIndexed: Fn(&T) -> bool,
+    Compare: Fn(&T, &T) -> std::cmp::Ordering,
 {
-    let mut index = 1;
-    while index < values.len() {
-        let mut sorted_index = index;
-        while sorted_index > 0 {
-            let swap = values
-                .get(sorted_index)
-                .zip(values.get(sorted_index - 1))
-                .is_some_and(|(cur, prev)| cmp(cur, prev) == std::cmp::Ordering::Less);
-            if !swap {
-                break;
-            }
-            values.swap(sorted_index, sorted_index - 1);
-            sorted_index -= 1;
+    let mut seen: HashSet<&T> = HashSet::new();
+    let mut collisions = Vec::new();
+    for output in outputs {
+        // The indexed predicate runs first so a colliding occurrence never
+        // enters the set; `insert` then reports sibling membership in
+        // expected constant time.
+        if is_indexed(output) || !seen.insert(output) {
+            collisions.push(output.clone());
         }
-        index += 1;
     }
+    if collisions.is_empty() {
+        return None;
+    }
+    if collisions.len() > 1 {
+        collisions.sort_by(compare);
+    }
+    Some(collisions)
 }
 
 /// How many rule names a multi-name rejection reports before summarising.
@@ -154,20 +168,13 @@ pub(super) fn string_comparisons() -> usize {
 }
 
 /// Sort duplicate output paths in place.
-#[cfg(not(kani))]
-pub(super) fn sort_paths(paths: &mut [Utf8PathBuf]) {
-    insertion_sort_by(paths, |left, right| {
-        path_cmp(left.as_path(), right.as_path())
-    });
-}
-
-/// Sort duplicate output paths in place.
 ///
 /// A no-op in the Kani build.
 #[cfg(kani)]
 pub(super) fn sort_paths(_paths: &mut [Utf8PathBuf]) {}
 
 /// Report whether `output` already appears in the seen-output slice.
+#[cfg(kani)]
 pub(super) fn has_seen_output(seen: &[&Utf8PathBuf], output: &Utf8PathBuf) -> bool {
     let mut index = 0;
     while index < seen.len() {

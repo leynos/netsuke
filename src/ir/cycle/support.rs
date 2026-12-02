@@ -111,11 +111,10 @@ pub(super) fn state_for_edge(
 }
 
 /// Compare two paths for equality.
-#[cfg(not(kani))]
-pub(in crate::ir) fn path_eq(left: &Utf8Path, right: &Utf8Path) -> bool {
-    left == right
-}
-
+///
+/// Only the Kani duplicate-output scan compares symbolic paths, and the
+/// production scan now uses a hash set, so no ordinary build needs this
+/// helper.
 #[cfg(kani)]
 pub(in crate::ir) fn path_eq(left: &Utf8Path, right: &Utf8Path) -> bool {
     let left = left.as_str().as_bytes();
