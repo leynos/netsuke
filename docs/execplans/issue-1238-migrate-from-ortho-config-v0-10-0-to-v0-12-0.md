@@ -183,11 +183,11 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   records updated.
 - [ ] `EP-M5` Full gate set green; draft pull request opened.
   First final batch (`eaa4f99a8`): check-fmt, typecheck, doc-coverage,
-  markdownlint and nixie passed; lint, lint-default-features and both
-  test feature sets failed on branch-caused findings, and the workflow
-  contracts failed one load-sensitive Hypothesis deadline. Fixes applied
-  for the Clippy backticks and the relative-base discriminator; full
-  batch re-running on the fixed tree.
+  markdownlint and nixie passed; lint, lint-default-features and both test
+  feature sets failed on branch-caused findings, and the workflow contracts
+  failed one load-sensitive Hypothesis deadline. Fixes applied for the Clippy
+  backticks and the relative-base discriminator; full batch re-running on the
+  fixed tree.
 
 ## Surprises & discoveries
 
@@ -226,16 +226,17 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   `Arc<OrthoError>`, found `OrthoError`". Impact: only the test shape, but it
   records that the merge boundary shares its error type across layers.
 - Observation: the anticipated relative-base risk materialised, but only in a
-  test's discriminator, not in production. `relative_base_cannot_enter_the_
-  fallback_scan` asserted that the dependency emits `relative-base/netsuke/
-  config.toml` as written so that the sanitised view could be shown to hide
-  it. v0.12.0 anchors the relative base to the source's working directory and
-  emits an absolute path, so that precondition became false while the
-  production invariant — no fallback candidate derives from a relative base —
-  still held. The test now accepts either shape through `ends_with` and adds a
-  second assertion that the sanitised list contains no relative-base candidate
-  at all. Evidence: `test-final.out` and `test-default-features-final.out`
-  both fail only this case; the pre-migration baseline passed it.
+  test's discriminator, not in production. The test
+  `relative_base_cannot_enter_the_fallback_scan` asserted that the dependency
+  emits `relative-base/netsuke/config.toml` as written so that the sanitised
+  view could be shown to hide it. v0.12.0 anchors the relative base to the
+  source's working directory and emits an absolute path, so that precondition
+  became false while the production invariant — no fallback candidate derives
+  from a relative base — still held. The test now accepts either shape through
+  `ends_with` and adds a second assertion that the sanitised list contains no
+  relative-base candidate at all. Evidence: `test-final.out` and
+  `test-default-features-final.out` both fail only this case; the pre-migration
+  baseline passed it.
 - Observation: `cargo check --all-targets -D warnings` does not run Clippy
   lints, so the two new `clippy::doc_markdown` findings in module docs reached
   the gate stage. Evidence: `cargo check` passed before the gate run, and
@@ -298,8 +299,8 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   would encode an upstream implementation detail; the production promise is
   that no candidate derives from a relative base, and that is now asserted
   directly. The discriminator remains, so the test still fails if the
-  dependency stops admitting relative bases altogether.
-  Date/Author: 2026-12-02, agent.
+  dependency stops admitting relative bases altogether. Date/Author:
+  2026-12-02, agent.
 
 ## Outcomes & retrospective
 
