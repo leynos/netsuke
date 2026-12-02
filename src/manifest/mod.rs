@@ -20,7 +20,9 @@ mod access_policy;
 mod budget;
 pub(crate) use budget::CollectionAllowance;
 use budget::adapter::BudgetErrorExt;
-pub(crate) use budget::adapter::{budget_exhaustion_message, recipe_expansion_message};
+pub(crate) use budget::adapter::{
+    budget_exhaustion_message, recipe_expansion_message, record_recipe_expansion_exhaustion,
+};
 mod diagnostics;
 pub(crate) mod expand;
 // `glob_paths` is the module's only boundary: every other item, including the

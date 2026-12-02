@@ -61,15 +61,23 @@ pub(crate) fn budget_exhaustion_message(error: &anyhow::Error) -> Option<Localiz
 }
 
 /// Describe delayed recipe expansion using only fixed vocabulary and its limit.
-///
-/// Graph construction runs after manifest evaluation, so this reuses the
-/// manifest budget diagnostic's shape without recording expansion telemetry.
 pub(crate) fn recipe_expansion_message(limit: u64) -> LocalizedMessage {
     exhaustion_message(&ManifestBudgetExhaustion {
         kind: ManifestBudgetKind::RecipeExpansionBytes,
         stage: ManifestBudgetStage::GraphConstruction,
         limit,
     })
+}
+
+/// Record delayed recipe-expansion exhaustion at the runner promotion boundary.
+///
+/// Returns the closed stage and budget labels so the caller can emit one
+/// warning with the same vocabulary without reaching into the budget types.
+pub(crate) fn record_recipe_expansion_exhaustion() -> (&'static str, &'static str) {
+    let stage = ManifestBudgetStage::GraphConstruction.as_str();
+    let budget = ManifestBudgetKind::RecipeExpansionBytes.as_str();
+    telemetry::record_budget_exhaustion(stage, budget);
+    (stage, budget)
 }
 
 /// Describe exhaustion using only fixed stage vocabulary and its numeric limit.

@@ -143,8 +143,18 @@ pub enum RunnerError {
 /// diagnostic. Drop the enclosing error chain because template errors, recipe
 /// text, and command contexts can contain project-controlled or secret-bearing
 /// data. The promoted variant retains only the counter's fixed stage and limit.
+/// Delayed expansion is also recorded in the manifest budget-exhaustion counter
+/// and one bounded warning here, because its failure occurs after manifest
+/// evaluation's own telemetry boundary.
 pub(super) fn promote_manifest_budget(error: anyhow::Error) -> anyhow::Error {
     if let Some(limit) = delayed_expansion_limit(&error) {
+        let (stage, budget) = crate::manifest::record_recipe_expansion_exhaustion();
+        tracing::warn!(
+            stage,
+            budget,
+            limit,
+            "delayed recipe expansion exhausted its manifest budget"
+        );
         let message = crate::manifest::recipe_expansion_message(limit);
         return RunnerError::ManifestBudgetExceeded { message }.into();
     }
@@ -170,7 +180,13 @@ mod tests {
     //! Verify bounded budget promotion and unchanged unrelated diagnostics.
 
     use super::{RunnerError, promote_manifest_budget};
+    use crate::ir::IrGenError;
+    use crate::localization::{self, keys};
     use crate::manifest::{ManifestBudgetLimits, from_str_with_limits};
+    use metrics_util::{
+        MetricKind,
+        debugging::{DebugValue, DebuggingRecorder},
+    };
     use rstest::rstest;
     use test_support::{EnLocalizer, en_localizer, fluent::normalize_fluent_isolates};
 
@@ -240,6 +256,67 @@ mod tests {
         ));
         assert!(!format!("{promoted:#}").contains("secret"));
         assert_eq!(promoted.chain().count(), 1);
+    }
+
+    /// Build a delayed-expansion exhaustion carrying only its configured ceiling.
+    fn delayed_expansion_error(limit: u64) -> anyhow::Error {
+        anyhow::Error::new(IrGenError::RecipeExpansionBudgetExceeded {
+            limit,
+            message: localization::message(keys::IR_RECIPE_EXPANSION_BUDGET_EXCEEDED)
+                .with_arg("limit", limit),
+        })
+    }
+
+    /// One delayed-expansion failure records one bounded budget counter.
+    #[test]
+    fn delayed_expansion_promotion_records_one_closed_vocabulary_counter() {
+        let recorder = DebuggingRecorder::new();
+        let snapshotter = recorder.snapshotter();
+        let promoted = metrics::with_local_recorder(&recorder, || {
+            promote_manifest_budget(delayed_expansion_error(64))
+        });
+
+        assert!(
+            matches!(
+                promoted.downcast_ref::<RunnerError>(),
+                Some(RunnerError::ManifestBudgetExceeded { .. })
+            ),
+            "delayed expansion must promote to the typed runner variant"
+        );
+        let snapshot = snapshotter.snapshot().into_vec();
+        let counters = snapshot
+            .iter()
+            .filter(|(key, _, _, _)| {
+                key.kind() == MetricKind::Counter
+                    && key.key().name() == "netsuke_manifest_budget_exhausted_total"
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            counters.len(),
+            1,
+            "one failed build must record exactly one budget-exhaustion counter"
+        );
+        let (key, _, _, value) = counters
+            .into_iter()
+            .next()
+            .expect("the single recorded counter must be inspectable");
+        assert!(
+            matches!(value, DebugValue::Counter(1)),
+            "the budget-exhaustion counter must increment once: {value:?}"
+        );
+        let labels = key
+            .key()
+            .labels()
+            .map(|label| (label.key(), label.value()))
+            .collect::<Vec<_>>();
+        assert!(
+            labels.contains(&("stage", "graph_construction")),
+            "the counter must name the graph-construction stage: {labels:?}"
+        );
+        assert!(
+            labels.contains(&("budget", "recipe_expansion_bytes")),
+            "the counter must name the delayed-expansion budget: {labels:?}"
+        );
     }
 
     #[test]

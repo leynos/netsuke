@@ -80,6 +80,7 @@ const fn error_category(error: &IrGenError) -> &'static str {
     match error {
         IrGenError::InvalidCommand { .. } => "invalid_command_interpolation",
         IrGenError::AmbiguousSubstitutionBoundary { .. } => "ambiguous_substitution_boundary",
+        IrGenError::RecipeExpansionBudgetExceeded { .. } => "recipe_expansion_budget_exceeded",
         _ => "other",
     }
 }
@@ -144,6 +145,15 @@ mod tests {
     fn invalid_manifest_error() -> IrGenError {
         IrGenError::InvalidManifest {
             message: "invalid manifest",
+        }
+    }
+
+    /// Build a delayed-expansion exhaustion carrying only the numeric ceiling.
+    fn expansion_budget_error() -> IrGenError {
+        IrGenError::RecipeExpansionBudgetExceeded {
+            limit: 64,
+            message: localization::message(keys::IR_RECIPE_EXPANSION_BUDGET_EXCEEDED)
+                .with_arg("limit", 64),
         }
     }
 
@@ -272,6 +282,35 @@ mod tests {
         assert_eq!(duration_samples, 5);
     }
 
+    /// Delayed-expansion failures carry their own bounded category exactly once.
+    #[test]
+    fn graph_generation_labels_delayed_expansion_exhaustion() {
+        let recorder = DebuggingRecorder::new();
+        let snapshotter = recorder.snapshotter();
+        metrics::with_local_recorder(&recorder, || {
+            let error = instrument_with_fixed_clock(RecipeShell::Posix, || {
+                Err::<(), _>(expansion_budget_error())
+            })
+            .expect_err("delayed-expansion failure should be preserved");
+            assert!(matches!(
+                error,
+                IrGenError::RecipeExpansionBudgetExceeded { .. }
+            ));
+        });
+
+        let snapshot = snapshotter.snapshot().into_vec();
+        assert_eq!(
+            graph_generation_count(
+                &snapshot,
+                "error",
+                "recipe_expansion_budget_exceeded",
+                "posix"
+            ),
+            Some(1),
+            "the delayed-expansion failure must be counted once under its own category"
+        );
+    }
+
     /// Verify telemetry helpers expose only bounded shell and error labels.
     #[test]
     fn graph_generation_telemetry_labels_are_bounded() {
@@ -287,5 +326,9 @@ mod tests {
             "ambiguous_substitution_boundary"
         );
         assert_eq!(error_category(&invalid_manifest_error()), "other");
+        assert_eq!(
+            error_category(&expansion_budget_error()),
+            "recipe_expansion_budget_exceeded"
+        );
     }
 }
