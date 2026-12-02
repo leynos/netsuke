@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use camino::Utf8PathBuf;
 
-use crate::ast::{NetsukeManifest, Recipe, Rule};
+use crate::ast::{NetsukeManifest, Recipe, Rule, Target};
 use crate::localization::{self, keys};
 use crate::manifest::ManifestBudgetLimits;
 use crate::recipe_shell::RecipeShell;
@@ -29,6 +29,16 @@ use support::{
     ActionBindings, duplicate_output_error, get_target_display_name, insert_edge_for_outputs,
     register_action, resolve_rule, to_paths,
 };
+
+/// Name the recipe data resolved for one target before edge insertion.
+struct TargetRecipe {
+    /// Recipe template resolved for the target.
+    recipe: Recipe,
+    /// Rule template when the target is rule-backed.
+    rule_template: Option<Arc<Rule>>,
+    /// Edge-local progress label for inline recipes.
+    progress_label: Option<String>,
+}
 
 /// Groups the stable inputs required while lowering manifest targets.
 struct TargetLoweringContext<'a> {
@@ -164,22 +174,11 @@ impl BuildGraph {
                 return Err(error);
             }
 
-            let (recipe, rule_template, progress_label) = match &target.recipe {
-                Recipe::Rule { rule } => {
-                    let target_name = get_target_display_name(&outputs);
-                    let tmpl = resolve_rule(rule, rule_map, &target_name)?;
-                    // Target descriptions remain discovery metadata. Named
-                    // rule descriptions stay authoritative; inline edges carry
-                    // their own edge-local progress label.
-                    (tmpl.recipe.clone(), Some(tmpl), None)
-                }
-                Recipe::Command { .. } | Recipe::Script { .. } => {
-                    let progress_label = (!target.recipe.is_dependency_only())
-                        .then(|| get_target_display_name(&outputs))
-                        .filter(|name| !name.is_empty());
-                    (target.recipe.clone(), None, progress_label)
-                }
-            };
+            let TargetRecipe {
+                recipe,
+                rule_template,
+                progress_label,
+            } = Self::resolve_target_recipe(target, &outputs, rule_map)?;
             let description = rule_template
                 .as_ref()
                 .and_then(|template| template.description.as_deref());
@@ -219,6 +218,44 @@ impl BuildGraph {
             insert_edge_for_outputs(graph, edge);
         }
         Ok(())
+    }
+
+    /// Resolve one target's recipe template, progress label, and rule template.
+    ///
+    /// Target descriptions remain discovery metadata. Named rule descriptions
+    /// stay authoritative; inline edges carry their own edge-local progress
+    /// label.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`IrGenError`] when a rule-backed target's selector does not
+    /// resolve to exactly one rule.
+    fn resolve_target_recipe(
+        target: &Target,
+        outputs: &[Utf8PathBuf],
+        rule_map: &IrHashMap<String, Arc<Rule>>,
+    ) -> Result<TargetRecipe, IrGenError> {
+        match &target.recipe {
+            Recipe::Rule { rule } => {
+                let target_name = get_target_display_name(outputs);
+                let tmpl = resolve_rule(rule, rule_map, &target_name)?;
+                Ok(TargetRecipe {
+                    recipe: tmpl.recipe.clone(),
+                    rule_template: Some(tmpl),
+                    progress_label: None,
+                })
+            }
+            Recipe::Command { .. } | Recipe::Script { .. } => {
+                let progress_label = (!target.recipe.is_dependency_only())
+                    .then(|| get_target_display_name(outputs))
+                    .filter(|name| !name.is_empty());
+                Ok(TargetRecipe {
+                    recipe: target.recipe.clone(),
+                    rule_template: None,
+                    progress_label,
+                })
+            }
+        }
     }
 
     /// Append the manifest's default targets to `defaults`.
