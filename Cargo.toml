@@ -215,18 +215,15 @@ regex = "1.12.2"
 # comment or a literal quoting the same name is not one. Full syntax, because
 # the items being read are ordinary source files.
 syn = { version = "2", features = ["full", "visit"] }
-# The mutation-selection contract renders a self type and a cfg predicate back
-# to tokens, so two implementations of the same nominal type stay distinct
-# whether they differ by module path, generic arguments, or implemented trait.
-# `quote` is already in the graph through `syn`; naming it here makes the
-# contract's own dependency explicit.
+# The mutation-selection locator renders an attribute back to tokens for the
+# diagnostic that names an unrecognised cfg. `quote` is already in the graph
+# through `syn`; naming it here makes the contract's own dependency explicit.
 quote = "1.0.47"
-# The identity renderer joins punctuation token by token, which needs the token
-# types themselves. Like `quote`, this is already in the graph through `syn`.
 # `span-locations` makes `syn` report real line and column numbers for source
 # parsed outside a proc macro, which the mutation-selection contract needs to
 # attribute cargo-mutants' reported sites back to the implementations they fall
-# inside.
+# inside. The crate is already in the graph through `syn`; naming it here makes
+# the feature explicit.
 proc-macro2 = { version = "1.0.47", features = ["span-locations"] }
 # Plural-selection tests pass numeric arguments to Fluent through
 # `ortho_config::LocalizationArgs`. `ortho_config` re-exports `FluentValue`, so
