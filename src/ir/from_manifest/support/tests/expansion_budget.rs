@@ -12,7 +12,9 @@ use crate::ir::{INS_TOKEN, OUTS_TOKEN};
 use crate::manifest;
 use crate::recipe_shell::RecipeShell;
 use anyhow::Result as AnyResult;
+use proptest::prelude::*;
 use rstest::rstest;
+use std::fmt::Write as _;
 
 /// Manifest repeating the input marker in one scalar command.
 const REPEATED_INS: &str = include_str!(concat!(
@@ -203,6 +205,73 @@ fn shared_power_shell_list_rejects_one_byte_over_its_aggregate() {
         5,
         "a shared PowerShell list one byte over its aggregate",
     );
+}
+
+/// Build a manifest whose targets each repeat an input marker.
+fn generated_manifest(targets: usize, markers: usize, path_bytes: usize) -> String {
+    let mut yaml = String::from("netsuke_version: 1.0.0\ntargets:\n");
+    for index in 0..targets {
+        let input = format!("in-{index}-{}", "a".repeat(path_bytes.saturating_sub(5)));
+        let repeated_markers = std::iter::repeat_n("{{ ins }}", markers)
+            .collect::<Vec<_>>()
+            .join(" ");
+        writeln!(
+            yaml,
+            concat!(
+                "  - name: out-{index}.txt\n",
+                "    sources: {input}\n",
+                "    command: 'echo {repeated_markers}'",
+            ),
+            index = index,
+            input = input,
+            repeated_markers = repeated_markers,
+        )
+        .expect("writing to a String cannot fail");
+    }
+    yaml
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
+
+    /// Lowering admits a generated manifest exactly when its bindings fit.
+    ///
+    /// Every target contributes one source path per repeated `{{ ins }}`
+    /// marker, so the aggregate binding bytes are the target count, marker
+    /// count, and path length multiplied together.
+    #[test]
+    fn generated_manifests_are_admitted_exactly_when_binding_bytes_fit(
+        targets in 1usize..=3,
+        markers in 0usize..=3,
+        path_bytes in 5usize..=16,
+        limit in 0usize..=144,
+    ) {
+        let yaml = generated_manifest(targets, markers, path_bytes);
+        let binding_bytes = targets * markers * path_bytes;
+        match lower_with_expansion_limit(&yaml, limit) {
+            Ok(_) => prop_assert!(
+                binding_bytes <= limit,
+                "a {binding_bytes}-byte expansion was admitted under a {limit}-byte ceiling"
+            ),
+            Err(error) => {
+                prop_assert!(
+                    binding_bytes > limit,
+                    "a {binding_bytes}-byte expansion was refused under a {limit}-byte ceiling: {error:?}"
+                );
+                let ir_error = error
+                    .downcast_ref::<IrGenError>()
+                    .expect("lowering must fail with an IR error");
+                prop_assert!(
+                    matches!(
+                        ir_error,
+                        IrGenError::RecipeExpansionBudgetExceeded { limit: reported, .. }
+                            if *reported == u64::try_from(limit).expect("a limit fits u64")
+                    ),
+                    "a refusal must report the configured ceiling {limit}: {ir_error:?}"
+                );
+            }
+        }
+    }
 }
 
 /// One recipe prepares its path bindings once even for many entries.

@@ -51,6 +51,12 @@ impl RecipeExpansionBudget {
         self.remaining -= charged;
         Ok(())
     }
+
+    /// Return the bytes still available, for property-test observation.
+    #[cfg(test)]
+    const fn remaining(&self) -> u64 {
+        self.remaining
+    }
 }
 
 impl Default for RecipeExpansionBudget {
@@ -65,7 +71,73 @@ mod tests {
     //! Verify the aggregate charge boundaries.
 
     use super::*;
+    use proptest::prelude::*;
     use rstest::rstest;
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
+
+        /// Accepted charges never exceed the ceiling, and refusals preserve it.
+        ///
+        /// A refusal must happen exactly when the next charge is larger than
+        /// the remaining allowance, and the rejected charge must not consume
+        /// any of it.
+        #[test]
+        fn arbitrary_charge_sequences_preserve_the_aggregate_invariant(
+            limit in 0usize..=4_096,
+            charges in prop::collection::vec(0usize..=8_192, 0..32),
+        ) {
+            let ceiling = u64::try_from(limit).expect("a test ceiling must fit u64");
+            let mut budget = RecipeExpansionBudget::new(limit);
+            let mut accepted = 0u64;
+            for bytes in charges {
+                let before = budget.remaining();
+                let charged = u64::try_from(bytes).expect("a test charge must fit u64");
+                match budget.charge(bytes) {
+                    Ok(()) => {
+                        prop_assert!(
+                            charged <= before,
+                            "an accepted {charged}-byte charge exceeded the {before}-byte allowance"
+                        );
+                        prop_assert_eq!(
+                            budget.remaining(),
+                            before - charged,
+                            "an accepted charge must consume exactly its byte count"
+                        );
+                        accepted += charged;
+                    }
+                    Err(error) => {
+                        prop_assert!(
+                            charged > before,
+                            "a {charged}-byte charge was refused with {before} bytes remaining"
+                        );
+                        prop_assert_eq!(
+                            budget.remaining(),
+                            before,
+                            "a refused charge must not consume allowance"
+                        );
+                        prop_assert!(
+                            matches!(
+                                error,
+                                IrGenError::RecipeExpansionBudgetExceeded { limit: reported, .. }
+                                    if reported == ceiling
+                            ),
+                            "a refusal must report the configured ceiling {ceiling}: {error:?}"
+                        );
+                    }
+                }
+                prop_assert!(
+                    accepted <= ceiling,
+                    "accepted charges totalled {accepted} above the {ceiling}-byte ceiling"
+                );
+            }
+            prop_assert_eq!(
+                accepted + budget.remaining(),
+                ceiling,
+                "accepted charges plus the remaining allowance must equal the ceiling"
+            );
+        }
+    }
 
     #[rstest]
     #[case::exact_limit(8, true)]
