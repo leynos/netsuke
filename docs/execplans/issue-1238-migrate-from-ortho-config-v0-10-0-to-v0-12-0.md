@@ -165,8 +165,10 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   against the issue.
 - [x] (2026-12-02 01:20Z) Renamed the branch and linked the Lody session from
   issue #1238.
-- [ ] Plan recorded and committed.
-- [ ] `EP-M1` Baseline gate inventory recorded on the unmodified tree.
+- [x] (2026-12-02 01:22Z) Plan recorded and committed with the documentation
+  import.
+- [x] (2026-12-02 03:56Z) `EP-M1` Baseline gate inventory recorded on the
+  unmodified tree. All five gates passed; see `Artefacts and notes`.
 - [ ] `EP-M2` Dependency requirements and lockfiles resolved at 0.12.0.
 - [ ] `EP-M3` Source compiles; release-help metadata literals carry the new
   fields; behavioural applicability tests added.
@@ -574,6 +576,25 @@ cf9bfb6f...e7eaf  docs/ortho-config-users-guide.md
 b19d19d0...f98da  docs/ortho-config-v0-11-0-migration-guide.md
 1df1d8a6...d47e1  docs/ortho-config-v0-12-0-migration-guide.md
 ```
+
+`EP-M1` baseline inventory at commit `7a89bd16d`, compiler
+`rustc 1.102.0-nightly (ac8310ba6 2026-11-09)` on the `nightly-2026-11-10` pin,
+all gates green:
+
+```plaintext
+check-fmt      PASS  674 Rust files formatted; 250 Markdown files unchanged
+lint           PASS  5359 s: rustdoc, clippy --all-targets --all-features,
+                     whitaker x2, pylint/interrogate/df12/ambrleaks,
+                     yamllint, actionlint
+doc-coverage   PASS  2313 s: aggregate 7573/7696 = 98.40% (threshold 80%)
+test           PASS  1035 s: nextest 7103 run, 7103 passed, 12 skipped;
+                     doctests 224 passed, 67 ignored, 0 failed
+markdownlint   PASS  65 s: spelling gate clean; 250 Markdown files, 0 issues
+```
+
+No test was failing and no skip was unexpected at the baseline; the 12 nextest
+skips and 67 doctest ignores are the `no_run`/`ignore` fixtures the suite
+declares.
 
 ## Interfaces and dependencies
 
