@@ -137,15 +137,15 @@ struct AggregateCase {
     limit: 1,
 })]
 #[case::mixed_markers(AggregateCase {
-    description: "both marker kinds in one command",
+    description: "both marker kinds repeated in one command",
     yaml: concat!(
         "netsuke_version: '1.0.0'\n",
         "targets:\n",
         "  - name: out\n",
         "    sources: [a]\n",
-        "    command: 'cp {{ ins }} {{ outs }} {{ ins }}'\n",
+        "    command: 'cp {{ ins }} {{ ins }} {{ outs }} {{ outs }}'\n",
     ),
-    limit: 4,
+    limit: 7,
 })]
 fn expansion_budget_is_aggregate_across_recipes(#[case] case: AggregateCase) {
     assert_budget_exceeded(
@@ -245,10 +245,10 @@ fn expansion_budget_is_aggregate_across_recipes(#[case] case: AggregateCase) {
         "targets:\n",
         "  - name: out\n",
         "    sources: [a]\n",
-        "    command: 'cp {{ ins }} {{ outs }} {{ ins }}'\n",
+        "    command: 'cp {{ ins }} {{ ins }} {{ outs }} {{ outs }}'\n",
     ),
     RecipeShell::Posix,
-    5
+    8
 )]
 fn exact_ceiling_admits_the_expansion(
     #[case] yaml: &str,
@@ -256,6 +256,23 @@ fn exact_ceiling_admits_the_expansion(
     #[case] limit: usize,
 ) {
     assert_exact_ceiling_admitted(yaml, shell, limit);
+}
+
+/// A normal POSIX script append is charged before it can pass the ceiling.
+#[test]
+fn posix_script_rejects_an_expansion_over_the_ceiling() {
+    let yaml = concat!(
+        "netsuke_version: '1.0.0'\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    sources: [a, b]\n",
+        "    script: 'echo {{ ins }} {{ ins }} {{ ins }}'\n",
+    );
+    assert_budget_exceeded(
+        lower_with_expansion_limit(yaml, 8),
+        8,
+        "a POSIX script over its ceiling",
+    );
 }
 
 /// The shared PowerShell list path charges every entry against one ceiling.
