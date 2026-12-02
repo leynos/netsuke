@@ -30,6 +30,8 @@ fn duplicate_outputs_for(yaml: &str) -> Result<Vec<String>> {
 
 /// Report every collision once, in ascending path order.
 #[rstest]
+// The incorporated plan requires a same-spelling triple to retain every
+// colliding occurrence: the first is accepted, the next two are reported.
 #[case::sibling_repetition(
     concat!(
         "netsuke_version: \"1.0.0\"\n",
@@ -37,9 +39,10 @@ fn duplicate_outputs_for(yaml: &str) -> Result<Vec<String>> {
         "  - name:\n",
         "      - build/one.o\n",
         "      - build/one.o\n",
+        "      - build/one.o\n",
         "    command: echo one\n",
     ),
-    &["build/one.o"]
+    &["build/one.o", "build/one.o"]
 )]
 #[case::earlier_target_repetition(
     concat!(

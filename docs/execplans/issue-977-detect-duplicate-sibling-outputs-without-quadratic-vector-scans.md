@@ -314,12 +314,12 @@ by `path_cmp`; the expected result is `None` when it is empty.
 
 ### Invariants and lemmas
 
-- `INV-linear-membership`: for pairwise distinct unindexed outputs, sibling
-  membership performs at most one equality check per output under the test's
-  deterministic hasher, so the test bound is reproducible. Production retains
-  the keyed `RandomState`, where the guarantee is expected-time: hashbrown can
-  compare on control-fingerprint matches even when full hashes differ, and an
-  adversarial `Hash` could force more checks.
+- `INV-linear-membership`: for the fixed 4,096-output test input with a
+  deterministic hasher, the aggregate equality count is at most the output
+  count, so the test bound is reproducible. Production retains the keyed
+  `RandomState`, where the guarantee is expected-time: hashbrown can compare on
+  control-fingerprint matches even when full hashes differ, and an adversarial
+  `Hash` could force more checks.
 - `INV-stable-diagnostics`: sorting collision occurrences is stable, and every
   colliding occurrence is retained in encounter order for equal paths.
 - `INV-preserved-diagnostics`: for all manifests, the reported `outputs` vector
@@ -345,7 +345,7 @@ by `path_cmp`; the expected result is `None` when it is empty.
 
 - Obligation: `INV-linear-membership`.
   Method: operation-count unit test over a fixed input. Artefact:
-  `src/ir/from_manifest/support/tests/duplicate_output_work.rs::sibling_membership_stays_expected_linear_under_random_state_hashing`.
+  `src/ir/from_manifest/support/tests/duplicate_output_work.rs::sibling_membership_stays_linear_under_a_deterministic_hasher`.
   Evidence: observation of failure before the remediation (quadratic count
   above `n`), passing afterwards at `≤ 4096` checks for 4,096 keys.
   Non-vacuity: the pre-fix helper is a real quadratic scan; the assertion fails
