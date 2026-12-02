@@ -112,11 +112,28 @@ fn ensure_cause(json: &str, expected: &str) -> Result<()> {
 }
 
 /// Assert that a stream resolves one snapshot, named for the case and form.
+///
+/// The JSON form binds the shared generator-version redaction, so its
+/// `"version"` reads `[version]` and survives a release bump. Every other field
+/// stays visible, which is what keeps the snapshot sensitive to a changed
+/// document rather than only to a changed version.
 macro_rules! assert_case_snapshot {
     ($name:expr, $text:expr) => {
         insta::with_settings!({
             prepend_module_to_snapshot => false,
             snapshot_path => "../snapshots/recipe_characterization",
+        }, {
+            insta::assert_snapshot!($name, $text);
+        });
+    };
+    (json, $name:expr, $text:expr) => {
+        insta::with_settings!({
+            prepend_module_to_snapshot => false,
+            snapshot_path => "../snapshots/recipe_characterization",
+            filters => vec![(
+                test_support::generator_version::GENERATOR_VERSION_PATTERN,
+                test_support::generator_version::GENERATOR_VERSION_REPLACEMENT,
+            )],
         }, {
             insta::assert_snapshot!($name, $text);
         });
@@ -164,7 +181,7 @@ fn check_baseline(baseline: &Baseline) -> Result<()> {
         );
     }
     ensure_cause(&json, baseline.json_cause)?;
-    assert_case_snapshot!(baseline.snapshots.1, json);
+    assert_case_snapshot!(json, baseline.snapshots.1, json);
     Ok(())
 }
 

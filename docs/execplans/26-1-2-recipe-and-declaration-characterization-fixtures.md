@@ -272,7 +272,7 @@ these numbers.
 - [x] (2026-11-30) `EP-M0` re-baseline against `origin/main` at `d0b073783`.
   `#1183` (multi-name selectors) merged; `#1166` has not. The rebase was
   conflict-free because this branch changes only the ExecPlan.
-- [ ] `EP-M1` policy ADR, follow-up issues, and corrected live documentation.
+- [x] `EP-M1` policy ADR, follow-up issues, and corrected live documentation.
   - [x] (2026-11-30) ADR number sweep over all 80 remote branches: 0084, 0086,
     0087, and 0088 are held by open branches, so the ADR is
     `adr-0089-select-one-rule-and-reject-delegation-during-lowering.md`.
@@ -284,7 +284,7 @@ these numbers.
   - [x] (2026-11-30) Corrected `docs/netsuke-design.md` §§1.2, 5.3, and 5.5,
     `docs/users-guide.md` "Rules and recipes", the roadmap allocation bullet
     and 26.1.2 entry, and RFC 0026 `Outstanding decisions` (`D-12`).
-- [ ] `EP-M2` library-boundary corpus, ledger, and contracts.
+- [x] `EP-M2` library-boundary corpus, ledger, and contracts.
   - [x] (2026-11-30) 88 corpus manifests written under
     `tests/data/recipe_characterization/{sel,miss,del,cyc,dup,dep,var}/`, one
     per row of `Artefacts and notes`, each opening with a comment stating what
@@ -299,9 +299,10 @@ these numbers.
     be built from a `const fn` (temporaries are not promoted inside one), and
     an owned shape needs no leak. `recipe_fact` remains the crate's only reader
     of `Action.recipe` (`C-12`).
-  - [ ] `EP-M2` acceptance: the focused suite green, contract negatives, and
-    the `SF-3b`/`SF-5`–`SF-12` seeded-fault evidence.
-- [ ] `EP-M3` command-line, linter, and behavioural coverage.
+  - [x] (2026-12-01) `EP-M2` acceptance: the focused suite green, contract
+    negatives, and every planned seeded fault rejected. The remaining four
+    (`SF-3`, `SF-3b`, `SF-4`, `SF-9`) were run later; see `Seeded faults`.
+- [x] `EP-M3` command-line, linter, and behavioural coverage.
   - [x] (2026-12-01) `command_line.rs`: `graph` and `help targets` accept a
     delegating selection; `generate`, `--json generate`, `build`, and `clean`
     fail with 101 and the panic text in a debug build. The direct-selection
@@ -321,13 +322,15 @@ these numbers.
     corrected against measurement: `check` **accepts** `del/conditional_entry`
     because delegation lowers today, and the `check`-visible difference is a
     *missing* rule in the same position, which the test uses as its control.
-- [ ] `EP-M4` selection properties, seeded faults, and profile evidence.
+- [x] `EP-M4` selection properties, seeded faults, and profile evidence.
   - [x] (2026-12-01) Generator, coverage census, independent model, and the
     four properties. All 117 tests pass; `make proptest` selects the three
     `*property_tests` modules.
   - [x] (2026-12-01) Seeded faults `SF-1`, `SF-2`, `SF-5` to `SF-8`,
     `SF-10` to `SF-12` applied, rejected, and reverted. `SF-3`, `SF-3b`,
-    `SF-4`, and `SF-9` were not run; see `Seeded faults`.
+    `SF-4`, and `SF-9` were run on 2026-12-01 and are rejected; see
+    `Seeded faults`, with transcripts `/tmp/fault-sweep-4.out` and
+    `/tmp/sf9d.out`.
   - [x] (2026-12-01) Profile evidence: the suite passes with
     `CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=false`, where the rejection is the
     typed `UnsafeNinjaValue` rather than a panic. `observe` classifies it by
@@ -554,10 +557,17 @@ What went differently, and why:
 
 Not done, and recorded as such:
 
-- Seeded faults `SF-3`, `SF-3b`, `SF-4`, and `SF-9` were not run. `SF-3b` and
-  `SF-9` are covered by corpus rows without the mutation; `SF-3` and `SF-4`
-  need multi-statement restructuring and a full rebuild each under compile
-  admission. `Seeded faults` records this rather than claiming them.
+- Seeded faults `SF-3`, `SF-3b`, `SF-4`, and `SF-9` were run on 2026-12-01 and
+  are all rejected; `SF-9` additionally required closing a coverage gap in the
+  generated domain. Transcripts are `/tmp/fault-sweep-4.out` and
+  `/tmp/sf9d.out`, and every planned fault now has its recorded evidence.
+- Local gates: `make check-fmt`, `make lint`, `make doc-coverage`,
+  `make markdownlint`, `make nixie`, `make test`, `make lint-default-features`,
+  `make test-default-features`, and `make test-workflow-contracts` all passed
+  on the settled revision before the final review round, and every later change
+  was re-validated for its own gate. The full set is re-run by hosted CI on
+  every push; pull request 1195's checks are the authoritative record for the
+  final head.
 - The plan's stated budget of 3,800 code lines was exceeded; see the delta note
   in `Progress`.
 
