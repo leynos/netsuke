@@ -186,7 +186,7 @@ and the document change made in EP-M5.
 ## Tolerances (exception triggers)
 
 ExecPlan files are excluded from every count, including this file. The
-comparison base is the literal commit `d0b073783`; if the branch is rebased
+comparison base is the literal commit `f50c3e8ed`; if the branch is rebased
 again, update this line and record the new base under `Decision log`. Count
 committed work only (stage new files with `git add -N` first when counting a
 dirty tree):
@@ -348,14 +348,15 @@ a failure; record infrastructure faults separately from semantic failures.
 - [x] (2026-12-01) CodeRabbit completeness assessment (assessment ID
   `epm-1088-ad0a1a475-completeness-20261201`) returned "not yet complete" with
   two installer defects and evidence gaps. Fixed in response: the stand-in
-  scanner now reads identifiers only inside Jinja tags (an apostrophe in prose
-  can no longer hide a recursive call), a double whose public name is the
-  observer global is rejected, the recursion boundary is measured (82
-  unwrapped, 81 spied) and pinned, the pipeline uses a string `foreach`
-  expression that calls a spied macro, the A3 property permits later callees
-  with a cycle guard, the A6 generator adds lists, `none`, and keyword subsets,
-  NC1/NC2 run in both modes, and a non-vacuous in-macro fuel test proves the
-  stand-in's probe ran before exhaustion.
+  scanner now reads identifiers only inside Jinja tags, tracks bracket depth,
+  and skips raw blocks (an apostrophe, nested map braces, or a raw block can no
+  longer hide a recursive call), a double whose public name is the observer
+  global is rejected, the recursion boundary is measured (82 unwrapped, 81
+  spied) and pinned, the pipeline uses a string `foreach` expression that calls
+  a spied macro, the A3 property permits later callees with a cycle guard, the
+  A6 generator adds lists, `none`, and keyword subsets, NC1/NC2 run in both
+  modes, and non-vacuous in-macro fuel tests prove the stand-in's probe ran
+  before exhaustion on the template and expression paths.
 - [x] (2026-12-01) EP-M5: record the design, write the ADR, and mark 7.1.3
   done. Rewrote technical design §5.4 (per-record in-place wrapper rebinding,
   the three routes, signature and call-block rules, journal shape, evidence),
@@ -477,7 +478,7 @@ a failure; record infrastructure faults separately from semantic failures.
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
 - Observation (EP-M3): implementation changed 27 code files against the
-  20-file tolerance and 5,502 net code lines against 3,900, measured against
+  20-file tolerance and 5,592 net code lines against 3,900, measured against
   `f50c3e8ed` after the assessment fixes. The file overage is structural: the
   400-line module cap and the sibling-prefix layout contract force the
   production and test modules into smaller files. The line overage is the
@@ -588,9 +589,9 @@ Entries are by the planning agent unless stated otherwise.
   82 levels unwrapped and 81 spied for the boundary test's macro. This refines
   INV-7 (same output or error kind) rather than narrowing its acceptance test
   silently: the boundary test pins the shift, the ADR records it, and the
-  alternative (no wrapper frame) is impossible in Jinja. A spy still matches
-  the baseline everywhere except at the exact depth where the extra frame
-  decides success.
+  alternative (no wrapper frame) is impossible in Jinja. For the tested
+  templates a spy matches the baseline except at the boundary depth where the
+  extra frame decides success; the spike does not prove that for every macro.
 - D22 (2026-12-01). Decision: rebase the completed branch onto `origin/main`
   at `f50c3e8ed` before publication; the PR was `CONFLICTING` and five commits
   behind. Replayed all eight branch commits with Git's built-in text merge
@@ -607,7 +608,6 @@ Entries are by the planning agent unless stated otherwise.
   `kernel::every_bounded_prelude_rebinds_positionally`,
   `rebinding::substitute_wrapper_observes_and_replaces`,
   `rebinding::spy_wrappers_pass_through_and_observe`,
-  `rebinding::negative_controls_are_rejected_by_the_verdict`,
   `call_shapes::spy_preserves_the_baseline_outcome`,
   `installation::a_failing_stand_in_leaves_the_environment_unchanged`,
   `installation::invalid_installations_are_rejected`,
@@ -618,7 +618,7 @@ Entries are by the planning agent unless stated otherwise.
   fallback was built; the rejection criteria in EP-M4 were never met.
 - D16 (2026-12-01). Decision: continue past the code tolerances with both
   overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
-  target), with execplans excluded: **27 code files against 20, and 5,502 net
+  target), with execplans excluded: **27 code files against 20, and 5,592 net
   code lines against 3,900** after the assessment fixes. Earlier measurements
   (4,827 lines against `d0b073783`; 4,995 lines at the first rebased head) are
   superseded. Rationale: the file overage is forced by the mandatory 400-line
@@ -626,7 +626,7 @@ Entries are by the planning agent unless stated otherwise.
   tests A1 to A10 require, not new functionality, and the same pattern is
   recorded in this plan's budget history for 7.1.2 (accepted at 81 files and
   6,603 lines) and elsewhere. Configuration (1 file, 1 line) and documentation
-  (5 files, 220 lines) are inside their budgets. Reversible: yes. Escalated:
+  (5 files, 228 lines) are inside their budgets. Reversible: yes. Escalated:
   recorded here and disclosed in the PR; the user's instruction to complete the
   implementation governs proceeding rather than blocking. An explicit user
   acceptance of the two code overages remains desirable and is called out in
@@ -677,7 +677,7 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 27 code files and 5,502 net code lines changed against tolerances of
+- Scope: 27 code files and 5,592 net code lines changed against tolerances of
   20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
   volume of tests A1 to A10 require; recorded as D16 with no functional scope
   growth. Explicit owner acceptance of the exception is escalated in the PR and
@@ -941,18 +941,21 @@ show some to be unnecessary or in need of refinement.
 - INV-6, non-reentrancy: the wrapper body refers only to its private target
   alias, its parameters, and the observer global; the generator never emits the
   public name.
-- INV-7, passthrough fidelity: in spy mode, for every template over the macro
-  set, the substituted environment yields the same output or the same error
-  kind as the baseline, including both `caller` styles, nested calls in either
-  registration order, self-recursion, and repeated renders. One measured
-  exception is recorded as D23: a spy adds one macro frame, so the engine's
-  500-unit recursion budget is reached one recursion level earlier (82 levels
-  unwrapped, 81 spied for the boundary test's macro);
+- INV-7, passthrough fidelity: in spy mode, for the A5 template tables and the
+  A6 generated signatures and call shapes, the substituted environment yields
+  the same output or the same error kind as the baseline, including both
+  `caller` styles, nested calls in either registration order, self-recursion,
+  and repeated renders. The claim is limited to those sampled shapes. One
+  measured exception is recorded as D23: a spy adds one macro frame, so the
+  engine's 500-unit recursion budget is reached one recursion level earlier (82
+  levels unwrapped, 81 spied for the boundary test's macro);
   `recursion::spy_consumes_one_extra_recursion_frame` asserts the absolute
   82/81 values and the one-frame shift. The shift follows by construction for
   any recursive macro (the wrapper contributes exactly one macro call); the
-  test pins an exemplar, and every non-boundary input remains covered by A5 and
-  A6. Explicit owner acceptance of this refinement is escalated and pending.
+  test pins the exemplar; A5's tables and A6's generated shapes sample
+  non-boundary inputs but do not prove parity for every macro. The claim here
+  is limited to those sampled shapes and the measured exemplar. Explicit owner
+  acceptance of this refinement is escalated and pending.
 - INV-8, capture validity: a template-reference capture stays valid for the
   environment's lifetime because installation never removes a template. A
   captured global value stays invocable from later states for calls without a
@@ -1645,44 +1648,133 @@ and the final implementation commits.
   `substitute_wrapper_observes_and_replaces` failed with
   `Error: expected rendered text "Stand Ada", got "Hello Ada"`; the file was
   restored byte-for-byte (`/tmp/epm3-red-stage.log`).
-- Property listing counts (2026-12-01): the `Makefile:325` filter lists 296
-  tests including the five `substitution_property_tests` properties; the same
-  listing without those five is 291, so the branch adds exactly its five
-  properties. Log:
-  `/tmp/proptest-list-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`.
-- EP-M3 seeded fault patch text (2026-12-01). Each edit below was applied
+- EP-M3 seeded fault patch text (2026-12-01). Each hunk below was applied
   uncommitted to the named file, run against the named test, and reversed:
-  1. A2 off-by-one: `macro_template_name(index, &name)` became
-     `macro_template_name(index.saturating_add(1), &name)` (`kernel.rs`).
-  2. A2 skip duplicates: filter `definitions` by a `BTreeSet` of
-     `definition.signature` before `enumerate` (`kernel.rs`).
-  3. A3 prefix matching: replace the `wrappers.get(&index)` lookup with
-     `records.get(**wrapper_index).is_some_and(|selected|
-     record.name.starts_with(&selected.name))` (`kernel.rs`).
-  4. A3 first duplicate: replace the lookup with the first record whose name
-     equals `record.name` (`kernel.rs`).
-  5. A3 last record only: keep the original template unless
-     `records.iter().rposition(|item| item.name == record.name) == Some(index)`
-     (`kernel.rs`).
-  6. A3 drop unselected: add
-     `.filter(|(index, _record)| wrappers.contains_key(index))` to the rebind
-     map (`kernel.rs`).
-  7. A3 append: keep original templates and append the wrappers as extra
-     records (`kernel.rs`).
-  8. A4 double call: emit the target call twice in `wrapper_source`
-     (`wrapper.rs`).
-  9. A4 substitute runs the original: the `Substitute` arm of `plan_wrappers`
-     targets `record.template` instead of the stand-in (`install.rs`).
-  10. A6 always forwards caller: `forwards_caller` returns true for
-      `CallerStyle::None` too (`wrapper.rs`).
-  11. A6 drops the last parameter: split `parameters` on `", "`, remove the
-      last element, and forward the shortened list (`wrapper.rs`).
-  12. A7 environment mutation: insert
-      `env.add_global("__leaked_from_failed_install", "x")` before the
-      candidate clone (`install.rs`).
+
+  ```diff
+  # A2 off-by-one record index (kernel.rs)
+  -        template: macro_template_name(index, &name),
+  +        template: macro_template_name(index.saturating_add(1), &name),
+
+  # A2 skip duplicate names (kernel.rs)
+  -    definitions
+  -        .iter()
+  -        .enumerate()
+  +    let mut seen = std::collections::BTreeSet::new();
+  +    definitions
+  +        .iter()
+  +        .filter(|definition| seen.insert(definition.signature.clone()))
+  +        .enumerate()
+
+  # A3 prefix matching with starts_with (kernel.rs)
+  -            template: wrappers
+  -                .get(&index)
+  -                .map_or_else(|| record.template.clone(), Clone::clone),
+  +            template: wrappers
+  +                .iter()
+  +                .find(|(wrapper_index, _template)| {
+  +                    records
+  +                        .get(**wrapper_index)
+  +                        .is_some_and(|selected| record.name.starts_with(&selected.name))
+  +                })
+  +                .map_or_else(|| record.template.clone(), |(_index, template)| template.clone()),
+
+  # A3 rebind only the first duplicate (kernel.rs)
+  -            template: wrappers
+  -                .get(&index)
+  -                .map_or_else(|| record.template.clone(), Clone::clone),
+  +            template: wrappers
+  +                .iter()
+  +                .find(|(wrapper_index, _template)| {
+  +                    records
+  +                        .get(**wrapper_index)
+  +                        .is_some_and(|selected| selected.name == record.name)
+  +                })
+  +                .map_or_else(|| record.template.clone(), |(_index, template)| template.clone()),
+
+  # A3 wrap only the last record of a name (kernel.rs)
+  -            template: wrappers
+  -                .get(&index)
+  -                .map_or_else(|| record.template.clone(), Clone::clone),
+  +            template: if records
+  +                .iter()
+  +                .rposition(|item| item.name == record.name)
+  +                == Some(index)
+  +            {
+  +                wrappers
+  +                    .get(&index)
+  +                    .map_or_else(|| record.template.clone(), Clone::clone)
+  +            } else {
+  +                record.template.clone()
+  +            },
+
+  # A3 drop unselected records (kernel.rs)
+  -    let mut rebound: Vec<ImportRecord> = records
+  -        .iter()
+  -        .enumerate()
+  -        .map(|(index, record)| ImportRecord {
+  +    let mut rebound: Vec<ImportRecord> = records
+  +        .iter()
+  +        .enumerate()
+  +        .filter(|(index, _record)| wrappers.contains_key(index))
+  +        .map(|(index, record)| ImportRecord {
+
+  # A3 append instead of rebinding in place (kernel.rs)
+  -        .map(|(index, record)| ImportRecord {
+  -            template: wrappers
+  -                .get(&index)
+  -                .map_or_else(|| record.template.clone(), Clone::clone),
+  -            name: record.name.clone(),
+  -        })
+  -        .collect();
+  +        .map(|(_index, record)| ImportRecord {
+  +            template: record.template.clone(),
+  +            name: record.name.clone(),
+  +        })
+  +        .collect();
+  +    rebound.extend(wrappers.iter().map(|(index, template)| ImportRecord {
+  +        template: template.clone(),
+  +        name: records
+  +            .get(*index)
+  +            .map(|record| record.name.clone())
+  +            .unwrap_or_default(),
+  +    }));
+
+  # A4 wrapper calls its target twice (wrapper.rs)
+  -            "{{{{ {alias}({forwarded}) }}}}\n",
+  +            "{{{{ {alias}({forwarded}) }}}}{{{{ {alias}({forwarded}) }}}}\n",
+
+  # A4 substitute wrapper runs the original (install.rs)
+  -            DoubleMode::Substitute { .. } => require_stand_in(stand_ins, &record.name)?,
+  +            DoubleMode::Substitute { .. } => capture_target(env, &record.template, &record.name)?,
+
+  # A6 wrapper always forwards caller (wrapper.rs)
+  -        matches!(self, Self::Referenced)
+  +        matches!(self, Self::Referenced | Self::None)
+
+  # A6 wrapper drops its last parameter (wrapper.rs)
+  -    let forwarded = forwarding_arguments(target, &parameters);
+  +    let mut dropped: Vec<&str> = parameters.split(", ").collect();
+  +    dropped.pop();
+  +    let forwarded = forwarding_arguments(target, &dropped.join(", "));
+
+  # A7 mutate the environment before a failing compile (install.rs)
+  -    let mut candidate = env.clone();
+  +    env.add_global("__leaked_from_failed_install", "x");
+  +    let mut candidate = env.clone();
+  ```
+
+  Two faults initially failed to compile because the replaced binding became
+  unused; the rerun named it `_index` and produced real test failures.
+- Property listing before and after (2026-12-02): with the five
+  `substitution_property_tests` properties temporarily removed from the module
+  tree (declaration removed, file restored byte-for-byte), the `Makefile:325`
+  filter listed 291 tests and no substitution property; with them present it
+  lists 296. Logs: `/tmp/proptest-list-before.out` and
+  `/tmp/proptest-list-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`.
 - Post-assessment gate run (2026-12-02), all on the same candidate:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.40%),
-  `make test` (7157 nextest tests passed, 12 skipped, plus doctests),
+  `make test` (7160 nextest tests passed, 12 skipped, plus doctests),
   `make proptest` (five substitution properties), `make markdownlint`, and
   `make nixie` exit 0. `make test-workflow-contracts` reported only the known
   `dispatch_concurrency_test.py` Hypothesis 200 ms deadline flake on every
