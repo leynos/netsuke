@@ -381,14 +381,14 @@ a failure; record infrastructure faults separately from semantic failures.
   head) and twelve complete patches with file and hunk headers verified with
   `git apply --check`; and INV-7 and D23 claim only the extra frame and the
   measured 82/81 exemplar, with A5/A6 as sampled non-boundary coverage. Owner
-  acceptance of D16 (28 code files, 5,661 net lines) and D23 is required and
+  acceptance of D16 (28 code files, 5,736 net lines) and D23 is required and
   escalated; it cannot be obtained in this run because the interactive request
   to the plan owner was aborted.
 - [x] (2026-12-02) Fourth completeness assessment (assessment ID
   `epm-1088-641a7a683-completeness-followup-20261202`) returned "not yet
   complete" on two findings. Both are repaired. First, `raw_block_end` now
-  matches `MiniJinja` 2.24.0's `skip_basic_tag` grammar exactly: only `endraw`
-  may carry a leading control marker, and a trailing marker must abut `%}`, so
+  matches `MiniJinja` 2.24.0's block-tag grammar exactly: one leading control
+  marker is allowed on both tags, and a trailing marker must abut `%}`, so
   `{% endraw + %}` no longer ends a raw block early. Regressions: the scan unit
   test `an_endraw_control_marker_must_abut_the_close` and the installation case
   `control_marker_spacing`, both using the assessment's exact body. Second, all
@@ -404,6 +404,17 @@ a failure; record infrastructure faults separately from semantic failures.
   leading-marker permission `LeadingControl`, so helpers carry domain types and
   each condition stays small. Behaviour is unchanged (all 7164 tests pass), the
   file scores 10.00, and `cs delta f50c3e8ed` is empty.
+- [x] (2026-12-02) Fifth completeness assessment (assessment ID
+  `epm-1088-6dd2b681d-completeness-followup-20261202`) returned "not yet
+  complete" on one scanner finding and one record error. The scanner finding
+  was real: `MiniJinja`'s start-marker finder consumes a leading `-`/`+` before
+  it tests for `raw`, so `{%- raw %}` opens a raw block that the scanner had
+  refused. `basic_tag_end` now accepts one leading marker on both tags;
+  regressions are `scan::tests::a_leading_marker_does_not_hide_a_raw_block` and
+  the installation cases `leading_marker_minus` and `leading_marker_plus`. The
+  scope record was also stale: the measured code change at that head was 28
+  files and 5,740 net lines, not the earlier 5,661; D16 and the final
+  references now state the final measurement of 28 files and 5,736 net lines.
 
 ## Surprises & discoveries
 
@@ -511,7 +522,7 @@ a failure; record infrastructure faults separately from semantic failures.
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
 - Observation (EP-M3): implementation changed 28 code files against the
-  20-file tolerance and 5,661 net code lines against 3,900, measured against
+  20-file tolerance and 5,736 net code lines against 3,900, measured against
   `f50c3e8ed` after the assessment fixes. The file overage is structural: the
   400-line module cap and the sibling-prefix layout contract force the
   production and test modules into smaller files. The line overage is the
@@ -651,7 +662,7 @@ Entries are by the planning agent unless stated otherwise.
   fallback was built; the rejection criteria in EP-M4 were never met.
 - D16 (2026-12-01). Decision: continue past the code tolerances with both
   overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
-  target), with execplans excluded: **28 code files against 20, and 5,661 net
+  target), with execplans excluded: **28 code files against 20, and 5,736 net
   code lines against 3,900** after the assessment fixes. Earlier measurements
   (4,827 lines against `d0b073783`; 4,995 lines at the first rebased head) are
   superseded. Rationale: the file overage is forced by the mandatory 400-line
@@ -710,7 +721,7 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 28 code files and 5,661 net code lines changed against tolerances of
+- Scope: 28 code files and 5,736 net code lines changed against tolerances of
   20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
   volume of tests A1 to A10 require; recorded as D16 with no functional scope
   growth. Explicit owner acceptance of the exception is escalated in the PR and
