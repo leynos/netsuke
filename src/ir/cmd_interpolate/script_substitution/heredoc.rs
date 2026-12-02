@@ -60,7 +60,7 @@ impl ScriptSubstitutionTraversal<'_, '_, '_> {
                     budget: &mut *self.charge.budget,
                 },
             )
-            .map_err(|error| match error {
+            .map_err(|render_error| match render_error {
                 HeredocRenderError::Escape(_) => invalid_command_error(
                     self.template.to_owned(),
                     RejectionReason::EscapeBeforeMarker,

@@ -242,21 +242,21 @@ fn a_delimiter_marker_rendering_as_multiple_words_is_rejected(
 ) {
     let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::Posix);
     let mut budget = RecipeExpansionBudget::default();
-    let command = substitute(
+    let command_lowering = substitute(
         &template,
         BindingCharge {
             bindings: &bindings,
             budget: &mut budget,
         },
     );
-    let script = substitute_script(
+    let script_lowering = substitute_script(
         &template,
         BindingCharge {
             bindings: &bindings,
             budget: &mut budget,
         },
     );
-    for result in [command, script] {
+    for result in [command_lowering, script_lowering] {
         let error = result.expect_err("a multi-word rendered delimiter must be rejected");
         let IrGenError::InvalidCommand {
             command, reason, ..

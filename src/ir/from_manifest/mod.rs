@@ -147,6 +147,11 @@ impl BuildGraph {
         graph: &mut Self,
         context: TargetLoweringContext<'_>,
     ) -> Result<(), IrGenError> {
+        let TargetLoweringContext {
+            rule_map,
+            shell,
+            expansion_budget,
+        } = context;
         for target in manifest.actions.iter().chain(&manifest.targets) {
             let outputs = to_paths(&target.name);
             let inputs = to_paths(&target.sources);
@@ -162,7 +167,7 @@ impl BuildGraph {
             let (recipe, rule_template, progress_label) = match &target.recipe {
                 Recipe::Rule { rule } => {
                     let target_name = get_target_display_name(&outputs);
-                    let tmpl = resolve_rule(rule, context.rule_map, &target_name)?;
+                    let tmpl = resolve_rule(rule, rule_map, &target_name)?;
                     // Target descriptions remain discovery metadata. Named
                     // rule descriptions stay authoritative; inline edges carry
                     // their own edge-local progress label.
@@ -185,8 +190,8 @@ impl BuildGraph {
                 ActionBindings {
                     inputs: &inputs,
                     outputs: &outputs,
-                    shell: context.shell,
-                    budget: &mut *context.expansion_budget,
+                    shell,
+                    budget: &mut *expansion_budget,
                 },
             )?;
 

@@ -183,12 +183,12 @@ fn unreadable_words_keep_the_substitution_open(#[case] substitution: &str, #[cas
 #[rstest]
 #[case::continued_esac(
     format!("echo \"$(case x in x) printf y ;; es\\\nac)\" {OUTS_TOKEN}"),
-    format!("echo \"$(case x in x) printf y ;; es\\\nac)\" output"),
+    "echo \"$(case x in x) printf y ;; es\\\nac)\" output".to_owned(),
     "Bash reads the continued esac as the case terminator"
 )]
 #[case::continued_case_argument(
     format!("echo \"$(echo c\\\nase)\" {OUTS_TOKEN}"),
-    format!("echo \"$(echo c\\\nase)\" output"),
+    "echo \"$(echo c\\\nase)\" output".to_owned(),
     "continued argument data must not fail closed"
 )]
 fn continued_case_tokens_keep_their_shell_meaning(

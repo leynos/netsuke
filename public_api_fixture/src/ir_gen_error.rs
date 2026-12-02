@@ -18,7 +18,7 @@ pub const fn missing_recipe() -> IrGenError {
 
 /// Report whether `error` is delayed recipe expansion exhausting its ceiling.
 #[must_use]
-pub fn is_expansion_budget_exceeded(error: &IrGenError) -> bool {
+pub const fn is_expansion_budget_exceeded(error: &IrGenError) -> bool {
     matches!(
         error,
         IrGenError::RecipeExpansionBudgetExceeded { limit, .. } if *limit > 0

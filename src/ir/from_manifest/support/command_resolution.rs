@@ -73,9 +73,15 @@ pub(super) fn resolve_script(
     script: &str,
     bindings: ActionBindings<'_, '_>,
 ) -> Result<String, IrGenError> {
+    let ActionBindings {
+        inputs,
+        outputs,
+        shell,
+        budget,
+    } = bindings;
     interpolate_script_with_bindings(
         script,
-        &CommandBindings::new(bindings.inputs, bindings.outputs, bindings.shell),
-        bindings.budget,
+        &CommandBindings::new(inputs, outputs, shell),
+        budget,
     )
 }

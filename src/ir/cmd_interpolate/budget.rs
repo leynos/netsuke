@@ -22,10 +22,10 @@ pub(crate) struct RecipeExpansionBudget {
 impl RecipeExpansionBudget {
     /// Create a budget from the configured rendered-manifest byte ceiling.
     pub(crate) fn new(limit: usize) -> Self {
-        let limit = u64::try_from(limit).unwrap_or(u64::MAX);
+        let ceiling = u64::try_from(limit).unwrap_or(u64::MAX);
         Self {
-            limit,
-            remaining: limit,
+            limit: ceiling,
+            remaining: ceiling,
         }
     }
 
@@ -40,15 +40,15 @@ impl RecipeExpansionBudget {
     /// would take the aggregate past the configured ceiling. The diagnostic
     /// carries only the numeric ceiling, never command text or path data.
     pub(crate) fn charge(&mut self, bytes: usize) -> Result<(), IrGenError> {
-        let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
-        if bytes > self.remaining {
+        let charged = u64::try_from(bytes).unwrap_or(u64::MAX);
+        if charged > self.remaining {
             return Err(IrGenError::RecipeExpansionBudgetExceeded {
                 limit: self.limit,
                 message: localization::message(keys::IR_RECIPE_EXPANSION_BUDGET_EXCEEDED)
                     .with_arg("limit", self.limit),
             });
         }
-        self.remaining -= bytes;
+        self.remaining -= charged;
         Ok(())
     }
 }
@@ -107,15 +107,15 @@ mod tests {
         budget
             .charge(1)
             .expect("the remaining byte must still admit an exact charge");
-        let error = budget
+        let depleted_error = budget
             .charge(1)
             .expect_err("a depleted budget must refuse the next byte");
         assert!(
             matches!(
-                error,
+                depleted_error,
                 IrGenError::RecipeExpansionBudgetExceeded { limit: 4, .. }
             ),
-            "unexpected error for a depleted budget: {error:?}"
+            "unexpected error for a depleted budget: {depleted_error:?}"
         );
     }
 }

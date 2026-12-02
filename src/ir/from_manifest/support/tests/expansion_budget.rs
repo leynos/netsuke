@@ -11,36 +11,37 @@ use crate::ir::cmd_interpolate::{binding_preparations, reset_binding_preparation
 use crate::ir::{INS_TOKEN, OUTS_TOKEN};
 use crate::manifest;
 use crate::recipe_shell::RecipeShell;
+use anyhow::Result as AnyResult;
 use rstest::rstest;
 
 /// Render a manifest and lower it under one delayed-expansion ceiling.
-fn lower_with_expansion_limit(yaml: &str, limit: usize) -> Result<BuildGraph, IrGenError> {
-    let manifest = manifest::from_str(yaml).expect("the regression manifest must parse");
-    BuildGraph::from_manifest_for_shell_with_limits(
+fn lower_with_expansion_limit(yaml: &str, limit: usize) -> AnyResult<BuildGraph> {
+    let manifest = manifest::from_str(yaml)?;
+    Ok(BuildGraph::from_manifest_for_shell_with_limits(
         &manifest,
         RecipeShell::Posix,
         &crate::manifest::ManifestBudgetLimits {
             rendered_manifest_bytes: limit,
             ..crate::manifest::ManifestBudgetLimits::default()
         },
-    )
+    )?)
 }
 
 /// Assert that lowering refused the expansion at the expected ceiling.
-fn assert_budget_exceeded(
-    result: Result<BuildGraph, IrGenError>,
-    expected_limit: usize,
-    context: &str,
-) {
-    let expected_limit = u64::try_from(expected_limit).expect("a test budget ceiling must fit u64");
+fn assert_budget_exceeded(result: AnyResult<BuildGraph>, expected_limit: usize, context: &str) {
+    let expected_ceiling =
+        u64::try_from(expected_limit).expect("a test budget ceiling must fit u64");
     let error = result.expect_err("delayed binding expansion must exceed the ceiling");
+    let ir_error = error
+        .downcast_ref::<IrGenError>()
+        .expect("lowering must fail with an IR error");
     assert!(
         matches!(
-            error,
+            ir_error,
             IrGenError::RecipeExpansionBudgetExceeded { limit, .. }
-                if limit == expected_limit
+                if *limit == expected_ceiling
         ),
-        "unexpected error for {context} at a {expected_limit}-byte ceiling: {error:?}"
+        "unexpected error for {context} at a {expected_ceiling}-byte ceiling: {ir_error:?}"
     );
 }
 

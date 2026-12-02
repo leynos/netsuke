@@ -42,13 +42,14 @@ fn power_shell_scripts_encode_apostrophes_as_path_data(
     #[case] outputs: &[&str],
     #[case] expected: &str,
 ) {
-    let inputs: Vec<Utf8PathBuf> = inputs.iter().map(|path| Utf8PathBuf::from(*path)).collect();
-    let outputs: Vec<Utf8PathBuf> = outputs
+    let input_paths: Vec<Utf8PathBuf> =
+        inputs.iter().map(|path| Utf8PathBuf::from(*path)).collect();
+    let output_paths: Vec<Utf8PathBuf> = outputs
         .iter()
         .map(|path| Utf8PathBuf::from(*path))
         .collect();
-    let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::PowerShell);
-    let template = if outputs.is_empty() {
+    let bindings = CommandBindings::new(&input_paths, &output_paths, RecipeShell::PowerShell);
+    let template = if output_paths.is_empty() {
         format!("Copy-Item {INS_TOKEN}")
     } else {
         format!("Copy-Item {INS_TOKEN} {OUTS_TOKEN}")
