@@ -4510,7 +4510,7 @@ does not merge every scope, and it does not by itself establish
 project/user/system precedence. Environment variables and CLI arguments then
 override the file layers.
 
-The user pass exists because OrthoConfig 0.10.0 probes `XDG_CONFIG_DIRS` before
+The user pass exists because OrthoConfig 0.12.0 probes `XDG_CONFIG_DIRS` before
 its home fallbacks, so a valid system file would otherwise suppress a user file
 whenever `XDG_CONFIG_HOME` does not name that user file directly. Netsuke
 therefore owns the user-before-system ordering; see
@@ -4800,7 +4800,7 @@ helper itself: after generating, `scripts/generate-release-help.sh` flattens
 the roff or MAML markup and requires the reconciled flag spellings, the policy
 value sets, and the absence of the rejected `--default-targets` spelling.
 Release automation runs that verification against the pinned `cargo-orthohelp`
-0.10.0 output for every target, so a renderer that drops an option fails the
+0.12.0 output for every target, so a renderer that drops an option fails the
 release build rather than passing a fake-renderer suite.
 
 [ADR 0048]: adrs/adr-0048-explicit-config-selection-outside-orthoconfig.md
@@ -4814,9 +4814,9 @@ Release engineering is delegated to GitHub Actions workflows built on the
 SHAs so release automation remains reproducible. The tagging workflow first
 verifies that the Git ref matches `Cargo.toml` and records the crate's binary
 name once so all subsequent jobs operate on consistent metadata. Each build job
-installs `cargo-orthohelp = 0.10.0`, invokes the `rust-build-release` composite
+installs `cargo-orthohelp = 0.12.0`, invokes the `rust-build-release` composite
 action, and then runs `scripts/generate-release-help.sh` before staging or
-packaging. The pinned v0.10.0 executable is invoked by the helper as
+packaging. The pinned v0.12.0 executable is invoked by the helper as
 `cargo-orthohelp orthohelp`.
 
 Linux builds cross-compile for `x86_64` and `aarch64`, stage the binary and

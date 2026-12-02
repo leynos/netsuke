@@ -78,6 +78,17 @@
   2.0, and the metadata adapter keeps publishing the switch spelling Netsuke's
   parser actually accepts
   ([#951](https://github.com/leynos/netsuke/issues/951), [#779](https://github.com/leynos/netsuke/issues/779))
+- Bump `ortho_config` from 0.10.0 to 0.12.0 in the library, build-dependency,
+  and build-slice fixture manifests, and `cargo-orthohelp` from 0.10.0 to
+  0.12.0 in the release workflow. The release-help metadata adapter names the
+  new optional `renderer`, `output` and `profile_field` documentation fields as
+  undeclared, so generated release help is unchanged. Configuration precedence,
+  file discovery, localization and exit-status contracts are unaffected:
+  Netsuke composes its own layers, owns explicit configuration selection, and
+  builds its environment layer without `CsvEnv`, so the v0.11.0 and v0.12.0
+  behavioural corrections do not apply and are pinned by regression tests. The
+  v0.11.0 and v0.12.0 migration guides are vendored under `docs/`
+  ([#1238](https://github.com/leynos/netsuke/issues/1238))
 - **Breaking:** reject dependency cycles through `sources`, `deps`, or
   `order_only_deps` during whole-manifest IR validation, including cycles in
   targets not requested by Ninja. The crate-private `missing_dependencies`

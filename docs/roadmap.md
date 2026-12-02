@@ -259,7 +259,7 @@ and agents.
     property test (PR `#327`, closes `#291`).
   - [ ] Depend on OrthoConfig `5.2.3` for consumer boundary guidance.
     OrthoConfig `5.2.3` is an upstream OrthoConfig roadmap identifier, not a
-    crate version; Netsuke stays pinned at `ortho_config = "0.9.0"` until
+    crate version; Netsuke stays pinned at `ortho_config = "0.12.0"` until
     that guidance ships. Blocked on upstream; no `Cargo.toml` change.
   - [x] Preserve Netsuke-specific precedence expectations for manifest path,
     display policies, and locale across the two-selector ladder

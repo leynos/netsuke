@@ -169,9 +169,16 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   import.
 - [x] (2026-12-02 03:56Z) `EP-M1` Baseline gate inventory recorded on the
   unmodified tree. All five gates passed; see `Artefacts and notes`.
-- [ ] `EP-M2` Dependency requirements and lockfiles resolved at 0.12.0.
-- [ ] `EP-M3` Source compiles; release-help metadata literals carry the new
-  fields; behavioural applicability tests added.
+- [x] (2026-12-02 04:00Z) `EP-M2` Dependency requirements and lockfiles
+  resolved at 0.12.0. `cargo update` moved exactly the three OrthoConfig
+  packages and their checksums; `test_support/Cargo.lock` was regenerated from
+  the pruned root graph; the `cargo-orthohelp` workflow pin and its contract
+  assertion moved to 0.12.0.
+- [x] (2026-12-02 04:10Z) `EP-M3` Source compiles under `-D warnings` with both
+  the all-features and default-features target sets; the release-help metadata
+  literals carry `renderer`, `output` and `profile_field`; the required-value
+  and explicit-selector applicability tests are added and the unchanged version
+  citations updated.
 - [ ] `EP-M4` Documentation, changelog and provenance records updated.
 - [ ] `EP-M5` Full gate set green; draft pull request opened.
 
@@ -197,6 +204,20 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   netsuke-build"). The package is a workspace member, so Cargo resolves it
   through the root `Cargo.lock` and never rewrites the nested file. Impact: the
   file is a stale artefact; regenerating it requires an isolated copy.
+  Procedure adopted: copy `test_support/Cargo.toml` into a scratch directory,
+  point its `netsuke` path dependency at the worktree, add an empty
+  `[workspace]`/`[workspace.lints.clippy]` and a stub `src/lib.rs`, seed
+  `Cargo.lock` from the root lock, and run `cargo metadata --offline`. Cargo
+  prunes the graph to `test_support` while keeping every root pin, so the
+  result differs from the root lock only where `test_support`'s graph really
+  differs (331 packages, two version differences). The 148 version differences
+  from the committed nested file are the backlog the file accumulated since
+  #523, not change introduced here.
+- Observation: `ortho_config::OrthoResult<T>` is `Result<T, Arc<OrthoError>>`,
+  so the new negative-control test must match `error.as_ref()` rather than
+  `&error`. Evidence: `rustc` rejected `matches!(&error, ...)` with "expected
+  `Arc<OrthoError>`, found `OrthoError`". Impact: only the test shape, but it
+  records that the merge boundary shares its error type across layers.
 
 ## Decision log
 
@@ -230,6 +251,17 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   generating documentation, and the workflow's own
   `Validate cargo-orthohelp version` step would otherwise contradict the
   library version. Date/Author: 2026-12-02, agent.
+- D7. Decision: put the required-value pinning test in
+  `tests/cli_tests/merge/schema_defaults_tests.rs` rather than inline in
+  `src/cli/merge/mod.rs` or `src/cli/config/tests.rs`. Rationale: the promise
+  belongs to the public `CliConfig::merge_from_layers` boundary, an integration
+  test exercises that boundary, and the source files are already close to the
+  400-line cap. Date/Author: 2026-12-02, agent.
+- D8. Decision: regenerate `test_support/Cargo.lock` from the root lock's pins
+  rather than from a fresh resolution or by hand. Rationale: a fresh resolution
+  moved 115 unrelated packages to newer patch versions; seeding the root lock
+  and pruning keeps every package the root pins and changes only OrthoConfig
+  and its own transitive set. Date/Author: 2026-12-02, agent.
 
 ## Outcomes & retrospective
 

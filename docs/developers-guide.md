@@ -7276,7 +7276,7 @@ by `release_help_identifiers_are_netsuke_declared_not_generated` in
 `src/cli/release_help/metadata_tests/mod.rs`. A new derived field, or a new
 upstream metadata change, is expected to reach one of them.
 
-The root synopsis is cleared for the same reason. `ortho_config` 0.10.0's
+The root synopsis is cleared for the same reason. `ortho_config` 0.12.0's
 derive defaults `synopsis_id` to a generated `<app>-usage` identifier that no
 catalogue declares, so `cargo-orthohelp` rendered `[missing: netsuke-usage]`
 into the manual page. `ReleaseHelpCli::try_get_doc_metadata` sets the root
@@ -7323,7 +7323,7 @@ workflow does not fall back to compiling the tool from source. The cache entry
 owns `~/.cargo/bin`, and its key includes the tool version and pinned
 `rust-build-release` revision because that action provisions `cargo-binstall`
 there. Only cargo-orthohelp 0.9.1 and later publish the required assets, and
-the lane pins 0.10.0; see [leynos/ortho-config#479][ortho-config-479],
+the lane pins 0.12.0; see [leynos/ortho-config#479][ortho-config-479],
 [leynos/ortho-config#480][ortho-config-480].
 
 Three workflow and cache contracts hold this boundary. The Rust
@@ -7381,13 +7381,13 @@ unit tests, and `rstest-bdd` release-help scenarios.
 
 ### The Windows nested build in the release workflow
 
-`cargo-orthohelp` 0.10.0 compiles a bridge binary at generation time, so
-`Generate release help` now runs a nested host Cargo build that 0.9.1 did not.
-On Windows, that nested build resolves `link.exe` through `PATH`, and every
-Bash step on the lane starts with Git's `/usr/bin` ahead of Visual Studio,
-whose coreutils `link` answers first and fails with "extra operand". The
-release binary has already linked successfully by then, so the fault surfaces
-only on the Windows lanes and nothing else in the job catches it.
+Since `cargo-orthohelp` 0.10.0, generation compiles a bridge binary, so
+`Generate release help` runs a nested host Cargo build that 0.9.1 did not. On
+Windows, that nested build resolves `link.exe` through `PATH`, and every Bash
+step on the lane starts with Git's `/usr/bin` ahead of Visual Studio, whose
+coreutils `link` answers first and fails with "extra operand". The release
+binary has already linked successfully by then, so the fault surfaces only on
+the Windows lanes and nothing else in the job catches it.
 
 `.github/workflows/build-and-package.yml` therefore carries a
 `Configure MSVC for nested Cargo builds` step. It is Windows-only
@@ -13346,7 +13346,7 @@ environment scalar but not from a quoted file value. The decision is recorded in
 
 #### Netsuke-owned user-scope pass
 
-`ortho_config` 0.10.0 assembles automatic candidates in the order
+`ortho_config` 0.12.0 assembles automatic candidates in the order
 `XDG_CONFIG_HOME`, `XDG_CONFIG_DIRS`, `APPDATA`/`LOCALAPPDATA`, then the home
 fallbacks, and stops at the first candidate that loads. A valid system file
 therefore suppresses `$HOME/.config/netsuke/config.toml` or
