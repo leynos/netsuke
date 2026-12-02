@@ -477,8 +477,8 @@ a failure; record infrastructure faults separately from semantic failures.
   module split this keeps every file under Whitaker's 400-line cap. The
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
-- Observation (EP-M3): implementation changed 27 code files against the
-  20-file tolerance and 5,592 net code lines against 3,900, measured against
+- Observation (EP-M3): implementation changed 28 code files against the
+  20-file tolerance and 5,661 net code lines against 3,900, measured against
   `f50c3e8ed` after the assessment fixes. The file overage is structural: the
   400-line module cap and the sibling-prefix layout contract force the
   production and test modules into smaller files. The line overage is the
@@ -618,7 +618,7 @@ Entries are by the planning agent unless stated otherwise.
   fallback was built; the rejection criteria in EP-M4 were never met.
 - D16 (2026-12-01). Decision: continue past the code tolerances with both
   overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
-  target), with execplans excluded: **27 code files against 20, and 5,592 net
+  target), with execplans excluded: **28 code files against 20, and 5,661 net
   code lines against 3,900** after the assessment fixes. Earlier measurements
   (4,827 lines against `d0b073783`; 4,995 lines at the first rebased head) are
   superseded. Rationale: the file overage is forced by the mandatory 400-line
@@ -677,7 +677,7 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 27 code files and 5,592 net code lines changed against tolerances of
+- Scope: 28 code files and 5,661 net code lines changed against tolerances of
   20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
   volume of tests A1 to A10 require; recorded as D16 with no functional scope
   growth. Explicit owner acceptance of the exception is escalated in the PR and
@@ -950,11 +950,12 @@ show some to be unnecessary or in need of refinement.
   engine's 500-unit recursion budget is reached one recursion level earlier (82
   levels unwrapped, 81 spied for the boundary test's macro);
   `recursion::spy_consumes_one_extra_recursion_frame` asserts the absolute
-  82/81 values and the one-frame shift. The shift follows by construction for
-  any recursive macro (the wrapper contributes exactly one macro call); the
-  test pins the exemplar; A5's tables and A6's generated shapes sample
-  non-boundary inputs but do not prove parity for every macro. The claim here
-  is limited to those sampled shapes and the measured exemplar. Explicit owner
+  82/81 values and the one-frame shift. The wrapper contributes exactly one
+  macro call in the mechanism, which explains the measured shift, but the spike
+  does not establish a one-level shift for every recursive call shape: the test
+  pins one exemplar, and A5's tables and A6's generated shapes sample
+  non-boundary inputs without proving parity for every macro. The claim here is
+  limited to the extra frame and the measured exemplar. Explicit owner
   acceptance of this refinement is escalated and pending.
 - INV-8, capture validity: a template-reference capture stays valid for the
   environment's lifetime because installation never removes a template. A
@@ -1648,29 +1649,59 @@ and the final implementation commits.
   `substitute_wrapper_observes_and_replaces` failed with
   `Error: expected rendered text "Stand Ada", got "Hello Ada"`; the file was
   restored byte-for-byte (`/tmp/epm3-red-stage.log`).
-- EP-M3 seeded fault patch text (2026-12-01). Each hunk below was applied
-  uncommitted to the named file, run against the named test, and reversed:
+- EP-M3 seeded fault patch text (2026-12-01). Each patch below was
+  verified with `git apply --check` against the tree at the time of writing,
+  applied uncommitted, run against its named test, and reversed. The individual
+  patches are also at `/tmp/fault-NN.patch`.
+
+  Fault 1 — A2 off-by-one record index:
 
   ```diff
-  # A2 off-by-one record index (kernel.rs)
-  -        template: macro_template_name(index, &name),
-  +        template: macro_template_name(index.saturating_add(1), &name),
+  --- a/src/manifest/jinja_macros/substitution/kernel.rs
+  +++ b/src/manifest/jinja_macros/substitution/kernel.rs
+  @@ -46,7 +46,7 @@
+                   }
+               })?;
+               Ok(ImportRecord {
+  -                template: macro_template_name(index, &name),
+  +                template: macro_template_name(index.saturating_add(1), &name),
+                   name,
+               })
+           })
+  ```
 
-  # A2 skip duplicate names (kernel.rs)
-  -    definitions
-  -        .iter()
-  -        .enumerate()
+  Fault 2 — A2 skip duplicate names:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/kernel.rs
+  +++ b/src/manifest/jinja_macros/substitution/kernel.rs
+  @@ -36,8 +36,10 @@
+   pub(crate) fn rebuild_records(
+       definitions: &[MacroDefinition],
+   ) -> Result<Vec<ImportRecord>, MacroDoubleError> {
   +    let mut seen = std::collections::BTreeSet::new();
-  +    definitions
-  +        .iter()
+       definitions
+           .iter()
   +        .filter(|definition| seen.insert(definition.signature.clone()))
-  +        .enumerate()
+           .enumerate()
+           .map(|(index, definition)| {
+               let name = parse_macro_name(&definition.signature).map_err(|error| {
+  ```
 
-  # A3 prefix matching with starts_with (kernel.rs)
-  -            template: wrappers
+  Fault 3 — A3 prefix matching with starts_with:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/kernel.rs
+  +++ b/src/manifest/jinja_macros/substitution/kernel.rs
+  @@ -74,10 +74,15 @@
+       let mut rebound: Vec<ImportRecord> = records
+           .iter()
+           .enumerate()
+  -        .map(|(index, record)| ImportRecord {
+  +        .map(|(_index, record)| ImportRecord {
+               template: wrappers
   -                .get(&index)
   -                .map_or_else(|| record.template.clone(), Clone::clone),
-  +            template: wrappers
   +                .iter()
   +                .find(|(wrapper_index, _template)| {
   +                    records
@@ -1678,12 +1709,25 @@ and the final implementation commits.
   +                        .is_some_and(|selected| record.name.starts_with(&selected.name))
   +                })
   +                .map_or_else(|| record.template.clone(), |(_index, template)| template.clone()),
+               name: record.name.clone(),
+           })
+           .collect();
+  ```
 
-  # A3 rebind only the first duplicate (kernel.rs)
-  -            template: wrappers
+  Fault 4 — A3 rebind only the first duplicate:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/kernel.rs
+  +++ b/src/manifest/jinja_macros/substitution/kernel.rs
+  @@ -74,10 +74,15 @@
+       let mut rebound: Vec<ImportRecord> = records
+           .iter()
+           .enumerate()
+  -        .map(|(index, record)| ImportRecord {
+  +        .map(|(_index, record)| ImportRecord {
+               template: wrappers
   -                .get(&index)
   -                .map_or_else(|| record.template.clone(), Clone::clone),
-  +            template: wrappers
   +                .iter()
   +                .find(|(wrapper_index, _template)| {
   +                    records
@@ -1691,8 +1735,20 @@ and the final implementation commits.
   +                        .is_some_and(|selected| selected.name == record.name)
   +                })
   +                .map_or_else(|| record.template.clone(), |(_index, template)| template.clone()),
+               name: record.name.clone(),
+           })
+           .collect();
+  ```
 
-  # A3 wrap only the last record of a name (kernel.rs)
+  Fault 5 — A3 wrap only the last record of a name:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/kernel.rs
+  +++ b/src/manifest/jinja_macros/substitution/kernel.rs
+  @@ -75,9 +75,17 @@
+           .iter()
+           .enumerate()
+           .map(|(index, record)| ImportRecord {
   -            template: wrappers
   -                .get(&index)
   -                .map_or_else(|| record.template.clone(), Clone::clone),
@@ -1707,31 +1763,46 @@ and the final implementation commits.
   +            } else {
   +                record.template.clone()
   +            },
+               name: record.name.clone(),
+           })
+           .collect();
+  ```
 
-  # A3 drop unselected records (kernel.rs)
-  -    let mut rebound: Vec<ImportRecord> = records
-  -        .iter()
-  -        .enumerate()
-  -        .map(|(index, record)| ImportRecord {
-  +    let mut rebound: Vec<ImportRecord> = records
+  Fault 6 — A3 drop unselected records:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/kernel.rs
+  +++ b/src/manifest/jinja_macros/substitution/kernel.rs
+  @@ -74,6 +74,9 @@
+       let mut rebound: Vec<ImportRecord> = records
+           .iter()
+           .enumerate()
   +        .iter()
   +        .enumerate()
   +        .filter(|(index, _record)| wrappers.contains_key(index))
-  +        .map(|(index, record)| ImportRecord {
+           .map(|(index, record)| ImportRecord {
+               template: wrappers
+                   .get(&index)
+  ```
 
-  # A3 append instead of rebinding in place (kernel.rs)
+  Fault 7 — A3 append instead of rebinding in place:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/kernel.rs
+  +++ b/src/manifest/jinja_macros/substitution/kernel.rs
+  @@ -74,13 +74,18 @@
+       let mut rebound: Vec<ImportRecord> = records
+           .iter()
+           .enumerate()
   -        .map(|(index, record)| ImportRecord {
   -            template: wrappers
   -                .get(&index)
   -                .map_or_else(|| record.template.clone(), Clone::clone),
-  -            name: record.name.clone(),
-  -        })
-  -        .collect();
   +        .map(|(_index, record)| ImportRecord {
   +            template: record.template.clone(),
-  +            name: record.name.clone(),
-  +        })
-  +        .collect();
+               name: record.name.clone(),
+           })
+           .collect();
   +    rebound.extend(wrappers.iter().map(|(index, template)| ImportRecord {
   +        template: template.clone(),
   +        name: records
@@ -1739,38 +1810,97 @@ and the final implementation commits.
   +            .map(|record| record.name.clone())
   +            .unwrap_or_default(),
   +    }));
+       rebound.extend(appended.iter().map(|(template, name)| ImportRecord {
+           template: template.clone(),
+           name: name.clone(),
+  ```
 
-  # A4 wrapper calls its target twice (wrapper.rs)
+  Fault 8 — A4 wrapper calls its target twice:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/wrapper.rs
+  +++ b/src/manifest/jinja_macros/substitution/wrapper.rs
+  @@ -166,7 +166,7 @@
+               "{{% from '{template}' import {macro} as {alias} %}}\n",
+               "{{% macro {public_name}({parameters}) %}}\n",
+               "{{%- do {observer}('{public_name}', [{observed}], {caller_flag}) -%}}\n",
   -            "{{{{ {alias}({forwarded}) }}}}\n",
   +            "{{{{ {alias}({forwarded}) }}}}{{{{ {alias}({forwarded}) }}}}\n",
+               "{{%- endmacro %}}"
+           ),
+           template = target.template,
+  ```
 
-  # A4 substitute wrapper runs the original (install.rs)
+  Fault 9 — A4 substitute wrapper runs the original:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/install.rs
+  +++ b/src/manifest/jinja_macros/substitution/install.rs
+  @@ -188,7 +188,7 @@
+               continue;
+           };
+           let target = match mode {
   -            DoubleMode::Substitute { .. } => require_stand_in(stand_ins, &record.name)?,
   +            DoubleMode::Substitute { .. } => capture_target(env, &record.template, &record.name)?,
+               DoubleMode::Spy => capture_target(
+                   env,
+                   MacroSite {
+  ```
 
-  # A6 wrapper always forwards caller (wrapper.rs)
+  Fault 10 — A6 wrapper always forwards caller:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/wrapper.rs
+  +++ b/src/manifest/jinja_macros/substitution/wrapper.rs
+  @@ -33,7 +33,7 @@
+   impl CallerStyle {
+       /// Return whether the wrapper must forward a call block to its target.
+       const fn forwards_caller(self) -> bool {
   -        matches!(self, Self::Referenced)
   +        matches!(self, Self::Referenced | Self::None)
+       }
+   
+       /// Return whether the observation can report a supplied call block.
+  ```
 
-  # A6 wrapper drops its last parameter (wrapper.rs)
+  Fault 11 — A6 wrapper drops its last parameter:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/wrapper.rs
+  +++ b/src/manifest/jinja_macros/substitution/wrapper.rs
+  @@ -156,7 +156,9 @@
+       } else {
+           "false"
+       };
   -    let forwarded = forwarding_arguments(target, &parameters);
   +    let mut dropped: Vec<&str> = parameters.split(", ").collect();
   +    dropped.pop();
   +    let forwarded = forwarding_arguments(target, &dropped.join(", "));
-
-  # A7 mutate the environment before a failing compile (install.rs)
-  -    let mut candidate = env.clone();
-  +    env.add_global("__leaked_from_failed_install", "x");
-  +    let mut candidate = env.clone();
+       // The alias carries the reserved prefix, so it can never equal the public
+       // name: a wrapper whose macro name equalled its target alias would
+       // overwrite the target in its own closure and recurse.
   ```
 
-  Two faults initially failed to compile because the replaced binding became
-  unused; the rerun named it `_index` and produced real test failures.
-- Property listing before and after (2026-12-02): with the five
-  `substitution_property_tests` properties temporarily removed from the module
-  tree (declaration removed, file restored byte-for-byte), the `Makefile:325`
-  filter listed 291 tests and no substitution property; with them present it
-  lists 296. Logs: `/tmp/proptest-list-before.out` and
+  Fault 12 — A7 mutate the environment before a failing compile:
+
+  ```diff
+  --- a/src/manifest/jinja_macros/substitution/install.rs
+  +++ b/src/manifest/jinja_macros/substitution/install.rs
+  @@ -37,6 +37,7 @@
+       validate_doubles(env, installation.doubles)?;
+       let records = checked_records(env, installation.manifest_macros)?;
+       ensure_spy_targets(installation.doubles, &records)?;
+  +    env.add_global("__leaked_from_failed_install", "x");
+       let mut candidate = env.clone();
+       // The wrapper encloses the observer when it is built during validation, so
+       // the global must exist before any wrapper template is compiled.
+  ```
+
+- Property listing before and after (2026-12-02): at the EP-M2 commit
+  `29cac7ee3` (before EP-M3), checked out in a temporary worktree, the
+  `Makefile:325` filter listed 291 tests; at the final head it lists 296, so
+  the branch adds exactly its five properties. Logs:
+  `/tmp/proptest-list-pre-epm3.out` and
   `/tmp/proptest-list-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`.
 - Post-assessment gate run (2026-12-02), all on the same candidate:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.40%),

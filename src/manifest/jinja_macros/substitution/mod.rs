@@ -16,6 +16,7 @@
 mod controls;
 mod install;
 mod kernel;
+mod raw;
 mod scan;
 mod wrapper;
 
