@@ -86,8 +86,11 @@
   file discovery, localization and exit-status contracts are unaffected:
   Netsuke composes its own layers, owns explicit configuration selection, and
   builds its environment layer without `CsvEnv`, so the v0.11.0 and v0.12.0
-  behavioural corrections do not apply and are pinned by regression tests. The
-  v0.11.0 and v0.12.0 migration guides are vendored under `docs/`
+  behavioural corrections do not apply and are pinned by regression tests. One
+  upstream bound is user-visible: a single `extends` chain may now name at most
+  64 files, counting the file that starts it, and a longer chain fails with a
+  diagnostic naming the limit instead of loading unboundedly. The v0.11.0 and
+  v0.12.0 migration guides are vendored under `docs/`
   ([#1238](https://github.com/leynos/netsuke/issues/1238))
 - **Breaking:** reject dependency cycles through `sources`, `deps`, or
   `order_only_deps` during whole-manifest IR validation, including cycles in

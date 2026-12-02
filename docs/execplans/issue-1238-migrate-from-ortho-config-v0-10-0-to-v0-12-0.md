@@ -188,6 +188,13 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   test-default-features (6738/6738 passed, 14 skipped), test-workflow-contracts
   (2654 passed, 3 skipped), markdownlint and nixie all pass. Hosted CI has 23
   passing checks and 10 skipped by design; CodeScene approved the head.
+- [x] (2026-12-02 12:45Z) Post-review repairs. The 64-file `extends` bound is
+  accepted (`D10`), documented in the users' guide and changelog, and pinned at
+  the 64- and 65-file boundaries. The selector test covers `--config` and
+  `NETSUKE_CONFIG`; sibling nested environment values and the append-vector
+  `null` reset are pinned. Generated-output parity is measured against the base
+  tree for the man page and all PowerShell artefacts. The configuration-budget
+  breach is recorded in `D11`.
 
 ## Surprises & discoveries
 
@@ -310,6 +317,22 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   directly. The discriminator remains, so the test still fails if the
   dependency stops admitting relative bases altogether. Date/Author:
   2026-12-02, agent.
+- D10. Decision: accept OrthoConfig v0.12.0's 64-file `extends` bound rather
+  than preserve an unbounded chain. Rationale: the bound is an upstream
+  behaviour change that also makes the walk iterative and bounds file reads;
+  reimplementing a chain loader in Netsuke to evade it would duplicate tested
+  dependency behaviour for a configuration shape no repository file or test
+  uses. The limit is documented in `docs/users-guide.md` and the changelog, and
+  the 64- and 65-file boundaries are pinned through Netsuke's loader.
+  Date/Author: 2026-12-02, agent.
+- D11. Decision: record, rather than avoid, the configuration-budget tolerance
+  breach. Rationale: the regenerated `test_support/Cargo.lock` is 373 net added
+  lines against the PR base, taking the configuration category to 479 net lines
+  against the plan's 150-line tolerance. The issue explicitly requires
+  regenerating every maintained lockfile, and the file's staleness (a 0.8-era
+  snapshot last touched in #523) makes a minimal targeted edit impossible. No
+  other category exceeds its budget; this entry is the authorized exception.
+  Date/Author: 2026-12-02, agent.
 
 ## Outcomes & retrospective
 
@@ -330,12 +353,19 @@ working directory, which invalidated the discriminator in
 `relative_base_cannot_enter_the_fallback_scan`. The production invariant held,
 and the test now asserts the absence directly rather than one spelling.
 
-Generated output is verified end to end. The real `cargo-orthohelp` 0.12.0
-rendered the manual page through `scripts/generate-release-help.sh` and passed
-the script's surface check; the 0.10.0 reader rendered the same tree
-byte-for-byte identically. Hosted CI's `Install cargo-orthohelp`,
+Generated output is verified end to end. Rendering the base tree at `689d364bf`
+and the migrated tree with the same 0.10.0 reader produced a byte-identical
+manual page and four byte-identical PowerShell artefacts; the migrated tree's
+0.12.0 render matches the same man page. Hosted CI's `Install cargo-orthohelp`,
 `Validate cargo-orthohelp version` and `Generate release help` steps all passed
 at the 0.12.0 pin.
+
+The review assessments added obligations the first pass had left implicit. The
+one real behaviour change — the 64-file `extends` bound — is accepted in `D10`,
+documented in the users' guide and changelog, and pinned at the 64/65
+boundaries through Netsuke's loader. Coverage now also pins the
+`NETSUKE_CONFIG` selector as well as `--config`, sibling nested environment
+values, and the append-vector `null` reset.
 
 What could be done differently: the first final batch was dispatched before a
 local Clippy run, so a full cycle was spent discovering `doc_markdown` findings
@@ -536,6 +566,26 @@ unchanged except where upstream adds an optional, omitted key.
   `src/cli/release_help/metadata_tests/mod.rs`. Evidence: the snapshot is
   unchanged apart from newly optional keys. Non-vacuity: the suite asserts a
   specific help identifier resolves for every published field.
+- Obligation: `INV-EXTENDS` — a chain within the upstream bound loads every
+  layer, and a chain one file past it is rejected by name. Method: boundary
+  tests through Netsuke's explicit loader. Rationale: the bound is a finite
+  boundary with a named error, so two cases are exhaustive for the contract.
+  Domain: a generated chain of `MAX_EXTENDS_DEPTH` and one of
+  `MAX_EXTENDS_DEPTH + 1` files. Artefact: `src/cli/discovery/unit_tests.rs`.
+  Evidence: the 64-file case loads 64 layers; the 65-file case yields
+  `OrthoError::ExtendsDepthExceeded` naming the same limit. Non-vacuity: the
+  64-file case exercises the admitted boundary, so the 65-file rejection cannot
+  pass by rejecting everything.
+- Obligation: `INV-OUTPUT-PARITY` — the generated release help is the same text
+  before and after the migration. Method: same-reader render of the base and
+  migrated trees, byte comparison. Rationale: a byte comparison is the
+  contract; a semantic assertion would not detect changed escaping. Domain: the
+  man page and the four PowerShell artefacts. Artefact: the renders under
+  `/tmp/netsuke-1238/release-help-*` from both trees. Evidence: `cmp` reports
+  identical for all five artefacts; the migrated 0.12.0 render matches the same
+  man page. Non-vacuity: both trees are rendered by the same reader, so a
+  changed input or renderer shows as a difference; the base tree is the
+  pre-migration commit.
 - Obligation: `INV-L10N`.
   Method: the catalogue parity suite and the build-time audit. Rationale: the
   audit makes a missing key a compile failure. Domain: all 35 catalogues.
@@ -751,11 +801,25 @@ cmp: identical
 sha256: e4fa1b82aa54c76d165f97797a03fb2c37e8340f079b4e665c3fcfff885c3b26
 ```
 
-Every spelling in `RENDERED_MAN_EXCERPT` occurs in the real 0.12.0 render, and
-`--default-targets` occurs zero times. The comparison varies only the reader
-version and holds the tree constant, so it shows the renderer's output shape
-did not change across the upgrade; it is not a claim about the page's
-pre-migration content.
+Pre-migration parity: the base tree at `689d364bf` (`ortho_config` 0.10.0) was
+rendered with the same 0.10.0 reader. Its man page is byte-identical to the
+migrated tree's 0.10.0 render and to the migrated tree's 0.12.0 render, all
+three at SHA-256
+`e4fa1b82aa54c76d165f97797a03fb2c37e8340f079b4e665c3fcfff885c3b26`. The
+Windows-target run produces four further artefacts, all byte-identical between
+the base and migrated trees under the same reader:
+
+```plaintext
+Netsuke.psm1                5385 bytes  a4e3bb9900b3bc35…f031eee5
+Netsuke.psd1                 266 bytes  identical
+en-US/Netsuke-help.xml     27762 bytes  64af6918f787a141…f4b7a431
+en-US/about_Netsuke.help.txt 290 bytes  identical
+```
+
+That establishes the generated man page and PowerShell help are unchanged
+across the migration, and that the renderer version does not change the man
+page either. Every spelling in `RENDERED_MAN_EXCERPT` occurs in the real
+render, and `--default-targets` occurs zero times.
 
 ## Interfaces and dependencies
 

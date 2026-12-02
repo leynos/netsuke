@@ -35,6 +35,41 @@ fn provider_filters_prefixes_and_builds_nested_values() {
     assert!(!defaults.contains_key("ignored"));
 }
 
+/// Sibling keys under one nested object both survive the layer.
+///
+/// The provider builds an object per path segment, so a second sibling must
+/// add a key rather than replace the object the first sibling created. The
+/// schema has no two-field nested object to name here, so `extra` is a
+/// provider-level key: what is under test is the merge, not field admission.
+#[test]
+fn provider_merges_sibling_nested_values() {
+    let data = layer(&[
+        ("NETSUKE_CMDS__BUILD__TARGETS", "all"),
+        ("NETSUKE_CMDS__BUILD__EXTRA", "lint"),
+    ])
+    .data()
+    .expect("sibling nested keys should merge into one object");
+    let defaults = data
+        .get(&Profile::Default)
+        .expect("provider should emit the default profile");
+    let Value::Dict(_, commands) = defaults.get("cmds").expect("cmds dictionary") else {
+        panic!("cmds should be a dictionary");
+    };
+    let Value::Dict(_, build) = commands.get("build").expect("build dictionary") else {
+        panic!("build should be a dictionary");
+    };
+    assert_eq!(
+        build.get("targets").and_then(Value::as_str),
+        Some("all"),
+        "the first sibling should survive"
+    );
+    assert_eq!(
+        build.get("extra").and_then(Value::as_str),
+        Some("lint"),
+        "the second sibling should survive"
+    );
+}
+
 /// The conflict message names the kind of the entry already present, so each
 /// ordering pins a different fragment.
 #[rstest::rstest]

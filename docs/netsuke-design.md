@@ -4487,15 +4487,18 @@ while the project file's identity is ambiguous, because none can then be ruled
 out as the project file. Only when the pass adopts no chain does discovery ask
 OrthoConfig's `ConfigDiscovery` for its candidate paths, then load each
 candidate's `extends` chain with `load_config_file_as_chain()`, retaining the
-first chain that exists. It skips a candidate that both matches the project
-configuration file and is one of the user locations the pass derived, because
-the dependency lists the `XDG_CONFIG_HOME` base before every system directory:
-when that base is the project directory, the scan would otherwise return the
-file the user pass just refused and the system layers would never load. A
-project file reached only through a project root is still returned, since it
-cannot outrank a system candidate, and the project second pass appends the
-skipped chain with project quarantine. A candidate that neither resolves nor
-literally spells the project path is treated as unresolved: it stays in the
+first chain that exists. That loader bounds one chain at
+`ortho_config::MAX_EXTENDS_DEPTH` files, counting the file that starts it, and
+reports a deeper chain as `OrthoError::ExtendsDepthExceeded` before reading the
+file that would exceed the limit. It skips a candidate that both matches the
+project configuration file and is one of the user locations the pass derived,
+because the dependency lists the `XDG_CONFIG_HOME` base before every system
+directory: when that base is the project directory, the scan would otherwise
+return the file the user pass just refused and the system layers would never
+load. A project file reached only through a project root is still returned,
+since it cannot outrank a system candidate, and the project second pass appends
+the skipped chain with project quarantine. A candidate that neither resolves
+nor literally spells the project path is treated as unresolved: it stays in the
 walk, but the chain it supplies is loaded without operator authority, so an
 identity that cannot be established never grants trust. It does not call
 `compose_layers()`, because that call returns a flattened layer list without

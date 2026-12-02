@@ -2155,6 +2155,11 @@ Configuration precedence, from lowest to highest, is:
 3. `NETSUKE_` environment variables.
 4. Explicit command-line options.
 
+A configuration file may name an `extends` parent, and that parent may name its
+own. A single chain may name at most 64 files, counting the file that starts
+it; a longer chain is rejected before the excess file is read, with a
+diagnostic naming the limit.
+
 System and user configuration are discovered from platform conventions rather
 than merged as two separately named Netsuke layers. Netsuke checks every user
 location before any system location, so a user file always outranks a system

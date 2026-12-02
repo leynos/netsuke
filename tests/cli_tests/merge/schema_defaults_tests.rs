@@ -59,3 +59,28 @@ fn a_composition_without_defaults_reports_missing_required_values() -> Result<()
     );
     Ok(())
 }
+
+/// A `null` in a higher layer clears an append vector.
+///
+/// `OrthoConfig`'s append strategy concatenates lower layers first and resets the
+/// accumulator on a `null`, so a project or environment layer can clear values
+/// an earlier layer supplied. The CLI layer cannot produce a `null` because
+/// `sanitize_value` removes `None` fields, so this drives the file layers
+/// directly.
+#[test]
+fn a_null_in_a_higher_layer_clears_an_append_vector() -> Result<()> {
+    let defaults = sanitize_value(&CliConfig::default())
+        .context("the default configuration should serialize")?;
+    let merged = merge(|composer| {
+        composer.push_defaults(defaults);
+        composer.push_file(json!({"fetch_allow_scheme": ["https", "git"]}), None);
+        composer.push_file(json!({"fetch_allow_scheme": null}), None);
+    })?;
+
+    ensure!(
+        merged.fetch_allow_scheme.is_empty(),
+        "a null higher layer should clear the accumulated vector, got {:?}",
+        merged.fetch_allow_scheme
+    );
+    Ok(())
+}

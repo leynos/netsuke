@@ -5,6 +5,7 @@ use crate::cli::test_support::TestEnv;
 use anyhow::{Context, ensure};
 use camino::Utf8PathBuf;
 use cap_std::{ambient_authority, fs::Dir};
+use ortho_config::OrthoError;
 use rstest::rstest;
 use std::path::PathBuf;
 use tempfile::tempdir;
@@ -81,37 +82,139 @@ fn collect_diag_file_layers_uses_injected_explicit_config() -> anyhow::Result<()
     Ok(())
 }
 
+/// Which explicit selector names the invalid file.
+#[derive(Clone, Copy)]
+enum Selector {
+    /// The `--config` command-line option.
+    Cli,
+    /// The `NETSUKE_CONFIG` environment variable.
+    Env,
+}
+
 /// An invalid explicit selector fails even when a valid project file exists.
 ///
 /// `OrthoConfig` v0.12.0 makes a non-empty `ConfigDiscoveryBuilder::env_var`
 /// selector fail closed. Netsuke registers no selector with the dependency and
 /// performs explicit selection itself, so this pins the equivalent Netsuke-owned
-/// rule: `--config` naming a missing file is an error, and the project file
-/// automatic discovery would have found cannot stand in for it. The two
-/// branches are exclusive in `collect_file_layers_with_env`; this test is what
-/// keeps them so.
-#[test]
-fn invalid_explicit_selector_fails_despite_a_valid_project_file() -> anyhow::Result<()> {
+/// rule for both selectors it accepts: `--config` or `NETSUKE_CONFIG` naming a
+/// missing file is an error, and the project file automatic discovery would
+/// have found cannot stand in for it. The two branches are exclusive in
+/// `collect_file_layers_with_env`; this test is what keeps them so.
+#[rstest]
+#[case::config_flag(Selector::Cli)]
+#[case::config_env(Selector::Env)]
+fn invalid_explicit_selector_fails_despite_a_valid_project_file(
+    #[case] selector: Selector,
+) -> anyhow::Result<()> {
     let dir = tempdir()?;
     let root = Dir::open_ambient_dir(dir.path(), ambient_authority())?;
     root.write(".netsuke.toml", b"json = true\n")?;
     let directory = Utf8PathBuf::from_path_buf(dir.path().to_path_buf())
         .map_err(|path| anyhow::anyhow!("temporary path should be UTF-8: {path:?}"))?;
-    let cli = Cli {
-        config: Some(dir.path().join("missing.toml")),
-        directory: Some(directory),
-        ..Cli::default()
+    let missing = dir.path().join("missing.toml");
+    let mut env = TestEnv::default();
+    let cli = match selector {
+        Selector::Cli => Cli {
+            config: Some(missing),
+            directory: Some(directory),
+            ..Cli::default()
+        },
+        Selector::Env => {
+            env = env.with_var(CONFIG_ENV_VAR, missing.as_os_str());
+            Cli {
+                directory: Some(directory),
+                ..Cli::default()
+            }
+        }
     };
 
-    let outcome = discover_file_layers(&cli, &TestEnv::default());
+    let outcome = discover_file_layers(&cli, &env);
 
     ensure!(
         outcome.first_error().is_some(),
-        "a missing explicit --config file must fail even though a project file exists"
+        "a missing explicit selector must fail even though a project file exists"
     );
     ensure!(
         outcome.layers().is_empty(),
         "automatic discovery must not supply layers when the explicit selector fails"
+    );
+    Ok(())
+}
+
+/// Write a `depth`-file TOML `extends` chain into `dir`.
+///
+/// `link_0` is the root ancestor, each later link extends the one before it,
+/// and `config.toml` extends the last link. Every file carries `level =
+/// <index>` so the layers are distinguishable. The chain contains exactly
+/// `depth` files, including the entry file.
+fn write_extends_chain(dir: &Dir, depth: usize) -> anyhow::Result<()> {
+    ensure!(depth >= 1, "a chain contains at least the entry file");
+    for index in 0..depth - 1 {
+        let body = if index == 0 {
+            format!("level = {index}\n")
+        } else {
+            format!("level = {index}\nextends = \"link_{}.toml\"\n", index - 1)
+        };
+        dir.write(format!("link_{index}.toml"), body.as_bytes())?;
+    }
+    let entry = if depth <= 1 {
+        String::from("level = 0\n")
+    } else {
+        format!(
+            "level = {}\nextends = \"link_{}.toml\"\n",
+            depth - 1,
+            depth - 2
+        )
+    };
+    dir.write("config.toml", entry.as_bytes())?;
+    Ok(())
+}
+
+/// A chain exactly at the upstream limit still loads every layer.
+///
+/// `OrthoConfig` v0.12.0 bounds one `extends` chain at `MAX_EXTENDS_DEPTH`
+/// files, counting the entry file. This pins that the boundary itself is
+/// accepted and that the whole ancestor-first chain survives.
+#[test]
+fn configuration_chain_at_the_extends_limit_loads() -> anyhow::Result<()> {
+    let depth = ortho_config::MAX_EXTENDS_DEPTH;
+    let dir = tempdir()?;
+    let root = Dir::open_ambient_dir(dir.path(), ambient_authority())?;
+    write_extends_chain(&root, depth)?;
+
+    let layers = load_layers_from_path(&dir.path().join("config.toml"))
+        .context("a chain at the limit should load")?;
+
+    ensure!(
+        layers.len() == depth,
+        "the whole chain should contribute one layer per file, got {} for depth {depth}",
+        layers.len()
+    );
+    Ok(())
+}
+
+/// A chain one file past the upstream limit is rejected by name.
+///
+/// This is the user-visible consequence of the v0.12.0 bound: a chain that
+/// 0.10.0 loaded now fails before the excess file is read. The error names the
+/// limit rather than silently truncating the chain.
+#[test]
+fn configuration_chain_past_the_extends_limit_is_rejected() -> anyhow::Result<()> {
+    let depth = ortho_config::MAX_EXTENDS_DEPTH + 1;
+    let dir = tempdir()?;
+    let root = Dir::open_ambient_dir(dir.path(), ambient_authority())?;
+    write_extends_chain(&root, depth)?;
+
+    let error = load_layers_from_path(&dir.path().join("config.toml"))
+        .expect_err("a chain past the limit should be rejected");
+
+    ensure!(
+        matches!(
+            error.as_ref(),
+            OrthoError::ExtendsDepthExceeded { limit, .. }
+                if *limit == ortho_config::MAX_EXTENDS_DEPTH
+        ),
+        "the rejection should name the upstream limit, got {error:?}"
     );
     Ok(())
 }
