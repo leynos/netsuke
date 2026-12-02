@@ -1,10 +1,11 @@
 diff --git a/src/ir/cmd_interpolate/mod.rs b/src/ir/cmd_interpolate/mod.rs
+index c9c6f8215..079aa50f0 100644
 --- a/src/ir/cmd_interpolate/mod.rs
 +++ b/src/ir/cmd_interpolate/mod.rs
-@@ -187,7 +187,7 @@ pub(crate) fn interpolate_command_with_bindings(
-     bindings: &CommandBindings,
+@@ -74,7 +74,7 @@ pub(crate) fn interpolate_command_with_bindings(
+     budget: &mut RecipeExpansionBudget,
  ) -> Result<String, IrGenError> {
-     let interpolated = substitute(template, bindings)?;
+     let interpolated = substitute(template, BindingCharge { bindings, budget })?;
 -    if let Some(reason) = command_rejection(&interpolated, bindings.shell) {
 +    if let Some(reason) = command_rejection(template, bindings.shell) {
          return Err(invalid_command_error(interpolated, reason));

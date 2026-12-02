@@ -2,7 +2,7 @@
 
 use super::super::*;
 use super::support::{
-    Lowering, Recipe, assert_both_traversals_lower, assert_both_traversals_lower_with,
+    Lowering, Recipe, assert_both_traversals_lower, assert_both_traversals_lower_with, lower_both,
 };
 use rstest::rstest;
 
@@ -45,22 +45,7 @@ fn unicode_separator_does_not_shorten_a_heredoc_delimiter() {
         "cat <<{terminator}\nbody {INS_TOKEN}\nEOF\n{INS_TOKEN}\n{terminator}\necho \"{OUTS_TOKEN}\""
     );
     let expected_prefix = format!("cat <<{terminator}\nbody {INS_TOKEN}\nEOF\n{INS_TOKEN}\n");
-    let mut budget = RecipeExpansionBudget::default();
-    let command = substitute(
-        &template,
-        BindingCharge {
-            bindings: &bindings,
-            budget: &mut budget,
-        },
-    );
-    let script = substitute_script(
-        &template,
-        BindingCharge {
-            bindings: &bindings,
-            budget: &mut budget,
-        },
-    );
-    for lowered in [command, script] {
+    for lowered in lower_both(&template, &bindings) {
         assert_heredoc_body_stays_inert(
             lowered,
             &InertBody {
@@ -180,22 +165,7 @@ fn an_empty_continuation_keeps_tab_stripping_active() {
 #[case::double_quoted_backtick(Recipe("cat <<\"`delim`\"\nbody\n`delim`"))]
 fn unsupported_heredoc_delimiters_are_rejected_in_both_traversals(#[case] recipe: Recipe<'_>) {
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Posix);
-    let mut budget = RecipeExpansionBudget::default();
-    let command = substitute(
-        recipe.0,
-        BindingCharge {
-            bindings: &bindings,
-            budget: &mut budget,
-        },
-    );
-    let script = substitute_script(
-        recipe.0,
-        BindingCharge {
-            bindings: &bindings,
-            budget: &mut budget,
-        },
-    );
-    for result in [command, script] {
+    for result in lower_both(recipe.0, &bindings) {
         let error = result.expect_err("unsupported heredoc delimiter syntax must be rejected");
         assert!(
             matches!(error, IrGenError::InvalidCommand { .. }),
@@ -241,22 +211,7 @@ fn a_delimiter_marker_rendering_as_multiple_words_is_rejected(
     #[case] template: String,
 ) {
     let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::Posix);
-    let mut budget = RecipeExpansionBudget::default();
-    let command_lowering = substitute(
-        &template,
-        BindingCharge {
-            bindings: &bindings,
-            budget: &mut budget,
-        },
-    );
-    let script_lowering = substitute_script(
-        &template,
-        BindingCharge {
-            bindings: &bindings,
-            budget: &mut budget,
-        },
-    );
-    for result in [command_lowering, script_lowering] {
+    for result in lower_both(&template, &bindings) {
         let error = result.expect_err("a multi-word rendered delimiter must be rejected");
         let IrGenError::InvalidCommand {
             command, reason, ..

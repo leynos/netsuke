@@ -6,6 +6,32 @@
 
 use super::super::*;
 
+/// Lower one template through both recipe traversals with a fresh budget.
+///
+/// Both traversals run against the same prepared bindings, so sharing one
+/// budget models the single lowering pass that would execute the recipe.
+pub(super) fn lower_both(
+    template: &str,
+    bindings: &CommandBindings,
+) -> [Result<String, IrGenError>; 2] {
+    let mut budget = RecipeExpansionBudget::default();
+    let command = substitute(
+        template,
+        BindingCharge {
+            bindings,
+            budget: &mut budget,
+        },
+    );
+    let script = substitute_script(
+        template,
+        BindingCharge {
+            bindings,
+            budget: &mut budget,
+        },
+    );
+    [command, script]
+}
+
 /// Wrap recipe text so the shared helpers take named domain values.
 ///
 /// Keeping the template distinct from its expected lowering stops the two from
