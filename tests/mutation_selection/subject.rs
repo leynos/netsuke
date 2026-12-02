@@ -21,7 +21,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use quote::ToTokens;
 use syn::spanned::Spanned;
-use syn::{Attribute, ImplItem, Item, ItemImpl, Meta, Type};
+use syn::{Attribute, ImplItem, Item, ItemImpl, Meta, MetaList, Type};
 
 /// Which role a designated implementation plays in the contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,40 +243,73 @@ fn collect(block: &ItemImpl, found: &mut Vec<Subject>) -> Result<()> {
 /// an unrecognised gate is reported rather than silently treated as ungated.
 fn gate_of(attrs: &[Attribute]) -> Result<Gate> {
     for attr in attrs {
-        let Meta::List(list) = &attr.meta else {
-            continue;
-        };
-        if !list.path.is_ident("cfg") {
-            continue;
+        if let Some(gate) = gate_from(attr)? {
+            return Ok(gate);
         }
-        let predicate = syn::parse2::<Meta>(list.tokens.clone()).with_context(|| {
-            format!(
-                "parse a cfg predicate on a designated method: {}",
-                tokens(attr)
-            )
-        })?;
-        if predicate.path().is_ident("kani") {
-            return Ok(Gate::Kani);
-        }
-        if let Meta::List(inner) = &predicate
-            && inner.path.is_ident("not")
-        {
-            let mut only_kani = false;
-            let parsed = inner.parse_nested_meta(|meta| {
-                only_kani = meta.path.is_ident("kani");
-                Ok(())
-            });
-            if parsed.is_ok() && only_kani {
-                return Ok(Gate::NotKani);
-            }
-        }
-        bail!(
-            "a designated method carries a cfg this contract does not identify: \
-             `{}`; only direct `cfg(kani)` and `cfg(not(kani))` are recognised",
-            tokens(attr)
-        );
     }
     Ok(Gate::None)
+}
+
+/// The gate written by one attribute, or `None` when it is not a `cfg`.
+///
+/// # Errors
+///
+/// Returns an error when the attribute is a `cfg` whose predicate is neither
+/// `kani` nor `not(kani)`.
+fn gate_from(attr: &Attribute) -> Result<Option<Gate>> {
+    let Some(list) = cfg_list(attr) else {
+        return Ok(None);
+    };
+    let predicate = parse_predicate(list, attr)?;
+    if predicate.path().is_ident("kani") {
+        return Ok(Some(Gate::Kani));
+    }
+    if is_not_kani(&predicate) {
+        return Ok(Some(Gate::NotKani));
+    }
+    bail!(
+        "a designated method carries a cfg this contract does not identify: \
+         `{}`; only direct `cfg(kani)` and `cfg(not(kani))` are recognised",
+        tokens(attr)
+    );
+}
+
+/// Return the list of a `cfg(...)` attribute.
+fn cfg_list(attr: &Attribute) -> Option<&MetaList> {
+    match &attr.meta {
+        Meta::List(list) if list.path.is_ident("cfg") => Some(list),
+        _ => None,
+    }
+}
+
+/// Parse the predicate inside a `cfg(...)` list.
+///
+/// # Errors
+///
+/// Returns an error when the predicate does not parse as metadata.
+fn parse_predicate(list: &MetaList, attr: &Attribute) -> Result<Meta> {
+    syn::parse2::<Meta>(list.tokens.clone()).with_context(|| {
+        format!(
+            "parse a cfg predicate on a designated method: {}",
+            tokens(attr)
+        )
+    })
+}
+
+/// True when `predicate` is exactly `not(kani)`.
+fn is_not_kani(predicate: &Meta) -> bool {
+    let Meta::List(inner) = predicate else {
+        return false;
+    };
+    if !inner.path.is_ident("not") {
+        return false;
+    }
+    let mut only_kani = false;
+    let parsed = inner.parse_nested_meta(|meta| {
+        only_kani = meta.path.is_ident("kani");
+        Ok(())
+    });
+    parsed.is_ok() && only_kani
 }
 
 /// Render an attribute for a diagnostic.
