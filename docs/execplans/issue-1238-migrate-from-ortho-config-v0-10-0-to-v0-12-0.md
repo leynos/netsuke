@@ -250,6 +250,12 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   `make lint` then failed on "item in documentation is missing backticks".
   Impact: iterate with `cargo clippy -- -D warnings`, not `cargo check`, before
   handing a batch to the gate runner.
+- Observation: the local `coderabbit review --agent` pass reported three
+  broken relative links inside the vendored OrthoConfig guides. The findings
+  are accurate, but editing those files would break the byte-for-byte import
+  and its SHA-256 evidence. `docs/contents.md` records the intended mapping,
+  and issue #1246 tracks a generated-copy or upstream-link remedy. No runtime
+  or configuration behaviour is affected.
 - Observation: the first full final batch (`eaa4f99a8`) failed and was rerun.
   It found two Clippy `doc_markdown` sites, one invalid relative-base
   discriminator, and one load-sensitive workflow-contract deadline; all four
