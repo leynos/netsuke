@@ -94,8 +94,8 @@ fn spy_consumes_one_extra_recursion_frame(
         "the spy should reduce the available depth: baseline {baseline}, spied {spied}"
     );
     ensure!(
-        baseline - spied == 1,
-        "a spy should consume exactly one macro frame: baseline {baseline}, spied {spied}"
+        baseline == 82 && spied == 81,
+        "the measured boundary should stay 82 unwrapped and 81 spied, got {baseline} and {spied}"
     );
     Ok(())
 }

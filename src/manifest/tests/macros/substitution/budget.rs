@@ -162,6 +162,66 @@ fn fuel_exhaustion_inside_the_stand_in_is_not_vacuous() -> AnyResult<()> {
     Ok(())
 }
 
+/// Fuel exhaustion inside the stand-in is observed on the expression path too.
+///
+/// The installation and the evaluation share one budget, so the global wrapper
+/// charges the same counter a production load would; the stand-in probes once
+/// and then loops, and the search proves the probe ran before exhaustion.
+#[rstest]
+fn fuel_exhaustion_inside_the_stand_in_on_the_expression_path() -> AnyResult<()> {
+    let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
+    let stand_in = "{% do probe('stand_in_greet') %}{% for _ in range(100000) %}{% endfor %}S";
+    let mut evidence = None;
+    for fuel in 5..=100_u64 {
+        let observer = RecordingObserver::new();
+        let counting_probe = Probe::default();
+        let mut env = strict_env();
+        counting_probe.install(&mut env);
+        let budget = ManifestBudget::new(ManifestBudgetLimits {
+            evaluation_fuel: fuel,
+            manifest_fuel: 1_000,
+            ..ManifestBudgetLimits::default()
+        })?;
+        register_manifest_macros_with_budget(&macro_document(&definitions)?, &mut env, &budget)?;
+        let doubles = [substitute("greet", "stub(who)", stand_in)];
+        install_macro_doubles(
+            &mut env,
+            &DoubleInstallation {
+                manifest_macros: &definitions,
+                doubles: &doubles,
+                observer: observer.observer(),
+                budget: &budget,
+            },
+        )?;
+        let result = evaluate_with_state(
+            &env,
+            &budget,
+            &ExpressionEvaluation {
+                expression: "greet('Ada')",
+                context: &Value::UNDEFINED,
+                stage: ManifestBudgetStage::When,
+            },
+        );
+        match result {
+            Err(error)
+                if error.kind() == ErrorKind::OutOfFuel
+                    && counting_probe.count("stand_in_greet") == 1 =>
+            {
+                evidence = Some((fuel, error));
+                break;
+            }
+            _ => {}
+        }
+    }
+    let (fuel, error) = evidence
+        .context("a fuel budget between 5 and 100 should reach the stand-in and then exhaust")?;
+    ensure!(
+        normalize_fluent_isolates(&error.to_string()).contains("during when"),
+        "fuel {fuel}: the failure should name the expression stage: {error}"
+    );
+    Ok(())
+}
+
 /// The per-value output cap still reports its own boundary on both paths.
 ///
 /// The installation shares the budget the expression path evaluates under, so

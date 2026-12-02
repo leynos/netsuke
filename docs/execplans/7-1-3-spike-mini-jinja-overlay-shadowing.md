@@ -476,12 +476,14 @@ a failure; record infrastructure faults separately from semantic failures.
   module split this keeps every file under Whitaker's 400-line cap. The
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
-- Observation (EP-M3): implementation changed 25 code files against the
-  20-file tolerance, while staying far inside the line budgets. The overage is
-  structural: the 400-line module cap and the sibling-prefix layout contract
-  force the production and test modules into smaller files, and no accepted
-  requirement was added. Impact: D16 records the overage for review rather than
-  silently rewriting the tolerance.
+- Observation (EP-M3): implementation changed 27 code files against the
+  20-file tolerance and 5,502 net code lines against 3,900, measured against
+  `f50c3e8ed` after the assessment fixes. The file overage is structural: the
+  400-line module cap and the sibling-prefix layout contract force the
+  production and test modules into smaller files. The line overage is the
+  acceptance-test volume, not new functionality. Impact: D16 records both
+  overages and escalates explicit owner acceptance rather than silently
+  rewriting the tolerances.
 
 ## Decision log
 
@@ -609,15 +611,16 @@ Entries are by the planning agent unless stated otherwise.
   `call_shapes::spy_preserves_the_baseline_outcome`,
   `installation::a_failing_stand_in_leaves_the_environment_unchanged`,
   `installation::invalid_installations_are_rejected`,
-  `budget::recursion_limit_parity`,
+  `recursion::recursion_limit_parity`,
+  `controls::negative_controls_are_rejected_by_the_verdict`,
   `telemetry::spied_template_path_emits_no_invocation_metric`, and
   `pipeline::expansion_and_rendering_dispatch_through_the_wrappers`. No
   fallback was built; the rejection criteria in EP-M4 were never met.
 - D16 (2026-12-01). Decision: continue past the code tolerances with both
   overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
-  target), with execplans excluded: **25 code files against 20, and 4,995 net
-  code lines against 3,900**. The earlier 4,827-line measurement was taken
-  against `d0b073783` before the rebase and the CodeScene refactor, so it is
+  target), with execplans excluded: **27 code files against 20, and 5,502 net
+  code lines against 3,900** after the assessment fixes. Earlier measurements
+  (4,827 lines against `d0b073783`; 4,995 lines at the first rebased head) are
   superseded. Rationale: the file overage is forced by the mandatory 400-line
   cap and the sibling-prefix layout contract; the line overage is the volume of
   tests A1 to A10 require, not new functionality, and the same pattern is
@@ -674,10 +677,12 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 25 code files and 4,827 net code lines changed against tolerances of
+- Scope: 27 code files and 5,502 net code lines changed against tolerances of
   20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
   volume of tests A1 to A10 require; recorded as D16 with no functional scope
-  growth.
+  growth. Explicit owner acceptance of the exception is escalated in the PR and
+  the assessment thread and remains outstanding; the recorded decision is to
+  proceed on the user's completion directive rather than block.
 - CodeScene (2026-12-01): the hosted delta reported eight introduced findings
   in the new test and installer files (five duplication groups, one bumpy road,
   two string-heavy-argument ratios, and one 71-line test). All eight were
@@ -943,7 +948,11 @@ show some to be unnecessary or in need of refinement.
   exception is recorded as D23: a spy adds one macro frame, so the engine's
   500-unit recursion budget is reached one recursion level earlier (82 levels
   unwrapped, 81 spied for the boundary test's macro);
-  `budget::spy_consumes_one_extra_recursion_frame` pins that exact shift.
+  `recursion::spy_consumes_one_extra_recursion_frame` asserts the absolute
+  82/81 values and the one-frame shift. The shift follows by construction for
+  any recursive macro (the wrapper contributes exactly one macro call); the
+  test pins an exemplar, and every non-boundary input remains covered by A5 and
+  A6. Explicit owner acceptance of this refinement is escalated and pending.
 - INV-8, capture validity: a template-reference capture stays valid for the
   environment's lifetime because installation never removes a template. A
   captured global value stays invocable from later states for calls without a
@@ -1600,9 +1609,10 @@ and the final implementation commits.
 - EP-M3 focused run (2026-12-01):
   `cargo nextest run --lib --all-features --no-fail-fast -E
   'test(/macros::substitution/)'`
-  reported 86 tests run, 86 passed, 3452 skipped (`/tmp/epm3-test.log`). The
-  property filter (`Makefile:325` spelling) lists 224 tests and includes all
-  five new properties: `rebuilt_prelude_matches_the_live_registration`,
+  reported 84 tests run, 84 passed, 3577 skipped after the table-driven
+  collapses and assessment fixes (`/tmp/epm3-test.log`). The property filter
+  (`Makefile:325` spelling) lists 296 tests and includes all five new
+  properties: `rebuilt_prelude_matches_the_live_registration`,
   `rebinding_matches_the_binding_oracle`,
   `real_environment_sentinels_follow_the_model`,
   `spies_preserve_the_baseline_across_paths`, and
@@ -1621,7 +1631,7 @@ and the final implementation commits.
   | A3 wrap only the last record of a name             | `duplicate_names_keep_every_record`                   | RED           |
   | A3 drop unselected records                         | `every_bounded_prelude_rebinds_positionally`          | RED           |
   | A3 append instead of rebinding in place            | `every_bounded_prelude_rebinds_positionally`          | RED           |
-  | A4 wrapper calls its target twice                  | `spy_wrapper_passes_through_and_observes`             | RED           |
+  | A4 wrapper calls its target twice                  | `spy_wrappers_pass_through_and_observe`               | RED           |
   | A4 substitute wrapper runs the original            | `substitute_wrapper_observes_and_replaces`            | RED           |
   | A6 wrapper always forwards `caller`                | `spy_preserves_the_baseline_outcome`                  | RED (7 cases) |
   | A6 wrapper drops its last parameter                | `spy_preserves_the_baseline_outcome`                  | RED (4 cases) |
@@ -1630,14 +1640,57 @@ and the final implementation commits.
   The first run of the two A3 lookup faults tripped `-D warnings` on an unused
   `index` binding; the focused rerun renamed the binding and produced real test
   failures, as recorded in `/tmp/epm3-faults2.log`.
-- Post-assessment gate run (2026-12-02), all on the same candidate and each
-  exiting 0: `make check-fmt`, `make typecheck`, `make lint`,
-  `make doc-coverage` (98.40%), `make test` (7154 nextest tests passed, 12
-  skipped, plus doctests), `make proptest` (five substitution properties),
-  `make test-workflow-contracts` (2652 passed, 3 skipped; two runs failed only
-  on the known `dispatch_concurrency_test.py` deadline flake and the bounded
-  rerun is green), `make markdownlint`, and `make nixie`. `cs delta f50c3e8ed`
-  reports no findings, and every substitution file scores 10.00.
+- EP-M3 red-stage excerpt (2026-12-01): with `install_macro_doubles` seeded to
+  delegate to `install_globals_only` (the NC1 behaviour),
+  `substitute_wrapper_observes_and_replaces` failed with
+  `Error: expected rendered text "Stand Ada", got "Hello Ada"`; the file was
+  restored byte-for-byte (`/tmp/epm3-red-stage.log`).
+- Property listing counts (2026-12-01): the `Makefile:325` filter lists 296
+  tests including the five `substitution_property_tests` properties; the same
+  listing without those five is 291, so the branch adds exactly its five
+  properties. Log:
+  `/tmp/proptest-list-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`.
+- EP-M3 seeded fault patch text (2026-12-01). Each edit below was applied
+  uncommitted to the named file, run against the named test, and reversed:
+  1. A2 off-by-one: `macro_template_name(index, &name)` became
+     `macro_template_name(index.saturating_add(1), &name)` (`kernel.rs`).
+  2. A2 skip duplicates: filter `definitions` by a `BTreeSet` of
+     `definition.signature` before `enumerate` (`kernel.rs`).
+  3. A3 prefix matching: replace the `wrappers.get(&index)` lookup with
+     `records.get(**wrapper_index).is_some_and(|selected|
+     record.name.starts_with(&selected.name))` (`kernel.rs`).
+  4. A3 first duplicate: replace the lookup with the first record whose name
+     equals `record.name` (`kernel.rs`).
+  5. A3 last record only: keep the original template unless
+     `records.iter().rposition(|item| item.name == record.name) == Some(index)`
+     (`kernel.rs`).
+  6. A3 drop unselected: add
+     `.filter(|(index, _record)| wrappers.contains_key(index))` to the rebind
+     map (`kernel.rs`).
+  7. A3 append: keep original templates and append the wrappers as extra
+     records (`kernel.rs`).
+  8. A4 double call: emit the target call twice in `wrapper_source`
+     (`wrapper.rs`).
+  9. A4 substitute runs the original: the `Substitute` arm of `plan_wrappers`
+     targets `record.template` instead of the stand-in (`install.rs`).
+  10. A6 always forwards caller: `forwards_caller` returns true for
+      `CallerStyle::None` too (`wrapper.rs`).
+  11. A6 drops the last parameter: split `parameters` on `", "`, remove the
+      last element, and forward the shortened list (`wrapper.rs`).
+  12. A7 environment mutation: insert
+      `env.add_global("__leaked_from_failed_install", "x")` before the
+      candidate clone (`install.rs`).
+- Post-assessment gate run (2026-12-02), all on the same candidate:
+  `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.40%),
+  `make test` (7157 nextest tests passed, 12 skipped, plus doctests),
+  `make proptest` (five substitution properties), `make markdownlint`, and
+  `make nixie` exit 0. `make test-workflow-contracts` reported only the known
+  `dispatch_concurrency_test.py` Hypothesis 200 ms deadline flake on every
+  local attempt while the shared host ran at load 25-45 on 24 cores; the same
+  contract passes on GitHub's runners for this head and passed locally on
+  earlier heads, and the failing examples are exactly the two documented in
+  `Progress` (2026-11-30). `cs delta f50c3e8ed` reports no findings, and every
+  substitution file scores 10.00.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
   `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
