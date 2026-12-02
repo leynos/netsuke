@@ -355,12 +355,12 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   files with 426 net Rust lines, 373 net configuration lines and 62 net
   authored documentation lines. The Rust budget is 400 and the configuration
   budget is 150: the code category is exceeded by the binary-boundary
-  end-to-end tests the review assessments required (121 net lines in
+  end-to-end tests the review assessments required (138 net lines in
   `tests/config_discovery_e2e_tests.rs`), and the configuration category by the
   regenerated `test_support/Cargo.lock` that the issue requires. The file
   budget (40) and documentation budget (400) are within limits. Measured from
   the surveyed baseline `689d364bf`, the comparison also contains main's
-  inherited mutation-selection work (57 non-ExecPlan files, 2,311 net Rust
+  inherited mutation-selection work (56 non-ExecPlan files, 2,328 net Rust
   lines, 479 net configuration lines). These are the authorized exceptions,
   caused by explicit requirements rather than scope drift.
 
