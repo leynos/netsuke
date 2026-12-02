@@ -787,6 +787,10 @@ jobs:
     # The fork arm falls back to a GitHub-hosted runner, the same rule the
     # other lanes use; the assignment expression is kept at one indent for the
     # reason recorded above `kani-smoke`'s `runs-on`.
+    #
+    # The nightly schedule exists for the Kani proofs alone, so this lane runs
+    # on pull requests, main pushes, and manual dispatches instead.
+    if: github.event_name != 'schedule'
     runs-on: >-
       ${{ (github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
