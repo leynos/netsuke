@@ -15324,12 +15324,12 @@ count with `budget="recipe_expansion_bytes"` and emits one bounded warning
 carrying the stage, budget, and limit. The build path's graph-generation
 telemetry labels the failure
 `error_category="recipe_expansion_budget_exceeded"`.
-`runner::command_records_build_budget_telemetry` suppresses the counter and
-warning for manifest-query commands, matching ADR-0050 Addendum E; the redacted
-diagnostic is preserved. Manifest-query loads (`check` and `help targets`)
-preserve recipe bodies without full rendering, so they reach this charge only
-when a body already contains the rendered marker; the effective limits are
-still passed to those constructors.
+`runner::budget_telemetry::command_records_build_budget_telemetry` suppresses
+the counter and warning for manifest-query commands, matching ADR-0050 Addendum
+E; the redacted diagnostic is preserved. Manifest-query loads (`check` and
+`help targets`) preserve recipe bodies without full rendering, so they reach
+this charge only when a body already contains the rendered marker; the
+effective limits are still passed to those constructors.
 
 The runner boundary promotes a budget exhaustion to the typed
 `RunnerError::ManifestBudgetExceeded` variant. Its localized terminal

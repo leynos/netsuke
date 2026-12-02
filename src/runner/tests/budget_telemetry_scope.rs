@@ -5,7 +5,7 @@
 //! telemetry. These cases cover the command mapping that drives promotion.
 
 use crate::cli::{BuildArgs, Commands, GraphArgs, HelpArgs, HelpTargetsArgs, HelpTopic};
-use crate::runner::command_records_build_budget_telemetry;
+use crate::runner::budget_telemetry::command_records_build_budget_telemetry;
 
 /// Discovery queries must not contribute build usage telemetry.
 #[test]
