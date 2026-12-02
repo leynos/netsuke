@@ -16128,10 +16128,10 @@ already collided. Collisions sort stably by the existing `Utf8Path` ordering in
 `O(m log m)`, and paths that compare equal keep their encounter order and their
 original spelling. Camino compares and orders paths by `std::path::Path`
 components, so repeated separators and interior `.` segments compare equal, and
-on Windows `\` is a separator. The complexity contract is checked by
-deterministic equality and comparison counts in
-`src/ir/from_manifest/support/tests/duplicate_output_work.rs`, not by timing
-thresholds.
+on Windows `\` is a separator. The complexity contract is checked by operation
+counts in `src/ir/from_manifest/support/tests/duplicate_output_work.rs`: the
+membership count is an expected bound under the keyed hasher, and the sort
+count is linearithmic. Neither test uses a timing threshold.
 
 The Kani build deliberately keeps different shapes: `find_duplicates` scans a
 bounded vector with the one-byte `path_eq`, and `sort_paths` is a no-op. Those

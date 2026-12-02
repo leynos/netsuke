@@ -128,7 +128,17 @@ test modules while keeping the diff reviewable.
   and `make test` all exited 0 on the committed candidate.
 - [x] CodeRabbit milestone review of commit `970b64746`: review completed with
   zero findings.
-- [ ] Publish the draft PR and complete the delivery lifecycle through merge.
+- [x] Published draft PR
+  [#1244](https://github.com/leynos/netsuke/pull/1244); hosted CI and CodeScene
+  passed on head `332744fa9`.
+- [x] Hosted ExecPlan-completeness and original-issue assessments returned three
+  actionable items: reframe the membership count as expected-time, add the
+  repeated graph-owned collision case, and state the membership plus sorting
+  complexity in the design document. The standalone `make kani-check` result is
+  also recorded above.
+- [ ] Rebase onto the current `main`, re-run affected gates, and renew the
+  assessments against the new head and plan revision.
+- [ ] Complete the delivery lifecycle through merge.
 
 ## Surprises & discoveries
 
@@ -193,6 +203,18 @@ test modules while keeping the diff reviewable.
   Rationale: it still applies cleanly and still seeds its Kani-visible fault in
   the unchanged body of the Kani-gated `has_seen_output`; regenerating it would
   add no evidence. Date/Author: 2026-12-02, implementer.
+- D7. Decision: reframe the membership work-count test as an expected-time
+  bound, add the repeated graph-owned collision case, and state the design
+  complexity as expected linear membership plus `O(m log m)` sorting.
+  Rationale: both hosted assessments correctly observed that `RandomState`
+  makes the per-output equality count probabilistic, that the incorporated
+  plan's `[a, a, a]` multiplicity case was not pinned, and that the design
+  bullet omitted sorting. The production algorithm and hasher are unchanged.
+  Date/Author: 2026-12-02, implementer.
+- D8. Decision: rebase the branch onto `main` at `658da22bf` before renewing the
+  assessments. Rationale: both assessments asked for evidence on the current
+  base; the branch was three commits behind, and the three new base commits do
+  not conflict with this change. Date/Author: 2026-12-02, implementer.
 
 ## Outcomes & retrospective
 
@@ -290,7 +312,10 @@ by `path_cmp`; the expected result is `None` when it is empty.
 ### Invariants and lemmas
 
 - `INV-linear-membership`: for pairwise distinct unindexed outputs, sibling
-  membership performs at most one equality check per output.
+  membership performs at most one equality check per output in expectation
+  under the keyed `RandomState` hasher, so its total is at most `n` unless a
+  SipHash collision occurs. This is an expected-time bound, not a worst-case
+  guarantee against an adversarial `Hash`.
 - `INV-stable-diagnostics`: sorting collision occurrences is stable, and every
   colliding occurrence is retained in encounter order for equal paths.
 - `INV-preserved-diagnostics`: for all manifests, the reported `outputs` vector
@@ -315,23 +340,26 @@ by `path_cmp`; the expected result is `None` when it is empty.
 ### Methods per obligation
 
 - Obligation: `INV-linear-membership`.
-  Method: deterministic work-count unit test. Artefact:
-  `src/ir/from_manifest/support/tests/duplicate_output_work.rs::sibling_membership_makes_at_most_one_equality_check_per_output`.
+  Method: operation-count unit test over a fixed input. Artefact:
+  `src/ir/from_manifest/support/tests/duplicate_output_work.rs::sibling_membership_stays_expected_linear_under_random_state_hashing`.
   Evidence: observation of failure before the remediation (quadratic count
   above `n`), passing afterwards at `≤ 4096` checks for 4,096 keys.
   Non-vacuity: the pre-fix helper is a real quadratic scan; the assertion fails
-  on it for the intended reason.
+  on it for the intended reason. The bound is expected-time: a SipHash
+  collision or an adversarial `Hash` could add equality checks, so the test
+  does not claim a worst-case guarantee.
 - Obligation: `INV-stable-diagnostics` and `INV-preserved-diagnostics`.
   Method: named integration characterization cases through
   `BuildGraph::from_manifest`. Artefact:
   `tests/ir_from_manifest_tests/duplicate_outputs.rs`. Evidence: exact
-  `DuplicateOutput.outputs` assertions for sibling, earlier, unsorted, mixed,
-  lexical-variant, and 4,096-output cases; the lexical case pins
-  equal-comparing encounter order. Non-vacuity: each case declares at least one
-  collision and asserts the full vector, so a missed or reordered diagnostic
-  fails.
+  `DuplicateOutput.outputs` assertions for sibling, earlier, repeated
+  graph-owned, unsorted, mixed, lexical-variant, and 4,096-output cases; the
+  lexical case pins equal-comparing encounter order and the repeated
+  graph-owned case pins multiplicity on the graph-index branch. Non-vacuity:
+  each case declares at least one collision and asserts the full vector, so a
+  missed or reordered diagnostic fails.
 - Obligation: comparator budget.
-  Method: deterministic work-count unit test. Artefact:
+  Method: operation-count unit test over a fixed input. Artefact:
   `...::duplicate_diagnostics_sort_with_a_linearithmic_comparison_budget`.
   Evidence: red under insertion sort (about 523,776 comparisons for 1,024
   reverse-ordered collisions), green under `sort_by` at `≤ 40,960`.
@@ -384,7 +412,7 @@ including the existing `manifest_error_cases` sorted vectors.
 
 ### `EP-M2` Linear membership and stable sorting
 
-Add the two deterministic work-count tests in a new child module
+Add the two operation-count tests in a new child module
 `src/ir/from_manifest/support/tests/duplicate_output_work.rs`, run them against
 the seam and record the red failure. Replace the helper's `Vec<&T>` with
 `HashSet<&T>` and its insertion sort with stable `slice::sort_by`. Preserve
@@ -392,7 +420,7 @@ short-circuit evaluation: test the indexed predicate first, then
 `!seen.insert(output)`; push every colliding occurrence and never insert it
 into the set. Remove the now-unused `insertion_sort_by`.
 
-Acceptance: both work-count tests pass; focused `support::tests`,
+Acceptance: both operation-count tests pass; focused `support::tests`,
 `ir_from_manifest_tests`, and `ir_tests` pass; `make kani-check` and
 `make kani-ir` pass.
 
@@ -438,8 +466,8 @@ The change is accepted when:
 
 - `tests/ir_from_manifest_tests/duplicate_outputs.rs` asserts the exact
   collision vectors for all listed scenarios, including the 4,096-output case.
-- The two work-count tests fail against the quadratic seam and pass after the
-  remediation, with the comparator budget `4 × 1024 × 10 = 40,960`.
+- The two operation-count tests fail against the quadratic seam and pass after
+  the remediation, with the comparator budget `4 × 1024 × 10 = 40,960`.
 - `make kani-ir` remains green and the Kani harness source is unchanged.
 - `make check-fmt`, `make lint`, `make doc-coverage`, and `make test` pass.
 - The draft PR records the Lody session link and closes #977.
@@ -458,7 +486,7 @@ they are obtained.
 
 ```plaintext
 EP-M2 red (seam with Vec scan and insertion sort):
-  sibling_membership_makes_at_most_one_equality_check_per_output
+  sibling_membership_stays_expected_linear_under_random_state_hashing
     saw 8386560 equality checks for 4096 outputs
   duplicate_diagnostics_sort_with_a_linearithmic_comparison_budget
     saw 523776 comparisons for 1024 collisions, budget 40960
@@ -471,6 +499,7 @@ EP-M2 integration after remediation:
   4,096-output case: 0.113 s (1.873 s on the quadratic seam)
 
 EP-M2 Kani focused:
+  make kani-check: Kani 0.67.0 matches tools/kani/VERSION
   duplicate_output_always_rejected: 1 successfully verified harness
   multiple_rule_shape_is_rejected: 1 successfully verified harness
 

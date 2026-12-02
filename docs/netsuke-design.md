@@ -3364,7 +3364,8 @@ edge-level choice does not affect action identity.
 - Duplicate output files are rejected. Attempting to define the same output
   path twice results in `IrGenError::DuplicateOutput`. IR generation reports
   every colliding occurrence in sorted order and validates a target's outputs
-  in expected time linear in their count.
+  with expected linear membership work plus `O(m log m)` comparisons to sort
+  `m` collisions.
 - The Ninja generator sorts canonical arena edges before output. Output indexing
   no longer requires generator-side value recovery or deduplication. Sorting
   uses the joined path strings to keep ordering stable across platforms, which

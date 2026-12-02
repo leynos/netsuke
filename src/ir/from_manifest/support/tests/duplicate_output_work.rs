@@ -1,12 +1,13 @@
 //! Deterministic work-count tests for duplicate-output collection.
 //!
 //! The reported defect was quadratic CPU work, so these tests bound the
-//! algorithm's operations rather than its wall-clock time. A hash-set scan
-//! performs at most one equality check per distinct output, and the stable
-//! comparison sort performs `O(m log m)` comparisons where a quadratic sort
-//! performs `m × (m − 1) / 2` on reverse-ordered input. Both bounds are far
-//! below the counts the quadratic algorithms produce, so the tests reject
-//! those algorithms for their work rather than for timing noise.
+//! algorithm's operations rather than its wall-clock time. Under the default
+//! keyed hasher, a hash-set scan performs at most one equality check per
+//! distinct output in expectation, and the stable comparison sort performs
+//! `O(m log m)` comparisons where a quadratic sort performs
+//! `m × (m − 1) / 2` on reverse-ordered input. Both bounds are far below the
+//! counts the quadratic algorithms produce, so the tests reject those
+//! algorithms for their work rather than for timing noise.
 
 use std::cell::Cell;
 use std::hash::{Hash, Hasher};
@@ -51,9 +52,16 @@ fn compare_values(left: &CountingKey, right: &CountingKey) -> std::cmp::Ordering
     left.value.cmp(&right.value)
 }
 
-/// Membership stays linear when every sibling output is distinct.
+/// Membership stays expected-linear when every sibling output is distinct.
+///
+/// The default `RandomState` keys `SipHash` per set, so distinct keys collide
+/// only with negligible probability and an insertion makes no equality check
+/// unless a hash collides. The total equality count therefore stays at most
+/// one per output in expectation; a quadratic scan makes `n(n-1)/2` checks.
+/// An adversarial or broken `Hash` could still force extra checks, so this is
+/// an expected-complexity check rather than a worst-case bound.
 #[test]
-fn sibling_membership_makes_at_most_one_equality_check_per_output() {
+fn sibling_membership_stays_expected_linear_under_random_state_hashing() {
     const OUTPUT_COUNT: usize = 4096;
     // Consecutive integers multiply to an even value, so shifting halves the
     // product exactly without the repository's disallowed division operator.
@@ -73,7 +81,7 @@ fn sibling_membership_makes_at_most_one_equality_check_per_output() {
     assert!(
         checks <= OUTPUT_COUNT,
         concat!(
-            "membership must stay linear in the output count; saw {} ",
+            "membership must stay expected-linear in the output count; saw {} ",
             "equality checks for {} outputs, while a quadratic scan would ",
             "perform {}"
         ),

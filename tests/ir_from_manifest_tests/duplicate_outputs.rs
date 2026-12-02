@@ -52,6 +52,22 @@ fn duplicate_outputs_for(yaml: &str) -> Result<Vec<String>> {
     ),
     &["build/shared.o"]
 )]
+// A graph-owned output repeated three times must yield one diagnostic per
+// occurrence; the graph-index branch must not collapse multiplicity.
+#[case::repeated_graph_owned_collisions(
+    concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "targets:\n",
+        "  - name: build/owned.o\n",
+        "    command: echo first\n",
+        "  - name:\n",
+        "      - build/owned.o\n",
+        "      - build/owned.o\n",
+        "      - build/owned.o\n",
+        "    command: echo repeated\n",
+    ),
+    &["build/owned.o", "build/owned.o", "build/owned.o"]
+)]
 #[case::unsorted_sibling_collisions(
     concat!(
         "netsuke_version: \"1.0.0\"\n",
