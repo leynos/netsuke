@@ -78,6 +78,7 @@ fn scan(source: &str, mode: ScanMode) -> Vec<String> {
         mode,
         tokens: Vec::new(),
         in_tag: mode == ScanMode::Expression,
+        depth: 0,
     };
     scanner.run()
 }
@@ -92,6 +93,9 @@ struct TagScanner<'a> {
     tokens: Vec<String>,
     /// Whether the scanner is inside a Jinja tag.
     in_tag: bool,
+    /// Bracket nesting inside the current tag; a `}}` or `%}` closes the tag
+    /// only at depth zero.
+    depth: usize,
 }
 
 impl TagScanner<'_> {
@@ -112,6 +116,14 @@ impl TagScanner<'_> {
     fn scan_tag(&mut self, index: usize, character: char) -> usize {
         match character {
             '\'' | '"' => skip_quoted(self.characters, index),
+            '(' | '[' | '{' => {
+                self.depth += 1;
+                index + 1
+            }
+            ')' | ']' | '}' if self.depth > 0 => {
+                self.depth = self.depth.saturating_sub(1);
+                index + 1
+            }
             '}' | '%' if self.closes_template(index) => {
                 self.in_tag = false;
                 index + 2
@@ -248,6 +260,16 @@ mod tests {
         assert!(
             matches!(error, MacroDoubleError::ReservedName { .. }),
             "the reserved identifier should be rejected, got {error}"
+        );
+    }
+
+    #[test]
+    fn nested_map_braces_do_not_close_the_tag() {
+        let error = check_stand_in_source("m", "stub()", "{{ {'x': {}} and m() }}")
+            .expect_err("nested map braces must not hide the recursive call");
+        assert!(
+            matches!(error, MacroDoubleError::StandInRecurses { .. }),
+            "the recursive call should be rejected, got {error}"
         );
     }
 

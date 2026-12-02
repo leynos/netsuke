@@ -89,7 +89,7 @@ proptest! {
         positional in 0..=4_usize,
         keywords in prop::collection::vec(
             (0..3_usize, prop::sample::select(VALUES.to_vec())),
-            0..=2,
+            0..=3,
         ),
     ) {
         prop_assume!(
