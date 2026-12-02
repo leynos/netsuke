@@ -6815,13 +6815,144 @@ The caller passes two configuration inputs, each carrying intent:
 - `exclude-globs` — `src/ir/cycle/verification.rs`,
   `src/ir/from_manifest/verification.rs`, `src/ir/graph/kani_map.rs`,
   `src/ir/cmd_interpolate/verification.rs`, and
-  `src/stdlib/resource_bounds/verification.rs`: modules gated behind
+  `src/stdlib/resource_bounds/verification.rs`: whole modules gated behind
   `#[cfg(kani)] mod` declarations. `cargo-mutants` does not evaluate that cfg,
   so mutants inserted there would compile to nothing and survive as noise
-  rather than genuine test gaps.
+  rather than genuine test gaps. The glob is *file*-scoped, so it covers those
+  five files and nothing else; proof-only items inside a file that also holds
+  production code need the per-item attribute described under *Ordinary
+  selection and proof-specific verification* below.
 - `extra-args` — `--all-features`, so the mutation run matches the `make test`
   CI baseline; a mismatch would report feature-gated code (the `legacy-digests`
   feature) as untested.
+
+### Ordinary selection and proof-specific verification
+
+The two lanes answer different questions, and a survivor from one is not
+evidence about the other:
+
+- the **ordinary lane** mutates a source item and runs the ordinary
+  `cargo test` binaries. A mutant survives when those binaries still pass. That
+  answers "would the tests notice this defect?".
+- the **proof lane** runs `cargo kani` over harnesses under `cfg(kani)`. A
+  harness fails when the bounded model checker finds a counterexample. That
+  answers "is there an input, within the bound, that violates the property?".
+
+A `cfg(kani)` item is compiled into neither the ordinary binaries nor the
+ordinary mutant's judging run, so mutating it there cannot change any test
+outcome. cargo-mutants has no proof-aware runner: its `TestTool` supports the
+Cargo and Nextest runners, and setting `RUSTFLAGS="--cfg kani"` does not turn
+either into `cargo kani`, because the `kani` crate is not a dependency and the
+`#[kani::proof]` harnesses do not resolve. Reporting such a mutant as a
+survivor therefore says nothing about test quality.
+
+`exclude-globs` cannot repair that inside a *mixed* file. It is path-scoped, so
+excluding the file would also remove the `cfg(not(kani))` counterparts that the
+ordinary lane genuinely judges.
+
+A regex exclusion is awkward for a different reason. `--exclude-re` and
+`mutants::exclude_re` match the *fully qualified* mutant name, which in
+cargo-mutants 27.1.0 includes the source location — `allows_mutant` filters on
+`Mutant::name(true)`, and the `true` is the line-and-column flag. A pattern
+anchored on a line can therefore separate the two halves of a same-named pair.
+It is a poor tool here all the same, on two counts: a pattern naming only the
+function matches **both** implementations, which is the failure the issue
+describes; and a location-qualified pattern is pinned to line numbers, so it
+stops matching the moment anything above it is edited. The item-level attribute
+needs no line numbers and cannot drift.
+
+The mechanism that can distinguish them is an item-level attribute, which is
+what [`src/ir/graph/mod.rs`](../src/ir/graph/mod.rs) uses for the two remaining
+proof-only implementations reported in issue #1038:
+
+```rust
+#[cfg(kani)]
+#[mutants::skip]
+pub fn insert_edge(&mut self, edge: BuildEdge) -> EdgeId {
+```
+
+`#[mutants::skip]` is inert in every build and is read by cargo-mutants while
+it enumerates mutants. `mutants` is therefore a regular dependency rather than a
+`build` or `dev` one: an ordinary build strips the item before the path is
+resolved, but a `cfg(kani)` build resolves it and would fail with `E0433`
+without the dependency. The book documents the attribute under
+<https://mutants.rs/attrs.html>, and the pinned release is cargo-mutants
+27.1.0, the version the shared workflow installs.
+
+The exclusion is verified by running the tool, not by modelling it.
+`make test-mutation-selection` invokes the pinned `cargo-mutants` with
+`--list --json` and the lane's own selection arguments, then reads the
+structured records back. Nothing in the repository decides whether a mutant is
+selected; the tool is the oracle, and
+[`tests/mutation_selection_tool_tests.rs`](../tests/mutation_selection_tool_tests.rs)
+only attributes each reported site to the implementation containing it.
+
+The contract asserts relations over fourteen designated implementations — two
+proof-only ones, one production twin, and eleven shared methods:
+
+- each proof-only implementation contributes no mutation;
+- the production twin and each shared method contribute at least one.
+
+Absence alone is weak evidence, so the same test makes a counterfactual copy
+with the two exclusion attributes removed and requires two further things: that
+every proof-only implementation contributes a mutation *without* its exclusion,
+and that the remaining twelve subjects have the same mutations with and
+without. The first shows the exclusions do something; the second shows they do
+nothing else. Both are needed, because an exclusion broad enough to suppress
+the whole `impl` would satisfy the first while destroying the second.
+
+`edge_id_for_output` and `target_for_output` are shared implementations after
+the #1198 consolidation: their former `cfg(kani)` halves were merged into
+`stored_output` and `edge_entry_for_output`, so all four remain ordinary logic
+the lane must keep mutating. This contract is deliberately narrower than the
+whole exclusion policy: it pins fourteen implementations in one mixed file. An
+`exclude-globs` entry naming some other file is checked for shape but not for
+its effect. The lost whole-set assertion and the wider behavioural guarantee
+are tracked by [#1240](https://github.com/leynos/netsuke/issues/1240).
+
+Those relations, not a total and not a spelling, are the requirement. An
+unrelated mutation appearing elsewhere in the file changes nothing, so the
+inventory is free to evolve. The subject table is the only place a name is
+written down, and a subject that cannot be found — or that matches more than
+one implementation — fails the test as a setup error rather than passing on
+code it never located.
+
+`output_index` belongs only to the first group: it has no `cfg(not(kani))`
+twin, because the production duplicate-output scan reads the target map
+directly, so its skip removes the name from the ordinary lane rather than
+removing one half of a pair.
+
+The contract also proves it can fail. A table of deliberately broken disposable
+copies — a removed skip, a skip moved to the twin, an `impl`-level skip, a
+file-wide lane exclusion, and a name-wide `--exclude-re` — must each be
+rejected for *its own* reason. A crash, a missing tool, or malformed JSON is
+not evidence that over-exclusion was detected, so each control asserts the
+specific violation kind it expects.
+
+The version is pinned in
+[`tools/cargo-mutants/VERSION`](../tools/cargo-mutants/VERSION), and the target
+re-reads it before running, so the selection evidence and the lane agree by
+measurement. `make test-mutation-selection` is a separate target rather than
+part of `make test`: it needs the pinned binary, and it must not run inside the
+mutation lane's own test invocation, where the tool would re-invoke itself once
+per mutant. The `mutation-selection` job in
+[`ci.yml`](../.github/workflows/ci.yml) runs it on pull requests, because a
+scheduled lane is scheduled evidence rather than pre-merge assurance.
+
+Removing an item from the ordinary lane is **not** a claim of improved proof
+strength, and it does not turn a survivor into a killed mutant. The proof
+lane's own evidence — the harnesses, the proof inventory in
+[`tools/kani/proof-scope.toml`](../tools/kani/proof-scope.toml), and the
+mutation-evidence compile gate that ADR-0073 describes — is unchanged, and it
+remains the only evidence about proof-only code. Judging those implementations
+by mutation would need a proof-aware execution path that runs `cargo kani` per
+mutant with real harness verification and negative controls; that does not
+exist here, and this boundary records its absence rather than papering over it.
+
+`--list` enumerates without compiling or running a mutant, which is what makes
+the check cheap. It therefore says nothing about whether a mutant is *killed*,
+and nothing about any proof; those remain the mutation lane's and the proof
+lane's business respectively.
 
 The caller does not set `extra-crate-dirs`, the input reserved for crate
 directories outside the Cargo workspace. Netsuke is the only publishable crate,

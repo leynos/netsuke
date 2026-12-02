@@ -4,38 +4,50 @@ The executable logic lives in the ``leynos/shared-actions`` reusable
 workflow, which carries its own unit and integration tests; netsuke's
 caller is declarative configuration. These tests parse the caller through
 the shared workflow loader and pin the contract it must uphold, so drift
-(repointing the reference at a branch, widening permissions, or losing the
-Kani-module excludes, the feature args, or the mold provisioning) fails CI
-on the pull request rather than surfacing in a scheduled or manual run.
+(repointing the reference at a branch, widening permissions, dropping the
+feature args or the mold provisioning, or assigning a compiler-flag
+variable) fails CI on the pull request rather than surfacing in a scheduled
+or manual run.
 
-The caller must reference the correct reusable workflow at a commit SHA;
-Dependabot owns the SHA value, so this test asserts the shape of the pin
-(a 40-character lowercase hex commit SHA) rather than a specific SHA.
+The values of ``exclude-globs`` are deliberately not pinned here. The lane's
+selection is observed where it has an effect: ``make test-mutation-selection``
+feeds the caller's own arguments to the pinned cargo-mutants and checks
+fourteen designated implementations in ``src/ir/graph/mod.rs``. That contract
+covers those fourteen, not the whole exclusion policy: an exclusion naming
+some other file is not detected here. This test checks the shape of each
+entry — one literal, repository-relative ``.rs`` path — and nothing more.
+The replacement is narrower than the whole-set assertion it removed; #1240
+tracks the lost coverage.
 
-Two of the caller's inputs provision the build toolchain rather than the
-mutation run, and they are asserted as a pair. ``install-mold`` asks the
-shared ``setup-rust`` action to put the pinned mold on ``PATH``, which is
-what the repository's own ``check-build-tools`` preflight requires before
-any build target runs. ``setup-commands`` then re-runs that preflight
-inside the worker, so a run whose mold is missing, unrunnable, or at the
-wrong version says so before the baseline compiles rather than failing
-later as an opaque linker error. Installing a linker on some other CI job
-provisions that job's worker and not this one, which is why the input is
-asserted here rather than assumed from ``ci.yml``.
+The mixed production/Kani file is why the values cannot be pinned as a
+whole-file set: ``exclude-globs`` is path-scoped, so excluding
+``src/ir/graph/mod.rs`` would take its ``cfg(not(kani))`` counterparts with
+it. Its proof-only implementations carry item-level ``#[mutants::skip]``
+attributes instead. See issue #1038 and ``docs/developers-guide.md``.
 
-The two assertions are deliberately independent of each other and of the
-version. ``install-mold`` is pinned as the *string* ``"true"`` because the
-shared workflow declares it ``type: string``; passing a YAML boolean would
-be a type error at workflow-call time. No mold version is passed, because
-the shared revision declares none and the repository's pin lives in
-``tools/mold/VERSION``, which the preflight checks at run time.
+The caller's reusable workflow must be pinned to a full commit SHA;
+Dependabot owns the value, so only the shape is asserted.
+
+Two inputs provision the build toolchain rather than the mutation run, and
+they are asserted as a pair. ``install-mold`` asks the shared ``setup-rust``
+action to put the pinned mold on ``PATH``, which ``check-build-tools``
+requires before any build target runs. ``setup-commands`` re-runs that
+preflight inside the worker, so a missing, unrunnable, or wrong-version mold
+says so before the baseline compiles rather than failing later as an opaque
+linker error. A linker installed on another CI job provisions that job's
+worker, not this one.
+
+The two assertions are independent of each other and of the version.
+``install-mold`` is the *string* ``"true"`` because the shared workflow
+declares it ``type: string``; no mold version is passed, because the
+repository's pin lives in ``tools/mold/VERSION`` and the preflight reads it.
 
 Run via ``make test-workflow-contracts``.
 """
 
 import copy
 
-import pytest
+from mutation_caller_support import mutation_with_block, require_str
 from workflow_loading import (
     MUTATION_TESTING_WORKFLOW_PATH,
     load_workflow,
@@ -44,16 +56,15 @@ from workflow_loading import (
 
 EXPECTED_USES_PATH = "leynos/shared-actions/.github/workflows/mutation-cargo.yml"
 
-#: Kani-only verification modules gated behind ``#[cfg(kani)]`` mod
-#: declarations; cargo-mutants does not evaluate that cfg, so their
-#: survivors would be noise.
-KANI_EXCLUDES = (
-    "src/ir/cycle/verification.rs",
-    "src/ir/cmd_interpolate/verification.rs",
-    "src/ir/from_manifest/verification.rs",
-    "src/ir/graph/kani_map.rs",
-    "src/stdlib/resource_bounds/verification.rs",
-)
+#: The shared workflow input carrying the lane's ``--exclude`` globs.
+#:
+#: Its *value* is deliberately not pinned here. Listing the exclusions would
+#: compare configuration against a copy of itself. What the lane actually
+#: excludes is observed instead: `make test-mutation-selection` feeds these
+#: inputs to the pinned cargo-mutants and fails when the inventory loses one of
+#: the fourteen designated implementations the ordinary lane must keep
+#: mutating. It does not observe the whole exclusion policy; see issue #1240.
+EXCLUDE_GLOBS_INPUT = "exclude-globs"
 
 #: The shared workflow input that installs the pinned linker.
 INSTALL_MOLD_INPUT = "install-mold"
@@ -81,10 +92,9 @@ def _flag_report_lines() -> str:
     )
 
 
-#: The exact caller configuration; assert the whole block so an added or
-#: dropped input fails loudly.
+#: The caller configuration other than the observed exclusion value; assert
+#: the rest of the block so an added or dropped input fails loudly.
 EXPECTED_WITH = {
-    "exclude-globs": ",".join(KANI_EXCLUDES),
     "extra-args": "--all-features",
     INSTALL_MOLD_INPUT: "true",
     SETUP_COMMANDS_INPUT: BUILD_TOOLS_TARGET + "\n" + _flag_report_lines(),
@@ -273,58 +283,74 @@ def test_flag_guard_rejects_a_seeded_override() -> None:
     )
 
 
-def _mutation_with_block() -> dict[str, object]:
-    """Return the caller's ``with:`` block."""
-    return require_mapping(
-        _mutation_job(load_workflow(MUTATION_TESTING_WORKFLOW_PATH)).get("with"),
-        "jobs.mutation.with",
-    )
-
-
-def _require_str(value: object, description: str, consequence: str = "") -> str:
-    """Return ``value`` as a string, failing the test when it is not one.
-
-    The caller supplies the consequence rather than this helper, because
-    only the caller knows *why* the type matters: for ``install-mold`` a
-    YAML boolean is an argument-type error at workflow-call time, whereas
-    for ``setup-commands`` any non-string is simply the wrong shape.
-
-    Parameters
-    ----------
-    value
-        The parsed YAML value to narrow.
-    description
-        How to name the value in a failure, e.g. the caller's dotted path.
-    consequence
-        A clause appended to the failure message explaining why the type
-        matters. Empty when the wrong shape is self-evidently wrong.
-
-    Returns
-    -------
-    str
-        ``value`` itself, narrowed to ``str``.
-    """
-    match value:
-        case str() as text:
-            return text
-        case other:
-            pytest.fail(
-                f"{description} must be a string, got {other!r} "
-                f"({type(other).__name__}){consequence}"
-            )
-
-
 def test_with_block_carries_the_caller_configuration() -> None:
-    """The caller passes exactly the documented configuration."""
-    with_block = _mutation_with_block()
+    """The caller passes exactly the documented configuration.
+
+    The exclusion list and the pinned cargo-mutants version are excluded from
+    this comparison on purpose. The former is observed by the selection run;
+    the latter is checked by the support helper. Every other input is pinned
+    exactly, so an added or dropped one fails.
+    """
+    with_block = dict(mutation_with_block())
+    with_block.pop(EXCLUDE_GLOBS_INPUT, None)
+    with_block.pop("cargo-mutants-version", None)
     assert with_block == EXPECTED_WITH, (
         "jobs.mutation.with must be exactly the documented configuration "
-        "(the #[cfg(kani)] module excludes, --all-features to match the CI "
-        "baseline, install-mold so the worker has the pinned linker the "
-        "check-build-tools preflight requires, and setup-commands to run "
-        f"that preflight before the baseline); expected "
+        "(--all-features to match the CI baseline, install-mold so the worker "
+        "has the pinned linker the check-build-tools preflight requires, and "
+        "setup-commands to run that preflight before the baseline); expected "
         f"{EXPECTED_WITH!r}, got {with_block!r}"
     )
+
+
+def test_exclude_globs_names_individual_source_files() -> None:
+    """The lane declares each exclusion as one named Rust file.
+
+    Two checks, both about shape rather than about which paths are right.
+
+    A wildcard or a bare directory would exclude a set the caller never
+    enumerated: ``src/stdlib/**/*.rs`` would remove ordinary production code
+    from the lane, and no other assertion would notice, because the selection
+    run pins fourteen designated implementations rather than the whole
+    inventory. A selector with no path separator is equally broad, though it
+    does not look it: cargo-mutants expands it to ``**/<name>``, so ``mod.rs``
+    would exclude every ``mod.rs`` in the tree. Requiring one literal,
+    repository-relative ``.rs`` path per entry keeps the exclusion as narrow as
+    the reader can see.
+
+    Which files those are is still a judgement: the selection run catches an
+    exclusion only when it touches one of the fourteen designated
+    implementations, so excluding some other file by name would not be caught
+    here. The lost whole-set assertion is recorded in the pull request, and
+    issue #1240 tracks the wider behavioural guarantee: evidence that the
+    effective exclusions suppress no ordinary mutation opportunity elsewhere.
+    That evidence must come from cargo-mutants' selection, not from asserting
+    ``#[cfg(kani)]`` on the excluded files; a source-content check would
+    recreate the cfg evaluator this branch removed.
+    """
+    value = require_str(
+        mutation_with_block().get(EXCLUDE_GLOBS_INPUT),
+        f"jobs.mutation.with.{EXCLUDE_GLOBS_INPUT}",
+    )
+    globs = [glob.strip() for glob in value.split(",") if glob.strip()]
+    assert globs, (
+        f"jobs.mutation.with.{EXCLUDE_GLOBS_INPUT} must name at least one "
+        f"path; got {value!r}"
+    )
+    for glob in globs:
+        assert not any(char in glob for char in "*?["), (
+            "an exclusion must name one literal file, not a wildcard set: a "
+            f"pattern removes files the caller never enumerated; got {glob!r}"
+        )
+        assert glob.endswith(".rs"), (
+            "an exclusion must name a Rust source file rather than a "
+            f"directory; got {glob!r}"
+        )
+        assert "/" in glob, (
+            "an exclusion must be a repository-relative path. cargo-mutants "
+            "expands a selector with no separator to `**/<name>`, so a bare "
+            f"basename would exclude every file of that name; got {glob!r}"
+        )
 
 
 def test_install_mold_is_enabled_in_the_type_the_shared_workflow_declares() -> None:
@@ -335,8 +361,8 @@ def test_install_mold_is_enabled_in_the_type_the_shared_workflow_declares() -> N
     would be rejected, so the value's type is asserted and not just its
     truthiness.
     """
-    value = _require_str(
-        _mutation_with_block().get(INSTALL_MOLD_INPUT),
+    value = require_str(
+        mutation_with_block().get(INSTALL_MOLD_INPUT),
         f"jobs.mutation.with.{INSTALL_MOLD_INPUT}",
         "; the shared workflow declares it type: string, and a YAML boolean "
         "would be rejected at workflow-call time",
@@ -357,8 +383,8 @@ def test_setup_commands_verify_the_build_tool_pins_before_the_baseline() -> None
     printed variables are what the run log carries for the open question
     about which flag source selects the linker.
     """
-    value = _require_str(
-        _mutation_with_block().get(SETUP_COMMANDS_INPUT),
+    value = require_str(
+        mutation_with_block().get(SETUP_COMMANDS_INPUT),
         f"jobs.mutation.with.{SETUP_COMMANDS_INPUT}",
     )
     assert BUILD_TOOLS_TARGET in value, (

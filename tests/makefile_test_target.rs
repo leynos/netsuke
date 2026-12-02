@@ -61,13 +61,14 @@ use toml::Value;
 /// [`behavioural_nextest_targets_forward_both_worker_bounds`] discovers the
 /// targets that actually invoke the runner and fails when the two disagree, so
 /// a new recipe joins the contract or breaks the build.
-const NEXTEST_TARGETS: [&str; 10] = [
+const NEXTEST_TARGETS: [&str; 11] = [
     "proptest",
     "test-default-features",
     "test-documentation-contracts",
     "test-kani-check-isolation",
     "test-kani-mutations",
     "test-kani-scope-wrapper",
+    "test-mutation-selection",
     "test-nextest",
     "test-read-policy",
     "test-rfc-stdlib-coverage",

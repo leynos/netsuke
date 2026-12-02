@@ -1,4 +1,4 @@
-.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
+.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
 
 RUST_TOOLCHAIN_FILE ?= rust-toolchain.toml
 # Export this path before shell probes expand it, so Make does not interpolate
@@ -55,6 +55,12 @@ KANI_FLAGS ?=
 # for developers on other platforms. CI sets explicit cached install flags.
 KANI_INSTALL_FLAGS ?= $(if $(filter Linux-x86_64,$(KANI_HOST_TRIPLE)),,--compile)
 KANI_VERSION_FILE ?= tools/kani/VERSION
+
+# The cargo-mutants release the ordinary mutation lane installs. The shared
+# workflow declares this default; `test-mutation-selection` asserts the local
+# binary matches it, so the selection evidence and the lane agree by
+# measurement rather than by recollection.
+CARGO_MUTANTS_VERSION_FILE ?= tools/cargo-mutants/VERSION
 # The development build standard: the `mold` linker and the parallel `rustc`
 # frontend are the defaults for development, test, lint, and typecheck builds.
 # `.cargo/config.toml` carries them so a bare `cargo` invocation gets them too;
@@ -377,6 +383,29 @@ lint-default-features: check-build-tools ## Run rustdoc and Clippy with only the
 test-kani-mutations: check-build-tools | fetch ## Warm Kani's build tree and check the guard, then compile each mutation patch
 	$(GATE_RUSTFLAGS) $(CARGO) nextest run --profile kani --test kani_mutation_evidence_tests --all-features --run-ignored ignored-only -E 'test(/^prewarm::prewarm_kani_mutation_target($$|::)/) or test(/^negative::compile_kani_tree_rejects_trees_that_do_not_compile($$|::)/)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
 	$(GATE_RUSTFLAGS) $(CARGO) nextest run --profile kani --test kani_mutation_evidence_tests --all-features --run-ignored ignored-only -E 'test(/^compile_guard::every_patched_tree_compiles_under_denied_warnings($$|::)/)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
+
+# The ordinary mutation lane's selection, observed from cargo-mutants itself.
+#
+# `cargo mutants --list` enumerates without compiling or running a mutant, so
+# this answers "what would the lane mutate?" in seconds. It is a separate target
+# rather than part of `make test` for two reasons: it needs the pinned binary,
+# which the test lanes do not install, and it must not run inside the mutation
+# lane's own test invocation, where the tool would re-invoke itself once per
+# mutant.
+#
+# The version check is a measurement, not a recollection: the pin file is the
+# single place the expected release is written down.
+test-mutation-selection: check-build-tools | fetch ## Verify the ordinary lane's mutation selection against the pinned cargo-mutants
+	@version_file='$(subst ','"'"',$(CARGO_MUTANTS_VERSION_FILE))'; \
+	expected="$$(cat "$$version_file")" || { status=$$?; printf 'mutation-selection: category=pin-unreadable could not read %s\n' "$$version_file" >&2; exit "$$status"; }; \
+	command -v cargo-mutants >/dev/null 2>&1 || { printf 'mutation-selection: category=tool-missing cargo-mutants is not on PATH; install version %s\n' "$$expected" >&2; exit 1; }; \
+	actual="$$(cargo mutants --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"; \
+	if [ "$$actual" != "$$expected" ]; then \
+		printf 'mutation-selection: category=version-mismatch expected %s from %s, found %s\n' "$$expected" "$$version_file" "$${actual:-<unparsable>}" >&2; \
+		exit 1; \
+	fi; \
+	printf 'mutation-selection: target=test-mutation-selection cargo-mutants=%s\n' "$$actual" >&2
+	$(GATE_RUSTFLAGS) $(CARGO) nextest run --test mutation_selection_tool_tests --all-features --run-ignored all $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
 
 # The first uv run mirrors the exact Cuprum/Cyclopts pins in
 # scripts/kani_proof_scope.py's PEP 723 metadata. The second uses compatible
