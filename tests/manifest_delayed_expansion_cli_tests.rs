@@ -286,6 +286,19 @@ fn delayed_path_expansion_at_the_exact_ceiling_generates_output() -> Result<()> 
     Ok(())
 }
 
+/// Assert one graph-validating query refuses an over-budget expansion.
+fn assert_query_rejects_over_budget(subcommand: &[&str], use_flag: bool, json: bool) -> Result<()> {
+    let limit = host_expansion_bytes() - 1;
+    let outcome = run_query(QueryRun {
+        manifest: &query_expansion_manifest(),
+        subcommand,
+        use_flag,
+        limit,
+        json,
+    })?;
+    assert_query_budget_failure(&outcome, limit, json)
+}
+
 /// `help targets` charges delayed expansion from the effective budget.
 #[rstest]
 #[case::cli_flag_human(true, false)]
@@ -296,15 +309,7 @@ fn help_targets_enforces_delayed_expansion_before_listing(
     #[case] use_flag: bool,
     #[case] json: bool,
 ) -> Result<()> {
-    let limit = host_expansion_bytes() - 1;
-    let outcome = run_query(QueryRun {
-        manifest: &query_expansion_manifest(),
-        subcommand: &["help", "targets"],
-        use_flag,
-        limit,
-        json,
-    })?;
-    assert_query_budget_failure(&outcome, limit, json)
+    assert_query_rejects_over_budget(&["help", "targets"], use_flag, json)
 }
 
 /// `netsuke check` charges delayed expansion from the effective budget.
@@ -318,15 +323,7 @@ fn check_enforces_delayed_expansion_before_analysis(
     #[case] use_flag: bool,
     #[case] json: bool,
 ) -> Result<()> {
-    let limit = host_expansion_bytes() - 1;
-    let outcome = run_query(QueryRun {
-        manifest: &query_expansion_manifest(),
-        subcommand: &["check"],
-        use_flag,
-        limit,
-        json,
-    })?;
-    assert_query_budget_failure(&outcome, limit, json)
+    assert_query_rejects_over_budget(&["check"], use_flag, json)
 }
 
 /// `help targets` admits an expansion equal to the ceiling and lists the target.
