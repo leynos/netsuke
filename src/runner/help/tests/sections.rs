@@ -29,9 +29,9 @@ fn manifest_with_sections(has_actions: bool, has_targets: bool) -> NetsukeManife
 
 /// Render the catalogue under en-US and return its isolate-normalized bytes.
 fn render_sections_catalogue(manifest: &NetsukeManifest) -> Result<String> {
-    render_catalogue_with_locale("en-US", manifest, |manifest| {
+    render_catalogue_with_locale("en-US", manifest, |parsed_manifest| {
         let prefs = theme_prefs(ThemePreference::Unicode);
-        let rendered = render_text_string(&build_catalogue(manifest), prefs)?;
+        let rendered = render_text_string(&build_catalogue(parsed_manifest), prefs)?;
         Ok(normalize_fluent_isolates(&rendered))
     })
 }
@@ -64,7 +64,7 @@ fn text_catalogue_renders_exact_section_boundaries(
         rendered.ends_with('\n') && !rendered.ends_with("\n\n"),
         "catalogue output must end with exactly one newline: {rendered:?}"
     );
-    let expected_separators = if has_actions && has_targets { 1 } else { 0 };
+    let expected_separators = usize::from(has_actions && has_targets);
     ensure!(
         rendered.matches("\n\n").count() == expected_separators,
         "catalogue should contain {expected_separators} blank separator(s), got {rendered:?}"
