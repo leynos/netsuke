@@ -1088,9 +1088,9 @@ list of strings.
 
 ### Rely on phony and always work running
 
-An `actions` entry and a target with `phony: true` declare that the name is not
-a file. Netsuke publishes that name to Ninja as a native `phony` alias over a
-generated output beneath `.netsuke/phony`, so:
+An executable `actions` entry and a target with `phony: true` declare that the
+name is not a file. Netsuke publishes that name to Ninja as a native `phony`
+alias over a generated output beneath `.netsuke/phony`, so:
 
 - the recipe runs every time the target is reached, including after a
   successful run;
@@ -1104,6 +1104,10 @@ generated output beneath `.netsuke/phony`, so:
   outputs' parent directories just before that recipe runs. Preparation belongs
   to the edge, so a target the build does not reach creates nothing, and a
   prerequisite that creates the same directory still runs first.
+
+A dependency-only aggregate — an entry whose `deps` are its whole operation —
+is already a native `phony` node and gets no generated output, so the bullets
+above describe executable actions and targets only.
 
 A `depfile` on an executable phony action is a rule binding, so the hidden
 statement inherits it. Without a `deps` binding, Ninja reads the depfile at
