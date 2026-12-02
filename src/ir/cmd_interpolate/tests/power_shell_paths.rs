@@ -29,15 +29,12 @@ fn assert_power_shell_path_interpolation(
     let inputs = [Utf8PathBuf::from(input_path)];
     let outputs = [Utf8PathBuf::from(output_path)];
     let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::PowerShell);
-    let interpolation = interpolate_command_with_bindings(
+    let command = interpolate_command_with_bindings(
         &format!("Copy-Item {INS_TOKEN} {OUTS_TOKEN}"),
         &bindings,
         &mut fresh_budget(),
-    );
-    assert!(interpolation.is_ok(), "{expect_message}: {interpolation:?}");
-    let Ok(command) = interpolation else {
-        return;
-    };
+    )
+    .expect(expect_message);
     assert_eq!(command, expected_command);
 }
 /// Verify that PowerShell-specific escaped double quotes bypass POSIX syntax checks.

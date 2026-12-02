@@ -98,22 +98,7 @@ pub(super) fn assert_both_traversals_lower_with(
     bindings: &CommandBindings,
     lowering: &Lowering<'_>,
 ) {
-    let mut budget = RecipeExpansionBudget::default();
-    let command = substitute(
-        recipe.0,
-        BindingCharge {
-            bindings,
-            budget: &mut budget,
-        },
-    );
-    let script = substitute_script(
-        recipe.0,
-        BindingCharge {
-            bindings,
-            budget: &mut budget,
-        },
-    );
-    for result in [command, script] {
+    for result in lower_both(recipe.0, bindings) {
         let lowered = result.expect(lowering.rule);
         assert_eq!(lowered, lowering.text, "{}", lowering.rule);
     }
@@ -145,22 +130,7 @@ pub(super) fn assert_both_traversals_reject(
 ) {
     let _en_localizer = test_support::en_localizer();
     let bindings = CommandBindings::new(&[], &[], shell);
-    let mut budget = RecipeExpansionBudget::default();
-    let command = substitute(
-        recipe.0,
-        BindingCharge {
-            bindings: &bindings,
-            budget: &mut budget,
-        },
-    );
-    let script = substitute_script(
-        recipe.0,
-        BindingCharge {
-            bindings: &bindings,
-            budget: &mut budget,
-        },
-    );
-    for result in [command, script] {
+    for result in lower_both(recipe.0, &bindings) {
         let error = result.expect_err(rule);
         assert!(
             matches!(error, IrGenError::InvalidCommand { .. }),

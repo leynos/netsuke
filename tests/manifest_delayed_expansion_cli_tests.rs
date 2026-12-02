@@ -12,7 +12,7 @@ use anyhow::{Context, Result, ensure};
 use assert_cmd::{Command, cargo::cargo_bin_cmd};
 use netsuke::ir::INS_TOKEN;
 use rstest::rstest;
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
 use test_support::{fluent::normalize_fluent_isolates, fs as test_fs};
 
 /// Stable diagnostic code for any manifest budget exhaustion.
@@ -129,8 +129,10 @@ fn assert_redacted_diagnostic(stderr: &str, stdout: &str, limit: &str) -> Result
     Ok(())
 }
 
-/// Result streams from one graph-validating query invocation.
-struct QueryOutput {
+/// Result streams and workspace from one command invocation.
+struct CommandOutput {
+    /// Workspace holding the manifest and any generated artefacts.
+    workspace: TempDir,
     /// Whether the child process exited successfully.
     success: bool,
     /// Normalized localized stderr.
@@ -139,9 +141,9 @@ struct QueryOutput {
     stdout: String,
 }
 
-/// One graph-validating query invocation and its budget configuration.
+/// One command invocation and its budget configuration.
 #[derive(Clone, Copy, Debug)]
-struct QueryRun<'a> {
+struct CommandRun<'a> {
     /// Manifest written as the workspace `Netsukefile`.
     manifest: &'a str,
     /// Subcommand and its arguments.
@@ -154,8 +156,8 @@ struct QueryRun<'a> {
     json: bool,
 }
 
-/// Run one graph-validating query with the delayed-expansion ceiling.
-fn run_query(run: QueryRun<'_>) -> Result<QueryOutput> {
+/// Run one command with the delayed-expansion ceiling.
+fn run_command(run: CommandRun<'_>) -> Result<CommandOutput> {
     let workspace = tempdir().context("create query workspace")?;
     test_fs::write(workspace.path().join("operator.toml"), "")?;
     test_fs::write(workspace.path().join("Netsukefile"), run.manifest)?;
@@ -174,17 +176,18 @@ fn run_query(run: QueryRun<'_>) -> Result<QueryOutput> {
     let output = command
         .args(run.subcommand)
         .output()
-        .context("run a graph-validating query")?;
-    Ok(QueryOutput {
+        .context("run a netsuke command")?;
+    Ok(CommandOutput {
+        workspace,
         success: output.status.success(),
         stderr: normalize_fluent_isolates(&String::from_utf8_lossy(&output.stderr)),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
     })
 }
 
-/// Assert one query refused its expansion without writing result output.
-fn assert_query_budget_failure(outcome: &QueryOutput, limit: usize, json: bool) -> Result<()> {
-    ensure!(!outcome.success, "an over-budget query must fail");
+/// Assert one command refused its expansion without writing result output.
+fn assert_budget_failure(outcome: &CommandOutput, limit: usize, json: bool) -> Result<()> {
+    ensure!(!outcome.success, "an over-budget command must fail");
     let limit_text = limit.to_string();
     if json {
         assert_json_budget_code(&outcome.stderr)?;
@@ -208,40 +211,17 @@ fn delayed_path_expansion_is_enforced_before_output(
     #[case] use_flag: bool,
     #[case] json: bool,
 ) -> Result<()> {
-    let workspace = tempdir().context("create delayed-expansion workspace")?;
-    test_fs::write(workspace.path().join("operator.toml"), "")?;
-    test_fs::write(
-        workspace.path().join("Netsukefile"),
-        delayed_expansion_manifest(),
-    )?;
-    let limit = (host_expansion_bytes() - 1).to_string();
-    let mut command = cargo_bin_cmd!("netsuke");
-    command.current_dir(workspace.path()).env_clear().args([
-        "--config",
-        "operator.toml",
-        "--locale",
-        "en-US",
-    ]);
-    configure_budget(&mut command, use_flag, &limit);
-    if json {
-        command.arg("--json");
-    }
-    let output = command
-        .args(["generate", "--output", "build.ninja"])
-        .output()
-        .context("run generate with a delayed-expansion ceiling")?;
-    let stderr = normalize_fluent_isolates(&String::from_utf8_lossy(&output.stderr));
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let limit = host_expansion_bytes() - 1;
+    let outcome = run_command(CommandRun {
+        manifest: &delayed_expansion_manifest(),
+        subcommand: &["generate", "--output", "build.ninja"],
+        use_flag,
+        limit,
+        json,
+    })?;
+    assert_budget_failure(&outcome, limit, json)?;
     ensure!(
-        !output.status.success(),
-        "over-budget delayed expansion must fail"
-    );
-    if json {
-        assert_json_budget_code(&stderr)?;
-    }
-    assert_redacted_diagnostic(&stderr, &stdout, &limit)?;
-    ensure!(
-        !workspace.path().join("build.ninja").exists(),
+        !outcome.workspace.path().join("build.ninja").exists(),
         "delayed-expansion failure must precede generated output"
     );
     Ok(())
@@ -250,34 +230,19 @@ fn delayed_path_expansion_is_enforced_before_output(
 /// An expansion equal to the ceiling is admitted and generates output.
 #[test]
 fn delayed_path_expansion_at_the_exact_ceiling_generates_output() -> Result<()> {
-    let workspace = tempdir().context("create exact-ceiling workspace")?;
-    test_fs::write(workspace.path().join("operator.toml"), "")?;
-    test_fs::write(
-        workspace.path().join("Netsukefile"),
-        delayed_expansion_manifest(),
-    )?;
-    let output = cargo_bin_cmd!("netsuke")
-        .current_dir(workspace.path())
-        .env_clear()
-        .args([
-            "--config",
-            "operator.toml",
-            "--locale",
-            "en-US",
-            "--manifest-rendered-manifest-bytes",
-            &host_expansion_bytes().to_string(),
-            "generate",
-            "--output",
-            "build.ninja",
-        ])
-        .output()
-        .context("run generate at the exact delayed-expansion ceiling")?;
-    let stderr = normalize_fluent_isolates(&String::from_utf8_lossy(&output.stderr));
+    let outcome = run_command(CommandRun {
+        manifest: &delayed_expansion_manifest(),
+        subcommand: &["generate", "--output", "build.ninja"],
+        use_flag: true,
+        limit: host_expansion_bytes(),
+        json: false,
+    })?;
     ensure!(
-        output.status.success(),
-        "an expansion equal to the ceiling must generate output: {stderr}"
+        outcome.success,
+        "an expansion equal to the ceiling must generate output: {}",
+        outcome.stderr
     );
-    let ninja = test_fs::read_to_string(workspace.path().join("build.ninja"))
+    let ninja = test_fs::read_to_string(outcome.workspace.path().join("build.ninja"))
         .context("read the admitted Ninja bundle")?;
     ensure!(
         ninja.contains(DELAYED_INPUT_PREFIX),
@@ -289,14 +254,14 @@ fn delayed_path_expansion_at_the_exact_ceiling_generates_output() -> Result<()> 
 /// Assert one graph-validating query refuses an over-budget expansion.
 fn assert_query_rejects_over_budget(subcommand: &[&str], use_flag: bool, json: bool) -> Result<()> {
     let limit = host_expansion_bytes() - 1;
-    let outcome = run_query(QueryRun {
+    let outcome = run_command(CommandRun {
         manifest: &query_expansion_manifest(),
         subcommand,
         use_flag,
         limit,
         json,
     })?;
-    assert_query_budget_failure(&outcome, limit, json)
+    assert_budget_failure(&outcome, limit, json)
 }
 
 /// `help targets` charges delayed expansion from the effective budget.
@@ -329,7 +294,7 @@ fn check_enforces_delayed_expansion_before_analysis(
 /// `help targets` admits an expansion equal to the ceiling and lists the target.
 #[test]
 fn help_targets_admits_the_exact_ceiling() -> Result<()> {
-    let outcome = run_query(QueryRun {
+    let outcome = run_command(CommandRun {
         manifest: &query_expansion_manifest(),
         subcommand: &["help", "targets"],
         use_flag: true,
@@ -353,7 +318,7 @@ fn help_targets_admits_the_exact_ceiling() -> Result<()> {
 #[cfg(feature = "lint")]
 #[test]
 fn check_admits_the_exact_ceiling() -> Result<()> {
-    let outcome = run_query(QueryRun {
+    let outcome = run_command(CommandRun {
         manifest: &query_expansion_manifest(),
         subcommand: &["check"],
         use_flag: true,
