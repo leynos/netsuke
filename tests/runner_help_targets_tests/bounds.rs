@@ -42,7 +42,10 @@ const LONG_ROW_DESCRIPTION: &str = "Long row description";
 /// `/etc/xdg` when `XDG_CONFIG_DIRS` is unset, so that variable names an absent
 /// directory inside the temporary workspace rather than the host's system
 /// configuration.
-fn help_targets_command(temp_path: &Utf8Path, manifest_path: &Utf8Path) -> std::process::Command {
+pub(super) fn help_targets_command(
+    temp_path: &Utf8Path,
+    manifest_path: &Utf8Path,
+) -> std::process::Command {
     let isolated_config_dirs = temp_path.join(".netsuke-absent-xdg-config-dirs");
     let mut command = std::process::Command::new(assert_cmd::cargo::cargo_bin("netsuke"));
     command

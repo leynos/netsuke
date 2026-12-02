@@ -28,6 +28,7 @@ mod bounds;
 mod graph_json_tests;
 mod property;
 mod render_string;
+mod sections;
 mod streaming;
 use render_string::{render_json_string, render_text_string};
 
