@@ -555,11 +555,12 @@ What went differently, and why:
   `UnsafeNinjaValue`, which has other causes. `observe` now proves attribution
   by re-emitting a clone with every unresolved recipe replaced.
 
-Not done, and recorded as such:
+Evidence recorded late, and one budget deviation:
 
-- Seeded faults `SF-3`, `SF-3b`, `SF-4`, and `SF-9` were run on 2026-12-01 and
-  are all rejected; `SF-9` additionally required closing a coverage gap in the
-  generated domain. Transcripts are `/tmp/fault-sweep-4.out` and
+- The last four seeded faults were run after the first pass. `SF-3`, `SF-3b`,
+  `SF-4`, and `SF-9` were each applied, rejected by their named cases, and
+  reverted on 2026-12-01; `SF-9` additionally required closing a coverage gap
+  in the generated domain. Transcripts are `/tmp/fault-sweep-4.out` and
   `/tmp/sf9d.out`, and every planned fault now has its recorded evidence.
 - Local gates: `make check-fmt`, `make lint`, `make doc-coverage`,
   `make markdownlint`, `make nixie`, `make test`, `make lint-default-features`,
@@ -569,7 +570,7 @@ Not done, and recorded as such:
   every push; pull request 1195's checks are the authoritative record for the
   final head.
 - The plan's stated budget of 3,800 code lines was exceeded; see the delta note
-  in `Progress`.
+  in `Progress`. That is a deviation from the plan, not an undelivered item.
 
 Lessons:
 
