@@ -72,7 +72,15 @@ impl BuildGraph {
     }
 
     /// Store `edge` once in Kani's bounded graph model.
+    ///
+    /// Skipped by `cargo-mutants`: this implementation exists only under
+    /// `cfg(kani)`, so it is absent from the binaries the ordinary test lane
+    /// runs and no mutation of it could ever fail a test there. Its
+    /// `cfg(not(kani))` counterpart above stays selected. Proof-only behaviour
+    /// is verified by the Kani lane, which judges it by proving harnesses
+    /// rather than by running tests.
     #[cfg(kani)]
+    #[mutants::skip]
     pub fn insert_edge(&mut self, edge: BuildEdge) -> EdgeId {
         self.insert_canonical_edge(edge)
     }
@@ -133,7 +141,12 @@ impl BuildGraph {
     }
 
     /// Return the bounded output index for Kani lowering harnesses.
+    ///
+    /// Skipped by `cargo-mutants` for the same reason as
+    /// [`Self::insert_edge`]: this accessor is compiled only under `cfg(kani)`,
+    /// so the ordinary test lane never links it and cannot observe a mutation.
     #[cfg(kani)]
+    #[mutants::skip]
     pub(super) fn output_index(&self) -> &IrHashMap<Utf8PathBuf, EdgeId> {
         &self.targets
     }
