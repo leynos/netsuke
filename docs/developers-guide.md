@@ -7016,14 +7016,47 @@ validates:
 
 - the `uses:` reference targets `mutation-cargo.yml` pinned to a full,
   lowercase-hex commit SHA;
-- the `with:` block carries exactly the expected configuration (the
-  `#[cfg(kani)]` module excludes and `--all-features`);
+- the `with:` block carries the expected configuration: `--all-features`,
+  `install-mold` enabled as the string `"true"` the shared workflow declares,
+  and a `setup-commands` block that runs `make check-build-tools` before the
+  baseline; `cargo-mutants-version` must equal `tools/cargo-mutants/VERSION`;
+- `exclude-globs` is checked for shape rather than pinned: each entry must be
+  one literal, repository-relative `.rs` path, while
+  `make test-mutation-selection` observes the lane's actual selection for the
+  fourteen designated implementations in `src/ir/graph/mod.rs`;
+- that `setup-commands` block also records how the worker resolves its
+  linker: `cargo -Zunstable-options config get target` shows the configuration
+  the worker discovered, `test -x .cargo/mold-linker` shows the wrapper the
+  `linker` key names is present and executable, and a `printf` per variable
+  reports `RUSTFLAGS`, `CARGO_ENCODED_RUSTFLAGS`, and `NETSUKE_PLATFORM_LINKER`
+  in the run log, so a run that selected the wrong linker can be diagnosed from
+  its log rather than inferred;
 - job permissions are least-privilege (`contents: read`, `id-token: write`)
   and the workflow-level default token scope is empty;
 - `concurrency` serializes runs per ref without cancelling one in progress;
   and
 - the triggers keep the daily schedule and a plain `workflow_dispatch` with
   no legacy branch input.
+
+The caller must never assign any of those reported variables — `RUSTFLAGS`,
+`CARGO_ENCODED_RUSTFLAGS`, or `NETSUKE_PLATFORM_LINKER` — at any scope: not on
+the workflow, a job, a step, or a reusable-workflow argument. The shared
+workflow's own `setup-rust` step exports `RUSTFLAGS` in the worker; the caller
+must not add another assignment. An assigned `RUSTFLAGS` displaces every
+`rustflags` table in `.cargo/config.toml`, which drops the other flags those
+tables carry — including `-Zthreads=8` — but it does not remove mold selection,
+because the `linker` key still invokes the wrapper. Setting
+`NETSUKE_PLATFORM_LINKER=1` is what removes that selection. Either assignment
+stops the worker matching the standard this workflow exists to exercise.
+Printing the variables is not assigning them: `printf` reads a value without
+setting one. The rule is enforced by
+[`tests/workflow_contracts/mutation_caller_variables.py`](../tests/workflow_contracts/mutation_caller_variables.py),
+which names the variables and walks the parsed workflow for them at every
+scope, and
+[`tests/workflow_contracts/mutation_caller_guard_test.py`](../tests/workflow_contracts/mutation_caller_guard_test.py),
+which holds the guard and a parametrized negative control that seeds an
+override for each name. Both modules run under the same
+`make test-workflow-contracts` target as the caller test.
 
 Before merging this mutation-testing workflow documentation change, follow the
 authoritative [Quality gates](#quality-gates) guidance and record the output of
@@ -7543,9 +7576,12 @@ separate metadata emission; no raw rustc metadata flag is used.
 The [`mold`] linker and the parallel `rustc` frontend (`-Zthreads=8`) are the
 **defaults** for development, test, lint, and typecheck builds. They are
 committed to `.cargo/config.toml`, which Cargo auto-discovers, so a bare
-`cargo build` in the repository gets them as well as every Make target. Release
-and coverage builds are excluded, and the exclusions are enforced rather than
-assumed; see *Exclusions* below.
+`cargo build` in the repository gets them as well as every Make target. The
+Linux table also names a repository-owned `linker` wrapper, which keeps mold
+selected when a caller exports its own `RUSTFLAGS`; see *Selection survives an
+exported `RUSTFLAGS`* below. Release, packaging, coverage, and Kani builds are
+excluded, and the exclusions are enforced rather than assumed; see *Exclusions*
+below.
 
 The Cranelift codegen backend is deliberately **not** part of the standard, and
 a contract refuses one. See *Why Cranelift is not part of the standard* below
@@ -7554,8 +7590,10 @@ for the evidence.
 The decision, the exclusions it carries, and the evidence behind the Cranelift
 refusal are recorded in
 [ADR-0029](adrs/adr-0029-make-mold-and-the-parallel-frontend-the-default-build.md).
-This section is the working reference; that record is why the standard takes
-this shape.
+The `linker` key and its opt-out are recorded in
+[ADR-0086](adrs/adr-0086-select-the-pinned-mold-through-cargos-linker-key.md),
+which amends it. This section is the working reference; those records are why
+the standard takes this shape.
 
 [`mold`]: https://github.com/rui314/mold
 
@@ -7616,6 +7654,38 @@ The linker writes its own version into the artefact, so a build that silently
 fell back to the platform linker carries no such line. That is worth checking
 after any change to how `RUSTFLAGS` is composed, because the fallback is
 otherwise completely silent.
+
+### Selection survives an exported `RUSTFLAGS`
+
+Restating the flags covers the builds a recipe drives. It cannot cover a build
+whose caller exports `RUSTFLAGS` after the fact, and that is the mutation
+worker: the shared workflow sets `RUSTFLAGS="-D warnings"` for the whole job, so
+`-Zthreads=8` is absent there (leynos/shared-actions#544). A caller-owned
+replacement is forbidden here, because it would make the caller own a value the
+project owns, so the remaining route has to be one the export does not displace.
+
+That route is Cargo's `linker` key. Cargo passes it to `rustc` as `-C linker`,
+and an assigned `RUSTFLAGS` does not replace it the way it replaces a
+`rustflags` table. The `cfg(target_os = "linux")` table therefore names
+`.cargo/mold-linker`, a repository-owned wrapper that runs `cc -fuse-ld=mold`.
+A relative value is a config-relative path: Cargo resolves it from the
+directory that contains `.cargo`, not from the working directory, so the
+wrapper is found from a subdirectory and from cargo-mutants' copied build tree;
+that copy preserves the file's execute bit. The wrapper appends its
+`-fuse-ld=mold`, because `rustc` passes its own `-fuse-ld=lld` among the
+arguments the wrapper forwards and the last flag wins.
+
+The wrapper defaults to the development standard and stops selecting mold when
+`NETSUKE_PLATFORM_LINKER=1`. Stopping means removing mold selection, not every
+linker choice: the wrapper drops a forwarded `-fuse-ld=mold` as well as its
+own, because the configuration's `rustflags` table supplies that argument
+whenever no `RUSTFLAGS` displaces it, and it leaves any other `-fuse-ld` —
+rustc's own `-fuse-ld=lld`, for instance — untouched. The opt-out is explicit
+because assignment no longer excludes this key: the excluded shapes cannot rely
+on displacement here. Release, packaging, coverage, and the Kani lane set it;
+see *Exclusions* below. A Linux contributor without the pinned mold still gets
+a failure at link, never a silent fallback: `cc` is told to use mold and
+reports that it cannot find it.
 
 ### Toolchain contract
 
@@ -7700,12 +7770,16 @@ That placement is the mechanism: the standard applies to every build in the
 repository whether or not it went through a Make target, which is what makes it
 a default rather than an opt-in.
 
-The file carries three settings and nothing else:
+The file carries four settings and nothing else:
 
 - `-Zthreads=8` in `[build] rustflags`;
 - the same flag repeated in a `cfg(target_os = "linux")` table, beside
   `-Clink-arg=-fuse-ld=mold`. The repetition is required, not redundant: see
   *Why the flags are written down twice* above;
+- `linker = ".cargo/mold-linker"` in that same table. It is the one setting an
+  exported `RUSTFLAGS` does not displace, which is what keeps mold selected on
+  a worker that exports its own flags; see *Selection survives an exported
+  `RUSTFLAGS`* above;
 - `embed-metadata = false` in `[unstable]`, the native Cargo key that the
   Concordat `rust-dev-build-footprint` rule requires on dated nightlies from
   2026-07-31. It is a Cargo setting, not a `rustc` flag, so it does not
@@ -7720,7 +7794,10 @@ standard* below.
 Adding anything else to that file applies it to release and coverage builds
 too. A setting that is only safe for the development loop does not belong
 there; put it in the Makefile's composed `RUSTFLAGS` instead, where a target
-chooses whether to take it.
+chooses whether to take it. The `linker` key is the deliberate exception, and
+it is the exception precisely because assignment does not displace it: its
+exclusions are the explicit `NETSUKE_PLATFORM_LINKER=1` opt-out rather than
+displacement, and contracts assert each one.
 
 The file once carried the Polonius flag and was deleted when the pinned nightly
 began enabling the analysis by default. It must not carry one now: the analysis
@@ -7729,23 +7806,45 @@ file among others to keep the directive from returning.
 
 ### Exclusions
 
-Two build shapes are excluded from the standard, and each exclusion works by a
-different mechanism.
+Three build shapes are excluded from the standard, and each exclusion works by
+two mechanisms: it assigns `RUSTFLAGS`, which displaces the configuration's
+`rustflags` tables, and it sets an explicit opt-out for the `linker` key, which
+that assignment does not displace. The assignment removes only the flags the
+configuration supplied. The release and Kani recipes compose the caller's
+inherited value (`RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }…"`), so a flag the
+caller already exported, such as `-Zthreads=8`, survives there.
 
 **Release and packaging.** A `[target.*]` table applies to every profile, so
 `make release` assigns `RUSTFLAGS` — to the caller's inherited value, or to
 nothing — because *assigning it at all* is what displaces the configuration's
-tables. A recipe that left the variable unset would ship an artefact built with
-the parallel frontend and `mold`. On CI the release lanes are already covered,
-because `setup-rust` exports `RUSTFLAGS` for the whole job.
+`rustflags` tables. A recipe that left the variable unset would ship an
+artefact built with the parallel frontend. On CI the release lanes are already
+covered, because `setup-rust` exports `RUSTFLAGS` for the whole job. The
+`linker` key survives that assignment, so the release recipe and both packaging
+lanes also set `NETSUKE_PLATFORM_LINKER=1`; without it the shipped artefact
+would still link with `mold`. The packaged Linux builds run inside a `cross`
+container, and `cross` forwards only a short allowlist of host variables, so
+`Cross.toml` passes the opt-out through; otherwise the variable would stop at
+the container boundary.
+
+The opt-out is necessary but was not sufficient on the packaging lane. That job
+also runs a nested Cargo build in the checkout, for `cargo-orthohelp`, and a
+run failed with `collect2: fatal error: cannot find 'ld'` — the signature of a
+wrapper that fell through to `mold` on a runner that installs none, because the
+variable did not reach the nested tool. The lane therefore also runs
+`make install-build-tools` and puts the prefix on `PATH` before that step, as
+every other Linux lane does. The shipped artefact is unaffected: it is linked by
+`cross` in its own container, whose target linker outranks the configuration
+key.
 
 **Coverage.** A build whose output is a measurement is a reproducibility claim,
 so it takes neither the parallel frontend nor the linker change. Both coverage
 steps assign `RUSTFLAGS` at the step itself rather than inheriting it from the
 toolchain action, so the exclusion is visible where it applies and a contract
-has something to read. `tests/workflow_contracts/build_standard_wiring_test.py`
-asserts the assignment and, separately, that no excluded flag appears; the two
-fail to different edits.
+has something to read. Both also set `NETSUKE_PLATFORM_LINKER=1` for the same
+reason as release. `tests/workflow_contracts/build_standard_wiring_test.py`
+asserts the assignment, the opt-out, and, separately, that no excluded flag
+appears; the three fail to different edits.
 
 The coverage lanes install the pinned `mold` all the same, with
 `make install-build-tools` ahead of the coverage step. The measured build never
@@ -7761,6 +7860,18 @@ later step alike (ADR-0039). `tests/workflow_contracts/nextest_lane_rules.py`
 derives those jobs from the workflows and the Makefile rather than listing
 them, and `tests/workflow_contracts/nextest_lane_mold_test.py` proves each
 clause by mutation.
+
+**Kani.** `KANI_RUSTFLAGS` denies warnings but takes none of the standard:
+`cargo kani` drives `rustc` through `kani-compiler` on its own bundled
+toolchain, where `-Zthreads=8` and `-fuse-ld=mold` would neither apply nor be
+honoured. It keeps the caller's inherited flags by assigning
+`RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }-D warnings"`, and that assignment
+displaces the `rustflags` tables; because it does not displace the `linker`
+key, the variable also sets `NETSUKE_PLATFORM_LINKER=1`.
+[ADR-0086](adrs/adr-0086-select-the-pinned-mold-through-cargos-linker-key.md)
+records the wrapper and its opt-out, and
+`tests/makefile_test_target/rustflags.rs` holds `KANI_RUSTFLAGS` to both
+policies.
 
 ### Why Cranelift is not part of the standard
 
@@ -8025,17 +8136,19 @@ test run no faster), so there is no case for adopting it.
   overrides every `rustflags` table in a Cargo configuration file, which is
   precisely why the Makefile restates the flags rather than relying on the
   file. Exporting `RUSTFLAGS` in the shell no longer silences the linker for
-  these targets, because they compose rather than replace; it does still
-  silence it for a bare `cargo build`.
+  these targets, because they compose rather than replace, and a bare
+  `cargo build` keeps it too: the exported value displaces the `rustflags`
+  tables, but not the `linker` key, so the wrapper still selects mold.
 - **`RUSTDOC_FLAGS`.** Make defaults this caller-overridable variable to
   `--cfg docsrs -D warnings` and exports it as Cargo's supported `RUSTDOCFLAGS`
   environment variable for `make doctest`, the rustdoc stage of
   `make lint-clippy`, and `make doc-coverage`. The unsupported `RUSTDOC_FLAGS`
   name is not exported, so Cargo cannot warn about it. Caller overrides retain
   their literal contents, including quotes in Rust `--cfg` values.
-- **Release, packaging, and coverage.** See *Exclusions* above. These are the
-  two shapes the standard must not reach, and each is held out by a different
-  mechanism.
+- **Release, packaging, coverage, and Kani.** See *Exclusions* above. These are
+  the three shapes the standard must not reach, and each is held out by two
+  mechanisms: an assigned `RUSTFLAGS` displaces the `rustflags` tables, and an
+  explicit `NETSUKE_PLATFORM_LINKER=1` opts out of the `linker` key.
 - **Formal verification.** Kani manages its own supporting nightly toolchain
   during `cargo kani setup`, and drives `rustc` through `kani-compiler`.
   Reading the compiler invocations a `cargo kani` run produces shows

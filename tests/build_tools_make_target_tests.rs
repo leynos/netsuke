@@ -265,6 +265,10 @@ fn a_failed_gate_invokes_cargo_not_at_all(#[case] target: &str) -> Result<()> {
 #[rstest]
 #[case("build")]
 #[case("test-nextest")]
+// `doctest` is here because the accepted plan named it: the same preflight
+// must stop the doctest target before Cargo runs, and drifted coverage is not
+// implied by the missing-mold case in `build_tools_check_tests.rs`.
+#[case("doctest")]
 fn a_drifting_mold_invokes_cargo_not_at_all(#[case] target: &str) -> Result<()> {
     let sandbox = Sandbox::new()?;
     sandbox.write_rustup(&pinned_toolchain()?)?;
