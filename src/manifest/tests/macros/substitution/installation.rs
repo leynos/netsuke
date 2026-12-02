@@ -263,6 +263,7 @@ fn invalid_installations_are_rejected() -> AnyResult<()> {
 #[case::nested_map("{{ {'x': {}} and greet() }}")]
 #[case::raw_block("{% raw %}{{ '{% endraw %}{{ greet() }}")]
 #[case::embedded_statement("{% raw %}{% ignored {% endraw %}{{ greet() }}{{ \"{% endraw %}\" }}")]
+#[case::control_marker_spacing("{% raw %}{% endraw + %}{{ '{% endraw %}{{ greet() }}")]
 fn stand_in_scanner_cannot_be_bypassed(#[case] body: &'static str) -> AnyResult<()> {
     let definitions = [definition("greet(name)", "Hello {{ name }}")];
     let doubles = [substitute("greet", "stub()", body)];

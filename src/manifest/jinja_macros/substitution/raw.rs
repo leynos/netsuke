@@ -5,6 +5,12 @@
 //! opening tag with the next `%}`. These helpers locate that terminator so the
 //! scanner can skip the whole block. They are pure functions over characters
 //! and hold no engine state.
+//!
+//! Tag recognition mirrors the engine's own `skip_basic_tag` grammar: one
+//! optional whitespace-control marker may follow `{%` on the terminator only,
+//! and a trailing marker must abut `%}` with no intervening space. Accepting a
+//! marker separated from `%}` would end a raw block early, leaving the
+//! scanner's view of what is code different from the engine's.
 
 use super::scan::{find_index, is_identifier_continue};
 
@@ -13,18 +19,12 @@ use super::scan::{find_index, is_identifier_continue};
 /// `MiniJinja` ignores interior syntax until `{% endraw %}`, and finds the
 /// terminator by examining each `{%` independently rather than pairing the
 /// opening tag with the next `%}`. The scan therefore advances past every
-/// `{%` in raw text until one names `endraw`.
+/// `{%` in raw text until one matches the engine's terminator grammar.
 pub(super) fn raw_block_end(characters: &[char], index: usize) -> Option<usize> {
-    if characters.get(index) != Some(&'{') || characters.get(index + 1) != Some(&'%') {
-        return None;
-    }
-    let open_end = statement_end(characters, index)?;
-    if tag_content(characters, index, open_end)? != "raw" {
-        return None;
-    }
+    let open_end = basic_tag_end(characters, index, "raw", false)?;
     let mut search = open_end;
     while let Some(candidate) = next_statement(characters, search) {
-        if let Some(end) = endraw_end(characters, candidate) {
+        if let Some(end) = basic_tag_end(characters, candidate, "endraw", true) {
             return Some(end);
         }
         search = candidate + 2;
@@ -32,16 +32,33 @@ pub(super) fn raw_block_end(characters: &[char], index: usize) -> Option<usize> 
     None
 }
 
-/// Return the index just past `{% endraw %}` at `index`, if it is one.
-fn endraw_end(characters: &[char], index: usize) -> Option<usize> {
+/// Match `MiniJinja`'s `skip_basic_tag` grammar at `index`.
+///
+/// The engine strips one optional control marker after `{%` only when
+/// `allow_leading_control` is set: `endraw` accepts it, but the opening `raw`
+/// tag does not. The name is followed by optional ASCII whitespace, one
+/// optional trailing marker, and then `%}` with nothing between.
+fn basic_tag_end(
+    characters: &[char],
+    index: usize,
+    name: &str,
+    allow_leading_control: bool,
+) -> Option<usize> {
     if characters.get(index) != Some(&'{') || characters.get(index + 1) != Some(&'%') {
         return None;
     }
-    let mut cursor = skip_tag_controls(characters, index + 2);
-    if !matches_word(characters, cursor, "endraw") {
+    let mut cursor = index + 2;
+    if allow_leading_control && matches!(characters.get(cursor), Some('-' | '+')) {
+        cursor += 1;
+    }
+    cursor = skip_ascii_whitespace(characters, cursor);
+    if !matches_word(characters, cursor, name) {
         return None;
     }
-    cursor = skip_tag_controls(characters, cursor + "endraw".len());
+    cursor = skip_ascii_whitespace(characters, cursor + name.len());
+    if matches!(characters.get(cursor), Some('-' | '+')) {
+        cursor += 1;
+    }
     if characters.get(cursor) == Some(&'%') && characters.get(cursor + 1) == Some(&'}') {
         Some(cursor + 2)
     } else {
@@ -49,17 +66,16 @@ fn endraw_end(characters: &[char], index: usize) -> Option<usize> {
     }
 }
 
-/// Skip whitespace and whitespace-control markers inside a tag.
-fn skip_tag_controls(characters: &[char], mut index: usize) -> usize {
-    while characters.get(index).copied().is_some_and(is_tag_control) {
+/// Skip ASCII whitespace, as the engine's tag matcher does.
+fn skip_ascii_whitespace(characters: &[char], mut index: usize) -> usize {
+    while characters
+        .get(index)
+        .copied()
+        .is_some_and(|character| character.is_ascii_whitespace())
+    {
         index += 1;
     }
     index
-}
-
-/// Return whether `character` is tag whitespace or a whitespace-control mark.
-const fn is_tag_control(character: char) -> bool {
-    character.is_whitespace() || character == '-' || character == '+'
 }
 
 /// Return whether `word` appears at `index` and is not part of a longer name.
@@ -74,31 +90,9 @@ fn matches_word(characters: &[char], index: usize, word: &str) -> bool {
             .is_some_and(|character| is_identifier_continue(*character))
 }
 
-/// Return the index just past the `%}` that closes the statement at `open`.
-fn statement_end(characters: &[char], open: usize) -> Option<usize> {
-    find_index(characters, open + 2, |index, character| {
-        character == '%' && characters.get(index + 1) == Some(&'}')
-    })
-    .map(|index| index + 2)
-}
-
 /// Return the next `{%` at or after `from`.
 fn next_statement(characters: &[char], from: usize) -> Option<usize> {
     find_index(characters, from, |index, character| {
         character == '{' && characters.get(index + 1) == Some(&'%')
     })
-}
-
-/// Return the trimmed tag text between `open` and `end`, without controls.
-fn tag_content(characters: &[char], open: usize, end: usize) -> Option<String> {
-    let slice = characters.get(open + 2..end.checked_sub(2)?)?;
-    Some(
-        slice
-            .iter()
-            .collect::<String>()
-            .trim_matches(|character: char| {
-                character == '-' || character == '+' || character.is_whitespace()
-            })
-            .to_owned(),
-    )
 }
