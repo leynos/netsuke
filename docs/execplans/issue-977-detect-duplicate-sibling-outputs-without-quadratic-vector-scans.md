@@ -526,10 +526,11 @@ EP-M2/EP-M3 gates on the initial candidate (base 689d364bf, head 332744fa9):
   make lint:        exit 0 (Rustdoc, Clippy, Whitaker, Python, Actions)
   make doc-coverage: 98.40% aggregate, threshold 80%
   make test:        exit 0 (nextest workspace and doctests)
-  coderabbit review --agent --committed: 0 findings
+  coderabbit review --agent --committed: 0 findings on 970b64746
 
 EP-M3 gates on the rebased candidate (base b6498432e):
-  head a9a21efeb: doc-coverage 98.41%, markdownlint pass, kani-ir 24 of 24
+  head a9a21efeb: doc-coverage 98.41%, markdownlint pass, kani-ir 24 of 24,
+                  coderabbit review --agent --committed 0 findings
   head e0c1bba2a: check-fmt, lint, and test pass (test/fixture delta)
   head 8cfc10e60: fmt, check-fmt, and markdownlint pass (ExecPlan delta)
 ```
