@@ -3,12 +3,12 @@
 //! The reported defect was quadratic CPU work, so these tests bound the
 //! algorithm's operations rather than its wall-clock time. An injected
 //! deterministic hasher makes the membership equality count reproducible;
-//! production keeps the keyed `RandomState`. Under the test hasher, a hash-set
-//! scan performs at most one equality check per distinct output, and the
-//! stable comparison sort performs `O(m log m)` comparisons where a quadratic
-//! sort performs `m × (m − 1) / 2` on reverse-ordered input. Both bounds are
-//! far below the counts the quadratic algorithms produce, so the tests reject
-//! those algorithms for their work rather than for timing noise.
+//! production keeps the keyed `RandomState`. For the fixed 4,096-key input,
+//! the aggregate equality count is at most 4,096, and the stable comparison
+//! sort performs `O(m log m)` comparisons where a quadratic sort performs
+//! `m × (m − 1) / 2` on reverse-ordered input. Both bounds are far below the
+//! counts the quadratic algorithms produce, so the tests reject those
+//! algorithms for their work rather than for timing noise.
 
 use std::cell::Cell;
 use std::hash::{BuildHasherDefault, Hash, Hasher};
