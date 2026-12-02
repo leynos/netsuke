@@ -188,6 +188,14 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   test-default-features (6738/6738 passed, 14 skipped), test-workflow-contracts
   (2654 passed, 3 skipped), markdownlint and nixie all pass. Hosted CI has 23
   passing checks and 10 skipped by design; CodeScene approved the head.
+- [x] (2026-12-02 21:40Z) Round-two review repairs and final gates. Binary
+  tests now cover the 64/65-file `extends` boundaries and a missing
+  `NETSUKE_CONFIG` at the process boundary; the users' guide, changelog and
+  v0.1.0 migration guide are qualified and complete; the plan's budgets and
+  gate table name their bases; all five release-help artefacts are
+  byte-identical to the base render under the 0.12.0 reader; and the e2e chain
+  tests share one helper, clearing the hosted CodeScene duplication finding.
+  The ten-gate batch (`*-final8`) is green on `754661503`.
 - [x] (2026-12-02 12:45Z) Post-review repairs. The 64-file `extends` bound is
   accepted (`D10`), documented in the users' guide and changelog, and pinned at
   the 64- and 65-file boundaries. The selector test covers `--config` and
@@ -749,29 +757,31 @@ b19d19d0...f98da  docs/ortho-config-v0-11-0-migration-guide.md
 1df1d8a6...d47e1  docs/ortho-config-v0-12-0-migration-guide.md
 ```
 
-Delivered candidate `b2d0e9e62` (rebased onto main `658da22bf`), final gate
-evidence in `/tmp/netsuke-1238/logs/<gate>-final6.{out,exit,timing}`. The two
-later commits (`6438f0843` and its parent) touch only the execplan, and the
-documentation gates were re-run on `6438f0843`:
+Delivered candidate `754661503` (rebased onto main `658da22bf`), final gate
+evidence in `/tmp/netsuke-1238/logs/<gate>-final8.{out,exit,timing}`. The
+execplan-only commit that records this evidence follows the gated head and is
+validated by `make check-fmt`, `make markdownlint` and `make nixie`.
 
 ```plaintext
-check-fmt                PASS   5 s    675 Rust/Python files; 251 Markdown unchanged
-typecheck                PASS   67 s   ty check + cargo check (all targets/features)
-lint                     PASS   823 s  rustdoc, Clippy, 4 Whitaker passes, Python, YAML
-lint-default-features    PASS   444 s  rustdoc + Clippy, default features
-doc-coverage             PASS   251 s  aggregate 98.38% (80% threshold)
-test                     PASS   881 s  nextest 7127/7127, 14 skipped; doctests 224 passed, 67 ignored
-test-default-features    PASS   694 s  nextest 6743/6743, 14 skipped; same doctest totals
-test-workflow-contracts  PASS   960 s  2654 passed, 3 skipped; 70 script doctests
+check-fmt                PASS     5 s  675 Rust/Python files; 251 Markdown unchanged
+typecheck                PASS   196 s  ty check + cargo check (all targets/features)
+lint                     PASS  1406 s  rustdoc, Clippy, 4 Whitaker passes, Python, YAML
+lint-default-features    PASS   185 s  rustdoc + Clippy, default features
+doc-coverage             PASS   686 s  aggregate 98.38% (80% threshold)
+test                     PASS   513 s  nextest 7130/7130, 14 skipped; doctests 224 passed, 67 ignored
+test-default-features    PASS   190 s  nextest 6746/6746, 14 skipped; same doctest totals
+test-workflow-contracts  PASS   869 s  2654 passed, 3 skipped; 70 script doctests
 markdownlint             PASS    46 s  spelling clean; 251 files, 0 issues
 nixie                    PASS     1 s  all diagrams validated
 ```
 
-Hosted CI on the same head: 23 checks pass, 10 skipped by design, no failures;
-`Install cargo-orthohelp`, `Validate cargo-orthohelp version` and
-`Generate release help` all pass; CodeScene approved the head. CodeScene's
-local delta (`cs delta 689d364bf 75674ea6a --error-on-warnings`) reports
-`status=no-issues-found` over 16 eligible files.
+Hosted CI on the same head: 21 checks pass with one macOS build still running
+at the last observation, no failures; `Install cargo-orthohelp`,
+`Validate cargo-orthohelp version` and `Generate release help` all pass on the
+migrated-lineage heads; CodeScene reports `pass`. CodeScene's local delta
+(`cs delta` over the PR base) reports no issues; the one duplication finding
+that the hosted gate raised against the first e2e version was repaired in
+`754661503` by sharing one chain-workflow helper, and the file is back at 10.00.
 
 `EP-M1` baseline inventory at commit `7a89bd16d`, compiler
 `rustc 1.102.0-nightly (ac8310ba6 2026-11-09)` on the `nightly-2026-11-10` pin,
