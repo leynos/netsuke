@@ -1,0 +1,600 @@
+# Migrate Netsuke from OrthoConfig v0.10.0 to v0.12.0
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
+
+Status: IN PROGRESS
+
+Branch: `issue-1238-migrate-from-ortho-config-v0-10-0-to-v0-12-0`
+
+Issue: <https://github.com/leynos/netsuke/issues/1238>
+
+## Purpose / big picture
+
+Netsuke layers its command-line configuration through `ortho_config`, the
+`#[derive(OrthoConfig)]` macro, and the `cargo-orthohelp` release-help
+generator. This plan moves the repository from the published OrthoConfig
+v0.10.0 release to the published v0.12.0 release, passing through the v0.11.0
+boundary in the same change because no shipped 0.11 release is supported for
+downstream use. A user must observe exactly the behaviour they get today:
+configuration precedence (defaults < files < environment < CLI), discovery,
+localized output, generated man pages and PowerShell help, and exit status and
+stream contracts all stay as they are.
+
+The migration is observable as: `cargo tree -i ortho_config` reports 0.12.0 in
+both the root workspace and the build-script dependency graph;
+`cargo tree -i ortho_l10n` reports 0.12.0; `make test` passes with a superset
+of the pre-migration inventory; `make lint`, `make check-fmt`,
+`make doc-coverage` and `make markdownlint` pass; and `cargo-orthohelp` 0.12.0
+renders the release man page with the same documented option surface as 0.10.0.
+The three upstream release documents are vendored byte-for-byte into `docs/`
+before any code changes, so a reader can check the migration against its source.
+
+Three upstream changes could plausibly touch Netsuke, and the migration must
+record a verdict for each rather than assume immunity:
+
+1. Explicit configuration selectors now fail closed in
+   `ConfigDiscoveryBuilder::env_var`. Netsuke registers no selector with the
+   dependency and owns explicit selection itself in
+   `src/cli/discovery/selector.rs`. Verdict: inapplicable, pinned by a test.
+2. Derived loaders now report missing required values through
+   `OrthoError::MissingRequiredValues`. Netsuke composes layers itself and
+   never calls a derived loader. Verdict: inapplicable, pinned by a test.
+3. `CsvEnv` now deep-merges sibling nested environment variables. Netsuke
+   builds its environment layer from `EnvironmentLayer`, not `CsvEnv`. Verdict:
+   inapplicable, recorded and pinned.
+
+The remaining upstream changes are additive: `renderer`, `output` and
+`profile_field` documentation metadata (struct literals in
+`src/cli/release_help/` must name them), `MAX_EXTENDS_DEPTH` and
+`ExtendsDepthExceeded`, `cli_long = false` / `cli_short = false`, the
+`with_use_isolating` localizer option, and `RequiredConfigSchema`. Netsuke
+adopts only what it must to compile, and records why it declines the optional
+capabilities.
+
+## Constraints
+
+- Preserve existing behaviour for configuration precedence, file discovery,
+  localized output, generated documentation, and exit-status and stream
+  contracts. No observable behaviour may change.
+- The three imported upstream documents are byte-for-byte upstream text, and
+  the SHA-256 digests in the issue are the acceptance evidence. Do not edit
+  inside them; record relative-link mappings in `docs/contents.md` instead.
+- Retain the historical vendored guides
+  `docs/ortho-config-v0-9-0-migration-guide.md` and
+  `docs/ortho-config-v0-10-0-migration-guide.md` unchanged.
+- Keep `ortho_config`'s `serde_json` feature enabled and leave the default
+  features in place. The declared feature set is `["serde_json"]`; Cargo's
+  default features still add `toml`, and dropping either would change which
+  configuration formats the merged layer accepts.
+- Declare every dependency with a caret requirement. No wildcard or `>=`.
+- The five-layer source boundary in `build.rs` is load-bearing: `build.rs`
+  recompiles `src/cli/command.rs`, `src/cli/config/`, `src/cli/localization/`,
+  `src/host/pattern.rs`, `src/shell_selection/`, and `src/locale/catalogues.rs`
+  as a separate crate and also compiles `build_l10n_audit/`. Any new dependency
+  reachable from those files is compiled twice and must still build with only
+  `[build-dependencies]`.
+- `src/localization/keys.rs` is parsed by `build_l10n_audit`, so key-table
+  syntax must stay inside what that parser accepts.
+- No warning suppression, no `#[ignore]`, no `--ignore-rust-version`.
+- Every catalogue under `locales/<tag>/messages.ftl` (35 of them) must keep
+  passing the build-time key audit and the shared phrase corrections.
+- The imported upstream examples are upstream text and are not executed by
+  `make test-documentation-contracts`; do not add or change `tested-example`
+  markers for them.
+- Implementation begins only after the user approves the plan, unless existing
+  standing instructions already authorize execution. The task brief already
+  authorizes implementation and delivery of a draft pull request.
+
+## Tolerances (exception triggers)
+
+Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
+
+- Files: if implementation changes more than 40 non-ExecPlan files, stop and
+  escalate.
+- Code: if changes exceed 400 net lines of Rust source and tests, stop and
+  escalate.
+- Configuration: if changes exceed 150 net lines across `Cargo.toml`,
+  `Cargo.lock`, `test_support/Cargo.lock`, and `.github/workflows/`, stop and
+  escalate.
+- Documentation: if changes exceed 400 net lines of locally authored prose,
+  stop and escalate. The three vendored upstream documents and the imported
+  `docs/ortho-config-users-guide.md` replacement are excluded from this budget
+  because they are byte-for-byte upstream artefacts, not authored prose.
+- Interface: if a public `netsuke` API (as opposed to an OrthoConfig type) must
+  change signature, stop and escalate.
+- Dependencies: if the migration requires a new external crate, stop and
+  escalate.
+- Compiler: an MSRV floor increase above Rust 1.89.0, or a dated-nightly pin
+  move, is an escalation. Upstream v0.12.0 declares `rust-version = "1.89.0"`,
+  the same floor the repository already declares, so no floor change is
+  expected.
+- Iterations: if a gate still fails after 3 distinct fix attempts, stop and
+  escalate with the log.
+- Ambiguity: if the v0.12.0 guide and the repository's shipped behaviour
+  genuinely conflict, stop and present the options.
+
+## Risks
+
+- Risk: `cargo-orthohelp` 0.12.0 changes the rendered man page or the
+  PowerShell help surface, so the release-help contract tests fail. Severity:
+  medium Likelihood: medium Mitigation: the pin is bumped only after the
+  library compiles, and the existing contract tests in
+  `tests/release_help_synopsis_tests.rs`, `tests/release_help_script_tests.rs`
+  and `tests/ortho_config_metadata_snapshot_tests.rs` compare the composed
+  metadata rather than raw upstream output, so a generator-only change is
+  detected precisely.
+- Risk: new `DocMetadata` / `FieldMetadata` fields are added in a later patch
+  release inside the 0.12 line, breaking a struct literal. Severity: low
+  Likelihood: low Mitigation: the caret requirement `version = "0.12.0"`
+  accepts only 0.12.x, and the composed literal is covered by the release-help
+  tests.
+- Risk: the `Null` reset rule for append vectors (a higher layer's `null`
+  clears the accumulated vector) alters manifest-budget or fetch-policy
+  merging. Severity: medium Likelihood: low Mitigation: `src/cli/merge/` has
+  precedence property tests; run them and add a focused case for a `null`
+  override if the existing suite does not cover one.
+- Risk: the `serde_json` feature gate moves an export Netsuke uses under a
+  different `cfg`. Severity: low Likelihood: low Mitigation: the build fails
+  loudly; both `--all-features` and default-feature gates run.
+- Risk: `test_support/Cargo.lock` is a vestigial lockfile that Cargo does not
+  maintain, so `cargo update` cannot rewrite it in place. Severity: low
+  Likelihood: high Mitigation: regenerate it in an isolated copy and record the
+  procedure in `Surprises & discoveries`; if it cannot be regenerated
+  faithfully, escalate before deleting it.
+- Risk: the spelling gate rejects upstream American spellings in the new
+  vendored guides. Severity: medium Likelihood: low Mitigation: an initial
+  `typos` pass over the three files reported no findings; run the full gate
+  after committing them and add narrow full-line exceptions to
+  `typos.local.toml` only if a finding appears.
+- Risk: the v0.11.0 change making `EnvSource::current_dir` the anchor for
+  relative environment-named paths changes discovery in tests that inject
+  relative `HOME`/`XDG_CONFIG_HOME` values. Severity: medium Likelihood: medium
+  Mitigation: the discovery suite already pins candidate provenance and order;
+  run it and inspect any diff before accepting it.
+
+## Progress
+
+- [x] (2026-12-02 01:10Z) Reconnaissance of the baseline, upstream 0.11.0 and
+  0.12.0 migration guides, the intervening changelog, the upstream crate
+  sources, and the repository's OrthoConfig usage sites.
+- [x] (2026-12-02 01:17Z) Vendored the three upstream documents at
+  `00d273c3bf3fa0b8009195c67be354df907c4a41` and verified their SHA-256 digests
+  against the issue.
+- [x] (2026-12-02 01:20Z) Renamed the branch and linked the Lody session from
+  issue #1238.
+- [ ] Plan recorded and committed.
+- [ ] `EP-M1` Baseline gate inventory recorded on the unmodified tree.
+- [ ] `EP-M2` Dependency requirements and lockfiles resolved at 0.12.0.
+- [ ] `EP-M3` Source compiles; release-help metadata literals carry the new
+  fields; behavioural applicability tests added.
+- [ ] `EP-M4` Documentation, changelog and provenance records updated.
+- [ ] `EP-M5` Full gate set green; draft pull request opened.
+
+## Surprises & discoveries
+
+- Observation: only three hand-built OrthoConfig metadata literals exist in the
+  repository: `DocMetadata` in `src/cli/release_help/mod.rs`, `FieldMetadata` in
+  `src/cli/release_help/parser_fields.rs`, and the inert test fixture in
+  `src/cli/release_help/metadata_tests/mod.rs`. Evidence:
+  `grep -rn "DocMetadata\s*{\|FieldMetadata\s*{"` over `src/`, `tests/` and the
+  fixtures. Impact: the v0.11.0 and v0.12.0 source-compatibility breaks are
+  three small edits.
+- Observation: Netsuke does not use any derived loader, typed subcommand
+  loader, `CsvEnv`, `ConfigPathSelector`, or `Default`-mutating test helper
+  from OrthoConfig. It composes layers itself through `MergeComposer` and
+  `LayerComposition`, and resolves explicit configuration selection in
+  `src/cli/discovery/selector.rs`. Evidence:
+  `grep -rn "load_from_iter\|load_and_merge\|CsvEnv\|SubcmdConfigMerge\|ortho_config_test_helpers"`
+  finds no call sites. Impact: the v0.11.0 behavioural corrections are
+  inapplicable and can be pinned rather than implemented.
+- Observation: `test_support/Cargo.lock` records `ortho_config 0.8.0` and has
+  not been touched since commit `9809997f8` ("Rename the application crate to
+  netsuke-build"). The package is a workspace member, so Cargo resolves it
+  through the root `Cargo.lock` and never rewrites the nested file. Impact: the
+  file is a stale artefact; regenerating it requires an isolated copy.
+
+## Decision log
+
+- D1. Decision: migrate directly from 0.10.0 to 0.12.0 in one change rather
+  than stopping at 0.11.0. Rationale: the issue names v0.12.0 as the target,
+  and the v0.11.0 guide's required work is a strict subset of the v0.12.0
+  guide's. Date/Author: 2026-12-02, agent.
+- D2. Decision: keep `features = ["serde_json"]` and leave default features
+  enabled, so the effective feature set remains `serde_json` plus `toml`.
+  Rationale: the issue requires preserving intentional format and optional
+  features, and `toml` is the format the repository documents for
+  `.netsuke.toml` files. Date/Author: 2026-12-02, agent.
+- D3. Decision: vendor the v0.12.0 users' guide over the existing
+  `docs/ortho-config-users-guide.md` rather than keeping the 0.10.0 copy
+  alongside it. Rationale: the local filename is the "current guide" slot and
+  `docs/contents.md` describes it that way; the historical migration guides
+  carry the release-specific history. Date/Author: 2026-12-02, agent.
+- D4. Decision: decline `FluentLocalizerBuilder::with_use_isolating` for this
+  migration. Rationale: turning isolation off would change rendered output for
+  every localized message and is the subject of the blocked 31.2.1 plan, not
+  this migration. The default (each bundle's own setting, which is `true`)
+  preserves today's output exactly. Date/Author: 2026-12-02, agent.
+- D5. Decision: decline the new `output` and `renderer` metadata declarations
+  and leave both `None`. Rationale: they are descriptive claims about the CLI
+  that must be true; Netsuke has not declared them and declaring them here
+  would change generated agent context beyond the migration's scope.
+  Date/Author: 2026-12-02, agent.
+- D6. Decision: bump the `cargo-orthohelp` pin in
+  `.github/workflows/build-and-package.yml` from 0.10.0 to 0.12.0. Rationale:
+  the v0.12.0 guide requires updating an installed `cargo-orthohelp` when
+  generating documentation, and the workflow's own
+  `Validate cargo-orthohelp version` step would otherwise contradict the
+  library version. Date/Author: 2026-12-02, agent.
+
+## Outcomes & retrospective
+
+To be completed at delivery. Expected outcome: all gates green, the dependency
+graph reports 0.12.0 everywhere, the release-help metadata snapshot is
+unchanged apart from any newly optional key, and the three applicability
+verdicts are pinned by tests.
+
+## Context and orientation
+
+Netsuke is a single-package Cargo workspace whose root package is
+`netsuke-build` (library `netsuke`, binary `netsuke`). The workspace members are
+`test_support`, `build_slice_fixture` and `public_api_fixture`. The declared
+Rust floor is 1.89.0 and the pinned toolchain is `nightly-2026-11-10`, which
+resolves to `rustc 1.102.0-nightly (ac8310ba6 2026-11-09)`.
+
+OrthoConfig enters the build in three places: `[dependencies]` and
+`[build-dependencies]` in the root `Cargo.toml`, and `[dependencies]` in
+`build_slice_fixture/Cargo.toml`. The build script compiles the configuration
+schema slice as its own crate so that the Clap command tree can be built for
+man pages and completions, which is why the library dependency is repeated as a
+build dependency.
+
+The runtime flow is:
+
+1. `src/cli/parser/mod.rs` parses arguments with a localized Clap command.
+2. `src/cli/discovery/` resolves an explicit selector (`--config`,
+   `NETSUKE_CONFIG`) or runs automatic discovery through
+   `ConfigDiscovery::builder("netsuke")`, which registers no selector
+   environment variable and only location candidates.
+3. `src/cli/merge/` composes four layers — defaults from
+   `CliConfig::default()`, discovered files, the `NETSUKE_`-prefixed
+   environment, and explicitly supplied CLI arguments — through
+   `MergeComposer`, then applies `CliConfig::merge_from_layers` inside a
+   `LayerComposition`.
+4. `src/cli/localization/` builds Fluent localizers over the catalogue
+   registry in `src/locale/catalogues.rs`.
+5. `src/cli/release_help/` composes `OrthoConfigDocs` metadata for
+   `cargo-orthohelp`, projecting the handwritten Clap command over the
+   derive-generated field metadata.
+
+Relevant documentation is indexed by `docs/contents.md`. The design rationale
+for discovery lives in `docs/netsuke-design.md` around the "configuration
+discovery" sections; the release-help pipeline is described in
+`docs/developers-guide.md` under "Release help" and "cargo-orthohelp"; and the
+localization catalogue mechanics live in `docs/translators-guide.md`.
+
+The repository gates are Makefile targets. `make test` runs
+`cargo nextest run --workspace --all-targets --all-features` and then
+`cargo test --workspace --doc --all-features`. `make lint` runs rustdoc, Clippy
+with all targets and features, the Whitaker Dylint suite, the Python lint
+cascade and the GitHub Actions lint. `make check-fmt` runs rustfmt, Ruff and
+`mdtablefix`. `make doc-coverage` enforces the 80% aggregate threshold.
+`make markdownlint` runs the spelling gate and `markdownlint-cli2`.
+
+Budget survey: the v0.9.0-to-v0.10.0 plan
+(`docs/execplans/issue-951-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md`,
+1,631 lines, status COMPLETE) touched a comparable surface and recorded a
+60-file / 2,500-net-line tolerance because it re-keyed IR identifiers. This
+migration adds no IR re-keying, so the budgets above are deliberately much
+tighter. No earlier migration plan repeatedly raised its budgets, so there is
+no historical evidence requiring a larger contingency.
+
+## Conformance basis
+
+Upstream artefacts, all read at annotated tag `v0.12.0`, object
+`33317381aeab22b4639aa1733658b1c23e2baa2a`, resolved to commit
+`00d273c3bf3fa0b8009195c67be354df907c4a41`:
+
+- `docs/users-guide.md`, SHA-256
+  `cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf` ->
+  `docs/ortho-config-users-guide.md`.
+- `docs/v0-11-0-migration-guide.md`, SHA-256
+  `b19d19d05c644829585e5e78f7972d7d68487ff35501695890ea4fddad5f98da` ->
+  `docs/ortho-config-v0-11-0-migration-guide.md`.
+- `docs/v0-12-0-migration-guide.md`, SHA-256
+  `1df1d8a62835f0208af65ea88121fb4c6a8a2c174bfe1e8a679077a9d77447e1` ->
+  `docs/ortho-config-v0-12-0-migration-guide.md`.
+- `CHANGELOG.md` sections `[0.12.0] - 2026-11-30` and
+  `[0.11.0] - 2026-11-15` (read as context; not vendored).
+- `docs/adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md`
+  (read as context; not vendored).
+
+Repository artefacts: `docs/netsuke-design.md` (configuration discovery and
+release help), `docs/developers-guide.md` (release help tooling and
+localization), `docs/translators-guide.md` (catalogue registry),
+`docs/contents.md` (documentation index),
+`docs/adrs/adr-0016-public-cli-metadata-source-of-truth.md` (metadata source of
+truth), and
+`docs/adrs/adr-0048-explicit-config-selection-outside-orthoconfig.md` (explicit
+selection ownership).
+
+Requirements and gaps traced by this plan:
+
+- `REQ-DEP-012` — every direct, build, fixture and tool requirement on an
+  OrthoConfig crate resolves to 0.12.0, and `cargo-orthohelp` is pinned at
+  0.12.0.
+- `REQ-DOC-012` — the three upstream documents are vendored byte-for-byte with
+  recorded provenance and relative-link mappings, and the historical guides
+  remain.
+- `REQ-CONFIG-PARITY` — configuration precedence, discovery, localization and
+  generated-output contracts are unchanged.
+- `GAP-SELECTOR` — explicit-selector fail-closed behaviour is owned by Netsuke,
+  not the dependency; needs an applicability verdict and a pinning test.
+- `GAP-REQUIRED` — `MissingRequiredValues` is a derived-loader behaviour
+  Netsuke does not use; needs an applicability verdict and a pinning test.
+- `GAP-CSVENV` — `CsvEnv` sibling merging does not reach Netsuke's environment
+  layer; needs an applicability verdict and a pinning test.
+
+Trace: `REQ-DEP-012 -> EP-M2 -> Cargo.lock` and the dependency-tree evidence;
+`REQ-DOC-012 -> EP-M1 -> sha256sum` evidence;
+`REQ-CONFIG-PARITY -> EP-M3 -> make test` and the release-help contract tests;
+`GAP-SELECTOR` / `GAP-REQUIRED` / `GAP-CSVENV` -> `EP-M3` -> the applicability
+tests named under "Verification plan".
+
+## Verification plan
+
+### Abstract model
+
+The observable model is a configuration value assembled from four ordered layers
+`D < F < E < C` (defaults, files, environment, command line), plus a rendered
+documentation value assembled from the derive and the Clap command. The
+migration must preserve two relations: the merged value for any (files,
+environment, argv) input is unchanged, and the rendered documentation value is
+unchanged except where upstream adds an optional, omitted key.
+
+### Invariants and lemmas
+
+- `INV-PRECEDENCE` — for every field, the highest layer that supplies a
+  non-absent value wins; an append collection concatenates lower-layer items
+  first; an explicit CLI value wins even when it equals the default.
+- `INV-DISCOVERY` — automatic discovery order and provenance are unchanged,
+  and an invalid explicit selector fails even when a valid automatic candidate
+  exists.
+- `INV-DOCS` — the composed release-help metadata still carries every
+  published field, its localized help identifier, and the same subcommand set.
+- `INV-L10N` — every message key resolves in every shipped catalogue and the
+  rendered text is unchanged.
+- `INV-GRAPH` — every resolved OrthoConfig package is 0.12.0 and no other
+  package's resolved version changes.
+
+### Axioms (trusted, not verified here)
+
+- `AXIOM-UPSTREAM-API` — the published 0.12.0 crate's documented API behaves as
+  its guides describe. Evidence that the boundary is real: the repository
+  compiles and links against the resolved crate.
+- `AXIOM-CARGO` — Cargo resolves caret requirements to the highest compatible
+  published version, so `0.12.0` admits only 0.12.x.
+- `AXIOM-PLATFORM` — Unix path semantics hold on this host; the Windows path
+  shapes are outside local verification and are exercised only by CI.
+
+### Methods per obligation
+
+- Obligation: `INV-GRAPH`.
+  Method: exact dependency query, compared before and after. Rationale: a
+  resolved-version claim is a finite fact, not a sample. Domain: every
+  workspace package and the build-script graph. Artefact:
+  `cargo tree -i ortho_config`, `cargo tree -i ortho_l10n`,
+  `cargo tree -i ortho_config_macros`, plus a diff of `Cargo.lock`. Evidence:
+  commands print exactly one version line each, `0.12.0`; the lock diff touches
+  only the three OrthoConfig packages and their `version` and `checksum` lines.
+  Non-vacuity: running the same commands on the pre-change tree prints 0.10.0
+  (root) and 0.8.0 (`test_support` lock), so the commands demonstrably observe
+  the change.
+- Obligation: `INV-PRECEDENCE`.
+  Method: the repository's existing table, property and behavioural suites,
+  plus a focused `null`-reset case if absent. Rationale: precedence is a finite
+  partition of layer combinations plus a generated ordering invariant; the
+  existing suites already encode both. Domain: the `Default` / `File` /
+  `Environment` / `Cli` combinations. Artefact:
+  `tests/cli_tests/merge_precedence_proptests.rs`,
+  `tests/cli_tests/merge_property.rs`,
+  `tests/cli_tests/merge/layer_masking.rs`. Evidence: `make test` passes with
+  the pre-change inventory; the focused case fails if the `null` override is
+  ignored. Non-vacuity: the suites include an explicitly-supplied CLI value
+  equal to the default (the v0.11.0 correction's subject) and an
+  append-ordering case.
+- Obligation: `INV-DISCOVERY`.
+  Method: the existing discovery differential and scope suites, plus a pinning
+  test for explicit-selector fail-closed behaviour. Rationale: discovery
+  ordering is a finite candidate list with injected environment values; a
+  differential test is the natural oracle. Domain: project, user and system
+  scopes with injected `MapEnv` values. Artefact:
+  `src/cli/discovery/layers/tests/discovery_differential_tests.rs`,
+  `src/cli/discovery/path_precedence_tests.rs`, and a new test in
+  `src/cli/discovery/` asserting an invalid `NETSUKE_CONFIG` fails even when a
+  valid project file exists. Evidence: the new test fails if the explicit
+  selector error is suppressed. Non-vacuity: the test sets both an invalid
+  selector and a valid automatic candidate, so it exercises the conflicting
+  case rather than a trivial one.
+- Obligation: `INV-DOCS`.
+  Method: the existing release-help contract and snapshot suites, plus a
+  compile-time check that the composed literal names the new fields. Rationale:
+  the composed metadata is a finite structure; exact assertions are stronger
+  than samples. Domain: every published field and subcommand. Artefact:
+  `tests/ortho_config_metadata_snapshot_tests.rs`,
+  `tests/release_help_synopsis_tests.rs`,
+  `src/cli/release_help/metadata_tests/mod.rs`. Evidence: the snapshot is
+  unchanged apart from newly optional keys. Non-vacuity: the suite asserts a
+  specific help identifier resolves for every published field.
+- Obligation: `INV-L10N`.
+  Method: the catalogue parity suite and the build-time audit. Rationale: the
+  audit makes a missing key a compile failure. Domain: all 35 catalogues.
+  Artefact: `tests/localization_tests.rs`, `build_l10n_audit/`. Evidence:
+  `make test` passes; a deliberately missing key fails the build. Non-vacuity:
+  the audit covers every declared key in every catalogue, so it cannot pass
+  vacuously.
+- Obligation: `GAP-SELECTOR`, `GAP-REQUIRED`, `GAP-CSVENV` applicability.
+  Method: one pinning test per verdict, each driving the behaviour through the
+  public boundary it guards. Rationale: a recorded verdict without a test is an
+  assertion that decays. Domain: `merge_with_config_and_env` for precedence and
+  required values; `discover_file_layers` for selectors; the environment layer
+  for `CsvEnv`. Artefact: tests colocated with the owning module. Evidence:
+  each test fails if the claimed behaviour is reversed. Non-vacuity: each test
+  supplies inputs that would produce the upstream behaviour if Netsuke
+  delegated to it, so it distinguishes delegation from local ownership.
+
+### Formal verification decision
+
+No Kani or Verus obligation is introduced. The change is a dependency alignment
+plus three struct-literal edits; it adds no arithmetic, no unsafe code, and no
+new state machine. The strongest available evidence is the existing property
+and differential suites plus exact dependency queries, which is proportionate.
+This is recorded in `Decision log` D1 and revisited if a upstream behavioural
+correction turns out to apply.
+
+### Suggested BDD features
+
+The repository uses `rstest-bdd` for behavioural suites. No new feature file is
+proposed: the acceptance behaviour is configuration precedence, already covered
+by `tests/cli_tests/` and `tests/bdd/`. A new scenario would restate an
+existing one rather than add coverage.
+
+## Plan of work
+
+### `EP-M1` Record the baseline gate inventory
+
+Run the full gate set once on the unmodified tree and capture each log under
+`/tmp/netsuke-1238/logs/`. Record the compiler identity, nextest test and skip
+counts, doctest counts, and any pre-existing failure. This is evidence, not a
+gate the migration must change.
+
+### `EP-M2` Align requirements and lockfiles
+
+Change the three `ortho_config` requirements to `0.12.0` in `Cargo.toml`
+(dependencies and build-dependencies) and `build_slice_fixture/Cargo.toml`. Run
+a targeted `cargo update -p ortho_config -p ortho_config_macros -p ortho_l10n`
+so the root `Cargo.lock` moves only those packages. Regenerate
+`test_support/Cargo.lock` in an isolated copy and restore the file. Bump
+`cargo-orthohelp` to 0.12.0 in `.github/workflows/build-and-package.yml`,
+including the two cache keys and the version-validation grep.
+
+### `EP-M3` Compile, adapt and pin
+
+Fix the three metadata literals. Add the applicability tests. Run the focused
+suites, then the full gates.
+
+### `EP-M4` Documentation and provenance
+
+Update `docs/contents.md` (v0.12.0 provenance and the new migration-guide
+entries), `docs/netsuke-design.md` and `docs/developers-guide.md` where they
+name a superseded version or behaviour, and `CHANGELOG.md`. Record the
+`test_support/Cargo.lock` procedure.
+
+### `EP-M5` Delivery
+
+Run the complete gate set, request CodeRabbit review, address findings, push,
+and open a draft pull request.
+
+## Milestones and plateaus
+
+- Identifier and outcome: `EP-M1` baseline inventory recorded.
+  Requirements and gaps: none discharged; establishes evidence. Acceptance
+  evidence: log files under `/tmp/netsuke-1238/logs/` and a recorded summary in
+  `Progress`. Conformance check: no source file changed. Recovery: none needed;
+  read-only. Remaining gaps: all. Compatibility decision: none.
+- Identifier and outcome: `EP-M2` dependency graph at 0.12.0.
+  Requirements and gaps: `REQ-DEP-012`. Acceptance evidence: `cargo tree`
+  output and a scoped `Cargo.lock` diff. Conformance check: no Rust source
+  changed; no new dependency. Recovery:
+  `git checkout -- Cargo.toml Cargo.lock build_slice_fixture/Cargo.toml`.
+  Remaining gaps: compile and behaviour. Compatibility decision: none.
+- Identifier and outcome: `EP-M3` compiling, behaviour-preserving tree with
+  applicability tests. Requirements and gaps: `REQ-CONFIG-PARITY`,
+  `GAP-SELECTOR`, `GAP-REQUIRED`, `GAP-CSVENV`. Acceptance evidence:
+  `make test` and the named tests. Conformance check: no public API change; no
+  behaviour change. Recovery: revert the milestone's commit. Remaining gaps:
+  documentation. Compatibility decision: none.
+- Identifier and outcome: `EP-M4` documentation and provenance current.
+  Requirements and gaps: `REQ-DOC-012`. Acceptance evidence: `sha256sum`,
+  `make markdownlint`, `make check-fmt`. Conformance check: vendored files
+  untouched after import. Recovery: revert the milestone's commit. Remaining
+  gaps: delivery. Compatibility decision: none.
+- Identifier and outcome: `EP-M5` merged-ready pull request.
+  Requirements and gaps: all. Acceptance evidence: green gates and a clean
+  CodeRabbit review. Conformance check: trace links current. Recovery: push
+  further commits. Remaining gaps: merge and release, owned by the maintainer.
+  Compatibility decision: none.
+
+## Concrete steps
+
+```plaintext
+Working directory: /home/leynos/.lody/repos/github---leynos---netsuke/worktrees/f5fcfec9-0091-461d-9786-ae7887fd2944
+Baseline:   make test | tee /tmp/netsuke-1238/logs/test-baseline.out
+            make lint | tee /tmp/netsuke-1238/logs/lint-baseline.out
+            make check-fmt | tee /tmp/netsuke-1238/logs/check-fmt-baseline.out
+Graph:      cargo tree -i ortho_config --workspace
+            cargo tree -i ortho_config --manifest-path build_slice_fixture/Cargo.toml
+Migration:  cargo update -p ortho_config -p ortho_config_macros -p ortho_l10n
+Verify:     cargo tree -i ortho_config --workspace   # -> ortho_config v0.12.0
+Gates:      make check-fmt && make lint && make doc-coverage && make test && make markdownlint
+```
+
+## Validation and acceptance
+
+`make test` passes and reports at least the pre-change number of tests; the
+three applicability tests fail if their claimed ownership is reversed; the
+release-help snapshot is unchanged apart from optional keys;
+`sha256sum docs/ortho-config-*.md` matches the three recorded digests; and
+`cargo tree -i ortho_config` reports exactly `v0.12.0` for the workspace and
+the build-slice fixture.
+
+## Idempotence and recovery
+
+All steps are re-runnable. `cargo update` is idempotent for an already-resolved
+graph. The vendored documents are copied from the scratch directory at
+`/tmp/netsuke-1238/upstream/`, so a mistaken edit is repaired by copying again
+and re-checking the digest. Every milestone is one commit, so a failed
+milestone is reverted with `git revert` or by resetting to the previous commit.
+
+## Artefacts and notes
+
+Baseline dependency resolution:
+
+```plaintext
+Cargo.lock:             ortho_config 0.10.0, ortho_config_macros 0.10.0, ortho_l10n 0.10.0
+test_support/Cargo.lock ortho_config 0.8.0, ortho_config_macros 0.8.0 (stale, unused)
+```
+
+Vendored digests verified at import:
+
+```plaintext
+cf9bfb6f...e7eaf  docs/ortho-config-users-guide.md
+b19d19d0...f98da  docs/ortho-config-v0-11-0-migration-guide.md
+1df1d8a6...d47e1  docs/ortho-config-v0-12-0-migration-guide.md
+```
+
+## Interfaces and dependencies
+
+No new interfaces are introduced. The authorized dependency changes are:
+
+```toml
+ortho_config = { version = "0.12.0", features = ["serde_json"] }
+```
+
+in the root `[dependencies]`, the root `[build-dependencies]`, and
+`build_slice_fixture/[dependencies]`, plus the `cargo-orthohelp` tool pin at
+0.12.0 in `.github/workflows/build-and-package.yml`.
+
+Reuse policy: the new `DocMetadata::renderer` and `DocMetadata::output` fields
+are set to `None` at the single composition site in
+`src/cli/release_help/mod.rs::documented_subcommand`, and
+`FieldMetadata::profile_field` to `None` at the two construction sites. No new
+helper is introduced; the literals stay explicit so a future upstream field is
+a compile error rather than a silent default.
+
+## Revision note
+
+- 2026-12-02: Initial plan written after reconnaissance and the documentation
+  import. No implementation has begun beyond the import and the branch setup.
