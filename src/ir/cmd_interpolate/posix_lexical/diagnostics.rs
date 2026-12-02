@@ -5,6 +5,8 @@
 //! beside their descriptions makes the words a user sees traceable to the
 //! check that produced them.
 
+use crate::localization::keys;
+
 /// Identify the shell region that declared a pending heredoc.
 ///
 /// A heredoc body belongs to the command line that declared it, so the body
@@ -84,6 +86,18 @@ pub(in crate::ir::cmd_interpolate) enum HeredocActivationRejection {
 }
 
 impl HeredocActivationRejection {
+    /// Select the variable-free Fluent message for this bounded reason.
+    pub(in crate::ir::cmd_interpolate) const fn message_key(self) -> &'static str {
+        match self {
+            Self::ForeignFrame => keys::IR_HEREDOC_BOUNDARY_REASON_FOREIGN_FRAME,
+            Self::BacktickNewline => keys::IR_HEREDOC_BOUNDARY_REASON_BACKTICK_NEWLINE,
+            Self::ArithmeticNewline => keys::IR_HEREDOC_BOUNDARY_REASON_ARITHMETIC_NEWLINE,
+            Self::ParameterExpansionNewline => {
+                keys::IR_HEREDOC_BOUNDARY_REASON_PARAMETER_EXPANSION_NEWLINE
+            }
+        }
+    }
+
     /// Describe the rejected boundary for the interpolation diagnostic.
     pub(in crate::ir::cmd_interpolate) const fn description(self) -> &'static str {
         match self {
@@ -119,6 +133,23 @@ pub(in crate::ir::cmd_interpolate) enum DelimiterRejection {
 }
 
 impl DelimiterRejection {
+    /// Select the variable-free Fluent message for this bounded reason.
+    pub(in crate::ir::cmd_interpolate) const fn message_key(self) -> &'static str {
+        match self {
+            Self::MissingDelimiter => keys::IR_HEREDOC_DELIMITER_REASON_MISSING_DELIMITER,
+            Self::UnclosedQuote => keys::IR_HEREDOC_DELIMITER_REASON_UNCLOSED_QUOTE,
+            Self::TrailingBackslash => keys::IR_HEREDOC_DELIMITER_REASON_TRAILING_BACKSLASH,
+            Self::LineContinuation => keys::IR_HEREDOC_DELIMITER_REASON_LINE_CONTINUATION,
+            Self::UnsupportedExpansion => keys::IR_HEREDOC_DELIMITER_REASON_UNSUPPORTED_EXPANSION,
+            Self::UnsupportedCommandSubstitution => {
+                keys::IR_HEREDOC_DELIMITER_REASON_UNSUPPORTED_COMMAND_SUBSTITUTION
+            }
+            Self::RenderedDelimiterInvalid => {
+                keys::IR_HEREDOC_DELIMITER_REASON_RENDERED_DELIMITER_INVALID
+            }
+        }
+    }
+
     /// Describe the rejected syntax for the interpolation diagnostic.
     pub(in crate::ir::cmd_interpolate) const fn description(self) -> &'static str {
         match self {

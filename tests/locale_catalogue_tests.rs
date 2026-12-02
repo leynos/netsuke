@@ -29,12 +29,23 @@ fn catalogue_text(tag: &str) -> Result<&'static str> {
         .with_context(|| format!("{tag} should be in the locale registry"))
 }
 
-/// Extract the value of a single-line message from catalogue text.
-fn message_value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    text.lines()
-        .filter_map(|line| line.split_once('='))
-        .find(|(id, _)| id.trim() == key)
-        .map(|(_, value)| value.trim())
+/// Extract a complete message value, including space-indented continuations.
+///
+/// Keep this textual helper local to catalogue-content checks. The build audit
+/// separately validates catalogue syntax; blank lines do not end a pattern,
+/// and an indented `#` is pattern text rather than a comment.
+fn message_value(text: &str, key: &str) -> Option<String> {
+    let mut lines = text.lines();
+    let first_line = lines.find_map(|line| {
+        let (id, value) = line.split_once('=')?;
+        (id.trim_end() == key).then_some(value)
+    })?;
+    let value = std::iter::once(first_line)
+        .chain(lines.take_while(|line| line.trim().is_empty() || line.starts_with(' ')))
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(value.trim().to_owned())
 }
 
 /// Whether `value` opens a `select` expression.
@@ -304,4 +315,74 @@ fn the_scan_terminates_at_the_closing_brace() -> Result<()> {
         "expected only the requested select's categories, got {found:?}"
     );
     Ok(())
+}
+
+#[test]
+fn every_rejection_reason_has_a_translation() -> Result<()> {
+    let source = catalogue_text(SOURCE_LOCALE)?;
+    let prefixes = [
+        "ir.invalid_command_reason.",
+        "ir.heredoc_delimiter_reason.",
+        "ir.heredoc_boundary_reason.",
+    ];
+    let reason_keys: Vec<_> = netsuke::localization::ALL_KEYS
+        .iter()
+        .filter(|key| prefixes.iter().any(|prefix| key.starts_with(prefix)))
+        .collect();
+    ensure!(
+        reason_keys.len() == 19,
+        "the catalogue check must cover all 19 bounded reasons, found {}",
+        reason_keys.len()
+    );
+    for entry in SUPPORTED_LOCALES {
+        for key in &reason_keys {
+            let english = message_value(source, key)
+                .with_context(|| format!("the English source must define {key}"))?;
+            let translated = message_value(entry.resource(), key)
+                .with_context(|| format!("{} must define {key}", entry.tag()))?;
+            ensure!(
+                !translated.is_empty() && !translated.contains('{'),
+                "{}: {key} must be a nonempty, variable-free reason",
+                entry.tag()
+            );
+            if ENGLISH_LOCALES.contains(&entry.tag()) {
+                ensure!(
+                    translated == english,
+                    "{}: {key} must preserve English text",
+                    entry.tag()
+                );
+            } else {
+                ensure!(
+                    translated != english,
+                    "{}: {key} still matches English",
+                    entry.tag()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::single_line("reason = translated\n", "translated")]
+#[case::continuation(
+    "reason = translated\n    { $unexpected }\n",
+    "translated\n{ $unexpected }"
+)]
+#[case::blank_line(
+    "reason = translated\n\n    { $unexpected }\n",
+    "translated\n\n{ $unexpected }"
+)]
+#[case::indented_hash(
+    "reason = translated\n    # { $unexpected }\n",
+    "translated\n# { $unexpected }"
+)]
+#[case::next_message("reason = translated\nnext = { $other }\n", "translated")]
+#[case::indented_assignment("    reason = wrong\nreason = right\n", "right")]
+fn complete_message_values_preserve_continuations(#[case] source: &str, #[case] expected: &str) {
+    assert_eq!(
+        message_value(source, "reason").as_deref(),
+        Some(expected),
+        "the complete reason value must include continuations and exclude other entries"
+    );
 }

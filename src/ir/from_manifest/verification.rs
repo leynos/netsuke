@@ -1,4 +1,8 @@
 //! Kani harnesses for manifest-to-IR safety properties.
+//!
+//! Exercise production rule selection and retained error fields. Presentation
+//! arguments are omitted by the Kani adapters, so these proofs do not cover
+//! Fluent rendering or nested-message destruction; runtime tests cover those.
 
 use super::*;
 use camino::Utf8PathBuf;

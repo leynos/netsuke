@@ -5,6 +5,10 @@
 //! cases live in `launch_diagnostics`, the failed-recipe cases in
 //! `ninja_exit_diagnostics`, and both read the same fixtures so a change to
 //! how Netsuke is invoked reaches every suite at once.
+//!
+//! The localized interpolation cases live in
+//! `localized_rejection_diagnostics`; they reuse `flatten_localized_text` and
+//! `first_json_diagnostic` from this module.
 
 use super::create_netsuke_command;
 use anyhow::{Context, Result, ensure};

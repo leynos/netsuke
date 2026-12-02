@@ -1025,10 +1025,12 @@ a cause that quoted a recipe could carry a permitted value. Budget truncation
 and the fixed blocked-`env()` message are produced before this boundary, and
 interpolation rejections name the failed syntax rather than quoting the command
 — `IrGenError::InvalidCommand` keeps the rejected command for callers that
-inspect it, but never renders it. A missing manifest is a `RunnerError`, so it
-prints its own diagnostic code and help rather than a bare context line.
-Circular dependencies keep a separate branch: its bounded rendering is what
-keeps manifest target names out of the tracing event.
+inspect it, but never renders it. Fluent renders the bounded cause with the
+selected locale, while Rust callers retain the static English `reason`. A
+missing manifest is a `RunnerError`, so it prints its own diagnostic code and
+help rather than a bare context line. Circular dependencies keep a separate
+branch: its bounded rendering is what keeps manifest target names out of the
+tracing event.
 
 The glyph theme comes from `human_diagnostics::theme_for`, which derives it
 from the resolved `OutputPrefs` rather than reading `NO_COLOR` itself, so the
@@ -1048,6 +1050,44 @@ that differs from `en-US`. The `netsuke check` keys live in
 `src/localization/manifest_keys.rs`, and the recipe-shell filter keys in
 `src/localization/shell_keys.rs`, all re-exported by `keys.rs`; the audit reads
 all five files as one key set and rejects a key declared twice.
+
+`LocalizedMessage::with_message` is a crate-private builder for a bounded
+message nested inside another Fluent argument. Use it when the nested fragment
+must follow the same localizer as the outer message at `Display` time; do not
+render the nested message early with the process-global localizer. The nested
+message is resolved recursively with the outer localizer, and a missing
+translation uses Netsuke's per-key English fallback. Keep nested messages free
+of rendered recipe or other untrusted text. The interpolation rejection
+mappings are exhaustive over `RejectionReason`, `DelimiterRejection`, and
+`HeredocActivationRejection`, and their 19 reason keys must appear in every
+catalogue.
+
+The rejection module's test tables bind each variant to independent English
+text. Their private `assert_rejection_text` helper shares static-field,
+localized-display, and command-redaction assertions across the three families;
+keep expected strings in the tables rather than deriving them from the mapping.
+
+Nested message arguments are runtime-only. The build script emits
+`cargo:rustc-cfg=netsuke_runtime` for the package targets; Cargo does not apply
+that setting to the build script itself or the separate build-slice fixture.
+The workspace lint configuration registers the name so all three compilations
+can check it. This boundary keeps the crate-private builder, nested argument
+variant, and recursive argument rendering out of the build-time CLI schema
+slice, which has no nested-message caller. It preserves unused-code checks
+without widening the public API or adding a dummy use. Ordinary text and count
+arguments remain shared across those compilations.
+
+Kani builds also exclude the recursive nested-argument variant and use a
+presentation-only no-op for `with_message`, following the existing `add_arg` and
+`add_debug_arg` adapters in `ir::from_manifest::support`. The domain proofs
+retain the real error constructors, variants, and payload fields. This
+projection does not establish full error equivalence: Fluent rendering, message
+equality and debug output, allocation, and nested-message destruction remain
+outside its claims. Without this boundary, even an empty message can send
+symbolic execution through recursive drop glue. Runtime builds keep the owned
+nested message; locale sweeps, nested-rendering tests, and human/JSON CLI tests
+cover that presentation contract. The existing proof bounds and assertions are
+unchanged.
 
 A custom `TypedValueParser` that reports `ErrorKind::ValueValidation` must
 attach clap's `InvalidArg` context when clap supplies the argument and must
@@ -10611,7 +10651,17 @@ end by running the generated Ninja build through a real child shell. The
 backtick regressions use the same layout: `backtick_region/mod.rs` holds the two
 `rstest` tables, `backtick_region/cases.rs` holds the typed case data they
 drive, and `tests/ninja_dollar_escaping_tests/scripts/` keeps its execution
-helpers in `runner.rs` and its typed table data in `cases.rs`.
+helpers in `runner.rs` and its typed table data in `cases.rs`. The heredoc
+group's shared rejection assertion owns the English-localizer scope and checks
+both traversals. Its callers supply the shell, expected bounded reason
+fragment, and failure context; keep this helper private to that test group and
+use it for both boundary and quoting rejections.
+
+Catalogue-content checks read complete reason values, including space-indented
+continuations and blank lines, before rejecting placeables and comparing
+translations. This textual helper stays local to
+`tests/locale_catalogue_tests.rs`; syntax validation remains the build-time
+localization audit's responsibility.
 
 The private `src/ir/cmd_interpolate/posix_lexical/mod.rs` helper owns the
 single-pass recognition of POSIX comments and heredoc inert regions. Its
@@ -10675,11 +10725,15 @@ refusal leaves quote state and output untouched. The
 through the same entry point instead of letting the lexical state activate the
 queue directly; the comment itself is still copied verbatim. Rejections map
 through `invalid_heredoc_boundary_error`, beside the delimiter rejection in
-`rejection.rs`, to `IrGenError::InvalidCommand` with the reason as bounded
-fixed text, exactly as delimiter rejections do. That text is fixed English
-inside the localized sentence rather than translated prose, so a new rejection
-variant adds no locale entry to any catalogue. Regressions for both traversals
-are in `src/ir/cmd_interpolate/tests/heredoc/boundary_tests.rs`, and the
+`rejection/mod.rs`, to `IrGenError::InvalidCommand` with the reason as bounded
+static text, exactly as delimiter rejections do. Display maps the closed
+interpolation, delimiter, and boundary enums to 19 Fluent keys; all 35
+registered catalogues define each key. The selected locale controls the
+displayed cause, using per-key English fallback when a translation is missing.
+The enum-to-key mapping keeps the static `reason` field stable for callers,
+while the retained `command` is never passed to the message. Regressions for
+both traversals are in
+`src/ir/cmd_interpolate/tests/heredoc/boundary_tests.rs`, and the
 quoted-newline injection path runs through real Ninja in
 `tests/ninja_dollar_escaping_tests/heredoc.rs`.
 
@@ -10931,26 +10985,29 @@ variables `$ins` and `$outs` are not Netsuke markers and must pass through as
 shell text for the backend to escape. Keep the constants and their recognition
 limited to this two-stage recipe pipeline and its direct IR recipe tests.
 
-The private `src/ir/cmd_interpolate/rejection.rs` module owns the reasons a
+The private `src/ir/cmd_interpolate/rejection/mod.rs` module owns the reasons a
 recipe command or heredoc delimiter can be refused. `command_rejection` in
 `src/ir/cmd_interpolate/mod.rs` replaces the former Boolean
 `is_valid_command_for_shell` and returns `Option<RejectionReason>` instead, so
 a refusal names the rule it broke rather than only reporting that one broke.
 The private `RejectionReason` enum is deliberately coarse: each variant names a
 class of rejection whose remedy is to move or remove a marker, and maps to a
-fixed `&'static str` description. The two module-level constructors are
-`invalid_command_error` for an interpolation rejection and
-`invalid_heredoc_delimiter_error` for a delimiter the tracker cannot model;
-both insert the bounded description into the localized `ir.invalid_command`
-message.
+fixed English `&'static str` description retained in the programmatic `reason`
+field. Its exhaustive `message_key()` mapping selects a variable-free Fluent
+message for display. The module-level constructors are `invalid_command_error`
+for an interpolation rejection and `invalid_heredoc_delimiter_error` for a
+delimiter the tracker cannot model, plus `invalid_heredoc_boundary_error` for a
+body boundary it cannot place. Each nests the selected reason message inside
+`ir.invalid_command` with `LocalizedMessage::with_message`, so the outer
+localizer renders both messages.
 
 `IrGenError::InvalidCommand` retains the rejected command for callers that
-inspect it, but its `Display` renders the localized message alone. The field
-that reaches the message is typed `&'static str`, so rendered recipe text
-cannot be placed in it, and the rejected command never reaches human or JSON
-output. This matters because `env()` runs while the manifest is rendered: a
-command that reaches this guard may already contain a value resolved from the
-environment.
+inspect it, but its `Display` renders the localized message alone. The static
+`reason` field remains unchanged; only the variable-free Fluent reason enters
+the outer message. The rejected command is never a message argument and never
+reaches human or JSON output. This matters because `env()` runs while the
+manifest is rendered: a command that reaches this guard may already contain a
+value resolved from the environment.
 
 ### Command interpolation contract
 
