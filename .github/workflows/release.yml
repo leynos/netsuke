@@ -548,6 +548,16 @@ jobs:
           # keep observing so the read-only lane stays reachable.
           NETSUKE_RELEASE_ADMISSION_ENFORCE: >-
             ${{ needs.metadata.outputs.should_publish == 'true' }}
+          # The pull request's own head commit. A `pull_request` run starts on a
+          # synthetic merge commit, so its API `head_sha` is this commit while
+          # `GITHUB_SHA` is the merge. The value selects the expected workflow-run
+          # head for a non-enforcing `pull_request` rehearsal only: it is neither
+          # the candidate identity -- every commit query, fetch, evidence check
+          # and published `candidate-commit` stays `GITHUB_SHA` -- nor
+          # publication authority, which the write-job guards still require
+          # from an enforcing, candidate-matching admission.
+          NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD: >-
+            ${{ github.event.pull_request.head.sha }}
           # The interim publication block. While this literal is not `true`, an
           # enforcing run refuses every manifest with `untrusted_evidence`,
           # attributed or not. #598 requires a live admitted and a live refused

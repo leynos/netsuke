@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a1f2aaa279cc92b59e2b34b04dc7832c3581c2b9665c622d2a04e141eb9e9ca9 # shrinks to fixture = Fixture { item_len: 0, item_count: 2, kept: 1, command_len: 0 }

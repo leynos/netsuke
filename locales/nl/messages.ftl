@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Beperk het totale aantal bytes 
 cli.flag.manifest_source_bytes.help = Beperk het aantal bytes aan template- en macrobron dat per manifest wordt gebruikt.
 cli.flag.manifest_foreach_cardinality.help = Beperk het aantal waarden dat door één foreach-uitbreiding wordt verwerkt.
 cli.flag.manifest_expanded_entries.help = Beperk het aantal doelen en acties dat uit één manifest wordt uitgebreid.
+cli.flag.manifest_expanded_bytes.help = Beperk bytes die worden vastgehouden door uitgebreide foreach-items.
 cli.flag.json.help = Geef machineleesbare JSON-uitvoer.
 cli.flag.no_input.help = Lees nooit interactieve invoer.
 cli.flag.color.help = Beleid voor gekleurde uitvoer (auto, always, never).
@@ -201,6 +202,10 @@ manifest.console_dependency_only = Items die alleen afhankelijkheden aangeven, k
 # Fouten in de tussenrepresentatie.
 ir.rule_not_found = De regel ‘{ $rule }’ waarnaar doel ‘{ $target }’ verwijst, is niet gevonden.
 ir.multiple_rules = Doel ‘{ $target }’ moet naar precies één regel verwijzen, maar gaf { $rules }.
+ir.multiple_rules_truncated = Doel ‘{ $target }’ moet naar precies één regel verwijzen, maar gaf { $rules } en nog { $omitted ->
+    [one] { $omitted } naam.
+   *[other] { $omitted } namen.
+}
 ir.empty_rule = Doel ‘{ $target }’ moet naar een regel verwijzen.
 ir.duplicate_outputs = Dubbele uitvoer aangetroffen: { $outputs }.
 ir.circular_dependency = Circulaire afhankelijkheid aangetroffen: { $cycle }.

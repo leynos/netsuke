@@ -16,6 +16,7 @@ import dataclasses
 from action_run_sources import action_sources
 from release_admission_gate_contract import (
     check_admission_enforcement,
+    check_admission_expected_head,
     check_admission_source_pin,
 )
 from release_dispatch_trigger_contract import (
@@ -275,6 +276,7 @@ def _check_scenario(check: ScenarioCheck) -> None:
     )
     check_native_smoke_job(check.release, scenario, outputs, check.violations)
     check_admission_enforcement(check.release, scenario, outputs, check.violations)
+    check_admission_expected_head(check.release, scenario, check.violations)
     check_build_uploads(
         check.release,
         check.build,

@@ -41,12 +41,30 @@ jobs:
       # Kani-only verification modules gated behind #[cfg(kani)] mod
       # declarations; cargo-mutants does not evaluate that cfg, so
       # mutants there would compile to nothing and survive as noise.
+      #
+      # Whole files only, deliberately. This glob is path-scoped, so it
+      # cannot exclude a proof-only item from a file that also holds the
+      # production counterpart the ordinary lane must keep judging.
+      # src/ir/graph/mod.rs is exactly that case: it holds proof-only
+      # #[cfg(kani)] implementations beside their cfg(not(kani)) counterparts
+      # and shared graph logic, and the proof-only ones carry per-item
+      # `#[mutants::skip]` attributes instead.
+      # Do not add src/ir/graph/mod.rs to this list — the exclusion would take
+      # its cfg(not(kani)) counterparts out of the lane as well.
+      # `make test-mutation-selection` is the contract that checks the
+      # proof-only and production implementations; it is a test, not the file
+      # being protected.
       exclude-globs: "src/ir/cycle/verification.rs,src/ir/cmd_interpolate/verification.rs,\
         src/ir/from_manifest/verification.rs,src/ir/graph/kani_map.rs,\
         src/stdlib/resource_bounds/verification.rs"
       # Match the CI baseline (`make test` runs --all-features) so
       # feature-gated tests (legacy-digests) run against mutants.
       extra-args: "--all-features"
+      # Pin the tool the selection contract verifies. The shared workflow's
+      # default is 27.1.0 today, but an explicit value stops the lane and
+      # tools/cargo-mutants/VERSION drifting apart. The workflow contract
+      # asserts this value equals that file.
+      cargo-mutants-version: "27.1.0"
       # Install the pinned mold through setup-rust, which appends it to
       # GITHUB_PATH for every later step. Every build target here depends
       # on the `check-build-tools` prerequisite, so without this the

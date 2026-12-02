@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Cyfyngu ar gyfanswm y beitiau a
 cli.flag.manifest_source_bytes.help = Cyfyngu ar feintiau beit ffynhonnell templedi a macros a ddefnyddir fesul maniffest.
 cli.flag.manifest_foreach_cardinality.help = Cyfyngu ar y gwerthoedd a brosesir gan un ehangiad foreach.
 cli.flag.manifest_expanded_entries.help = Cyfyngu ar y targedau a'r gweithredoedd a ehangir o un maniffest.
+cli.flag.manifest_expanded_bytes.help = Cyfyngu ar y beitiau a gedwir gan gofnodion foreach a ehangir.
 cli.flag.json.help = Allbynnu JSON y gall pheiriant ei ddarllen.
 cli.flag.no_input.help = Peidio byth â darllen mewnbwn rhyngweithiol.
 cli.flag.color.help = Polisi allbwn lliw (auto, always, never).
@@ -201,6 +202,14 @@ manifest.console_dependency_only = Ni all cofnodion sy'n cynnwys dibyniaethau yn
 # Gwallau'r cynrychioliad canolradd.
 ir.rule_not_found = Ni chafwyd hyd i'r rheol ‘{ $rule }’ y cyfeirir ati gan y targed ‘{ $target }’.
 ir.multiple_rules = Rhaid i'r targed ‘{ $target }’ gyfeirio at un rheol yn unig, ond cafwyd { $rules }.
+ir.multiple_rules_truncated = Rhaid i'r targed ‘{ $target }’ gyfeirio at un rheol yn unig, ond cafwyd { $rules } a { $omitted ->
+    [zero] dim enw arall.
+    [one] { $omitted } enw arall.
+    [two] { $omitted } enw arall.
+    [few] { $omitted } enw arall.
+    [many] { $omitted } enw arall.
+   *[other] { $omitted } enw arall.
+}
 ir.empty_rule = Rhaid i'r targed ‘{ $target }’ gyfeirio at reol.
 ir.duplicate_outputs = Canfuwyd allbynnau dyblyg: { $outputs }.
 ir.circular_dependency = Canfuwyd dibyniaeth gylchol: { $cycle }.

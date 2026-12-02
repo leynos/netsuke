@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = จำกัดจำนวน�
 cli.flag.manifest_source_bytes.help = จำกัดจำนวนไบต์ของแหล่งที่มาของเทมเพลตและแมโครที่ใช้ต่อ manifest
 cli.flag.manifest_foreach_cardinality.help = จำกัดจำนวนค่าที่ประมวลผลโดยการขยาย foreach หนึ่งครั้ง
 cli.flag.manifest_expanded_entries.help = จำกัดจำนวนเป้าหมายและการกระทำที่ขยายจาก manifest หนึ่งรายการ
+cli.flag.manifest_expanded_bytes.help = จำกัดไบต์ที่เก็บไว้โดยรายการ foreach ที่ขยายแล้ว
 cli.flag.json.help = แสดงผลเป็น JSON ที่เครื่องอ่านได้
 cli.flag.no_input.help = ไม่อ่านข้อมูลนำเข้าแบบโต้ตอบเลย
 cli.flag.color.help = นโยบายการแสดงผลแบบมีสี (auto, always, never)
@@ -201,6 +202,9 @@ manifest.console_dependency_only = รายการที่ระบุเฉ
 # ข้อผิดพลาดของรูปแทนระดับกลาง
 ir.rule_not_found = ไม่พบกฎ “{ $rule }” ที่เป้าหมาย “{ $target }” อ้างถึง
 ir.multiple_rules = เป้าหมาย “{ $target }” ต้องอ้างถึงกฎเพียงข้อเดียว แต่ได้ { $rules }
+ir.multiple_rules_truncated = เป้าหมาย “{ $target }” ต้องอ้างถึงกฎเพียงข้อเดียว แต่ได้ { $rules } { $omitted ->
+   *[other] และอีก { $omitted } ชื่อ
+}
 ir.empty_rule = เป้าหมาย “{ $target }” ต้องอ้างถึงกฎหนึ่งข้อ
 ir.duplicate_outputs = พบผลลัพธ์ซ้ำกัน: { $outputs }
 ir.circular_dependency = พบการพึ่งพาแบบวงกลม: { $cycle }

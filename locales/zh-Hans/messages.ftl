@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = 限制渲染到单个清单中�
 cli.flag.manifest_source_bytes.help = 限制每个清单消耗的模板和宏源字节数。
 cli.flag.manifest_foreach_cardinality.help = 限制单次 foreach 展开处理的值数量。
 cli.flag.manifest_expanded_entries.help = 限制从单个清单展开的目标和操作数量。
+cli.flag.manifest_expanded_bytes.help = 限制展开的 foreach 条目保留的字节数。
 cli.flag.json.help = 输出机器可读的 JSON。
 cli.flag.no_input.help = 绝不读取交互式输入。
 cli.flag.color.help = 彩色输出策略（auto、always、never）。
@@ -200,6 +201,9 @@ manifest.console_dependency_only = 仅声明依赖项的条目无法选择控制
 # 中间表示的错误。
 ir.rule_not_found = 找不到目标“{ $target }”引用的规则“{ $rule }”。
 ir.multiple_rules = 目标“{ $target }”必须只引用一条规则，却得到 { $rules }。
+ir.multiple_rules_truncated = 目标“{ $target }”必须只引用一条规则，却得到 { $rules }。{ $omitted ->
+   *[other] 另外还有 { $omitted } 个名称。
+}
 ir.empty_rule = 目标“{ $target }”必须引用一条规则。
 ir.duplicate_outputs = 检测到重复输出：{ $outputs }。
 ir.circular_dependency = 检测到循环依赖：{ $cycle }。

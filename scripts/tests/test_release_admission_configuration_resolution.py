@@ -38,7 +38,14 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / ".github" / "scripts"))
-from _release_admission import commands, configuration, evidence, policy, telemetry
+from _release_admission import (
+    commands,
+    configuration,
+    destination,
+    evidence,
+    policy,
+    telemetry,
+)
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -55,6 +62,8 @@ TIMEOUT_VARIABLE = "NETSUKE_RELEASE_ADMISSION_OPERATION_TIMEOUT_SECONDS"
 METRICS_FILE_VARIABLE = "NETSUKE_RELEASE_ADMISSION_METRICS_FILE"
 TRACE_FILE_VARIABLE = "NETSUKE_RELEASE_ADMISSION_TRACE_FILE"
 TEMPORARY_DIRECTORY_VARIABLE = "RUNNER_TEMP"
+EVENT_NAME_VARIABLE = "GITHUB_EVENT_NAME"
+PULL_REQUEST_HEAD_VARIABLE = "NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD"
 
 REPOSITORY = "leynos/netsuke"
 REVISION = "0123456789abcdef0123456789abcdef01234567"
@@ -75,12 +84,12 @@ BASELINE_ENVIRONMENT = {
 
 def resolve(
     variables: cabc.Mapping[str, str],
-) -> tuple[configuration.Destination, configuration.Configuration]:
+) -> tuple[destination.Destination, configuration.Configuration]:
     """Resolve one mapping as the entry point's first two steps do.
 
     Returns
     -------
-    tuple[configuration.Destination, configuration.Configuration]
+    tuple[destination.Destination, configuration.Configuration]
         The artefact paths, then the settings resolved against them.
     """
     destination = configuration.resolve_destination(variables)
@@ -158,6 +167,8 @@ def test_documented_defaults_are_read_into_one_configuration() -> None:
     assert settings.enforcement == policy.ADMISSION_OBSERVATION_MODE, (
         "an unset enforcement mode must resolve to the documented observation mode"
     )
+    assert not settings.event_name, "an unset event name must stay empty"
+    assert not settings.pull_request_head, "an unset pull request head must stay empty"
 
 
 def test_a_configured_value_is_read_in_place_of_every_default() -> None:
@@ -178,6 +189,8 @@ def test_a_configured_value_is_read_in_place_of_every_default() -> None:
         ENFORCE_VARIABLE: "true",
         METRICS_FILE_VARIABLE: "/configured/metrics.jsonl",
         TRACE_FILE_VARIABLE: "/configured/traces.jsonl",
+        EVENT_NAME_VARIABLE: "pull_request",
+        PULL_REQUEST_HEAD_VARIABLE: "b" * 40,
     })
 
     assert settings.run_id == "4242", (
@@ -198,6 +211,8 @@ def test_a_configured_value_is_read_in_place_of_every_default() -> None:
     assert settings.enforcement == "true", (
         "a configured enforcement mode must be read rather than defaulted"
     )
+    assert settings.event_name == "pull_request", "a configured event name must survive"
+    assert settings.pull_request_head == "b" * 40, "a configured head must survive"
     assert settings.sinks.metrics_file == "/configured/metrics.jsonl", (
         "a configured metrics path must be read rather than defaulted"
     )

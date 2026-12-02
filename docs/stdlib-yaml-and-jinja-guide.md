@@ -216,7 +216,17 @@ Collection filters are pure and preserve input order.
   string are retained. That is what distinguishes it from MiniJinja's `select`,
   which keeps only truthy values and so also discards `0`, `false`, and empty
   sequences. Example: `{{ ['a', none, '', 'b'] | compact | join(',') }}`
-  produces `a,b`.
+  produces `a,b`. The filter charges 100,000 members per call and 1,000,000
+  members per manifest. When the per-call ceiling binds, a call fails with
+  `Manifest resource budget exhausted during collection` after the 100,001st
+  pull; when the manifest allowance runs out first, the call fails earlier at
+  the `collection_aggregate` stage, however small its input. No call retains
+  more than 100,000 members. Members are counted as they are examined, so an
+  all-blank subject is bounded too. Engine work that happens before a member
+  exists is outside the bound: a repetition of an empty sequence scans its
+  count, a slice with a very large start index skips the preceding members, and
+  a reverse slice `values[::-1]` is materialized. Those costs are tracked in
+  [#1228](https://github.com/leynos/netsuke/issues/1228).
 
 `flatten` is bounded by fixed ceilings: at most 1,000,000 traversal visits
 (containers included), at most 100,000 retained leaves, and a nesting depth of

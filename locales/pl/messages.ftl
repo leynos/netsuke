@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Ogranicz łączną liczbę bajt
 cli.flag.manifest_source_bytes.help = Ogranicz liczbę bajtów źródeł szablonów i makr zużywanych na manifest.
 cli.flag.manifest_foreach_cardinality.help = Ogranicz liczbę wartości przetwarzanych przez jedno rozwinięcie foreach.
 cli.flag.manifest_expanded_entries.help = Ogranicz liczbę celów i działań rozwijanych z jednego manifestu.
+cli.flag.manifest_expanded_bytes.help = Ogranicz bajty zachowywane przez rozwinięte wpisy foreach.
 cli.flag.json.help = Wypisuj dane wyjściowe JSON czytelne dla maszyn.
 cli.flag.no_input.help = Nigdy nie czytaj danych wprowadzanych interaktywnie.
 cli.flag.color.help = Zasada kolorowania wyjścia (auto, always, never).
@@ -201,6 +202,12 @@ manifest.console_dependency_only = Wpisy, które deklarują wyłącznie zależno
 # Błędy reprezentacji pośredniej.
 ir.rule_not_found = Nie znaleziono reguły „{ $rule }”, do której odwołuje się cel „{ $target }”.
 ir.multiple_rules = Cel „{ $target }” musi odwoływać się do dokładnie jednej reguły, otrzymano { $rules }.
+ir.multiple_rules_truncated = Cel „{ $target }” musi odwoływać się do dokładnie jednej reguły, otrzymano { $rules } oraz { $omitted ->
+    [one] { $omitted } dalszą nazwę.
+    [few] { $omitted } dalsze nazwy.
+    [many] { $omitted } dalszych nazw.
+   *[other] { $omitted } dalszej nazwy.
+}
 ir.empty_rule = Cel „{ $target }” musi odwoływać się do reguły.
 ir.duplicate_outputs = Wykryto zduplikowane wyjścia: { $outputs }.
 ir.circular_dependency = Wykryto zależność cykliczną: { $cycle }.

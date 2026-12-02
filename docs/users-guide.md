@@ -193,6 +193,14 @@ demonstrated, that block refuses every manifest with that category, the
 producer's own included. Observation mode is unaffected: a pull-request dry run
 still reports the manifest it read.
 
+A pull-request run is judged against the pull request's own head commit rather
+than the synthetic merge commit `GITHUB_SHA` names, so the dry run reaches the
+manifest check instead of failing at the workflow-run identity check; an
+enforcing run, including one reached from a pull request, still requires the
+run's head to be `GITHUB_SHA`. A rehearsal's observed `success` is evidence
+that the manifest verified, not approval to publish: every write job requires
+an enforcing run whose candidate is the run's own `github.sha`.
+
 When a publication is interrupted, rerun the crates.io publisher job. It
 re-probes the registry before any mutation: an absent version is published from
 the retained bytes, an identical version skips the upload and verifies the
@@ -729,7 +737,17 @@ aggregate form is preferred over a no-op command such as `command: ":"`:
 
 - `command`: one shell command, or an ordered list of commands.
 - `script`: a multi-line script interpreted by the selected recipe shell.
-- `rule`: the name of another rule to use.
+- `rule`: exactly one rule, named as a scalar or a one-element list.
+
+`rule` selects one existing rule; it does not chain recipes. An empty selector,
+written `rule: []`, and a selector naming two or more rules are both rejected.
+A multi-name rejection reports at most the eight lexically smallest supplied
+names, in ascending order, together with the number of names it left out, so
+the diagnostic stays readable however long the selector was. This is a separate
+contract from two nearby ones: a target still supplies exactly one recipe field
+in total, so giving both `rule` and `command` is rejected as a field conflict
+rather than as a selector problem, and `netsuke check --rule` sets lint
+severities rather than choosing a build recipe.
 
 Rules may also provide `description`, text used for Ninja's progress display.
 
@@ -1314,6 +1332,10 @@ runtime branch. Runtime decisions belong in a command or script.
 
 Top-level actions support the same `foreach` and `when` keys.
 
+Expansion keeps each entry's fields in the order they were written, so a
+manifest that also contains an unknown field reports the first unknown field in
+authoring order.
+
 ### Diagnose manifest expansion
 
 Pass `--verbose` to a normal manifest-loading command to inspect manifest-time
@@ -1843,6 +1865,24 @@ the work, and they are the same during discovery and normal build rendering. The
 [template standard-library guide](stdlib-yaml-and-jinja-guide.md) gives the
 full filter reference.
 
+`compact` charges 100,000 members per call and 1,000,000 members per manifest.
+Both ceilings are fixed rather than configurable, and they count members
+examined, not members kept, so an all-blank subject is bounded exactly like a
+fully retained one. When the per-call ceiling binds, a call that would need
+more than 100,000 members fails with
+`Manifest resource budget exhausted during collection` when it pulls the
+100,001st member; when the manifest allowance runs out first, the call fails
+earlier at the `collection_aggregate` stage, however small its input. No call
+retains more than 100,000 members. This matters because `MiniJinja` repetition
+is lazy: `[none] * n` costs a few source bytes and names `n` members, so a
+manifest could otherwise request an arbitrarily large scan from a short
+expression. The bound covers members the filter examines, not work `MiniJinja`
+does inside its own iterator before a member exists: a repetition of an empty
+sequence scans its count, a slice with a very large start index skips the
+preceding members, and a reverse slice `values[::-1]` is materialized. Those
+engine-level costs are tracked in
+[#1228](https://github.com/leynos/netsuke/issues/1228).
+
 In human-readable output, a conditional entry carries `[◇ conditional]` when
 emoji output is allowed, or `[? conditional]` in the ASCII theme. JSON output
 always includes a boolean `conditional` field: `true` means that discovery
@@ -2200,10 +2240,25 @@ Netsuke bounds each manifest evaluation before it runs a build command or
 answers `help targets`. The defaults are 1,000,000 `MiniJinja` instructions per
 evaluation, 100,000,000 per manifest, 1 MiB per rendered value, 16 MiB
 aggregate rendered output, 4 MiB template source, 10,000 values per `foreach`,
-and 50,000 expanded entries. Each evaluation reserves at most the
-per-evaluation fuel limit. Successful expressions, macro calls, and renders
-refund unused fuel to the aggregate manifest allowance; exhausted evaluations
-do not.
+50,000 expanded entries, and 256 MiB of modelled expansion bytes. Each
+evaluation reserves at most the per-evaluation fuel limit. Successful
+expressions, macro calls, and renders refund unused fuel to the aggregate
+manifest allowance; exhausted evaluations do not.
+
+The expansion-byte allowance bounds the entry data that `foreach` retains.
+Every admitted item is charged a conservative structural estimate of its cloned
+entry before the clone is made: one JSON value slot per node, each string's
+byte length, and one key header plus index slot per mapping entry. The estimate
+is a model of retained structure, not an allocator measurement or a serialized
+size. `when` is evaluated against the borrowed source, so a filtered item
+retains and charges no expansion bytes. The item itself is still estimated
+first, so an item larger than the remaining allowance is rejected even when
+`when` would filter it out. If serializing the item into `vars.item` produces a
+larger structure than the item estimate, only the growth is charged. An empty
+`foreach` retains nothing, so it is not refused even when its source mapping
+alone exceeds the allowance. This allowance is shared by every `foreach` in the
+manifest, so one small recipe repeated many times cannot multiply a large entry
+past the ceiling.
 
 `shell_join` additionally enforces a fixed 1 MiB ceiling on the encoded command
 line it builds. Unlike the budgets here, that ceiling is not configurable: it
@@ -2211,12 +2266,23 @@ bounds a filter's intermediate buffer, which exists before any rendered value
 does, and it applies before `manifest_rendered_value_bytes` or
 `manifest_rendered_manifest_bytes` can see the result.
 
+`compact` likewise enforces fixed ceilings, which are not configurable: 100,000
+members examined per call and 1,000,000 members examined per manifest.
+`flatten` has its own fixed ceilings instead — shared visit and leaf counts
+plus a nesting depth — and does not charge the `compact` allowance. `uniq` and
+`group_by` do not charge any such allowance, so a manifest should not treat the
+`compact` ceilings as a general bound on collection work. The shared manifest
+budget still applies to every evaluation, and `MiniJinja` fuel remains the
+control for engine instructions.
+
 These budgets reduce, rather than eliminate, resource-exhaustion exposure. Byte
 limits are enforced before the buffer Netsuke controls accepts output, but
 `MiniJinja` materializes a macro result before its size can be checked, so a
-macro can allocate above the per-value ceiling before the limit is reported.
-That residual gap and its deferral are recorded in
-[ADR-0050](adrs/adr-0050-bound-manifest-template-evaluation.md).
+macro can allocate above the per-value ceiling before the limit is reported. The
+`compact` allowance bounds members consumed inside that one filter call; it
+does not bound an eager upstream operation that already materialized a sequence
+before the filter was reached. Those residual gaps and their deferral are
+recorded in [ADR-0050](adrs/adr-0050-bound-manifest-template-evaluation.md).
 
 MiniJinja 2.24.0 also rejects one repeated string above 100 MB with the
 `repeated string is too large` template error. This rejection happens before
@@ -2228,26 +2294,29 @@ buffering gap.
 
 The configuration keys are `manifest_evaluation_fuel`, `manifest_fuel`,
 `manifest_rendered_value_bytes`, `manifest_rendered_manifest_bytes`,
-`manifest_source_bytes`, `manifest_foreach_cardinality`, and
-`manifest_expanded_entries`. Set them in a trusted configuration file, through
-the matching environment variables (`NETSUKE_MANIFEST_EVALUATION_FUEL`,
-`NETSUKE_MANIFEST_FUEL`, `NETSUKE_MANIFEST_RENDERED_VALUE_BYTES`,
+`manifest_source_bytes`, `manifest_foreach_cardinality`,
+`manifest_expanded_entries`, and `manifest_expanded_bytes`. Set them in a
+trusted configuration file, through the matching environment variables
+(`NETSUKE_MANIFEST_EVALUATION_FUEL`, `NETSUKE_MANIFEST_FUEL`,
+`NETSUKE_MANIFEST_RENDERED_VALUE_BYTES`,
 `NETSUKE_MANIFEST_RENDERED_MANIFEST_BYTES`, `NETSUKE_MANIFEST_SOURCE_BYTES`,
-`NETSUKE_MANIFEST_FOREACH_CARDINALITY`, and
-`NETSUKE_MANIFEST_EXPANDED_ENTRIES`), or with the corresponding flags
+`NETSUKE_MANIFEST_FOREACH_CARDINALITY`, `NETSUKE_MANIFEST_EXPANDED_ENTRIES`, and
+`NETSUKE_MANIFEST_EXPANDED_BYTES`), or with the corresponding flags
 (`--manifest-evaluation-fuel`, `--manifest-fuel`,
 `--manifest-rendered-value-bytes`, `--manifest-rendered-manifest-bytes`,
-`--manifest-source-bytes`, `--manifest-foreach-cardinality`, and
-`--manifest-expanded-entries`). Project `.netsuke.toml` values, including
-values supplied through its `extends` chain, may narrow a ceiling but cannot
-widen a value already established by defaults, user configuration, the
-environment, or the CLI. Invalid or non-positive budget values are rejected as
-configuration errors rather than ignored. A resource-limit failure reports
-`Manifest resource budget exhausted` with its fixed stage and numeric limit,
-never template text, context values, or rendered secrets. At the runner
-boundary, this failure has the stable JSON diagnostic code
-`netsuke::runner::manifest_budget_exceeded`; other manifest diagnostics retain
-their existing codes and error handling.
+`--manifest-source-bytes`, `--manifest-foreach-cardinality`,
+`--manifest-expanded-entries`, and `--manifest-expanded-bytes`). Project
+`.netsuke.toml` values, including values supplied through its `extends` chain,
+may narrow a ceiling but cannot widen a value already established by defaults,
+user configuration, the environment, or the CLI. Invalid or non-positive budget
+values are rejected as configuration errors rather than ignored. A
+resource-limit failure reports `Manifest resource budget exhausted` with its
+fixed stage and numeric limit, never template text, context values, or rendered
+secrets. At the runner boundary, this failure has the stable JSON diagnostic
+code `netsuke::runner::manifest_budget_exceeded`; other manifest diagnostics
+retain their existing codes and error handling. `help targets` and other
+manifest-query loads enforce the same ceilings as a build load, although they
+do not record build-shaped budget telemetry.
 
 On Windows, Netsuke normalizes alternate spellings of a configuration path,
 including short and long path forms, before comparing discovered layers. A

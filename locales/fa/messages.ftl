@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = ‏محدود کردن مجمو
 cli.flag.manifest_source_bytes.help = ‏محدود کردن بایت‌های منبع قالب و ماکروهای مصرف‌شده برای هر مانیفست.
 cli.flag.manifest_foreach_cardinality.help = ‏محدود کردن مقادیر پردازش‌شده در یک گسترش foreach.
 cli.flag.manifest_expanded_entries.help = ‏محدود کردن هدف‌ها و کنش‌های گسترش‌یافته از یک مانیفست.
+cli.flag.manifest_expanded_bytes.help = ‏محدود کردن بایت‌های نگه‌داشته‌شده توسط ورودی‌های ‎foreach گسترش‌یافته.
 cli.flag.json.help = خروجی JSON خوانا برای ماشین تولید کن.
 cli.flag.no_input.help = هرگز ورودی تعاملی نخوان.
 cli.flag.color.help = سیاست خروجی رنگی (auto، always، never).
@@ -201,6 +202,10 @@ manifest.console_dependency_only = ورودی‌هایی که فقط وابست�
 # خطاهای بازنمایی میانی.
 ir.rule_not_found = قاعدهٔ «{ $rule }» که هدف «{ $target }» به آن ارجاع می‌دهد یافت نشد.
 ir.multiple_rules = هدف «{ $target }» باید تنها به یک قاعده ارجاع دهد، اما { $rules } به دست آمد.
+ir.multiple_rules_truncated = ‏هدف «{ $target }» باید تنها به یک قاعده ارجاع دهد؛ { $rules } دریافت شد و { $omitted ->
+    [one] ‏{ $omitted } نام دیگر.
+   *[other] ‏{ $omitted } نام دیگر.
+}
 ir.empty_rule = هدف «{ $target }» باید به یک قاعده ارجاع دهد.
 ir.duplicate_outputs = خروجی‌های تکراری یافت شد: { $outputs }.
 ir.circular_dependency = وابستگی چرخه‌ای یافت شد: { $cycle }.

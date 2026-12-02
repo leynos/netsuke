@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Begränsa det totala antalet by
 cli.flag.manifest_source_bytes.help = Begränsa antalet byte från mall- och makrokällor som används per manifest.
 cli.flag.manifest_foreach_cardinality.help = Begränsa antalet värden som behandlas av en foreach-expansion.
 cli.flag.manifest_expanded_entries.help = Begränsa antalet mål och åtgärder som expanderas från ett manifest.
+cli.flag.manifest_expanded_bytes.help = Begränsa byte som behålls av expanderade foreach-poster.
 cli.flag.json.help = Skriv ut maskinläsbar JSON.
 cli.flag.no_input.help = Läs aldrig interaktiv indata.
 cli.flag.color.help = Policy för färgad utdata (auto, always, never).
@@ -201,6 +202,10 @@ manifest.console_dependency_only = Poster som bara anger beroenden kan inte väl
 # Fel i den interna representationen.
 ir.rule_not_found = Regeln ”{ $rule }” som målet ”{ $target }” hänvisar till hittades inte.
 ir.multiple_rules = Målet ”{ $target }” måste hänvisa till exakt en regel, men gav { $rules }.
+ir.multiple_rules_truncated = Målet ”{ $target }” måste hänvisa till exakt en regel, men gav { $rules } och { $omitted ->
+    [one] { $omitted } namn till.
+   *[other] { $omitted } namn till.
+}
 ir.empty_rule = Målet ”{ $target }” måste hänvisa till en regel.
 ir.duplicate_outputs = Dubblerade utdata upptäcktes: { $outputs }.
 ir.circular_dependency = Ett cirkulärt beroende upptäcktes: { $cycle }.

@@ -100,6 +100,13 @@ PUBLICATION_NEEDS = CRATES_IO_NEEDS
 #: The commit every scenario releases. ``github.sha`` reports it and the gate
 #: publishes it as ``candidate_commit``, so only an admitted candidate matches.
 GITHUB_SHA = "a" * 40
+#: The pull request head a ``pull_request`` invocation reports. GitHub starts
+#: such a run on a synthetic merge commit -- which is what ``GITHUB_SHA`` models
+#: -- so the head must differ from it, or a contract that compared the two would
+#: pass by coincidence rather than by the exception it means to exercise.
+PULL_REQUEST_HEAD = "b" * 40
+#: The one event whose payload names a pull request head.
+PULL_REQUEST_EVENT = "pull_request"
 #: The gate's outputs as a successful, candidate-matching run reports them.
 #: Only ``enforcement`` differs: a rehearsal observes, a publishing run enforces.
 ADMISSION_OUTPUTS = {
@@ -192,6 +199,23 @@ class Scenario:
         if self.resolved_results is None:
             return self.needs_results
         return self.resolved_results
+
+    @property
+    def rendered_pull_request_head(self) -> str:
+        """The value the runner renders for the pull request head property.
+
+        Returns
+        -------
+        str
+            The pull request's own head for a ``pull_request`` invocation, and
+            the empty string for every other invocation. GitHub renders a
+            property of an absent event payload as the empty string rather than
+            failing, so this is the value the admission step's environment
+            carries on a push as well as on a pull request.
+        """
+        return (
+            PULL_REQUEST_HEAD if self.arrival.event_name == PULL_REQUEST_EVENT else ""
+        )
 
     @property
     def gate_outputs(self) -> dict[str, str]:

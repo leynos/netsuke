@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = ‏حدّ إجمالي وحدا
 cli.flag.manifest_source_bytes.help = ‏حدّ وحدات بايت مصدر القالب ووحدات الماكرو المستهلكة لكل بيان.
 cli.flag.manifest_foreach_cardinality.help = ‏حدّ القيم المعالَجة في توسعة foreach واحدة.
 cli.flag.manifest_expanded_entries.help = ‏حدّ الأهداف والإجراءات الموسَّعة من بيان واحد.
+cli.flag.manifest_expanded_bytes.help = ‏حدّ البايتات المحتفظ بها من إدخالات ‎foreach الموسَّعة.
 cli.flag.json.help = إخراج JSON قابل للقراءة آليًا.
 cli.flag.no_input.help = عدم قراءة أي مدخلات تفاعلية أبدًا.
 cli.flag.color.help = سياسة الإخراج الملوّن (auto أو always أو never).
@@ -201,6 +202,14 @@ manifest.console_dependency_only = لا يمكن للإدخالات التي ت�
 # أخطاء التمثيل الوسيط.
 ir.rule_not_found = تعذّر العثور على القاعدة «{ $rule }» التي يشير إليها الهدف «{ $target }».
 ir.multiple_rules = يجب أن يشير الهدف «{ $target }» إلى قاعدة واحدة فقط، لكن ورد { $rules }.
+ir.multiple_rules_truncated = ‏يجب أن يشير الهدف «{ $target }» إلى قاعدة واحدة فقط، لكن ورد { $rules } و{ $omitted ->
+    [zero] ‏لا أسماء إضافية.
+    [one] ‏اسم إضافي واحد.
+    [two] ‏اسمان إضافيان.
+    [few] ‏{ $omitted } أسماء إضافية.
+    [many] ‏{ $omitted } اسمًا إضافيًا.
+   *[other] ‏{ $omitted } اسم إضافي.
+}
 ir.empty_rule = يجب أن يشير الهدف «{ $target }» إلى قاعدة.
 ir.duplicate_outputs = رُصدت مخرجات مكرّرة: { $outputs }.
 ir.circular_dependency = رُصد اعتماد دائري: { $cycle }.

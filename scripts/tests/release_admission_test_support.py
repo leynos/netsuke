@@ -190,6 +190,11 @@ from release_admission_evidence_fixtures import (
     write_evidence,
 )
 from release_admission_gate_environment import GateInputs, gate_environment
+from release_admission_test_commands import (
+    FETCH_ARGUMENTS,
+    REHEARSAL_COMMIT_QUERY,
+    RUN_QUERY,
+)
 from release_admission_test_doubles import (
     CLOCK_ARGUMENTS,
     GITHUB_REPOSITORY,
@@ -238,6 +243,7 @@ __all__ = (
     "CANARY_BY_OPERATION",
     "CLOCK_ARGUMENTS",
     "EVIDENCE_DIGEST_VARIABLE",
+    "FETCH_ARGUMENTS",
     "FORWARD_COMPATIBLE",
     "GITHUB_REPOSITORY",
     "INCOMPLETE",
@@ -249,8 +255,10 @@ __all__ = (
     "OVERSIZED",
     "PRODUCER_TRUST_VARIABLE",
     "PYTHON_PATH",
+    "REHEARSAL_COMMIT_QUERY",
     "RELEASE_TAG",
     "REVISION",
+    "RUN_QUERY",
     "SCRIPT_PATH",
     "STALE",
     "UNKNOWN_SCHEMA",

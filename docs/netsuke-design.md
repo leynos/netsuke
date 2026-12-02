@@ -519,13 +519,24 @@ Each entry in `targets` defines a build edge; placing a target in the optional
   single string or a list of strings.
 
 - `rule`: The name of the rule (from the `rules` section) to use for building
-  this target. A YAML list may be supplied to run multiple rules sequentially.
+  this target, written either as a scalar or as a one-element list.
 
 ```yaml
 rule:
   - build
-  - clean-up
 ```
+
+A list naming more than one rule is not a chain of recipes. Lowering rejects it
+with `IrGenError::MultipleRules` before any lookup, reporting at most the eight
+lexically smallest supplied names in ascending order and the number omitted.
+Selecting that sample is one pass over the selector, so the rejection costs at
+most eight comparisons per supplied name instead of a full sort.
+
+The bound is on the number of names, not on their length: a retained name is
+reported in full, so eight long names still produce a long line, and the
+omitted count gains a digit for each order of magnitude in the selector's size.
+At most eight names are copied from the selector; the number of bytes copied
+depends on their lengths.
 
 - `command`: A command string or non-empty ordered list of command strings to
   run directly for this target. Direct target lists follow the same per-entry
@@ -633,20 +644,35 @@ The cleaner model is:
 #### Manifest resource budget
 
 Every parse creates one manifest budget shared by `foreach`, `when`, macro
-calls, field rendering, and manifest-query rendering. MiniJinja fuel counts
-instructions; Netsuke counts template-plus-import source bytes, rendered bytes,
-`foreach` values, and expanded target/action entries. The defaults are
-1,000,000 instructions per evaluation, 100,000,000 instructions per manifest, 1
-MiB per value, 16 MiB rendered bytes, 4 MiB source bytes, 10,000 iterator
-values, and 50,000 expanded entries. Each evaluation reserves at most the
-per-evaluation fuel limit; successful expressions, macro calls, and renders
-refund unused fuel to the aggregate manifest allowance, while exhausted
+calls, field rendering, manifest-query rendering, and the `compact` collection
+filter. MiniJinja fuel counts instructions; Netsuke counts template-plus-import
+source bytes, rendered bytes, `foreach` values, expanded target/action entries,
+the modelled bytes that expanded entries retain, and members examined by
+`compact`. The defaults are 1,000,000 instructions per evaluation, 100,000,000
+instructions per manifest, 1 MiB per value, 16 MiB rendered bytes, 4 MiB source
+bytes, 10,000 iterator values, 50,000 expanded entries, 268,435,456 bytes (256
+MiB) of retained expansion bytes, 100,000 collection members per call, and
+1,000,000 collection members per manifest. The retained-byte charge is a
+structural estimate taken before each `foreach` clone; it models each value
+node, string payload, and map entry rather than measuring the heap. The two
+collection ceilings are fixed contract values rather than operator settings;
+`compact` charges each yielded member before the blank check and the append, so
+a call examines at most one member past its per-call ceiling and retains at
+most that ceiling, while an exhausted manifest allowance can refuse a call on
+an earlier member. The allowance bounds yielded members, not iterator-internal
+engine work, which ADR-0050 Addendum H records. Each evaluation reserves at
+most the per-evaluation fuel limit; successful expressions, macro calls, and
+renders refund unused fuel to the aggregate manifest allowance, while exhausted
 evaluations do not. Trusted operator configuration may lower these limits;
 project configuration, including every file in the project's `extends` chain,
-must not widen them. A malformed, non-positive, or otherwise unrepresentable
+must not widen them, and `manifest_expanded_bytes` follows the same
+narrowing-only rule. A malformed, non-positive, or otherwise unrepresentable
 budget value is a configuration error rather than an omitted setting. The
-loader emits a localized redacted exhaustion diagnostic before constructing
-proportional output or cloned expansion data.
+source and item charge is taken before an expansion clone is constructed, so an
+entry that cannot fit the remaining allowance is refused first; only
+serialization growth observed while writing `vars.item` is charged after that
+allocation. The loader otherwise emits a localized redacted exhaustion
+diagnostic before constructing proportional output or cloned expansion data.
 
 Large sets of similar outputs or setup actions can clutter a manifest when
 written individually. Netsuke supports a `foreach` entry within top-level
@@ -743,6 +769,51 @@ Each element in the sequence produces a separate entry. The iteration context:
 Jinja control structures cannot shape the YAML; all templating must occur
 within the string values. The resulting build graph is still fully static and
 behaves the same as if every target were declared explicitly.
+
+#### Expansion invariants
+
+Expansion is a pure transform of the parsed manifest value. The obligations are
+stated as clauses `C-1` to `C-5` so tests, diagnostics, and later design work
+can cite them.
+
+- `C-1` **Verbatim copy.** Every field that is not a control key (`foreach`,
+  `when`) is copied into each generated entry unchanged. `vars` is the only
+  field that expansion itself edits.
+- `C-2` **Authoring key order.** An expanded entry's key sequence is the source
+  key sequence with the control keys deleted, keeping the relative order of
+  every other key. A `foreach` entry that has no `vars` gains `vars` at the end.
+  `item` and `index` are appended to the `vars` key sequence, or keep their
+  position when the author already wrote that key. Static entries gain no keys.
+  A `foreach` entry is cloned in source order with both control keys skipped,
+  so no removal happens there. A static entry removes `when` with
+  `shift_remove`: `serde_json::Map::remove` is a `swap_remove` under
+  `preserve_order` and would move the last key into the vacated slot.
+- `C-3` **Iteration values.** `item` is the iteration value as the evaluator
+  returns it, and `index` is its zero-based position as a `u64`. Both override
+  colliding user `vars` entries in place. Sequence order is preserved, but the
+  keys of an object `item` arrive sorted, because MiniJinja is built without
+  `preserve_order` and stores maps as a `BTreeMap`; nested key order inside an
+  `item` is therefore outside `C-2`.
+- `C-4` **Conditions.** `when` must be a non-empty string. It is evaluated
+  over the entry's own `vars`, plus `item` and `index` for a `foreach` entry,
+  with manifest-level `vars`, `env`, `glob`, and the standard library available
+  as environment globals. It is removed whether the entry is kept or dropped.
+  The clause covers static and `foreach` entries in both the `targets` and
+  `actions` sections. A static entry whose `vars` is not an object is evaluated
+  against an empty context rather than rejected. A bare undefined name excludes
+  the entry, because `MiniJinja` truthiness reads the undefined value as false;
+  an undefined name that an expression consumes — as an operand, in a
+  comparison, or as a template substitution — is an error under the strict
+  undefined setting.
+- `C-5` **Outside the contract.** Manifest-query mode, where a refused helper
+  leaves an entry `Conditional` and expansion adds the synthetic
+  `conditional: true` field, and the document state observable after an error,
+  are not part of these invariants.
+
+ADR-0003 scopes `foreach` and `when` to "manifest targets" and rejects
+*action-level* control keys: expansion of the steps inside a target's own
+recipe. The top-level `actions` section stays in scope under that reading; it
+is a list of target-shaped entries, and the same pass walks both sections.
 
 ### 2.6 Planned Recipe Ergonomics and Execution Feedback
 
@@ -1339,17 +1410,17 @@ presenting a stable public API surface. The `serde_json` library is built with
 the `preserve_order` feature so the backing `ManifestMap` retains the insertion
 order observed in the YAML manifest. This guarantees that downstream consumers
 see keys in a stable sequence after foreach expansion, matching the authoring
-intent and keeping diagnostics and serialized output predictable. Targets also
-accept optional `phony` and `always` booleans. They default to `false`, making
-it explicit when an action should run regardless of file timestamps. Targets
-listed in the `actions` section are deserialized using a custom helper so they
-are always treated as `phony` tasks. This ensures preparation actions never
-generate build artefacts. Convenience functions in `src/manifest/mod.rs` load a
-manifest from a string or a file path, returning `anyhow::Result` for
-straightforward error handling. Diagnostics now wrap source and manifest
-identifiers in the `ManifestSource` and `ManifestName` newtypes, allowing
-downstream tooling to reuse the strongly typed strings when producing errors or
-logs.
+intent and keeping diagnostics and serialized output predictable (clause `C-2`,
+*Expansion invariants* in section 2.5). Targets also accept optional `phony` and
+`always` booleans. They default to `false`, making it explicit when an action
+should run regardless of file timestamps. Targets listed in the `actions`
+section are deserialized using a custom helper so they are always treated as
+`phony` tasks. This ensures preparation actions never generate build artefacts.
+Convenience functions in `src/manifest/mod.rs` load a manifest from a string or
+a file path, returning `anyhow::Result` for straightforward error handling.
+Diagnostics now wrap source and manifest identifiers in the `ManifestSource` and
+`ManifestName` newtypes, allowing downstream tooling to reuse the strongly
+typed strings when producing errors or logs.
 
 The ingestion pipeline now parses the manifest as YAML before any Jinja
 evaluation. A dedicated expansion pass handles `foreach` and `when`, and string
@@ -2906,23 +2977,37 @@ This transformation involves several steps:
    target graph and maintains a recursion stack. `sources`, `deps`, and
    `order_only_deps` all participate: each prerequisite must be ready before
    its dependent can run, even though order-only dependencies do not affect
-   freshness. Explicit and implicit output aliases resolve to their one
-   producing edge. Self-edges are rejected immediately, and encountering an
-   already visiting node indicates a cycle. The stack slice from the first
-   occurrence of that node forms the cycle and is returned in
-   `IrGenError::CircularDependency` for improved debugging. The cycle list is
+   freshness. Explicit and implicit output aliases resolve through the output
+   index to their one producing edge. Traversal state is keyed by that
+   canonical edge identity, so an edge with several aliases is expanded once
+   per analysis pass rather than once per alias, and its dependency lists are
+   scanned only on that first expansion. Encountering an already visiting edge
+   indicates a cycle. The recursion stack records the alias by which each edge
+   was entered, so a back edge requesting alias `b` of an active edge yields
+   the witness `[b, later entry aliases…, b]`: the requested alias, the aliases
+   entered below the target edge, and the requested alias again. The witness is
    rotated so the lexicographically smallest node appears first, ensuring
-   deterministic error messages. The whole-manifest scope and the separate
-   scheduling-only role of `dependency_order` are recorded in
+   deterministic error messages, and returned in
+   `IrGenError::CircularDependency` for improved debugging. The whole-manifest
+   scope and the separate scheduling-only role of `dependency_order` are
+   recorded in
    [ADR-0068](adrs/adr-0068-detect-cycles-across-all-prerequisite-kinds.md).
 
    Traversal state is implemented in the dedicated `ir::cycle` module. Its
    `CycleDetector` helper exposes a `detect` API and owns the recursion stack
    and visitation map. It borrows target keys from the canonical output index
-   so traversal leaves the input graph untouched without cloning keys. Missing
-   dependencies encountered during traversal are collected and returned
-   alongside any cycle to aid diagnostics. Without a cycle, the IR builder logs
-   only their count at info level.
+   so traversal leaves the input graph untouched without cloning keys. A
+   dependency absent from the output index is recorded once per examined entry,
+   under the alias that entered the dependent edge, so the retained
+   `(dependent, missing_dependency)` pairs stay proportional to the declared
+   dependency entries rather than to the alias count. Retention also stops once
+   the next record would push the retained path bytes beyond twice the path
+   bytes examined so far plus 1 KiB of headroom; those bytes are counted during
+   the traversal's single dependency scan, so the budget adds no extra pass.
+   Truncation is sticky: once a record does not fit, later records are not
+   retained, and a truncated report logs a warning. Missing dependencies are
+   returned alongside any cycle to aid diagnostics. Without a cycle, the IR
+   builder logs the retained count and the truncation flag at info level.
 
 #### Structured-command shell selection vocabulary
 
@@ -3272,7 +3357,10 @@ edge-level choice does not affect action identity.
   shell-quoted file paths, two targets share an identifier only when both the
   command text and file sets match exactly.
 - Multiple rule references in a single target are not yet supported. The IR
-  generator reports `IrGenError::MultipleRules` when encountered.
+  generator reports `IrGenError::MultipleRules` when encountered, carrying at
+  most the eight lexically smallest supplied names in ascending order and
+  stating how many it omitted, so a rejected selector is diagnosed in one
+  linear pass rather than by sorting the whole list.
 - Duplicate output files are rejected. Attempting to define the same output
   path twice results in `IrGenError::DuplicateOutput`.
 - The Ninja generator sorts canonical arena edges before output. Output indexing
@@ -4548,25 +4636,32 @@ silent success that loaded system policy.
 #### Manifest resource budget precedence
 
 One `ManifestBudget` spans expansion, `when`, macro invocation, normal field
-rendering, and manifest-query rendering. `MiniJinja` fuel counts instructions;
-Netsuke charges template-plus-import source bytes, rendered bytes, `foreach`
-values, and expanded target/action entries. Defaults are 1,000,000 instructions
-per evaluation, 100,000,000 per manifest, 1 MiB per value, 16 MiB rendered
-bytes, 4 MiB source bytes, 10,000 iterator values, and 50,000 expanded entries.
-Each evaluation reserves at most the per-evaluation fuel limit; successful
-expressions, macro calls, and renders refund unused fuel to the aggregate
-manifest allowance, while exhausted evaluations do not.
+rendering, manifest-query rendering, and the `compact` collection filter.
+`MiniJinja` fuel counts instructions; Netsuke charges template-plus-import
+source bytes, rendered bytes, `foreach` values, expanded target/action entries,
+the modelled bytes that expanded entries retain, and members examined by
+`compact`. Defaults are 1,000,000 instructions per evaluation, 100,000,000 per
+manifest, 1 MiB per value, 16 MiB rendered bytes, 4 MiB source bytes, 10,000
+iterator values, 50,000 expanded entries, 268,435,456 bytes (256 MiB) of
+retained expansion bytes, 100,000 collection members per call, and 1,000,000
+collection members per manifest. The retained-byte ceiling is charged as a
+structural estimate taken before each `foreach` clone, and the collection
+ceilings are fixed rather than configurable. Each evaluation reserves at most
+the per-evaluation fuel limit; successful expressions, macro calls, and renders
+refund unused fuel to the aggregate manifest allowance, while exhausted
+evaluations do not.
 
 Budget configuration follows the normal precedence ladder, except that the
 project-owned configuration chain is a monotonic-narrowing layer: values from
 the project file and its `extends` parents may lower any effective ceiling but
-may not raise one established by a more-trusted source. Invalid budget values
-are rejected during configuration merge instead of being silently discarded.
-Exhaustion returns a localized redacted diagnostic and closed-vocabulary
-telemetry for full loads; manifest-query loading suppresses the
-budget-exhaustion metric at the loading boundary. Other instrumentation remains
-owned by the boundaries that invoke it. This loader-level contract complements
-the independent
+may not raise one established by a more-trusted source. That rule covers
+`manifest_expanded_bytes` as well as the fuel, rendered-byte, source-byte,
+cardinality, and entry ceilings. Invalid budget values are rejected during
+configuration merge instead of being silently discarded. Exhaustion returns a
+localized redacted diagnostic and closed-vocabulary telemetry for full loads;
+manifest-query loading suppresses the budget-exhaustion metric at the loading
+boundary. Other instrumentation remains owned by the boundaries that invoke it.
+This loader-level contract complements the independent
 [fetch and shell helper limits](#network--command-functions--filters), which
 bound external I/O rather than manifest evaluation work.
 

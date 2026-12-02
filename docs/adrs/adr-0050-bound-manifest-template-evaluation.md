@@ -269,6 +269,137 @@ budget-aware internal buffer deferred in
 [#720](https://github.com/leynos/netsuke/issues/720); it neither discharges nor
 narrows that deferred work.
 
+## Addendum G: Aggregate expansion-byte allowance (2026-11-23)
+
+[#975](https://github.com/leynos/netsuke/issues/975) reported that `foreach`
+expansion deep-cloned each source entry after charging only an entry count. A
+manifest below the source-byte ceiling could therefore multiply a large recipe
+thousands of times and allocate several GiB before rendered-byte limits saw any
+output.
+
+The decision adds an eighth manifest resource ceiling, `expanded_bytes`
+(default 268,435,456 bytes). `ManifestBudget` shares it with the other counters
+for one manifest load, and `expand_foreach_item` charges a structural estimate
+before each clone. The estimate charges one `serde_json::Value` slot per node,
+each string's byte length, and one key header, index slot, control byte, and
+key byte per mapping entry. A `MiniJinja` iterator item is modelled with the
+same node cost: bytes become one numeric node per byte, non-string keys add a
+key estimate plus a string node, undefined and null share one node, and an
+unknown plain object charges one node. Both estimators use checked arithmetic
+and an explicit work stack, and stop as soon as the total would exceed the
+ceiling. The budget domain stays engine-free: a `MiniJinja` value reaches the
+estimator through the `RetainedNode` trait, implemented by
+`manifest::expand::retained_value`. Estimation is fallible in two
+distinguishable ways: `Exceeded` reports a ceiling or overflow, and
+`Unreadable` carries the adapter error for a value that could not be
+enumerated. The expansion boundary maps `Exceeded` to the expanded-byte
+exhaustion diagnostic and `Unreadable` to a localized item-serialization
+diagnostic that keeps the source, so an unreadable value is never reported as
+budget exhaustion.
+
+`when` is now evaluated against the borrowed source, so a filtered item is
+never cloned and never charged. The item estimate still runs first, so an item
+larger than the remaining allowance is refused even when `when` would filter
+it; a filtered item after retained ones therefore still needs its own estimate
+to fit the remaining allowance. A source estimate that exceeds the ceiling is
+refused only once an item exists, so an empty `foreach` retains nothing and
+succeeds. Retained items charge the source estimate, the item estimate, and the
+overhead of the `item`, `index`, `vars`, and `conditional` keys; after
+serialization, any modelled growth of `vars.item` is charged as a difference.
+One `ItemCharger` performs all three charges: the entry count and retained
+bytes are charged before the clone, and the growth charge follows
+serialization. The allowance is an operator setting that project configuration,
+including its `extends` chain, may narrow but not widen, and both build and
+manifest-query loads enforce it.
+
+Residual constraints are recorded here rather than claimed away:
+
+- The estimate models retained structure. It is not an allocator heap
+  measurement, does not see an order-preserving map's growth capacity, and does
+  not bound memory held inside a custom `MiniJinja` object.
+- The pre-serialization item estimate bounds the modelled structure of the
+  item; it is not a hard bound on every temporary allocation. An unknown plain
+  object is charged one node, yet MiniJinja serializes it with `to_string()`,
+  which can allocate a larger string before the post-serialization re-estimate
+  charges the growth. The temporary `when` context also clones the source
+  `vars`, which is not separately charged, and serializes the item before the
+  retained-entry charge. A small item can therefore still copy a large source
+  `vars` once per iteration before the retained-entry charge fires.
+- `serde_json::to_value` remains recursive; the re-estimate after
+  serialization detects growth but cannot prevent the allocation that produced
+  it.
+- A lazy item iterator is consumed while it is estimated. A custom one-shot
+  iterator may behave differently when `when` or `vars` injection serializes it
+  again; supported JSON-shaped iterables yield a fresh iterator.
+- MiniJinja 2.24.0 and serde_json 1.0.151 serializer internals were not
+  verified against pinned sources for a tighter charge.
+- Adding a public field to `ManifestBudgetLimits` breaks downstream code
+  that constructs it with a complete struct literal.
+
+## Addendum H: Native collection consumption account (2026-11-24)
+
+[#974](https://github.com/leynos/netsuke/issues/974) reports that `compact`
+exhausted its input iterable and collected every retained member with no work
+or allocation limit. `MiniJinja` repetition is lazy: `repeat_iterable` in
+2.24.0 returns `Value::make_object_iterable` over `len * n` promises without
+materializing them, so `[none] * n` names an arbitrarily large logical input in
+a few source bytes. Fuel does not bound that work, because the pulls happen
+inside a native callback, and the aggregate rendered-byte budgets only see a
+completed value.
+
+`compact` now charges a `CollectionAllowance` for every member it examines: a
+fixed 100,000 per call and 1,000,000 per manifest. The per-call check is
+index-based and state-free, and the aggregate charge debits the shared
+`ManifestBudget`. Two orderings carry the guarantee: the charge precedes the
+blank check, which bounds an all-blank repetition, and it precedes the append,
+which bounds the retained vector. The result is built without a second
+serialization pass and without `size_hint` preallocation, because a lazy
+repetition's unchecked `len * n` hint would reintroduce the hazard.
+
+The bounds are deliberately not fields on `ManifestBudgetLimits`. They are a
+fixed contract on one filter's consumption, not an operator resource ceiling,
+and the public configuration surface is unchanged. Standalone registration —
+the public `register` and `register_with_config` — has no manifest to charge,
+so it enforces the per-call ceiling alone; manifest loading passes the shared
+allowance through every registration path, so build, query, and test loads
+enforce both.
+
+Remaining constraints, recorded so they are not read as covered:
+
+- Only `compact` charges this allowance. `uniq` and `group_by` still collect
+  without a member bound; `flatten` has its own visit, leaf, and depth
+  allowance, recorded in
+  [ADR-0087](adr-0087-shared-resource-bounds-for-stdlib-helpers.md).
+- A charged call examines at most `limit + 1` members: the pull that discovers
+  exhaustion is itself examined, and only then refused. The retained vector is
+  bounded by `limit` because the charge precedes the append.
+- The allowance bounds members the subject yields, not work MiniJinja performs
+  inside its own iterator methods before a member is available. Four engine
+  paths are outside it and are tracked in
+  [#1228](https://github.com/leynos/netsuke/issues/1228): repetition of an
+  empty sequence walks the whole repetition count inside one `next()` while
+  yielding nothing to charge; a positive slice with a large start repeats that
+  scan inside `Iterator::skip`; a reverse slice materializes its source inside
+  the iterator factory that `try_iter()` invokes; and the repetition size hint
+  is computed with unchecked `len * n`, so it can wrap. The hint therefore
+  cannot identify an empty repetition — a wrapped zero would hide a non-empty
+  source and any shortcut that trusted it would return the wrong result — and
+  the filter does not use it for that decision. None of these paths can be
+  observed or interrupted through the public `Value` API; bounding them needs
+  an engine-level change.
+- An eager upstream operation that materializes a sequence before the filter
+  is reached is outside the bound; the allowance starts when the filter pulls.
+- MiniJinja 2.24.0 reports a repetition's length through
+  `enumerator_len()`, and the `len * n` product is unchecked. A callback cannot
+  debit engine fuel, which is why the separate domain allowance exists.
+- `Value::from_serialize` is removed in MiniJinja 3.0.0, where
+  `Value::from(Serde(&value))` replaces it. Revisit this boundary at the final
+  3.0.0 release alongside [#720](https://github.com/leynos/netsuke/issues/720).
+
+This addendum narrows the exposure for one filter. It does not discharge the
+internal macro and capture buffering gap that Addenda A–D record, and it does
+not change the guarantee those addenda state.
+
 ## References
 
 - [#651](https://github.com/leynos/netsuke/issues/651) and

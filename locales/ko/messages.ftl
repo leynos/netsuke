@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = 하나의 매니페스트 전�
 cli.flag.manifest_source_bytes.help = 매니페스트마다 소비되는 템플릿 및 매크로 소스 바이트 수를 제한합니다.
 cli.flag.manifest_foreach_cardinality.help = 하나의 foreach 확장에서 처리하는 값의 수를 제한합니다.
 cli.flag.manifest_expanded_entries.help = 하나의 매니페스트에서 확장되는 대상과 작업의 수를 제한합니다.
+cli.flag.manifest_expanded_bytes.help = 확장된 foreach 항목이 보유하는 바이트를 제한합니다.
 cli.flag.json.help = 기계가 읽을 수 있는 JSON을 출력합니다.
 cli.flag.no_input.help = 대화형 입력을 절대 읽지 않습니다.
 cli.flag.color.help = 색상 출력 정책(auto, always, never).
@@ -201,6 +202,9 @@ manifest.console_dependency_only = 종속성만 지정하는 항목은 콘솔 �
 # 중간 표현 오류.
 ir.rule_not_found = 대상 '{ $target }'이(가) 참조하는 규칙 '{ $rule }'을(를) 찾을 수 없습니다.
 ir.multiple_rules = 대상 '{ $target }'은(는) 규칙 하나만 참조해야 하지만 { $rules }이(가) 나왔습니다.
+ir.multiple_rules_truncated = 대상 '{ $target }'은(는) 규칙 하나만 참조해야 하지만 { $rules }이(가) 나왔습니다. { $omitted ->
+   *[other] 그 밖에 { $omitted }개의 이름이 더 있습니다.
+}
 ir.empty_rule = 대상 '{ $target }'은(는) 규칙을 참조해야 합니다.
 ir.duplicate_outputs = 중복된 출력이 발견되었습니다: { $outputs }.
 ir.circular_dependency = 순환 의존성이 발견되었습니다: { $cycle }.

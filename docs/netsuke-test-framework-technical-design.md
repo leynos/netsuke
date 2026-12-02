@@ -143,10 +143,10 @@ expansion.
 
 `netsuke help targets` established the pattern this framework extends. The
 loader selects its standard-library boundary through an enum
-(`StdlibRegistration`, `src/manifest/loader_options.rs:40`). At the end of the
-execution plan (EP-M4) it has four variants: `AmbientFull` for the build path
-rooted at the process working directory, `Full` for a caller-configured build,
-`ManifestQuery` for side-effect-free discovery, and `Test` for the
+(`StdlibRegistration`, `src/manifest/loader_options/mod.rs:38`). At the end of
+the execution plan (EP-M4) it has four variants: `AmbientFull` for the build
+path rooted at the process working directory, `Full` for a caller-configured
+build, `ManifestQuery` for side-effect-free discovery, and `Test` for the
 deny-by-default test surface. `src/manifest/query.rs` owns the query boundary,
 and `register_manifest_query` (`src/stdlib/register.rs:139`) implements it by
 registering the pure helpers and replacing `env`, `glob`, `fetch`, `shell`,

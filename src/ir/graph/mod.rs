@@ -72,7 +72,15 @@ impl BuildGraph {
     }
 
     /// Store `edge` once in Kani's bounded graph model.
+    ///
+    /// Skipped by `cargo-mutants`: this implementation exists only under
+    /// `cfg(kani)`, so it is absent from the binaries the ordinary test lane
+    /// runs and no mutation of it could ever fail a test there. Its
+    /// `cfg(not(kani))` counterpart above stays selected. Proof-only behaviour
+    /// is verified by the Kani lane, which judges it by proving harnesses
+    /// rather than by running tests.
     #[cfg(kani)]
+    #[mutants::skip]
     pub fn insert_edge(&mut self, edge: BuildEdge) -> EdgeId {
         self.insert_canonical_edge(edge)
     }
@@ -133,25 +141,39 @@ impl BuildGraph {
     }
 
     /// Return the bounded output index for Kani lowering harnesses.
+    ///
+    /// Skipped by `cargo-mutants` for the same reason as
+    /// [`Self::insert_edge`]: this accessor is compiled only under `cfg(kani)`,
+    /// so the ordinary test lane never links it and cannot observe a mutation.
     #[cfg(kani)]
+    #[mutants::skip]
     pub(super) fn output_index(&self) -> &IrHashMap<Utf8PathBuf, EdgeId> {
         &self.targets
     }
 
     /// Return the canonical edge identity for `output`, when indexed.
-    #[cfg(not(kani))]
     #[must_use]
     pub fn edge_id_for_output(&self, output: &Utf8Path) -> Option<EdgeId> {
-        self.targets.get(output).copied()
+        self.stored_output(output).map(|(_, edge_id)| edge_id)
     }
 
-    /// Return the canonical edge identity for `output` in Kani's path model.
-    #[cfg(kani)]
-    #[must_use]
-    pub fn edge_id_for_output(&self, output: &Utf8Path) -> Option<EdgeId> {
-        self.targets
-            .get_key_value_path(output)
-            .map(|(_, edge_id)| *edge_id)
+    /// Probe the output index for `output`'s stored alias and edge identity.
+    ///
+    /// Kani's bounded map matches one-byte path keys through
+    /// `get_key_value_path`; production uses the hash map's own probe.
+    fn stored_output(&self, output: &Utf8Path) -> Option<(&Utf8PathBuf, EdgeId)> {
+        #[cfg(not(kani))]
+        {
+            self.targets
+                .get_key_value(output)
+                .map(|(stored_output, edge_id)| (stored_output, *edge_id))
+        }
+        #[cfg(kani)]
+        {
+            self.targets
+                .get_key_value_path(output)
+                .map(|(stored_output, edge_id)| (stored_output, *edge_id))
+        }
     }
 
     /// Replace the edge for `output` while preserving its output aliases.
@@ -175,29 +197,25 @@ impl BuildGraph {
     }
 
     /// Resolve `output` to its canonical stored key and producing edge.
-    #[cfg(not(kani))]
     #[must_use]
     pub fn target_for_output(&self, output: &Utf8Path) -> Option<(&Utf8Path, &BuildEdge)> {
-        self.targets
-            .get_key_value(output)
-            .and_then(|(stored_output, edge_id)| {
-                self.edges
-                    .get(edge_id.0)
-                    .map(|edge| (stored_output.as_path(), edge))
-            })
+        self.edge_entry_for_output(output)
+            .map(|(stored_output, _, edge)| (stored_output, edge))
     }
 
-    /// Resolve `output` through Kani's bounded path-key model.
-    #[cfg(kani)]
+    /// Resolve `output` to its stored alias, canonical identity, and edge.
+    ///
+    /// Cycle analysis keys traversal by edge identity but reports the alias
+    /// that entered the edge, so it needs both from one index probe.
     #[must_use]
-    pub fn target_for_output(&self, output: &Utf8Path) -> Option<(&Utf8Path, &BuildEdge)> {
-        self.targets
-            .get_key_value_path(output)
-            .and_then(|(stored_output, edge_id)| {
-                self.edges
-                    .get(edge_id.0)
-                    .map(|edge| (stored_output.as_path(), edge))
-            })
+    pub(super) fn edge_entry_for_output(
+        &self,
+        output: &Utf8Path,
+    ) -> Option<(&Utf8Path, EdgeId, &BuildEdge)> {
+        let (stored_output, edge_id) = self.stored_output(output)?;
+        self.edges
+            .get(edge_id.0)
+            .map(|edge| (stored_output.as_path(), edge_id, edge))
     }
 
     /// Iterate the graph's canonical build edges in arena insertion order.

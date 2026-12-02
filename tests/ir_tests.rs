@@ -10,6 +10,9 @@ use netsuke::ast::Recipe;
 use netsuke::ir::{Action, BuildEdge, BuildGraph, EdgeOutputVisibility, IrGenError};
 use rstest::rstest;
 
+#[path = "ir_tests/output_alias_replacement_guard.rs"]
+mod output_alias_replacement_guard;
+
 #[rstest]
 fn build_graph_default_is_empty() {
     let graph = BuildGraph::default();

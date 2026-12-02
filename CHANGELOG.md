@@ -181,6 +181,10 @@
   and full rendering alike, so a compact template graph with shared descendants
   cannot force an exponential expansion
   ([#973](https://github.com/leynos/netsuke/issues/973))
+- Keep manifest entries in authoring key order when expansion removes `when` or
+  `foreach`, so an unknown-field error in an entry with two or more unknown
+  fields after the control key names the first unknown field as written rather
+  than a later one ([#1055](https://github.com/leynos/netsuke/pull/1055))
 - Bound `shell_join`'s intermediate allocation: the filter appends into one
   buffer under a fixed 1 MiB ceiling and rejects an over-limit join with
   `netsuke::jinja::shell::join_limit`, instead of materializing an encoded copy
@@ -190,6 +194,12 @@
   rather than `C:\Program Files (x86)\netsuke`, and migrate a v0.1.0-beta4
   installation out of the 32-bit directory on upgrade
   ([#1143](https://github.com/leynos/netsuke/issues/1143))
+- Reject a `rule` selector naming several rules without first cloning and
+  sorting the whole selector. The rejection now reports the eight lexically
+  smallest supplied names, in ascending order, plus the number it omitted, so a
+  reverse-ordered selector no longer costs a quadratic number of comparisons
+  before the diagnostic is built
+  ([#976](https://github.com/leynos/netsuke/issues/976))
 
 ## [0.1.0-beta4] - 2026-09-26
 

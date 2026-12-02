@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Die insgesamt in ein Manifest g
 cli.flag.manifest_source_bytes.help = Die pro Manifest verbrauchten Bytes aus Template- und Makroquellen begrenzen.
 cli.flag.manifest_foreach_cardinality.help = Die von einer foreach-Erweiterung verarbeiteten Werte begrenzen.
 cli.flag.manifest_expanded_entries.help = Die aus einem Manifest erweiterten Ziele und Aktionen begrenzen.
+cli.flag.manifest_expanded_bytes.help = Die von erweiterten foreach-Einträgen belegten Bytes begrenzen.
 cli.flag.json.help = Maschinenlesbare JSON-Ausgabe erzeugen.
 cli.flag.no_input.help = Niemals interaktive Eingaben lesen.
 cli.flag.color.help = Richtlinie für Farbausgabe (auto, always, never).
@@ -201,6 +202,10 @@ manifest.console_dependency_only = Einträge, die nur Abhängigkeiten angeben, k
 # Fehler der Zwischendarstellung.
 ir.rule_not_found = Die vom Ziel „{ $target }“ referenzierte Regel „{ $rule }“ wurde nicht gefunden.
 ir.multiple_rules = Das Ziel „{ $target }“ muss genau eine Regel referenzieren, erhalten wurde { $rules }.
+ir.multiple_rules_truncated = Das Ziel „{ $target }“ muss genau eine Regel referenzieren, erhalten wurde { $rules } und { $omitted ->
+    [one] { $omitted } weiterer Name.
+   *[other] { $omitted } weitere Namen.
+}
 ir.empty_rule = Das Ziel „{ $target }“ muss eine Regel referenzieren.
 ir.duplicate_outputs = Doppelte Ausgaben erkannt: { $outputs }.
 ir.circular_dependency = Zyklische Abhängigkeit erkannt: { $cycle }.

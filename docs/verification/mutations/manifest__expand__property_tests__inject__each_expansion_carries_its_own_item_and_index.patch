@@ -1,0 +1,13 @@
+diff --git a/src/manifest/expand/mod.rs b/src/manifest/expand/mod.rs
+index 3f9e4e9ec..014fe4d3e 100644
+--- a/src/manifest/expand/mod.rs
++++ b/src/manifest/expand/mod.rs
+@@ -287,7 +287,7 @@ fn expand_foreach_item(
+         entry.insert("conditional".into(), ManifestValue::Bool(true));
+     }
+     let serialized_bytes =
+-        inject_iteration_vars(&mut entry, context, foreach_item.item, foreach_item.index)?;
++        inject_iteration_vars(&mut entry, context, foreach_item.item, 0)?;
+     charger.charge_growth(item_bytes, serialized_bytes)?;
+     Ok(Some(ManifestValue::Object(entry)))
+ }

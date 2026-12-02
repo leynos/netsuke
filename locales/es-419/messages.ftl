@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Limitar el total de bytes escri
 cli.flag.manifest_source_bytes.help = Limitar los bytes de origen de plantillas y macros consumidos por manifiesto.
 cli.flag.manifest_foreach_cardinality.help = Limitar los valores procesados por una expansión foreach.
 cli.flag.manifest_expanded_entries.help = Limitar los objetivos y las acciones expandidos desde un manifiesto.
+cli.flag.manifest_expanded_bytes.help = Limitar los bytes retenidos por las entradas foreach expandidas.
 cli.flag.json.help = Emitir salida JSON legible por máquinas.
 cli.flag.no_input.help = Nunca leer entrada interactiva.
 cli.flag.color.help = Política de color en la salida (auto, always, never).
@@ -202,6 +203,10 @@ manifest.console_dependency_only = Las entradas que solo declaran dependencias n
 # Errores de la representación intermedia.
 ir.rule_not_found = No se encontró la regla '{ $rule }' referenciada por el objetivo '{ $target }'.
 ir.multiple_rules = El objetivo '{ $target }' debe referenciar una sola regla, se obtuvo { $rules }.
+ir.multiple_rules_truncated = El objetivo '{ $target }' debe referenciar una sola regla, se obtuvo { $rules } y { $omitted ->
+    [one] { $omitted } nombre más.
+   *[other] { $omitted } nombres más.
+}
 ir.empty_rule = El objetivo '{ $target }' debe referenciar una regla.
 ir.duplicate_outputs = Se detectaron salidas duplicadas: { $outputs }.
 ir.circular_dependency = Se detectó una dependencia circular: { $cycle }.

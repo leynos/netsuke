@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Limite o total de bytes renderi
 cli.flag.manifest_source_bytes.help = Limite os bytes de origem de modelos e macros consumidos por manifesto.
 cli.flag.manifest_foreach_cardinality.help = Limite o número de valores processados por uma expansão foreach.
 cli.flag.manifest_expanded_entries.help = Limite o número de alvos e ações expandidos de um manifesto.
+cli.flag.manifest_expanded_bytes.help = Limite os bytes retidos pelas entradas foreach expandidas.
 cli.flag.json.help = Emitir saída JSON legível por máquina.
 cli.flag.no_input.help = Nunca ler entrada interativa.
 cli.flag.color.help = Política de cor na saída (auto, always, never).
@@ -202,6 +203,10 @@ manifest.console_dependency_only = Entradas que declaram apenas dependências n�
 # Erros da representação intermediária.
 ir.rule_not_found = A regra "{ $rule }" referenciada pelo alvo "{ $target }" não foi encontrada.
 ir.multiple_rules = O alvo "{ $target }" deve referenciar uma única regra, obteve-se { $rules }.
+ir.multiple_rules_truncated = O alvo "{ $target }" deve referenciar uma única regra, obteve-se { $rules } e { $omitted ->
+    [one] { $omitted } outro nome.
+   *[other] { $omitted } outros nomes.
+}
 ir.empty_rule = O alvo "{ $target }" deve referenciar uma regra.
 ir.duplicate_outputs = Saídas duplicadas detectadas: { $outputs }.
 ir.circular_dependency = Dependência circular detectada: { $cycle }.

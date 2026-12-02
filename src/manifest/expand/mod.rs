@@ -1,16 +1,22 @@
 //! Expands manifest foreach directives into concrete targets and actions.
 use super::{
     ManifestMap, ManifestValue,
-    budget::{ManifestBudget, ManifestBudgetStage},
+    budget::{ManifestBudget, ManifestBudgetStage, retained_size},
 };
 use crate::manifest::budget::adapter::BudgetErrorExt;
 use anyhow::{Context, Result};
 use minijinja::Environment;
 
+mod charge;
+
 mod evaluation;
+
+pub(crate) mod retained_value;
 #[cfg(test)]
 use evaluation::entry_name_hash;
 use evaluation::{inject_iteration_vars, parse_foreach_values, when_allows};
+
+use charge::{ItemCharger, estimate_error};
 
 /// Limit the number of filtered-entry records retained for telemetry.
 const FILTERED_ENTRY_RETENTION_LIMIT: usize = 64;
@@ -81,6 +87,7 @@ impl ExpansionReport {
         self.filtered_entries.len() < FILTERED_ENTRY_RETENTION_LIMIT
     }
 }
+
 /// Context shared by expansion operations.
 ///
 /// `env` is the Jinja environment used to render templates. `section` is the
@@ -211,10 +218,21 @@ fn expand_foreach_target(
     let iter = values.try_iter().context(crate::localization::message(
         crate::localization::keys::MANIFEST_FOREACH_NOT_ITERABLE,
     ))?;
+    // Peek once so an empty iterator never estimates a source it will not
+    // clone: every admitted item retains one clone of this source, but an
+    // empty `foreach` clones nothing, so an oversized source is harmless.
+    let mut items = iter.enumerate().peekable();
+    let source_bytes = if items.peek().is_some() {
+        retained_size::source_map_bytes(map, context.budget.expanded_bytes_limit())
+            .map_err(|error| estimate_error(context, error))?
+    } else {
+        0
+    };
     let mut expanded = Vec::new();
-    for (index, item) in iter.enumerate() {
+    for (index, item) in items {
         let foreach_item = ForeachItem {
             source: map,
+            source_bytes,
             item: &item,
             index,
         };
@@ -229,6 +247,8 @@ fn expand_foreach_target(
 struct ForeachItem<'a> {
     /// Holds the target or action mapping to clone after its budget charge.
     source: &'a ManifestMap,
+    /// Holds the modelled bytes retained by one source clone.
+    source_bytes: usize,
     /// Holds the current lazily consumed iterator item.
     item: &'a minijinja::value::Value,
     /// Identifies the zero-based iterator position.
@@ -241,33 +261,47 @@ fn expand_foreach_item(
     context: &ExpansionContext<'_>,
     report: &mut ExpansionReport,
 ) -> Result<Option<ManifestValue>> {
-    context
-        .budget
-        .check_foreach_cardinality(foreach_item.index)
-        .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
-    context
-        .budget
-        .charge_expanded_entry(ManifestBudgetStage::ExpansionAggregate)
-        .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
-    let mut entry = foreach_item.source.clone();
-    entry.remove("foreach");
-    match when_allows(
-        &mut entry,
+    let charger = ItemCharger::new(context);
+    charger.charge_entry(foreach_item.index)?;
+    // Refuse an item that cannot fit the remaining allowance before `when`
+    // copies it into a temporary condition context.
+    let item_bytes = retained_value::item_value_bytes(
+        foreach_item.item,
+        context.budget.remaining_expanded_bytes(),
+    )
+    .map_err(|error| estimate_error(context, error))?;
+    let resolution = when_allows(
+        foreach_item.source,
         context,
         Some((foreach_item.item, foreach_item.index)),
         report.has_filtered_entry_capacity(),
-    )? {
-        WhenResolution::Include => {}
+    )?;
+    let is_conditional = match resolution {
+        WhenResolution::Include => false,
         WhenResolution::Exclude(event) => {
             report.record_filtered_entry(context.section == "targets", event);
             return Ok(None);
         }
-        WhenResolution::Conditional => {
-            entry.insert("conditional".into(), ManifestValue::Bool(true));
-        }
+        WhenResolution::Conditional => true,
+    };
+    charger.charge_retained(foreach_item.source_bytes, item_bytes)?;
+    let mut entry = clone_expansion_entry(foreach_item.source);
+    if is_conditional {
+        entry.insert("conditional".into(), ManifestValue::Bool(true));
     }
-    inject_iteration_vars(&mut entry, foreach_item.item, foreach_item.index)?;
+    let serialized_bytes =
+        inject_iteration_vars(&mut entry, context, foreach_item.item, foreach_item.index)?;
+    charger.charge_growth(item_bytes, serialized_bytes)?;
     Ok(Some(ManifestValue::Object(entry)))
+}
+
+/// Clone one source entry while dropping keys expansion itself consumes.
+fn clone_expansion_entry(source: &ManifestMap) -> ManifestMap {
+    source
+        .iter()
+        .filter(|(key, _)| !retained_size::is_expansion_local_key(key))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
 }
 
 /// Expand a target without `foreach` after evaluating its optional `when` clause.
@@ -280,12 +314,10 @@ fn expand_static_target(
         .budget
         .charge_expanded_entry(ManifestBudgetStage::ExpansionAggregate)
         .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
-    match when_allows(
-        &mut map,
-        context,
-        None,
-        report.has_filtered_entry_capacity(),
-    )? {
+    let resolution = when_allows(&map, context, None, report.has_filtered_entry_capacity())?;
+    // `remove` is a `swap_remove` under `preserve_order` and would reorder keys.
+    drop(map.shift_remove("when"));
+    match resolution {
         WhenResolution::Include => Ok(vec![ManifestValue::Object(map)]),
         WhenResolution::Exclude(event) => {
             report.record_filtered_entry(context.section == "targets", event);
@@ -298,5 +330,7 @@ fn expand_static_target(
     }
 }
 
+#[cfg(test)]
+mod property_tests;
 #[cfg(test)]
 mod tests;

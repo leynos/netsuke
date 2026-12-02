@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = ‏הגבלת מספר הבתי
 cli.flag.manifest_source_bytes.help = ‏הגבלת בתי המקור של תבניות ומאקרו הנצרכים לכל מניפסט.
 cli.flag.manifest_foreach_cardinality.help = ‏הגבלת הערכים שמעובדים בהרחבת foreach אחת.
 cli.flag.manifest_expanded_entries.help = ‏הגבלת היעדים והפעולות שמורחבים ממניפסט אחד.
+cli.flag.manifest_expanded_bytes.help = ‏הגבלת הבתים הנשמרים על ידי רשומות ‎foreach מורחבות.
 cli.flag.json.help = פלט JSON הניתן לקריאה במכונה.
 cli.flag.no_input.help = לעולם לא לקרוא קלט אינטראקטיבי.
 cli.flag.color.help = מדיניות הפלט הצבעוני (auto, always, never).
@@ -201,6 +202,12 @@ manifest.console_dependency_only = רשומות שמציינות תלויות ב
 # שגיאות הייצוג הביניימי.
 ir.rule_not_found = הכלל „{ $rule }” שאליו מפנה היעד „{ $target }” לא נמצא.
 ir.multiple_rules = היעד „{ $target }” חייב להפנות לכלל אחד בלבד, אך התקבל { $rules }.
+ir.multiple_rules_truncated = ‏היעד „{ $target }” חייב להפנות לכלל אחד בלבד, אך התקבל { $rules } ועוד { $omitted ->
+    [one] ‏{ $omitted } שם נוסף.
+    [two] ‏{ $omitted } שמות נוספים.
+    [many] ‏{ $omitted } שמות נוספים.
+   *[other] ‏{ $omitted } שמות נוספים.
+}
 ir.empty_rule = היעד „{ $target }” חייב להפנות לכלל.
 ir.duplicate_outputs = זוהו פלטים כפולים: { $outputs }.
 ir.circular_dependency = זוהתה תלות מעגלית: { $cycle }.

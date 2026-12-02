@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Limitează numărul total de oc
 cli.flag.manifest_source_bytes.help = Limitează octeții sursă ai șablonului și macrocomenzilor consumați per manifest.
 cli.flag.manifest_foreach_cardinality.help = Limitează valorile procesate de o singură extindere foreach.
 cli.flag.manifest_expanded_entries.help = Limitează țintele și acțiunile extinse dintr-un singur manifest.
+cli.flag.manifest_expanded_bytes.help = Limitați octeții păstrați de intrările foreach extinse.
 cli.flag.json.help = Produce ieșire JSON care poate fi prelucrată automat.
 cli.flag.no_input.help = Nu citi niciodată date introduse interactiv.
 cli.flag.color.help = Politica de ieșire colorată (auto, always, never).
@@ -201,6 +202,11 @@ manifest.console_dependency_only = Intrările care declară doar dependențe nu 
 # Erori ale reprezentării intermediare.
 ir.rule_not_found = Regula „{ $rule }” la care face referire ținta „{ $target }” nu a fost găsită.
 ir.multiple_rules = Ținta „{ $target }” trebuie să facă referire la o singură regulă; s-a primit { $rules }.
+ir.multiple_rules_truncated = Ținta „{ $target }” trebuie să facă referire la o singură regulă; s-a primit { $rules } și { $omitted ->
+    [one] { $omitted } nume.
+    [few] { $omitted } nume.
+   *[other] { $omitted } de nume.
+}
 ir.empty_rule = Ținta „{ $target }” trebuie să facă referire la o regulă.
 ir.duplicate_outputs = Au fost detectate ieșiri duplicate: { $outputs }.
 ir.circular_dependency = A fost detectată o dependență circulară: { $cycle }.

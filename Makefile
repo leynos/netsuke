@@ -1,4 +1,4 @@
-.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
+.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
 
 RUST_TOOLCHAIN_FILE ?= rust-toolchain.toml
 # Export this path before shell probes expand it, so Make does not interpolate
@@ -55,6 +55,12 @@ KANI_FLAGS ?=
 # for developers on other platforms. CI sets explicit cached install flags.
 KANI_INSTALL_FLAGS ?= $(if $(filter Linux-x86_64,$(KANI_HOST_TRIPLE)),,--compile)
 KANI_VERSION_FILE ?= tools/kani/VERSION
+
+# The cargo-mutants release the ordinary mutation lane installs. The shared
+# workflow declares this default; `test-mutation-selection` asserts the local
+# binary matches it, so the selection evidence and the lane agree by
+# measurement rather than by recollection.
+CARGO_MUTANTS_VERSION_FILE ?= tools/cargo-mutants/VERSION
 # The development build standard: the `mold` linker and the parallel `rustc`
 # frontend are the defaults for development, test, lint, and typecheck builds.
 # `.cargo/config.toml` carries them so a bare `cargo` invocation gets them too;
@@ -310,13 +316,18 @@ test-rfc-stdlib-coverage: check-build-tools ## Check the RFC 0006 split and its 
 # The shape is a *segment* anchor, `(^|::)…($|::)`, not a leading anchor.
 # A leading anchor selects nothing at all: the suites are reached through a
 # module path (`ir::cmd_interpolate::property_tests::…`), so
-# `test(/^property_tests($|::)/) | test(/^proptests($|::)/)` matches zero of
-# the 90 selected tests. Both suffixes appear in the tree (`helper_proptests`
-# and `hex::property_tests`), and they diverge at index four, so a single
-# substring cannot cover both. Measured: this spelling selects 90 of the 3848
-# tests `--workspace` lists, exactly the census of names carrying either
-# suffix. Drop `--workspace` and the corpus and the count both shrink (3807
-# and 86), which is why the discharge reads the recipe's own flags.
+# `test(/^property_tests($|::)/) | test(/^proptests($|::)/)` matches none of
+# them. Both suffixes appear in the tree (`helper_proptests` and
+# `hex::property_tests`), and they diverge at index four, so a single
+# substring cannot cover both. To measure the selection, list the repository's
+# tests with this filter and count them. `$(PROPTEST_FILTER)` is a Make
+# variable, so a shell copy spells the filter out:
+#
+#   cargo nextest list --workspace --all-targets --all-features \
+#     -E 'test(/(^|::)[a-z0-9_]*proptests($|::)/) | test(/(^|::)[a-z0-9_]*property_tests($|::)/)'
+# which prints exactly the corpus the recipe runs. Dropping `--workspace`
+# shrinks both the listed corpus and the selection, which is why the discharge
+# reads the recipe's own flags.
 #
 # Another agent's tests compiling concurrently are unaffected: this runs the
 # same binaries `make test` does and uses the same build cache.
@@ -376,6 +387,29 @@ test-kani-mutations: check-build-tools | fetch ## Warm Kani's build tree and che
 	$(GATE_RUSTFLAGS) $(CARGO) nextest run --profile kani --test kani_mutation_evidence_tests --all-features --run-ignored ignored-only -E 'test(/^prewarm::prewarm_kani_mutation_target($$|::)/) or test(/^negative::compile_kani_tree_rejects_trees_that_do_not_compile($$|::)/)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
 	$(GATE_RUSTFLAGS) $(CARGO) nextest run --profile kani --test kani_mutation_evidence_tests --all-features --run-ignored ignored-only -E 'test(/^compile_guard::every_patched_tree_compiles_under_denied_warnings($$|::)/)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
 
+# The ordinary mutation lane's selection, observed from cargo-mutants itself.
+#
+# `cargo mutants --list` enumerates without compiling or running a mutant, so
+# this answers "what would the lane mutate?" in seconds. It is a separate target
+# rather than part of `make test` for two reasons: it needs the pinned binary,
+# which the test lanes do not install, and it must not run inside the mutation
+# lane's own test invocation, where the tool would re-invoke itself once per
+# mutant.
+#
+# The version check is a measurement, not a recollection: the pin file is the
+# single place the expected release is written down.
+test-mutation-selection: check-build-tools | fetch ## Verify the ordinary lane's mutation selection against the pinned cargo-mutants
+	@version_file='$(subst ','"'"',$(CARGO_MUTANTS_VERSION_FILE))'; \
+	expected="$$(cat "$$version_file")" || { status=$$?; printf 'mutation-selection: category=pin-unreadable could not read %s\n' "$$version_file" >&2; exit "$$status"; }; \
+	command -v cargo-mutants >/dev/null 2>&1 || { printf 'mutation-selection: category=tool-missing cargo-mutants is not on PATH; install version %s\n' "$$expected" >&2; exit 1; }; \
+	actual="$$(cargo mutants --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"; \
+	if [ "$$actual" != "$$expected" ]; then \
+		printf 'mutation-selection: category=version-mismatch expected %s from %s, found %s\n' "$$expected" "$$version_file" "$${actual:-<unparsable>}" >&2; \
+		exit 1; \
+	fi; \
+	printf 'mutation-selection: target=test-mutation-selection cargo-mutants=%s\n' "$$actual" >&2
+	$(GATE_RUSTFLAGS) $(CARGO) nextest run --test mutation_selection_tool_tests --all-features --run-ignored all $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
+
 # The first uv run mirrors the exact Cuprum/Cyclopts pins in
 # scripts/kani_proof_scope.py's PEP 723 metadata. The second uses compatible
 # bounded ranges for those tools.
@@ -412,6 +446,7 @@ test-release-admission: ## Validate the release-admission runtime contract
 		--with 'cmd-mox==0.2.0' --with 'cuprum==0.1.0' --with 'cyclopts==4.25.3' \
 		python -m pytest scripts/tests/test_release_admission_metrics.py \
 		scripts/tests/test_release_admission_attribution_properties.py \
+		scripts/tests/test_release_admission_run_head_properties.py \
 		scripts/tests/test_release_admission_metric_failures.py \
 		scripts/tests/test_release_admission_invalid_configuration.py \
 		scripts/tests/test_release_admission_metric_boundedness.py \
@@ -435,6 +470,7 @@ test-release-admission: ## Validate the release-admission runtime contract
 		scripts/tests/test_release_admission_producer_trust.py \
 		scripts/tests/test_release_admission_cross_repository.py \
 		scripts/tests/test_release_admission_sink_persistence.py \
+		scripts/tests/test_release_admission_pull_request_head.py \
 		scripts/tests/test_release_admission_harness_isolation.py -c /dev/null \
 		--rootdir=. -p no:cacheprovider
 

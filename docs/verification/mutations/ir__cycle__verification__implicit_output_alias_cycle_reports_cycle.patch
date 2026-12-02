@@ -1,12 +1,23 @@
 diff --git a/src/ir/graph/mod.rs b/src/ir/graph/mod.rs
+index d9012cd76..8e1ba00a2 100644
 --- a/src/ir/graph/mod.rs
 +++ b/src/ir/graph/mod.rs
-@@ -94,8 +94,5 @@ impl BuildGraph {
-             for output in &stored_edge.explicit_outputs {
-                 Self::index_output(&mut self.targets, output, edge_id);
-             }
--            for output in &stored_edge.implicit_outputs {
--                Self::index_output(&mut self.targets, output, edge_id);
--            }
-         }
+@@ -200,9 +200,15 @@ impl BuildGraph {
+         output: &Utf8Path,
+     ) -> Option<(&Utf8Path, EdgeId, &BuildEdge)> {
+         let (stored_output, edge_id) = self.stored_output(output)?;
+-        self.edges
+-            .get(edge_id.0)
+-            .map(|edge| (stored_output.as_path(), edge_id, edge))
++        let edge = self.edges.get(edge_id.0)?;
++        if !edge
++            .explicit_outputs
++            .iter()
++            .any(|explicit| explicit == stored_output)
++        {
++            return None;
++        }
++        Some((stored_output.as_path(), edge_id, edge))
      }
+ 
+     /// Iterate the graph's canonical build edges in arena insertion order.

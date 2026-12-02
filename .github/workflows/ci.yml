@@ -774,3 +774,64 @@ jobs:
           path: ${{ runner.temp }}/kani-smoke-metrics/metrics.jsonl
           retention-days: 30
           if-no-files-found: error
+
+  mutation-selection:
+    # The ordinary mutation lane's selection, observed from the pinned
+    # cargo-mutants on every pull request. The scheduled mutation lane reports
+    # survivors after the fact; this job refuses a change that silently widens
+    # an exclusion, which is a pre-merge question.
+    #
+    # `cargo mutants --list` enumerates without compiling or running a mutant,
+    # so the job is cheap: the run itself takes seconds once the test binary is
+    # built. The binary is the expensive part, which is why the job builds it
+    # rather than adding the contract to `make test`'s lanes, which do not
+    # install the tool.
+    #
+    # The fork arm falls back to a GitHub-hosted runner, the same rule the
+    # other lanes use; the assignment expression is kept at one indent for the
+    # reason recorded above `kani-smoke`'s `runs-on`.
+    #
+    # The nightly schedule exists for the Kani proofs alone, so this lane runs
+    # on pull requests, main pushes, and manual dispatches instead.
+    if: github.event_name != 'schedule'
+    runs-on: >-
+      ${{ (github.event.pull_request.head.repo.fork
+      || github.event.pull_request.user.login == 'dependabot[bot]')
+      && 'ubuntu-latest' || 'ubicloud-standard-2-ubuntu-2404' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      LINUX_LANE_VCPUS: '2'
+      NEXTEST_TEST_JOBS: -j 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve the pinned toolchain
+        uses: ./.github/actions/resolve-toolchain
+      - name: Setup Rust
+        uses: leynos/shared-actions/.github/actions/setup-rust@6cec89bac47a21cf756d68d638a9a510998e57f8
+        with:
+          toolchain: ${{ env.NETSUKE_RUST_TOOLCHAIN }}
+          rustflags: -D warnings
+          cache-provider: external
+          expect-cache: any
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe  # v2.87.27
+        with:
+          tool: nextest@${{ env.NEXTEST_VERSION }}
+      - name: Install the build standard
+        run: make install-build-tools
+      - name: Install the pinned cargo-mutants
+        # binstall resolves the release through the GitHub API, which is rate
+        # limited by runner IP without a token; the job's own read-only token
+        # is enough. The version comes from tools/cargo-mutants/VERSION, which
+        # `make test-mutation-selection` re-checks, so this step cannot quietly
+        # install a release the contract does not expect.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cargo binstall --no-confirm "cargo-mutants@$(cat tools/cargo-mutants/VERSION)"
+      - name: Verify the ordinary lane's mutation selection
+        run: make test-mutation-selection

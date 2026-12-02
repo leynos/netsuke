@@ -14,16 +14,20 @@ mod description_cases;
 
 mod foreach;
 
+mod key_order_cases;
 mod structure_cases;
 
-mod property_cases;
 mod target_command_available_cases;
+mod when_type_cases;
 
 /// Build the restricted template environment used by manifest-query tests.
 #[fixture]
 pub(super) fn manifest_query_environment() -> Environment<'static> {
     let mut env = Environment::new();
-    let _state = crate::stdlib::register_manifest_query(&mut env);
+    let _state = crate::stdlib::register_manifest_query(
+        &mut env,
+        &crate::manifest::CollectionAllowance::standalone(),
+    );
     env
 }
 

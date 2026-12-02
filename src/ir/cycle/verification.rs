@@ -7,14 +7,22 @@ use super::contains_cycle;
 
 mod support;
 
-/// Prove a self-dependency reports a cycle and no missing dependency.
+/// Assert the fixture's alias and edge counts so a proof cannot pass vacuously.
+fn assert_fixture_counts(graph: &BuildGraph, outputs: usize, edges: usize) {
+    kani::assert(
+        graph.output_count() == outputs && graph.edge_count() == edges,
+        "fixture indexes the expected aliases and edges",
+    );
+}
+
+/// Prove a self-dependency reports a cycle.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(5)]
 fn self_dependency_reports_cycle() {
     let mut graph = BuildGraph::default();
     graph.insert_edge(edge("a", deps("a"), Vec::new()));
-    kani::assume(graph.output_count() == 1 && graph.edge_count() == 1);
+    assert_fixture_counts(&graph, 1, 1);
 
     kani::assert(contains_cycle(&graph), "self-dependency reports a cycle");
 }
@@ -27,7 +35,7 @@ fn two_node_cycle_reports_cycle_a_first() {
     let mut graph = BuildGraph::default();
     graph.insert_edge(edge("a", deps("b"), Vec::new()));
     graph.insert_edge(edge("b", deps("a"), Vec::new()));
-    kani::assume(graph.output_count() == 2 && graph.edge_count() == 2);
+    assert_fixture_counts(&graph, 2, 2);
 
     kani::assert(contains_cycle(&graph), "two-node cycle is rejected");
 }
@@ -40,7 +48,7 @@ fn two_node_cycle_reports_cycle_b_first() {
     let mut graph = BuildGraph::default();
     graph.insert_edge(edge("b", deps("a"), Vec::new()));
     graph.insert_edge(edge("a", deps("b"), Vec::new()));
-    kani::assume(graph.output_count() == 2 && graph.edge_count() == 2);
+    assert_fixture_counts(&graph, 2, 2);
 
     kani::assert(contains_cycle(&graph), "two-node cycle is rejected");
 }
@@ -50,7 +58,7 @@ fn two_node_cycle_reports_cycle_b_first() {
 #[kani::solver(kissat)]
 #[kani::unwind(6)]
 fn implicit_output_alias_cycle_reports_cycle() {
-    let graph = two_edge_graph(
+    assert_implicit_output_two_node_cycle(
         edge_with(EdgeSpec {
             output: "a",
             inputs: deps("b"),
@@ -59,12 +67,6 @@ fn implicit_output_alias_cycle_reports_cycle() {
             order_only_deps: Vec::new(),
         }),
         edge("b", deps("c"), Vec::new()),
-    );
-    // Keep the state space independent of the alias index being tested.
-    kani::assume(graph.edge_count() == 2);
-    kani::assert(
-        contains_cycle(&graph),
-        "cycle through an implicit output is detected",
     );
 }
 
@@ -83,7 +85,7 @@ fn order_only_two_node_cycle_reports_cycle() {
         }),
         edge("b", deps("a"), Vec::new()),
     );
-    kani::assume(graph.output_count() == 2 && graph.edge_count() == 2);
+    assert_fixture_counts(&graph, 2, 2);
     kani::assert(
         contains_cycle(&graph),
         "cycle closed by an order-only dependency is detected",
@@ -102,7 +104,7 @@ fn assert_no_cycle(graph: &BuildGraph, _msg: &'static str) {
 fn direct_missing_dependency_does_not_report_cycle() {
     let mut graph = BuildGraph::default();
     graph.insert_edge(edge("a", deps("c"), Vec::new()));
-    kani::assume(graph.output_count() == 1 && graph.edge_count() == 1);
+    assert_fixture_counts(&graph, 1, 1);
 
     assert_no_cycle(&graph, "direct missing dependency is not a cycle");
 }
@@ -115,7 +117,7 @@ fn transitive_missing_dependency_does_not_report_cycle() {
     let mut graph = BuildGraph::default();
     graph.insert_edge(edge("a", deps("b"), Vec::new()));
     graph.insert_edge(edge("b", deps("c"), Vec::new()));
-    kani::assume(graph.output_count() == 2 && graph.edge_count() == 2);
+    assert_fixture_counts(&graph, 2, 2);
 
     assert_no_cycle(&graph, "transitive missing dependency is not a cycle");
 }
@@ -161,6 +163,16 @@ fn edge(output: &str, inputs: Vec<Utf8PathBuf>, implicit_deps: Vec<Utf8PathBuf>)
         implicit_outputs: Vec::new(),
         order_only_deps: Vec::new(),
     })
+}
+
+/// Assert that the first edge reaches its producer through an implicit alias.
+fn assert_implicit_output_two_node_cycle(first: BuildEdge, second: BuildEdge) {
+    let graph = two_edge_graph(first, second);
+    assert_fixture_counts(&graph, 3, 2);
+    kani::assert(
+        contains_cycle(&graph),
+        "cycle through an implicit output is detected",
+    );
 }
 
 /// Assemble two test edges without changing the graph's output aliases.

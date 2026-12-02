@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Tek bir manifeste işlenen topl
 cli.flag.manifest_source_bytes.help = Manifest başına kullanılan şablon ve makro kaynak baytlarını sınırla.
 cli.flag.manifest_foreach_cardinality.help = Tek bir foreach genişletmesinin işlediği değer sayısını sınırla.
 cli.flag.manifest_expanded_entries.help = Tek bir manifestten genişletilen hedef ve eylem sayısını sınırla.
+cli.flag.manifest_expanded_bytes.help = Genişletilmiş foreach girdilerinin tuttuğu baytları sınırlayın.
 cli.flag.json.help = Makinece okunabilir JSON çıktısı üret.
 cli.flag.no_input.help = Etkileşimli girdi hiçbir zaman okunmasın.
 cli.flag.color.help = Renkli çıktı ilkesi (auto, always, never).
@@ -201,6 +202,10 @@ manifest.console_dependency_only = Yalnızca bağımlılık bildiren girdiler ko
 # Ara gösterim hataları.
 ir.rule_not_found = "{ $target }" hedefinin başvurduğu "{ $rule }" kuralı bulunamadı.
 ir.multiple_rules = "{ $target }" hedefi tek bir kurala başvurmalıdır, { $rules } alındı.
+ir.multiple_rules_truncated = "{ $target }" hedefi tek bir kurala başvurmalıdır, ancak { $rules } ve { $omitted ->
+    [one] { $omitted } ad daha geldi.
+   *[other] { $omitted } ad daha geldi.
+}
 ir.empty_rule = "{ $target }" hedefi bir kurala başvurmalıdır.
 ir.duplicate_outputs = Yinelenen çıktılar bulundu: { $outputs }.
 ir.circular_dependency = Döngüsel bağımlılık bulundu: { $cycle }.

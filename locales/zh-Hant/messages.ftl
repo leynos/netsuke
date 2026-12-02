@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = 限制轉譯至單一資訊清�
 cli.flag.manifest_source_bytes.help = 限制每份資訊清單消耗的範本與巨集來源位元組數。
 cli.flag.manifest_foreach_cardinality.help = 限制單次 foreach 展開處理的值數量。
 cli.flag.manifest_expanded_entries.help = 限制從單一資訊清單展開的目標與動作數量。
+cli.flag.manifest_expanded_bytes.help = 限制展開的 foreach 項目所保留的位元組數。
 cli.flag.json.help = 輸出機器可讀的 JSON。
 cli.flag.no_input.help = 絕不讀取互動式輸入。
 cli.flag.color.help = 彩色輸出原則（auto、always、never）。
@@ -200,6 +201,9 @@ manifest.console_dependency_only = 僅宣告相依項目的項目無法選取主
 # 中介表示法的錯誤。
 ir.rule_not_found = 找不到目標「{ $target }」所參照的規則「{ $rule }」。
 ir.multiple_rules = 目標「{ $target }」必須只參照一條規則，卻得到 { $rules }。
+ir.multiple_rules_truncated = 目標「{ $target }」必須只參照一條規則，卻得到 { $rules }。{ $omitted ->
+   *[other] 另外還有 { $omitted } 個名稱。
+}
 ir.empty_rule = 目標「{ $target }」必須參照一條規則。
 ir.duplicate_outputs = 偵測到重複的輸出：{ $outputs }。
 ir.circular_dependency = 偵測到循環相依：{ $cycle }。

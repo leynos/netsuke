@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Обмежити загальн
 cli.flag.manifest_source_bytes.help = Обмежити кількість байтів джерела шаблонів і макросів, спожитих для маніфесту.
 cli.flag.manifest_foreach_cardinality.help = Обмежити кількість значень, оброблених одним розгортанням foreach.
 cli.flag.manifest_expanded_entries.help = Обмежити кількість цілей і дій, розгорнутих з одного маніфесту.
+cli.flag.manifest_expanded_bytes.help = Обмежити байти, що зберігаються розгорнутими записами foreach.
 cli.flag.json.help = Виводити машиночитний JSON.
 cli.flag.no_input.help = Ніколи не читати інтерактивне введення.
 cli.flag.color.help = Політика кольорового виводу (auto, always, never).
@@ -201,6 +202,12 @@ manifest.console_dependency_only = Записи, що містять лише з
 # Помилки проміжного подання.
 ir.rule_not_found = Правило «{ $rule }», на яке посилається ціль «{ $target }», не знайдено.
 ir.multiple_rules = Ціль «{ $target }» має посилатися рівно на одне правило, отримано { $rules }.
+ir.multiple_rules_truncated = Ціль «{ $target }» має посилатися рівно на одне правило, отримано { $rules } і ще { $omitted ->
+    [one] { $omitted } назва.
+    [few] { $omitted } назви.
+    [many] { $omitted } назв.
+   *[other] { $omitted } назви.
+}
 ir.empty_rule = Ціль «{ $target }» має посилатися на правило.
 ir.duplicate_outputs = Виявлено повторювані вихідні файли: { $outputs }.
 ir.circular_dependency = Виявлено циклічну залежність: { $cycle }.

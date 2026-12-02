@@ -134,3 +134,18 @@ and Kani-sensitive code and is deferred until profiling justifies that change.
   v0.1.1 guide's compatibility promise is unchanged because v0.1.0 is still
   unreleased.
 - The `missing_dependencies` content change is recorded in the changelog.
+
+## Amendment: edge-keyed traversal (2026-11-30)
+
+The deferral recorded above was revisited for issue
+[#979](https://github.com/leynos/netsuke/issues/979). The detector now keys its
+visit state by the canonical `EdgeId`, so an edge with several output aliases
+is expanded once and its dependency lists are scanned once. Stack frames retain
+the alias that entered each edge, preserving alias-specific cycle witnesses and
+missing-dependency records. Lookup and scan work is therefore proportional to
+the declared graph rather than to aliases multiplied by dependencies, and
+retained missing records are additionally bounded by a byte budget proportional
+to the declared path bytes. The decision to traverse `order_only_deps` is
+unchanged. This amendment supersedes the "deferred" statements in the decision
+outcome and known risks above; the order-only decision and the public API
+commitments remain in force.

@@ -38,10 +38,19 @@ owns exactly one of them:
   through a configured sink or its own in-process append, so its effects are
   named by the record it delivers rather than by a port of their own.
 - ``configuration`` resolves everything the gate is told before it runs: the
-  required variables, the defaults, and the two artefact paths. Its resolution
-  functions perform no filesystem effect;
-  :func:`~.configuration.prepare_destination` orchestrates them through the
-  supplied port.
+  required variables, the defaults, and the event context a rehearsal uses.
+  Its resolution functions perform no filesystem effect;
+  :func:`~.configuration.prepare_destination` orchestrates the artefact
+  creation through the supplied port.
+- ``destination`` carries the two artefact paths in the configured spelling and
+  the derived ``mkdir`` operand, and reproduces coreutils ``dirname(1)`` for
+  that operand. It is separate from ``configuration`` because a path's spelling
+  survives every boundary whether or not any other setting is valid.
+- ``run_head`` decides which commit a workflow run must report: ``GITHUB_SHA``
+  for every enforcing run and every non-pull-request run, and the pull request's
+  own head for exactly the non-enforcing ``pull_request`` rehearsal that GitHub
+  starts on a synthetic merge commit. It also classifies the run lookup against
+  that expected head.
 - ``telemetry`` decides whether and where a record is written, and what a
   failed write costs the gate.
 - ``gate`` owns orchestration, and is the composition root. It depends on

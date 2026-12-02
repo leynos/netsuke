@@ -22,13 +22,15 @@ from release_admission_test_support import (
     CANARY_BY_OPERATION,
     CLOCK_ARGUMENTS,
     EVIDENCE_DIGEST_VARIABLE,
+    FETCH_ARGUMENTS,
     FORWARD_COMPATIBLE,
     METRICS_VALIDATOR,
+    REHEARSAL_COMMIT_QUERY,
     RELEASE_TAG,
     REVISION,
+    RUN_QUERY,
     SCRIPT_PATH,
     WALL_CLOCK_ARGUMENTS,
-    WORKFLOW_RUN_ID,
     AdaptedBoundaries,
     expected_gate_labels,
     expected_operation_labels,
@@ -62,19 +64,6 @@ EXPECTED_TRACE_EVENTS = {
     "workflow_output_delivery",
     "trace_delivery",
 }
-#: The commit-resolution request, as the gate's own argument vector renders it.
-#: A rehearsal names no tag, so the resolution is asked about the revision.
-COMMIT_QUERY = ("api", f"repos/leynos/netsuke/commits/{REVISION}", "--jq", ".sha")
-#: The workflow-run request, which asks about the run this gate is executing in
-#: rather than about whichever run is newest for the revision.
-RUN_QUERY = (
-    "api",
-    f"repos/leynos/netsuke/actions/runs/{WORKFLOW_RUN_ID}",
-    "--jq",
-    ".head_sha // empty",
-)
-#: The bounded fetch, with the separator that stops a revision being an option.
-FETCH_ARGUMENTS = ("fetch", "--depth", "1", "--no-tags", "origin", "--", REVISION)
 #: The PEP 723 requirements the workflow's direct invocation depends on: the
 #: Python baseline the estate pins, and the two libraries the gate imports.
 REQUIRED_PEP723_PINS = (
@@ -286,7 +275,7 @@ def test_documented_adapters_receive_native_boundary_contracts(
     assert run.result.returncode == 0, run.result.stderr
     METRICS_VALIDATOR.validate_metrics(run.metrics)
     METRICS_VALIDATOR.validate_traces(run.traces)
-    assert adapted.gh.calls == [list(COMMIT_QUERY), list(RUN_QUERY)], (
+    assert adapted.gh.calls == [list(REHEARSAL_COMMIT_QUERY), list(RUN_QUERY)], (
         "a redirected GitHub adapter must receive both native admission queries"
     )
     assert adapted.git.calls == [list(FETCH_ARGUMENTS)], (

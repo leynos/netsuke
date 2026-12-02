@@ -3420,6 +3420,23 @@ An environment value such as `fresh` is not evidence and must never substitute
 for a real evidence producer, and any value that is neither `true` nor `false`
 fails closed as an unknown gate result.
 
+The commit a run must report is a separate decision from the candidate it
+releases. `GITHUB_SHA` is the candidate on every run, but GitHub starts a
+`pull_request` workflow on a synthetic merge commit (`refs/pull/N/merge`), so
+that run's own API `head_sha` is the pull request's head. `run_head` selects
+the pull request's head for exactly one shape — `GITHUB_EVENT_NAME` exactly
+`pull_request` and enforcement exactly `false` — and `GITHUB_SHA` for every
+other run, including every enforcing run. The workflow supplies the head as
+step data only: the variable `NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD`
+carries `${{ github.event.pull_request.head.sha }}`. It is neither candidate
+identity nor publication authority, and no commit query, fetch, manifest
+comparison, or published `candidate-commit` reads it. A permitted rehearsal
+with a missing or malformed head fails closed as `failure`/`unknown` before any
+operation runs, rather than falling back to `GITHUB_SHA`; a nonempty malformed
+head is refused on every run. The runtime harness pins
+`GITHUB_EVENT_NAME=push`, so every default case remains a non-pull-request run
+and only the case that states the event exercises the exception.
+
 The four jobs that hold `contents: write`, `packages: write`, or
 `id-token: write` require the gate explicitly. Each declares
 `release-admission-canaries` and `package-crate` as dependencies and carries
@@ -3631,32 +3648,36 @@ The gate logic is Python, per the estate rule in
 runs with `uv run`, with configuration and project discovery disabled as
 described above, which resolves its declared dependencies at invocation. Its
 implementation is split across `.github/scripts/_release_admission/`: `policy`
-owns the pure bounded classifications, including `classify_run_head` for the
-run a lookup reported, `publishable_revision` for the narrower value written to
-`GITHUB_OUTPUT`, and `enforcement_label` for the mode the write jobs compare
-with `'true'`, `manifest` owns the candidate-bound evidence document, its
-schema version, field readers, and its single refusal, `evidence` owns the
-freshness and admission decisions over a parsed manifest, the bounded maximum
-age, and the variables that set it, `admission_evidence` owns the shared read
-and the two evidence decisions, including the window re-read before admission,
-`downstream` names the #598 canary rows and their `downstream_<canary>` result
-names. These are manifest keys, not metric labels, so a new canary widens no
-metric vocabulary. `records` owns the metric and trace shapes, `delivery` owns
-the metric, output, and trace sinks, `bounding` owns the process-group command
-bound and the stream wiring, `commands` owns the bounded external command
-runner, `statuses` translates an exit status, an elapsed bound, or a refused
-launch into the gate's own command result, `telemetry` owns the emitted records,
-`environment` reads a variable in one of Bash's two default forms, and
-`is_exactly_true` reads a switch that only the exact text `true` turns on, as
-the interim publication block does. `filesystem` creates the artefact parents,
-truncates the artefacts, and performs the bounded evidence read with
-`read_bytes`, which refuses a document past its byte bound with
-`EvidenceTooLargeError` and a path that is not a regular file with
-`NotRegularFileError`, `configuration` resolves the environment the gate is
-told, and `gate` composes the operations and reporting. The workflow's
-`astral-sh/setup-uv` step provisions the interpreter; `uv` reads the entry
-point's own `requires-python` and dependency pins rather than the workflow
-restating them.
+owns the pure bounded classifications, `publishable_revision` for the narrower
+value written to `GITHUB_OUTPUT`, and `enforcement_label` for the mode the
+write jobs compare with `'true'`, `run_head` owns which commit a workflow run
+must report — the pull request's own head for a non-enforcing `pull_request`
+rehearsal and `GITHUB_SHA` for every other run, including every enforcing one —
+and classifies the run lookup against that expected head, `manifest` owns the
+candidate-bound evidence document, its schema version, field readers, and its
+single refusal, `evidence` owns the freshness and admission decisions over a
+parsed manifest, the bounded maximum age, and the variables that set it,
+`admission_evidence` owns the shared read and the two evidence decisions,
+including the window re-read before admission, `downstream` names the #598
+canary rows and their `downstream_<canary>` result names. These are manifest
+keys, not metric labels, so a new canary widens no metric vocabulary. `records`
+owns the metric and trace shapes, `delivery` owns the metric, output, and trace
+sinks, `bounding` owns the process-group command bound and the stream wiring,
+`commands` owns the bounded external command runner, `statuses` translates an
+exit status, an elapsed bound, or a refused launch into the gate's own command
+result, `telemetry` owns the emitted records, `environment` reads a variable in
+one of Bash's two default forms, and `is_exactly_true` reads a switch that only
+the exact text `true` turns on, as the interim publication block does.
+`filesystem` creates the artefact parents, truncates the artefacts, and
+performs the bounded evidence read with `read_bytes`, which refuses a document
+past its byte bound with `EvidenceTooLargeError` and a path that is not a
+regular file with `NotRegularFileError`, `configuration` resolves the
+environment the gate is told, including the event name and pull request head it
+keeps verbatim, `destination` carries the two artefact paths in the configured
+spelling and the `mkdir` operand, and `gate` composes the operations and
+reporting. The workflow's `astral-sh/setup-uv` step provisions the interpreter;
+`uv` reads the entry point's own `requires-python` and dependency pins rather
+than the workflow restating them.
 
 The gate keeps fallible boundaries behind explicit adapters. Set
 `NETSUKE_RELEASE_ADMISSION_GH_ADAPTER` for GitHub API requests,
@@ -3717,15 +3738,15 @@ those boundaries with the same string. Neither creation step normalizes it
 either: the truncation opens the configured spelling, because
 `Path("metrics.jsonl/")` drops the slash and would create the regular file the
 shell's redirection refused, and `mkdir` is given the parent that
-`configuration._directory_name` derives from the configured string, which
+`destination.directory_name` derives from the configured string, which
 reproduces coreutils `dirname(1)` — the operand the shell's
 `$(dirname "$file")` produced. The path's `Path.parent` is not that operand:
 `Path("reports/.")` normalizes the trailing `/.` away and its parent is `.`,
-where `dirname(1)` answers `reports`. The port carries both forms in an
-`OutputPath`. Creation is still two-phase: both parent directories are made
-before either file is truncated, so a refused trace parent leaves the metrics
-file untouched, and a filesystem refusal prints one bounded diagnostic rather
-than escaping as an uncaught traceback.
+where `dirname(1)` answers `reports`. The port carries both forms in a
+`destination.OutputPath`. Creation is still two-phase: both parent directories
+are made before either file is truncated, so a refused trace parent leaves the
+metrics file untouched, and a filesystem refusal prints one bounded diagnostic
+rather than escaping as an uncaught traceback.
 
 Start-up is four steps behind one seam, and the seam is what makes the claim
 above testable. `configuration.resolve_destination` and
@@ -4161,6 +4182,25 @@ unpinned gate checkout -- beside the diagnostics it must provoke, and
 release-path mutations for `release_publish_path_mutations_test.py`, which
 applies each to a fresh copy of the workflow and requires the named diagnostic
 to fire.
+
+The expected-run-head placement is held by two further contract modules.
+`release_admission_head_placement.py` walks every interpolated expression in
+the release workflow and permits `NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD`
+only at the admission step's environment entry, so a copy moved to a matrix
+axis, a concurrency group, an action input, a job output, or another
+environment is reported by its key path; prose and a bare shell string are
+inert. `context_references.py` recognizes the context spellings the placement
+and write-authority checks must compare -- dotted, bracketed,
+whitespace-separated, case-varied, computed-key, wildcard object filter, and
+whole-object transfer -- while leaving an unrelated `steps.pull_request` output
+and the sibling `github.event_name` comparison alone. The write-authority
+contract uses the same reader to refuse any guard or enforcement expression
+that reads the event payload, so the pull request head cannot authorize a write
+in any of those spellings. `release_admission_expected_head_test.py` states the
+mutants, `context_reference_properties_test.py` sweeps generated spellings with
+Hypothesis, and the runtime suite's
+`test_release_admission_run_head_properties.py` sweeps the expected-head
+decision matrix.
 
 ### Release-inventory verifier telemetry
 
@@ -6548,12 +6588,13 @@ Python gate. It uses the repository's Python 3.14 baseline and provisions
 `pytest==9.0.2` and `hypothesis==6.151.9` explicitly, alongside
 `cmd-mox==0.2.0` for the command doubles and `cuprum==0.1.0` and
 `cyclopts==4.25.3` for the entry point the tests import. The target runs the
-twenty-six runtime modules with `python -m pytest`, `-c /dev/null`,
+twenty-eight runtime modules with `python -m pytest`, `-c /dev/null`,
 `--rootdir=.`, and `-p no:cacheprovider`, so the test run is isolated from
 repository-local pytest configuration and cache state:
 
 - `scripts/tests/test_release_admission_metrics.py`
 - `scripts/tests/test_release_admission_attribution_properties.py`
+- `scripts/tests/test_release_admission_run_head_properties.py`
 - `scripts/tests/test_release_admission_metric_failures.py`
 - `scripts/tests/test_release_admission_invalid_configuration.py`
 - `scripts/tests/test_release_admission_metric_boundedness.py`
@@ -6577,6 +6618,7 @@ repository-local pytest configuration and cache state:
 - `scripts/tests/test_release_admission_producer_trust.py`
 - `scripts/tests/test_release_admission_cross_repository.py`
 - `scripts/tests/test_release_admission_sink_persistence.py`
+- `scripts/tests/test_release_admission_pull_request_head.py`
 - `scripts/tests/test_release_admission_harness_isolation.py`
 
 The module list is itself contractual.
@@ -6773,13 +6815,144 @@ The caller passes two configuration inputs, each carrying intent:
 - `exclude-globs` — `src/ir/cycle/verification.rs`,
   `src/ir/from_manifest/verification.rs`, `src/ir/graph/kani_map.rs`,
   `src/ir/cmd_interpolate/verification.rs`, and
-  `src/stdlib/resource_bounds/verification.rs`: modules gated behind
+  `src/stdlib/resource_bounds/verification.rs`: whole modules gated behind
   `#[cfg(kani)] mod` declarations. `cargo-mutants` does not evaluate that cfg,
   so mutants inserted there would compile to nothing and survive as noise
-  rather than genuine test gaps.
+  rather than genuine test gaps. The glob is *file*-scoped, so it covers those
+  five files and nothing else; proof-only items inside a file that also holds
+  production code need the per-item attribute described under *Ordinary
+  selection and proof-specific verification* below.
 - `extra-args` — `--all-features`, so the mutation run matches the `make test`
   CI baseline; a mismatch would report feature-gated code (the `legacy-digests`
   feature) as untested.
+
+### Ordinary selection and proof-specific verification
+
+The two lanes answer different questions, and a survivor from one is not
+evidence about the other:
+
+- the **ordinary lane** mutates a source item and runs the ordinary
+  `cargo test` binaries. A mutant survives when those binaries still pass. That
+  answers "would the tests notice this defect?".
+- the **proof lane** runs `cargo kani` over harnesses under `cfg(kani)`. A
+  harness fails when the bounded model checker finds a counterexample. That
+  answers "is there an input, within the bound, that violates the property?".
+
+A `cfg(kani)` item is compiled into neither the ordinary binaries nor the
+ordinary mutant's judging run, so mutating it there cannot change any test
+outcome. cargo-mutants has no proof-aware runner: its `TestTool` supports the
+Cargo and Nextest runners, and setting `RUSTFLAGS="--cfg kani"` does not turn
+either into `cargo kani`, because the `kani` crate is not a dependency and the
+`#[kani::proof]` harnesses do not resolve. Reporting such a mutant as a
+survivor therefore says nothing about test quality.
+
+`exclude-globs` cannot repair that inside a *mixed* file. It is path-scoped, so
+excluding the file would also remove the `cfg(not(kani))` counterparts that the
+ordinary lane genuinely judges.
+
+A regex exclusion is awkward for a different reason. `--exclude-re` and
+`mutants::exclude_re` match the *fully qualified* mutant name, which in
+cargo-mutants 27.1.0 includes the source location — `allows_mutant` filters on
+`Mutant::name(true)`, and the `true` is the line-and-column flag. A pattern
+anchored on a line can therefore separate the two halves of a same-named pair.
+It is a poor tool here all the same, on two counts: a pattern naming only the
+function matches **both** implementations, which is the failure the issue
+describes; and a location-qualified pattern is pinned to line numbers, so it
+stops matching the moment anything above it is edited. The item-level attribute
+needs no line numbers and cannot drift.
+
+The mechanism that can distinguish them is an item-level attribute, which is
+what [`src/ir/graph/mod.rs`](../src/ir/graph/mod.rs) uses for the two remaining
+proof-only implementations reported in issue #1038:
+
+```rust
+#[cfg(kani)]
+#[mutants::skip]
+pub fn insert_edge(&mut self, edge: BuildEdge) -> EdgeId {
+```
+
+`#[mutants::skip]` is inert in every build and is read by cargo-mutants while
+it enumerates mutants. `mutants` is therefore a regular dependency rather than a
+`build` or `dev` one: an ordinary build strips the item before the path is
+resolved, but a `cfg(kani)` build resolves it and would fail with `E0433`
+without the dependency. The book documents the attribute under
+<https://mutants.rs/attrs.html>, and the pinned release is cargo-mutants
+27.1.0, the version the shared workflow installs.
+
+The exclusion is verified by running the tool, not by modelling it.
+`make test-mutation-selection` invokes the pinned `cargo-mutants` with
+`--list --json` and the lane's own selection arguments, then reads the
+structured records back. Nothing in the repository decides whether a mutant is
+selected; the tool is the oracle, and
+[`tests/mutation_selection_tool_tests.rs`](../tests/mutation_selection_tool_tests.rs)
+only attributes each reported site to the implementation containing it.
+
+The contract asserts relations over fourteen designated implementations — two
+proof-only ones, one production twin, and eleven shared methods:
+
+- each proof-only implementation contributes no mutation;
+- the production twin and each shared method contribute at least one.
+
+Absence alone is weak evidence, so the same test makes a counterfactual copy
+with the two exclusion attributes removed and requires two further things: that
+every proof-only implementation contributes a mutation *without* its exclusion,
+and that the remaining twelve subjects have the same mutations with and
+without. The first shows the exclusions do something; the second shows they do
+nothing else. Both are needed, because an exclusion broad enough to suppress
+the whole `impl` would satisfy the first while destroying the second.
+
+`edge_id_for_output` and `target_for_output` are shared implementations after
+the #1198 consolidation: their former `cfg(kani)` halves were merged into
+`stored_output` and `edge_entry_for_output`, so all four remain ordinary logic
+the lane must keep mutating. This contract is deliberately narrower than the
+whole exclusion policy: it pins fourteen implementations in one mixed file. An
+`exclude-globs` entry naming some other file is checked for shape but not for
+its effect. The lost whole-set assertion and the wider behavioural guarantee
+are tracked by [#1240](https://github.com/leynos/netsuke/issues/1240).
+
+Those relations, not a total and not a spelling, are the requirement. An
+unrelated mutation appearing elsewhere in the file changes nothing, so the
+inventory is free to evolve. The subject table is the only place a name is
+written down, and a subject that cannot be found — or that matches more than
+one implementation — fails the test as a setup error rather than passing on
+code it never located.
+
+`output_index` belongs only to the first group: it has no `cfg(not(kani))`
+twin, because the production duplicate-output scan reads the target map
+directly, so its skip removes the name from the ordinary lane rather than
+removing one half of a pair.
+
+The contract also proves it can fail. A table of deliberately broken disposable
+copies — a removed skip, a skip moved to the twin, an `impl`-level skip, a
+file-wide lane exclusion, and a name-wide `--exclude-re` — must each be
+rejected for *its own* reason. A crash, a missing tool, or malformed JSON is
+not evidence that over-exclusion was detected, so each control asserts the
+specific violation kind it expects.
+
+The version is pinned in
+[`tools/cargo-mutants/VERSION`](../tools/cargo-mutants/VERSION), and the target
+re-reads it before running, so the selection evidence and the lane agree by
+measurement. `make test-mutation-selection` is a separate target rather than
+part of `make test`: it needs the pinned binary, and it must not run inside the
+mutation lane's own test invocation, where the tool would re-invoke itself once
+per mutant. The `mutation-selection` job in
+[`ci.yml`](../.github/workflows/ci.yml) runs it on pull requests, because a
+scheduled lane is scheduled evidence rather than pre-merge assurance.
+
+Removing an item from the ordinary lane is **not** a claim of improved proof
+strength, and it does not turn a survivor into a killed mutant. The proof
+lane's own evidence — the harnesses, the proof inventory in
+[`tools/kani/proof-scope.toml`](../tools/kani/proof-scope.toml), and the
+mutation-evidence compile gate that ADR-0073 describes — is unchanged, and it
+remains the only evidence about proof-only code. Judging those implementations
+by mutation would need a proof-aware execution path that runs `cargo kani` per
+mutant with real harness verification and negative controls; that does not
+exist here, and this boundary records its absence rather than papering over it.
+
+`--list` enumerates without compiling or running a mutant, which is what makes
+the check cheap. It therefore says nothing about whether a mutant is *killed*,
+and nothing about any proof; those remain the mutation lane's and the proof
+lane's business respectively.
 
 The caller does not set `extra-crate-dirs`, the input reserved for crate
 directories outside the Cargo workspace. Netsuke is the only publishable crate,
@@ -6823,12 +6996,16 @@ validates:
 
 The caller must never assign any of those reported variables — `RUSTFLAGS`,
 `CARGO_ENCODED_RUSTFLAGS`, or `NETSUKE_PLATFORM_LINKER` — at any scope: not on
-the workflow, a job, a step, or a reusable-workflow argument. An assigned
-`RUSTFLAGS` displaces every `rustflags` table in `.cargo/config.toml`, and an
-assigned opt-out removes the mold selection the configuration's `linker` key
-provides; either one silently returns the worker to the shape this workflow
-exists to avoid. Printing the variables is not assigning them: `printf` reads a
-value without setting one. The rule is enforced by
+the workflow, a job, a step, or a reusable-workflow argument. The shared
+workflow's own `setup-rust` step exports `RUSTFLAGS` in the worker; the caller
+must not add another assignment. An assigned `RUSTFLAGS` displaces every
+`rustflags` table in `.cargo/config.toml`, which drops the other flags those
+tables carry — including `-Zthreads=8` — but it does not remove mold selection,
+because the `linker` key still invokes the wrapper. Assigning
+`NETSUKE_PLATFORM_LINKER` is the setting that removes that selection. Either
+assignment stops the worker matching the standard this workflow exists to
+exercise. Printing the variables is not assigning them: `printf` reads a value
+without setting one. The rule is enforced by
 [`tests/workflow_contracts/mutation_caller_variables.py`](../tests/workflow_contracts/mutation_caller_variables.py),
 which names the variables and walks the parsed workflow for them at every
 scope, and
@@ -8470,14 +8647,27 @@ the harness contract and must move in lockstep with new Kani-only modules.
 Never run Kani bare on a developer machine. Uncapped local runs have OOM-killed
 the machine, so every local `cargo kani` and `make kani-ir` invocation runs
 inside a `systemd-run --user --scope` wrapper that places the verifier in its
-own control group and caps what it may consume. Composed in full, the wrapper
-around `make kani-ir` is:
+own control group and caps what it may consume. The wrapper names its unit,
+collects it afterwards, and records the caller's status beside the capture, so
+a finished run leaves a durable record and no failed unit behind. Composed in
+full, the wrapper around `make kani-ir` is:
 
 ```bash
-systemd-run \
+rundir=$(mktemp -d /tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation.XXXXXXXX)
+[ -n "$rundir" ] || {
+    echo "could not allocate a run directory" >&2
+    exit 1
+}
+capture=$rundir/output.log
+unit=netsuke-kani-${rundir##*/}
+caller_status=0
+
+CAPTURE="$capture" UNIT="$unit" systemd-run \
     --user \
     --scope \
+    --collect \
     --expand-environment=no \
+    --unit "$unit" \
     -p RuntimeMaxSec=8m \
     -p TimeoutStopSec=20s \
     -p CPUQuota=200% \
@@ -8489,8 +8679,34 @@ systemd-run \
     bash -c 'set -o pipefail; \
       env LD_LIBRARY_PATH="$HOME/.kani/kani-0.67.0/toolchain/lib:$HOME/.kani/kani-0.67.0/lib" \
       make kani-ir 2>&1 \
-      | tee /tmp/kani-netsuke-4-2-3-kani-harnesses-for-command-interpolation.out'
+      | tee "$CAPTURE"' || caller_status=$?
+printf 'unit=%s.scope caller_exit=%s\n' "$unit" "$caller_status" > "$capture.status"
+(exit "$caller_status")
 ```
+
+`--expand-environment=no` stops `systemd-run` expanding `$CAPTURE` and `$UNIT`
+itself; the payload's own shell expands them from the environment the
+invocation inherits, which is what keeps the unit name in the command and in
+the sidecar identical without writing it twice.
+
+The run identity is allocated atomically: `mktemp -d` creates a directory only
+this invocation can own, and the capture, status sidecar, journal and unit name
+are all derived from it. The unit takes the directory's *whole* base name, not
+just its random suffix: `mktemp`'s six random characters are only unique within
+one template, so two documented commands with different prefixes could
+otherwise produce the same unit name. Two concurrent invocations therefore
+cannot share a unit name — `systemd-run` refuses a name that is already loaded
+— and each run writes its own evidence instead of truncating an earlier run's.
+
+Two details keep the sidecar honest at a non-zero status. The
+`|| caller_status=$?` is what makes the snippet survive `set -e`: a bare
+failing command would terminate the invoking shell before the sidecar was
+written, leaving either no record or a stale one from an earlier run. And the
+final `(exit "$caller_status")` is what makes the command's own status the
+verifier's: the last command in a script sets its exit status, so a snippet
+that ended at the `printf` would report 0 whenever the sidecar was written, and
+a verifier that exited 7 would look like success to a CI step or an `&&` chain.
+The subshell propagates the saved status without closing an interactive shell.
 
 `RuntimeMaxSec=8m` is the runtime cap and `TimeoutStopSec=20s` the stop grace
 that follows it; `CPUQuota`, `MemoryMax`, `MemorySwapMax`, `TasksMax` and
@@ -8541,10 +8757,281 @@ cgroup stop does not depend on signal propagation. A double fork alone does not
 escape it: the descendant keeps the group it inherited, so the signal still
 reaches it.
 
+#### Routine collection and deferred collection
+
+`--collect` is `-G`, a shortcut for `CollectMode=inactive-or-failed`. Without
+it a transient scope keeps the default `CollectMode=inactive`, which unloads a
+unit that finishes successfully but leaves a *failed* one loaded until someone
+resets it. That is how a host accumulates failed scopes one run at a time: a
+scope stopped at its runtime deadline, killed by the OOM killer, or refused its
+resource properties stays in the manager's memory and counts towards the
+`degraded` state `systemctl --user is-system-running` reports.
+
+Use `--collect` for every routine run. A collected unit cannot accumulate, so
+no later reset is needed for the common case.
+
+Defer collection only when the evidence lives in the stopped unit. Unloading
+discards the unit's execution results — the man page's phrase is that exit
+codes, exit signals, resource consumption and other statistics "are lost,
+except for what is stored in the log subsystem". A run that must read
+`Result=timeout`, or a resource-contract breach such as `Result=oom-kill`,
+therefore has to keep its unit loaded and reset it once the values have been
+read. `tests/kani_scope_wrapper_e2e_tests.rs` does exactly that for its timeout
+scenarios, and for its routine assertions, where an unexpected manager-assigned
+failure has to stay observable; its collected-scope scenarios pass `--collect`
+to prove that collection leaves nothing behind.
+
+#### Harvesting evidence from a routine run
+
+Collecting a unit does not remove the evidence a routine run needs, because
+none of it lives in the manager's memory:
+
+- the caller's exit status, which `systemd-run --scope` propagates from the
+  payload, including the `pipefail` masking behaviour described above;
+- the capture under `/tmp`, which `tee` writes from inside the scope;
+- the unit identity, which is what addresses the journal;
+- the journal, which survives collection and is where the stop journey is
+  recorded;
+- the status sidecar, `"$capture.status"`, holding the caller's `$?` and the
+  unit name. Write it from the invoking shell immediately after the command
+  returns, not from inside the payload: a payload stopped at its deadline never
+  reaches a trailing statement, and the caller's status is available in both
+  cases.
+
+After a non-zero status, poll until the unit is no longer loaded before reading
+the journal, so the extract includes the entries written while the unit was
+being stopped. `systemctl --user show -P LoadState <unit>.scope` answers
+`loaded` while the collection job is still pending and `not-found` once it has
+run; the transition is asynchronous, so a single read taken the instant the
+caller returns can legitimately still see `loaded`. Then write a bounded
+extract:
+
+```bash
+until [ "$(systemctl --user show -P LoadState "$unit.scope")" != loaded ]; do
+    sleep 1
+done
+# A refused sync must not end the snippet under `set -e`.
+journalctl --user --sync || true
+journalctl --user -q -u "$unit.scope" --no-pager -o cat -n 40 \
+    > "$capture.journal"
+```
+
+When the run was *expected* to reach its deadline, wait for the entry that
+proves it, and fail if it never arrives:
+
+```bash
+expected='Scope reached runtime time limit'
+for _ in $(seq 1 25); do
+    grep -q "$expected" "$capture.journal" && break
+    journalctl --user -q -u "$unit.scope" --no-pager -o cat -n 40 \
+        > "$capture.journal"
+    sleep 0.2
+done
+grep -q "$expected" "$capture.journal" || {
+    echo "the runtime-limit entry never appeared in the journal" >&2
+    exit 1
+}
+```
+
+The entry to wait for depends on the claim. `Scope reached runtime time limit`
+proves the *deadline* fired, and it is what a timeout assertion should cite:
+the deadline reaching its bound is the whole claim.
+`Stopping timed out. Killing.` proves something narrower — that the payload
+outlived `SIGTERM` and had to be killed — so require it only when the payload
+is known to ignore `SIGTERM`. A cooperative payload stopped on `SIGTERM` at the
+deadline is correct behaviour with no escalation entry, and demanding one would
+report it as a harvest fault.
+
+That second block belongs to a timeout claim, not to every non-zero exit. A
+verifier that simply fails — exit 7, a compile error, a failed assertion —
+leaves a scope the manager collects as a success, so its journal has no
+escalation entry at all, and demanding one would report a wrapped verifier
+failure as a harvest fault. For an ordinary failure the evidence is the
+caller's status, the capture and the journal as it stands.
+
+The `--sync` is a separate requirement from the poll. Waiting for collection
+proves the *unit* is gone; it says nothing about whether journald has flushed
+that unit's last messages to disk. `journalctl --sync` is what establishes
+that, and only messages written before a sync are guaranteed to be in the
+extract.
+
+Its failure has to be handled rather than ignored. A host may refuse the sync —
+the reference host does for the user journal, reporting
+`Failed to connect to Varlink socket: Permission denied` — and the guarantee is
+then simply absent, so a single read can return the earlier entries before the
+final stop lines become readable. That is why the sync is followed by a bounded
+re-read for the entry the run actually needs, and why it carries `|| true`: a
+refused sync is a loss of guarantee, not a reason to abandon the harvest, and
+under `set -e` a bare failing command would end the snippet before it wrote
+anything.
+
+Read for the entry your claim depends on: `Scope reached runtime time limit`
+for a deadline, `Stopping timed out. Killing.` only when the payload is meant
+to ignore `SIGTERM`. The loop above ends with a `grep` that *fails* when the
+entry never arrived, because a bounded wait distinguishes "journald is still
+flushing" from "the entry was never written" and only the second is a failure.
+Losing that final check turns the bounded wait into a bounded silence.
+
+Do not try to prove an *absence* from the journal. "No failure line was
+written" cannot be established without the completeness a successful `--sync`
+provides, and an absent line in a partial extract looks exactly like an absent
+line in a complete one. Read the manager instead:
+`systemctl --user show -P Result` on a unit that is still loaded is the
+manager's own answer to whether the scope failed, and it is what such a check
+is really about.
+
+#### Reading a scope's `Result`
+
+A scope's `Result` is assigned by the manager, not copied from the payload's
+exit status, and the two can disagree in both directions. Both were measured on
+the reference host:
+
+- A payload that exits 7 leaves a scope the manager collects as a success. A
+  scope has no main process, so nothing maps an exit status onto `Result=`. The
+  non-zero status reaches the *caller*, which is why the caller's `$?` is the
+  figure a routine run should rely on.
+- A payload that exits zero can leave a scope recorded as `Result=timeout`. The
+  runtime deadline covers the whole control group rather than the payload
+  alone, so it can fire while `tee` and the rest of the pipeline are still
+  tearing down. Driving `RuntimeMaxSec` down to 5 ms reproduced this on the
+  reference host: several runs reported caller status 0 while the unit was
+  retained as failed with `Result=timeout`.
+
+Never read `Result` without checking `LoadState` first. Querying a unit that
+does not exist is not an error: systemd answers with the defaults for the
+requested properties, `Result=success` among them. A `Result` read from a
+collected unit is therefore fabricated, and reporting it as evidence turns "the
+unit is gone" into a false success. `Result` is only meaningful on a unit whose
+`LoadState` is `loaded`.
+
+The same rule bounds what can be concluded from an observation on 2026-11-01,
+when two `netsuke-kani-wrapper-<pid>-ok.scope` units were among seven retained
+wrapper scopes reported failed even though their payload scripts echoed and
+exited zero. The `-ok` in the name is the test scenario, not a claim about the
+scope, so the name establishes nothing about the manager's `Result=`.
+
+What was *reproduced* is a reachable cause rather than that cause: a zero-exit
+payload leaves the manager free to record `Result=timeout`, and a short runtime
+cap makes that reachable while the pipeline tears down. The units themselves
+had been reset before this investigation began and the user journal no longer
+covers that date, so their individual `Result=` values cannot now be recovered,
+and no root cause is claimed for them. No wrapper flag was at fault.
+
+Two changes make a recurrence diagnosable rather than inferred. The routine
+scenarios use a wide runtime cap and assert no timing bound, so the deadline
+cannot fire underneath a payload that is expected to finish; and a scenario
+that does retain a failed unit reports its observed `Result=`, caller status
+and journal instead of vanishing at collection.
+
+#### Cleaning up a failed scope
+
+Clean up by exact unit name, never with a wildcard and never with
+`systemctl --user reset-failed` and no argument. A blanket reset hides the
+accumulation this section exists to prevent, and a glob would also clear units
+another run still needs.
+
+`systemctl --user reset-failed <unit>.scope` unloads a failed unit; the same
+command against a unit that is not loaded fails with "Unit … not loaded", so
+read `LoadState` first. A unit that is still `active` should be stopped before
+it is reset, and the stop is bounded by the scope's own `TimeoutStopSec`.
+
+One case cannot be cleaned up in-process. Nextest terminates a test that
+overruns its allowance by signalling the test's process group, which kills the
+test before any teardown can run, and a unit that is active at that moment is
+left behind. Such a unit is *not* failed, so a failed-only query does not list
+it and `reset-failed` does not stop it: resetting a running scope returns
+success and leaves its payload running. Recovery has to stop the active units
+first, wait for them, and only then reset whatever is left failed.
+
+The residual units are recognizable by their shared prefix, which includes the
+pid of the test process that created them. That is what keeps the recovery from
+touching a concurrent run. List both states first, without changing anything:
+
+```bash
+# Replace 12345 with the pid of the test process that was terminated.
+prefix='netsuke-kani-wrapper-12345'
+systemctl --user list-units --all --no-legend --plain \
+    --state=active,failed "$prefix-*"
+```
+
+The pid is quoted on purpose: an unquoted `netsuke-kani-wrapper-<pid>` is a
+Bash syntax error, because `<` starts a redirection. The number is a
+placeholder to replace, not something the shell can expand.
+
+Take each **listed name verbatim** into the sequence below. Do not rebuild it
+from the prefix and the scenario: a unit name is
+`netsuke-kani-wrapper-<pid>-<stamp>-<sequence>-<scenario>`, so a reconstructed
+name addresses a different unit, and the stop silently does nothing while the
+real scope keeps running.
+
+Stop each active unit by its exact name, wait for it to reach a terminal state,
+and reset only what is still loaded and failed:
+
+```bash
+unit='netsuke-kani-wrapper-<pid>-<stamp>-<sequence>-<scenario>.scope'
+systemctl --user stop "$unit" || true
+for _ in $(seq 1 30); do
+    state=$(systemctl --user show -P ActiveState "$unit")
+    case "$state" in
+        inactive | failed) break ;;
+    esac
+    sleep 1
+done
+# A bound that expires without a terminal state is a failed recovery, not a
+# successful one: the workload may still be running.
+if [ "$(systemctl --user show -P LoadState "$unit")" = loaded ] &&
+    [ "$state" != inactive ] && [ "$state" != failed ]; then
+    echo "$unit is still $state after the stop bound" >&2
+    exit 1
+fi
+if [ "$(systemctl --user show -P LoadState "$unit")" = loaded ] &&
+    [ "$(systemctl --user show -P ActiveState "$unit")" = failed ]; then
+    systemctl --user reset-failed "$unit"
+fi
+```
+
+Four details in that sequence are load-bearing. The unit is named in full, for
+the reason above. The wait ends on `failed` as well as `inactive`: a stop that
+exhausts the scope's own `TimeoutStopSec` leaves the unit `failed`, which is a
+terminal state, and waiting only for `inactive` would loop until the bound
+above expired. A bound that expires with the unit still active is reported as a
+failure, because a loop that simply falls through would describe an unrecovered
+scope as a recovered one. And the reset is conditional on the unit still being
+both loaded and failed: a stop under `--collect` unloads the unit itself, and
+`reset-failed` against a unit that is not loaded fails with "Unit … not loaded".
+
+A unit that is already unloaded needs neither step: the state the recovery
+wanted is the state the manager reached by itself.
+
 The wrapper's own end-to-end suite is `tests/kani_scope_wrapper_e2e_tests.rs`,
 run by `make test-kani-scope-wrapper`; it exercises the documented shape at
-test-sized limits. The probe evidence behind the figures above is recorded in
-the 4.2.2 and 4.2.3 ExecPlans under `docs/execplans/`.
+test-sized limits. Every scenario runs inside a teardown guard, so an injected
+error, an early return and a panic all stop and reset the one unit the guard
+owns. The probe evidence behind the figures above is recorded in the 4.2.2 and
+4.2.3 ExecPlans under `docs/execplans/`.
+
+The suite is split into support modules beside the crate root, each owning one
+subject: `harness` builds the wrapper command and its test-sized limits, `unit`
+names the one unit a scenario owns and derives its selector and capture path,
+`properties` reads `systemctl show` without treating an unloaded unit's
+defaults as evidence, `manager` decides what a state reading means, `capture`
+reads and removes the payload's `/tmp` output, `journal` reads the bounded
+journal extract and says whether it is complete, `evidence` harvests a finished
+invocation into one report, `host` decides whether the host can run the wrapper
+at all, and `guard` owns teardown through `ScopeGuard`. The scenarios
+themselves live in the crate root, `teardown_tests` and `timeout_tests`. A
+scenario declares its retention as `Retention::Collect` or `Retention::Retain`,
+and reaches the wrapper through `run_scoped` or `spawn_scoped`; it must not
+build a `systemd-run` command of its own.
+
+`make test-kani-scope-wrapper` runs that suite in strict mode, setting
+`NETSUKE_KANI_SCOPE_WRAPPER_STRICT=1`. The Makefile holds the value in
+`KANI_SCOPE_WRAPPER_STRICT`, whose default is `1`, and exports it under the
+name the suite reads. In strict mode a missing host prerequisite is a failure;
+without it the scenario prints `skipped: <scenario> — <reason>` and passes, and
+the suite's Nextest override keeps that line visible. A green non-strict run is
+therefore not evidence that the wrapper was exercised, and a change that drops
+the export would silently turn a strict lane into a skipping one.
 
 ### Kani harness inventory
 
@@ -8573,6 +9060,22 @@ proof verifies that literal shell-variable prefixes such as `$in` and `$out` do
 not select a Netsuke marker. Scanner, protected-placeholder, and guard
 behaviour remains covered by the adversarial Proptest suite over the documented
 256-character, eight-placeholder range.
+
+`multiple_rule_shape_is_rejected` drives `resolve_rule` with two symbolic rule
+orderings. The rejection reports a bounded sample rather than the whole
+selector: `sort_utils::smallest_names` retains at most
+`MAX_REPORTED_RULE_SELECTORS` names in stable ascending order, so a selector of
+any length is rejected after at most eight comparisons per supplied name. The
+helper's two loops fit the harness's existing `#[kani::unwind(8)]` bound, and
+nothing in the Kani path formats the omitted count. The harness's mutation
+patch,
+`docs/verification/mutations/ir__from_manifest__verification__multiple_rule_shape_is_rejected.patch`,
+inverts the helper's comparison, so a sample that came out in descending order
+fails the preserved-name assertions. Full-width ordering, the linear-cost
+bound, and the plural-aware message are owned by the unit and integration
+tests, which drive names longer than Kani's single-byte symbolic alphabet; a
+`cfg(all(test, not(kani)))` comparison counter is what lets those tests measure
+the bound instead of assuming it.
 
 The resource-bounds harnesses drive the compiled `kernel` functions and
 `RunningTotal` directly. They exist because the Verus proof in
@@ -9187,6 +9690,12 @@ governs the non-doctest pass only, and deliberately stays small:
 - **A conservative slow timeout** (warn after 60s, terminate after five
   warning periods) so a hung test surfaces without failing the legitimately
   slow documentation end-to-end suites, which shell out to real Ninja.
+- **The scope-wrapper suite prints its skip reasons.** A missing host
+  prerequisite in `tests/kani_scope_wrapper_e2e_tests.rs` prints a line and
+  returns `Ok`, which Nextest records as a pass and would normally hide. A
+  `binary(kani_scope_wrapper_e2e_tests)` override sets
+  `success-output = "immediate"`, so the reason appears in a non-strict run's
+  log; the dedicated strict lane still turns the same condition into a failure.
 - **Direct compiler spawns carry a deadline.** A test that starts `rustc` for
   one small file (the helper compile in `test_support::command_helper` and the
   Kani and Ninja-escape UI suites) runs it through
@@ -9873,6 +10382,30 @@ removing a stem and its patch together can therefore go undetected. When one
 fault demonstrates two properties, register a separate stem and patch for each
 property so both associations remain visible.
 
+#### Manifest expansion suites
+
+The expansion-clause suites for `docs/netsuke-design.md` section 2.5 live in
+`src/manifest/expand/property_tests/`, one module per obligation, behind
+`#[cfg(test)]`. They share `strategy/` (the authored-entry model and its
+generators), `model.rs` (the oracle), and `support.rs` (the strict-undefined
+environment and the expansion driver); a second generator or oracle would
+restate the contract and drift from it.
+
+The oracle reads the model, never the rendered map, and never removes a key
+from a `serde_json::Map`, because the removal is what several properties test.
+Conditions come from a closed set; only boolean-valued shapes have a template
+form, since a template rendering an integer falls back to false.
+
+`coverage/` is the non-vacuity tripwire: it classifies a fixed-seed sample of
+each generator, fails below a five-percent floor per class, and carries a
+negative control. Add a class there when a new property depends on a shape the
+existing lists do not name.
+
+The shared JSON strategy lives in `src/arbitrary_json_test_support.rs` because
+the shell-selection decoder needs it too. It is test-only support owned by the
+crate root, carries no manifest knowledge, takes its string leaf as a
+parameter, and callers compose extra leaves at their own call site.
+
 ### Parametrized unit tests with rstest
 
 Plain `#[rstest]` (not rstest-bdd) is used for exhaustive state-enumeration
@@ -9939,9 +10472,12 @@ available; the build-script localization slice does not depend on either
 library-side path.
 
 `src/ir/cycle/detector.rs::CycleDetector::visit_known_edge` traverses `inputs`,
-`implicit_deps`, and `order_only_deps` when detecting cycles. Order-only
-dependencies do not trigger a rebuild when they change, but they still have to
-be built first. The decision and whole-manifest scope are recorded in
+`implicit_deps`, and `order_only_deps` when detecting cycles. Each canonical
+edge is expanded once per analysis pass no matter how many output aliases name
+it, and its stack frame carries the alias that entered it so missing records
+and witnesses name real paths. Order-only dependencies do not trigger a rebuild
+when they change, but they still have to be built first. The decision and
+whole-manifest scope are recorded in
 [ADR-0068](adrs/adr-0068-detect-cycles-across-all-prerequisite-kinds.md).
 
 ### Serial dependency bundles
@@ -10793,6 +11329,11 @@ metadata, such as a non-object `vars` value, expression parse or evaluation
 failures in `foreach` or `when`, and serialization failures while copying the
 MiniJinja item value into manifest `vars`. Propagate these errors with context
 rather than defaulting to a partially expanded `ManifestValue`.
+
+An entry without `foreach` is not passed through unchanged: it loses `when`,
+which is evaluated and removed, and keeps every other key in authoring order.
+The contract is clauses `C-1` to `C-5` in `docs/netsuke-design.md` section 2.5,
+verified under *Manifest expansion suites* above.
 
 Minimal target-level example:
 
@@ -14685,11 +15226,12 @@ resource contract. `ManifestBudget` creates one set of runtime counters for a
 single load and is shared by manifest expansion, expression evaluation, macro
 invocation, and field rendering. The limits cover per-evaluation MiniJinja
 fuel, aggregate manifest fuel, rendered bytes per value and per manifest,
-template source bytes, `foreach` cardinality, and aggregate expanded entries.
-Each evaluation reserves at most the per-evaluation fuel limit; successful
-expressions, macro calls, and renders refund unused fuel to the aggregate
-manifest allowance. The budget is intentionally manifest-local: callers create
-it at the loading boundary and pass the same handle through every stage.
+template source bytes, `foreach` cardinality, aggregate expanded entries, and
+the modelled bytes retained by expanded entries. Each evaluation reserves at
+most the per-evaluation fuel limit; successful expressions, macro calls, and
+renders refund unused fuel to the aggregate manifest allowance. The budget is
+intentionally manifest-local: callers create it at the loading boundary and
+pass the same handle through every stage.
 
 Budget-aware entry points include the `*_with_limits` manifest loaders,
 `expand_foreach_with_budget`, `render_manifest_with_budget`, and
@@ -14699,6 +15241,112 @@ same accounting path. Query loading selects the `ManifestQuery` stdlib
 registration, which suppresses budget-exhaustion telemetry at the loading
 boundary and omits the expansion-report observer, while other instrumentation
 remains owned by the boundaries that invoke it.
+
+`ManifestBudgetLimits::expanded_bytes` bounds the structural size of `foreach`
+entries retained by expansion. `manifest::budget::retained_size` models each
+retained node as one `serde_json::Value` slot, each string's byte length, and
+each order-preserving map entry as a key `String`, an index slot, a control
+byte, and the key bytes. A `MiniJinja` item uses the same node cost: bytes
+become one numeric node per byte, a non-string map key adds its own estimate
+plus a string node, undefined and null share one node, and an unknown plain
+object charges one node.
+
+The budget domain does not name a template-engine type. An engine value reaches
+the estimator through `retained_size::RetainedNode`, implemented in
+`manifest::expand::retained_value`, which is the adapter half of the boundary:
+`RetainedValue` borrows a `MiniJinja` value for its structural description and
+`OwnedValue` owns an iterator item for as long as its traversal needs it.
+Engine iteration failures become `retained_size::UnreadableNode`, carrying the
+engine error as the estimate's source. Keep a new engine value kind in the
+adapter, and keep the model and traversal engine-free. Both value families
+drive one `Work` stack with checked arithmetic, and stop as soon as the running
+total would pass the ceiling. The traversal does allocate: the work stack
+itself and one boxed child iterator per visited sequence or map. Because those
+allocations are tied to charged nodes, the running total caps them, so the
+estimator cannot recurse without bound and its own memory stays proportional to
+the allowance rather than to arbitrary input nesting. The result is a
+structural model: it is neither an allocator heap measurement nor a serialized
+size. The estimator returns `Result<usize, EstimateError>`: `Exceeded` covers
+the ceiling and arithmetic overflow, and `Unreadable` carries the adapter error
+for a value that could not be enumerated. `expand::charge::estimate_error` maps
+`Exceeded` to the expanded-byte exhaustion and `Unreadable` to a localized item
+diagnostic that keeps the source.
+
+The charges for one item live in `expand::charge::ItemCharger`. `charge_entry`
+performs the per-`foreach` cardinality check and the aggregate expanded-entry
+charge. `expand_foreach_item` then estimates the item against the remaining
+allowance, so an item larger than the remainder is refused before its condition
+is evaluated, and evaluates `when` against the borrowed source.
+`charge_retained` charges the source estimate, the item estimate, and the
+injected-key overhead before the clone; `clone_expansion_entry` copies the
+source while skipping `foreach` and `when`; injection adds `vars.item` and
+`vars.index`; `charge_growth` charges any modelled serialization growth of
+`vars.item` beyond the item estimate. Filtered items retain nothing, though
+every item is still estimated first: a filtered item after retained ones needs
+its own estimate to fit the remaining allowance. The source estimate is
+computed once per `foreach` entry, after a single iterator peek, so an empty
+iterator never estimates a source it will not clone.
+
+Adding a manifest-budget setting grows all eight inventories together:
+`ManifestBudgetLimits` and its default, the runtime `ManifestBudgetState`
+counter, the `ManifestBudgetKind` vocabulary, `CliConfig` and the `Cli` flag
+with its `Default` literal, `ProjectManifestBudgetRequest`,
+`reconcile_manifest_budget`, and the `ManifestBudgetField` test inventory.
+Missing one leaves either an unconfigurable ceiling or a value that project
+configuration cannot narrow. Because `ManifestBudgetLimits` is public, adding a
+field is also a breaking change for downstream code that builds it with a
+complete struct literal; the workspace's own complete literals live in the
+budget tests and the BDD step module.
+
+Residual constraints: the estimate cannot see allocator overhead or mapped
+capacity; the temporary `when` context clones the source `vars` and serializes
+the item before the charge; `serde_json::to_value` remains recursive; a lazy
+item iterator is consumed by the estimate, and a custom one-shot iterator may
+behave differently when `when` or injection serializes it again. The pinned
+MiniJinja 2.24.0 and serde_json 1.0.151 serializer internals were not verified
+against their sources for a tighter charge. Native callbacks are outside
+MiniJinja fuel, so `compact` charges its own allowance for each input member it
+examines. `CollectionAllowance` in `src/manifest/budget/allowance.rs` has two
+modes: `Manifest`, which wraps the load's `ManifestBudget` and charges both a
+per-call ceiling and a manifest-wide aggregate, and `Standalone`, which
+enforces the per-call ceiling alone because no manifest evaluation exists to
+charge. The public `register` and `register_with_config` functions use
+`Standalone`; the loader passes `budget.collection_allowance()` through
+`register_with_collection_allowance`,
+`register_with_config_and_collection_allowance`, `register_manifest_query`, and
+`register_for_test`. Both ceilings are fixed contract values (100,000 members
+per call and 1,000,000 per manifest) rather than fields on the public
+`ManifestBudgetLimits`; `ManifestBudget::with_collection_limits` and
+`ManifestLoadOptions::with_budget` exist only for focused tests.
+
+`compact` is the first helper to use the allowance. It charges each member
+before the blank check and before appending it, so neither an all-blank lazy
+repetition nor a retained one can retain more members than the ceiling; the
+pull that would exceed it is refused before its member is classified. The
+per-call check uses the zero-based member index without touching shared state,
+mirroring `foreach` cardinality; the aggregate charge then debits the shared
+counter. The new vocabulary is `collection` and `collection_aggregate` for
+`ManifestBudgetStage`, and `collection_call_items` and `collection_items` for
+`ManifestBudgetKind`. The charge precedes the append in the same iteration, so
+a call examines at most `limit + 1` members (the pull that discovers
+exhaustion) and retains at most `limit`. `uniq` and `group_by` remain
+unaccounted; `flatten` has its own visit, leaf, and depth allowance described by
+[ADR-0087](adrs/adr-0087-shared-resource-bounds-for-stdlib-helpers.md). Four
+engine paths sit outside a per-member charge and are recorded in ADR-0050
+Addendum H and tracked in
+[#1228](https://github.com/leynos/netsuke/issues/1228): the scan a repetition
+of an empty sequence performs in one `next()`, the same scan inside
+`Iterator::skip` for a positive slice with a large start, the materialization a
+reverse slice performs in the factory `try_iter()` invokes, and the unchecked
+`len * n` size hint, which cannot be trusted to detect an empty repetition. The
+allowance bounds yielded members only.
+
+The translation branches must preserve typed exhaustion. A native callback
+reports its exhausted counter as `OutOfFuel`, so `evaluate_with_state`,
+`render_template_at`, and the macro fallback in `invocation.rs` check
+`adapter::preserves_budget_exhaustion` before mapping a bare engine failure to
+`fuel_exhaustion`. Without that check the error would be re-labelled as a fuel
+exhaustion and lose the stage and counter that telemetry reports.
 
 The runner boundary promotes a budget exhaustion to the typed
 `RunnerError::ManifestBudgetExceeded` variant. Its localized terminal
@@ -15519,7 +16167,10 @@ arena insertion order. An alias resolves with
 `edge_id_for_output(&Utf8Path) -> Option<EdgeId>` for the identity alone, or
 `target_for_output(&Utf8Path) -> Option<(&Utf8Path, &BuildEdge)>` for the
 stored key and the producing edge; `output_paths()` iterates every alias key.
-The private `insert_canonical_edge` pushes into the arena and then calls
+Cycle detection uses the crate-private
+`edge_entry_for_output(&Utf8Path) -> Option<(&Utf8Path, EdgeId, &BuildEdge)>`,
+which returns the stored alias, canonical identity, and edge from one index
+probe. The private `insert_canonical_edge` pushes into the arena and then calls
 `index_output_aliases`. The Kani and non-Kani lookups stay separate: the Kani
 variants match bounded path keys through `IrHashMap::get_key_value_path`, and
 `index_output` asserts a one-byte key under `#[cfg(kani)]` because those keys
@@ -15560,13 +16211,34 @@ missing dependencies rather than cycle arcs; see
 **`CycleDetector`**
 
 Traversal state is managed by the private `CycleDetector` struct, which owns
-the DFS recursion stack and per-node `VisitState` map. The API surface for
-callers within the `ir` module is:
+the DFS recursion stack and a per-edge `VisitState` map keyed by `EdgeId`. The
+API surface for callers within the `ir` module is:
 
 - `CycleDetector::new(graph)` — borrows the graph for the lifetime of the
   traversal.
-- `CycleDetector::detect()` — iterates over all nodes in sorted order and
-  returns the first detected cycle, or `None`.
+- `CycleDetector::detect()` — iterates over every output alias in sorted order,
+  resolves it to its canonical edge, expands each edge once, and returns the
+  first detected cycle, or `None`.
+
+Each stack frame retains the alias that entered its edge. When a back edge
+requests alias `b` of an active edge, the witness is `b`, then the entry
+aliases of the frames below the target edge, then `b` again. It deliberately
+does not start with the target edge's own entry alias, which the back edge
+never named.
+
+A dependency absent from the output index is recorded once per examined entry,
+under the alias that entered the dependent edge. Recorded pairs are therefore
+bounded by the declared `inputs`, `implicit_deps`, and `order_only_deps`
+entries rather than by the product of alias and dependency counts. The
+`diagnostics` module counts each examined path inside the detector's single
+dependency scan and stops retaining once the next record would push the
+retained bytes beyond twice the examined path bytes plus 1 KiB of headroom.
+Truncation is sticky, and a truncated report is logged as a warning and exposed
+through `CycleDetectionReport::truncated`; the IR builder logs the retained
+count and that flag at info level. The `scan_counter` sibling module counts
+examined entries in test builds only; `alias_regression_tests` and
+`property_tests/multi_alias_property_tests/` use it to prove the once-per-edge
+bound.
 
 `CycleDetector` is a deliberate struct rather than a closure or group of free
 functions:

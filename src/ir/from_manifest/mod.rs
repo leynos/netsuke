@@ -205,6 +205,7 @@ impl BuildGraph {
         let CycleDetectionReport {
             cycle,
             missing_dependencies,
+            truncated,
         } = cycle::analyse(self);
 
         if let Some(detected_cycle) = cycle {
@@ -218,7 +219,8 @@ impl BuildGraph {
         }
 
         tracing::info!(
-            count = missing_dependencies.len(),
+            retained = missing_dependencies.len(),
+            truncated,
             "cycle detection complete; unresolved dependencies treated as external files",
         );
         Ok(())

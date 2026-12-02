@@ -27,6 +27,7 @@ cli.flag.manifest_rendered_manifest_bytes.help = Omezit celkový počet bajtů v
 cli.flag.manifest_source_bytes.help = Omezit počet bajtů zdroje šablon a maker spotřebovaných pro jeden manifest.
 cli.flag.manifest_foreach_cardinality.help = Omezit počet hodnot zpracovaných jedním rozšířením foreach.
 cli.flag.manifest_expanded_entries.help = Omezit počet cílů a akcí rozšířených z jednoho manifestu.
+cli.flag.manifest_expanded_bytes.help = Omezit bajty uchované rozšířenými položkami foreach.
 cli.flag.json.help = Vypisovat strojově čitelný výstup JSON.
 cli.flag.no_input.help = Nikdy nečíst interaktivní vstup.
 cli.flag.color.help = Zásada barevného výstupu (auto, always, never).
@@ -201,6 +202,12 @@ manifest.console_dependency_only = Položky obsahující pouze závislosti nemoh
 # Chyby mezikódu.
 ir.rule_not_found = Pravidlo „{ $rule }“, na které odkazuje cíl „{ $target }“, nebylo nalezeno.
 ir.multiple_rules = Cíl „{ $target }“ musí odkazovat právě na jedno pravidlo, obdrženo { $rules }.
+ir.multiple_rules_truncated = Cíl „{ $target }“ musí odkazovat právě na jedno pravidlo, obdrženo { $rules } a { $omitted ->
+    [one] { $omitted } další název.
+    [few] { $omitted } další názvy.
+    [many] { $omitted } dalšího názvu.
+   *[other] { $omitted } dalších názvů.
+}
 ir.empty_rule = Cíl „{ $target }“ musí odkazovat na pravidlo.
 ir.duplicate_outputs = Byly zjištěny duplicitní výstupy: { $outputs }.
 ir.circular_dependency = Byla zjištěna cyklická závislost: { $cycle }.
