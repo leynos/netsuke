@@ -267,8 +267,19 @@ fn invalid_installations_are_rejected() -> AnyResult<()> {
 #[case::leading_marker_minus("{%- raw %}{{ '{% endraw %}{{ greet() }}")]
 #[case::leading_marker_plus("{%+ raw %}{{ '{% endraw %}{{ greet() }}")]
 fn stand_in_scanner_cannot_be_bypassed(#[case] body: &'static str) -> AnyResult<()> {
+    reject_recursive_stand_in("stub()", body)
+}
+
+/// A call to the public name hidden in a stand-in default is rejected.
+#[rstest]
+fn a_stand_in_default_cannot_call_the_public_name() -> AnyResult<()> {
+    reject_recursive_stand_in("stub(x=greet())", "{{ x }}")
+}
+
+/// Install a stand-in that should be rejected for calling the public name.
+fn reject_recursive_stand_in(signature: &str, body: &str) -> AnyResult<()> {
     let definitions = [definition("greet(name)", "Hello {{ name }}")];
-    let doubles = [substitute("greet", "stub()", body)];
+    let doubles = [substitute("greet", signature, body)];
     let observer = RecordingObserver::new();
     let counting_probe = Probe::default();
     let error = install_error(&definitions, &doubles, &observer, &counting_probe)?;
