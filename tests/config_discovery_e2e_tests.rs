@@ -291,6 +291,23 @@ fn write_extends_chain(dir: &std::path::Path, depth: usize) -> Result<std::path:
     Ok(dir.join("config.toml"))
 }
 
+/// Run the binary's graph workflow with an `extends` chain of `depth` files.
+///
+/// The child starts from a fresh workspace with a closed environment and
+/// selects the generated chain through `--config`; each caller asserts the
+/// outcome it expects.
+fn run_graph_with_chain(depth: usize, context: &str) -> Result<std::process::Output> {
+    let temp = workspace(context)?;
+    let entry = write_extends_chain(temp.path(), depth)?;
+    let workspace_path = utf8_workspace_path(&temp)?;
+    isolated_netsuke_command(&workspace_path)
+        .arg("--config")
+        .arg(&entry)
+        .arg("graph")
+        .output()
+        .with_context(|| format!("run graph with a {depth}-file chain for {context}"))
+}
+
 /// A chain exactly at the upstream limit completes the binary workflow.
 ///
 /// `OrthoConfig` v0.12.0 bounds one `extends` chain at `MAX_EXTENDS_DEPTH`
@@ -299,15 +316,10 @@ fn write_extends_chain(dir: &std::path::Path, depth: usize) -> Result<std::path:
 /// loader.
 #[test]
 fn a_chain_at_the_extends_limit_completes_the_binary_workflow() -> Result<()> {
-    let temp = workspace("chain at the extends limit")?;
-    let entry = write_extends_chain(temp.path(), ortho_config::MAX_EXTENDS_DEPTH)?;
-    let workspace_path = utf8_workspace_path(&temp)?;
-    let output = isolated_netsuke_command(&workspace_path)
-        .arg("--config")
-        .arg(&entry)
-        .arg("graph")
-        .output()
-        .context("run graph with a chain at the extends limit")?;
+    let output = run_graph_with_chain(
+        ortho_config::MAX_EXTENDS_DEPTH,
+        "chain at the extends limit",
+    )?;
 
     ensure!(
         output.status.success(),
@@ -323,15 +335,10 @@ fn a_chain_at_the_extends_limit_completes_the_binary_workflow() -> Result<()> {
 /// operator sees why a previously accepted configuration no longer loads.
 #[test]
 fn a_chain_past_the_extends_limit_fails_the_binary_workflow() -> Result<()> {
-    let temp = workspace("chain past the extends limit")?;
-    let entry = write_extends_chain(temp.path(), ortho_config::MAX_EXTENDS_DEPTH + 1)?;
-    let workspace_path = utf8_workspace_path(&temp)?;
-    let output = isolated_netsuke_command(&workspace_path)
-        .arg("--config")
-        .arg(&entry)
-        .arg("graph")
-        .output()
-        .context("run graph with a chain past the extends limit")?;
+    let output = run_graph_with_chain(
+        ortho_config::MAX_EXTENDS_DEPTH + 1,
+        "chain past the extends limit",
+    )?;
 
     ensure!(
         !output.status.success(),
