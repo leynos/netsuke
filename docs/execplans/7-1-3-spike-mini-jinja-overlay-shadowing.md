@@ -1961,6 +1961,16 @@ and the final implementation commits.
   hosted workflow-contracts job is green for this head. `cs delta f50c3e8ed`
   reports no findings. Hosted CI reports 23 checks passed and 9 skipped, with
   none pending or failed.
+- Round-5 gate run (2026-12-02) at `a79c4ef26`, all on the same candidate and
+  each exiting 0: `make check-fmt`, `make typecheck`, `make lint`,
+  `make doc-coverage` (98.40%), `make test` (7164 nextest tests passed, 12
+  skipped, plus doctests), `make proptest`, `make markdownlint`, and
+  `make nixie`. The substitution filter `test(/macros::substitution/)` ran 94
+  tests and passed all 94 under both `--all-features` (within the full gate)
+  and the default feature set
+  (`/tmp/subst-default2-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
+  The twelve seeded faults were re-run against this tree; the verified patch
+  text above records the results.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
   `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
