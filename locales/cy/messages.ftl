@@ -218,6 +218,7 @@ ir.invalid_command = Mewnosodiad annilys yn y gorchymyn: { $reason }.
 ir.unplaced_case = Amnewid gorchymyn heb ei gefnogi: 'case' y tu allan i safle gorchymyn cydnabyddedig (ysgrifennwch ef yn gyntaf yn yr amnewid, ar ôl gwahanydd, neu ar ddechrau grŵp braced).
 ir.ambiguous_substitution_boundary = Ffin amnewid gorchymyn amwys ar nod { $position }; gwahanwch gauad yr amnewid oddi wrth y '#' canlynol.
 ir.unfinished_power_shell_region = Mae cofnod { $entry } yng nghatalog gorchmynion PowerShell yn gorffen y tu mewn i { $region }; caewch y rhan neu unwch y cofnod â'r nesaf.
+ir.recipe_expansion_budget_exceeded = Aeth ehangu'r rysáit dros gyllideb beitiau'r manifest ar y terfyn { $limit }.
 
 # Gwallau cynhyrchu Ninja.
 ninja_gen.missing_action = Mae'r weithred ‘{ $id }’ y cyfeirir ati gan ymyl adeiladu ar goll.

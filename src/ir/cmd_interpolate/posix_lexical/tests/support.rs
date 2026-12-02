@@ -5,12 +5,28 @@
 //! free to describe only the case it pins.
 
 use super::super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeShell,
+    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeExpansionBudget, RecipeShell,
     interpolate_command_with_bindings, interpolate_script_with_bindings,
 };
 use super::Interpolator;
 
 use camino::Utf8PathBuf;
+
+/// Interpolate a command using a fresh production-default expansion budget.
+pub(super) fn interpolate_command_with_default_budget(
+    template: &str,
+    bindings: &CommandBindings,
+) -> Result<String, IrGenError> {
+    interpolate_command_with_bindings(template, bindings, &mut RecipeExpansionBudget::default())
+}
+
+/// Interpolate a script using a fresh production-default expansion budget.
+pub(super) fn interpolate_script_with_default_budget(
+    template: &str,
+    bindings: &CommandBindings,
+) -> Result<String, IrGenError> {
+    interpolate_script_with_bindings(template, bindings, &mut RecipeExpansionBudget::default())
+}
 
 /// Path whose unquoted encoding is executable shell syntax inside double quotes.
 pub(super) const HOSTILE_PATH: &str = "x\"; touch injected; echo \"y";
@@ -20,15 +36,15 @@ pub(super) const HOSTILE_DOUBLE_QUOTED: &str = "x\\\"; touch injected; echo \\\"
 
 /// Both POSIX interpolators that share the comment scanner.
 const BOTH_INTERPOLATORS: [Interpolator; 2] = [
-    interpolate_command_with_bindings,
-    interpolate_script_with_bindings,
+    interpolate_command_with_default_budget,
+    interpolate_script_with_default_budget,
 ];
 
 /// The script interpolator on its own.
 ///
 /// A `command:` recipe cannot express the script-only forms, so a case that
 /// needs a heredoc or a second line exercises the script traversal alone.
-const SCRIPT_INTERPOLATOR: [Interpolator; 1] = [interpolate_script_with_bindings];
+const SCRIPT_INTERPOLATOR: [Interpolator; 1] = [interpolate_script_with_default_budget];
 
 /// Build bindings for one simple input and output path pair.
 pub(super) fn bindings() -> CommandBindings {

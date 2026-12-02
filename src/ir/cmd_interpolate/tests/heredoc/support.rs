@@ -73,8 +73,8 @@ pub(super) fn assert_both_traversals_lower_with(
     lowering: &Lowering<'_>,
 ) {
     for result in [
-        substitute(recipe.0, bindings),
-        substitute_script(recipe.0, bindings),
+        substitute(recipe.0, bindings, &mut RecipeExpansionBudget::default()),
+        substitute_script(recipe.0, bindings, &mut RecipeExpansionBudget::default()),
     ] {
         let lowered = result.expect(lowering.rule);
         assert_eq!(lowered, lowering.text, "{}", lowering.rule);
@@ -102,8 +102,8 @@ pub(super) fn hostile_bindings() -> CommandBindings {
 pub(super) fn assert_both_traversals_reject_heredoc_boundary(recipe: Recipe<'_>, rule: &str) {
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Posix);
     for result in [
-        substitute(recipe.0, &bindings),
-        substitute_script(recipe.0, &bindings),
+        substitute(recipe.0, &bindings, &mut RecipeExpansionBudget::default()),
+        substitute_script(recipe.0, &bindings, &mut RecipeExpansionBudget::default()),
     ] {
         let error = result.expect_err(rule);
         assert!(

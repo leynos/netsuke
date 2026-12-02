@@ -38,7 +38,7 @@ impl PowerShellLexicalState {
     }
 }
 
-impl SubstitutionTraversal<'_, '_> {
+impl SubstitutionTraversal<'_, '_, '_> {
     /// Report whether PowerShell can begin a token at this character.
     ///
     /// A completed block comment counts as whitespace, so the character after

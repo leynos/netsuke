@@ -214,6 +214,7 @@ ir.invalid_command = Ongeldige interpolatie in de opdracht: { $reason }.
 ir.unplaced_case = Niet-ondersteunde opdrachtvervanging: 'case' buiten een herkende opdrachtpositie (schrijf het eerst in de vervanging, na een scheidingsteken of aan het begin van een accoladegroep).
 ir.ambiguous_substitution_boundary = Onduidelijke grens van opdrachtvervanging bij teken { $position }; scheid de afsluitende haak van de vervanging van de volgende '#'.
 ir.unfinished_power_shell_region = Het PowerShell-opdrachtlijstitem { $entry } eindigt binnen { $region }; sluit de regio of voeg het item samen met het volgende.
+ir.recipe_expansion_budget_exceeded = De receptuitbreiding overschreed het bytebudget van het manifest bij limiet { $limit }.
 
 # Fouten bij het genereren van Ninja.
 ninja_gen.missing_action = De actie ‘{ $id }’ waarnaar een bouwkant verwijst, ontbreekt.

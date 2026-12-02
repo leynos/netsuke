@@ -214,6 +214,7 @@ ir.invalid_command = Komutta geçersiz yerleştirme: { $reason }.
 ir.unplaced_case = Desteklenmeyen komut ikamesi: 'case' tanınan bir komut konumunun dışında (ikamenin başında, bir ayırıcıdan sonra veya süslü parantez grubunun başında yazın).
 ir.ambiguous_substitution_boundary = { $position }. karakterde belirsiz komut ikamesi sınırı; ikamenin kapanış parantezini sonraki '#' işaretinden ayırın.
 ir.unfinished_power_shell_region = PowerShell komut listesi girdisi { $entry }, { $region } içinde bitiyor; bölgeyi kapatın veya girdiyi bir sonrakiyle birleştirin.
+ir.recipe_expansion_budget_exceeded = Tarif genişletmesi, manifest bayt bütçesini { $limit } sınırında aştı.
 
 # Ninja üretimi hataları.
 ninja_gen.missing_action = Bir derleme kenarının başvurduğu "{ $id }" eylemi eksik.

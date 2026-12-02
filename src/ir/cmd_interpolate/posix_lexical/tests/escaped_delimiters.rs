@@ -7,11 +7,11 @@
 //! literal backslash, and that a rendered word must be consumed entirely.
 
 use super::super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeShell,
+    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeExpansionBudget, RecipeShell,
     interpolate_command_with_bindings, interpolate_script_with_bindings,
 };
 use super::super::{
-    EscapeBeforeMarker, delimiter::render_delimiter, delimiter::rendered_terminator,
+    HeredocRenderError, delimiter::render_delimiter, delimiter::rendered_terminator,
 };
 
 use camino::Utf8PathBuf;
@@ -50,9 +50,15 @@ fn bindings_for(shell: RecipeShell, path: &HostilePath<'_>) -> CommandBindings {
 }
 
 /// Render one complete delimiter word from its source characters.
-fn render_word(source: &str, bindings: &CommandBindings) -> Result<String, EscapeBeforeMarker> {
+fn render_word(source: &str, bindings: &CommandBindings) -> Result<String, HeredocRenderError> {
     let chars: Vec<char> = source.chars().collect();
-    render_delimiter(&chars, 0, chars.len(), bindings)
+    render_delimiter(
+        &chars,
+        0,
+        chars.len(),
+        bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
 }
 
 /// Assert one interpolator pins the rejected command and the escape reason.
@@ -95,7 +101,10 @@ fn unquoted_delimiter_marker_after_an_active_escape_is_rejected(#[case] path: &s
     for marker in [INS_TOKEN, OUTS_TOKEN] {
         let source = format!("\\{marker}");
         assert!(
-            matches!(render_word(&source, &bindings), Err(EscapeBeforeMarker)),
+            matches!(
+                render_word(&source, &bindings),
+                Err(HeredocRenderError::Escape(_))
+            ),
             "a delimiter marker after one backslash must be rejected for {path:?}"
         );
     }
@@ -123,11 +132,11 @@ fn escaped_delimiter_templates(marker: &str, path: &HostilePath<'_>) -> [String;
 fn assert_both_traversals_reject(template: &str, bindings: &CommandBindings) {
     for interpolate in [
         interpolate_command_with_bindings
-            as fn(&str, &CommandBindings) -> Result<String, IrGenError>,
+            as fn(&str, &CommandBindings, &mut RecipeExpansionBudget) -> Result<String, IrGenError>,
         interpolate_script_with_bindings,
     ] {
-        let error =
-            interpolate(template, bindings).expect_err("an escaped delimiter marker must fail");
+        let error = interpolate(template, bindings, &mut RecipeExpansionBudget::default())
+            .expect_err("an escaped delimiter marker must fail");
         assert_invalid_command(&error, template);
     }
 }
@@ -207,7 +216,7 @@ fn backslash_parity_before_a_delimiter_marker(#[case] backslashes: usize) {
         let rendered = render_word(&source, &bindings);
         if !backslashes.is_multiple_of(2) {
             assert!(
-                matches!(&rendered, Err(EscapeBeforeMarker)),
+                matches!(&rendered, Err(HeredocRenderError::Escape(_))),
                 "an odd backslash count must leave the last escape active"
             );
             continue;
@@ -276,7 +285,7 @@ proptest! {
             let rendered = render_word(&source, &bindings);
             if !backslashes.is_multiple_of(2) {
                 prop_assert!(
-                    matches!(&rendered, Err(EscapeBeforeMarker)),
+                    matches!(&rendered, Err(HeredocRenderError::Escape(_))),
                     "an odd backslash count must be rejected for path {:?}",
                     path
                 );

@@ -129,6 +129,7 @@ define_keys! {
     IR_CIRCULAR_DEPENDENCY => "ir.circular_dependency",
     IR_ACTION_SERIALISATION => "ir.action_serialisation",
     IR_INVALID_COMMAND => "ir.invalid_command",
+    IR_RECIPE_EXPANSION_BUDGET_EXCEEDED => "ir.recipe_expansion_budget_exceeded",
     IR_UNPLACED_CASE => "ir.unplaced_case",
     IR_AMBIGUOUS_SUBSTITUTION_BOUNDARY => "ir.ambiguous_substitution_boundary",
     IR_UNFINISHED_POWER_SHELL_REGION => "ir.unfinished_power_shell_region",

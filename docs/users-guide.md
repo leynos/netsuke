@@ -2260,6 +2260,19 @@ alone exceeds the allowance. This allowance is shared by every `foreach` in the
 manifest, so one small recipe repeated many times cannot multiply a large entry
 past the ceiling.
 
+`manifest_rendered_manifest_bytes` also bounds delayed `{{ ins }}` and
+`{{ outs }}` expansion during graph construction. Manifest rendering leaves a
+short internal marker where a recipe writes the placeholder; lowering later
+replaces each accepted marker with its complete encoded path list. Those
+binding bytes draw from one counter shared by every command, target, and action
+in the load, so splitting an expansion across recipes cannot reset the
+allowance. A recipe is expanded before action deduplication, so two equivalent
+actions each pay their binding bytes even when only one action is stored. Only
+the appended binding bytes are charged; literal recipe text was already bounded
+by rendering. Exhaustion reports the same redacted
+`Manifest resource budget exhausted` diagnostic with stage `graph_construction`
+and the numeric ceiling, and retains no command or path text.
+
 `shell_join` additionally enforces a fixed 1 MiB ceiling on the encoded command
 line it builds. Unlike the budgets here, that ceiling is not configurable: it
 bounds a filter's intermediate buffer, which exists before any rendered value

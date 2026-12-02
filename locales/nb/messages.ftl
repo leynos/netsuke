@@ -214,6 +214,7 @@ ir.invalid_command = Ugyldig interpolasjon i kommandoen: { $reason }.
 ir.unplaced_case = Kommandoerstatning uten støtte: 'case' utenfor en gjenkjent kommandoposisjon (skriv det først i erstatningen, etter en separator eller i begynnelsen av en klammergruppe).
 ir.ambiguous_substitution_boundary = Tvetydig grense for kommandoerstatning ved tegn { $position }; skill erstatningens avsluttende parentes fra den følgende '#'.
 ir.unfinished_power_shell_region = PowerShell-kommandolisteelementet { $entry } slutter inne i { $region }; lukk området eller slå sammen elementet med det neste.
+ir.recipe_expansion_budget_exceeded = Oppskriftsutvidelsen overskred manifestets bytebudsjett ved grensen { $limit }.
 
 # Feil ved generering av Ninja.
 ninja_gen.missing_action = Handlingen «{ $id }» som en byggekant viser til, mangler.

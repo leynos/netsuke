@@ -4651,6 +4651,18 @@ the per-evaluation fuel limit; successful expressions, macro calls, and renders
 refund unused fuel to the aggregate manifest allowance, while exhausted
 evaluations do not.
 
+The rendered-byte ceiling also governs delayed path-placeholder expansion,
+which runs after manifest evaluation. `src/ir/cmd_interpolate/budget.rs` owns
+one `RecipeExpansionBudget` per graph-construction call, initialized from
+`rendered_manifest_bytes`. Each `{{ ins }}` or `{{ outs }}` binding append is
+charged before the bytes are written, and the same counter spans every command,
+target, and action in the call. Only binding bytes are charged; literal recipe
+text was bounded during rendering. The charge is taken before action
+deduplication, so equivalent actions pay separately. Exhaustion becomes the
+same redacted runner diagnostic with stage `graph_construction`. The per-value
+and expanded-entry limits still bound the per-target template copies that carry
+the markers.
+
 Budget configuration follows the normal precedence ladder, except that the
 project-owned configuration chain is a monotonic-narrowing layer: values from
 the project file and its `extends` parents may lower any effective ceiling but

@@ -139,12 +139,30 @@ pub enum RunnerError {
 
 /// Promote budget exhaustion after command contexts have been attached.
 ///
-/// Drop the enclosing error chain for this diagnostic because template errors
-/// and command contexts can contain project-controlled or secret-bearing text.
+/// Both manifest evaluation and delayed recipe expansion use the same redacted
+/// diagnostic. Drop the enclosing error chain because template errors, recipe
+/// text, and command contexts can contain project-controlled or secret-bearing
+/// data. The promoted variant retains only the counter's fixed stage and limit.
 pub(super) fn promote_manifest_budget(error: anyhow::Error) -> anyhow::Error {
+    if let Some(limit) = delayed_expansion_limit(&error) {
+        let message = crate::manifest::recipe_expansion_message(limit);
+        return RunnerError::ManifestBudgetExceeded { message }.into();
+    }
     crate::manifest::budget_exhaustion_message(&error).map_or(error, |message| {
         RunnerError::ManifestBudgetExceeded { message }.into()
     })
+}
+
+/// Return the ceiling named by a delayed recipe-expansion exhaustion.
+fn delayed_expansion_limit(error: &anyhow::Error) -> Option<u64> {
+    error.chain().find_map(
+        |source| match source.downcast_ref::<crate::ir::IrGenError>() {
+            Some(crate::ir::IrGenError::RecipeExpansionBudgetExceeded { limit, .. }) => {
+                Some(*limit)
+            }
+            _ => None,
+        },
+    )
 }
 
 #[cfg(test)]

@@ -216,6 +216,7 @@ ir.invalid_command = Cur a-steach mì-dhligheach san àithne: { $reason }.
 ir.unplaced_case = Ionadachadh àithne gun taic: 'case' taobh a-muigh ionad àithne aithnichte (sgrìobh e an toiseach san ionadachadh, às dèidh dealaiche, no aig toiseach buidheann bracaidean).
 ir.ambiguous_substitution_boundary = Crìoch mhì-chinnteach air ionadachadh àithne aig caractar { $position }; dealaich bratach dùnaidh an ionadachaidh bhon '#' a leanas.
 ir.unfinished_power_shell_region = Tha inntrig { $entry } liosta òrdughan PowerShell a' crìochnachadh am broinn { $region }; dùin an roinn no co-aonaich an inntrig leis an ath fhear.
+ir.recipe_expansion_budget_exceeded = Chaidh leudachadh an reasabaidh thairis air buidseat bàit a' mhanifest aig a' chrìoch { $limit }.
 
 # Mearachdan dèanamh Ninja.
 ninja_gen.missing_action = Tha an gnìomh “{ $id }” air a bheil oir togail a' toirt iomradh a dhìth.

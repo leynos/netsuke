@@ -11,7 +11,7 @@ use super::{QuoteContext, SubstitutionTraversal};
 use crate::ir::cmd_interpolate::posix_lexical::AnsiCCharacter;
 use crate::recipe_shell::RecipeShell;
 
-impl SubstitutionTraversal<'_, '_> {
+impl SubstitutionTraversal<'_, '_, '_> {
     /// Change POSIX quote state after retaining a delimiter in the output.
     pub(super) fn update_quote_context(&mut self, pos: usize, ch: char) {
         // ANSI-C quoting is a POSIX and Bash rule. PowerShell shares this

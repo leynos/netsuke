@@ -270,8 +270,12 @@ fn ambiguous_case_boundary_fails_closed_for_each_script_shell(#[case] shell: Rec
         shell,
     );
     let template = format!("echo $(case x in x) :;; esac)#{INS_TOKEN}");
-    let error = interpolate_script_with_bindings(&template, &bindings)
-        .expect_err("an ambiguous case boundary must fail closed for every script shell");
+    let error = interpolate_script_with_bindings(
+        &template,
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect_err("an ambiguous case boundary must fail closed for every script shell");
     assert!(
         matches!(error, IrGenError::AmbiguousSubstitutionBoundary { .. }),
         "unexpected error: {error:?}"

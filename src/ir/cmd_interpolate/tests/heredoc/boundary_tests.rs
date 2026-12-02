@@ -170,8 +170,8 @@ fn untracked_newlines_fail_closed_for_each_posix_script_shell(#[case] shell: Rec
     let bindings = CommandBindings::new(&[], &[], shell);
     let template = "cat <<EOF $(echo hi\n)\nbody\nEOF";
     for result in [
-        substitute(template, &bindings),
-        substitute_script(template, &bindings),
+        substitute(template, &bindings, &mut RecipeExpansionBudget::default()),
+        substitute_script(template, &bindings, &mut RecipeExpansionBudget::default()),
     ] {
         let error = result.expect_err("a pending body at a nested-region newline must fail closed");
         assert!(
@@ -202,8 +202,8 @@ fn untracked_newlines_fail_closed_for_each_posix_script_shell(#[case] shell: Rec
 fn ambiguous_ansic_quote_is_rejected(#[case] template: &str) {
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Bash);
     for result in [
-        substitute(template, &bindings),
-        substitute_script(template, &bindings),
+        substitute(template, &bindings, &mut RecipeExpansionBudget::default()),
+        substitute_script(template, &bindings, &mut RecipeExpansionBudget::default()),
     ] {
         let error = result.expect_err("an escape-bearing ANSI-C quote must fail closed");
         assert!(
@@ -252,7 +252,7 @@ fn escape_free_ansic_quote_still_lowers(#[case] template: &str) {
 #[case::body_command_substitution("cat <<EOF\n$(printf '%s' $'a\\'b')\nEOF")]
 fn ansic_quote_inside_a_heredoc_body_is_copied(#[case] template: &str) {
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Bash);
-    let lowered = substitute_script(template, &bindings)
+    let lowered = substitute_script(template, &bindings, &mut RecipeExpansionBudget::default())
         .expect("heredoc body text must be copied without the ANSI-C check");
     assert_eq!(lowered, template, "a heredoc body must be copied verbatim");
 }

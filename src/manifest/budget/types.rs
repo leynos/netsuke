@@ -132,11 +132,13 @@ pub(crate) enum ManifestBudgetStage {
     Collection,
     /// Account native collection consumption across the manifest.
     CollectionAggregate,
+    /// Lower the manifest into IR and expand delayed path bindings.
+    GraphConstruction,
 }
 
 impl ManifestBudgetStage {
     /// Return every permitted telemetry stage in its stable vocabulary.
-    pub(crate) const fn all() -> [Self; 10] {
+    pub(crate) const fn all() -> [Self; 11] {
         [
             Self::Render,
             Self::Foreach,
@@ -148,6 +150,7 @@ impl ManifestBudgetStage {
             Self::Fuel,
             Self::Collection,
             Self::CollectionAggregate,
+            Self::GraphConstruction,
         ]
     }
 
@@ -164,6 +167,7 @@ impl ManifestBudgetStage {
             Self::Fuel => "fuel",
             Self::Collection => "collection",
             Self::CollectionAggregate => "collection_aggregate",
+            Self::GraphConstruction => "graph_construction",
         }
     }
 }
@@ -189,6 +193,8 @@ pub(crate) enum ManifestBudgetKind {
     CollectionItems,
     /// Counts modelled bytes retained by expanded `foreach` entries.
     ExpandedBytes,
+    /// Counts delayed recipe-binding bytes expanded during graph construction.
+    RecipeExpansionBytes,
 }
 
 impl ManifestBudgetKind {
@@ -204,6 +210,7 @@ impl ManifestBudgetKind {
             Self::ExpandedBytes => "expanded_bytes",
             Self::CollectionCallItems => "collection_call_items",
             Self::CollectionItems => "collection_items",
+            Self::RecipeExpansionBytes => "recipe_expansion_bytes",
         }
     }
 }

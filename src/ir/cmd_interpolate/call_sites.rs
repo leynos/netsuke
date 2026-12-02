@@ -42,8 +42,16 @@ impl Lowering {
             shell,
         );
         let result = match self {
-            Self::Command => interpolate_command_with_bindings(template, &bindings),
-            Self::Script => interpolate_script_with_bindings(template, &bindings),
+            Self::Command => interpolate_command_with_bindings(
+                template,
+                &bindings,
+                &mut RecipeExpansionBudget::default(),
+            ),
+            Self::Script => interpolate_script_with_bindings(
+                template,
+                &bindings,
+                &mut RecipeExpansionBudget::default(),
+            ),
         };
         result.expect_err("the case must be rejected")
     }

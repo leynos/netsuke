@@ -50,6 +50,20 @@ the environment, or CLI flags. Malformed, non-positive, and unrepresentable
 budget values are rejected during configuration merge rather than treated as
 absent.
 
+Delayed path-placeholder expansion during IR lowering draws from the same
+rendered-manifest ceiling through an IR-owned counter. Rendering replaces each
+`{{ ins }}` and `{{ outs }}` with a short internal marker, so the renderer
+cannot observe the bytes its later expansion will allocate. Lowering therefore
+charges every binding append before it writes the binding, and one counter
+spans every command, target, and action in the pass. Only appended binding
+bytes are charged: literal template text was already bounded by rendering.
+Charging happens before action deduplication, so equivalent actions pay
+separately and a stored action cannot share another action's charge. The
+per-value and expanded-entry ceilings continue to bound the per-target template
+copies that carry the markers, while this counter bounds the multiplication
+that happens when markers become path lists. Exhaustion is reported through the
+same redacted diagnostic with stage `graph_construction`.
+
 After a successful full manifest load, the runner continues to call
 `record_manifest_structure` for the bounded fixed-vocabulary structural counts
 defined by

@@ -8,7 +8,7 @@ use super::{ActionBindings, RecipeShell};
 use crate::ast::{CommandIsolation, StringOrList};
 use crate::ir::IrGenError;
 use crate::ir::cmd_interpolate::{
-    CommandBindings, PowerShellListCarry, interpolate_command_with_bindings,
+    CommandBindings, PowerShellListCarry, RecipeExpansionBudget, interpolate_command_with_bindings,
     interpolate_script_with_bindings, interpolate_shared_power_shell_entry,
 };
 
@@ -17,19 +17,20 @@ pub(super) fn resolve_command(
     command: StringOrList,
     bindings: ActionBindings<'_>,
     isolation: CommandIsolation,
+    budget: &mut RecipeExpansionBudget,
 ) -> Result<StringOrList, IrGenError> {
     let command_bindings = CommandBindings::new(bindings.inputs, bindings.outputs, bindings.shell);
     let is_shared_power_shell = bindings.shell == RecipeShell::PowerShell && isolation.is_shared();
     match command {
         StringOrList::String(scalar_command) => Ok(StringOrList::String(
-            interpolate_command_with_bindings(&scalar_command, &command_bindings)?,
+            interpolate_command_with_bindings(&scalar_command, &command_bindings, budget)?,
         )),
         StringOrList::List(items) if is_shared_power_shell => {
-            resolve_shared_power_shell_list(items, &command_bindings)
+            resolve_shared_power_shell_list(items, &command_bindings, budget)
         }
         StringOrList::List(items) => items
             .into_iter()
-            .map(|item| interpolate_command_with_bindings(&item, &command_bindings))
+            .map(|item| interpolate_command_with_bindings(&item, &command_bindings, budget))
             .collect::<Result<Vec<_>, _>>()
             .map(StringOrList::List),
         // An empty command list cannot deserialize (the manifest parser
@@ -49,12 +50,18 @@ pub(super) fn resolve_command(
 fn resolve_shared_power_shell_list(
     items: Vec<String>,
     command_bindings: &CommandBindings,
+    budget: &mut RecipeExpansionBudget,
 ) -> Result<StringOrList, IrGenError> {
     let mut carry = PowerShellListCarry::new();
     let mut resolved = Vec::with_capacity(items.len());
     for (index, item) in items.into_iter().enumerate() {
-        let (interpolated, next) =
-            interpolate_shared_power_shell_entry(&item, command_bindings, carry, index + 1)?;
+        let (interpolated, next) = interpolate_shared_power_shell_entry(
+            &item,
+            command_bindings,
+            carry,
+            index + 1,
+            budget,
+        )?;
         resolved.push(interpolated);
         carry = next;
     }
@@ -65,9 +72,11 @@ fn resolve_shared_power_shell_list(
 pub(super) fn resolve_script(
     script: &str,
     bindings: ActionBindings<'_>,
+    budget: &mut RecipeExpansionBudget,
 ) -> Result<String, IrGenError> {
     interpolate_script_with_bindings(
         script,
         &CommandBindings::new(bindings.inputs, bindings.outputs, bindings.shell),
+        budget,
     )
 }

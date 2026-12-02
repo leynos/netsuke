@@ -46,8 +46,8 @@ fn unicode_separator_does_not_shorten_a_heredoc_delimiter() {
     );
     let expected_prefix = format!("cat <<{terminator}\nbody {INS_TOKEN}\nEOF\n{INS_TOKEN}\n");
     for lowered in [
-        substitute(&template, &bindings),
-        substitute_script(&template, &bindings),
+        substitute(&template, &bindings, &mut RecipeExpansionBudget::default()),
+        substitute_script(&template, &bindings, &mut RecipeExpansionBudget::default()),
     ] {
         assert_heredoc_body_stays_inert(
             lowered,
@@ -169,8 +169,8 @@ fn an_empty_continuation_keeps_tab_stripping_active() {
 fn unsupported_heredoc_delimiters_are_rejected_in_both_traversals(#[case] recipe: Recipe<'_>) {
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Posix);
     for result in [
-        substitute(recipe.0, &bindings),
-        substitute_script(recipe.0, &bindings),
+        substitute(recipe.0, &bindings, &mut RecipeExpansionBudget::default()),
+        substitute_script(recipe.0, &bindings, &mut RecipeExpansionBudget::default()),
     ] {
         let error = result.expect_err("unsupported heredoc delimiter syntax must be rejected");
         assert!(
@@ -218,8 +218,8 @@ fn a_delimiter_marker_rendering_as_multiple_words_is_rejected(
 ) {
     let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::Posix);
     for result in [
-        substitute(&template, &bindings),
-        substitute_script(&template, &bindings),
+        substitute(&template, &bindings, &mut RecipeExpansionBudget::default()),
+        substitute_script(&template, &bindings, &mut RecipeExpansionBudget::default()),
     ] {
         let error = result.expect_err("a multi-word rendered delimiter must be rejected");
         let IrGenError::InvalidCommand {

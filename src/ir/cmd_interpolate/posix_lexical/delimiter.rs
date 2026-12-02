@@ -10,8 +10,14 @@
 //! at: a mis-tracked terminator would let marker lowering resume inside text
 //! the shell still holds as heredoc data.
 
-use super::super::{CommandBindings, Placeholder, QuoteContext, find_substitution};
-use super::{DelimiterRejection, EscapeBeforeMarker, SourceChar, backslash_escapes_marker};
+use super::super::{
+    CommandBindings, Placeholder, QuoteContext, append_binding, budget::RecipeExpansionBudget,
+    find_substitution,
+};
+use super::{
+    DelimiterRejection, EscapeBeforeMarker, HeredocRenderError, SourceChar,
+    backslash_escapes_marker,
+};
 
 /// Track quote removal within one heredoc delimiter word.
 #[derive(Clone, Copy)]
@@ -192,14 +198,17 @@ fn escaped_character(chars: &[char], pos: usize) -> Result<char, DelimiterReject
 ///
 /// # Errors
 ///
-/// Returns [`EscapeBeforeMarker`] when an active backslash directly precedes a
-/// marker inside the delimiter word.
+/// Returns [`HeredocRenderError::Escape`] when an active backslash directly
+/// precedes a marker inside the delimiter word, and
+/// [`HeredocRenderError::Budget`] when a binding append exhausts the lowering
+/// pass's shared byte ceiling.
 pub(super) fn render_delimiter(
     chars: &[char],
     start: usize,
     end: usize,
     bindings: &CommandBindings,
-) -> Result<String, EscapeBeforeMarker> {
+    budget: &mut RecipeExpansionBudget,
+) -> Result<String, HeredocRenderError> {
     let mut rendered = String::new();
     let mut quote_context = DelimiterQuoteContext::Unquoted;
     let mut pos = start;
@@ -208,7 +217,7 @@ pub(super) fn render_delimiter(
     {
         let is_single_quoted = matches!(quote_context, DelimiterQuoteContext::Single);
         if backslash_escapes_marker(chars, pos, is_single_quoted, Some(end)) {
-            return Err(EscapeBeforeMarker);
+            return Err(HeredocRenderError::Escape(EscapeBeforeMarker));
         }
         if let Some(next) = escaped_delimiter_character(chars, pos, end, quote_context) {
             rendered.push(ch);
@@ -217,7 +226,14 @@ pub(super) fn render_delimiter(
             continue;
         }
         if let Some((placeholder, skip)) = matching_delimiter_marker(chars, pos, end) {
-            rendered.push_str(bindings.substitution(placeholder, quote_context.into()));
+            append_binding(
+                &mut rendered,
+                bindings,
+                placeholder,
+                quote_context.into(),
+                budget,
+            )
+            .map_err(HeredocRenderError::Budget)?;
             pos += skip;
             continue;
         }

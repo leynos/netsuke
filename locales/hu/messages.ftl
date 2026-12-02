@@ -214,6 +214,7 @@ ir.invalid_command = Érvénytelen behelyettesítés a parancsban: { $reason }.
 ir.unplaced_case = Nem támogatott parancshelyettesítés: a 'case' felismert parancspozíción kívül van (írja elsőként a helyettesítésbe, egy elválasztó után vagy egy kapcsos zárójeles csoport elejére).
 ir.ambiguous_substitution_boundary = Kétértelmű parancshelyettesítési határ a(z) { $position }. karakternél; válassza el a helyettesítés záró zárójelét a következő '#'-tól.
 ir.unfinished_power_shell_region = A(z) { $entry }. PowerShell-parancslistaelem { $region } belsejében végződik; zárja le a régiót, vagy vonja össze a következő elemmel.
+ir.recipe_expansion_budget_exceeded = A recept kiterjesztése túllépte a manifest bájtbüdzséjét a(z) { $limit } korlátnál.
 
 # A Ninja-fájlok előállításának hibái.
 ninja_gen.missing_action = Hiányzik a(z) „{ $id }” művelet, amelyre egy építési él hivatkozik.

@@ -213,6 +213,7 @@ ir.invalid_command = Penyisipan tidak sah pada perintah: { $reason }.
 ir.unplaced_case = Substitusi perintah tidak didukung: 'case' di luar posisi perintah yang dikenali (tuliskan lebih dulu di dalam substitusi, setelah pemisah, atau di awal grup kurung kurawal).
 ir.ambiguous_substitution_boundary = Batas substitusi perintah ambigu pada karakter { $position }; pisahkan penutup substitusi dari '#' berikutnya.
 ir.unfinished_power_shell_region = Entri daftar perintah PowerShell { $entry } berakhir di dalam { $region }; tutup wilayah tersebut atau gabungkan dengan entri berikutnya.
+ir.recipe_expansion_budget_exceeded = Perluasan resep melebihi anggaran byte manifes pada batas { $limit }.
 
 # Galat pembuatan berkas Ninja.
 ninja_gen.missing_action = Tindakan "{ $id }" yang dirujuk sebuah sisi build tidak ada.

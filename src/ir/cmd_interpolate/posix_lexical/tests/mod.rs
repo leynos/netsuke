@@ -6,10 +6,10 @@ mod escaped_delimiters;
 mod support;
 
 use super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeShell,
-    interpolate_command_with_bindings, interpolate_script_with_bindings,
+    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeExpansionBudget, RecipeShell,
+    interpolate_script_with_bindings,
 };
-use super::{EscapeBeforeMarker, PosixCharacter, PosixLexicalState};
+use super::{HeredocRenderError, PosixCharacter, PosixLexicalState};
 
 use camino::Utf8PathBuf;
 use rstest::rstest;
@@ -29,9 +29,9 @@ type Interpolator = fn(&str, &CommandBindings) -> Result<String, IrGenError>;
 fn delimiter_markers_after_an_active_escape_are_rejected(#[case] template: String) {
     let bindings = bindings();
     for lowering in [
-        interpolate_script_with_bindings
+        interpolate_script_with_default_budget
             as fn(&str, &CommandBindings) -> Result<String, IrGenError>,
-        interpolate_command_with_bindings,
+        interpolate_command_with_default_budget,
     ] {
         let error = lowering(&template, &bindings)
             .expect_err("a delimiter marker after an active escape must fail closed");
@@ -63,8 +63,12 @@ fn escaped_delimiter_backslashes_keep_markers_eligible(
     #[case] expected: String,
 ) {
     assert_eq!(
-        interpolate_script_with_bindings(&template, &bindings())
-            .expect("an escaped delimiter backslash must keep the marker eligible"),
+        interpolate_script_with_bindings(
+            &template,
+            &bindings(),
+            &mut RecipeExpansionBudget::default()
+        )
+        .expect("an escaped delimiter backslash must keep the marker eligible"),
         expected
     );
 }
@@ -79,8 +83,12 @@ fn escaped_heredoc_delimiter_quotes_preserve_marker_context() {
     );
     let template = format!("cat <<\\\"{OUTS_TOKEN}\nbody\n\"x$y");
     assert_eq!(
-        interpolate_script_with_bindings(&template, &bindings)
-            .expect("escaped delimiter quote must not select double-quoted encoding"),
+        interpolate_script_with_bindings(
+            &template,
+            &bindings,
+            &mut RecipeExpansionBudget::default()
+        )
+        .expect("escaped delimiter quote must not select double-quoted encoding"),
         "cat <<\\\"x'$y'\nbody\n\"x$y"
     );
 }
@@ -100,8 +108,12 @@ fn multiple_heredoc_bodies_preserve_marker_literals() {
         "cat <<FIRST <<'SECOND'\nfirst ' {INS_TOKEN}\nFIRST\nsecond \" {OUTS_TOKEN}\nSECOND\necho \"input path\""
     );
     assert_eq!(
-        interpolate_script_with_bindings(&template, &bindings)
-            .expect("each heredoc body must remain literal"),
+        interpolate_script_with_bindings(
+            &template,
+            &bindings,
+            &mut RecipeExpansionBudget::default()
+        )
+        .expect("each heredoc body must remain literal"),
         expected
     );
 }
@@ -239,10 +251,14 @@ fn a_rejected_delimiter_declaration_writes_no_path_text() {
         output: &mut output,
     };
 
-    let result = state.append_heredoc_declaration(&mut character, &bindings);
+    let result = state.append_heredoc_declaration(
+        &mut character,
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    );
 
     assert!(
-        matches!(result, Err(EscapeBeforeMarker)),
+        matches!(result, Err(HeredocRenderError::Escape(_))),
         "the declaration must be rejected before rendering"
     );
     assert!(
@@ -271,8 +287,12 @@ fn non_ascii_delimiter_character_keeps_heredoc_body_inert() {
     let template = format!("cat <<EOF\u{00a0}X\nEOF\n{INS_TOKEN}\nEOF\u{00a0}X\n");
 
     assert_eq!(
-        interpolate_script_with_bindings(&template, &bindings)
-            .expect("a heredoc delimiter containing word data must keep its body inert"),
+        interpolate_script_with_bindings(
+            &template,
+            &bindings,
+            &mut RecipeExpansionBudget::default()
+        )
+        .expect("a heredoc delimiter containing word data must keep its body inert"),
         template
     );
 }

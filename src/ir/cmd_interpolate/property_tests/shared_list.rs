@@ -8,8 +8,8 @@
 use proptest::prelude::*;
 
 use super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, PowerShellListCarry, RecipeShell,
-    interpolate_shared_power_shell_entry,
+    CommandBindings, INS_TOKEN, IrGenError, PowerShellListCarry, RecipeExpansionBudget,
+    RecipeShell, interpolate_shared_power_shell_entry,
 };
 use super::support::power_shell_path_strategy;
 
@@ -121,7 +121,7 @@ proptest! {
             &bindings,
             PowerShellListCarry::new(),
             1,
-        )
+        &mut RecipeExpansionBudget::default())
         .expect_err("an unfinished shared-list entry must be rejected");
 
         prop_assert!(
@@ -155,14 +155,14 @@ proptest! {
         let outputs = [camino::Utf8PathBuf::from("out.txt")];
         let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::PowerShell);
         let (_, carry) =
-            interpolate_shared_power_shell_entry(neutral, &bindings, PowerShellListCarry::new(), 1)
+            interpolate_shared_power_shell_entry(neutral, &bindings, PowerShellListCarry::new(), 1, &mut RecipeExpansionBudget::default())
                 .expect("a neutral entry should interpolate");
         let (interpolated, _) = interpolate_shared_power_shell_entry(
             &format!("Copy-Item {INS_TOKEN}"),
             &bindings,
             carry,
             2,
-        )
+        &mut RecipeExpansionBudget::default())
         .expect("a marker after a neutral entry should interpolate");
 
         let literal = format!("'{}'", inputs[0].as_str().replace('\'', "''"));
@@ -204,7 +204,7 @@ proptest! {
         let mut accepted = 0;
         let mut rejection = None;
         for (index, entry) in sequence.iter().enumerate() {
-            match interpolate_shared_power_shell_entry(&entry.text(), &bindings, carry, index + 1) {
+            match interpolate_shared_power_shell_entry(&entry.text(), &bindings, carry, index + 1, &mut RecipeExpansionBudget::default()) {
                 Ok((interpolated, next)) => {
                     carry = next;
                     accepted += 1;

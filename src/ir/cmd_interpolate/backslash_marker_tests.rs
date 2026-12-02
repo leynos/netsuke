@@ -29,8 +29,16 @@ impl Lowering {
     /// Lower one template through this traversal.
     fn lower(self, template: &str, bindings: &CommandBindings) -> Result<String, IrGenError> {
         match self {
-            Self::Command => interpolate_command_with_bindings(template, bindings),
-            Self::Script => interpolate_script_with_bindings(template, bindings),
+            Self::Command => interpolate_command_with_bindings(
+                template,
+                bindings,
+                &mut RecipeExpansionBudget::default(),
+            ),
+            Self::Script => interpolate_script_with_bindings(
+                template,
+                bindings,
+                &mut RecipeExpansionBudget::default(),
+            ),
         }
     }
 }
@@ -114,13 +122,21 @@ fn paired_backslashes_before_markers_are_encoded(
         ),
     ] {
         assert_eq!(
-            interpolate_command_with_bindings(&template, &bindings)
-                .expect("a paired backslash must not reject the marker"),
+            interpolate_command_with_bindings(
+                &template,
+                &bindings,
+                &mut RecipeExpansionBudget::default()
+            )
+            .expect("a paired backslash must not reject the marker"),
             expected
         );
         assert_eq!(
-            interpolate_script_with_bindings(&template, &bindings)
-                .expect("a paired backslash must not reject a script marker"),
+            interpolate_script_with_bindings(
+                &template,
+                &bindings,
+                &mut RecipeExpansionBudget::default()
+            )
+            .expect("a paired backslash must not reject a script marker"),
             expected
         );
     }
@@ -133,13 +149,21 @@ fn single_quoted_backslashes_leave_markers_eligible() {
     let template = format!("echo '\\{INS_TOKEN}'");
     let expected = format!("echo '\\{QUOTE_LEADING_PATH}'");
     assert_eq!(
-        interpolate_command_with_bindings(&template, &bindings)
-            .expect("a single-quoted backslash must not reject the marker"),
+        interpolate_command_with_bindings(
+            &template,
+            &bindings,
+            &mut RecipeExpansionBudget::default()
+        )
+        .expect("a single-quoted backslash must not reject the marker"),
         expected
     );
     assert_eq!(
-        interpolate_script_with_bindings(&template, &bindings)
-            .expect("a single-quoted backslash must not reject a script marker"),
+        interpolate_script_with_bindings(
+            &template,
+            &bindings,
+            &mut RecipeExpansionBudget::default()
+        )
+        .expect("a single-quoted backslash must not reject a script marker"),
         expected
     );
 }
@@ -158,8 +182,12 @@ fn backslash_newline_continuations_leave_markers_eligible() {
     let template = format!("echo \\\n{INS_TOKEN}");
     let expected = "echo \\\ninput";
     assert_eq!(
-        interpolate_script_with_bindings(&template, &bindings)
-            .expect("a continued line must not reject the marker"),
+        interpolate_script_with_bindings(
+            &template,
+            &bindings,
+            &mut RecipeExpansionBudget::default()
+        )
+        .expect("a continued line must not reject the marker"),
         expected
     );
 }
@@ -177,15 +205,23 @@ fn inert_text_and_shell_variables_ignore_the_escape_check() {
         "echo $in $out $ins $outs \\$PATH".to_owned(),
     ] {
         assert_eq!(
-            interpolate_script_with_bindings(&template, &bindings)
-                .expect("inert text must not be treated as a marker site"),
+            interpolate_script_with_bindings(
+                &template,
+                &bindings,
+                &mut RecipeExpansionBudget::default()
+            )
+            .expect("inert text must not be treated as a marker site"),
             template
         );
     }
     let heredoc = format!("cat <<EOF\n\\{OUTS_TOKEN}\nEOF\necho {INS_TOKEN}");
     assert_eq!(
-        interpolate_script_with_bindings(&heredoc, &bindings)
-            .expect("heredoc bodies must remain inert"),
+        interpolate_script_with_bindings(
+            &heredoc,
+            &bindings,
+            &mut RecipeExpansionBudget::default()
+        )
+        .expect("heredoc bodies must remain inert"),
         "cat <<EOF\n\\__NETSUKE_OUTS_PLACEHOLDER__\nEOF\necho input"
     );
 }

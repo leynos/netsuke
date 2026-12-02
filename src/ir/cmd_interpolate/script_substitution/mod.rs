@@ -5,7 +5,8 @@
 //! path semantics. PowerShell scripts use `SubstitutionTraversal` instead.
 
 use super::{
-    CommandBindings, IrGenError, Placeholder, QuoteContext, RejectionReason,
+    CommandBindings, IrGenError, Placeholder, QuoteContext, RejectionReason, append_binding,
+    budget::RecipeExpansionBudget,
     find_script_substitution, invalid_command_error,
     posix_lexical::{
         InertCharacterOutcome, PosixCharacter, PosixLexicalState, SourceChar,
@@ -27,13 +28,15 @@ use backticks::BacktickRegion;
 use delimiters::ScriptCommandSubstitution;
 
 /// Track quote context while interpolating one POSIX or Bash script.
-pub(super) struct ScriptSubstitutionTraversal<'template, 'bindings> {
+pub(super) struct ScriptSubstitutionTraversal<'template, 'bindings, 'budget> {
     /// Preserve the source text for interpolation diagnostics.
     template: &'template str,
     /// Retain the single character buffer traversed by the pass.
     chars: &'template [char],
     /// Reuse shell-specific path substitutions prepared for the enclosing recipe.
     bindings: &'bindings CommandBindings,
+    /// Charge every binding append against the lowering pass's shared ceiling.
+    budget: &'budget mut RecipeExpansionBudget,
     /// Accumulate substituted output without a second traversal.
     output: String,
     /// Record the active ordinary POSIX shell quoting mode.
@@ -61,17 +64,19 @@ pub(super) enum ShellQuoteContext {
     AnsiC,
 }
 
-impl<'template, 'bindings> ScriptSubstitutionTraversal<'template, 'bindings> {
+impl<'template, 'bindings, 'budget> ScriptSubstitutionTraversal<'template, 'bindings, 'budget> {
     /// Initialise a quote-aware traversal for one script template.
     pub(super) fn new(
         template: &'template str,
         chars: &'template [char],
         bindings: &'bindings CommandBindings,
+        budget: &'budget mut RecipeExpansionBudget,
     ) -> Self {
         Self {
             template,
             chars,
             bindings,
+            budget,
             output: String::with_capacity(template.len()),
             quote_context: ShellQuoteContext::Unquoted,
             backtick_region: None,
@@ -284,8 +289,13 @@ impl<'template, 'bindings> ScriptSubstitutionTraversal<'template, 'bindings> {
             // An ANSI-C site is rejected above, so this arm is unreachable.
             ShellQuoteContext::AnsiC => QuoteContext::AnsiC,
         };
-        self.output
-            .push_str(self.bindings.substitution(placeholder, context));
+        append_binding(
+            &mut self.output,
+            self.bindings,
+            placeholder,
+            context,
+            self.budget,
+        )?;
         Ok(pos + skip)
     }
 

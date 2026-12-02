@@ -100,7 +100,13 @@ pub(in crate::runner) fn generate_ninja_with_shell(
     let graph = self::telemetry::instrument_graph_generation(
         graph_generation.clock,
         graph_generation.recipe_shell,
-        || generation::build_graph_for_shell(&manifest, graph_generation.recipe_shell),
+        || {
+            generation::build_graph_for_shell(
+                &manifest,
+                graph_generation.recipe_shell,
+                &inputs.budget_limits,
+            )
+        },
     )
     .context(localization::message(keys::RUNNER_CONTEXT_BUILD_GRAPH))?;
     let command_list_targets = CommandListTargetIndex::from_graph(&graph);

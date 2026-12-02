@@ -8,8 +8,12 @@ use super::*;
 fn power_shell_scripts_preserve_shell_variables_without_path_data() {
     let template =
         "Write-Output '$in' > $out\nWrite-Output '$out' '$ins' '$outs' $in $out $ins $outs";
-    let actual = interpolate_script_with_bindings(template, &script_bindings())
-        .expect("PowerShell variables are ordinary script text");
+    let actual = interpolate_script_with_bindings(
+        template,
+        &script_bindings(),
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("PowerShell variables are ordinary script text");
 
     assert_eq!(actual, template);
     assert!(!actual.contains("pwned"));
@@ -24,9 +28,12 @@ fn power_shell_scripts_double_apostrophes_in_unquoted_paths() {
         &[Utf8PathBuf::from("output's file")],
         RecipeShell::PowerShell,
     );
-    let actual =
-        interpolate_script_with_bindings(&format!("Copy-Item {INS_TOKEN} {OUTS_TOKEN}"), &bindings)
-            .expect("PowerShell apostrophes should be doubled inside literal paths");
+    let actual = interpolate_script_with_bindings(
+        &format!("Copy-Item {INS_TOKEN} {OUTS_TOKEN}"),
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("PowerShell apostrophes should be doubled inside literal paths");
 
     assert_eq!(actual, "Copy-Item 'source''s file' 'output''s file'");
 }
@@ -39,8 +46,12 @@ fn power_shell_scripts_quote_unicode_apostrophes_as_path_data() {
         &[],
         RecipeShell::PowerShell,
     );
-    let actual = interpolate_script_with_bindings(&format!("Copy-Item {INS_TOKEN}"), &bindings)
-        .expect("a Unicode right single quotation mark is ordinary path data");
+    let actual = interpolate_script_with_bindings(
+        &format!("Copy-Item {INS_TOKEN}"),
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("a Unicode right single quotation mark is ordinary path data");
 
     assert_eq!(actual, "Copy-Item 'source’’s file'");
 }
@@ -53,8 +64,12 @@ fn power_shell_scripts_escape_typographic_apostrophes_in_path_data() {
         &[],
         RecipeShell::PowerShell,
     );
-    let actual = interpolate_script_with_bindings(&format!("Copy-Item {INS_TOKEN}"), &bindings)
-        .expect("the PowerShell literal encoder must preserve typographic apostrophes");
+    let actual = interpolate_script_with_bindings(
+        &format!("Copy-Item {INS_TOKEN}"),
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("the PowerShell literal encoder must preserve typographic apostrophes");
 
     assert_eq!(actual, "Copy-Item '; New-Item pwned’’ ; Write-Output x'");
 }
@@ -86,8 +101,12 @@ fn posix_scripts_still_interpolate_quoted_markers(#[case] scenario: ScriptScenar
 #[test]
 fn power_shell_scripts_track_here_string_terminators() {
     let template = format!("@'\nbody ' quote\n'@\nWrite-Output {OUTS_TOKEN}");
-    let actual = interpolate_script_with_bindings(&template, &script_bindings())
-        .expect("a closed here-string must not alter later marker context");
+    let actual = interpolate_script_with_bindings(
+        &template,
+        &script_bindings(),
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("a closed here-string must not alter later marker context");
 
     assert_eq!(
         actual,
@@ -95,9 +114,12 @@ fn power_shell_scripts_track_here_string_terminators() {
     );
 
     let same_line_template = format!("@'\nbody\n'@; Write-Output {OUTS_TOKEN}");
-    let same_line_actual =
-        interpolate_script_with_bindings(&same_line_template, &script_bindings())
-            .expect("a here-string terminator may be followed by another command on its line");
+    let same_line_actual = interpolate_script_with_bindings(
+        &same_line_template,
+        &script_bindings(),
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("a here-string terminator may be followed by another command on its line");
 
     assert_eq!(
         same_line_actual,
@@ -105,9 +127,12 @@ fn power_shell_scripts_track_here_string_terminators() {
     );
 
     let assignment_template = format!("$value=@'\nbody\n'@\nWrite-Output {OUTS_TOKEN}");
-    let assignment_actual =
-        interpolate_script_with_bindings(&assignment_template, &script_bindings())
-            .expect("an assignment operator is a valid here-string boundary");
+    let assignment_actual = interpolate_script_with_bindings(
+        &assignment_template,
+        &script_bindings(),
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("an assignment operator is a valid here-string boundary");
 
     assert_eq!(
         assignment_actual,
@@ -130,8 +155,12 @@ fn power_shell_scripts_track_here_string_terminators() {
 fn power_shell_scripts_keep_here_string_quotes_literal_after_terminator(
     #[case] scenario: HereStringQuoteCase,
 ) {
-    let actual = interpolate_script_with_bindings(&scenario.template, &script_bindings())
-        .expect("quotes inside a here-string are literal data");
+    let actual = interpolate_script_with_bindings(
+        &scenario.template,
+        &script_bindings(),
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("quotes inside a here-string are literal data");
     let expected = scenario
         .template
         .replace(scenario.marker, scenario.encoded_path);

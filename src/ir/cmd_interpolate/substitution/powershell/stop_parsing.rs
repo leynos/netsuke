@@ -70,7 +70,7 @@ impl PowerShellStopParsingState {
     }
 }
 
-impl SubstitutionTraversal<'_, '_> {
+impl SubstitutionTraversal<'_, '_, '_> {
     /// Preserve raw native-command text while rejecting recipe markers.
     ///
     /// Only ASCII double quotes are modelled when finding raw-region pipelines.

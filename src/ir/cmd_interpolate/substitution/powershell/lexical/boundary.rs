@@ -124,7 +124,7 @@ impl PowerShellLexicalState {
     }
 }
 
-impl SubstitutionTraversal<'_, '_> {
+impl SubstitutionTraversal<'_, '_, '_> {
     /// Report the region the current entry leaves open for its successor.
     pub(super) fn unfinished_power_shell_region(&self) -> Option<PowerShellUnfinishedRegion> {
         if let Some(region) = self.power_shell_lexical.unfinished_region() {

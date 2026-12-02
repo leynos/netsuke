@@ -12,9 +12,11 @@ use camino::Utf8PathBuf;
 
 use crate::ast::{NetsukeManifest, Recipe, Rule};
 use crate::localization::{self, keys};
+use crate::manifest::ManifestBudgetLimits;
 use crate::recipe_shell::RecipeShell;
 
 use super::{
+    cmd_interpolate::RecipeExpansionBudget,
     cycle::{self, CycleDetectionReport},
     graph::{BuildEdge, BuildGraph, DependencyOrder, EdgeOutputVisibility, IrGenError, IrHashMap},
 };
@@ -29,12 +31,13 @@ use support::{
 };
 
 /// Groups the stable inputs required while lowering manifest targets.
-#[derive(Clone, Copy)]
 struct TargetLoweringContext<'a> {
     /// Rules available to rule-backed targets.
     rule_map: &'a IrHashMap<String, Arc<Rule>>,
     /// Interpreter that will receive completed legacy recipe text.
     shell: RecipeShell,
+    /// Shared ceiling for delayed path-placeholder expansion in this pass.
+    expansion_budget: &'a mut RecipeExpansionBudget,
 }
 
 impl BuildGraph {
@@ -64,11 +67,35 @@ impl BuildGraph {
         manifest: &NetsukeManifest,
         shell: RecipeShell,
     ) -> Result<Self, IrGenError> {
+        Self::from_manifest_for_shell_with_limits(manifest, shell, &ManifestBudgetLimits::default())
+    }
+
+    /// Transform a manifest into a graph with explicit rendering ceilings.
+    ///
+    /// `{{ ins }}` and `{{ outs }}` bindings are expanded after manifest
+    /// rendering, so the same byte ceiling that bounds rendered output also
+    /// bounds their aggregate delayed expansion. The budget spans every target
+    /// and action in this call; splitting an expansion across recipes cannot
+    /// reset it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`IrGenError`] when a referenced rule is missing, multiple rules
+    /// are specified for a single target, no rule is provided, a directly
+    /// deserialized manifest violates the recipe contract, or delayed binding
+    /// expansion exceeds `limits.rendered_manifest_bytes`.
+    #[doc(hidden)]
+    pub fn from_manifest_for_shell_with_limits(
+        manifest: &NetsukeManifest,
+        shell: RecipeShell,
+        limits: &ManifestBudgetLimits,
+    ) -> Result<Self, IrGenError> {
         manifest
             .validate_recipes()
             .map_err(|message| IrGenError::InvalidManifest { message })?;
         let mut graph = Self::default();
         let mut rule_map = IrHashMap::<String, Arc<Rule>>::default();
+        let mut expansion_budget = RecipeExpansionBudget::new(limits.rendered_manifest_bytes);
 
         Self::process_rules(manifest, &mut rule_map);
         Self::process_targets(
@@ -77,6 +104,7 @@ impl BuildGraph {
             TargetLoweringContext {
                 rule_map: &rule_map,
                 shell,
+                expansion_budget: &mut expansion_budget,
             },
         )?;
         Self::process_defaults(manifest, &mut graph.default_targets);
@@ -159,6 +187,7 @@ impl BuildGraph {
                     outputs: &outputs,
                     shell: context.shell,
                 },
+                &mut *context.expansion_budget,
             )?;
 
             let edge = BuildEdge {

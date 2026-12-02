@@ -1,7 +1,7 @@
 //! Translate domain budget failures at the manifest evaluation boundary.
 
 use super::super::jinja_macros::telemetry;
-use super::ManifestBudgetExhaustion;
+use super::{ManifestBudgetExhaustion, ManifestBudgetKind, ManifestBudgetStage};
 use crate::localization::{self, LocalizedMessage, keys};
 use minijinja::{Error, ErrorKind};
 
@@ -58,6 +58,18 @@ pub(crate) fn budget_exhaustion_message(error: &anyhow::Error) -> Option<Localiz
         .chain()
         .find_map(|source| source.downcast_ref::<ManifestBudgetExhaustion>())
         .map(exhaustion_message)
+}
+
+/// Describe delayed recipe expansion using only fixed vocabulary and its limit.
+///
+/// Graph construction runs after manifest evaluation, so this reuses the
+/// manifest budget diagnostic's shape without recording expansion telemetry.
+pub(crate) fn recipe_expansion_message(limit: u64) -> LocalizedMessage {
+    exhaustion_message(&ManifestBudgetExhaustion {
+        kind: ManifestBudgetKind::RecipeExpansionBytes,
+        stage: ManifestBudgetStage::GraphConstruction,
+        limit,
+    })
 }
 
 /// Describe exhaustion using only fixed stage vocabulary and its numeric limit.

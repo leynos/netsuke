@@ -180,8 +180,12 @@ fn script_marker_after_backtick_in_command_substitution_uses_owning_region(
         format!("printf '%s' {substitution} {token}")
     };
 
-    let actual = interpolate_script_with_bindings(&template, &context_bindings(shell))
-        .expect("a backtick that closes in its owning $() must lower");
+    let actual = interpolate_script_with_bindings(
+        &template,
+        &context_bindings(shell),
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("a backtick that closes in its owning $() must lower");
     assert_eq!(
         actual,
         template.replace(token, marker.sentinel(expected)),
@@ -232,8 +236,12 @@ fn script_body_rules_follow_the_owning_shell_region(#[case] case: Case) {
     let command = case.command();
     match case.outcome() {
         Outcome::Lowers(encoding) => {
-            let actual = interpolate_script_with_bindings(&command, &bindings)
-                .unwrap_or_else(|error| panic!("{} must lower: {error:?}", case.description()));
+            let actual = interpolate_script_with_bindings(
+                &command,
+                &bindings,
+                &mut RecipeExpansionBudget::default(),
+            )
+            .unwrap_or_else(|error| panic!("{} must lower: {error:?}", case.description()));
             assert_eq!(
                 actual,
                 command.replace(INS_TOKEN, Marker::Ins.sentinel(encoding)),
@@ -242,8 +250,12 @@ fn script_body_rules_follow_the_owning_shell_region(#[case] case: Case) {
             );
         }
         Outcome::Rejects => {
-            let error = interpolate_script_with_bindings(&command, &bindings)
-                .expect_err("this nesting must fail closed");
+            let error = interpolate_script_with_bindings(
+                &command,
+                &bindings,
+                &mut RecipeExpansionBudget::default(),
+            )
+            .expect_err("this nesting must fail closed");
             assert!(
                 matches!(error, IrGenError::InvalidCommand { .. }),
                 "{} must fail closed, got {error:?}",

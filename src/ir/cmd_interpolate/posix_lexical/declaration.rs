@@ -7,10 +7,10 @@
 //! shell still holds as heredoc data. The copied body that follows lives here
 //! too, because it compares each line against the queued delimiter.
 
-use super::super::CommandBindings;
+use super::super::{CommandBindings, budget::RecipeExpansionBudget};
 use super::delimiter::{parse_delimiter, render_delimiter, rendered_terminator};
 use super::{
-    DelimiterRejection, EscapeBeforeMarker, PosixCharacter, PosixLexicalState, SourceChar,
+    DelimiterRejection, HeredocRenderError, PosixCharacter, PosixLexicalState, SourceChar,
 };
 
 /// Describe the outcome of examining characters that may open a heredoc.
@@ -55,20 +55,23 @@ impl PosixLexicalState {
     ///
     /// # Errors
     ///
-    /// Returns [`EscapeBeforeMarker`] when the delimiter word would lower a
-    /// marker directly after an active escape.
+    /// Returns [`HeredocRenderError::Escape`] when the delimiter word would
+    /// lower a marker directly after an active escape, and
+    /// [`HeredocRenderError::Budget`] when a binding append exhausts the
+    /// lowering pass's shared byte ceiling.
     pub(in crate::ir::cmd_interpolate) fn append_heredoc_declaration(
         &mut self,
         character: &mut PosixCharacter<'_, '_>,
         bindings: &CommandBindings,
-    ) -> Result<HeredocDeclaration, EscapeBeforeMarker> {
+        budget: &mut RecipeExpansionBudget,
+    ) -> Result<HeredocDeclaration, HeredocRenderError> {
         let Some(operator) = heredoc_operator(character) else {
             return Ok(HeredocDeclaration::NotADeclaration);
         };
         match operator {
             HeredocOperator::HereString => Ok(copy_here_string_operator(character)),
             HeredocOperator::Heredoc(word) => {
-                self.copy_heredoc_declaration(character, word, bindings)
+                self.copy_heredoc_declaration(character, word, bindings, budget)
             }
         }
     }
@@ -82,12 +85,13 @@ impl PosixLexicalState {
         character: &mut PosixCharacter<'_, '_>,
         word: HeredocWord,
         bindings: &CommandBindings,
-    ) -> Result<HeredocDeclaration, EscapeBeforeMarker> {
+        budget: &mut RecipeExpansionBudget,
+    ) -> Result<HeredocDeclaration, HeredocRenderError> {
         let parsed = match parse_delimiter(character.chars, word.start) {
             Ok(parsed) => parsed,
             Err(reason) => return Ok(HeredocDeclaration::Rejected(reason)),
         };
-        let rendered = render_delimiter(character.chars, word.start, parsed.end, bindings)?;
+        let rendered = render_delimiter(character.chars, word.start, parsed.end, bindings, budget)?;
         let terminator = match rendered_terminator(&rendered) {
             Ok(terminator) => terminator,
             Err(reason) => return Ok(HeredocDeclaration::Rejected(reason)),

@@ -154,7 +154,8 @@ fn generation_steps_run_without_reporter() -> anyhow::Result<()> {
     // The pure pipeline composes without a runner status reporter.
     let manifest =
         generation::load_manifest(&manifest_path, Some(&mut |stage| stages.push(stage)))?;
-    let graph = generation::build_graph(&manifest)?;
+    let graph =
+        generation::build_graph(&manifest, &crate::manifest::ManifestBudgetLimits::default())?;
     let (ninja_text, _) =
         generation::ninja_text_for_shell(&graph, RecipeShell::host_default())?.into_parts();
     ensure!(
@@ -231,7 +232,9 @@ fn build_graph_preserves_graph_error_context() -> Result<()> {
     let (_temp, manifest_path) = write_manifest(include_str!("../../../tests/data/circular.yml"))?;
     let manifest = generation::load_manifest(&manifest_path, None)?;
 
-    let error = generation::build_graph(&manifest).expect_err("cycle should fail graph building");
+    let error =
+        generation::build_graph(&manifest, &crate::manifest::ManifestBudgetLimits::default())
+            .expect_err("cycle should fail graph building");
     let expected = localization::message(keys::RUNNER_CONTEXT_BUILD_GRAPH).to_string();
     ensure!(
         error.to_string().contains(&expected),

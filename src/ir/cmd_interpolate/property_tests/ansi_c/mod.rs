@@ -11,8 +11,8 @@
 use proptest::prelude::*;
 
 use super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, RecipeShell, interpolate_command_with_bindings,
-    interpolate_script_with_bindings,
+    CommandBindings, INS_TOKEN, IrGenError, RecipeExpansionBudget, RecipeShell,
+    interpolate_command_with_bindings, interpolate_script_with_bindings,
 };
 use super::support::{context_sentinel_bindings, is_valid_posix_command};
 
@@ -21,7 +21,8 @@ mod model;
 use model::AnsiCModel;
 
 /// Name one recipe-lowering function pointer.
-type Interpolate = fn(&str, &CommandBindings) -> Result<String, IrGenError>;
+type Interpolate =
+    fn(&str, &CommandBindings, &mut RecipeExpansionBudget) -> Result<String, IrGenError>;
 
 /// Name the POSIX lowering entry points and their diagnostic labels.
 const LOWERINGS: [(&str, Interpolate); 2] = [
@@ -80,7 +81,7 @@ fn template_with_marker(chars: &[char], position: usize, marker: &str) -> String
 /// Assert that a marker inside ANSI-C is rejected with its original template.
 fn assert_rejected(template: &str, bindings: &CommandBindings) -> Result<(), TestCaseError> {
     for (name, interpolate) in LOWERINGS {
-        let outcome = interpolate(template, bindings);
+        let outcome = interpolate(template, bindings, &mut RecipeExpansionBudget::default());
         prop_assert!(
             matches!(&outcome, Err(IrGenError::InvalidCommand { command, .. })
                 if command.as_str() == template),
@@ -98,7 +99,7 @@ fn assert_preserved(
     bindings: &CommandBindings,
 ) -> Result<(), TestCaseError> {
     for (name, interpolate) in LOWERINGS {
-        let outcome = interpolate(template, bindings);
+        let outcome = interpolate(template, bindings, &mut RecipeExpansionBudget::default());
         prop_assert!(
             matches!(&outcome, Ok(output) if output.as_str() == expected),
             "the {name} traversal for {:?} must return {expected:?}: {outcome:?}",

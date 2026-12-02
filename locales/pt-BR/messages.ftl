@@ -215,6 +215,7 @@ ir.invalid_command = Interpolação de comando inválida: { $reason }.
 ir.unplaced_case = Substituição de comando não suportada: 'case' fora de uma posição de comando reconhecida (escreva-o primeiro na substituição, após um separador ou no início de um grupo de chaves).
 ir.ambiguous_substitution_boundary = Limite ambíguo de substituição de comando no caractere { $position }; separe o parêntese de fechamento da substituição do '#' seguinte.
 ir.unfinished_power_shell_region = A entrada { $entry } da lista de comandos do PowerShell termina dentro de { $region }; feche a região ou mescle a entrada com a próxima.
+ir.recipe_expansion_budget_exceeded = A expansão da receita excedeu o orçamento de bytes do manifesto no limite { $limit }.
 
 # Erros de geração do Ninja.
 ninja_gen.missing_action = Falta a ação "{ $id }" referenciada por uma aresta de build.
