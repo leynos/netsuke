@@ -14,6 +14,28 @@
 
 use super::scan::{find_index, is_identifier_continue};
 
+/// A character position paired with the source it indexes.
+#[derive(Clone, Copy)]
+struct At<'a> {
+    /// Characters being scanned.
+    characters: &'a [char],
+    /// Offset of the current character.
+    index: usize,
+}
+
+/// A tag name the matcher recognises.
+#[derive(Clone, Copy)]
+struct TagName(&'static str);
+
+/// Whether the grammar accepts a whitespace-control marker after `{%`.
+#[derive(Clone, Copy)]
+enum LeadingControl {
+    /// The opening `raw` tag: no marker after `{%`.
+    Refused,
+    /// The `endraw` terminator: one marker after `{%` is allowed.
+    Allowed,
+}
+
 /// Return the index just past a raw block opened at `index`, if there is one.
 ///
 /// `MiniJinja` ignores interior syntax until `{% endraw %}`, and finds the
@@ -21,10 +43,24 @@ use super::scan::{find_index, is_identifier_continue};
 /// opening tag with the next `%}`. The scan therefore advances past every
 /// `{%` in raw text until one matches the engine's terminator grammar.
 pub(super) fn raw_block_end(characters: &[char], index: usize) -> Option<usize> {
-    let open_end = basic_tag_end(characters, index, "raw", false)?;
+    let open_end = basic_tag_end(
+        At { characters, index },
+        TagName("raw"),
+        LeadingControl::Refused,
+    )?;
     let mut search = open_end;
-    while let Some(candidate) = next_statement(characters, search) {
-        if let Some(end) = basic_tag_end(characters, candidate, "endraw", true) {
+    while let Some(candidate) = next_statement(At {
+        characters,
+        index: search,
+    }) {
+        if let Some(end) = basic_tag_end(
+            At {
+                characters,
+                index: candidate,
+            },
+            TagName("endraw"),
+            LeadingControl::Allowed,
+        ) {
             return Some(end);
         }
         search = candidate + 2;
@@ -32,67 +68,101 @@ pub(super) fn raw_block_end(characters: &[char], index: usize) -> Option<usize> 
     None
 }
 
-/// Match `MiniJinja`'s `skip_basic_tag` grammar at `index`.
+/// Match `MiniJinja`'s `skip_basic_tag` grammar at `at`.
 ///
-/// The engine strips one optional control marker after `{%` only when
-/// `allow_leading_control` is set: `endraw` accepts it, but the opening `raw`
-/// tag does not. The name is followed by optional ASCII whitespace, one
-/// optional trailing marker, and then `%}` with nothing between.
-fn basic_tag_end(
-    characters: &[char],
-    index: usize,
-    name: &str,
-    allow_leading_control: bool,
-) -> Option<usize> {
-    if characters.get(index) != Some(&'{') || characters.get(index + 1) != Some(&'%') {
-        return None;
-    }
-    let mut cursor = index + 2;
-    if allow_leading_control && matches!(characters.get(cursor), Some('-' | '+')) {
-        cursor += 1;
-    }
-    cursor = skip_ascii_whitespace(characters, cursor);
-    if !matches_word(characters, cursor, name) {
-        return None;
-    }
-    cursor = skip_ascii_whitespace(characters, cursor + name.len());
-    if matches!(characters.get(cursor), Some('-' | '+')) {
-        cursor += 1;
-    }
-    if characters.get(cursor) == Some(&'%') && characters.get(cursor + 1) == Some(&'}') {
-        Some(cursor + 2)
+/// The engine strips one optional control marker after `{%` only for the
+/// terminator; the opening `raw` tag may not carry one. The name is followed
+/// by optional ASCII whitespace, one optional trailing marker, and then `%}`
+/// with nothing between.
+fn basic_tag_end(at: At<'_>, name: TagName, leading: LeadingControl) -> Option<usize> {
+    ensure_block_start(at)?;
+    let after_open = At {
+        characters: at.characters,
+        index: at.index + 2,
+    };
+    let after_marker = skip_optional_marker(after_open, leading);
+    let after_space = skip_ascii_whitespace(after_marker);
+    ensure_word(after_space, name)?;
+    let close = At {
+        characters: at.characters,
+        index: after_space.index + name.0.len(),
+    };
+    block_close_end(skip_optional_trailing_marker(close))
+}
+
+/// Return `Some(())` when `at` opens a `{%` block tag.
+fn ensure_block_start(at: At<'_>) -> Option<()> {
+    (at.characters.get(at.index) == Some(&'{') && at.characters.get(at.index + 1) == Some(&'%'))
+        .then_some(())
+}
+
+/// Skip one leading control marker when the engine's grammar allows it.
+fn skip_optional_marker(at: At<'_>, leading: LeadingControl) -> At<'_> {
+    if matches!(leading, LeadingControl::Allowed) {
+        marker_after(at)
     } else {
-        None
+        at
     }
+}
+
+/// Skip one whitespace-control marker at `at`, if present.
+fn marker_after(at: At<'_>) -> At<'_> {
+    if matches!(at.characters.get(at.index), Some('-' | '+')) {
+        At {
+            characters: at.characters,
+            index: at.index + 1,
+        }
+    } else {
+        at
+    }
+}
+
+/// Return `Some(())` when `name` appears at `at` as a whole word.
+fn ensure_word(at: At<'_>, name: TagName) -> Option<()> {
+    matches_word(at, name).then_some(())
+}
+
+/// Skip whitespace and one trailing marker after the tag name.
+fn skip_optional_trailing_marker(at: At<'_>) -> At<'_> {
+    marker_after(skip_ascii_whitespace(at))
+}
+
+/// Return the index just past `%}` at `at`, if it closes the tag.
+fn block_close_end(at: At<'_>) -> Option<usize> {
+    (at.characters.get(at.index) == Some(&'%') && at.characters.get(at.index + 1) == Some(&'}'))
+        .then_some(at.index + 2)
 }
 
 /// Skip ASCII whitespace, as the engine's tag matcher does.
-fn skip_ascii_whitespace(characters: &[char], mut index: usize) -> usize {
-    while characters
-        .get(index)
+fn skip_ascii_whitespace(mut at: At<'_>) -> At<'_> {
+    while at
+        .characters
+        .get(at.index)
         .copied()
         .is_some_and(|character| character.is_ascii_whitespace())
     {
-        index += 1;
+        at.index += 1;
     }
-    index
+    at
 }
 
-/// Return whether `word` appears at `index` and is not part of a longer name.
-fn matches_word(characters: &[char], index: usize, word: &str) -> bool {
+/// Return whether `name` appears at `at` and is not part of a longer name.
+fn matches_word(at: At<'_>, name: TagName) -> bool {
+    let word = name.0;
     let matches = word
         .chars()
         .enumerate()
-        .all(|(offset, character)| characters.get(index + offset) == Some(&character));
+        .all(|(offset, character)| at.characters.get(at.index + offset) == Some(&character));
     matches
-        && !characters
-            .get(index + word.chars().count())
+        && !at
+            .characters
+            .get(at.index + word.chars().count())
             .is_some_and(|character| is_identifier_continue(*character))
 }
 
-/// Return the next `{%` at or after `from`.
-fn next_statement(characters: &[char], from: usize) -> Option<usize> {
-    find_index(characters, from, |index, character| {
-        character == '{' && characters.get(index + 1) == Some(&'%')
+/// Return the next `{%` at or after `at`.
+fn next_statement(at: At<'_>) -> Option<usize> {
+    find_index(at.characters, at.index, |index, character| {
+        character == '{' && at.characters.get(index + 1) == Some(&'%')
     })
 }
