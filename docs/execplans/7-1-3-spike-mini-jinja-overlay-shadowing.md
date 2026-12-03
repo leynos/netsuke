@@ -384,7 +384,7 @@ a failure; record infrastructure faults separately from semantic failures.
   head) and twelve complete patches with file and hunk headers verified with
   `git apply --check`; and INV-7 and D23 claim only the extra frame and the
   measured 82/81 exemplar, with A5/A6 as sampled non-boundary coverage. Owner
-  acceptance of D16 (29 code files, 6,044 net lines) and D23 is required and
+  acceptance of D16 (30 code files, 6,089 net lines) and D23 is required and
   escalated; it cannot be obtained in this run because the interactive request
   to the plan owner was aborted.
 - [x] (2026-12-02) Fourth completeness assessment (assessment ID
@@ -464,6 +464,17 @@ a failure; record infrastructure faults separately from semantic failures.
   `scan::tests::parameter_order_decides_when_a_default_is_safe`, and the
   installation cases `a_stand_in_parameter_may_share_the_public_name` and
   `a_stand_in_default_cannot_reference_its_own_parameter`.
+- [x] (2026-12-03) Ninth completeness assessment (assessment ID
+  `epm-1088-317821a4f-completeness-followup-20261203`) confirmed both ordering
+  fixes and returned one verification gap: the positive scan fixture
+  `stub(x=greet, greet)` is not a valid `MiniJinja` signature because a
+  non-defaulted parameter may not follow a defaulted one. The fixture is now
+  `stub(x=greet, greet='Ada')`, and an installation regression renders
+  `{{ x }}` through `{{ greet() }}`, where the omitted `x` takes its default
+  from the later parameter, asserting the rendered text and the journal. The
+  rejection cases moved to `substitution/rejection.rs` to keep the test modules
+  within the 400-line cap, and the render helper groups its inputs in
+  `SubstituteCase` to keep the argument list short.
 
 ## Surprises & discoveries
 
@@ -570,8 +581,8 @@ a failure; record infrastructure faults separately from semantic failures.
   module split this keeps every file under Whitaker's 400-line cap. The
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
-- Observation (EP-M3): implementation changed 29 code files against the
-  20-file tolerance and 6,044 net code lines against 3,900, measured against
+- Observation (EP-M3): implementation changed 30 code files against the
+  20-file tolerance and 6,089 net code lines against 3,900, measured against
   `f50c3e8ed` after the assessment fixes. The file overage is structural: the
   400-line module cap and the sibling-prefix layout contract force the
   production and test modules into smaller files. The line overage is the
@@ -711,7 +722,7 @@ Entries are by the planning agent unless stated otherwise.
   fallback was built; the rejection criteria in EP-M4 were never met.
 - D16 (2026-12-01). Decision: continue past the code tolerances with both
   overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
-  target), with execplans excluded: **29 code files against 20, and 6,044 net
+  target), with execplans excluded: **30 code files against 20, and 6,089 net
   code lines against 3,900** after the assessment fixes. Earlier measurements
   (4,827 lines against `d0b073783`; 4,995 lines at the first rebased head) are
   superseded. Rationale: the file overage is forced by the mandatory 400-line
@@ -770,7 +781,7 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 29 code files and 6,044 net code lines changed against tolerances of
+- Scope: 30 code files and 6,089 net code lines changed against tolerances of
   20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
   volume of tests A1 to A10 require; recorded as D16 with no functional scope
   growth. Explicit owner acceptance of the exception is escalated in the PR and
@@ -2084,7 +2095,7 @@ and the final implementation commits.
   104 tests and passed all 104 under both `--all-features` and the default
   feature set
   (`/tmp/subst-default2-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
-  This candidate carries the assignment-order guard and the final
+  This candidate carries the assignment-order guard and the then-current
   29-file/6,044-line scope; `cs delta f50c3e8ed` reports no findings.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),

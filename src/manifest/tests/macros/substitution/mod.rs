@@ -26,6 +26,7 @@ pub(crate) mod macro_capture;
 pub(crate) mod pipeline;
 pub(crate) mod rebinding;
 pub(crate) mod recursion;
+pub(crate) mod rejection;
 pub(crate) mod substitution_property_tests;
 pub(crate) mod support;
 pub(crate) mod telemetry;
