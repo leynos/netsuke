@@ -5,6 +5,7 @@
 //! the `which` contract on top of it: absence is `false`, and every other error
 //! is retained.
 
+#[cfg(unix)]
 use super::super::resolve_error::ResolveError;
 use super::{is_executable, probe_executable};
 use anyhow::{Context, Result, anyhow, bail, ensure};
