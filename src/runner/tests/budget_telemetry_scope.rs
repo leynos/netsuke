@@ -272,6 +272,11 @@ fn assert_build_failure(outcome: RunOutcome) {
         pairs.contains(&("budget".to_owned(), "recipe_expansion_bytes".to_owned())),
         "the counter must name the delayed-expansion budget: {pairs:?}"
     );
+    assert_eq!(
+        budget_counter_value(&metrics),
+        Some(1),
+        "the build failure must increment the budget counter once"
+    );
 
     let warnings = events
         .iter()
@@ -300,6 +305,18 @@ fn assert_build_failure(outcome: RunOutcome) {
         warning.contains(&format!("limit={limit}")),
         "the warning must carry the numeric limit: {warning}"
     );
+}
+
+/// Return the recorded budget-exhaustion counter value, if any.
+fn budget_counter_value(snapshot: &MetricSnapshot) -> Option<u64> {
+    snapshot.iter().find_map(|(key, _, _, value)| match value {
+        DebugValue::Counter(count)
+            if key.kind() == MetricKind::Counter && key.key().name() == BUDGET_COUNTER =>
+        {
+            Some(*count)
+        }
+        _ => None,
+    })
 }
 
 /// Return the label sets of every recorded budget-exhaustion counter.
