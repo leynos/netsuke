@@ -7,7 +7,7 @@
 
 use super::super::resolve_error::ResolveError;
 use super::{is_executable, probe_executable};
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use rstest::{fixture, rstest};
 use std::io;
@@ -49,11 +49,13 @@ fn root() -> Result<TempRoot> {
 
 /// Report an executable file as executable.
 #[rstest]
-fn an_executable_file_is_reported_executable(#[from(root)] root: Result<TempRoot>) -> Result<()> {
-    let root = root?;
+fn an_executable_file_is_reported_executable(
+    #[from(root)] root_res: Result<TempRoot>,
+) -> Result<()> {
+    let root = root_res?;
     let executable = Utf8PathBuf::try_from(write_exec(root.path().as_std_path(), "tool")?)
         .context("the executable path should be UTF-8")?;
-    assert!(
+    ensure!(
         probe_executable(&executable)?,
         "an executable file should be reported executable"
     );
@@ -62,11 +64,11 @@ fn an_executable_file_is_reported_executable(#[from(root)] root: Result<TempRoot
 
 /// Report a directory as not executable, without an error.
 #[rstest]
-fn a_directory_is_reported_not_executable(#[from(root)] root: Result<TempRoot>) -> Result<()> {
-    let root = root?;
+fn a_directory_is_reported_not_executable(#[from(root)] root_res: Result<TempRoot>) -> Result<()> {
+    let root = root_res?;
     let directory = root.path().join("bin");
     test_fs::create_dir_all(directory.as_std_path()).context("create directory")?;
-    assert!(
+    ensure!(
         !probe_executable(&directory)?,
         "a directory is not an executable file"
     );
@@ -76,11 +78,11 @@ fn a_directory_is_reported_not_executable(#[from(root)] root: Result<TempRoot>) 
 /// Report a plain file as not executable on hosts with an execute bit.
 #[cfg(unix)]
 #[rstest]
-fn a_plain_file_is_reported_not_executable(#[from(root)] root: Result<TempRoot>) -> Result<()> {
-    let root = root?;
+fn a_plain_file_is_reported_not_executable(#[from(root)] root_res: Result<TempRoot>) -> Result<()> {
+    let root = root_res?;
     let plain = root.path().join("plain");
     test_fs::write(plain.as_std_path(), b"not executable").context("write plain file")?;
-    assert!(
+    ensure!(
         !probe_executable(&plain)?,
         "a file without an execute bit is not executable"
     );
@@ -89,44 +91,48 @@ fn a_plain_file_is_reported_not_executable(#[from(root)] root: Result<TempRoot>)
 
 /// Keep a missing path's error rather than reducing it to absence.
 #[rstest]
-fn a_missing_path_keeps_not_found(#[from(root)] root: Result<TempRoot>) -> Result<()> {
-    let root = root?;
+fn a_missing_path_keeps_not_found(#[from(root)] root_res: Result<TempRoot>) -> Result<()> {
+    let root = root_res?;
     let missing = root.path().join("absent");
-    let error = probe_executable(&missing).expect_err("an absent path should be an error");
-    assert_eq!(
-        error.kind(),
-        io::ErrorKind::NotFound,
-        "the probe should retain the not-found error"
-    );
+    match probe_executable(&missing) {
+        Ok(found) => bail!("an absent path should be an error, got {found}"),
+        Err(error) => ensure!(
+            error.kind() == io::ErrorKind::NotFound,
+            "the probe should retain the not-found error, got {error:?}"
+        ),
+    }
     Ok(())
 }
 
 /// Keep a path-below-a-file's error rather than reporting absence.
 #[cfg(unix)]
 #[rstest]
-fn a_path_below_a_file_keeps_not_a_directory(#[from(root)] root: Result<TempRoot>) -> Result<()> {
-    let root = root?;
+fn a_path_below_a_file_keeps_not_a_directory(
+    #[from(root)] root_res: Result<TempRoot>,
+) -> Result<()> {
+    let root = root_res?;
     let file = root.path().join("file");
     test_fs::write(file.as_std_path(), b"contents").context("write file")?;
     let below = file.join("child");
-    let error = probe_executable(&below).expect_err("a path below a file should be an error");
-    assert_eq!(
-        error.kind(),
-        io::ErrorKind::NotADirectory,
-        "the probe should retain the not-a-directory error"
-    );
+    match probe_executable(&below) {
+        Ok(found) => bail!("a path below a file should be an error, got {found}"),
+        Err(error) => ensure!(
+            error.kind() == io::ErrorKind::NotADirectory,
+            "the probe should retain the not-a-directory error, got {error:?}"
+        ),
+    }
     Ok(())
 }
 
 /// Keep the `which` contract: absence is `false`, a directory is `false`.
 #[rstest]
-fn is_executable_reduces_absence_to_false(#[from(root)] root: Result<TempRoot>) -> Result<()> {
-    let root = root?;
+fn is_executable_reduces_absence_to_false(#[from(root)] root_res: Result<TempRoot>) -> Result<()> {
+    let root = root_res?;
     let missing = root.path().join("absent");
-    assert!(!is_executable(&missing)?, "absence stays false for which");
+    ensure!(!is_executable(&missing)?, "absence stays false for which");
     let directory = root.path().join("dir");
     test_fs::create_dir_all(directory.as_std_path()).context("create directory")?;
-    assert!(
+    ensure!(
         !is_executable(&directory)?,
         "a directory stays false for which"
     );
@@ -137,22 +143,21 @@ fn is_executable_reduces_absence_to_false(#[from(root)] root: Result<TempRoot>) 
 #[cfg(unix)]
 #[rstest]
 fn is_executable_retains_the_not_a_directory_error(
-    #[from(root)] root: Result<TempRoot>,
+    #[from(root)] root_res: Result<TempRoot>,
 ) -> Result<()> {
-    let root = root?;
+    let root = root_res?;
     let file = root.path().join("file");
     test_fs::write(file.as_std_path(), b"contents").context("write file")?;
     let below = file.join("child");
     match is_executable(&below) {
         Err(ResolveError::IsExecutable { path, source }) => {
-            assert_eq!(path, below, "the error should name the inspected path");
-            assert_eq!(
-                source.kind(),
-                io::ErrorKind::NotADirectory,
-                "the error should retain the inspection failure"
+            ensure!(path == below, "the error should name the inspected path");
+            ensure!(
+                source.kind() == io::ErrorKind::NotADirectory,
+                "the error should retain the inspection failure, got {source:?}"
             );
         }
-        other => panic!("expected a retained inspection error, got {other:?}"),
+        other => bail!("expected a retained inspection error, got {other:?}"),
     }
     Ok(())
 }
