@@ -4,6 +4,7 @@
 //! invocations. Keep environment and executable resolution outside this module.
 
 mod built_in;
+mod host_path;
 mod name;
 mod selection;
 
