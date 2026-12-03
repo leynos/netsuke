@@ -296,7 +296,15 @@ Budgets, justified by the survey in `Context and orientation`:
       `test-default-features`, `proptest`, `test-workflow-contracts`,
       `test-package-verify`, `test-documentation-contracts`, `markdownlint`,
       and `nixie`.
-- [ ] `EP-M2` Trusted search path admitted, with its Verus admission proof.
+- [x] (2026-12-03 08:35) `EP-M2` Trusted search path admitted, with its Verus
+      admission proof. `TrustedEnvironment`, `SearchPath` with its
+      index-carrying `AdmittedDirectory`, `pathext::parse_pathext`, the
+      environment capture adapter, and `PathExtFault` exist. The focused suite
+      runs 75 tests: admission tables for both families, the `PATHEXT` grammar
+      and its property oracle, the encode/decode capture test, the admission
+      property against an independent oracle, and an enumeration of 222,222
+      admission cases. The admit-everything mutant fails five named tests.
+      `verus/trusted_shell/` proves `L-ADMIT-FILTER` (8 verified, 0 errors).
 - [ ] `EP-M3a` Domain resolver delivers the execution value, with the Verus
       search proof.
 - [ ] `EP-M3b` Adapters connect configuration and the real filesystem, with
