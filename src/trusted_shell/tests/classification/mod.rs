@@ -11,8 +11,8 @@ mod search;
 
 use crate::shell_selection::{HostFamily, ShellName, ShellSelection};
 use crate::trusted_shell::error::{
-    Inspection, MisconfiguredShell, ShellResolutionError, SystemLocationCause, SystemLocationFault,
-    UnavailableCause,
+    Inspection, MisconfiguredShell, PathExtFault, ShellResolutionError, SystemLocationCause,
+    SystemLocationFault, UnavailableCause,
 };
 use crate::trusted_shell::registry::{ConfiguredShell, ShellFault};
 use crate::trusted_shell::resolved::{ResolvedSelection, ResolvedShell};
@@ -291,92 +291,84 @@ fn a_locator_failure_is_an_unavailable_system_location() {
     }
 }
 
-/// An unsupported built-in fails before the environment is read.
-#[test]
-fn an_unsupported_built_in_precedes_the_environment() {
-    let resolver = resolver(HostFamily::Windows, Some("relative"), Some(";"), Vec::new());
-    let recorder = Recorder::new(&[]);
-    let lookups = HostLookups {
-        inspect: recorder.inspect(),
-        locate_power_shell: unused_locator,
-    };
-    let selection = ShellSelection::Named(ShellName::parse("sh").expect("valid name"));
-    let error = failure(resolver.resolve(&selection, &lookups));
-    assert!(
-        matches!(error, ShellResolutionError::Unsupported { .. }),
-        "expected an unsupported failure, got {error:?}"
-    );
+/// One class that must be reported before any inspection.
+#[derive(Clone, Copy, Debug)]
+enum Precedence {
+    /// The built-in is not supported on this host.
+    Unsupported,
+    /// No built-in or configured entry declares the name.
+    Unknown,
+    /// `PATHEXT` entry 1 is blank.
+    BlankPathext,
 }
 
-/// A Windows-only built-in is unsupported on a Unix-like host.
-#[test]
-fn windows_powershell_is_unsupported_on_unix_like_hosts() {
-    let resolver = resolver(HostFamily::UnixLike, None, None, Vec::new());
-    let recorder = Recorder::new(&[]);
-    let lookups = HostLookups {
-        inspect: recorder.inspect(),
-        locate_power_shell: unused_locator,
-    };
-    let selection = ShellSelection::Named(ShellName::parse("powershell").expect("valid name"));
-    let error = failure(resolver.resolve(&selection, &lookups));
-    assert!(
-        matches!(error, ShellResolutionError::Unsupported { .. }),
-        "expected an unsupported failure, got {error:?}"
-    );
-    assert_eq!(
-        recorder.seen().len(),
-        0,
-        "no file should have been inspected"
-    );
+/// One pre-environment precedence row.
+struct PrecedenceCase {
+    /// The modelled host family.
+    host: HostFamily,
+    /// The raw `PATH` value.
+    path: Option<&'static str>,
+    /// The raw `PATHEXT` value.
+    pathext: Option<&'static str>,
+    /// The requested shell name.
+    name: &'static str,
+    /// The class the failure must report.
+    expected: Precedence,
 }
 
-/// An unknown name fails before the environment is read.
-#[test]
-fn an_unknown_name_precedes_the_environment() {
-    let resolver = resolver(HostFamily::Windows, Some("relative"), Some(";"), Vec::new());
+/// Report every pre-environment failure before any inspection.
+#[rstest]
+#[case(PrecedenceCase {
+    host: HostFamily::Windows,
+    path: Some("relative"),
+    pathext: Some(";"),
+    name: "sh",
+    expected: Precedence::Unsupported,
+})]
+#[case(PrecedenceCase {
+    host: HostFamily::UnixLike,
+    path: None,
+    pathext: None,
+    name: "powershell",
+    expected: Precedence::Unsupported,
+})]
+#[case(PrecedenceCase {
+    host: HostFamily::Windows,
+    path: Some("relative"),
+    pathext: Some(";"),
+    name: "fish",
+    expected: Precedence::Unknown,
+})]
+#[case(PrecedenceCase {
+    host: HostFamily::Windows,
+    path: Some(r"C:\a"),
+    pathext: Some(".EXE;;.COM"),
+    name: "bash",
+    expected: Precedence::BlankPathext,
+})]
+fn a_pre_environment_failure_precedes_inspection(#[case] case: PrecedenceCase) {
+    let resolver = resolver(case.host, case.path, case.pathext, Vec::new());
     let recorder = Recorder::new(&[]);
     let lookups = HostLookups {
         inspect: recorder.inspect(),
         locate_power_shell: unused_locator,
     };
-    let selection = ShellSelection::Named(ShellName::parse("fish").expect("valid name"));
+    let selection = ShellSelection::Named(ShellName::parse(case.name).expect("valid name"));
     let error = failure(resolver.resolve(&selection, &lookups));
-    assert!(
-        matches!(error, ShellResolutionError::Unknown { .. }),
-        "expected an unknown failure, got {error:?}"
-    );
-    assert_eq!(
-        recorder.seen().len(),
-        0,
-        "no file should have been inspected"
-    );
-}
-
-/// A malformed `PATHEXT` is reported before any inspection.
-#[test]
-fn a_malformed_pathext_precedes_the_search() {
-    let resolver = resolver(
-        HostFamily::Windows,
-        Some(r"C:\a"),
-        Some(".EXE;;.COM"),
-        Vec::new(),
-    );
-    let recorder = Recorder::new(&[]);
-    let lookups = HostLookups {
-        inspect: recorder.inspect(),
-        locate_power_shell: unused_locator,
-    };
-    let selection = ShellSelection::Named(ShellName::parse("bash").expect("valid name"));
-    let error = failure(resolver.resolve(&selection, &lookups));
-    assert!(
-        matches!(
-            error,
+    match (case.expected, error) {
+        (Precedence::Unsupported, ShellResolutionError::Unsupported { .. })
+        | (Precedence::Unknown, ShellResolutionError::Unknown { .. }) => {}
+        (
+            Precedence::BlankPathext,
             ShellResolutionError::TrustedEnvironment {
-                fault: crate::trusted_shell::error::PathExtFault::EntryBlank { index },
+                fault: PathExtFault::EntryBlank { index },
                 ..
-            } if index.get() == 1
-        ),
-        "expected a blank-entry fault at index 1, got {error:?}"
+            },
+        ) if index.get() == 1 => {}
+        (expected, other) => panic!("expected {expected:?}, got {other:?}"),
+    }
+    assert!(
+        recorder.seen().is_empty(),
+        "no file may be inspected before the environment decides"
     );
-    assert!(recorder.seen().is_empty(), "nothing may be inspected");
 }
