@@ -4,10 +4,14 @@
 //! `BuildGraph` implementation remains focused on orchestration while Kani can
 //! still verify the production duplicate-output and rule-resolution paths.
 
+#[cfg(not(kani))]
+use std::collections::hash_map::RandomState;
 use std::sync::Arc;
 
 use camino::Utf8PathBuf;
 
+#[cfg(not(kani))]
+use super::super::cycle::support::path_cmp;
 use crate::ast::{Recipe, Rule, StringOrList};
 use crate::hasher::ActionHasher;
 use crate::localization::{self, keys};
@@ -333,25 +337,12 @@ fn find_duplicate_graph_outputs(
     outputs: &[Utf8PathBuf],
     graph: &BuildGraph,
 ) -> Option<Vec<Utf8PathBuf>> {
-    let mut seen: Vec<&Utf8PathBuf> = Vec::new();
-    let mut duplicates = Vec::new();
-    for output in outputs {
-        if graph.edge_id_for_output(output.as_path()).is_some()
-            || sort_utils::has_seen_output(seen.as_slice(), output)
-        {
-            duplicates.push(output.clone());
-        } else {
-            seen.push(output);
-        }
-    }
-    if duplicates.is_empty() {
-        None
-    } else {
-        if duplicates.len() > 1 {
-            sort_utils::sort_paths(&mut duplicates);
-        }
-        Some(duplicates)
-    }
+    sort_utils::collect_colliding_outputs(
+        outputs,
+        |output| graph.edge_id_for_output(output.as_path()).is_some(),
+        |left, right| path_cmp(left.as_path(), right.as_path()),
+        RandomState::new(),
+    )
 }
 
 /// Return the first output path as the target's display name, or an empty

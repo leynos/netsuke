@@ -10,6 +10,8 @@ use rstest::rstest;
 use test_support::fluent::normalize_fluent_isolates;
 use test_support::{EnLocalizer, en_localizer};
 
+#[path = "tests/duplicate_output_work.rs"]
+mod duplicate_output_work;
 #[path = "tests/fixtures.rs"]
 mod fixtures;
 #[path = "tests/rule_selectors.rs"]
