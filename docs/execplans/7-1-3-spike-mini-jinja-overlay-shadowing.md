@@ -384,7 +384,7 @@ a failure; record infrastructure faults separately from semantic failures.
   head) and twelve complete patches with file and hunk headers verified with
   `git apply --check`; and INV-7 and D23 claim only the extra frame and the
   measured 82/81 exemplar, with A5/A6 as sampled non-boundary coverage. Owner
-  acceptance of D16 (28 code files, 5,766 net lines) and D23 is required and
+  acceptance of D16 (29 code files, 6,006 net lines) and D23 is required and
   escalated; it cannot be obtained in this run because the interactive request
   to the plan owner was aborted.
 - [x] (2026-12-02) Fourth completeness assessment (assessment ID
@@ -431,8 +431,24 @@ a failure; record infrastructure faults separately from semantic failures.
   `installation::a_stand_in_default_cannot_call_the_public_name`. The header
   status is `BLOCKED` while D16 and D23 await plan-owner acceptance, per the
   plan's milestone rule that an unapproved deviation sets `Status: BLOCKED`.
-  With the signature check and its regressions, the final candidate measures 28
-  code files and 5,766 net code lines (documentation 5 files/228 lines;
+  With the signature check and its regressions, that candidate measured 28 code
+  files and 5,766 net code lines (documentation 5 files/228 lines;
+  configuration 1 file/1 line).
+- [x] (2026-12-03) Seventh completeness assessment (assessment ID
+  `epm-1088-2c1c89b9e-completeness-followup-20261203`) resolved the
+  signature-default and header-status findings and returned one refinement plus
+  a record reconciliation. `check_stand_in_source` now distinguishes a declared
+  parameter from a reference: `stub(greet)` is allowed, `stub(x=greet())` is
+  still rejected, and a declared parameter shadows the public name inside
+  defaults. The splitter lives in `substitution/signature.rs` and fails closed
+  to the whole signature when it cannot parse. Regressions:
+  `scan::tests::a_parameter_may_share_the_public_name`,
+  `scan::tests::a_parameter_shadows_the_public_name_in_defaults`, and the
+  installation success case `a_stand_in_parameter_may_share_the_public_name`.
+  D16 and `Outcomes` now state that the plan is `BLOCKED` pending owner
+  acceptance rather than recording a decision to proceed. The splitter keeps
+  `scan.rs` under Whitaker's 400-line cap, and the final candidate measures 29
+  code files and 6,006 net code lines (documentation 5 files/228 lines;
   configuration 1 file/1 line).
 
 ## Surprises & discoveries
@@ -540,8 +556,8 @@ a failure; record infrastructure faults separately from semantic failures.
   module split this keeps every file under Whitaker's 400-line cap. The
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
-- Observation (EP-M3): implementation changed 28 code files against the
-  20-file tolerance and 5,766 net code lines against 3,900, measured against
+- Observation (EP-M3): implementation changed 29 code files against the
+  20-file tolerance and 6,006 net code lines against 3,900, measured against
   `f50c3e8ed` after the assessment fixes. The file overage is structural: the
   400-line module cap and the sibling-prefix layout contract force the
   production and test modules into smaller files. The line overage is the
@@ -681,7 +697,7 @@ Entries are by the planning agent unless stated otherwise.
   fallback was built; the rejection criteria in EP-M4 were never met.
 - D16 (2026-12-01). Decision: continue past the code tolerances with both
   overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
-  target), with execplans excluded: **28 code files against 20, and 5,766 net
+  target), with execplans excluded: **29 code files against 20, and 6,006 net
   code lines against 3,900** after the assessment fixes. Earlier measurements
   (4,827 lines against `d0b073783`; 4,995 lines at the first rebased head) are
   superseded. Rationale: the file overage is forced by the mandatory 400-line
@@ -690,10 +706,10 @@ Entries are by the planning agent unless stated otherwise.
   recorded in this plan's budget history for 7.1.2 (accepted at 81 files and
   6,603 lines) and elsewhere. Configuration (1 file, 1 line) and documentation
   (5 files, 228 lines) are inside their budgets. Reversible: yes. Escalated:
-  recorded here and disclosed in the PR; the user's instruction to complete the
-  implementation governs proceeding rather than blocking. An explicit user
-  acceptance of the two code overages remains desirable and is called out in
-  the PR.
+  recorded here and disclosed in the PR. The implementation proceeded under the
+  user's completion directive, but conformance is not claimed: the plan status
+  is `BLOCKED` until explicit plan-owner acceptance of the two code overages,
+  and the request is called out in the PR and the assessment thread.
 - D17 (2026-12-01). Decision: NC3's recursive target macro is named
   `__netsuke_double_recursive_body`, not the public name. Rationale: a macro
   named the public name self-binds at build time (MJ-8), so its recursive call
@@ -740,12 +756,13 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 28 code files and 5,766 net code lines changed against tolerances of
+- Scope: 29 code files and 6,006 net code lines changed against tolerances of
   20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
   volume of tests A1 to A10 require; recorded as D16 with no functional scope
   growth. Explicit owner acceptance of the exception is escalated in the PR and
-  the assessment thread and remains outstanding; the recorded decision is to
-  proceed on the user's completion directive rather than block.
+  the assessment thread and remains outstanding. The implementation proceeded
+  under the user's completion directive, and the plan status is `BLOCKED` until
+  the owner accepts, so conformance is not claimed.
 - CodeScene (2026-12-01): the hosted delta reported eight introduced findings
   in the new test and installer files (five duplication groups, one bumpy road,
   two string-heavy-argument ratios, and one 71-line test). All eight were
@@ -2035,7 +2052,7 @@ and the final implementation commits.
   100 tests and passed all 100 under both `--all-features` and the default
   feature set
   (`/tmp/subst-default2-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
-  This candidate carries the signature-default check and the final
+  This candidate carries the signature-default check and the then-current
   28-file/5,766-line scope; `cs delta f50c3e8ed` reports no findings.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
