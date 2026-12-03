@@ -93,91 +93,102 @@ fn the_production_locator_binds_the_system_powershell() -> Result<()> {
     Ok(())
 }
 
-/// Report an executable file as executable.
+/// The staged entry kind a classification case uses.
+#[derive(Clone, Copy, Debug)]
+enum Entry {
+    /// A regular executable file.
+    Executable,
+    /// A directory.
+    Directory,
+    /// A plain file without an execute bit.
+    PlainFile,
+    /// A symbolic link to an executable.
+    SymlinkToExecutable,
+    /// A symbolic link whose target is absent.
+    DanglingSymlink,
+    /// A path beneath a regular file.
+    BelowFile,
+}
+
+impl Entry {
+    /// Stage this entry beneath `root` and return the path to inspect.
+    fn stage(self, root: &Utf8Path) -> Result<Utf8PathBuf> {
+        match self {
+            Self::Executable => Utf8PathBuf::try_from(write_exec(root.as_std_path(), "tool")?)
+                .context("the executable path should be UTF-8"),
+            Self::Directory => {
+                let directory = root.join("bin");
+                test_fs::create_dir_all(directory.as_std_path()).context("create directory")?;
+                Ok(directory)
+            }
+            Self::PlainFile => {
+                let plain = root.join("plain");
+                test_fs::write(plain.as_std_path(), b"not executable")
+                    .context("write plain file")?;
+                Ok(plain)
+            }
+            Self::SymlinkToExecutable => {
+                write_exec(root.as_std_path(), "tool")?;
+                let link = root.join("link");
+                test_fs::symlink(root.join("tool"), &link).context("create symlink")?;
+                Ok(link)
+            }
+            Self::DanglingSymlink => {
+                let link = root.join("dangling");
+                test_fs::symlink(root.join("absent"), &link).context("create symlink")?;
+                Ok(link)
+            }
+            Self::BelowFile => {
+                let file = root.join("file");
+                test_fs::write(file.as_std_path(), b"contents").context("write file")?;
+                Ok(file.join("child"))
+            }
+        }
+    }
+
+    /// Whether staging this entry needs a Unix-only filesystem feature.
+    const fn is_unix_only(self) -> bool {
+        matches!(
+            self,
+            Self::PlainFile | Self::SymlinkToExecutable | Self::DanglingSymlink | Self::BelowFile
+        )
+    }
+
+    /// The classification this entry must produce.
+    const fn expected(self) -> Inspection {
+        match self {
+            Self::Executable | Self::SymlinkToExecutable => Inspection::Executable,
+            Self::DanglingSymlink | Self::BelowFile => Inspection::Missing,
+            Self::Directory | Self::PlainFile => {
+                Inspection::Unusable(UnusableReason::NotRegularOrExecutable)
+            }
+        }
+    }
+}
+
+/// Classify each staged entry through the production inspection.
 #[rstest]
-fn a_regular_executable_is_reported_executable(
+#[case(Entry::Executable)]
+#[case(Entry::Directory)]
+#[case(Entry::PlainFile)]
+#[case(Entry::SymlinkToExecutable)]
+#[case(Entry::DanglingSymlink)]
+#[case(Entry::BelowFile)]
+fn a_staged_entry_is_classified(
     #[from(root)] root_res: Result<TempRoot>,
+    #[case] entry: Entry,
 ) -> Result<()> {
     let root = root_res?;
-    let executable = Utf8PathBuf::try_from(write_exec(root.path().as_std_path(), "tool")?)
-        .context("the executable path should be UTF-8")?;
+    // Staging the Unix-only kinds needs an execute bit or a symbolic link,
+    // which the original compile-time gate supplied instead.
+    if cfg!(not(unix)) && entry.is_unix_only() {
+        return Ok(());
+    }
+    let path = entry.stage(root.path())?;
     ensure!(
-        inspect(&executable)? == Inspection::Executable,
-        "an executable file should be reported executable"
-    );
-    Ok(())
-}
-
-/// Report a directory as unusable rather than missing.
-#[rstest]
-fn a_directory_is_reported_unusable(#[from(root)] root_res: Result<TempRoot>) -> Result<()> {
-    let root = root_res?;
-    let directory = root.path().join("bin");
-    test_fs::create_dir_all(directory.as_std_path()).context("create directory")?;
-    ensure!(
-        inspect(&directory)? == Inspection::Unusable(UnusableReason::NotRegularOrExecutable),
-        "a directory should be unusable"
-    );
-    Ok(())
-}
-
-/// Report a plain file as unusable on hosts with an execute bit.
-#[cfg(unix)]
-#[rstest]
-fn a_plain_file_is_reported_unusable(#[from(root)] root_res: Result<TempRoot>) -> Result<()> {
-    let root = root_res?;
-    let plain = root.path().join("plain");
-    test_fs::write(plain.as_std_path(), b"not executable").context("write plain file")?;
-    ensure!(
-        inspect(&plain)? == Inspection::Unusable(UnusableReason::NotRegularOrExecutable),
-        "a file without an execute bit should be unusable"
-    );
-    Ok(())
-}
-
-/// Follow a symbolic link to an executable.
-#[cfg(unix)]
-#[rstest]
-fn a_symbolic_link_to_an_executable_is_reported_executable(
-    #[from(root)] root_res: Result<TempRoot>,
-) -> Result<()> {
-    let root = root_res?;
-    write_exec(root.path().as_std_path(), "tool")?;
-    let link = root.path().join("link");
-    test_fs::symlink(root.path().join("tool"), &link).context("create symlink")?;
-    ensure!(
-        inspect(&link)? == Inspection::Executable,
-        "a symbolic link to an executable should be executable"
-    );
-    Ok(())
-}
-
-/// Report a dangling symbolic link as missing.
-#[cfg(unix)]
-#[rstest]
-fn a_dangling_symbolic_link_is_reported_missing(
-    #[from(root)] root_res: Result<TempRoot>,
-) -> Result<()> {
-    let root = root_res?;
-    let link = root.path().join("dangling");
-    test_fs::symlink(root.path().join("absent"), &link).context("create symlink")?;
-    ensure!(
-        inspect(&link)? == Inspection::Missing,
-        "a dangling link should be missing"
-    );
-    Ok(())
-}
-
-/// Report a path below a regular file as missing, not as a fault.
-#[cfg(unix)]
-#[rstest]
-fn a_path_below_a_file_is_reported_missing(#[from(root)] root_res: Result<TempRoot>) -> Result<()> {
-    let root = root_res?;
-    let file = root.path().join("file");
-    test_fs::write(file.as_std_path(), b"contents").context("write file")?;
-    ensure!(
-        inspect(&file.join("child"))? == Inspection::Missing,
-        "a path below a file should be missing"
+        inspect(&path)? == entry.expected(),
+        "{entry:?} should classify as {:?}",
+        entry.expected()
     );
     Ok(())
 }
@@ -272,27 +283,17 @@ fn a_missing_engine_file_reports_missing() -> Result<()> {
     Ok(())
 }
 
-/// Report an absent system directory as unusable.
-#[test]
-fn an_absent_system_directory_is_unusable() -> Result<()> {
-    match locate_power_shell_with(&FixedSystemDirectory(None)) {
+/// Report an unusable system directory as unusable.
+#[rstest]
+#[case::absent(None)]
+#[case::relative(Some("relative"))]
+fn an_unusable_system_directory_is_reported(#[case] directory: Option<&str>) -> Result<()> {
+    let provider = FixedSystemDirectory(directory.map(PathBuf::from));
+    match locate_power_shell_with(&provider) {
         Ok(path) => anyhow::bail!("the locator should have failed, got {path}"),
         Err(fault) => ensure!(
             matches!(fault.cause, SystemLocationCause::DirectoryUnusable),
-            "an absent system directory should be unusable"
-        ),
-    }
-    Ok(())
-}
-
-/// Report a relative system directory as unusable.
-#[test]
-fn a_relative_system_directory_is_unusable() -> Result<()> {
-    match locate_power_shell_with(&FixedSystemDirectory(Some(PathBuf::from("relative")))) {
-        Ok(path) => anyhow::bail!("the locator should have failed, got {path}"),
-        Err(fault) => ensure!(
-            matches!(fault.cause, SystemLocationCause::DirectoryUnusable),
-            "a relative system directory should be unusable"
+            "{directory:?} should be an unusable system directory"
         ),
     }
     Ok(())

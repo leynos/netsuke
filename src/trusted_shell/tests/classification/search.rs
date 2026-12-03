@@ -9,51 +9,81 @@ use super::*;
 use crate::trusted_shell::error::UnusableReason;
 use crate::trusted_shell::registry::{ExecutableReference, RegistryEntry};
 use crate::trusted_shell::search_path::{EntryIndex, SkipReason};
-/// A Unix-like bare name is searched in `PATH` order.
-#[test]
-fn a_unix_like_bare_name_is_found_in_search_order() {
-    let resolver = resolver(
-        HostFamily::UnixLike,
-        Some("/opt/a:/opt/b"),
-        None,
-        vec![configured("dash", "dash", &["-c"])],
-    );
-    let recorder = Recorder::new(&[
-        ("/opt/a/dash", Ok(Inspection::Missing)),
-        ("/opt/b/dash", Ok(Inspection::Executable)),
-    ]);
-    let lookups = HostLookups {
-        inspect: recorder.inspect(),
-        locate_power_shell: unused_locator,
-    };
-    let selection = ShellSelection::Named(ShellName::parse("dash").expect("valid name"));
-    let shell = resolved(resolver.resolve(&selection, &lookups));
-    assert_eq!(shell.executable().as_str(), "/opt/b/dash");
-    assert_eq!(
-        shell.args().iter().map(String::as_str).collect::<Vec<_>>(),
-        vec!["-c"]
-    );
-    assert_eq!(recorder.seen(), ["/opt/a/dash", "/opt/b/dash"]);
+/// One search row that must resolve to a specific executable.
+struct SearchRow {
+    /// The modelled host family.
+    host: HostFamily,
+    /// The raw `PATH` value.
+    path: Option<&'static str>,
+    /// The raw `PATHEXT` value.
+    pathext: Option<&'static str>,
+    /// The configured definitions.
+    configured: Vec<ConfiguredShell>,
+    /// The declared inspection outcomes.
+    outcomes: Vec<(&'static str, Outcome)>,
+    /// The requested shell name.
+    name: &'static str,
+    /// The executable the row must resolve.
+    executable: &'static str,
+    /// The fixed arguments the row must keep.
+    args: Vec<&'static str>,
+    /// The exact inspected sequence.
+    seen: Vec<&'static str>,
 }
 
-/// An absolute configured executable ignores a malformed environment.
-#[test]
-fn an_absolute_executable_ignores_the_environment() {
-    let resolver = resolver(
-        HostFamily::Windows,
-        Some("relative"),
-        Some(";"),
-        vec![configured("dash", r"C:\tools\dash", &["-c"])],
-    );
-    let recorder = Recorder::new(&[(r"C:\tools\dash", Ok(Inspection::Executable))]);
+/// Resolve each row to its expected executable and inspected sequence.
+#[rstest]
+#[case(SearchRow {
+    host: HostFamily::UnixLike,
+    path: Some("/opt/a:/opt/b"),
+    pathext: None,
+    configured: vec![configured("dash", "dash", &["-c"])],
+    outcomes: vec![
+        ("/opt/a/dash", Ok(Inspection::Missing)),
+        ("/opt/b/dash", Ok(Inspection::Executable)),
+    ],
+    name: "dash",
+    executable: "/opt/b/dash",
+    args: vec!["-c"],
+    seen: vec!["/opt/a/dash", "/opt/b/dash"],
+})]
+#[case(SearchRow {
+    host: HostFamily::Windows,
+    path: Some("relative"),
+    pathext: Some(";"),
+    configured: vec![configured("dash", r"C:\tools\dash", &["-c"])],
+    outcomes: vec![(r"C:\tools\dash", Ok(Inspection::Executable))],
+    name: "dash",
+    executable: r"C:\tools\dash",
+    args: vec!["-c"],
+    seen: vec![r"C:\tools\dash"],
+})]
+#[case(SearchRow {
+    host: HostFamily::Windows,
+    path: Some(r"C:\a"),
+    pathext: Some(".COM;.EXE"),
+    configured: vec![configured("ps7", "pwsh.exe", &["-Command"])],
+    outcomes: vec![(r"C:\a\pwsh.exe", Ok(Inspection::Executable))],
+    name: "ps7",
+    executable: r"C:\a\pwsh.exe",
+    args: vec!["-Command"],
+    seen: vec![r"C:\a\pwsh.exe"],
+})]
+fn a_search_resolves_the_expected_executable(#[case] row: SearchRow) {
+    let resolver = resolver(row.host, row.path, row.pathext, row.configured);
+    let recorder = Recorder::new(&row.outcomes);
     let lookups = HostLookups {
         inspect: recorder.inspect(),
         locate_power_shell: unused_locator,
     };
-    let selection = ShellSelection::Named(ShellName::parse("dash").expect("valid name"));
+    let selection = ShellSelection::Named(ShellName::parse(row.name).expect("valid name"));
     let shell = resolved(resolver.resolve(&selection, &lookups));
-    assert_eq!(shell.executable().as_str(), r"C:\tools\dash");
-    assert_eq!(recorder.seen(), [r"C:\tools\dash"]);
+    assert_eq!(shell.executable().as_str(), row.executable);
+    assert_eq!(
+        shell.args().iter().map(String::as_str).collect::<Vec<_>>(),
+        row.args
+    );
+    assert_eq!(recorder.seen(), row.seen);
 }
 
 /// Windows PowerShell ignores `PATH` and `PATHEXT`, including a workspace copy.
@@ -81,26 +111,6 @@ fn windows_powershell_ignores_the_search_path() {
         0,
         "no file should have been inspected"
     );
-}
-
-/// An already extended Windows name receives no `PATHEXT` suffix.
-#[test]
-fn an_already_extended_name_receives_no_suffix() {
-    let resolver = resolver(
-        HostFamily::Windows,
-        Some(r"C:\a"),
-        Some(".COM;.EXE"),
-        vec![configured("ps7", "pwsh.exe", &["-Command"])],
-    );
-    let recorder = Recorder::new(&[(r"C:\a\pwsh.exe", Ok(Inspection::Executable))]);
-    let lookups = HostLookups {
-        inspect: recorder.inspect(),
-        locate_power_shell: unused_locator,
-    };
-    let selection = ShellSelection::Named(ShellName::parse("ps7").expect("valid name"));
-    let shell = resolved(resolver.resolve(&selection, &lookups));
-    assert_eq!(shell.executable().as_str(), r"C:\a\pwsh.exe");
-    assert_eq!(recorder.seen(), [r"C:\a\pwsh.exe"]);
 }
 
 /// A bare name tries every extension within each directory in order.

@@ -26,90 +26,46 @@ fn admit(host: HostFamily, raw: Option<&str>) -> (Vec<String>, Vec<(usize, SkipR
     )
 }
 
-/// Keep every admissible Unix-like component in order.
+/// Admit or skip each component under its host family's rules.
 #[rstest]
-#[case("/a", &["/a"], &[])]
-#[case("/a:/b", &["/a", "/b"], &[])]
-#[case("/a::/b", &["/a", "/b"], &[(1, SkipReason::Empty)])]
-#[case("/a:/a", &["/a", "/a"], &[])]
-#[case("//double", &["//double"], &[])]
-#[case("/a b:/c", &["/a b", "/c"], &[])]
-fn unix_like_admissible_components_are_kept(
+#[case::unix_keep_single(HostFamily::UnixLike, "/a", &["/a"], &[])]
+#[case::unix_keep_two(HostFamily::UnixLike, "/a:/b", &["/a", "/b"], &[])]
+#[case::unix_keep_around_empty(HostFamily::UnixLike, "/a::/b", &["/a", "/b"], &[(1, SkipReason::Empty)])]
+#[case::unix_keep_duplicate(HostFamily::UnixLike, "/a:/a", &["/a", "/a"], &[])]
+#[case::unix_keep_double_slash(HostFamily::UnixLike, "//double", &["//double"], &[])]
+#[case::unix_keep_space(HostFamily::UnixLike, "/a b:/c", &["/a b", "/c"], &[])]
+#[case::unix_skip_empty(HostFamily::UnixLike, "", &[], &[(0, SkipReason::Empty)])]
+#[case::unix_skip_colon(HostFamily::UnixLike, ":", &[], &[(0, SkipReason::Empty), (1, SkipReason::Empty)])]
+#[case::unix_skip_relative(HostFamily::UnixLike, "rel", &[], &[(0, SkipReason::NotAbsolute)])]
+#[case::unix_skip_relative_then_absolute(HostFamily::UnixLike, "rel:/a", &["/a"], &[(0, SkipReason::NotAbsolute)])]
+#[case::unix_skip_dotnet_tools(HostFamily::UnixLike, "~/.dotnet/tools:/a", &["/a"], &[(0, SkipReason::NotAbsolute)])]
+#[case::unix_skip_drive_on_unix(HostFamily::UnixLike, "C:\\x:/a", &["/a"], &[(0, SkipReason::NotAbsolute), (1, SkipReason::NotAbsolute)])]
+#[case::unix_skip_unc_on_unix(HostFamily::UnixLike, "\\\\server\\share:/a", &["/a"], &[(0, SkipReason::NotAbsolute)])]
+#[case::unix_skip_parent_traversal(HostFamily::UnixLike, "nin:/a:bin/../tools", &["/a"], &[(0, SkipReason::NotAbsolute), (2, SkipReason::NotAbsolute)])]
+#[case::windows_keep_drives(HostFamily::Windows, "C:\\a;C:\\b", &["C:\\a", "C:\\b"], &[])]
+#[case::windows_keep_forward_slash(HostFamily::Windows, "C:/a", &["C:/a"], &[])]
+#[case::windows_keep_lower_drive(HostFamily::Windows, "c:\\", &["c:\\"], &[])]
+#[case::windows_keep_unc_then_drive(HostFamily::Windows, "\\\\server\\share;C:\\a", &["\\\\server\\share", "C:\\a"], &[])]
+#[case::windows_skip_empty(HostFamily::Windows, "", &[], &[(0, SkipReason::Empty)])]
+#[case::windows_skip_relative(HostFamily::Windows, "rel;C:\\a", &["C:\\a"], &[(0, SkipReason::NotAbsolute)])]
+#[case::windows_skip_drive_relative(HostFamily::Windows, "C:rel;C:\\a", &["C:\\a"], &[(0, SkipReason::NotAbsolute)])]
+#[case::windows_skip_rooted(HostFamily::Windows, "\\rooted;C:\\a", &["C:\\a"], &[(0, SkipReason::NotAbsolute)])]
+#[case::windows_skip_unix_absolute(HostFamily::Windows, "/unix;C:\\a", &["C:\\a"], &[(0, SkipReason::NotAbsolute)])]
+#[case::windows_skip_quoted(HostFamily::Windows, "C:\\a\"b;C:\\c", &["C:\\c"], &[(0, SkipReason::Quoted)])]
+#[case::windows_skip_device_pipe(HostFamily::Windows, "\\\\.\\pipe;C:\\a", &["C:\\a"], &[(0, SkipReason::DeviceNamespace)])]
+#[case::windows_skip_forward_device(HostFamily::Windows, "//./pipe;C:\\a", &["C:\\a"], &[(0, SkipReason::DeviceNamespace)])]
+#[case::windows_skip_verbatim(HostFamily::Windows, "\\\\?\\C:\\a;C:\\b", &["C:\\b"], &[(0, SkipReason::DeviceNamespace)])]
+fn components_are_admitted_or_skipped(
+    #[case] host: HostFamily,
     #[case] raw: &str,
     #[case] kept: &[&str],
     #[case] skipped: &[(usize, SkipReason)],
 ) {
     let expected_kept: Vec<String> = kept.iter().map(|text| (*text).to_owned()).collect();
     assert_eq!(
-        admit(HostFamily::UnixLike, Some(raw)),
+        admit(host, Some(raw)),
         (expected_kept, skipped.to_vec()),
-        "{raw:?} should admit exactly the absolute components"
-    );
-}
-
-/// Skip every Unix-like component that is relative, empty, or malformed.
-#[rstest]
-#[case("", &[], &[(0, SkipReason::Empty)])]
-#[case(":", &[], &[(0, SkipReason::Empty), (1, SkipReason::Empty)])]
-#[case("rel", &[], &[(0, SkipReason::NotAbsolute)])]
-#[case("rel:/a", &["/a"], &[(0, SkipReason::NotAbsolute)])]
-#[case("~/.dotnet/tools:/a", &["/a"], &[(0, SkipReason::NotAbsolute)])]
-#[case("C:\\x:/a", &["/a"], &[(0, SkipReason::NotAbsolute), (1, SkipReason::NotAbsolute)])]
-#[case("\\\\server\\share:/a", &["/a"], &[(0, SkipReason::NotAbsolute)])]
-#[case("nin:/a:bin/../tools", &["/a"], &[(0, SkipReason::NotAbsolute), (2, SkipReason::NotAbsolute)])]
-fn unix_like_inadmissible_components_are_skipped(
-    #[case] raw: &str,
-    #[case] kept: &[&str],
-    #[case] skipped: &[(usize, SkipReason)],
-) {
-    let expected_kept: Vec<String> = kept.iter().map(|text| (*text).to_owned()).collect();
-    assert_eq!(
-        admit(HostFamily::UnixLike, Some(raw)),
-        (expected_kept, skipped.to_vec()),
-        "{raw:?} should skip the inadmissible components"
-    );
-}
-
-/// Keep drive-rooted and complete UNC components on Windows.
-#[rstest]
-#[case("C:\\a;C:\\b", &["C:\\a", "C:\\b"], &[])]
-#[case("C:/a", &["C:/a"], &[])]
-#[case("c:\\", &["c:\\"], &[])]
-#[case("\\\\server\\share;C:\\a", &["\\\\server\\share", "C:\\a"], &[])]
-fn windows_admissible_components_are_kept(
-    #[case] raw: &str,
-    #[case] kept: &[&str],
-    #[case] skipped: &[(usize, SkipReason)],
-) {
-    let expected_kept: Vec<String> = kept.iter().map(|text| (*text).to_owned()).collect();
-    assert_eq!(
-        admit(HostFamily::Windows, Some(raw)),
-        (expected_kept, skipped.to_vec()),
-        "{raw:?} should admit exactly the absolute Windows components"
-    );
-}
-
-/// Skip every Windows component that breaks an admission rule.
-#[rstest]
-#[case("", &[], &[(0, SkipReason::Empty)])]
-#[case("rel;C:\\a", &["C:\\a"], &[(0, SkipReason::NotAbsolute)])]
-#[case("C:rel;C:\\a", &["C:\\a"], &[(0, SkipReason::NotAbsolute)])]
-#[case("\\rooted;C:\\a", &["C:\\a"], &[(0, SkipReason::NotAbsolute)])]
-#[case("/unix;C:\\a", &["C:\\a"], &[(0, SkipReason::NotAbsolute)])]
-#[case("C:\\a\"b;C:\\c", &["C:\\c"], &[(0, SkipReason::Quoted)])]
-#[case("\\\\.\\pipe;C:\\a", &["C:\\a"], &[(0, SkipReason::DeviceNamespace)])]
-#[case("//./pipe;C:\\a", &["C:\\a"], &[(0, SkipReason::DeviceNamespace)])]
-#[case("\\\\?\\C:\\a;C:\\b", &["C:\\b"], &[(0, SkipReason::DeviceNamespace)])]
-fn windows_inadmissible_components_are_skipped(
-    #[case] raw: &str,
-    #[case] kept: &[&str],
-    #[case] skipped: &[(usize, SkipReason)],
-) {
-    let expected_kept: Vec<String> = kept.iter().map(|text| (*text).to_owned()).collect();
-    assert_eq!(
-        admit(HostFamily::Windows, Some(raw)),
-        (expected_kept, skipped.to_vec()),
-        "{raw:?} should skip the inadmissible components"
+        "{host:?} admission of {raw:?} should match"
     );
 }
 
