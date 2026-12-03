@@ -545,3 +545,37 @@ status.tool.check = Tarkistus
 config.discovery.dangling_link = symbolisen linkin kohde puuttuu.
 config.discovery.present_without_layer = merkintä on olemassa, mutta se ei tarjonnut asetuskerrosta.
 config.discovery.inspection_failed = merkintää ei voitu tarkastaa.
+
+# Luotettava komentotulkin selvitys. Valitsintunnukset ovat pienaakkosin kirjoitettuja diagnostiikkatunnisteita; niiden ympärillä oleva teksti käännetään, ja paikkamerkit sisältävät ohjelman tuottamia katkelmia, joiden sisäiset sanat pysyvät tunnisteina.
+shell_selection.unknown = Komentotulkki ”{ $name }” ei ole sisäänrakennettu komentotulkki eikä operaattorin määrittelemä komentotulkki.
+shell_selection.unsupported = Sisäänrakennettua komentotulkkia ”{ $name }” ei tueta tällä isännällä.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Luotettavaa PATH-muuttujaa ei ole asetettu, joten komentotulkkia ”{ $name }” ei voi selvittää.
+    [no_admissible] Mikään PATH-merkintä ei ole hyväksyttävä absoluuttinen hakemisto, joten komentotulkkia ”{ $name }” ei voi selvittää. Ohitetut PATH-merkinnät: { $skipped }.
+    [not_on_search_path] Komentotulkin ”{ $name }” suoritettavaa tiedostoa ”{ $executable }” ei löydy mistään hyväksyttävästä PATH-hakemistosta. Ohitetut PATH-merkinnät: { $skipped }. Ensimmäinen käyttökelvoton merkintä: { $first_unusable }.
+    [system_location_directory] Komentotulkin ”{ $name }” luotettava Windows PowerShell -sijainti ei ole käytettävissä tällä isännällä.
+    [system_location_missing] Komentotulkin ”{ $name }” luotettava Windows PowerShell -suoritettava tiedosto puuttuu sijainnista { $expected }.
+    [system_location_not_regular] Komentotulkin ”{ $name }” luotettava Windows PowerShell -polku ei ole tavallinen tiedosto: { $expected }.
+    [system_location_inspection] Komentotulkin ”{ $name }” luotettavaa Windows PowerShell -polkua ei voitu tarkastaa.
+    [missing] Komentotulkin ”{ $name }” suoritettavaa tiedostoa ”{ $executable }” ei ole olemassa.
+    [unusable] Komentotulkin ”{ $name }” suoritettavaa tiedostoa ”{ $executable }” ei voi suorittaa: { $reason }.
+    [unsafe_name] Komentotulkin ”{ $name }” suoritettava tiedosto ”{ $executable }” ei ole turvallinen Windows-tiedostonimi.
+   *[inspection] Komentotulkin ”{ $name }” suoritettavan tiedoston ”{ $executable }” tarkastus epäonnistui.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Komentotulkin määritelmä kohdassa { $key } nimeää ”{ $name }”, joka on sisäänrakennettu komentotulkki.
+    [duplicate] Komentotulkin määritelmä kohdassa { $key } nimeää ”{ $name }”, jonka aiempi määritelmä jo ilmoittaa.
+   *[spelling] Komentotulkin määritelmä kohdassa { $key } nimeää ”{ $name }”, mutta sen suoritettava tiedosto ei ole kelvollinen kirjoitusasu tällä isännällä.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Arvo { $variable } ei ole kelvollinen Unicode.
+    [nul] Arvo { $variable } sisältää NUL-merkin.
+   *[empty] Arvo { $variable } on tyhjä.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Merkintä { $index } muuttujassa { $variable } on tyhjä, kun välilyönnit ja sarkainmerkit on poistettu.
+   *[malformed] Merkintä { $index } muuttujassa { $variable } ei ole kelvollinen tiedostopääte.
+}
+shell_selection.help.registry = Valitse sisäänrakennettu komentotulkki, jota tällä isännällä tuetaan ({ $builtins }), tai ilmoita sellainen [[shells]]-asetusavaimella.
+shell_selection.help.install = Asenna ohjelma, jonka komentotulkki nimeää, tai osoita määritelmä absoluuttiseen suoritettavaan tiedostoon [[shells]]-asetusavaimella.
+shell_selection.help.environment = Luettele { $variable }-muuttujan merkinnät nollasta alkaen komennolla: { $command }

@@ -544,3 +544,37 @@ status.tool.check = Controleren
 config.discovery.dangling_link = het doel van de symbolische koppeling ontbreekt.
 config.discovery.present_without_layer = de vermelding bestaat, maar leverde geen configuratielaag.
 config.discovery.inspection_failed = de vermelding kon niet worden geïnspecteerd.
+
+# Vertrouwde shell-resolutie. De selectortokens zijn diagnostische identificatoren in kleine letters; de tekst eromheen wordt vertaald en de plaatsaanduidingen bevatten door het programma weergegeven fragmenten waarvan de interne woorden identificatoren blijven.
+shell_selection.unknown = De shell ‘{ $name }’ is geen ingebouwde shell en ook geen door de operator gedeclareerde shell.
+shell_selection.unsupported = De ingebouwde shell ‘{ $name }’ wordt niet ondersteund op deze host.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Het vertrouwde PATH is niet ingesteld, dus de shell ‘{ $name }’ kan niet worden opgelost.
+    [no_admissible] Geen PATH-item is een aanvaardbare absolute map, dus de shell ‘{ $name }’ kan niet worden opgelost. Overgeslagen PATH-items: { $skipped }.
+    [not_on_search_path] Het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ staat in geen enkele aanvaardbare PATH-map. Overgeslagen PATH-items: { $skipped }. Eerste onbruikbare item: { $first_unusable }.
+    [system_location_directory] De vertrouwde Windows PowerShell-locatie voor de shell ‘{ $name }’ is niet beschikbaar op deze host.
+    [system_location_missing] Het vertrouwde Windows PowerShell-uitvoerbare bestand voor de shell ‘{ $name }’ ontbreekt op { $expected }.
+    [system_location_not_regular] Het vertrouwde Windows PowerShell-pad voor de shell ‘{ $name }’ is geen gewoon bestand: { $expected }.
+    [system_location_inspection] Het vertrouwde Windows PowerShell-pad voor de shell ‘{ $name }’ kon niet worden geïnspecteerd.
+    [missing] Het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ bestaat niet.
+    [unusable] Het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ kan niet worden uitgevoerd: { $reason }.
+    [unsafe_name] Het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ is geen veilige Windows-bestandsnaam.
+   *[inspection] Het inspecteren van het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ is mislukt.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] De shell-definitie bij { $key } noemt ‘{ $name }’, een ingebouwde shell.
+    [duplicate] De shell-definitie bij { $key } noemt ‘{ $name }’, die een eerdere definitie al declareert.
+   *[spelling] De shell-definitie bij { $key } noemt ‘{ $name }’, maar het uitvoerbare bestand ervan is geen geldige spelling op deze host.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] De waarde van { $variable } is geen geldige Unicode.
+    [nul] De waarde van { $variable } bevat een NUL-teken.
+   *[empty] De waarde van { $variable } is leeg.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Item { $index } van { $variable } is leeg na het verwijderen van spaties en tabs.
+   *[malformed] Item { $index } van { $variable } is geen geldige extensie.
+}
+shell_selection.help.registry = Selecteer een ingebouwde shell die op deze host wordt ondersteund ({ $builtins }), of declareer er een met de configuratiesleutel [[shells]].
+shell_selection.help.install = Installeer het programma dat de shell noemt, of wijs de definitie naar een absoluut uitvoerbaar bestand met de configuratiesleutel [[shells]].
+shell_selection.help.environment = Vermeld de items van { $variable }, genummerd vanaf nul, met: { $command }

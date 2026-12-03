@@ -535,3 +535,37 @@ status.tool.check = 檢查
 config.discovery.dangling_link = 符號連結的目標遺失。
 config.discovery.present_without_layer = 項目存在但未提供任何設定層。
 config.discovery.inspection_failed = 無法檢查該項目。
+
+# 受信任的 shell 解析。選擇器權杖是小寫診斷識別碼；其周圍的文字會被翻譯，預留位置承載程式產生的片段，其中的內部詞語保持為識別碼。
+shell_selection.unknown = shell「{ $name }」既不是內建 shell，也不是操作員宣告的 shell。
+shell_selection.unsupported = 內建 shell「{ $name }」在此主機上不受支援。
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] 受信任的 PATH 未設定，因此無法解析 shell「{ $name }」。
+    [no_admissible] 沒有任何 PATH 項目是可接受的絕對目錄，因此無法解析 shell「{ $name }」。略過的 PATH 項目：{ $skipped }。
+    [not_on_search_path] shell「{ $name }」的執行檔「{ $executable }」不在任何可接受的 PATH 目錄中。略過的 PATH 項目：{ $skipped }。第一個無法使用的項目：{ $first_unusable }。
+    [system_location_directory] shell「{ $name }」的受信任 Windows PowerShell 位置在此主機上無法使用。
+    [system_location_missing] shell「{ $name }」的受信任 Windows PowerShell 執行檔在 { $expected } 處遺失。
+    [system_location_not_regular] shell「{ $name }」的受信任 Windows PowerShell 路徑不是一般檔案：{ $expected }。
+    [system_location_inspection] 無法檢查 shell「{ $name }」的受信任 Windows PowerShell 路徑。
+    [missing] shell「{ $name }」的執行檔「{ $executable }」不存在。
+    [unusable] 無法執行 shell「{ $name }」的執行檔「{ $executable }」：{ $reason }。
+    [unsafe_name] shell「{ $name }」的執行檔「{ $executable }」不是安全的 Windows 檔案名稱。
+   *[inspection] 檢查 shell「{ $name }」的執行檔「{ $executable }」失敗。
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] { $key } 處的 shell 定義將名稱指定為「{ $name }」，而這是內建 shell。
+    [duplicate] { $key } 處的 shell 定義將名稱指定為「{ $name }」，而較早的定義已宣告該名稱。
+   *[spelling] { $key } 處的 shell 定義將名稱指定為「{ $name }」，但其執行檔在此主機上不是有效拼寫。
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] { $variable } 的值不是有效的 Unicode。
+    [nul] { $variable } 的值含有 NUL 字元。
+   *[empty] { $variable } 的值為空。
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] 移除空格與定位字元後，{ $variable } 的第 { $index } 個項目為空。
+   *[malformed] { $variable } 的第 { $index } 個項目不是有效的副檔名。
+}
+shell_selection.help.registry = 請選擇此主機支援的內建 shell（{ $builtins }），或使用 [[shells]] 設定鍵宣告一個 shell。
+shell_selection.help.install = 請安裝該 shell 指定的程式，或使用 [[shells]] 設定鍵將定義指向絕對執行檔。
+shell_selection.help.environment = 請用下列命令列出 { $variable } 的項目（從零開始編號）：{ $command }

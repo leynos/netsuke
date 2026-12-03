@@ -535,3 +535,37 @@ status.tool.check = 检查
 config.discovery.dangling_link = 符号链接的目标缺失。
 config.discovery.present_without_layer = 条目存在但未提供任何配置层。
 config.discovery.inspection_failed = 无法检查该条目。
+
+# 受信任的 shell 解析。选择器标记是小写诊断标识符；其周围的文字会被翻译，占位符承载程序生成的片段，其中的内部词语保持为标识符。
+shell_selection.unknown = shell“{ $name }”既不是内置 shell，也不是操作员声明的 shell。
+shell_selection.unsupported = 内置 shell“{ $name }”在此主机上不受支持。
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] 受信任的 PATH 未设置，因此无法解析 shell“{ $name }”。
+    [no_admissible] 没有任何 PATH 条目是可接受的绝对目录，因此无法解析 shell“{ $name }”。跳过的 PATH 条目：{ $skipped }。
+    [not_on_search_path] shell“{ $name }”的可执行文件“{ $executable }”不在任何可接受的 PATH 目录中。跳过的 PATH 条目：{ $skipped }。第一个不可用的条目：{ $first_unusable }。
+    [system_location_directory] shell“{ $name }”的受信任 Windows PowerShell 位置在此主机上不可用。
+    [system_location_missing] shell“{ $name }”的受信任 Windows PowerShell 可执行文件在 { $expected } 处缺失。
+    [system_location_not_regular] shell“{ $name }”的受信任 Windows PowerShell 路径不是普通文件：{ $expected }。
+    [system_location_inspection] 无法检查 shell“{ $name }”的受信任 Windows PowerShell 路径。
+    [missing] shell“{ $name }”的可执行文件“{ $executable }”不存在。
+    [unusable] 无法执行 shell“{ $name }”的可执行文件“{ $executable }”：{ $reason }。
+    [unsafe_name] shell“{ $name }”的可执行文件“{ $executable }”不是安全的 Windows 文件名。
+   *[inspection] 检查 shell“{ $name }”的可执行文件“{ $executable }”失败。
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] { $key } 处的 shell 定义将名称指定为“{ $name }”，而这是内置 shell。
+    [duplicate] { $key } 处的 shell 定义将名称指定为“{ $name }”，而较早的定义已声明该名称。
+   *[spelling] { $key } 处的 shell 定义将名称指定为“{ $name }”，但其可执行文件在此主机上不是有效拼写。
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] { $variable } 的值不是有效的 Unicode。
+    [nul] { $variable } 的值包含 NUL 字符。
+   *[empty] { $variable } 的值为空。
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] 去除空格和制表符后，{ $variable } 的第 { $index } 个条目为空。
+   *[malformed] { $variable } 的第 { $index } 个条目不是有效的扩展名。
+}
+shell_selection.help.registry = 请选择此主机支持的内置 shell（{ $builtins }），或使用 [[shells]] 配置键声明一个 shell。
+shell_selection.help.install = 请安装该 shell 指定的程序，或使用 [[shells]] 配置键将定义指向绝对可执行文件。
+shell_selection.help.environment = 请用以下命令列出 { $variable } 的条目（从零开始编号）：{ $command }

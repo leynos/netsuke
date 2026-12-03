@@ -536,3 +536,37 @@ status.tool.check = 検査
 config.discovery.dangling_link = シンボリックリンクのターゲットがありません。
 config.discovery.present_without_layer = エントリは存在しますが、構成レイヤーが得られませんでした。
 config.discovery.inspection_failed = エントリを検査できませんでした。
+
+# 信頼されたシェルの解決。セレクターのトークンは小文字の診断用識別子です。その周囲の文章は翻訳され、プレースホルダーにはプログラムが生成する断片が入り、その内部の語は識別子のままです。
+shell_selection.unknown = シェル「{ $name }」は、組み込みシェルでも、運用者が宣言したシェルでもありません。
+shell_selection.unsupported = 組み込みシェル「{ $name }」は、このホストではサポートされていません。
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] 信頼された PATH が設定されていないため、シェル「{ $name }」を解決できません。
+    [no_admissible] 絶対パスとして許容できるディレクトリーが PATH に 1 つもないため、シェル「{ $name }」を解決できません。スキップされた PATH 項目: { $skipped }。
+    [not_on_search_path] シェル「{ $name }」の実行ファイル「{ $executable }」が、許容できるどの PATH ディレクトリーにもありません。スキップされた PATH 項目: { $skipped }。最初の使用不能な項目: { $first_unusable }。
+    [system_location_directory] シェル「{ $name }」の信頼された Windows PowerShell の場所は、このホストでは利用できません。
+    [system_location_missing] シェル「{ $name }」の信頼された Windows PowerShell 実行ファイルが { $expected } にありません。
+    [system_location_not_regular] シェル「{ $name }」の信頼された Windows PowerShell パスは通常ファイルではありません: { $expected }。
+    [system_location_inspection] シェル「{ $name }」の信頼された Windows PowerShell パスを検査できませんでした。
+    [missing] シェル「{ $name }」の実行ファイル「{ $executable }」は存在しません。
+    [unusable] シェル「{ $name }」の実行ファイル「{ $executable }」を実行できません: { $reason }。
+    [unsafe_name] シェル「{ $name }」の実行ファイル「{ $executable }」は、安全な Windows ファイル名ではありません。
+   *[inspection] シェル「{ $name }」の実行ファイル「{ $executable }」の検査に失敗しました。
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] { $key } のシェル定義は「{ $name }」という名前を指定していますが、これは組み込みシェルです。
+    [duplicate] { $key } のシェル定義は「{ $name }」という名前を指定していますが、これは以前の定義がすでに宣言しています。
+   *[spelling] { $key } のシェル定義は「{ $name }」という名前を指定していますが、その実行ファイルはこのホストで有効な表記ではありません。
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] { $variable } の値は有効な Unicode ではありません。
+    [nul] { $variable } の値に NUL 文字が含まれています。
+   *[empty] { $variable } の値は空です。
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] { $variable } の項目 { $index } は、空白とタブを除去すると空になります。
+   *[malformed] { $variable } の項目 { $index } は有効な拡張子ではありません。
+}
+shell_selection.help.registry = このホストでサポートされている組み込みシェル ({ $builtins }) を選択するか、[[shells]] 構成キーでシェルを宣言してください。
+shell_selection.help.install = シェルが指名するプログラムをインストールするか、[[shells]] 構成キーで定義を絶対パスの実行ファイルに向けてください。
+shell_selection.help.environment = { $variable } の項目を 0 から番号付けして一覧表示するには: { $command }

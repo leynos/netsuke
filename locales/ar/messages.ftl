@@ -562,3 +562,37 @@ status.tool.check = فحص
 config.discovery.dangling_link = هدف الرابط الرمزي مفقود.
 config.discovery.present_without_layer = الموجود قائم لكنه لم يوفّر أي طبقة إعدادات.
 config.discovery.inspection_failed = تعذّر فحص الموجود.
+
+# حلّ الصدفة الموثوق. رموز المحدّد معرّفات تشخيصية بحروف صغيرة؛ تُترجم النثرية المحيطة بها، وتحمل العناصر النائبة مقاطع يعرضها البرنامج تبقى كلماتها الداخلية معرّفات.
+shell_selection.unknown = صدفة «{ $name }» ليست صدفة مدمجة ولا صدفة أعلنها المشغّل.
+shell_selection.unsupported = الصدفة المدمجة «{ $name }» غير مدعومة على هذا المضيف.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] لم يُضبط PATH الموثوق، لذا يتعذّر حلّ الصدفة «{ $name }».
+    [no_admissible] لا يوجد أي مدخل في PATH يمثل دليلًا مطلقًا مقبولًا، لذا يتعذّر حلّ الصدفة «{ $name }». مداخل PATH المتجاوَزة: { $skipped }.
+    [not_on_search_path] الملف التنفيذي «{ $executable }» للصدفة «{ $name }» ليس في أي دليل PATH مقبول. مداخل PATH المتجاوَزة: { $skipped }. أول مدخل غير قابل للاستخدام: { $first_unusable }.
+    [system_location_directory] موقع Windows PowerShell الموثوق للصدفة «{ $name }» غير متاح على هذا المضيف.
+    [system_location_missing] الملف التنفيذي الموثوق الخاص بـ Windows PowerShell للصدفة «{ $name }» مفقود في { $expected }.
+    [system_location_not_regular] مسار Windows PowerShell الموثوق للصدفة «{ $name }» ليس ملفًا عاديًا: { $expected }.
+    [system_location_inspection] تعذّر فحص مسار Windows PowerShell الموثوق للصدفة «{ $name }».
+    [missing] الملف التنفيذي «{ $executable }» للصدفة «{ $name }» غير موجود.
+    [unusable] الملف التنفيذي «{ $executable }» للصدفة «{ $name }» غير قابل للتنفيذ: { $reason }.
+    [unsafe_name] الملف التنفيذي «{ $executable }» للصدفة «{ $name }» ليس اسم ملف Windows آمنًا.
+   *[inspection] فشل فحص الملف التنفيذي «{ $executable }» للصدفة «{ $name }».
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] تعريف الصدفة عند { $key } يسمّي «{ $name }»، وهي صدفة مدمجة.
+    [duplicate] تعريف الصدفة عند { $key } يسمّي «{ $name }»، وقد أعلن تعريف سابق هذا الاسم.
+   *[spelling] تعريف الصدفة عند { $key } يسمّي «{ $name }»، لكن ملفه التنفيذي ليس كتابة صالحة على هذا المضيف.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] قيمة { $variable } ليست Unicode صالحًا.
+    [nul] قيمة { $variable } تحتوي على محرف NUL.
+   *[empty] قيمة { $variable } فارغة.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] المدخل { $index } من { $variable } فارغ بعد إزالة المسافات وعلامات الجدولة.
+   *[malformed] المدخل { $index } من { $variable } ليس امتدادًا صالحًا.
+}
+shell_selection.help.registry = اختر صدفة مدمجة مدعومة على هذا المضيف ({ $builtins })، أو أعلن صدفة بمفتاح التهيئة [[shells]].
+shell_selection.help.install = ثبّت البرنامج الذي تسمّيه الصدفة، أو وجّه التعريف إلى ملف تنفيذي مطلق بمفتاح التهيئة [[shells]].
+shell_selection.help.environment = اسرد مداخل { $variable }، مرقّمة من الصفر، بالأمر: { $command }

@@ -33,14 +33,6 @@ impl EntryIndex {
     }
 
     /// Borrow the zero-based position.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "roadmap 11.2.3: read by tests until 11.3.1 renders the \
-                      index in a diagnostic"
-        )
-    )]
     pub(crate) const fn get(self) -> usize {
         self.0
     }

@@ -549,3 +549,37 @@ status.tool.check = Sgrùdadh
 config.discovery.dangling_link = tha targaid na ceangail shiomblaiche a dhìth.
 config.discovery.present_without_layer = tha an t-innteal ann ach cha tug e sreath rèiteachaidh sam bith.
 config.discovery.inspection_failed = cha b' urrainnear sgrùdadh a dhèanamh air an innteal.
+
+# Fuasgladh slige earbsach. Is aithnichearan breithneachaidh le litrichean beaga a th' anns na tocaidean tagraiche; eadar-theangaichear an rosg mun cuairt orra, agus tha na h-àiteachan-gleidhidh a' cumail phìosan dèanta leis a' phrògram aig a bheil faclan a-staigh a dh'fhanas nan aithnichearan.
+shell_selection.unknown = Chan eil an t-slige “{ $name }” na slige na broinn no na slige a dh’ainmich an t-oibriche.
+shell_selection.unsupported = Chan eil an t-slige na broinn “{ $name }” a’ faighinn taic air an òstair seo.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Chan eil PATH earbsach air a shuidheachadh, mar sin chan urrainnear an t-slige “{ $name }” a fhuasgladh.
+    [no_admissible] Chan eil innteart PATH sam bith na pasgan iomlan iomchaidh, mar sin chan urrainnear an t-slige “{ $name }” a fhuasgladh. Innteartan PATH a chaidh a leigeil seachad: { $skipped }.
+    [not_on_search_path] Chan eil am prògram so-ghnìomhaich “{ $executable }” airson na slige “{ $name }” ann am pasgan PATH iomchaidh sam bith. Innteartan PATH a chaidh a leigeil seachad: { $skipped }. A’ chiad innteart nach gabh a chleachdadh: { $first_unusable }.
+    [system_location_directory] Chan eil àite earbsach Windows PowerShell airson na slige “{ $name }” ri fhaighinn air an òstair seo.
+    [system_location_missing] Tha am prògram so-ghnìomhaich earbsach Windows PowerShell airson na slige “{ $name }” a dhìth aig { $expected }.
+    [system_location_not_regular] Chan eil an t-slighe earbsach Windows PowerShell airson na slige “{ $name }” na fhaidhle àbhaisteach: { $expected }.
+    [system_location_inspection] Cha b’ urrainnear an t-slighe earbsach Windows PowerShell airson na slige “{ $name }” a sgrùdadh.
+    [missing] Chan eil am prògram so-ghnìomhaich “{ $executable }” airson na slige “{ $name }” ann.
+    [unusable] Chan urrainnear am prògram so-ghnìomhaich “{ $executable }” airson na slige “{ $name }” a ruith: { $reason }.
+    [unsafe_name] Chan eil am prògram so-ghnìomhaich “{ $executable }” airson na slige “{ $name }” na ainm faidhle Windows sàbhailte.
+   *[inspection] Dh’fhàillig sgrùdadh a’ phrògraim so-ghnìomhaich “{ $executable }” airson na slige “{ $name }”.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Tha am mìneachadh slige aig { $key } ag ainmeachadh “{ $name }”, is e sin slige na broinn.
+    [duplicate] Tha am mìneachadh slige aig { $key } ag ainmeachadh “{ $name }”, a tha mìneachadh na bu tràithe a’ dearbhadh mu thràth.
+   *[spelling] Tha am mìneachadh slige aig { $key } ag ainmeachadh “{ $name }”, ach chan eil a phrògram so-ghnìomhaich na litreachadh dligheach air an òstair seo.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Chan eil luach { $variable } na Unicode dligheach.
+    [nul] Tha luach { $variable } a’ toirt a-steach caractar NUL.
+   *[empty] Tha luach { $variable } falamh.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Tha innteart { $index } de { $variable } falamh às dèidh beàrnan is tabaichean a thoirt air falbh.
+   *[malformed] Chan eil innteart { $index } de { $variable } na leudachadh dligheach.
+}
+shell_selection.help.registry = Tagh slige na broinn a gheibh taic air an òstair seo ({ $builtins }), no cuir slige an cèill leis an iuchair rèiteachaidh [[shells]].
+shell_selection.help.install = Stàlaich am prògram a dh’ainmicheas an t-slige, no stiùir am mìneachadh gu prògram so-ghnìomhaich iomlan leis an iuchair rèiteachaidh [[shells]].
+shell_selection.help.environment = Liostaich innteartan { $variable }, air an àireamhachadh bho neoni, le: { $command }

@@ -20,6 +20,7 @@
 //! operator's own `PATH` lists it as an absolute path.
 
 mod config;
+mod diagnostic;
 mod environment;
 mod error;
 mod filesystem;

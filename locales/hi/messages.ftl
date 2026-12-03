@@ -546,3 +546,37 @@ status.tool.check = जाँच
 config.discovery.dangling_link = सांकेतिक लिंक का लक्ष्य अनुपस्थित है।
 config.discovery.present_without_layer = प्रविष्टि मौजूद है पर उसने कोई कॉन्फ़िगरेशन परत नहीं दी।
 config.discovery.inspection_failed = प्रविष्टि की जाँच नहीं हो सकी।
+
+# विश्वसनीय शेल समाधान। चयनकर्ता टोकन लोअरकेस निदान पहचानकर्ता हैं; उनके आसपास का गद्य अनुवादित होता है, और प्लेसहोल्डर प्रोग्राम-प्रस्तुत अंश रखते हैं जिनके आंतरिक शब्द पहचानकर्ता रहते हैं।
+shell_selection.unknown = शेल “{ $name }” न तो अंतर्निहित शेल है और न ही ऑपरेटर द्वारा घोषित शेल।
+shell_selection.unsupported = अंतर्निहित शेल “{ $name }” इस होस्ट पर समर्थित नहीं है।
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] विश्वसनीय PATH सेट नहीं है, इसलिए शेल “{ $name }” को हल नहीं किया जा सकता।
+    [no_admissible] कोई भी PATH प्रविष्टि स्वीकार्य निरपेक्ष निर्देशिका नहीं है, इसलिए शेल “{ $name }” को हल नहीं किया जा सकता। छोड़ी गई PATH प्रविष्टियाँ: { $skipped }।
+    [not_on_search_path] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” किसी भी स्वीकार्य PATH निर्देशिका में नहीं है। छोड़ी गई PATH प्रविष्टियाँ: { $skipped }। पहली अनुपयोगी प्रविष्टि: { $first_unusable }।
+    [system_location_directory] शेल “{ $name }” के लिए विश्वसनीय Windows PowerShell स्थान इस होस्ट पर उपलब्ध नहीं है।
+    [system_location_missing] शेल “{ $name }” के लिए विश्वसनीय Windows PowerShell निष्पादन योग्य { $expected } पर अनुपस्थित है।
+    [system_location_not_regular] शेल “{ $name }” के लिए विश्वसनीय Windows PowerShell पथ नियमित फ़ाइल नहीं है: { $expected }।
+    [system_location_inspection] शेल “{ $name }” के लिए विश्वसनीय Windows PowerShell पथ का निरीक्षण नहीं किया जा सका।
+    [missing] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” मौजूद नहीं है।
+    [unusable] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” निष्पादित नहीं किया जा सकता: { $reason }।
+    [unsafe_name] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” सुरक्षित Windows फ़ाइल नाम नहीं है।
+   *[inspection] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” का निरीक्षण विफल रहा।
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] { $key } पर शेल परिभाषा “{ $name }” का नाम देती है, जो एक अंतर्निहित शेल है।
+    [duplicate] { $key } पर शेल परिभाषा “{ $name }” का नाम देती है, जिसे पहले की परिभाषा पहले ही घोषित कर चुकी है।
+   *[spelling] { $key } पर शेल परिभाषा “{ $name }” का नाम देती है, लेकिन इसका निष्पादन योग्य इस होस्ट पर मान्य वर्तनी नहीं है।
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] { $variable } का मान मान्य Unicode नहीं है।
+    [nul] { $variable } के मान में NUL वर्ण है।
+   *[empty] { $variable } का मान खाली है।
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] रिक्त स्थान और टैब हटाने के बाद { $variable } की प्रविष्टि { $index } खाली है।
+   *[malformed] { $variable } की प्रविष्टि { $index } मान्य एक्सटेंशन नहीं है।
+}
+shell_selection.help.registry = इस होस्ट पर समर्थित कोई अंतर्निहित शेल चुनें ({ $builtins }), या [[shells]] कॉन्फ़िगरेशन कुंजी से एक घोषित करें।
+shell_selection.help.install = शेल जिस प्रोग्राम का नाम देता है उसे इंस्टॉल करें, या [[shells]] कॉन्फ़िगरेशन कुंजी से परिभाषा को निरपेक्ष निष्पादन योग्य पर इंगित करें।
+shell_selection.help.environment = { $variable } की प्रविष्टियाँ शून्य से क्रमांकित करके इस आदेश से सूचीबद्ध करें: { $command }

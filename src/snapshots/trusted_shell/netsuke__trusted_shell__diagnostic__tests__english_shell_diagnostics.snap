@@ -1,0 +1,46 @@
+---
+source: src/trusted_shell/diagnostic/tests/mod.rs
+expression: rendered
+---
+The shell "⁨dash⁩" is neither a built-in shell nor a shell declared by the operator.
+  help: Select a built-in shell supported on this host (⁨sh, bash, pwsh⁩), or declare one with the [[shells]] configuration key.
+The built-in shell "⁨powershell⁩" is not supported on this host.
+  help: Select a built-in shell supported on this host (⁨sh, bash, pwsh⁩), or declare one with the [[shells]] configuration key.
+Entry ⁨2⁩ of ⁨PATHEXT⁩ is empty after trimming spaces and tabs.
+  help: List the ⁨PATHEXT⁩ entries, numbered from zero, with: ⁨$env:PATHEXT -split ';'⁩
+Entry ⁨0⁩ of ⁨PATHEXT⁩ is not a valid extension.
+  help: List the ⁨PATHEXT⁩ entries, numbered from zero, with: ⁨$env:PATHEXT -split ';'⁩
+The value of ⁨PATHEXT⁩ is not valid Unicode.
+  help: List the ⁨PATHEXT⁩ entries, numbered from zero, with: ⁨$env:PATHEXT -split ';'⁩
+The value of ⁨PATHEXT⁩ contains a NUL character.
+  help: List the ⁨PATHEXT⁩ entries, numbered from zero, with: ⁨$env:PATHEXT -split ';'⁩
+The value of ⁨PATHEXT⁩ is empty.
+  help: List the ⁨PATHEXT⁩ entries, numbered from zero, with: ⁨$env:PATHEXT -split ';'⁩
+The trusted PATH is not set, so the shell "⁨dash⁩" cannot be resolved.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+No PATH entry is an admissible absolute directory, so the shell "⁨dash⁩" cannot be resolved. Skipped PATH entries: ⁨2 (1: empty; 2: not absolute)⁩.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+The executable "⁨pwsh⁩" for the shell "⁨pwsh⁩" is not in any admissible PATH directory. Skipped PATH entries: ⁨1 (0: quoted)⁩. First unusable entry: ⁨3 (permission denied)⁩.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+The trusted Windows PowerShell location for the shell "⁨powershell⁩" is unavailable on this host.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+The trusted Windows PowerShell executable for the shell "⁨powershell⁩" is missing at ⁨"/opt/powershell/pwsh"⁩.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+The trusted Windows PowerShell path for the shell "⁨powershell⁩" is not a regular file: ⁨"/opt/powershell/pwsh"⁩.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+The trusted Windows PowerShell path for the shell "⁨powershell⁩" could not be inspected.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+The executable "⁨/opt/dash⁩" for the shell "⁨dash⁩" does not exist.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+The executable "⁨/opt/dash⁩" for the shell "⁨dash⁩" cannot be executed: ⁨not a regular executable file⁩.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+The executable "⁨dir\\evil⁩" for the shell "⁨pwsh⁩" is not a safe Windows file name.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+Inspecting the executable "⁨/opt/dash⁩" for the shell "⁨dash⁩" failed.
+  help: Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+The shell definition at ⁨shells[0]⁩ names "⁨bash⁩", which is a built-in shell.
+  help: Select a built-in shell supported on this host (⁨sh, bash, pwsh⁩), or declare one with the [[shells]] configuration key.
+The shell definition at ⁨shells[2]⁩ names "⁨dash⁩", which an earlier definition already declares.
+  help: Select a built-in shell supported on this host (⁨sh, bash, pwsh⁩), or declare one with the [[shells]] configuration key.
+The shell definition at ⁨shells[1]⁩ names "⁨dash⁩", but its executable is not a valid spelling on this host.
+  help: Select a built-in shell supported on this host (⁨sh, bash, pwsh⁩), or declare one with the [[shells]] configuration key.

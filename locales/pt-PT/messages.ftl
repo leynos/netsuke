@@ -545,3 +545,37 @@ status.tool.check = Verificação
 config.discovery.dangling_link = o destino da ligação simbólica está ausente.
 config.discovery.present_without_layer = a entrada existe mas não forneceu qualquer camada de configuração.
 config.discovery.inspection_failed = não foi possível inspecionar a entrada.
+
+# Resolução de shell de confiança. Os tokens de seletor são identificadores de diagnóstico em minúsculas; a prosa em torno deles é traduzida, e os marcadores contêm fragmentos gerados pelo programa cujas palavras internas permanecem identificadores.
+shell_selection.unknown = O shell «{ $name }» não é um shell integrado nem um shell declarado pelo operador.
+shell_selection.unsupported = O shell integrado «{ $name }» não é suportado neste anfitrião.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] O PATH de confiança não está definido, pelo que o shell «{ $name }» não pode ser resolvido.
+    [no_admissible] Nenhuma entrada do PATH é um diretório absoluto admissível, pelo que o shell «{ $name }» não pode ser resolvido. Entradas do PATH ignoradas: { $skipped }.
+    [not_on_search_path] O executável «{ $executable }» do shell «{ $name }» não está em nenhum diretório PATH admissível. Entradas do PATH ignoradas: { $skipped }. Primeira entrada inutilizável: { $first_unusable }.
+    [system_location_directory] A localização de confiança do Windows PowerShell para o shell «{ $name }» não está disponível neste anfitrião.
+    [system_location_missing] O executável de confiança do Windows PowerShell para o shell «{ $name }» está em falta em { $expected }.
+    [system_location_not_regular] O caminho de confiança do Windows PowerShell para o shell «{ $name }» não é um ficheiro normal: { $expected }.
+    [system_location_inspection] Não foi possível inspecionar o caminho de confiança do Windows PowerShell para o shell «{ $name }».
+    [missing] O executável «{ $executable }» do shell «{ $name }» não existe.
+    [unusable] O executável «{ $executable }» do shell «{ $name }» não pode ser executado: { $reason }.
+    [unsafe_name] O executável «{ $executable }» do shell «{ $name }» não é um nome de ficheiro do Windows seguro.
+   *[inspection] A inspeção do executável «{ $executable }» do shell «{ $name }» falhou.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] A definição de shell em { $key } nomeia «{ $name }», que é um shell integrado.
+    [duplicate] A definição de shell em { $key } nomeia «{ $name }», que uma definição anterior já declara.
+   *[spelling] A definição de shell em { $key } nomeia «{ $name }», mas o respetivo executável não é uma grafia válida neste anfitrião.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] O valor de { $variable } não é Unicode válido.
+    [nul] O valor de { $variable } contém um caráter NUL.
+   *[empty] O valor de { $variable } está vazio.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] A entrada { $index } de { $variable } está vazia após remover espaços e tabulações.
+   *[malformed] A entrada { $index } de { $variable } não é uma extensão válida.
+}
+shell_selection.help.registry = Selecione um shell integrado suportado neste anfitrião ({ $builtins }) ou declare um com a chave de configuração [[shells]].
+shell_selection.help.install = Instale o programa que o shell nomeia ou aponte a definição para um executável absoluto com a chave de configuração [[shells]].
+shell_selection.help.environment = Enumere as entradas de { $variable }, numeradas a partir de zero, com: { $command }

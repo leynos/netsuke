@@ -543,3 +543,37 @@ status.tool.check = Prüfung
 config.discovery.dangling_link = das Ziel des symbolischen Links fehlt.
 config.discovery.present_without_layer = der Eintrag ist vorhanden, lieferte aber keine Konfigurationsebene.
 config.discovery.inspection_failed = der Eintrag konnte nicht geprüft werden.
+
+# Vertrauenswürdige Shell-Auflösung. Die Selektor-Token sind kleingeschriebene Diagnosebezeichner; die Prosa darum herum wird übersetzt, und die Platzhalter enthalten programmgerenderte Fragmente, deren interne Wörter Bezeichner bleiben.
+shell_selection.unknown = Die Shell „{ $name }“ ist weder eine integrierte Shell noch eine vom Betreiber deklarierte Shell.
+shell_selection.unsupported = Die integrierte Shell „{ $name }“ wird auf diesem Host nicht unterstützt.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Der vertrauenswürdige PATH ist nicht gesetzt, daher kann die Shell „{ $name }“ nicht aufgelöst werden.
+    [no_admissible] Kein PATH-Eintrag ist ein zulässiges absolutes Verzeichnis, daher kann die Shell „{ $name }“ nicht aufgelöst werden. Übersprungene PATH-Einträge: { $skipped }.
+    [not_on_search_path] Die ausführbare Datei „{ $executable }“ für die Shell „{ $name }“ ist in keinem zulässigen PATH-Verzeichnis zu finden. Übersprungene PATH-Einträge: { $skipped }. Erster unbrauchbarer Eintrag: { $first_unusable }.
+    [system_location_directory] Der vertrauenswürdige Windows PowerShell-Speicherort für die Shell „{ $name }“ ist auf diesem Host nicht verfügbar.
+    [system_location_missing] Die vertrauenswürdige ausführbare Windows PowerShell-Datei für die Shell „{ $name }“ fehlt unter { $expected }.
+    [system_location_not_regular] Der vertrauenswürdige Windows PowerShell-Pfad für die Shell „{ $name }“ ist keine reguläre Datei: { $expected }.
+    [system_location_inspection] Der vertrauenswürdige Windows PowerShell-Pfad für die Shell „{ $name }“ konnte nicht geprüft werden.
+    [missing] Die ausführbare Datei „{ $executable }“ für die Shell „{ $name }“ existiert nicht.
+    [unusable] Die ausführbare Datei „{ $executable }“ für die Shell „{ $name }“ kann nicht ausgeführt werden: { $reason }.
+    [unsafe_name] Die ausführbare Datei „{ $executable }“ für die Shell „{ $name }“ ist kein sicherer Windows-Dateiname.
+   *[inspection] Das Prüfen der ausführbaren Datei „{ $executable }“ für die Shell „{ $name }“ ist fehlgeschlagen.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Die Shell-Definition unter { $key } benennt „{ $name }“, eine integrierte Shell.
+    [duplicate] Die Shell-Definition unter { $key } benennt „{ $name }“, die bereits eine frühere Definition deklariert.
+   *[spelling] Die Shell-Definition unter { $key } benennt „{ $name }“, aber ihre ausführbare Datei ist auf diesem Host keine gültige Schreibweise.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Der Wert von { $variable } ist kein gültiges Unicode.
+    [nul] Der Wert von { $variable } enthält ein NUL-Zeichen.
+   *[empty] Der Wert von { $variable } ist leer.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Eintrag { $index } von { $variable } ist nach dem Entfernen von Leerzeichen und Tabulatoren leer.
+   *[malformed] Eintrag { $index } von { $variable } ist keine gültige Erweiterung.
+}
+shell_selection.help.registry = Wählen Sie eine auf diesem Host unterstützte integrierte Shell ({ $builtins }) oder deklarieren Sie eine mit dem Konfigurationsschlüssel [[shells]].
+shell_selection.help.install = Installieren Sie das Programm, das die Shell benennt, oder richten Sie die Definition mit dem Konfigurationsschlüssel [[shells]] auf eine absolute ausführbare Datei aus.
+shell_selection.help.environment = Listen Sie die Einträge von { $variable } ab null auf mit: { $command }
