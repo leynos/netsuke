@@ -428,7 +428,7 @@ a failure; record infrastructure faults separately from semantic failures.
   argument is omitted. Regressions:
   `scan::tests::a_default_cannot_hide_a_recursive_call`,
   `scan::tests::a_self_named_default_may_recurse`, and
-  `installation::a_stand_in_default_cannot_call_the_public_name`. The header
+  `rejection::a_stand_in_default_cannot_call_the_public_name`. The header
   status is `BLOCKED` while D16 and D23 await plan-owner acceptance, per the
   plan's milestone rule that an unapproved deviation sets `Status: BLOCKED`.
   With the signature check and its regressions, that candidate measured 28 code
@@ -714,7 +714,7 @@ Entries are by the planning agent unless stated otherwise.
   `rebinding::spy_wrappers_pass_through_and_observe`,
   `call_shapes::spy_preserves_the_baseline_outcome`,
   `installation::a_failing_stand_in_leaves_the_environment_unchanged`,
-  `installation::invalid_installations_are_rejected`,
+  `rejection::invalid_installations_are_rejected`,
   `recursion::recursion_limit_parity`,
   `controls::negative_controls_are_rejected_by_the_verdict`,
   `telemetry::spied_template_path_emits_no_invocation_metric`, and
