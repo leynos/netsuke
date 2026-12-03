@@ -127,17 +127,8 @@ impl Entry {
                     .context("write plain file")?;
                 Ok(plain)
             }
-            Self::SymlinkToExecutable => {
-                write_exec(root.as_std_path(), "tool")?;
-                let link = root.join("link");
-                test_fs::symlink(root.join("tool"), &link).context("create symlink")?;
-                Ok(link)
-            }
-            Self::DanglingSymlink => {
-                let link = root.join("dangling");
-                test_fs::symlink(root.join("absent"), &link).context("create symlink")?;
-                Ok(link)
-            }
+            Self::SymlinkToExecutable => stage_link_to_executable(root),
+            Self::DanglingSymlink => stage_dangling_link(root),
             Self::BelowFile => {
                 let file = root.join("file");
                 test_fs::write(file.as_std_path(), b"contents").context("write file")?;
@@ -164,6 +155,35 @@ impl Entry {
             }
         }
     }
+}
+
+/// Stage a symbolic link to an executable beneath `root`.
+#[cfg(unix)]
+fn stage_link_to_executable(root: &Utf8Path) -> Result<Utf8PathBuf> {
+    write_exec(root.as_std_path(), "tool")?;
+    let link = root.join("link");
+    test_fs::symlink(root.join("tool"), &link).context("create symlink")?;
+    Ok(link)
+}
+
+/// Symbolic-link staging is Unix-only; the case is skipped on other hosts.
+#[cfg(not(unix))]
+fn stage_link_to_executable(_root: &Utf8Path) -> Result<Utf8PathBuf> {
+    anyhow::bail!("symbolic-link staging is Unix-only")
+}
+
+/// Stage a dangling symbolic link beneath `root`.
+#[cfg(unix)]
+fn stage_dangling_link(root: &Utf8Path) -> Result<Utf8PathBuf> {
+    let link = root.join("dangling");
+    test_fs::symlink(root.join("absent"), &link).context("create symlink")?;
+    Ok(link)
+}
+
+/// Symbolic-link staging is Unix-only; the case is skipped on other hosts.
+#[cfg(not(unix))]
+fn stage_dangling_link(_root: &Utf8Path) -> Result<Utf8PathBuf> {
+    anyhow::bail!("symbolic-link staging is Unix-only")
 }
 
 /// Classify each staged entry through the production inspection.
