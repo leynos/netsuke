@@ -41,4 +41,3 @@ mod terminal_text;
 #[cfg(test)]
 pub(crate) mod test_tracing_capture;
 pub mod theme;
-mod trusted_shell;
