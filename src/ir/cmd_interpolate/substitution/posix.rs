@@ -8,15 +8,15 @@
 use super::super::invalid_heredoc_boundary_error;
 use super::super::invalid_heredoc_delimiter_error;
 use super::super::posix_lexical::{
-    EscapeBeforeMarker, HeredocBoundary, HeredocDeclaration, InertCharacterOutcome, NewlineContext,
+    HeredocBoundary, HeredocDeclaration, HeredocRenderError, InertCharacterOutcome, NewlineContext,
     PosixCharacter, SourceChar, ansic_quote_is_ambiguous, backslash_escapes_marker,
 };
 use super::{
-    IrGenError, MarkerProtection, QuoteContext, RejectionReason, SubstitutionTraversal,
-    invalid_command_error,
+    BindingCharge, IrGenError, MarkerProtection, QuoteContext, RejectionReason,
+    SubstitutionTraversal, invalid_command_error,
 };
 
-impl SubstitutionTraversal<'_, '_> {
+impl SubstitutionTraversal<'_, '_, '_> {
     /// Preserve POSIX shell syntax while lowering context-safe recipe markers.
     ///
     /// A newline that ends a comment is offered to the pending-heredoc queue
@@ -204,12 +204,19 @@ impl SubstitutionTraversal<'_, '_> {
         };
         let declaration = self
             .posix_lexical
-            .append_heredoc_declaration(&mut character, self.bindings)
-            .map_err(|EscapeBeforeMarker| {
-                invalid_command_error(
+            .append_heredoc_declaration(
+                &mut character,
+                BindingCharge {
+                    bindings: self.charge.bindings,
+                    budget: &mut *self.charge.budget,
+                },
+            )
+            .map_err(|render_error| match render_error {
+                HeredocRenderError::Escape(_) => invalid_command_error(
                     self.template.to_owned(),
                     RejectionReason::EscapeBeforeMarker,
-                )
+                ),
+                HeredocRenderError::Budget(error) => error,
             })?;
         match declaration {
             HeredocDeclaration::NotADeclaration => {}

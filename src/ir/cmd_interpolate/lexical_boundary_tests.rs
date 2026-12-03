@@ -19,15 +19,23 @@ fn commands_and_scripts_reject_markers_after_unicode_boundaries(#[case] template
         RecipeShell::PowerShell,
     );
 
-    let script_error = interpolate_script_with_bindings(&template, &bindings)
-        .expect_err("PowerShell script markers after Unicode boundaries must fail closed");
+    let script_error = interpolate_script_with_bindings(
+        &template,
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect_err("PowerShell script markers after Unicode boundaries must fail closed");
     assert!(matches!(
         script_error,
         IrGenError::InvalidCommand { command, .. } if command == template
     ));
 
-    let command_error = interpolate_command_with_bindings(&template, &bindings)
-        .expect_err("PowerShell command markers after Unicode boundaries must fail closed");
+    let command_error = interpolate_command_with_bindings(
+        &template,
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect_err("PowerShell command markers after Unicode boundaries must fail closed");
     assert!(matches!(
         command_error,
         IrGenError::InvalidCommand { command, .. } if command == template
@@ -42,8 +50,12 @@ fn power_shell_commands_reject_markers_after_typographic_here_string_footers() {
         RecipeShell::PowerShell,
     );
     let template = format!("@'\n’@ + \"\n'@\nWrite-Output {INS_TOKEN}\n\"");
-    let error = interpolate_command_with_bindings(&template, &bindings)
-        .expect_err("a marker after an unsupported here-string footer must fail closed");
+    let error = interpolate_command_with_bindings(
+        &template,
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect_err("a marker after an unsupported here-string footer must fail closed");
 
     assert!(matches!(
         error,

@@ -18,22 +18,25 @@ use crate::localization::{self, keys};
 use crate::recipe_shell::RecipeShell;
 
 use self::command_resolution::{resolve_command, resolve_script};
+use super::super::cmd_interpolate::RecipeExpansionBudget;
 #[cfg(kani)]
 use super::super::graph::EdgeId;
 use super::super::graph::{Action, BuildEdge, BuildGraph, IrGenError, IrHashMap};
 
 mod command_resolution;
+
 mod sort_utils;
 
 /// The `{{ ins }}`/`{{ outs }}` substitution views for one action under construction.
-#[derive(Clone, Copy)]
-pub(super) struct ActionBindings<'a> {
+pub(super) struct ActionBindings<'a, 'budget> {
     /// Paths the target's recipe consumes via `{{ ins }}`.
     pub(super) inputs: &'a [Utf8PathBuf],
     /// Paths the target's recipe produces via `{{ outs }}`.
     pub(super) outputs: &'a [Utf8PathBuf],
     /// Shell-specific lowering context for recipe paths in the legacy recipe.
     pub(super) shell: RecipeShell,
+    /// Shared ceiling for the delayed binding appends this action charges.
+    pub(super) budget: &'budget mut RecipeExpansionBudget,
 }
 
 /// Register one action under its content hash, deduplicating identical ones.
@@ -44,12 +47,15 @@ pub(super) struct ActionBindings<'a> {
 /// # Errors
 ///
 /// Returns [`IrGenError::ActionSerialisation`] when the action cannot be
-/// hashed or serialized.
+/// hashed or serialized, or
+/// [`IrGenError::RecipeExpansionBudgetExceeded`] when delayed binding expansion
+/// exhausts the lowering pass's shared ceiling. The recipe is resolved before
+/// the action hash is consulted, so equivalent actions are charged separately.
 pub(super) fn register_action(
     actions: &mut IrHashMap<String, Action>,
     recipe: Recipe,
     description: Option<&str>,
-    bindings: ActionBindings<'_>,
+    bindings: ActionBindings<'_, '_>,
 ) -> Result<String, IrGenError> {
     let action = Action {
         recipe: resolve_recipe(recipe, bindings)?,
@@ -78,7 +84,7 @@ pub(super) fn register_action(
 }
 
 /// Resolves action bindings in the recipe variant supplied by a manifest.
-fn resolve_recipe(recipe: Recipe, bindings: ActionBindings<'_>) -> Result<Recipe, IrGenError> {
+fn resolve_recipe(recipe: Recipe, bindings: ActionBindings<'_, '_>) -> Result<Recipe, IrGenError> {
     match recipe {
         Recipe::Command {
             command, isolation, ..

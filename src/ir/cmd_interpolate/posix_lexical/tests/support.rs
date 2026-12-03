@@ -5,7 +5,7 @@
 //! free to describe only the case it pins.
 
 use super::super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeShell,
+    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeExpansionBudget, RecipeShell,
     interpolate_command_with_bindings, interpolate_script_with_bindings,
 };
 use super::Interpolator;
@@ -106,7 +106,7 @@ pub(super) fn assert_output(
     let bindings = hostile_posix_bindings();
     for interpolate in interpolators.select() {
         assert_eq!(
-            interpolate(template, &bindings).expect(context),
+            interpolate(template, &bindings, &mut RecipeExpansionBudget::default()).expect(context),
             expected,
             "{context}"
         );
@@ -122,7 +122,8 @@ pub(super) fn assert_output(
 pub(super) fn assert_both_reject(template: &str, context: &str) {
     let bindings = hostile_posix_bindings();
     for interpolate in both_interpolators() {
-        let error = interpolate(template, &bindings).expect_err(context);
+        let error = interpolate(template, &bindings, &mut RecipeExpansionBudget::default())
+            .expect_err(context);
         assert!(
             matches!(error, IrGenError::AmbiguousSubstitutionBoundary { .. }),
             "{context}: unexpected error {error:?}"

@@ -233,6 +233,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = असमर्थि�
 ir.unplaced_case = असमर्थित कमांड प्रतिस्थापन: मान्य कमांड स्थिति के बाहर 'case' (इसे प्रतिस्थापन में पहले, विभाजक के बाद या ब्रेस समूह के आरंभ में लिखें)।
 ir.ambiguous_substitution_boundary = वर्ण { $position } पर अस्पष्ट कमांड प्रतिस्थापन सीमा; प्रतिस्थापन के समापन कोष्ठक को अगले '#' से अलग करें।
 ir.unfinished_power_shell_region = PowerShell कमांड-सूची प्रविष्टि { $entry } { $region } के भीतर समाप्त होती है; क्षेत्र को बंद करें या प्रविष्टि को अगली के साथ मिलाएँ।
+ir.recipe_expansion_budget_exceeded = रेसिपी विस्तार मैनिफ़ेस्ट बाइट बजट की सीमा { $limit } से अधिक हो गया।
 
 # Ninja निर्माण की त्रुटियाँ।
 ninja_gen.missing_action = किसी बिल्ड किनारे द्वारा संदर्भित क्रिया “{ $id }” अनुपस्थित है।

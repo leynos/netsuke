@@ -1,0 +1,7 @@
+netsuke_version: '1.0.0'
+targets:
+  - name: out
+    script: |
+      cat <<{{ outs }}
+      body
+      out

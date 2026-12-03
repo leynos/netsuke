@@ -84,8 +84,12 @@ fn analyse(
     let mut on_stage = super::stage_reporting_callback(reporter);
     let budget_limits = cli.manifest_budget_limits()?;
     let loaded = generation::load_manifest_with_source(&path, budget_limits, Some(&mut on_stage))?;
-    let graph = BuildGraph::from_manifest(&loaded.manifest)
-        .context(localization::message(keys::RUNNER_CONTEXT_BUILD_GRAPH))?;
+    let graph = BuildGraph::from_manifest_for_shell_with_limits(
+        &loaded.manifest,
+        crate::recipe_shell::RecipeShell::host_default(),
+        &budget_limits,
+    )
+    .context(localization::message(keys::RUNNER_CONTEXT_BUILD_GRAPH))?;
     report_pipeline_stage(reporter, PipelineStage::IrGenerationValidation, None);
     let outcome = lint::analyse(
         lint::Request {

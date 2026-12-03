@@ -80,8 +80,12 @@ fn power_shell_scripts_preserve_expression_hashes_inside_argument_tokens(
 #[test]
 fn power_shell_scripts_handle_repeated_operator_hashes_without_prefix_rescans() {
     let template = "a+#".repeat(20_000);
-    let interpolated = interpolate_script_with_bindings(&template, &script_bindings())
-        .expect("unassigned operator hashes remain ordinary script text");
+    let interpolated = interpolate_script_with_bindings(
+        &template,
+        &script_bindings(),
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("unassigned operator hashes remain ordinary script text");
 
     assert_eq!(interpolated, template);
 }

@@ -235,6 +235,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = nepodporovaná hranice 
 ir.unplaced_case = Nepodporovaná substituce příkazu: 'case' mimo rozpoznanou pozici příkazu (napište jej jako první v substituci, po oddělovači nebo na začátku skupiny ve složených závorkách).
 ir.ambiguous_substitution_boundary = Nejednoznačná hranice substituce příkazu na znaku { $position }; oddělte uzavírací závorku substituce od následujícího '#'.
 ir.unfinished_power_shell_region = Položka { $entry } seznamu příkazů PowerShell končí uvnitř { $region }; uzavřete oblast nebo slučte položku s následující.
+ir.recipe_expansion_budget_exceeded = Rozšíření receptu překročilo bajtový rozpočet manifestu při limitu { $limit }.
 
 # Chyby při generování souborů Ninja.
 ninja_gen.missing_action = Chybí akce „{ $id }“, na kterou odkazuje hrana sestavení.

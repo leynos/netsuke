@@ -1,7 +1,7 @@
 //! Translate domain budget failures at the manifest evaluation boundary.
 
 use super::super::jinja_macros::telemetry;
-use super::ManifestBudgetExhaustion;
+use super::{ManifestBudgetExhaustion, ManifestBudgetKind, ManifestBudgetStage};
 use crate::localization::{self, LocalizedMessage, keys};
 use minijinja::{Error, ErrorKind};
 
@@ -58,6 +58,29 @@ pub(crate) fn budget_exhaustion_message(error: &anyhow::Error) -> Option<Localiz
         .chain()
         .find_map(|source| source.downcast_ref::<ManifestBudgetExhaustion>())
         .map(exhaustion_message)
+}
+
+/// Describe delayed recipe expansion using only fixed vocabulary and its limit.
+pub(crate) fn recipe_expansion_message(limit: u64) -> LocalizedMessage {
+    exhaustion_message(&ManifestBudgetExhaustion {
+        kind: ManifestBudgetKind::RecipeExpansionBytes,
+        stage: ManifestBudgetStage::GraphConstruction,
+        limit,
+    })
+}
+
+/// Record delayed recipe-expansion exhaustion for a full build load.
+///
+/// Manifest-query loads suppress build usage telemetry (ADR-0050 Addendum E),
+/// so the runner calls this only when the selected command records that
+/// telemetry. Returns the closed stage and budget labels so the caller can
+/// emit one warning with the same vocabulary without reaching into the budget
+/// types.
+pub(crate) fn record_recipe_expansion_exhaustion() -> (&'static str, &'static str) {
+    let stage = ManifestBudgetStage::GraphConstruction.as_str();
+    let budget = ManifestBudgetKind::RecipeExpansionBytes.as_str();
+    telemetry::record_budget_exhaustion(stage, budget);
+    (stage, budget)
 }
 
 /// Describe exhaustion using only fixed stage vocabulary and its numeric limit.

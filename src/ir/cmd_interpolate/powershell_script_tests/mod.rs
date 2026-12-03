@@ -35,7 +35,11 @@ impl ScriptScenario {
     /// Run one interpolation case and verify its declared outcome.
     fn verify(self) {
         let bindings = CommandBindings::new(&self.inputs, &self.outputs, self.shell);
-        let actual = interpolate_script_with_bindings(&self.template, &bindings);
+        let actual = interpolate_script_with_bindings(
+            &self.template,
+            &bindings,
+            &mut RecipeExpansionBudget::default(),
+        );
         match self.expectation {
             ScriptExpectation::Reject => {
                 let error = actual.expect_err("the script scenario must reject its marker");

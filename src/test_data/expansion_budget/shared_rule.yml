@@ -1,0 +1,11 @@
+netsuke_version: '1.0.0'
+rules:
+  - name: copy
+    command: 'cp {{ ins }} {{ outs }}'
+targets:
+  - name: out1
+    sources: [a]
+    rule: copy
+  - name: out2
+    sources: [b]
+    rule: copy

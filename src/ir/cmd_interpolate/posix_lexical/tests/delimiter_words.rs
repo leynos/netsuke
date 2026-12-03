@@ -5,8 +5,8 @@
 //! the quote-removal and rejection contracts the tracker builds on.
 
 use super::super::super::{
-    CommandBindings, INS_TOKEN, OUTS_TOKEN, RecipeShell, interpolate_command_with_bindings,
-    interpolate_script_with_bindings,
+    CommandBindings, INS_TOKEN, OUTS_TOKEN, RecipeExpansionBudget, RecipeShell,
+    interpolate_command_with_bindings, interpolate_script_with_bindings,
 };
 use super::super::{DelimiterRejection, delimiter::parse_delimiter};
 
@@ -37,8 +37,16 @@ fn unicode_whitespace_stays_inside_a_heredoc_delimiter(#[case] separator: char) 
         format!("cat <<{terminator}\nbody\nEOF\n{INS_TOKEN}\n{terminator}\necho {OUTS_TOKEN}");
     let expected = format!("cat <<{terminator}\nbody\nEOF\n{INS_TOKEN}\n{terminator}\necho output");
     for lowered in [
-        interpolate_command_with_bindings(&template, &bindings),
-        interpolate_script_with_bindings(&template, &bindings),
+        interpolate_command_with_bindings(
+            &template,
+            &bindings,
+            &mut RecipeExpansionBudget::default(),
+        ),
+        interpolate_script_with_bindings(
+            &template,
+            &bindings,
+            &mut RecipeExpansionBudget::default(),
+        ),
     ] {
         assert_eq!(
             lowered.expect("a Unicode separator must remain inside the delimiter"),

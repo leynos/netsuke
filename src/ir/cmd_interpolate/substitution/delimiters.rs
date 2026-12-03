@@ -16,7 +16,7 @@ use super::super::posix_lexical::SubstitutionKind;
 use super::{IrGenError, SubstitutionTraversal};
 use crate::recipe_shell::RecipeShell;
 
-impl SubstitutionTraversal<'_, '_> {
+impl SubstitutionTraversal<'_, '_, '_> {
     /// Track `$()` nesting and preserve its delimiters before marker handling.
     pub(super) fn append_command_substitution_delimiter(
         &mut self,
@@ -94,7 +94,7 @@ impl SubstitutionTraversal<'_, '_> {
     /// splicing it, so the scan reads the source contiguously. POSIX and Bash
     /// always check, with continuations spliced away.
     fn reject_ambiguous_boundary(&self, boundary: &SubstitutionBoundary) -> Result<(), IrGenError> {
-        let source = if self.bindings.shell == RecipeShell::PowerShell {
+        let source = if self.charge.bindings.shell == RecipeShell::PowerShell {
             if !self.matches_unquoted_quote_context() {
                 return Ok(());
             }

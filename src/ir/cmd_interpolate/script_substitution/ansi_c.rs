@@ -7,7 +7,7 @@
 use super::super::posix_lexical::AnsiCCharacter;
 use super::{ScriptSubstitutionTraversal, ShellQuoteContext};
 
-impl ScriptSubstitutionTraversal<'_, '_> {
+impl ScriptSubstitutionTraversal<'_, '_, '_> {
     /// Open or close an ANSI-C string, reporting whether it decided the character.
     ///
     /// A dollar followed by a quote opens the region before the ordinary quote

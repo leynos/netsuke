@@ -232,6 +232,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = ranh giới heredoc kh�
 ir.unplaced_case = Thay thế lệnh không được hỗ trợ: 'case' nằm ngoài vị trí lệnh được nhận diện (hãy viết nó đầu tiên trong phần thay thế, sau dấu phân cách hoặc ở đầu nhóm dấu ngoặc nhọn).
 ir.ambiguous_substitution_boundary = Ranh giới thay thế lệnh không rõ ràng tại ký tự { $position }; hãy tách dấu ngoặc đóng của phần thay thế khỏi '#' theo sau.
 ir.unfinished_power_shell_region = Mục { $entry } trong danh sách lệnh PowerShell kết thúc bên trong { $region }; hãy đóng vùng đó hoặc gộp mục với mục tiếp theo.
+ir.recipe_expansion_budget_exceeded = Việc mở rộng công thức đã vượt quá ngân sách byte của tệp kê khai tại giới hạn { $limit }.
 
 # Lỗi khi tạo tệp Ninja.
 ninja_gen.missing_action = Thiếu hành động “{ $id }” mà một cạnh dựng tham chiếu.

@@ -42,7 +42,7 @@ impl PowerShellLexicalState {
     }
 }
 
-impl SubstitutionTraversal<'_, '_> {
+impl SubstitutionTraversal<'_, '_, '_> {
     /// Report whether an unquoted hash begins a PowerShell comment token.
     pub(super) fn is_unquoted_comment_start(
         &self,

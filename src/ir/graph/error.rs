@@ -270,4 +270,33 @@ pub enum IrGenError {
         /// Localized error message.
         message: LocalizedMessage,
     },
+
+    /// Raised when delayed path-placeholder expansion exhausts its byte budget.
+    ///
+    /// Manifest rendering bounds the template text, but each accepted
+    /// `{{ ins }}` or `{{ outs }}` marker is later replaced by a complete path
+    /// list. The variant retains only the configured ceiling: command text and
+    /// path data are manifest-controlled and never appear in the diagnostic.
+    ///
+    /// ```
+    /// use netsuke::ir::IrGenError;
+    /// use netsuke::localization::{self, keys};
+    ///
+    /// let err = IrGenError::RecipeExpansionBudgetExceeded {
+    ///     limit: 64,
+    ///     message: localization::message(keys::IR_RECIPE_EXPANSION_BUDGET_EXCEEDED)
+    ///         .with_arg("limit", 64),
+    /// };
+    /// assert!(matches!(
+    ///     err,
+    ///     IrGenError::RecipeExpansionBudgetExceeded { limit, .. } if limit == 64
+    /// ));
+    /// ```
+    #[error("{message}")]
+    RecipeExpansionBudgetExceeded {
+        /// Configured rendered-manifest byte ceiling.
+        limit: u64,
+        /// Localized error message.
+        message: LocalizedMessage,
+    },
 }

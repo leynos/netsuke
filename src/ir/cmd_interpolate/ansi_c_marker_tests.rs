@@ -33,8 +33,16 @@ impl Lowering {
     /// Lower one template through this traversal.
     fn lower(self, template: &str, bindings: &CommandBindings) -> Result<String, IrGenError> {
         match self {
-            Self::Command => interpolate_command_with_bindings(template, bindings),
-            Self::Script => interpolate_script_with_bindings(template, bindings),
+            Self::Command => interpolate_command_with_bindings(
+                template,
+                bindings,
+                &mut RecipeExpansionBudget::default(),
+            ),
+            Self::Script => interpolate_script_with_bindings(
+                template,
+                bindings,
+                &mut RecipeExpansionBudget::default(),
+            ),
         }
     }
 }
@@ -207,8 +215,12 @@ fn ansi_c_lookbehind_keeps_the_surrounding_quote_context(
 fn placeholder_separates_ansi_c_lookbehind(#[case] shell: RecipeShell) {
     let bindings = ansi_c_leading_bindings(shell);
     let template = format!("echo ${INS_TOKEN}$'{OUTS_TOKEN}'");
-    let error = interpolate_script_with_bindings(&template, &bindings)
-        .expect_err("a placeholder must not let `$$` parity hide the ANSI-C opener");
+    let error = interpolate_script_with_bindings(
+        &template,
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect_err("a placeholder must not let `$$` parity hide the ANSI-C opener");
     assert!(
         matches!(
             error,

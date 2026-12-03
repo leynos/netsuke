@@ -235,6 +235,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = nieobsługiwana granica
 ir.unplaced_case = Nieobsługiwane podstawienie polecenia: 'case' poza rozpoznaną pozycją polecenia (napisz je najpierw w podstawieniu, po separatorze lub na początku grupy nawiasów klamrowych).
 ir.ambiguous_substitution_boundary = Niejednoznaczna granica podstawienia polecenia na znaku { $position }; oddziel zamykający nawias podstawienia od następnego '#'.
 ir.unfinished_power_shell_region = Wpis { $entry } listy poleceń programu PowerShell kończy się wewnątrz { $region }; zamknij obszar lub połącz wpis z następnym.
+ir.recipe_expansion_budget_exceeded = Rozwinięcie receptury przekroczyło budżet bajtów manifestu przy limicie { $limit }.
 
 # Błędy generowania plików Ninja.
 ninja_gen.missing_action = Brakuje działania „{ $id }”, do którego odwołuje się krawędź budowania.

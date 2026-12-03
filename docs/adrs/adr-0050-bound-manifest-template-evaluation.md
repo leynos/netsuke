@@ -400,6 +400,52 @@ This addendum narrows the exposure for one filter. It does not discharge the
 internal macro and capture buffering gap that Addenda A–D record, and it does
 not change the guarantee those addenda state.
 
+## Addendum I: Delayed path-placeholder expansion account (2026-12-02)
+
+[#978](https://github.com/leynos/netsuke/issues/978) reported that delayed
+`{{ ins }}` and `{{ outs }}` expansion multiplied rendered template bytes
+without a bound: rendering leaves a short internal marker where a recipe writes
+the placeholder, and lowering later replaces each accepted marker with its
+complete encoded path list.
+
+The decision adds an IR-owned `RecipeExpansionBudget`, seeded from
+`rendered_manifest_bytes` and shared by every command, target, and action in
+one lowering pass. Lowering charges every binding append before it writes the
+binding, so a refused append does not allocate; only appended binding bytes are
+charged because literal template text was already bounded by rendering.
+Charging happens before action deduplication, so equivalent actions pay
+separately. The per-value and expanded-entry ceilings continue to bound the
+per-target template copies that carry the markers, while this counter bounds
+the multiplication that happens when markers become path lists.
+
+`BuildGraph::from_manifest_for_shell_with_limits` accepts the limits, and the
+build, generate, check, and help-targets graph-validation paths pass the
+effective ceiling. The existing constructors retain the default ceiling.
+Exhaustion is promoted at the runner boundary to the redacted
+`Manifest resource budget exhausted` diagnostic with stage `graph_construction`
+and the numeric limit. For a build or generate load, the same boundary records
+one `netsuke_manifest_budget_exhausted_total` count labelled
+`stage="graph_construction"` and `budget="recipe_expansion_bytes"`, emits one
+bounded warning with those fields and the limit, and the build path labels the
+failure `error_category="recipe_expansion_budget_exceeded"`. Manifest-query
+loads keep the redacted diagnostic but suppress the counter and warning, as
+Addendum E requires.
+
+Manifest-query rendering preserves recipe bodies verbatim instead of replacing
+`{{ ins }}` and `{{ outs }}` with the internal marker, so query graph
+validation does not charge those template spellings. The effective limits still
+govern the query paths, and the query command tests exercise that wiring with
+the rendered marker spelling.
+
+Residual constraints:
+
+- The budget bounds delayed binding bytes, not the resolved recipe text or the
+  action hash's memory use.
+- A refusal stops lowering at the first charge that does not fit; it does not
+  report the full expansion that would have been produced.
+- The counter and warning are emitted after lowering fails, so a refused query
+  or build does not expose how many targets were processed before the charge.
+
 ## References
 
 - [#651](https://github.com/leynos/netsuke/issues/651) and

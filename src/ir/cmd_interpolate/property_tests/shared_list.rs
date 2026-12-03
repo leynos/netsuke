@@ -8,8 +8,8 @@
 use proptest::prelude::*;
 
 use super::super::{
-    CommandBindings, INS_TOKEN, IrGenError, PowerShellListCarry, RecipeShell,
-    interpolate_shared_power_shell_entry,
+    BindingCharge, CommandBindings, INS_TOKEN, IrGenError, PowerShellListCarry,
+    RecipeExpansionBudget, RecipeShell, interpolate_shared_power_shell_entry,
 };
 use super::support::power_shell_path_strategy;
 
@@ -116,9 +116,13 @@ proptest! {
         let inputs = [input];
         let outputs = [camino::Utf8PathBuf::from("out.txt")];
         let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::PowerShell);
+        let mut budget = RecipeExpansionBudget::default();
         let error = interpolate_shared_power_shell_entry(
             region,
-            &bindings,
+            BindingCharge {
+                bindings: &bindings,
+                budget: &mut budget,
+            },
             PowerShellListCarry::new(),
             1,
         )
@@ -154,12 +158,23 @@ proptest! {
         let inputs = [input];
         let outputs = [camino::Utf8PathBuf::from("out.txt")];
         let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::PowerShell);
-        let (_, carry) =
-            interpolate_shared_power_shell_entry(neutral, &bindings, PowerShellListCarry::new(), 1)
-                .expect("a neutral entry should interpolate");
+        let mut budget = RecipeExpansionBudget::default();
+        let (_, carry) = interpolate_shared_power_shell_entry(
+            neutral,
+            BindingCharge {
+                bindings: &bindings,
+                budget: &mut budget,
+            },
+            PowerShellListCarry::new(),
+            1,
+        )
+        .expect("a neutral entry should interpolate");
         let (interpolated, _) = interpolate_shared_power_shell_entry(
             &format!("Copy-Item {INS_TOKEN}"),
-            &bindings,
+            BindingCharge {
+                bindings: &bindings,
+                budget: &mut budget,
+            },
             carry,
             2,
         )
@@ -203,8 +218,13 @@ proptest! {
         let mut carry = PowerShellListCarry::new();
         let mut accepted = 0;
         let mut rejection = None;
+        let mut budget = RecipeExpansionBudget::default();
         for (index, entry) in sequence.iter().enumerate() {
-            match interpolate_shared_power_shell_entry(&entry.text(), &bindings, carry, index + 1) {
+            let charge = BindingCharge {
+                bindings: &bindings,
+                budget: &mut budget,
+            };
+            match interpolate_shared_power_shell_entry(&entry.text(), charge, carry, index + 1) {
                 Ok((interpolated, next)) => {
                     carry = next;
                     accepted += 1;

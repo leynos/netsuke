@@ -234,6 +234,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = limită heredoc neaccep
 ir.unplaced_case = Substituție de comandă neacceptată: 'case' în afara unei poziții de comandă recunoscute (scrieți-l primul în substituție, după un separator sau la începutul unui grup de acolade).
 ir.ambiguous_substitution_boundary = Limită ambiguă a substituției de comandă la caracterul { $position }; separați paranteza de închidere a substituției de '#' următor.
 ir.unfinished_power_shell_region = Intrarea { $entry } din lista de comenzi PowerShell se termină în interiorul { $region }; închideți regiunea sau îmbinați intrarea cu următoarea.
+ir.recipe_expansion_budget_exceeded = Extinderea rețetei a depășit bugetul de octeți al manifestului la limita { $limit }.
 
 # Erori la generarea fișierelor Ninja.
 ninja_gen.missing_action = Lipsește acțiunea „{ $id }” la care face referire o muchie de construire.

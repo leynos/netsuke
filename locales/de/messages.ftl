@@ -233,6 +233,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = nicht unterstützte Her
 ir.unplaced_case = Nicht unterstützte Befehlsersetzung: 'case' außerhalb einer erkannten Befehlsposition (schreiben Sie es zuerst in der Ersetzung, nach einem Trennzeichen oder am Anfang einer Klammergruppe).
 ir.ambiguous_substitution_boundary = Mehrdeutige Grenze der Befehlsersetzung bei Zeichen { $position }; trennen Sie die schließende Klammer der Ersetzung vom folgenden '#'.
 ir.unfinished_power_shell_region = Der PowerShell-Befehlslisteneintrag { $entry } endet innerhalb von { $region }; schließen Sie den Bereich oder führen Sie den Eintrag mit dem nächsten zusammen.
+ir.recipe_expansion_budget_exceeded = Die Rezepterweiterung hat das Bytebudget des Manifests beim Grenzwert { $limit } überschritten.
 
 # Fehler bei der Ninja-Erzeugung.
 ninja_gen.missing_action = Die von einer Build-Kante referenzierte Aktion „{ $id }“ fehlt.

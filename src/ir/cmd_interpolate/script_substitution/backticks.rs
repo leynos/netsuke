@@ -132,7 +132,7 @@ pub(super) const fn toggle_quote_context(context: &mut ShellQuoteContext, ch: ch
     }
 }
 
-impl super::ScriptSubstitutionTraversal<'_, '_> {
+impl super::ScriptSubstitutionTraversal<'_, '_, '_> {
     /// Apply quote delimiters that belong to an open backtick region.
     ///
     /// Returns `None` when no backtick region decides the character and the

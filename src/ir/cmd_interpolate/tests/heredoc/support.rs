@@ -6,6 +6,32 @@
 
 use super::super::*;
 
+/// Lower one template through both recipe traversals with a fresh budget.
+///
+/// Both traversals run against the same prepared bindings, so sharing one
+/// budget models the single lowering pass that would execute the recipe.
+pub(super) fn lower_both(
+    template: &str,
+    bindings: &CommandBindings,
+) -> [Result<String, IrGenError>; 2] {
+    let mut budget = RecipeExpansionBudget::default();
+    let command = substitute(
+        template,
+        BindingCharge {
+            bindings,
+            budget: &mut budget,
+        },
+    );
+    let script = substitute_script(
+        template,
+        BindingCharge {
+            bindings,
+            budget: &mut budget,
+        },
+    );
+    [command, script]
+}
+
 /// Wrap recipe text so the shared helpers take named domain values.
 ///
 /// Keeping the template distinct from its expected lowering stops the two from
@@ -72,10 +98,7 @@ pub(super) fn assert_both_traversals_lower_with(
     bindings: &CommandBindings,
     lowering: &Lowering<'_>,
 ) {
-    for result in [
-        substitute(recipe.0, bindings),
-        substitute_script(recipe.0, bindings),
-    ] {
+    for result in lower_both(recipe.0, bindings) {
         let lowered = result.expect(lowering.rule);
         assert_eq!(lowered, lowering.text, "{}", lowering.rule);
     }
@@ -107,10 +130,7 @@ pub(super) fn assert_both_traversals_reject(
 ) {
     let _en_localizer = test_support::en_localizer();
     let bindings = CommandBindings::new(&[], &[], shell);
-    for result in [
-        substitute(recipe.0, &bindings),
-        substitute_script(recipe.0, &bindings),
-    ] {
+    for result in lower_both(recipe.0, &bindings) {
         let error = result.expect_err(rule);
         assert!(
             matches!(error, IrGenError::InvalidCommand { .. }),

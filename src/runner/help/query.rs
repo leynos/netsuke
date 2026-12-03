@@ -108,8 +108,12 @@ fn query_entries(
     // Conditional entries are mutually exclusive alternatives whose `when`
     // expressions manifest-query mode cannot inspect, so validate only the
     // resolved subset rather than treating them as simultaneously active.
-    BuildGraph::from_manifest(&manifest_for_graph_validation(manifest))
-        .context(localization::message(keys::RUNNER_CONTEXT_BUILD_GRAPH))?;
+    BuildGraph::from_manifest_for_shell_with_limits(
+        &manifest_for_graph_validation(manifest),
+        crate::recipe_shell::RecipeShell::host_default(),
+        &budget_limits,
+    )
+    .context(localization::message(keys::RUNNER_CONTEXT_BUILD_GRAPH))?;
 
     validate_defaults(&defaults, &entries)?;
     Ok((entries, graph))

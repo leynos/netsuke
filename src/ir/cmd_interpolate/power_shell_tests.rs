@@ -36,11 +36,19 @@ impl PowerShellRejectionScenario {
     fn verify_command_and_script(self) {
         let bindings = self.bindings();
         assert_rejected_template(
-            interpolate_command_with_bindings(&self.template, &bindings),
+            interpolate_command_with_bindings(
+                &self.template,
+                &bindings,
+                &mut RecipeExpansionBudget::default(),
+            ),
             &self.template,
         );
         assert_rejected_template(
-            interpolate_script_with_bindings(&self.template, &bindings),
+            interpolate_script_with_bindings(
+                &self.template,
+                &bindings,
+                &mut RecipeExpansionBudget::default(),
+            ),
             &self.template,
         );
     }
@@ -117,15 +125,27 @@ fn power_shell_commands_and_scripts_reject_shared_ambiguous_syntax(
     PowerShellRejectionScenario { template, paths }.verify_command_and_script();
 }
 
-/// Preserve an argument hash after punctuation that remains part of its token.
-#[test]
-fn power_shell_commands_preserve_hash_after_argument_asterisk() {
-    let template = format!("Write-Output foo*#bar {OUTS_TOKEN}");
+/// Preserve argument hashes that remain part of their token.
+#[rstest]
+#[case::asterisk("foo*#bar", "foo*#bar")]
+#[case::assignment("a=#b", "a=#b")]
+#[case::closing_bracket("a]#b", "a]#b")]
+#[case::postfix_operator("prefix++#suffix", "prefix++#suffix")]
+#[case::quoted_case_boundary(r#""$(case x in x)#""#, r#""$(case x in x)#""#)]
+fn power_shell_commands_preserve_hashes_inside_argument_tokens(
+    #[case] argument: &str,
+    #[case] expected_argument: &str,
+) {
+    let template = format!("Write-Output {argument} {OUTS_TOKEN}");
     let bindings = CommandBindings::new(&[], &[Utf8PathBuf::from("out")], RecipeShell::PowerShell);
-    let actual = interpolate_command_with_bindings(&template, &bindings)
-        .expect("an asterisk inside an argument does not start a comment");
+    let actual = interpolate_command_with_bindings(
+        &template,
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("PowerShell argument text must not start a comment");
 
-    assert_eq!(actual, "Write-Output foo*#bar 'out'");
+    assert_eq!(actual, format!("Write-Output {expected_argument} 'out'"));
 }
 
 /// Preserve a generic argument hash before a balanced quoted argument in scripts and commands.
@@ -134,43 +154,22 @@ fn power_shell_scripts_and_commands_preserve_generic_argument_hashes() {
     let template = format!("Write-Output foo*#'balanced'; Write-Output {OUTS_TOKEN}");
     let bindings = CommandBindings::new(&[], &[Utf8PathBuf::from("out")], RecipeShell::PowerShell);
 
-    let command = interpolate_command_with_bindings(&template, &bindings)
-        .expect("a generic argument hash does not begin a comment");
-    let script = interpolate_script_with_bindings(&template, &bindings)
-        .expect("PowerShell scripts use the same unquoted insertion rule");
+    let command = interpolate_command_with_bindings(
+        &template,
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("a generic argument hash does not begin a comment");
+    let script = interpolate_script_with_bindings(
+        &template,
+        &bindings,
+        &mut RecipeExpansionBudget::default(),
+    )
+    .expect("PowerShell scripts use the same unquoted insertion rule");
     let expected = "Write-Output foo*#'balanced'; Write-Output 'out'";
 
     assert_eq!(command, expected);
     assert_eq!(script, expected);
-}
-
-/// Preserve hashes after argument characters that do not start comments.
-#[rstest]
-#[case::assignment("a=#b")]
-#[case::closing_bracket("a]#b")]
-#[case::postfix_operator("prefix++#suffix")]
-fn power_shell_commands_preserve_hashes_inside_argument_tokens(#[case] argument: &str) {
-    let template = format!("Write-Output {argument} {OUTS_TOKEN}");
-    let bindings = CommandBindings::new(&[], &[Utf8PathBuf::from("out")], RecipeShell::PowerShell);
-    let actual = interpolate_command_with_bindings(&template, &bindings)
-        .expect("argument punctuation does not turn its hash into a comment");
-
-    assert_eq!(actual, format!("Write-Output {argument} 'out'"));
-}
-
-/// Keep the POSIX `case` boundary check out of the PowerShell traversal.
-///
-/// `case` is not a PowerShell keyword, so a `)` followed by `#` carries no
-/// pattern-terminator ambiguity there. The POSIX fail-closed rule must not
-/// reject a PowerShell recipe that merely contains those characters.
-#[test]
-fn power_shell_keeps_quoted_case_boundary_accepted() {
-    let template = format!("Write-Output \"$(case x in x)#\" {OUTS_TOKEN}");
-    let bindings = CommandBindings::new(&[], &[Utf8PathBuf::from("out")], RecipeShell::PowerShell);
-    let actual = interpolate_command_with_bindings(&template, &bindings)
-        .expect("PowerShell has no case-pattern ambiguity at a ')#' boundary");
-
-    assert_eq!(actual, "Write-Output \"$(case x in x)#\" 'out'");
 }
 
 /// Reject an unquoted `$(...)#` boundary in both PowerShell traversals.
@@ -178,7 +177,8 @@ fn power_shell_keeps_quoted_case_boundary_accepted() {
 /// PowerShell keeps the narrower unquoted-only rule, so this is the case that
 /// rule exists for: outside quotes, a `)` followed by `#` still fails closed
 /// because the scanner cannot tell a substitution closer from a grouping
-/// closer. The quoted counterpart above pins the exception.
+/// closer. The quoted case row in the argument-hash table pins the exception:
+/// `case` is not a PowerShell keyword, so its quoted `)#` is unambiguous.
 #[test]
 fn power_shell_rejects_unquoted_case_boundary() {
     let template = format!("Write-Output $(Write-Output case)#{OUTS_TOKEN}");
@@ -186,11 +186,11 @@ fn power_shell_rejects_unquoted_case_boundary() {
 
     for interpolate in [
         interpolate_command_with_bindings
-            as fn(&str, &CommandBindings) -> Result<String, IrGenError>,
+            as fn(&str, &CommandBindings, &mut RecipeExpansionBudget) -> Result<String, IrGenError>,
         interpolate_script_with_bindings,
     ] {
         assert!(
-            interpolate(&template, &bindings).is_err(),
+            interpolate(&template, &bindings, &mut RecipeExpansionBudget::default()).is_err(),
             "an unquoted ')#' boundary must fail closed in PowerShell"
         );
     }

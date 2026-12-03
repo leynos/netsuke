@@ -1,7 +1,6 @@
 //! Regression tests for command-list manifest-to-IR lowering.
 
 use super::*;
-use crate::ir::cmd_interpolate::{binding_preparations, reset_binding_preparations};
 use crate::ir::{INS_TOKEN, OUTS_TOKEN};
 use crate::manifest;
 use crate::recipe_shell::RecipeShell;
@@ -12,8 +11,13 @@ use test_support::{EnLocalizer, en_localizer};
 
 #[path = "tests/duplicate_output_work.rs"]
 mod duplicate_output_work;
+
+#[path = "tests/expansion_budget.rs"]
+mod expansion_budget;
+
 #[path = "tests/fixtures.rs"]
 mod fixtures;
+
 #[path = "tests/rule_selectors.rs"]
 mod rule_selectors;
 
@@ -21,34 +25,6 @@ use fixtures::{
     Entries, RejectionCase, assert_unfinished_region_rejected, lower_shared_power_shell_list,
     single_command_entries,
 };
-
-#[test]
-fn large_command_list_prepares_path_bindings_once() {
-    reset_binding_preparations();
-    let entries = (0..64)
-        .map(|index| format!("printf {index} {INS_TOKEN} {OUTS_TOKEN}"))
-        .collect();
-    let mut actions = IrHashMap::default();
-    register_action(
-        &mut actions,
-        Recipe::Command {
-            command: StringOrList::List(entries),
-            isolation: crate::ast::CommandIsolation::Shared,
-        },
-        None,
-        ActionBindings {
-            inputs: &[Utf8PathBuf::from("input")],
-            outputs: &[Utf8PathBuf::from("output")],
-            shell: RecipeShell::Posix,
-        },
-    )
-    .expect("shell-safe command list should lower");
-    assert_eq!(
-        binding_preparations(),
-        1,
-        "all entries in one recipe must reuse one prepared input/output binding set"
-    );
-}
 
 /// Name the recipe form a quoted-marker case uses.
 #[derive(Clone, Copy, Debug)]
@@ -376,6 +352,7 @@ proptest! {
             .map(|label| format!("echo {label} {INS_TOKEN} {OUTS_TOKEN}"))
             .collect();
         let mut actions = IrHashMap::default();
+        let mut budget = RecipeExpansionBudget::default();
         let action_id = register_action(
             &mut actions,
             Recipe::Command { command: StringOrList::List(entries), isolation: crate::ast::CommandIsolation::Shared },
@@ -384,6 +361,7 @@ proptest! {
                 inputs: &[Utf8PathBuf::from("input")],
                 outputs: &[Utf8PathBuf::from("output")],
                 shell: RecipeShell::Posix,
+                budget: &mut budget,
             },
         ).expect("shell-safe generated entries should interpolate");
         let action = actions.get(&action_id).expect("registered action should be available");

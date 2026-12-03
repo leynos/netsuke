@@ -233,6 +233,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = heredoc-rajaa ei tueta:
 ir.unplaced_case = Tukematon komennon korvaus: 'case' tunnistetun komentopaikan ulkopuolella (kirjoita se ensin korvaukseen, erottimen jälkeen tai aaltosulkuryhmän alkuun).
 ir.ambiguous_substitution_boundary = Epäselvä komennon korvauksen raja merkissä { $position }; erota korvauksen päättävä sulkumerkki seuraavasta '#'-merkistä.
 ir.unfinished_power_shell_region = PowerShell-komentolistan merkintä { $entry } päättyy { $region } sisään; sulje alue tai yhdistä merkintä seuraavaan.
+ir.recipe_expansion_budget_exceeded = Reseptin laajennus ylitti manifestin tavubudjetin raja-arvolla { $limit }.
 
 # Ninja-generoinnin virheet.
 ninja_gen.missing_action = Toiminto ”{ $id }”, johon koontikaari viittaa, puuttuu.

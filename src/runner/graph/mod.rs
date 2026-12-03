@@ -56,7 +56,7 @@ pub(super) fn handle_graph(
         build_generation::ManifestLoadInputs::from_cli(cli, context.graph_generation.recipe_shell)?;
     let manifest = load_manifest_with_stage_reporting(&manifest_path, &inputs, reporter)?;
     report_pipeline_stage(reporter, PipelineStage::IrGenerationValidation, None);
-    let graph = build_generation::build_graph(&manifest)?;
+    let graph = build_generation::build_graph(&manifest, &inputs.budget_limits)?;
     let view = GraphView::from_build_graph(&graph);
 
     let status_key: LocalizationKey = if args.html {

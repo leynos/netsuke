@@ -1,20 +1,22 @@
 diff --git a/src/ir/cmd_interpolate/substitution/mod.rs b/src/ir/cmd_interpolate/substitution/mod.rs
-index bb84a9183..5b1b86c4e 100644
+index a2d454b12..861223ed6 100644
 --- a/src/ir/cmd_interpolate/substitution/mod.rs
 +++ b/src/ir/cmd_interpolate/substitution/mod.rs
-@@ -373,13 +373,13 @@ impl<'template, 'bindings> SubstitutionTraversal<'template, 'bindings> {
+@@ -184,7 +184,7 @@ impl<'template, 'bindings, 'budget> SubstitutionTraversal<'template, 'bindings,
          ch: char,
          substitution: Option<(super::Placeholder, usize)>,
-     ) -> usize {
+     ) -> Result<usize, IrGenError> {
 -        let Some((placeholder, skip)) = substitution else {
 +        let Some((_placeholder, skip)) = substitution else {
              self.output.push(ch);
-             return pos + 1;
+             return Ok(pos + 1);
          };
-         self.output.push_str(
-             self.bindings
--                .substitution(placeholder, self.active_quote_context()),
-+                .substitution(super::Placeholder::Inputs, self.active_quote_context()),
-         );
-         pos + skip
-     }
+@@ -192,7 +192,7 @@ impl<'template, 'bindings, 'budget> SubstitutionTraversal<'template, 'bindings,
+         self.charge.append(
+             &mut self.output,
+             BindingSite {
+-                placeholder,
++                placeholder: super::Placeholder::Inputs,
+                 context,
+             },
+         )?;

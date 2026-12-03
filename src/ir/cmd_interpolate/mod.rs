@@ -6,14 +6,19 @@
 //! encoded for their insertion context; PowerShell accepts markers only at
 //! unquoted sites. Called by [`super::from_manifest`] during IR lowering.
 
-use crate::shell_word;
-use camino::Utf8PathBuf;
-
 #[cfg(test)]
-use std::cell::Cell;
+use camino::Utf8PathBuf;
 
 use super::IrGenError;
 use crate::recipe_shell::RecipeShell;
+
+mod bindings;
+mod budget;
+
+pub(crate) use bindings::{BindingCharge, CommandBindings};
+#[cfg(test)]
+pub(crate) use bindings::{PathSubstitutions, binding_preparations, reset_binding_preparations};
+pub(crate) use budget::RecipeExpansionBudget;
 
 mod case_nesting;
 
@@ -38,143 +43,6 @@ pub(crate) use substitution::{PowerShellListCarry, interpolate_shared_power_shel
 #[cfg(test)]
 pub(crate) use substitution::shared_power_shell_entry_is_neutral;
 
-/// Contextual path substitutions prepared for one recipe.
-///
-/// A rule command list shares its input/output bindings, so lowering creates
-/// this once and reuses it for every entry rather than re-quoting paths for
-/// each command.
-#[derive(Debug, Clone)]
-pub(crate) struct CommandBindings {
-    /// Selects the interpreter whose command syntax is valid after lowering.
-    shell: RecipeShell,
-    /// Input paths encoded for unquoted, single-quoted, and double-quoted sites.
-    ins: PathSubstitutions,
-    /// Output paths encoded for unquoted, single-quoted, and double-quoted sites.
-    outs: PathSubstitutions,
-}
-
-/// Retain path text for each shell quote context used during marker lowering.
-///
-/// POSIX and Bash traversals use their contextual encodings. PowerShell's
-/// quoted-context fields reuse its standalone single-quoted path literal. That
-/// representation is not safe inside an existing PowerShell string, so the
-/// PowerShell traversal must reject markers at those sites.
-#[derive(Debug, Clone)]
-struct PathSubstitutions {
-    /// Use when the marker is outside shell quotes.
-    unquoted: String,
-    /// Use between existing POSIX single quotes; unsafe for PowerShell strings.
-    single_quoted: String,
-    /// Use between existing POSIX double quotes; unsafe for PowerShell strings.
-    double_quoted: String,
-}
-
-impl CommandBindings {
-    /// Quote the paths once for every command in one recipe.
-    #[must_use]
-    pub(crate) fn new(inputs: &[Utf8PathBuf], outputs: &[Utf8PathBuf], shell: RecipeShell) -> Self {
-        record_binding_preparation();
-        Self {
-            shell,
-            ins: PathSubstitutions::new(inputs, shell),
-            outs: PathSubstitutions::new(outputs, shell),
-        }
-    }
-
-    /// Select a binding encoded for the Netsuke marker's shell quote context.
-    fn substitution(&self, placeholder: Placeholder, context: QuoteContext) -> &str {
-        let paths = match placeholder {
-            Placeholder::Inputs => &self.ins,
-            Placeholder::Outputs => &self.outs,
-        };
-        match context {
-            QuoteContext::Unquoted => &paths.unquoted,
-            // Every caller rejects an ANSI-C site before asking for a binding,
-            // because no existing encoding is safe there. Sharing the ordinary
-            // single-quoted value keeps the match total without claiming it is
-            // safe.
-            QuoteContext::Single(_) | QuoteContext::AnsiC => &paths.single_quoted,
-            QuoteContext::Double(_) => &paths.double_quoted,
-        }
-    }
-}
-
-impl PathSubstitutions {
-    /// Prepare path encodings used during Netsuke marker lowering.
-    fn new(paths: &[Utf8PathBuf], shell: RecipeShell) -> Self {
-        let unquoted = quote_paths(paths, shell).join(" ");
-        if shell == RecipeShell::PowerShell {
-            return Self {
-                single_quoted: unquoted.clone(),
-                double_quoted: unquoted.clone(),
-                unquoted,
-            };
-        }
-        Self {
-            unquoted,
-            single_quoted: paths
-                .iter()
-                .map(|path| path.as_str().replace('\'', "'\"'\"'"))
-                .collect::<Vec<_>>()
-                .join("' '"),
-            double_quoted: paths
-                .iter()
-                .map(|path| quote_double_quoted_path(path.as_str()))
-                .collect::<Vec<_>>()
-                .join("\" \""),
-        }
-    }
-}
-
-#[cfg(test)]
-thread_local! {
-    static BINDING_PREPARATIONS: Cell<usize> = const { Cell::new(0) };
-}
-
-/// Count one binding preparation in test builds.
-#[cfg(test)]
-fn record_binding_preparation() {
-    BINDING_PREPARATIONS.with(|count| count.set(count.get() + 1));
-}
-
-/// Skip binding-preparation counting outside test builds.
-#[cfg(not(test))]
-const fn record_binding_preparation() {}
-
-/// Reset the test-only count of binding preparations on this thread.
-#[cfg(test)]
-pub(crate) fn reset_binding_preparations() {
-    BINDING_PREPARATIONS.with(|count| count.set(0));
-}
-
-/// Report how many times this thread prepared command bindings.
-#[cfg(test)]
-pub(crate) fn binding_preparations() -> usize {
-    BINDING_PREPARATIONS.with(Cell::get)
-}
-
-/// Quote each path for the selected legacy recipe interpreter.
-fn quote_paths(paths: &[Utf8PathBuf], shell: RecipeShell) -> Vec<String> {
-    paths.iter().map(|path| quote_path(path, shell)).collect()
-}
-
-/// Quote one path for the selected legacy recipe interpreter.
-fn quote_path(path: &Utf8PathBuf, shell: RecipeShell) -> String {
-    shell_word::quote_word(shell.dialect(), path.as_str())
-}
-
-/// Escape one path for insertion between existing POSIX double quotes.
-fn quote_double_quoted_path(path: &str) -> String {
-    path.chars()
-        .flat_map(|ch| {
-            matches!(ch, '\\' | '"' | '$' | '`')
-                .then_some('\\')
-                .into_iter()
-                .chain([ch])
-        })
-        .collect()
-}
-
 /// Returns `true` when the command contains an odd number of backticks.
 ///
 /// # Examples
@@ -195,15 +63,17 @@ pub(crate) fn interpolate_command_with_shell(
     shell: RecipeShell,
 ) -> Result<String, IrGenError> {
     let bindings = CommandBindings::new(inputs, outputs, shell);
-    interpolate_command_with_bindings(template, &bindings)
+    let mut budget = RecipeExpansionBudget::default();
+    interpolate_command_with_bindings(template, &bindings, &mut budget)
 }
 
 /// Interpolate `template` with bindings prepared for its enclosing recipe.
 pub(crate) fn interpolate_command_with_bindings(
     template: &str,
     bindings: &CommandBindings,
+    budget: &mut RecipeExpansionBudget,
 ) -> Result<String, IrGenError> {
-    let interpolated = substitute(template, bindings)?;
+    let interpolated = substitute(template, BindingCharge { bindings, budget })?;
     if let Some(reason) = command_rejection(&interpolated, bindings.shell) {
         return Err(invalid_command_error(interpolated, reason));
     }
@@ -223,8 +93,9 @@ pub(crate) fn interpolate_command_with_bindings(
 pub(crate) fn interpolate_script_with_bindings(
     template: &str,
     bindings: &CommandBindings,
+    budget: &mut RecipeExpansionBudget,
 ) -> Result<String, IrGenError> {
-    substitute_script(template, bindings)
+    substitute_script(template, BindingCharge { bindings, budget })
 }
 
 /// Name the boundary `command` failed for the selected shell, if any.
@@ -241,6 +112,15 @@ fn command_rejection(command: &str, shell: RecipeShell) -> Option<RejectionReaso
     shlex::split(command)
         .is_none()
         .then_some(RejectionReason::UnparseableCommand)
+}
+
+/// Name one marker's binding and the shell quote context it occupies.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct BindingSite {
+    /// Select the input or output binding.
+    pub(super) placeholder: Placeholder,
+    /// Select the encoding for the surrounding quote context.
+    pub(super) context: QuoteContext,
 }
 
 /// Identifies the private token emitted for a Netsuke recipe marker.
@@ -316,14 +196,10 @@ fn try_match_token(
 /// A placeholder inside backticks cannot be safely lowered because command
 /// substitution shields it from the normal replacement path. Reject it during
 /// the same traversal so malformed commands never reach the Ninja backend.
-fn substitute(template: &str, bindings: &CommandBindings) -> Result<String, IrGenError> {
+fn substitute(template: &str, charge: BindingCharge<'_, '_>) -> Result<String, IrGenError> {
     let chars: Vec<char> = template.chars().collect();
-    let mut traversal = SubstitutionTraversal::new(template, &chars, bindings);
-    let mut pos = 0;
-    while pos < chars.len() {
-        pos = traversal.append_substitution_at_position(pos)?;
-    }
-    Ok(traversal.finish())
+    let traversal = SubstitutionTraversal::new(template, &chars, charge);
+    drive_traversal(traversal, chars.len())
 }
 
 /// Replace script placeholders using the traversal for their selected shell.
@@ -331,25 +207,42 @@ fn substitute(template: &str, bindings: &CommandBindings) -> Result<String, IrGe
 /// PowerShell reuses command traversal because its path bindings are safe only
 /// at unquoted insertion sites. POSIX and Bash retain script-aware handling for
 /// comments, heredocs, escapes, and quoted marker insertion.
-fn substitute_script(template: &str, bindings: &CommandBindings) -> Result<String, IrGenError> {
-    match bindings.shell {
-        RecipeShell::PowerShell => substitute(template, bindings),
-        RecipeShell::Posix | RecipeShell::Bash => substitute_posix_script(template, bindings),
+fn substitute_script(template: &str, charge: BindingCharge<'_, '_>) -> Result<String, IrGenError> {
+    match charge.bindings.shell {
+        RecipeShell::PowerShell => substitute(template, charge),
+        RecipeShell::Posix | RecipeShell::Bash => substitute_posix_script(template, charge),
     }
 }
 
 /// Substitute POSIX script markers while preserving comments and heredocs.
 fn substitute_posix_script(
     template: &str,
-    bindings: &CommandBindings,
+    charge: BindingCharge<'_, '_>,
 ) -> Result<String, IrGenError> {
     let chars: Vec<char> = template.chars().collect();
-    let mut traversal = ScriptSubstitutionTraversal::new(template, &chars, bindings);
+    let traversal = ScriptSubstitutionTraversal::new(template, &chars, charge);
+    drive_traversal(traversal, chars.len())
+}
+
+/// Drive one placeholder traversal over every source position.
+fn drive_traversal(
+    mut traversal: impl PlaceholderTraversal,
+    source_len: usize,
+) -> Result<String, IrGenError> {
     let mut pos = 0;
-    while pos < chars.len() {
+    while pos < source_len {
         pos = traversal.append_substitution_at_position(pos)?;
     }
     Ok(traversal.finish())
+}
+
+/// Name the operations both recipe traversals expose to their driver.
+trait PlaceholderTraversal {
+    /// Append the substitution or source character beginning at `pos`.
+    fn append_substitution_at_position(&mut self, pos: usize) -> Result<usize, IrGenError>;
+
+    /// Finish the traversal and return the generated shell text.
+    fn finish(self) -> String;
 }
 
 /// Internal token emitted for the `{{ ins }}` marker during manifest rendering and

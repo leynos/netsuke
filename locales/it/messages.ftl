@@ -234,6 +234,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = confine heredoc non sup
 ir.unplaced_case = Sostituzione del comando non supportata: 'case' fuori da una posizione di comando riconosciuta (scrivilo per primo nella sostituzione, dopo un separatore o all'inizio di un gruppo di graffe).
 ir.ambiguous_substitution_boundary = Limite ambiguo di sostituzione del comando al carattere { $position }; separare la parentesi di chiusura della sostituzione dal '#' successivo.
 ir.unfinished_power_shell_region = La voce { $entry } dell'elenco di comandi PowerShell termina all'interno di { $region }; chiudere la regione o unire la voce alla successiva.
+ir.recipe_expansion_budget_exceeded = L'espansione della ricetta ha superato il budget di byte del manifest al limite { $limit }.
 
 # Errori di generazione Ninja.
 ninja_gen.missing_action = Manca l'azione «{ $id }» referenziata da un arco di build.

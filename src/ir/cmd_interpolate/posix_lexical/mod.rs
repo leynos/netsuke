@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 
-use super::find_substitution;
+use super::{IrGenError, find_substitution};
 
 mod ansi_c;
 
@@ -75,6 +75,15 @@ pub(super) struct PosixLexicalState {
 /// the public interpolation diagnostic.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct EscapeBeforeMarker;
+
+/// Name why a heredoc delimiter word could not be rendered.
+#[derive(Debug)]
+pub(super) enum HeredocRenderError {
+    /// The delimiter word would lower a marker directly after an active escape.
+    Escape(EscapeBeforeMarker),
+    /// A binding append exhausted the parent lowering pass's byte budget.
+    Budget(IrGenError),
+}
 
 /// Report whether the backslash at `pos` escapes a marker that follows it.
 ///

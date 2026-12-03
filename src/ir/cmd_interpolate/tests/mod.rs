@@ -7,6 +7,12 @@ use camino::Utf8PathBuf;
 mod backtick_region;
 
 mod heredoc;
+mod power_shell_paths;
+
+/// Create a fresh default expansion budget for one interpolation call.
+fn fresh_budget() -> RecipeExpansionBudget {
+    RecipeExpansionBudget::default()
+}
 
 /// Verify POSIX interpolation rejects commands with unbalanced backticks.
 #[test]
@@ -17,7 +23,7 @@ fn interpolate_command_rejects_unbalanced_backticks() {
         std::slice::from_ref(&path),
         RecipeShell::Posix,
     );
-    let err = interpolate_command_with_bindings("echo `", &bindings)
+    let err = interpolate_command_with_bindings("echo `", &bindings, &mut fresh_budget())
         .expect_err("command should be rejected");
     match err {
         IrGenError::InvalidCommand { command, .. } => {
@@ -61,8 +67,12 @@ fn interpolate_script_preserves_dollar_prefixed_shell_variables() {
         &[Utf8PathBuf::from("out")],
         RecipeShell::Posix,
     );
-    let script = interpolate_script_with_bindings("echo $in $out $ins $outs", &bindings)
-        .expect("literal shell variables must remain valid");
+    let script = interpolate_script_with_bindings(
+        "echo $in $out $ins $outs",
+        &bindings,
+        &mut fresh_budget(),
+    )
+    .expect("literal shell variables must remain valid");
     assert_eq!(script, "echo $in $out $ins $outs");
 }
 /// Verify POSIX interpolation rejects template placeholders inside backticks.
@@ -102,6 +112,7 @@ fn power_shell_bindings_quote_apostrophes_as_single_literals() {
     let command = interpolate_command_with_bindings(
         &format!("Copy-Item {INS_TOKEN} {OUTS_TOKEN}"),
         &bindings,
+        &mut fresh_budget(),
     )
     .expect("PowerShell-safe placeholders should interpolate");
     assert_eq!(command, "Copy-Item 'source''s file' 'output''s file'");
@@ -213,12 +224,12 @@ fn interpolate_script_applies_quote_context_safeguards() {
         ] {
             match expected_result {
                 Ok(expected_command) => assert_eq!(
-                    interpolate_script_with_bindings(&template, &bindings)
+                    interpolate_script_with_bindings(&template, &bindings, &mut fresh_budget())
                         .expect("context-safe script should interpolate"),
                     expected_command
                 ),
                 Err(()) => assert!(matches!(
-                    interpolate_script_with_bindings(&template, &bindings),
+                    interpolate_script_with_bindings(&template, &bindings, &mut fresh_budget()),
                     Err(IrGenError::InvalidCommand { .. })
                 )),
             }
@@ -229,9 +240,12 @@ fn interpolate_script_applies_quote_context_safeguards() {
 #[test]
 fn nested_script_command_substitutions_keep_markers_protected() {
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Posix);
-    let error =
-        interpolate_script_with_bindings(&format!("echo $( (true); echo {INS_TOKEN} )"), &bindings)
-            .expect_err("markers inside nested script command substitutions must be rejected");
+    let error = interpolate_script_with_bindings(
+        &format!("echo $( (true); echo {INS_TOKEN} )"),
+        &bindings,
+        &mut fresh_budget(),
+    )
+    .expect_err("markers inside nested script command substitutions must be rejected");
     assert!(matches!(error, IrGenError::InvalidCommand { .. }));
 }
 
@@ -251,12 +265,12 @@ fn comments_preserve_quote_context_for_later_markers() {
         let template = format!("{comment}echo \"{INS_TOKEN}\"");
         let expected = format!("{comment}echo \"x\\\"; touch injected; echo \\\"y\"");
         assert_eq!(
-            interpolate_command_with_bindings(&template, &bindings)
+            interpolate_command_with_bindings(&template, &bindings, &mut fresh_budget())
                 .expect("comments must not affect command marker quoting"),
             expected
         );
         assert_eq!(
-            interpolate_script_with_bindings(&template, &bindings)
+            interpolate_script_with_bindings(&template, &bindings, &mut fresh_budget())
                 .expect("comments must not affect script marker quoting"),
             expected
         );
@@ -266,7 +280,7 @@ fn comments_preserve_quote_context_for_later_markers() {
     let continuation_expected =
         format!("{continuation_comment}echo \"x\\\"; touch injected; echo \\\"y\"");
     assert_eq!(
-        interpolate_script_with_bindings(&continuation_template, &bindings)
+        interpolate_script_with_bindings(&continuation_template, &bindings, &mut fresh_budget())
             .expect("continued comment must not affect script marker quoting"),
         continuation_expected
     );
@@ -283,7 +297,7 @@ fn comments_leave_markers_literal_only_after_unescaped_boundaries() {
     let comment_template = format!("# {INS_TOKEN}\necho \"{OUTS_TOKEN}\"");
     let comment_expected = format!("# {INS_TOKEN}\necho \"output\"");
     assert_eq!(
-        interpolate_script_with_bindings(&comment_template, &bindings)
+        interpolate_script_with_bindings(&comment_template, &bindings, &mut fresh_budget())
             .expect("comment marker must remain literal"),
         comment_expected
     );
@@ -298,7 +312,7 @@ fn comments_leave_markers_literal_only_after_unescaped_boundaries() {
         ),
     ] {
         assert_eq!(
-            interpolate_script_with_bindings(&template, &bindings)
+            interpolate_script_with_bindings(&template, &bindings, &mut fresh_budget())
                 .expect("escaped comment boundary must remain executable"),
             expected
         );
@@ -327,7 +341,7 @@ fn heredoc_bodies_preserve_quote_context_for_later_markers() {
             "cat <<{delimiter}\nunmatched ' and \" {INS_TOKEN}\n{terminator}\necho \"x\\\"; touch injected; echo \\\"y\""
         );
         assert_eq!(
-            interpolate_script_with_bindings(&template, &bindings)
+            interpolate_script_with_bindings(&template, &bindings, &mut fresh_budget())
                 .expect("heredoc data must not affect later marker quoting"),
             expected
         );
@@ -345,47 +359,8 @@ fn heredoc_declaration_markers_are_lowered() {
     let template = format!("cat <<{OUTS_TOKEN}\n{INS_TOKEN}\noutput\necho \"{INS_TOKEN}\"");
     let expected = format!("cat <<output\n{INS_TOKEN}\noutput\necho \"input\"");
     assert_eq!(
-        interpolate_script_with_bindings(&template, &bindings)
+        interpolate_script_with_bindings(&template, &bindings, &mut fresh_budget())
             .expect("heredoc declaration marker must be lowered"),
         expected
     );
-}
-
-#[test]
-fn power_shell_bindings_preserve_literal_backticks_in_paths() {
-    assert_power_shell_path_interpolation(
-        "source`file",
-        "output`file",
-        "Copy-Item 'source`file' 'output`file'",
-        "PowerShell single-quoted paths should preserve literal backticks",
-    );
-}
-
-/// Assert PowerShell interpolation for one input/output path pair.
-fn assert_power_shell_path_interpolation(
-    input_path: &str,
-    output_path: &str,
-    expected_command: &str,
-    expect_message: &str,
-) {
-    let inputs = [Utf8PathBuf::from(input_path)];
-    let outputs = [Utf8PathBuf::from(output_path)];
-    let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::PowerShell);
-    let interpolation = interpolate_command_with_bindings(
-        &format!("Copy-Item {INS_TOKEN} {OUTS_TOKEN}"),
-        &bindings,
-    );
-    assert!(interpolation.is_ok(), "{expect_message}: {interpolation:?}");
-    let Ok(command) = interpolation else {
-        return;
-    };
-    assert_eq!(command, expected_command);
-}
-/// Verify that PowerShell-specific escaped double quotes bypass POSIX syntax checks.
-#[test]
-fn power_shell_bindings_allow_escaped_double_quotes() {
-    let bindings = CommandBindings::new(&[], &[], RecipeShell::PowerShell);
-    let command = interpolate_command_with_bindings(r#"Write-Output "a`"b""#, &bindings)
-        .expect("PowerShell escaped double quotes should interpolate");
-    assert_eq!(command, r#"Write-Output "a`"b""#);
 }

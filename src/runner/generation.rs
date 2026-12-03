@@ -218,10 +218,18 @@ fn with_manifest_load_context<T>(path: &Utf8Path, result: Result<T>) -> Result<T
 /// # Errors
 ///
 /// Returns an error when graph construction or validation fails (for example
-/// on circular dependencies or duplicate outputs).
-pub(super) fn build_graph(manifest: &NetsukeManifest) -> Result<BuildGraph> {
-    BuildGraph::from_manifest(manifest)
-        .context(localization::message(keys::RUNNER_CONTEXT_BUILD_GRAPH))
+/// on circular dependencies or duplicate outputs), or when delayed binding
+/// expansion exceeds `budget_limits`.
+pub(super) fn build_graph(
+    manifest: &NetsukeManifest,
+    budget_limits: &manifest::ManifestBudgetLimits,
+) -> Result<BuildGraph> {
+    BuildGraph::from_manifest_for_shell_with_limits(
+        manifest,
+        crate::recipe_shell::RecipeShell::host_default(),
+        budget_limits,
+    )
+    .context(localization::message(keys::RUNNER_CONTEXT_BUILD_GRAPH))
 }
 
 /// Translate a manifest into a graph for one legacy recipe interpreter.
@@ -229,12 +237,14 @@ pub(super) fn build_graph(manifest: &NetsukeManifest) -> Result<BuildGraph> {
 /// # Errors
 ///
 /// Returns an error when graph construction or validation fails (for example
-/// on circular dependencies or duplicate outputs).
+/// on circular dependencies or duplicate outputs), or when delayed binding
+/// expansion exceeds `budget_limits`.
 pub(super) fn build_graph_for_shell(
     manifest: &NetsukeManifest,
     shell: crate::recipe_shell::RecipeShell,
+    budget_limits: &manifest::ManifestBudgetLimits,
 ) -> std::result::Result<BuildGraph, IrGenError> {
-    BuildGraph::from_manifest_for_shell(manifest, shell)
+    BuildGraph::from_manifest_for_shell_with_limits(manifest, shell, budget_limits)
 }
 
 /// Generate the Ninja bundle for a build graph.

@@ -9,7 +9,7 @@
 //! refuses an entry that does not end at a neutral boundary, and carries the
 //! fail-closed classification forward.
 
-use super::super::{CommandBindings, IrGenError};
+use super::super::{BindingCharge, IrGenError};
 use super::SubstitutionTraversal;
 use super::powershell::{InterpolationBoundary, PowerShellUnfinishedRegion};
 use crate::localization::{self, keys};
@@ -51,10 +51,12 @@ impl PowerShellListCarry {
 ///
 /// Returns [`IrGenError::InvalidCommand`] when the entry leaves a quoted
 /// string, here-string, block comment, or command substitution open, or ends in
-/// a backtick escape that would consume text from the following entry.
+/// a backtick escape that would consume text from the following entry. Returns
+/// [`IrGenError::RecipeExpansionBudgetExceeded`] when an appended binding takes
+/// the lowering pass past its shared byte ceiling.
 pub(crate) fn interpolate_shared_power_shell_entry(
     template: &str,
-    bindings: &CommandBindings,
+    charge: BindingCharge<'_, '_>,
     carry: PowerShellListCarry,
     entry_index: usize,
 ) -> Result<(String, PowerShellListCarry), IrGenError> {
@@ -62,7 +64,7 @@ pub(crate) fn interpolate_shared_power_shell_entry(
     let mut traversal = SubstitutionTraversal::with_power_shell_fail_closed(
         template,
         &chars,
-        bindings,
+        charge,
         carry.is_fail_closed(),
     );
     let mut pos = 0;
@@ -108,7 +110,17 @@ fn unfinished_power_shell_region_error(
 /// region open nor forces fail-closed rejection.
 #[cfg(test)]
 pub(crate) fn shared_power_shell_entry_is_neutral(template: &str) -> bool {
-    let bindings = CommandBindings::new(&[], &[], crate::recipe_shell::RecipeShell::PowerShell);
-    interpolate_shared_power_shell_entry(template, &bindings, PowerShellListCarry::new(), 1)
-        .is_ok_and(|(_, carry)| !carry.is_fail_closed())
+    let bindings =
+        super::super::CommandBindings::new(&[], &[], crate::recipe_shell::RecipeShell::PowerShell);
+    let mut budget = super::super::RecipeExpansionBudget::default();
+    interpolate_shared_power_shell_entry(
+        template,
+        BindingCharge {
+            bindings: &bindings,
+            budget: &mut budget,
+        },
+        PowerShellListCarry::new(),
+        1,
+    )
+    .is_ok_and(|(_, carry)| !carry.is_fail_closed())
 }

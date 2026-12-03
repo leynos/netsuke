@@ -167,7 +167,11 @@ impl TemplatePair {
 fn check_pair_with(pair: &TemplatePair, bindings: &CommandBindings) -> Result<bool, String> {
     let mut is_preserved = false;
     for interpolate in both_interpolators() {
-        if let Ok(output) = interpolate(&pair.with_marker, bindings) {
+        if let Ok(output) = interpolate(
+            &pair.with_marker,
+            bindings,
+            &mut RecipeExpansionBudget::default(),
+        ) {
             return Err(format!(
                 "a marker inside a substitution body must be refused, not lowered \
                  ({:?}): {output:?}",
@@ -189,7 +193,11 @@ fn check_twin(
     bindings: &CommandBindings,
     interpolate: Interpolator,
 ) -> Result<bool, String> {
-    match interpolate(&pair.without_marker, bindings) {
+    match interpolate(
+        &pair.without_marker,
+        bindings,
+        &mut RecipeExpansionBudget::default(),
+    ) {
         Ok(output) if output == pair.without_marker => Ok(true),
         Ok(output) => Err(format!(
             "a marker-free substitution must keep its text ({:?}): {output:?}",
@@ -232,7 +240,11 @@ fn closes_construct(spelling: &str) -> Result<bool, String> {
     let mut accepted = 0_usize;
     let mut refused = 0_usize;
     for interpolate in both_interpolators() {
-        match interpolate(&with_marker, &bindings) {
+        match interpolate(
+            &with_marker,
+            &bindings,
+            &mut RecipeExpansionBudget::default(),
+        ) {
             Ok(output) if output == expected => accepted += 1,
             Ok(output) => {
                 return Err(format!(
@@ -281,8 +293,8 @@ proptest! {
         let continued = format!("echo \"$({head}c\\\n{tail}ase x in x) :;; esac)\"");
         let bindings = bindings();
         for interpolate in both_interpolators() {
-            let literal_outcome = interpolate(&literal, &bindings);
-            let continued_outcome = interpolate(&continued, &bindings);
+            let literal_outcome = interpolate(&literal, &bindings, &mut RecipeExpansionBudget::default());
+            let continued_outcome = interpolate(&continued, &bindings, &mut RecipeExpansionBudget::default());
             prop_assert_eq!(
                 literal_outcome.is_ok(),
                 continued_outcome.is_ok(),

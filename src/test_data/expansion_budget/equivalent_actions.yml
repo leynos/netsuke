@@ -1,0 +1,11 @@
+netsuke_version: '1.0.0'
+rules:
+  - name: show
+    command: 'cat {{ ins }}'
+targets:
+  - name: out1
+    sources: [a]
+    rule: show
+  - name: out2
+    sources: [a]
+    rule: show

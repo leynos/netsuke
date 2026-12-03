@@ -119,7 +119,7 @@ impl PowerShellLexicalState {
     }
 }
 
-impl SubstitutionTraversal<'_, '_> {
+impl SubstitutionTraversal<'_, '_, '_> {
     /// Preserve PowerShell text while lowering only manifest-owned markers.
     pub(in crate::ir::cmd_interpolate::substitution) fn append_power_shell_character(
         &mut self,

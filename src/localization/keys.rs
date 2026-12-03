@@ -129,6 +129,7 @@ define_keys! {
     IR_CIRCULAR_DEPENDENCY => "ir.circular_dependency",
     IR_ACTION_SERIALISATION => "ir.action_serialisation",
     IR_INVALID_COMMAND => "ir.invalid_command",
+    IR_RECIPE_EXPANSION_BUDGET_EXCEEDED => "ir.recipe_expansion_budget_exceeded",
     IR_INVALID_COMMAND_REASON_MARKER_IN_PROTECTED_REGION => "ir.invalid_command_reason.marker_in_protected_region",
     IR_INVALID_COMMAND_REASON_MARKER_IN_HERE_STRING => "ir.invalid_command_reason.marker_in_here_string",
     IR_INVALID_COMMAND_REASON_MARKER_IN_RAW_ARGUMENT => "ir.invalid_command_reason.marker_in_raw_argument",

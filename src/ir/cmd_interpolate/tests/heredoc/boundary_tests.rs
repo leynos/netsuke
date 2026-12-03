@@ -159,11 +159,83 @@ fn nested_region_newlines_without_a_pending_declaration_are_accepted(#[case] tem
     );
 }
 
-// Verify the boundary rule is shared by POSIX and Bash script traversals.
+// Verify untrackable boundaries are shared by both script traversals.
 //
 // Both script shells use the same scanner, and the shell reading the finished
 // script applies the same heredoc rule, so neither may accept a boundary the
-// other rejects.
+// other rejects. An escape-bearing ANSI-C quote is rejected wherever it
+// appears: Bash reads `$'a\'b'` as one ANSI-C string, so the newline after it
+// ends the command line and starts a body declared on that line. POSIX
+// single-quote rules instead end the string at the `\'`, and the tracker then
+// reopens it at the real closer: a `<<EOF` between the two is never recognised,
+// so the body marker is lowered with a quoted encoding and Bash expands it.
+// Rejecting only the after-declaration order leaves that earlier order
+// exploitable, so the detector is not gated on the pending queue.
+#[rstest]
+#[case::untracked_posix(
+    RecipeShell::Posix,
+    "cat <<EOF $(echo hi\n)\nbody\nEOF",
+    "unsupported heredoc boundary"
+)]
+#[case::untracked_bash(
+    RecipeShell::Bash,
+    "cat <<EOF $(echo hi\n)\nbody\nEOF",
+    "unsupported heredoc boundary"
+)]
+#[case::ansic_after_declaration(
+    RecipeShell::Bash,
+    "cat <<EOF $'a\\'b'\nbody\nEOF",
+    "escape-bearing ANSI-C quote"
+)]
+#[case::ansic_before_declaration(
+    RecipeShell::Bash,
+    "cat $'a\\'b' <<EOF\nbody\nEOF",
+    "escape-bearing ANSI-C quote"
+)]
+#[case::ansic_split_by_continuation(
+    RecipeShell::Bash,
+    "cat $\\\n'a\\'b' <<EOF\nbody\nEOF",
+    "escape-bearing ANSI-C quote"
+)]
+#[case::ansic_before_declaration_with_marker(
+    RecipeShell::Bash,
+    &format!("cat $'a\\'b' <<EOF\n{INS_TOKEN}\nEOF\necho {OUTS_TOKEN}"),
+    "escape-bearing ANSI-C quote"
+)]
+fn untrackable_boundaries_fail_closed_in_both_traversals(
+    #[case] shell: RecipeShell,
+    #[case] template: &str,
+    #[case] reason: &str,
+) {
+    let bindings = CommandBindings::new(&[], &[], shell);
+    let mut budget = RecipeExpansionBudget::default();
+    let command = substitute(
+        template,
+        BindingCharge {
+            bindings: &bindings,
+            budget: &mut budget,
+        },
+    );
+    let script = substitute_script(
+        template,
+        BindingCharge {
+            bindings: &bindings,
+            budget: &mut budget,
+        },
+    );
+    for result in [command, script] {
+        let error = result.expect_err("an untrackable boundary must fail closed");
+        assert!(
+            matches!(error, IrGenError::InvalidCommand { .. }),
+            "expected an invalid-command error, got {error:?}"
+        );
+        assert!(
+            error.to_string().contains(reason),
+            "the diagnostic must name {reason:?}: {error}"
+        );
+    }
+}
+
 #[rstest]
 #[case::posix(RecipeShell::Posix)]
 #[case::bash(RecipeShell::Bash)]
@@ -176,15 +248,6 @@ fn untracked_newlines_fail_closed_for_each_posix_script_shell(#[case] shell: Rec
     );
 }
 
-// Verify an escape-bearing ANSI-C quote is rejected wherever it appears.
-//
-// Bash reads `$'a\'b'` as one ANSI-C string, so the newline after it ends the
-// command line and starts a body declared on that line. POSIX single-quote
-// rules instead end the string at the `\'`, and the tracker then reopens it at
-// the real closer: a `<<EOF` between the two is never recognised, so the body
-// marker is lowered with a quoted encoding and Bash expands it. Rejecting only
-// the after-declaration order leaves that earlier order exploitable, so the
-// detector is not gated on the pending queue.
 #[rstest]
 #[case::after_declaration("cat <<EOF $'a\\'b'\nbody\nEOF")]
 #[case::before_declaration("cat $'a\\'b' <<EOF\nbody\nEOF")]
@@ -234,7 +297,14 @@ fn escape_free_ansic_quote_still_lowers(#[case] template: &str) {
 #[case::body_command_substitution("cat <<EOF\n$(printf '%s' $'a\\'b')\nEOF")]
 fn ansic_quote_inside_a_heredoc_body_is_copied(#[case] template: &str) {
     let bindings = CommandBindings::new(&[], &[], RecipeShell::Bash);
-    let lowered = substitute_script(template, &bindings)
-        .expect("heredoc body text must be copied without the ANSI-C check");
+    let mut budget = RecipeExpansionBudget::default();
+    let lowered = substitute_script(
+        template,
+        BindingCharge {
+            bindings: &bindings,
+            budget: &mut budget,
+        },
+    )
+    .expect("heredoc body text must be copied without the ANSI-C check");
     assert_eq!(lowered, template, "a heredoc body must be copied verbatim");
 }

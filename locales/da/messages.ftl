@@ -233,6 +233,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = ikke-understøttet here
 ir.unplaced_case = Ikke-understøttet kommandoerstatning: 'case' uden for en genkendt kommandoposition (skriv det først i erstatningen, efter en separator eller i begyndelsen af en klammergruppe).
 ir.ambiguous_substitution_boundary = Tvetydig grænse for kommandoerstatning ved tegn { $position }; adskil erstatningens afsluttende parentes fra det følgende '#'.
 ir.unfinished_power_shell_region = PowerShell-kommandolisteposten { $entry } slutter inde i { $region }; luk området, eller flet posten sammen med den næste.
+ir.recipe_expansion_budget_exceeded = Opskriftsudvidelsen overskred manifestets bytebudget ved grænsen { $limit }.
 
 # Fejl under generering af Ninja.
 ninja_gen.missing_action = Handlingen "{ $id }", som en byggekant henviser til, mangler.

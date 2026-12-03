@@ -19,10 +19,16 @@ use rstest::rstest;
 
 #[path = "ir_from_manifest_tests/canonical_edge_storage.rs"]
 mod canonical_edge_storage;
+
 #[path = "ir_from_manifest_tests/dependency_classes.rs"]
 mod dependency_classes;
+
 #[path = "ir_from_manifest_tests/duplicate_outputs.rs"]
 mod duplicate_outputs;
+
+#[path = "ir_from_manifest_tests/expansion_budget.rs"]
+mod expansion_budget;
+
 #[path = "ir_from_manifest_tests/progress_labels.rs"]
 mod progress_labels;
 
@@ -258,6 +264,7 @@ fn target_descriptions_do_not_replace_rule_progress_text() -> Result<()> {
     );
     Ok(())
 }
+
 #[derive(Debug)]
 enum ExpectedError {
     DuplicateOutput(Vec<String>),

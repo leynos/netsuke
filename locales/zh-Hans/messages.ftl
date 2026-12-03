@@ -231,6 +231,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = 不支持的 heredoc �
 ir.unplaced_case = 不支持的命令替换：'case' 位于可识别的命令位置之外（请将其写在替换的开头、分隔符之后或花括号组的开头）。
 ir.ambiguous_substitution_boundary = 字符 { $position } 处的命令替换边界不明确；请将替换的右括号与后面的 '#' 分开。
 ir.unfinished_power_shell_region = PowerShell 命令列表的第 { $entry } 项在 { $region } 内结束；请闭合该区域，或将该项与下一项合并。
+ir.recipe_expansion_budget_exceeded = 配方展开超过了清单的字节预算上限 { $limit }。
 
 # Ninja 生成错误。
 ninja_gen.missing_action = 缺少构建边引用的操作“{ $id }”。

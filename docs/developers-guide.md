@@ -9106,7 +9106,11 @@ helper, not the full scanner. The helper operates on the scanner's private
 proof verifies that literal shell-variable prefixes such as `$in` and `$out` do
 not select a Netsuke marker. Scanner, protected-placeholder, and guard
 behaviour remains covered by the adversarial Proptest suite over the documented
-256-character, eight-placeholder range.
+256-character, eight-placeholder range. These proofs do not cover the delayed
+expansion budget: `RecipeExpansionBudget` and the charged-append helper are
+exercised by the interpolation unit suites and by CLI budget regressions. The
+BDD IR steps lower only `RecipeShell::Posix`, so the PowerShell and Bash budget
+paths rely on those unit suites rather than the behavioural feature files.
 
 `multiple_rule_shape_is_rejected` drives `resolve_rule` with two symbolic rule
 orderings. The rejection reports a bounded sample rather than the whole
@@ -15411,6 +15415,34 @@ reports its exhausted counter as `OutOfFuel`, so `evaluate_with_state`,
 `adapter::preserves_budget_exhaustion` before mapping a bare engine failure to
 `fuel_exhaustion`. Without that check the error would be re-labelled as a fuel
 exhaustion and lose the stage and counter that telemetry reports.
+
+Delayed path-placeholder expansion has its own IR-owned counter.
+`manifest_rendered_manifest_bytes` seeds `RecipeExpansionBudget` in
+`src/ir/cmd_interpolate/budget.rs`, and
+`BuildGraph::from_manifest_for_shell_with_limits` lends one budget through
+every action and target. Every binding append must go through
+`BindingCharge::append` in `src/ir/cmd_interpolate/bindings.rs`, which charges
+the encoded binding's byte length before appending it. Three sites currently
+append a binding: `substitution/mod.rs` (`append_unprotected_character`),
+`script_substitution/mod.rs` (`append_substitution_or_character`), and
+`posix_lexical/delimiter.rs` (`render_delimiter`). Do not append a binding with
+a direct `push_str`: that would bypass the charge and allocate bytes the budget
+refuses. Literal characters, including `$(` and template text, stay uncharged
+because rendering already bounded them. `register_action` resolves the recipe
+before consulting the action hash, so equivalent actions each pay; keep that
+order. Exhaustion is the typed `IrGenError::RecipeExpansionBudgetExceeded`,
+which the runner promotes with stage `graph_construction`. For a full build
+load, promotion also records one `netsuke_manifest_budget_exhausted_total`
+count with `budget="recipe_expansion_bytes"` and emits one bounded warning
+carrying the stage, budget, and limit. The build path's graph-generation
+telemetry labels the failure
+`error_category="recipe_expansion_budget_exceeded"`.
+`runner::budget_telemetry::command_records_build_budget_telemetry` suppresses
+the counter and warning for manifest-query commands, matching ADR-0050 Addendum
+E; the redacted diagnostic is preserved. Manifest-query loads (`check` and
+`help targets`) preserve recipe bodies without full rendering, so they reach
+this charge only when a body already contains the rendered marker; the
+effective limits are still passed to those constructors.
 
 The runner boundary promotes a budget exhaustion to the typed
 `RunnerError::ManifestBudgetExceeded` variant. Its localized terminal

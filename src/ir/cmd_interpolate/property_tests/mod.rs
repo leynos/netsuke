@@ -8,12 +8,11 @@ use proptest::prelude::*;
 use test_support::ninja_gen::paths_strategy;
 
 use super::{
-    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeShell,
+    CommandBindings, INS_TOKEN, IrGenError, OUTS_TOKEN, RecipeExpansionBudget, RecipeShell,
     interpolate_command_with_bindings, interpolate_command_with_shell,
     interpolate_script_with_bindings,
 };
 
-use boundary::{HashBoundary, hash_boundary_strategy};
 use support::{
     POSIX_SEPARATORS, adversarial_template_strategy, assert_matches_specification,
     backtick_region_template_strategy, context_sentinel_bindings,
@@ -22,6 +21,11 @@ use support::{
     power_shell_path_strategy, power_shell_template_strategy, raw_binding_strategy,
     safe_text_strategy,
 };
+
+/// Create a fresh default expansion budget for one interpolation call.
+fn fresh_budget() -> RecipeExpansionBudget {
+    RecipeExpansionBudget::default()
+}
 
 proptest! {
     /// Keep PowerShell script and command substitution acceptance identical.
@@ -36,8 +40,8 @@ proptest! {
             std::slice::from_ref(&output),
             RecipeShell::PowerShell,
         );
-        let command_result = interpolate_command_with_bindings(&template, &bindings);
-        let script_result = interpolate_script_with_bindings(&template, &bindings);
+        let command_result = interpolate_command_with_bindings(&template, &bindings, &mut fresh_budget());
+        let script_result = interpolate_script_with_bindings(&template, &bindings, &mut fresh_budget());
 
         match (command_result, script_result) {
             (Ok(command_output), Ok(script_output)) => {
@@ -70,7 +74,7 @@ proptest! {
         let inputs = [camino::Utf8PathBuf::from("; source 'file'")];
         let outputs = [camino::Utf8PathBuf::from("; output 'file'")];
         let bindings = CommandBindings::new(&inputs, &outputs, RecipeShell::PowerShell);
-        let error = interpolate_script_with_bindings(&template, &bindings)
+        let error = interpolate_script_with_bindings(&template, &bindings, &mut fresh_budget())
             .expect_err("a marker after an unclosed quote must be rejected");
 
         let rejected_original_template =
@@ -130,7 +134,7 @@ proptest! {
         let script = interpolate_script_with_bindings(
             "echo $in then $out then $ins then $outs",
             &bindings,
-        )
+        &mut fresh_budget())
         .expect("literal script shell variables should remain valid");
 
         prop_assert_eq!(script, "echo $in then $out then $ins then $outs");
@@ -212,7 +216,7 @@ proptest! {
         generated in backtick_region_template_strategy(),
     ) {
         let (template, expected) = generated;
-        let output = interpolate_script_with_bindings(&template, &context_sentinel_bindings())
+        let output = interpolate_script_with_bindings(&template, &context_sentinel_bindings(), &mut fresh_budget())
             .expect("a backtick that closes in its owning $() must lower");
 
         prop_assert_eq!(
@@ -251,7 +255,7 @@ proptest! {
     ) {
         let bindings = posix_bindings(ins, outs);
         let specification = support::specification(&template, &bindings);
-        let outcome = interpolate_command_with_bindings(&template, &bindings);
+        let outcome = interpolate_command_with_bindings(&template, &bindings, &mut fresh_budget());
 
         if let Ok(substituted) = specification
             && has_odd_backticks(&substituted)
@@ -277,7 +281,7 @@ proptest! {
         let bindings = posix_bindings(ins, outs);
         let specification = support::specification(&template, &bindings);
 
-        match (specification, interpolate_command_with_bindings(&template, &bindings)) {
+        match (specification, interpolate_command_with_bindings(&template, &bindings, &mut fresh_budget())) {
             (Ok(expected_command), Ok(command)) => {
                 let is_valid = is_valid_posix_command(&expected_command);
                 prop_assert!(is_valid, "guard accepted an invalid substituted command");
@@ -310,7 +314,7 @@ proptest! {
         filler in "[a-z]{0,8}",
     ) {
         let template = format!("echo {filler}{character}#\"{INS_TOKEN}\"");
-        let output = interpolate_script_with_bindings(&template, &context_sentinel_bindings())
+        let output = interpolate_script_with_bindings(&template, &context_sentinel_bindings(), &mut fresh_budget())
             .expect("a non-separator must keep '#' inside the surrounding word");
 
         prop_assert_eq!(
@@ -331,7 +335,7 @@ proptest! {
         filler in "[a-z]{1,8}",
     ) {
         let template = format!("echo {filler}{separator}#\"{INS_TOKEN}\"");
-        let output = interpolate_script_with_bindings(&template, &context_sentinel_bindings())
+        let output = interpolate_script_with_bindings(&template, &context_sentinel_bindings(), &mut fresh_budget())
             .expect("a separator must let '#' start an inert comment");
 
         prop_assert_eq!(
@@ -340,57 +344,10 @@ proptest! {
             "a separator before '#' must leave the rest of the line inert"
         );
     }
-
-    /// Keep the shell's comment rule and the following marker context aligned.
-    ///
-    /// `HashBoundary` labels each generated prefix with the rule the shell
-    /// applies, so this compares both POSIX traversals against POSIX token
-    /// recognition rather than against the scanner. The template's `"` sits
-    /// immediately after `#`: when `#` starts a comment the quote and the
-    /// marker are inert, so they must survive byte-for-byte, and when `#` stays
-    /// in the word the quote opens a region around the marker, so the marker
-    /// must take the double-quoted encoding. A second marker follows `tail`, and
-    /// it interpolates as soon as the comment no longer covers it. Every branch
-    /// keeps the quote pairs balanced, so the command-syntax guard accepts any
-    /// reading.
-    #[test]
-    fn hash_boundary_follows_the_posix_comment_rule(boundary in hash_boundary_strategy()) {
-        let HashBoundary {
-            prefix,
-            tail,
-            starts_comment,
-            tail_marker_is_commented,
-        } = boundary;
-        let template = format!("{prefix}#\"{INS_TOKEN}\"{tail}\"{INS_TOKEN}\"");
-        let leading = if starts_comment { INS_TOKEN } else { "DBL" };
-        let trailing = if tail_marker_is_commented { INS_TOKEN } else { "DBL" };
-        let expected = format!("{prefix}#\"{leading}\"{tail}\"{trailing}\"");
-        let bindings = context_sentinel_bindings();
-
-        for interpolate in [
-            interpolate_command_with_bindings
-                as fn(&str, &CommandBindings) -> Result<String, IrGenError>,
-            interpolate_script_with_bindings,
-        ] {
-            match interpolate(&template, &bindings) {
-                Ok(output) => prop_assert_eq!(
-                    output,
-                    expected.as_str(),
-                    "'#' after {:?} must follow the POSIX comment rule",
-                    prefix
-                ),
-                Err(error) => prop_assert!(
-                    false,
-                    "'#' after {:?} was rejected: {error:?}",
-                    prefix
-                ),
-            }
-        }
-    }
-
 }
 
 mod ansi_c;
 mod boundary;
+mod hash_boundary;
 mod shared_list;
 mod support;

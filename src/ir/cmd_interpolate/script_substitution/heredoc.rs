@@ -7,16 +7,16 @@
 //! module keeps one responsibility.
 
 use super::super::{
-    IrGenError, RejectionReason, invalid_command_error, invalid_heredoc_boundary_error,
-    invalid_heredoc_delimiter_error,
+    BindingCharge, IrGenError, RejectionReason, invalid_command_error,
+    invalid_heredoc_boundary_error, invalid_heredoc_delimiter_error,
     posix_lexical::{
-        EscapeBeforeMarker, HeredocBoundary, HeredocDeclaration, NewlineContext, PosixCharacter,
+        HeredocBoundary, HeredocDeclaration, HeredocRenderError, NewlineContext, PosixCharacter,
         SourceChar,
     },
 };
 use super::{ScriptSubstitutionTraversal, ShellQuoteContext};
 
-impl ScriptSubstitutionTraversal<'_, '_> {
+impl ScriptSubstitutionTraversal<'_, '_, '_> {
     /// Preserve unquoted POSIX heredoc declarations before their bodies become inert.
     ///
     /// # Errors
@@ -53,12 +53,19 @@ impl ScriptSubstitutionTraversal<'_, '_> {
         };
         let declaration = self
             .posix_lexical
-            .append_heredoc_declaration(&mut character, self.bindings)
-            .map_err(|EscapeBeforeMarker| {
-                invalid_command_error(
+            .append_heredoc_declaration(
+                &mut character,
+                BindingCharge {
+                    bindings: self.charge.bindings,
+                    budget: &mut *self.charge.budget,
+                },
+            )
+            .map_err(|render_error| match render_error {
+                HeredocRenderError::Escape(_) => invalid_command_error(
                     self.template.to_owned(),
                     RejectionReason::EscapeBeforeMarker,
-                )
+                ),
+                HeredocRenderError::Budget(error) => error,
             })?;
         match declaration {
             HeredocDeclaration::NotADeclaration => Ok(None),

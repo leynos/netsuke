@@ -237,6 +237,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = حد ⁦heredoc⁩ غي
 ir.unplaced_case = استبدال أمر غير مدعوم: ‎'case'‎ خارج موضع أمر معروف (اكتبه أولاً في الاستبدال، أو بعد فاصل، أو في بداية مجموعة أقواس).
 ir.ambiguous_substitution_boundary = حد غير واضح لاستبدال الأمر عند المحرف { $position }؛ افصل قوس إغلاق الاستبدال عن علامة '#' التالية.
 ir.unfinished_power_shell_region = إدخال { $entry } في قائمة أوامر PowerShell ينتهي داخل { $region }؛ أغلق المنطقة أو ادمج الإدخال مع الإدخال التالي.
+ir.recipe_expansion_budget_exceeded = ‏تجاوز توسيع الوصفة ميزانية بايتات ملف البيان عند الحد { $limit }.
 
 # أخطاء توليد ملفات Ninja.
 ninja_gen.missing_action = الإجراء «{ $id }» الذي تشير إليه حافة بناء مفقود.

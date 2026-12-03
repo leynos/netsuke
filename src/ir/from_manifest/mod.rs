@@ -10,11 +10,13 @@ use std::sync::Arc;
 
 use camino::Utf8PathBuf;
 
-use crate::ast::{NetsukeManifest, Recipe, Rule};
+use crate::ast::{NetsukeManifest, Recipe, Rule, Target};
 use crate::localization::{self, keys};
+use crate::manifest::ManifestBudgetLimits;
 use crate::recipe_shell::RecipeShell;
 
 use super::{
+    cmd_interpolate::RecipeExpansionBudget,
     cycle::{self, CycleDetectionReport},
     graph::{BuildEdge, BuildGraph, DependencyOrder, EdgeOutputVisibility, IrGenError, IrHashMap},
 };
@@ -28,13 +30,24 @@ use support::{
     register_action, resolve_rule, to_paths,
 };
 
+/// Name the recipe data resolved for one target before edge insertion.
+struct TargetRecipe {
+    /// Recipe template resolved for the target.
+    recipe: Recipe,
+    /// Rule template when the target is rule-backed.
+    rule_template: Option<Arc<Rule>>,
+    /// Edge-local progress label for inline recipes.
+    progress_label: Option<String>,
+}
+
 /// Groups the stable inputs required while lowering manifest targets.
-#[derive(Clone, Copy)]
 struct TargetLoweringContext<'a> {
     /// Rules available to rule-backed targets.
     rule_map: &'a IrHashMap<String, Arc<Rule>>,
     /// Interpreter that will receive completed legacy recipe text.
     shell: RecipeShell,
+    /// Shared ceiling for delayed path-placeholder expansion in this pass.
+    expansion_budget: &'a mut RecipeExpansionBudget,
 }
 
 impl BuildGraph {
@@ -64,11 +77,35 @@ impl BuildGraph {
         manifest: &NetsukeManifest,
         shell: RecipeShell,
     ) -> Result<Self, IrGenError> {
+        Self::from_manifest_for_shell_with_limits(manifest, shell, &ManifestBudgetLimits::default())
+    }
+
+    /// Transform a manifest into a graph with explicit rendering ceilings.
+    ///
+    /// `{{ ins }}` and `{{ outs }}` bindings are expanded after manifest
+    /// rendering, so the same byte ceiling that bounds rendered output also
+    /// bounds their aggregate delayed expansion. The budget spans every target
+    /// and action in this call; splitting an expansion across recipes cannot
+    /// reset it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`IrGenError`] when a referenced rule is missing, multiple rules
+    /// are specified for a single target, no rule is provided, a directly
+    /// deserialized manifest violates the recipe contract, or delayed binding
+    /// expansion exceeds `limits.rendered_manifest_bytes`.
+    #[doc(hidden)]
+    pub fn from_manifest_for_shell_with_limits(
+        manifest: &NetsukeManifest,
+        shell: RecipeShell,
+        limits: &ManifestBudgetLimits,
+    ) -> Result<Self, IrGenError> {
         manifest
             .validate_recipes()
             .map_err(|message| IrGenError::InvalidManifest { message })?;
         let mut graph = Self::default();
         let mut rule_map = IrHashMap::<String, Arc<Rule>>::default();
+        let mut expansion_budget = RecipeExpansionBudget::new(limits.rendered_manifest_bytes);
 
         Self::process_rules(manifest, &mut rule_map);
         Self::process_targets(
@@ -77,6 +114,7 @@ impl BuildGraph {
             TargetLoweringContext {
                 rule_map: &rule_map,
                 shell,
+                expansion_budget: &mut expansion_budget,
             },
         )?;
         Self::process_defaults(manifest, &mut graph.default_targets);
@@ -119,6 +157,11 @@ impl BuildGraph {
         graph: &mut Self,
         context: TargetLoweringContext<'_>,
     ) -> Result<(), IrGenError> {
+        let TargetLoweringContext {
+            rule_map,
+            shell,
+            expansion_budget,
+        } = context;
         for target in manifest.actions.iter().chain(&manifest.targets) {
             let outputs = to_paths(&target.name);
             let inputs = to_paths(&target.sources);
@@ -131,22 +174,11 @@ impl BuildGraph {
                 return Err(error);
             }
 
-            let (recipe, rule_template, progress_label) = match &target.recipe {
-                Recipe::Rule { rule } => {
-                    let target_name = get_target_display_name(&outputs);
-                    let tmpl = resolve_rule(rule, context.rule_map, &target_name)?;
-                    // Target descriptions remain discovery metadata. Named
-                    // rule descriptions stay authoritative; inline edges carry
-                    // their own edge-local progress label.
-                    (tmpl.recipe.clone(), Some(tmpl), None)
-                }
-                Recipe::Command { .. } | Recipe::Script { .. } => {
-                    let progress_label = (!target.recipe.is_dependency_only())
-                        .then(|| get_target_display_name(&outputs))
-                        .filter(|name| !name.is_empty());
-                    (target.recipe.clone(), None, progress_label)
-                }
-            };
+            let TargetRecipe {
+                recipe,
+                rule_template,
+                progress_label,
+            } = Self::resolve_target_recipe(target, &outputs, rule_map)?;
             let description = rule_template
                 .as_ref()
                 .and_then(|template| template.description.as_deref());
@@ -157,7 +189,8 @@ impl BuildGraph {
                 ActionBindings {
                     inputs: &inputs,
                     outputs: &outputs,
-                    shell: context.shell,
+                    shell,
+                    budget: &mut *expansion_budget,
                 },
             )?;
 
@@ -185,6 +218,44 @@ impl BuildGraph {
             insert_edge_for_outputs(graph, edge);
         }
         Ok(())
+    }
+
+    /// Resolve one target's recipe template, progress label, and rule template.
+    ///
+    /// Target descriptions remain discovery metadata. Named rule descriptions
+    /// stay authoritative; inline edges carry their own edge-local progress
+    /// label.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`IrGenError`] when a rule-backed target's selector does not
+    /// resolve to exactly one rule.
+    fn resolve_target_recipe(
+        target: &Target,
+        outputs: &[Utf8PathBuf],
+        rule_map: &IrHashMap<String, Arc<Rule>>,
+    ) -> Result<TargetRecipe, IrGenError> {
+        match &target.recipe {
+            Recipe::Rule { rule } => {
+                let target_name = get_target_display_name(outputs);
+                let tmpl = resolve_rule(rule, rule_map, &target_name)?;
+                Ok(TargetRecipe {
+                    recipe: tmpl.recipe.clone(),
+                    rule_template: Some(tmpl),
+                    progress_label: None,
+                })
+            }
+            Recipe::Command { .. } | Recipe::Script { .. } => {
+                let progress_label = (!target.recipe.is_dependency_only())
+                    .then(|| get_target_display_name(outputs))
+                    .filter(|name| !name.is_empty());
+                Ok(TargetRecipe {
+                    recipe: target.recipe.clone(),
+                    rule_template: None,
+                    progress_label,
+                })
+            }
+        }
     }
 
     /// Append the manifest's default targets to `defaults`.

@@ -233,6 +233,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = مرز ⁦heredoc⁩ پ
 ir.unplaced_case = جایگزینی فرمان پشتیبانی‌نشده: 'case' بیرون از موقعیت فرمان شناخته‌شده (آن را نخست در جایگزینی، پس از یک جداکننده یا در آغاز گروه آکولاد بنویسید).
 ir.ambiguous_substitution_boundary = مرز مبهم جایگزینی فرمان در نویسه { $position }؛ پرانتز بستن جایگزینی را از '#' بعدی جدا کنید.
 ir.unfinished_power_shell_region = ورودی { $entry } فهرست فرمان PowerShell درون { $region } پایان می‌یابد؛ محدوده را ببندید یا ورودی را با ورودی بعدی ادغام کنید.
+ir.recipe_expansion_budget_exceeded = ‏گسترش دستور از بودجهٔ بایتی مانیفست در حد { $limit } فراتر رفت.
 
 # خطاهای تولید پرونده‌های Ninja.
 ninja_gen.missing_action = کنش «{ $id }» که یک یال ساخت به آن ارجاع می‌دهد وجود ندارد.

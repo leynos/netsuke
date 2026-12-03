@@ -233,6 +233,7 @@ ir.heredoc_boundary_reason.parameter_expansion_newline = heredoc-gräns som inte
 ir.unplaced_case = Kommandosubstitution som inte stöds: 'case' utanför en igenkänd kommandoposition (skriv det först i substitutionen, efter en avgränsare eller i början av en klammergrupp).
 ir.ambiguous_substitution_boundary = Tvetydig gräns för kommandosubstitution vid tecken { $position }; separera substitutionens avslutande parentes från följande '#'.
 ir.unfinished_power_shell_region = PowerShell-kommandolisteposten { $entry } slutar inuti { $region }; stäng regionen eller slå ihop posten med nästa.
+ir.recipe_expansion_budget_exceeded = Receptutvidgningen överskred manifestets bytebudget vid gränsen { $limit }.
 
 # Fel vid generering av Ninja.
 ninja_gen.missing_action = Åtgärden ”{ $id }” som en byggkant hänvisar till saknas.

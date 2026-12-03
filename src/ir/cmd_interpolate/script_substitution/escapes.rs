@@ -14,7 +14,7 @@ use super::super::{
 use super::backticks::{BacktickRegion, escapes_backtick_body_character};
 use super::{ScriptSubstitutionTraversal, ShellQuoteContext};
 
-impl ScriptSubstitutionTraversal<'_, '_> {
+impl ScriptSubstitutionTraversal<'_, '_, '_> {
     /// Copy a backtick-body escape pair and record the backslash it leaves.
     ///
     /// The delimiter scan removes the backslash of a `\` before a dollar sign,
