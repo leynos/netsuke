@@ -316,8 +316,17 @@ Budgets, justified by the survey in `Context and orientation`:
       enumeration. The six-file kernel proves the admission, search, trace,
       and resolution lemmas (33 verified, 0 errors). Focused Clippy and all
       four Whitaker passes are clean.
-- [ ] `EP-M3b` Adapters connect configuration and the real filesystem, with
-      behavioural scenarios.
+- [x] (2026-12-03 11:55) `EP-M3b` Adapters connect configuration and the real
+      filesystem, with behavioural scenarios. `config::configured_shells`
+      translates merged definitions, `filesystem::inspect` classifies the
+      sanctioned probe's outcome, and `filesystem::locate_power_shell[_with]`
+      maps the locator's failures. Sixteen typed BDD scenarios run in the
+      library test target; the merge test drives `CliConfig::merge_from_layers`
+      through the adapter into `ShellResolver::new`; the capture-once test pins
+      the strict `MockEnv` reads; and the real-filesystem suite covers links,
+      permission-denied candidates, `/bin/sh`, and the locator fixture. The
+      focused suite runs 159 tests, focused Clippy and all four Whitaker passes
+      are clean, and the D2 import checks print nothing.
 - [ ] `EP-M4` Typed failures become localized diagnostics once.
 - [ ] `EP-M5` Documentation, ADR addendum, CI kernel selection, and roadmap
       closure.

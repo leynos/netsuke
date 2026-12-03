@@ -41,13 +41,6 @@ pub(crate) enum PathExtFault {
 }
 
 /// Classify what one executable inspection found.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "roadmap 11.2.3: variants are constructed by the filesystem adapter only from EP-M3b"
-    )
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Inspection {
     /// The candidate is a regular executable.
@@ -59,13 +52,6 @@ pub(crate) enum Inspection {
 }
 
 /// Classify why a present candidate is unusable.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "roadmap 11.2.3: variants are constructed by the filesystem adapter only from EP-M3b"
-    )
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UnusableReason {
     /// The path is not a regular file with an execute bit.

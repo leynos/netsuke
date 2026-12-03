@@ -54,6 +54,7 @@ pub(crate) use restricted_helpers::{
     register_glob_refusal,
 };
 pub use time::{ClockInstant, ClockProvider, fixed_clock, system_clock};
+pub(crate) use which::probe_executable;
 pub use which::{
     RESOLVE_ERROR_CATEGORY_VALUES, WHICH_CACHE_OUTCOME_VALUES, WHICH_CACHE_TOTAL,
     WHICH_CWD_MODE_VALUES, WHICH_RESOLUTION_FAILURE_OUTCOME_VALUES,
