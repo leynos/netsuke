@@ -276,6 +276,39 @@ fn a_stand_in_default_cannot_call_the_public_name() -> AnyResult<()> {
     reject_recursive_stand_in("stub(x=greet())", "{{ x }}")
 }
 
+/// A declared parameter may share the public macro's name without a call.
+#[rstest]
+fn a_stand_in_parameter_may_share_the_public_name() -> AnyResult<()> {
+    check_substitute_render("stub(greet)", "ok", "ok")
+}
+
+/// Install one substitute for `greet` and assert one observed render.
+fn check_substitute_render(signature: &str, body: &str, expected: &str) -> AnyResult<()> {
+    let observer = RecordingObserver::new();
+    let counting_probe = Probe::default();
+    let definitions = [definition("greet(name)", "Hello {{ name }}")];
+    let installed = install_ok(
+        &definitions,
+        &[substitute("greet", signature, body)],
+        &observer,
+        &counting_probe,
+    )?;
+    check_observed(
+        &run(
+            &installed.installed,
+            &observer,
+            &counting_probe,
+            "{{ greet('Ada') }}",
+        ),
+        &Expectation::renders(expected).observing(vec![observed(
+            "greet",
+            vec![Value::from("Ada")],
+            false,
+        )]),
+    )?;
+    Ok(())
+}
+
 /// Install a stand-in that should be rejected for calling the public name.
 fn reject_recursive_stand_in(signature: &str, body: &str) -> AnyResult<()> {
     let definitions = [definition("greet(name)", "Hello {{ name }}")];

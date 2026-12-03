@@ -18,6 +18,7 @@ mod install;
 mod kernel;
 mod raw;
 mod scan;
+mod signature;
 mod wrapper;
 
 pub(crate) use controls::{install_bare_stand_in, install_globals_only, install_self_calling_loop};

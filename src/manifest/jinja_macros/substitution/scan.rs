@@ -10,15 +10,17 @@
 //! ignores interior syntax until then.
 
 use super::raw::raw_block_end;
+use super::signature::references_public_name;
 use super::{DOUBLE_PREFIX, MacroDoubleError, OBSERVER_GLOBAL, ReservedNameKind};
 use crate::manifest::jinja_macros::parse_macro_name;
 
 /// Reject a stand-in that mentions a generated name or its own public name.
 ///
-/// The signature is checked as well as the body because `MiniJinja` includes
-/// default expressions in a macro's closure analysis: `stub(x=m())` calls the
-/// rebound public global when `x` is omitted. A stand-in named like the public
-/// name keeps its self-reference in-state, so that one case is allowed.
+/// The signature defaults are checked as well as the body because `MiniJinja`
+/// includes default expressions in a macro's closure analysis: `stub(x=m())`
+/// calls the rebound public global when `x` is omitted. A declared parameter is
+/// not a reference, so `stub(m)` is allowed, and a stand-in named like the
+/// public name keeps its self-reference in-state, so that case is allowed too.
 ///
 /// # Errors
 ///
@@ -42,12 +44,7 @@ pub(crate) fn check_stand_in_source(
     }
     let stand_in_name = parse_macro_name(signature).ok();
     let is_self_named = stand_in_name.as_deref() == Some(public_name);
-    if !is_self_named
-        && signature_names
-            .iter()
-            .chain(&body_names)
-            .any(|name| name.as_str() == public_name)
-    {
+    if !is_self_named && references_public_name(signature, &body_names, public_name) {
         return Err(MacroDoubleError::StandInRecurses {
             name: public_name.to_owned(),
         });
@@ -56,7 +53,7 @@ pub(crate) fn check_stand_in_source(
 }
 
 /// Return the identifiers `source` mentions as a Jinja expression.
-fn expression_identifiers(source: &str) -> Vec<String> {
+pub(super) fn expression_identifiers(source: &str) -> Vec<String> {
     scan(source, ScanMode::Expression)
 }
 
@@ -271,6 +268,18 @@ mod tests {
     fn a_self_named_default_may_recurse() {
         check_stand_in_source("m", "m(x=m())", "{{ x }}")
             .expect("a self-named stand-in keeps its self-reference in-state");
+    }
+
+    #[test]
+    fn a_parameter_may_share_the_public_name() {
+        check_stand_in_source("greet", "stub(greet)", "ok")
+            .expect("a declared parameter is not a reference to the public macro");
+    }
+
+    #[test]
+    fn a_parameter_shadows_the_public_name_in_defaults() {
+        check_stand_in_source("greet", "stub(greet, x=greet)", "{{ x }}")
+            .expect("a declared parameter shadows the public name in a default");
     }
 
     #[test]
