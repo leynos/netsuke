@@ -75,7 +75,7 @@ fn resolve_merged(config: &CliConfig) -> Result<(ResolvedSelection, Vec<String>)
 fn a_merged_definition_resolves_through_the_domain() -> Result<()> {
     let config = merged(&json!([{
         "name": "dash",
-        "executable": "/opt/dash",
+        "executable": "dash",
         "args": ["-c"]
     }]))?;
     ensure!(
@@ -107,8 +107,8 @@ fn a_merged_definition_resolves_through_the_domain() -> Result<()> {
 #[test]
 fn a_duplicate_definition_fails_during_the_merge() -> Result<()> {
     let definitions = json!([
-        {"name": "dash", "executable": "/opt/dash", "args": ["-c"]},
-        {"name": "dash", "executable": "/opt/dash", "args": ["-c"]}
+        {"name": "dash", "executable": "dash", "args": ["-c"]},
+        {"name": "dash", "executable": "dash", "args": ["-c"]}
     ]);
     ensure!(
         merged(&definitions).is_err(),
