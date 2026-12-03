@@ -311,6 +311,15 @@ Record each later entry with a time as well as a date.
   Evidence: the planning experiment in `Artefacts and notes` left six warnings.
   Impact: D3 states the measured recipe, and the diagnostic conversions are
   inherent functions.
+- Observation: a derived trait implementation keeps a struct's fields live, so
+  an `expect(dead_code)` on the type is unfulfilled. Evidence: the `EP-M0`
+  probe's `cargo check --lib` reported `unfulfilled_lint_expectations` for
+  `AdmittedDirectory`, whose retained text is read by its derived `Debug` and
+  `PartialEq`, while every mark on an unused function or method was fulfilled.
+  Impact: D3's recipe is refined. Mark the unused free functions and inherent
+  methods; a type those marked functions construct needs its own mark only when
+  nothing in the non-test build reads its fields, and derivation alone is
+  enough to keep them live.
 - Observation: no Fluent keys were added by 11.2.1 or 11.2.2; their messages
   are English `thiserror` text. Impact: this task introduces the first
   localized shell-selection messages.
@@ -360,6 +369,10 @@ Entries marked "review" were changed by the expert panel.
   every mark unfulfilled, so the same mechanism enforces privacy. Rejected: a
   public module, which contradicts "feature-private"; compiling only under
   `cfg(test)`, which leaves production unbuilt; and a premature consumer.
+  Amendment after the `EP-M0` probe: a derived trait implementation reads its
+  fields, so it keeps them live. A type constructed by a marked function
+  therefore needs no mark of its own unless nothing in the non-test build reads
+  its fields.
 - D4 (review). Decision: extract the host-parameterized absoluteness predicate
   from `src/cli/config/shells/spelling.rs` into
   `src/shell_selection/host_path/mod.rs` as a `pub(crate)` method,
