@@ -1,5 +1,10 @@
 //! Convert typed shell failures into one bounded, localized diagnostic.
 //!
+//! The Kani build allows `unused_assignments` for this module alone: the Kani
+//! compiler reports the derived diagnostic's field reads as dead under
+//! `--cfg kani`, while every other build lints it normally. The module is
+//! presentation-only and outside the proof boundary.
+//!
 //! Configuration faults and resolution failures meet here, so the rest of the
 //! system never renders user-facing text. Messages use closed selectors on a
 //! cause or fault token, and program-rendered fragments (`$skipped`,
@@ -9,6 +14,8 @@
 //! diagnostic echoes a complete `PATH`, `PATHEXT`, or arbitrarily long value,
 //! and an inspection failure travels as the diagnostic's source rather than as
 //! interpolated text.
+
+#![cfg_attr(kani, allow(unused_assignments))]
 
 use crate::cli::config::shells::preview::{bounded, preview};
 use crate::localization::{LocalizedMessage, keys, message};
