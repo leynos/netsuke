@@ -88,8 +88,8 @@
 # CLI-only controls such as `--config`, `--directory`, and subcommands are not
 # read from config files.
 
-# Trusted shell definitions. A definition names a shell, the program a future
-# adapter would run for it, and the fixed arguments that program receives.
+# Trusted shell definitions. A definition names a shell, the program the
+# resolver runs for it, and the fixed arguments that program receives.
 #
 # Only a system or user operator configuration file may declare `shells`. A
 # project `.netsuke.toml`, a file selected with `--config` or `NETSUKE_CONFIG`,
@@ -101,7 +101,7 @@
 # `pwsh`, `powershell`) may not be redefined, and no name may appear twice
 # across the merged configuration.
 #
-# `args` is the fixed prefix of a future invocation: the executable, then these
+# `args` is the fixed prefix of the invocation: the executable, then these
 # arguments, then exactly one rendered source argument. Choose a prefix for
 # which that invocation reaches the executable's own source evaluator; Netsuke
 # checks structure only and cannot verify that for an arbitrary program. `args`
@@ -109,10 +109,12 @@
 #
 # `executable` must be a bare name or an absolute path on the loading host. A
 # POSIX-style rooted path is not absolute to Windows, which requires a drive or
-# a UNC share, so a bare name is the portable spelling. Nothing probes the
-# filesystem, so a definition naming a program that is not installed is
-# accepted at configuration time. Loading a definition never runs it; named
-# commands are a later task.
+# a UNC share, so a bare name is the portable spelling. A bare name is searched
+# in the operator's PATH, and on Windows with PATHEXT in order, when the shell
+# is resolved; an absolute executable is inspected then. Nothing is probed at
+# configuration time, so a definition naming a program that is not installed is
+# accepted there and fails only when it is resolved. Loading a definition never
+# runs it; no command uses a named shell yet.
 # [[shells]]
 # name = "dash"
 # executable = "dash"

@@ -40,6 +40,7 @@ output and some leaf files so the long-lived structure remains visible.
 │   ├── runner/
 │   ├── shell_selection/
 │   ├── snapshots/
+│   ├── trusted_shell/
 │   ├── shell_word.rs
 │   └── stdlib/
 ├── test_support/
@@ -59,7 +60,9 @@ output and some leaf files so the long-lived structure remains visible.
 │   └── mold/
 └── verus/
     ├── canonical_value/
-    └── configured_shells/
+    ├── configured_shells/
+    ├── resource_bounds/
+    └── trusted_shell/
 ```
 
 ## Path responsibilities
@@ -184,6 +187,10 @@ output and some leaf files so the long-lived structure remains visible.
   including validated `ShellName`, `ShellSelection`, and the finite built-in
   shell registry. It records intent without resolving or executing shells; see
   the [detailed ownership section](#srcshell_selection).
+- `src/trusted_shell/`: Crate-private trusted shell resolution: the captured
+  environment, `PATH` admission, the configured registry, the resolver, the
+  execution value, and the localized diagnostics. It is not a general
+  interpreter registry; see the [detailed ownership section](#srctrusted_shell).
 - `src/snapshots/`: Checked-in `insta` snapshots for source-level snapshot
   tests.
 - `src/shell_word.rs`: The single encoding of one string as a recipe shell
@@ -234,12 +241,13 @@ output and some leaf files so the long-lived structure remains visible.
 - `verus/`: Optional Verus proof crates, one directory per verified kernel,
   each with its own crate root. `verus/configured_shells/` proves the trusted
   shell-composition rule, `verus/canonical_value/` proves the canonical value
-  key and equality relation, and `verus/resource_bounds/` models the stdlib
-  combinatorial and running-total arithmetic. Bare `make verus` selects only
-  the canonical-value proof; the other two run as
-  `make verus VERUS_FLAGS='--proof-file verus/configured_shells/main.rs'` and
-  `make verus VERUS_FLAGS='--proof-file verus/resource_bounds/main.rs'`, and
-  `.github/workflows/proofs.yml` runs all three as separate steps. None is part
+  key and equality relation, `verus/resource_bounds/` models the stdlib
+  combinatorial and running-total arithmetic, and `verus/trusted_shell/` models
+  the trusted shell admission and search. Bare `make verus` selects only the
+  canonical-value proof; the other three run as `VERUS_FLAGS` selections, for
+  example
+  `make verus VERUS_FLAGS='--proof-file verus/configured_shells/main.rs'`, and
+  `.github/workflows/proofs.yml` runs all four as separate steps. None is part
   of the ordinary pull-request gate.
 
 ## Internal support module ownership
@@ -548,6 +556,20 @@ private `count_accepted_samples` helper belongs only to the local name strategy
 audit. It counts exactly 1,000 parser outcomes using that audit's shared
 runner; it is neither a production helper nor a selector decoding helper. Other
 property helpers retain their existing narrow sharing boundary.
+
+### `src/trusted_shell/`
+
+This crate-private module resolves a `ShellSelection` into a complete execution
+value or one typed failure. `search_path` owns the captured environment and
+`PATH` admission; `registry` owns the configured definitions and their rules;
+`resolver` performs the search through two injected lookups; `resolved` carries
+the name, executable, and fixed arguments; `error` owns the typed vocabulary;
+and `diagnostic` converts a failure into one localized `miette` diagnostic for
+the composition root. The adapters are `config` (`CliConfig` to definitions),
+`environment` (`mockable::Env` capture), `filesystem` (the sanctioned probe and
+the trusted locator), and `diagnostic` (the localization registry). Domain
+modules must not import the adapters or the CLI; the module has no production
+caller until roadmap task 11.3.1.
 
 ## Placement conventions
 

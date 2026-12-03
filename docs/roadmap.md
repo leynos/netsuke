@@ -2500,7 +2500,7 @@ outside the execution domain.
     names, executable shapes, argument bounds, reserved names, duplicates,
     untrusted project definitions, and layered composition with actionable
     configuration-key errors.
-- [ ] 11.2.3. Resolve selections into a complete execution value.
+- [x] 11.2.3. Resolve selections into a complete execution value.
   - Requires 11.2.1 and 11.2.2.
   - Build a feature-private registry from `CliConfig` and resolve bare
     executables from trusted host `PATH` and Windows `PATHEXT` through
@@ -2545,6 +2545,10 @@ outside the execution domain.
 
 - [ ] 11.2.4. Property-test shell selection invariants.
   - Requires 11.2.1, 11.2.2, and 11.2.3.
+  - Reuse the 11.2.3 generators (D13 of its ExecPlan): that task generates raw
+    host environments against a fixed registry and probe outcomes against
+    admitted search paths; this task generates selections, registries, YAML
+    values, and configuration layers together with environments.
   - Generate valid and invalid registry names and Boolean-or-string YAML
     values, merged definitions with bounded fixed-argument lists, and injected
     `PATH` and `PATHEXT` states.
