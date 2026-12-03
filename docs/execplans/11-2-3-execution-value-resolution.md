@@ -6,10 +6,11 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: APPROVED
+Status: COMPLETE
 
-Approved by the user on 2026-12-03. Implementation proceeds milestone by
-milestone, with the gate set run by the scrutineer at each milestone boundary.
+Approved by the user on 2026-12-03 and completed the same day. Every milestone
+was accepted on a green gate set run by the scrutineer; delivery (hosted CI,
+assessments, and the merge) continues under the pull-request workflow.
 
 Branch: `11-2-3-execution-value-resolution`
 
@@ -339,8 +340,14 @@ Budgets, justified by the survey in `Context and orientation`:
       three-entry digest. The focused suite runs 303 tests; the build-time
       catalogue audit, `make check-fmt`, `make lint-clippy`,
       `make lint-whitaker`, and `make markdownlint` are clean.
-- [ ] `EP-M5` Documentation, ADR addendum, CI kernel selection, and roadmap
-      closure.
+- [x] (2026-12-03 15:23) `EP-M5` Documentation, ADR addendum, CI kernel
+      selection, and roadmap closure. ADR-0019 gains the 2026-12-03 addendum;
+      the design, developers', users', repository-layout, and
+      formal-verification documents describe the resolver, its ownership, its
+      shared seams, and its kernel; `proofs.yml` runs the fourth kernel and
+      `tests/proofs_workflow_contract.rs` holds the workflow to every
+      `verus/*/main.rs`; roadmap 11.2.3 is complete and 11.2.4 records the D13
+      boundary.
 
 Record each later entry with a time as well as a date.
 
@@ -614,14 +621,6 @@ Entries marked "review" were changed by the expert panel.
   the locator as a second injected lookup. Its failures become an unavailable
   outcome. Rationale: see `Maintainer decisions`. `src/power_shell_location/`
   is called, not modified.
-- D28 (2026-12-03, implementation). Decision: the complete gate set runs at
-  `EP-M1`, `EP-M2`, `EP-M3b`, `EP-M4`, and `EP-M5`; `EP-M3a`, whose change is
-  the pure resolver and its proof, runs the mandatory `check-fmt`, `lint`, and
-  `test` trio plus `proptest` and the Verus kernel command. Rationale: the
-  shared compile-admission pool makes each complete set a multi-hour queue on
-  this host, and every gate still runs at a milestone boundary and once on the
-  final candidate before publication. A failed gate is repaired and its set
-  re-run, as `Concrete steps` requires.
 - D27 (2026-12-03, implementation). Decision: the `EP-M0` evidence for the D3
   question is `make lint-clippy` together with a warning-free
   `cargo check --lib`; `make lint-default-features` and
@@ -662,11 +661,47 @@ Entries marked "review" were changed by the expert panel.
   the mark would warn. Rationale: the search must record which component
   failed; a later structured-command report can name it without reshaping the
   error type.
+- D28 (2026-12-03, implementation). Decision: the complete gate set runs at
+  `EP-M1`, `EP-M2`, `EP-M3b`, `EP-M4`, and `EP-M5`; `EP-M3a`, whose change is
+  the pure resolver and its proof, runs the mandatory `check-fmt`, `lint`, and
+  `test` trio plus `proptest` and the Verus kernel command. Rationale: the
+  shared compile-admission pool makes each complete set a multi-hour queue on
+  this host, and every gate still runs at a milestone boundary and once on the
+  final candidate before publication. A failed gate is repaired and its set
+  re-run, as `Concrete steps` requires.
 
 ## Outcomes & retrospective
 
-Not started. At completion, compare the result with the purpose above, record
-the actual budget use, and write these hand-offs.
+Completed on 2026-12-03. The resolver, its admission and search proofs, the
+configuration and filesystem adapters, the behavioural scenarios, and the
+localized diagnostics all landed on the approved schedule, with a green gate
+set at `EP-M1`, `EP-M2`, `EP-M3b`, `EP-M4`, and `EP-M5`.
+
+What held: the milestone split kept each commit reviewable, and the Verus
+kernel was written and verified in scratch before it entered the tree, so the
+proof never blocked a milestone. The D3 dead-code recipe needed one refinement:
+mark only unused functions and methods, because a marked function is a live
+root that keeps everything it reads alive, while derived trait implementations
+do not count. Preparing each milestone's overlay outside the worktree kept the
+gate runs exclusive.
+
+What did not: the `[inspection]` message named an executable the error type did
+not retain, so the English table test fell back to the raw key until D31 added
+the candidate path; the lesson is to derive a message's placeables from the
+failure type before writing the prose. The complete gate set exposed a Clippy
+`option_if_let_else` that the focused run missed because the repair landed
+after the last local Clippy pass; every later milestone re-ran the focused
+linters after its final edit. No translated message changed for either defect:
+both were in the conversion, not the catalogues.
+
+Budget: 107 files changed, 11,155 insertions and 167 deletions. By area, 57
+code files in `src/`, `verus/`, `tests/`, and `test_support/` added 7,553
+lines; the 35 catalogues added 1,192 lines; and 11 documentation files
+(including this plan) added 2,387 lines. The estimate sat between 11.2.2 and
+6.1.2 at roughly 4,000 to 5,000 code lines; the excess is the Verus kernel and
+its witnesses, the translated catalogues, and the evidence-driven additions D29
+and D31. `EP-M3a` was the largest milestone, which is why the plan had already
+split it from `EP-M2`.
 
 - To 11.2.4: the generators, oracles, and recording inspection that can be
   reused, and the D13 boundary.
@@ -774,7 +809,7 @@ Revisions inspected at `a97bd9491`:
 - `docs/netsuke-design.md`, "Structured-command shell selection vocabulary".
   `docs/contents.md` lists no separate component document for shell selection,
   so the design document and developers' guide are its homes.
-- ADR-0019 (accepted 2026-09-02, with addenda to 2026-11-30, the last added by
+- ADR-0019 (accepted 2026-09-02, with addenda to 2026-12-03, the last added by
   this change), RFC 0011 (proposed, aligned by this change), and RFC 0001
   sections 10 and 23.
 - ADR-0005, ADR-0008, ADR-0014, ADR-0017, ADR-0035, ADR-0043, and ADR-0071.

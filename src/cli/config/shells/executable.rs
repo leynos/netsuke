@@ -17,7 +17,7 @@ use thiserror::Error;
 /// Retain an accepted executable spelling exactly as it was configured.
 ///
 /// No expansion, normalisation, trimming, or resolution happens, so the value a
-/// definition declares is the value a future adapter receives.
+/// definition declares is the value the resolver receives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShellExecutable(String);
 

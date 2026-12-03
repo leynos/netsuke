@@ -1,6 +1,6 @@
 //! Host path-spelling rules for a configured shell executable.
 //!
-//! A definition names the program a future adapter runs, and these predicates
+//! A definition names the program the resolver runs, and these predicates
 //! decide only whether that spelling is a plausible single program reference: a
 //! bare executable name or an absolute path on the loading host. Nothing here
 //! probes the filesystem, so a definition naming a program that does not exist

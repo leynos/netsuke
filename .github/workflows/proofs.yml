@@ -2,10 +2,10 @@
 name: Proofs
 
 # The Verus proofs under `verus/`: the canonical-value proof, the
-# configured-shells proof, and the resource-bounds proof. Proof code that no
-# job runs is a comment, so this workflow runs all three of them: on a pull
-# request or push to `main` that touches the proofs, the pinned prover tooling,
-# or this workflow, and weekly. Verus was once an optional maintainer tool with
+# configured-shells proof, the resource-bounds proof, and the trusted-shell
+# resolution proof. Proof code that no job runs is a comment, so this workflow
+# runs all four of them: on a pull request or push to `main` that touches the
+# proofs, the pinned prover tooling, or this workflow, and weekly. Verus was once an optional maintainer tool with
 # no CI job; the estate prover-tooling rule (PT-006) now requires CI to run the
 # proofs a repository holds, which is every proof under `verus/`, not only the
 # one `make verus` selects by default.
@@ -17,6 +17,12 @@ name: Proofs
 # so a change to that kernel neither invalidates the proof nor is checked by
 # it: correspondence between the two is argued in the design record, and the
 # Kani harnesses narrow that gap rather than closing it.
+#
+# The trusted-shell kernel is a transcription of the admission and search model
+# in `src/trusted_shell/`, over an abstract path and probe. Its own module
+# comment names what it substitutes; correspondence to the production
+# traversal is argued in the design record and carried at runtime by the
+# deterministic property and enumeration suites, not by the proof.
 #
 # Verus and Z3 are installed only through the shared install-prover-tools
 # action, which reads the release from tools/verus/VERSION. `make verus` then
@@ -69,7 +75,7 @@ jobs:
       - name: Run the canonical-value Verus proof
         env:
           VERUS_Z3_PATH: ${{ steps.prover.outputs.z3-path }}
-        run: make verus
+        run: make verus VERUS_FLAGS='--proof-file verus/canonical_value/main.rs'
       - name: Run the configured-shells Verus proof
         env:
           VERUS_Z3_PATH: ${{ steps.prover.outputs.z3-path }}
@@ -78,3 +84,7 @@ jobs:
         env:
           VERUS_Z3_PATH: ${{ steps.prover.outputs.z3-path }}
         run: make verus VERUS_FLAGS='--proof-file verus/resource_bounds/main.rs'
+      - name: Run the trusted-shell resolution Verus proof
+        env:
+          VERUS_Z3_PATH: ${{ steps.prover.outputs.z3-path }}
+        run: make verus VERUS_FLAGS='--proof-file verus/trusted_shell/main.rs'
