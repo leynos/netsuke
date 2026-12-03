@@ -305,8 +305,17 @@ Budgets, justified by the survey in `Context and orientation`:
       property against an independent oracle, and an enumeration of 222,222
       admission cases. The admit-everything mutant fails five named tests.
       `verus/trusted_shell/` proves `L-ADMIT-FILTER` (8 verified, 0 errors).
-- [ ] `EP-M3a` Domain resolver delivers the execution value, with the Verus
-      search proof.
+- [x] (2026-12-03 10:20) `EP-M3a` Domain resolver delivers the execution
+      value, with the Verus search proof. `registry`, `resolved`, `resolver`,
+      and the full `error` vocabulary exist; `ShellResolver::new` rejects a
+      reserved, repeated, or misspelled definition and `resolve` reports the
+      unknown, unsupported, trusted-environment, and unavailable classes. The
+      focused suite runs 127 tests: classification rows for every class and
+      precedence, the unchecked-registry control proving a configured entry
+      never shadows a built-in, the search property, and the exhaustive search
+      enumeration. The six-file kernel proves the admission, search, trace,
+      and resolution lemmas (33 verified, 0 errors). Focused Clippy and all
+      four Whitaker passes are clean.
 - [ ] `EP-M3b` Adapters connect configuration and the real filesystem, with
       behavioural scenarios.
 - [ ] `EP-M4` Typed failures become localized diagnostics once.

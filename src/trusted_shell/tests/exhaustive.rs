@@ -8,6 +8,7 @@
 //! sequence.
 
 use super::admission_property_tests::{oracle, production};
+use super::search_property_tests::{Probe, check};
 use crate::shell_selection::HostFamily;
 use crate::trusted_shell::search_path::SkipReason;
 
@@ -92,4 +93,52 @@ fn the_alphabet_reaches_the_inadmissible_kinds() {
     ] {
         assert!(reachable(reason), "the alphabet should reach {reason:?}");
     }
+}
+/// Decode one base-three probe assignment for a grid of `cells` cells.
+fn probes_from_code(mut code: usize, cells: usize) -> Vec<Probe> {
+    let mut probes = Vec::with_capacity(cells);
+    for _ in 0..cells {
+        probes.push(match code.rem_euclid(3) {
+            0 => Probe::Hit,
+            1 => Probe::Miss,
+            _ => Probe::Fault,
+        });
+        code = code.div_euclid(3);
+    }
+    probes
+}
+
+/// The largest grid dimension the search enumeration explores.
+const MAX_GRID: usize = 3;
+
+/// Enumerate every probe assignment on one grid and return the count.
+fn check_grid(rows: usize, columns: usize) -> u64 {
+    let cells = rows * columns;
+    let exponent = u32::try_from(cells).expect("the grid fits in u32");
+    for code in 0..3usize.pow(exponent) {
+        let probes = probes_from_code(code, cells);
+        if let Err(message) = check(rows, columns, &probes) {
+            panic!("grid {rows}x{columns} with {probes:?}: {message}");
+        }
+    }
+    3u64.pow(exponent)
+}
+
+/// Enumerate every probe assignment on every grid up to three by three.
+///
+/// The largest grid has 19,683 assignments; earlier grids add their own, so
+/// the total is above 20,000. Each assignment runs the shipped resolver, and
+/// the oracle compares the inspected sequence and the reported outcome.
+#[test]
+fn every_probe_assignment_matches_the_search_oracle() {
+    let mut checked = 0_u64;
+    for rows in 1..=MAX_GRID {
+        for columns in 1..=MAX_GRID {
+            checked += check_grid(rows, columns);
+        }
+    }
+    assert!(
+        checked > 20_000,
+        "the search enumeration should cover over 20,000 cases, covered {checked}"
+    );
 }

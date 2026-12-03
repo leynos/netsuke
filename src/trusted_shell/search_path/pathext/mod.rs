@@ -30,13 +30,6 @@ pub(crate) const DEFAULT_PATHEXT: [&str; 11] = [
 /// Returns a [`PathExtFault`] for a whole value that is not Unicode,
 /// contains NUL, or is empty, and for the first entry that is blank or
 /// malformed after trimming.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "roadmap 11.2.3: parsed only by a bare-name search from EP-M3a"
-    )
-)]
 pub(crate) fn parse_pathext(raw: Option<&OsStr>) -> Result<Vec<String>, PathExtFault> {
     let Some(value) = raw else {
         return Ok(DEFAULT_PATHEXT.into_iter().map(str::to_owned).collect());

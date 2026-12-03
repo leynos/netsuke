@@ -9,9 +9,6 @@
 //! not restate the production predicates; the production side is pinned by the
 //! tables, property suites, and exhaustive enumeration beside the module.
 //!
-//! `EP-M2` admits the components; `EP-M3a` adds the search and the resolution
-//! layer that ties admission and search together.
-//!
 //! No `assume`, `admit`, external body, or axiom beyond `vstd`'s own appears.
 
 use vstd::prelude::*;
@@ -19,6 +16,11 @@ use vstd::prelude::*;
 verus! {
 
 mod admission;
+mod resolve;
+mod cells;
+mod search;
+mod trace;
+mod witnesses;
 
 /// Provide the entry point Verus requires; it carries no proof of its own.
 fn main() {}

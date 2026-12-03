@@ -96,27 +96,11 @@ impl AdmittedDirectory {
     }
 
     /// Report the component's zero-based position.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "roadmap 11.2.3: read by tests until the resolver reports \
-                      an unusable entry in EP-M3a"
-        )
-    )]
     pub(crate) const fn index(&self) -> EntryIndex {
         self.index
     }
 
     /// Borrow the directory exactly as the operator spelled it.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "roadmap 11.2.3: candidates are joined from this text only \
-                      from EP-M3a"
-        )
-    )]
     pub(crate) fn as_str(&self) -> &str {
         &self.text
     }
@@ -182,14 +166,6 @@ impl TrustedEnvironment {
     }
 
     /// Borrow the raw `PATHEXT` value, when one was captured.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "roadmap 11.2.3: parsed only by a bare-name search from \
-                      EP-M3a"
-        )
-    )]
     pub(crate) fn raw_pathext(&self) -> Option<&OsStr> {
         self.pathext.as_deref()
     }
@@ -221,41 +197,17 @@ impl SearchPath {
     ///
     /// An unset `PATH` yields no directories and no skipped entries; a present
     /// empty value is one empty component, matching a one-field split.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "roadmap 11.2.3: the resolver calls admission only from \
-                      EP-M3a"
-        )
-    )]
     pub(crate) fn admit(environment: &TrustedEnvironment) -> Self {
         let (kept, skipped) = path::admit(environment.raw_path(), environment.host());
         Self { kept, skipped }
     }
 
     /// Borrow the admissible directories in `PATH` order.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "roadmap 11.2.3: read by tests until the resolver searches \
-                      the directories in EP-M3a"
-        )
-    )]
     pub(crate) fn kept(&self) -> &[AdmittedDirectory] {
         &self.kept
     }
 
     /// Borrow every skipped component with its index and reason.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "roadmap 11.2.3: read by tests until 11.3.1 reports the \
-                      skipped entries"
-        )
-    )]
     pub(crate) fn skipped(&self) -> &[(EntryIndex, SkipReason)] {
         &self.skipped
     }
