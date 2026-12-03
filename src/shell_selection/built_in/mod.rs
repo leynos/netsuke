@@ -57,11 +57,14 @@ pub enum BuiltInExecutable {
         /// Retain the fixed path.
         &'static str,
     ),
-    /// Search a bare executable name through the future trusted resolver.
+    /// Search a bare executable name through the trusted resolver.
     BareName(
         /// Retain the executable name.
         &'static str,
     ),
+    /// Use the trusted Windows PowerShell location that the Known Folder
+    /// locator constructs, without consulting `PATH` or `PATHEXT`.
+    TrustedSystemLocation,
 }
 
 /// Enumerate the four structured-command shells in ADR-019 Table 1.
@@ -136,7 +139,7 @@ impl BuiltInShell {
     ///
     /// ```
     /// use netsuke::shell_selection::{BuiltInExecutable, BuiltInShell};
-    /// assert_eq!(BuiltInShell::PowerShell.executable(), BuiltInExecutable::BareName("powershell.exe"));
+    /// assert_eq!(BuiltInShell::PowerShell.executable(), BuiltInExecutable::TrustedSystemLocation);
     /// ```
     #[must_use]
     pub const fn executable(self) -> BuiltInExecutable {
@@ -144,7 +147,7 @@ impl BuiltInShell {
             Self::Sh => BuiltInExecutable::AbsolutePath("/bin/sh"),
             Self::Bash => BuiltInExecutable::BareName("bash"),
             Self::Pwsh => BuiltInExecutable::BareName("pwsh"),
-            Self::PowerShell => BuiltInExecutable::BareName("powershell.exe"),
+            Self::PowerShell => BuiltInExecutable::TrustedSystemLocation,
         }
     }
 
