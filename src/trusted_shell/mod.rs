@@ -21,6 +21,9 @@
 
 mod environment;
 mod error;
+mod registry;
+mod resolved;
+mod resolver;
 mod search_path;
 
 #[cfg(test)]

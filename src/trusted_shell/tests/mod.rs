@@ -1,11 +1,12 @@
-//! Property and enumeration suites for trusted admission.
+//! Test suites for trusted admission, search, and classification.
 //!
-//! The property suites compare production against an independent scan oracle
-//! over generated component sequences for both host families. The enumeration
-//! runs every sequence up to length five over a small alphabet, which is the
-//! bounded correspondence evidence the design record cites beside the Verus
-//! kernel.
+//! The property suites compare production against independent oracles over
+//! generated inputs, the enumeration runs every small grid and component
+//! sequence, and the classification table drives every selection kind through
+//! the finite host, environment, and inspection states.
 
 mod admission_property_tests;
-
+mod classification;
 mod exhaustive;
+mod registry_agreement;
+mod search_property_tests;
