@@ -288,8 +288,14 @@ Budgets, justified by the survey in `Context and orientation`:
       name the new file. Focused suites: 31 `host_path`, 88 `host_path` plus
       shell configuration, 98 `which`, 190 `shell_selection`, and 5 doctests.
       The workflow-contract suite passed apart from a load-induced Hypothesis
-      deadline flake in `dispatch_concurrency_test.py`, which passes in
-      isolation; the milestone gate re-runs that suite.
+      deadline flake in `dispatch_concurrency_test.py`, which passed in
+      isolation; the repair that removed a Clippy `panic_in_result_fn` and
+      `shadow_reuse` pair in the probe tests produced candidate `060660126`,
+      and the complete gate set then passed: `check-fmt`, `lint`,
+      `lint-default-features`, `typecheck`, `doc-coverage`, `test`,
+      `test-default-features`, `proptest`, `test-workflow-contracts`,
+      `test-package-verify`, `test-documentation-contracts`, `markdownlint`,
+      and `nixie`.
 - [ ] `EP-M2` Trusted search path admitted, with its Verus admission proof.
 - [ ] `EP-M3a` Domain resolver delivers the execution value, with the Verus
       search proof.
