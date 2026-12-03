@@ -166,8 +166,10 @@ pub(super) fn parameters(signature: &str) -> Option<Vec<Parameter<'_>>> {
 
 /// Return whether the signature defaults or body reference `public_name`.
 ///
-/// A declared parameter shadows the global inside the macro's defaults, so a
-/// parameter whose name matches the public macro is not a reference. When the
+/// Parameters are assigned from last to first, and a default is evaluated
+/// before its own parameter is assigned, so a default may safely reference only
+/// a parameter declared later. Body references are safe for any declared
+/// parameter because every parameter is assigned before the body runs. When the
 /// signature cannot be split, the whole signature is scanned, which is the
 /// conservative direction.
 pub(super) fn references_public_name(
@@ -175,23 +177,43 @@ pub(super) fn references_public_name(
     body_names: &[String],
     public_name: &str,
 ) -> bool {
-    let signature_reference = parameters(signature).map_or_else(
+    parameters(signature).map_or_else(
         || {
             expression_identifiers(signature)
                 .iter()
+                .chain(body_names)
                 .any(|name| name.as_str() == public_name)
         },
         |parameters| {
             let declared: Vec<&str> = parameters.iter().map(|parameter| parameter.name).collect();
-            parameters
-                .iter()
-                .filter_map(|parameter| parameter.default)
-                .any(|default| {
-                    expression_identifiers(default).iter().any(|name| {
-                        name.as_str() == public_name && !declared.contains(&name.as_str())
-                    })
-                })
+            defaults_reference(&parameters, public_name)
+                || body_reference(body_names, &declared, public_name)
         },
-    );
-    signature_reference || body_names.iter().any(|name| name.as_str() == public_name)
+    )
+}
+
+/// Return whether a default references `public_name` before it is assigned.
+fn defaults_reference(parameters: &[Parameter<'_>], public_name: &str) -> bool {
+    parameters.iter().enumerate().any(|(index, parameter)| {
+        parameter.default.is_some_and(|default| {
+            expression_identifiers(default).iter().any(|name| {
+                name.as_str() == public_name && !assigned_before(parameters, index, public_name)
+            })
+        })
+    })
+}
+
+/// Return whether `public_name` is declared after `index` and thus assigned.
+fn assigned_before(parameters: &[Parameter<'_>], index: usize, public_name: &str) -> bool {
+    parameters
+        .iter()
+        .skip(index + 1)
+        .any(|parameter| parameter.name == public_name)
+}
+
+/// Return whether the body references `public_name` outside a parameter.
+fn body_reference(body_names: &[String], declared: &[&str], public_name: &str) -> bool {
+    body_names
+        .iter()
+        .any(|name| name.as_str() == public_name && !declared.contains(&name.as_str()))
 }
