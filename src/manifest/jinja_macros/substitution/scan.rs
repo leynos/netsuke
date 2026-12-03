@@ -288,7 +288,7 @@ mod tests {
                 "the default should be rejected for {signature:?}, got {error}"
             );
         }
-        check_stand_in_source("greet", "stub(x=greet, greet)", "ok")
+        check_stand_in_source("greet", "stub(x=greet, greet='Ada')", "ok")
             .expect("a later parameter is assigned before an earlier default runs");
     }
 
