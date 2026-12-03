@@ -2054,6 +2054,15 @@ and the final implementation commits.
   (`/tmp/subst-default2-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
   This candidate carries the signature-default check and the then-current
   28-file/5,766-line scope; `cs delta f50c3e8ed` reports no findings.
+- Round-11 gate run (2026-12-03) at `fffdb13b4`: `make check-fmt`,
+  `make typecheck`, `make lint`, `make doc-coverage` (98.40%), `make test`
+  (7173 nextest tests passed, 12 skipped, plus doctests), `make proptest`,
+  `make markdownlint`, and `make nixie` exited 0. The substitution filter ran
+  103 tests and passed all 103 under both `--all-features` and the default
+  feature set
+  (`/tmp/subst-default2-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
+  This candidate carries the parameter/reference split and the final
+  29-file/6,006-line scope; `cs delta f50c3e8ed` reports no findings.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
   `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
