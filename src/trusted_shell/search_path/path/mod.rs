@@ -2,7 +2,7 @@
 //!
 //! The value is split on the family's separator byte before any decoding, so a
 //! component that is not valid Unicode can be skipped at its exact index
-//! instead of failing the whole value. `std::env::split_paths` applies only the
+//! instead of failing the whole value. The standard library's path-splitting helper applies only the
 //! build host's rules and silently removes quotes on Windows, so it is not
 //! used.
 

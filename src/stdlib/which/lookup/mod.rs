@@ -238,7 +238,7 @@ pub(super) fn is_executable(path: &Utf8Path) -> Result<bool, ResolveError> {
 ///
 /// Returns the metadata error unchanged, including `NotFound` and
 /// `NotADirectory`.
-pub(super) fn probe_executable(path: &Utf8Path) -> io::Result<bool> {
+pub(crate) fn probe_executable(path: &Utf8Path) -> io::Result<bool> {
     let metadata = fs::metadata(path.as_std_path())?;
     Ok(is_executable_metadata(&metadata))
 }

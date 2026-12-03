@@ -19,8 +19,10 @@
 //! may supply the executable, and no directory is searched unless the
 //! operator's own `PATH` lists it as an absolute path.
 
+mod config;
 mod environment;
 mod error;
+mod filesystem;
 mod registry;
 mod resolved;
 mod resolver;
