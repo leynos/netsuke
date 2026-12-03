@@ -6,10 +6,10 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: DRAFT
+Status: APPROVED
 
-The plan awaits explicit approval. No production code, test, proof, or
-configuration changes until the user approves it.
+Approved by the user on 2026-12-03. Implementation proceeds milestone by
+milestone, with the gate set run by the scrutineer at each milestone boundary.
 
 Branch: `11-2-3-execution-value-resolution`
 
@@ -263,7 +263,8 @@ Budgets, justified by the survey in `Context and orientation`:
       to bind Windows PowerShell to its trusted location. Rebased on
       `origin/main`; recorded the ADR-0019 addendum and aligned RFC 0011 and
       the roadmap.
-- [ ] Plan approved by the user.
+- [x] (2026-12-03) Plan approved by the user. Recorded as `Status: APPROVED`
+      and rebased on `origin/main` at `7e3ac14b5`.
 - [ ] `EP-M0` Feasibility probes recorded and discarded.
 - [ ] `EP-M1` Shared lexical and inspection seams extracted.
 - [ ] `EP-M2` Trusted search path admitted, with its Verus admission proof.
