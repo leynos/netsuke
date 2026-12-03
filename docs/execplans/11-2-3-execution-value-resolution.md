@@ -277,7 +277,19 @@ Budgets, justified by the survey in `Context and orientation`:
       repaired probe candidate `04fd2cf7`: `make lint-clippy` exit 0 with zero
       warnings, and `make verus` 3 verified with 0 errors. See
       `Artefacts and notes`.
-- [ ] `EP-M1` Shared lexical and inspection seams extracted.
+- [x] (2026-12-03 06:35) `EP-M1` Shared lexical and inspection seams
+      extracted. `HostFamily::is_absolute_path` lives in
+      `shell_selection::host_path` with table tests for both families, and the
+      configured-executable spelling rules call it; their tests pass unchanged.
+      `probe_executable` is split from `is_executable` with real-filesystem
+      tests, and `which` behaviour is unchanged. `BuiltInExecutable` gains
+      `TrustedSystemLocation`, returned by `powershell`, with its table test
+      and snapshot. The build-script rerun directive and the Kani scope entry
+      name the new file. Focused suites: 31 `host_path`, 88 `host_path` plus
+      shell configuration, 98 `which`, 190 `shell_selection`, and 5 doctests.
+      The workflow-contract suite passed apart from a load-induced Hypothesis
+      deadline flake in `dispatch_concurrency_test.py`, which passes in
+      isolation; the milestone gate re-runs that suite.
 - [ ] `EP-M2` Trusted search path admitted, with its Verus admission proof.
 - [ ] `EP-M3a` Domain resolver delivers the execution value, with the Verus
       search proof.
@@ -551,6 +563,14 @@ Entries marked "review" were changed by the expert panel.
   the locator as a second injected lookup. Its failures become an unavailable
   outcome. Rationale: see `Maintainer decisions`. `src/power_shell_location/`
   is called, not modified.
+- D28 (2026-12-03, implementation). Decision: the complete gate set runs at
+  `EP-M1`, `EP-M2`, `EP-M3b`, `EP-M4`, and `EP-M5`; `EP-M3a`, whose change is
+  the pure resolver and its proof, runs the mandatory `check-fmt`, `lint`, and
+  `test` trio plus `proptest` and the Verus kernel command. Rationale: the
+  shared compile-admission pool makes each complete set a multi-hour queue on
+  this host, and every gate still runs at a milestone boundary and once on the
+  final candidate before publication. A failed gate is repaired and its set
+  re-run, as `Concrete steps` requires.
 - D27 (2026-12-03, implementation). Decision: the `EP-M0` evidence for the D3
   question is `make lint-clippy` together with a warning-free
   `cargo check --lib`; `make lint-default-features` and
