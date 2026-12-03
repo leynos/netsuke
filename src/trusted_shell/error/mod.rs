@@ -61,13 +61,6 @@ pub(crate) enum UnusableReason {
 }
 
 /// Domain view of the trusted locator's failure; no locator type.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "roadmap 11.2.3: constructed by the filesystem adapter only from EP-M3b"
-    )
-)]
 #[derive(Debug)]
 pub(crate) struct SystemLocationFault {
     /// The path the locator expected, when it could name one.
@@ -77,13 +70,6 @@ pub(crate) struct SystemLocationFault {
 }
 
 /// Classify why the trusted Windows PowerShell location is unusable.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "roadmap 11.2.3: variants are constructed by the filesystem adapter only from EP-M3b"
-    )
-)]
 #[derive(Debug)]
 pub(crate) enum SystemLocationCause {
     /// The host supplied no usable system directory.
@@ -144,10 +130,6 @@ pub(crate) enum ShellResolutionError {
 }
 
 /// Classify why a valid shell has no usable executable.
-#[expect(
-    dead_code,
-    reason = "roadmap 11.2.3: read by the localized diagnostics only from EP-M4"
-)]
 #[derive(Debug)]
 pub(crate) enum UnavailableCause {
     /// The trusted `PATH` is not set.
@@ -190,7 +172,21 @@ pub(crate) enum UnavailableCause {
     },
     /// An inspection failed in a way that stops the search.
     Inspection {
+        /// The candidate executable whose inspection failed.
+        executable: Utf8PathBuf,
         /// The `PATH` component being searched, when the search supplied one.
+        ///
+        /// The localized diagnostic names the executable and keeps the I/O
+        /// error as its source, so this field is recorded for callers that
+        /// correlate a failure with the searched entry.
+        #[cfg_attr(
+            not(test),
+            expect(
+                dead_code,
+                reason = "roadmap 11.2.3: the search records the failing entry; the \
+                          localized diagnostic names the executable, not the entry"
+            )
+        )]
         entry: Option<EntryIndex>,
         /// The inspection failure.
         source: io::Error,

@@ -327,7 +327,18 @@ Budgets, justified by the survey in `Context and orientation`:
       permission-denied candidates, `/bin/sh`, and the locator fixture. The
       focused suite runs 159 tests, focused Clippy and all four Whitaker passes
       are clean, and the D2 import checks print nothing.
-- [ ] `EP-M4` Typed failures become localized diagnostics once.
+- [x] (2026-12-03 12:55) `EP-M4` Typed failures become one localized diagnostic.
+      Nine `shell_selection.*` keys join `src/localization/shell_keys.rs` and the
+      messages join all 35 catalogues. `trusted_shell::diagnostic` converts
+      every resolution and configuration failure through a closed selector,
+      with a bounded skipped-component digest, the candidate executable named
+      for an inspection failure, and the I/O error retained as the source. The
+      English table is pinned by an insta snapshot under
+      `src/snapshots/trusted_shell/`, a 21-case sweep renders every catalogue,
+      and two bound tests cover an escaped, truncated hostile path and the
+      three-entry digest. The focused suite runs 303 tests; the build-time
+      catalogue audit, `make check-fmt`, `make lint-clippy`,
+      `make lint-whitaker`, and `make markdownlint` are clean.
 - [ ] `EP-M5` Documentation, ADR addendum, CI kernel selection, and roadmap
       closure.
 
@@ -335,6 +346,14 @@ Record each later entry with a time as well as a date.
 
 ## Surprises & discoveries
 
+- Observation (2026-12-03, `EP-M4`): a localized message can name data the
+  typed failure does not carry. The `[inspection]` variant names
+  `{ $executable }`, but `UnavailableCause::Inspection` retained only the entry
+  index and the I/O error, so Fluent failed the format and the localizer
+  returned the key. Evidence: the English table test failed with the bare key
+  as its text, and a scratch Fluent probe reproduced the missing-variable
+  error. Impact: D31 adds the candidate path, and the sweep now proves every
+  placeable is supplied.
 - Observation: `apply_config` in `src/cli/merge/apply.rs` copies selected
   fields from `CliConfig` into `Cli` and does not copy `shells`. Evidence: read
   at `a97bd9491`; the only consumer of `CliConfig.shells` is
@@ -615,6 +634,34 @@ Entries marked "review" were changed by the expert panel.
   full workspace build on a throwaway tree expensive. The probe commit is
   reverted by a follow-up commit; `git revert` of that commit is the recovery
   boundary.
+- D29 (2026-12-03, implementation). Decision: `ShellDiagnostic::from_resolution`
+  and `from_configuration` take the host family as well as the failure, because
+  `shell_selection.help.registry` lists the built-ins supported on this host
+  and the unknown, unavailable, and misconfigured failures carry no host.
+  Rationale: storing the host in every error would widen the resolution
+  vocabulary for a presentation concern. Consequence: the plan's sketch of the
+  signatures gains a second parameter.
+- D30 (2026-12-03, implementation). Decision: operator text the message wraps
+  in quotation marks is rendered with `bounded`, and the unquoted expected
+  PowerShell path with `preview`. Rationale: `preview` supplies ASCII double
+  quotes, so a message that adds the catalogue's own quote pair would double
+  them; translations keep their locale's quote marks instead.
+- D31 (2026-12-03, implementation). Decision: `UnavailableCause::Inspection`
+  gains `executable: Utf8PathBuf`, the candidate whose inspection failed.
+  Evidence: the `[inspection]` message names `{ $executable }`, so rendering
+  fell back to the key until the variant carried it; the English table test
+  failed on exactly that row, and a Fluent probe confirmed the missing variable
+  was the only formatting error. Rationale: the operator needs to know which
+  candidate could not be inspected, and the alternative was to remove the
+  placeable from the message and every translation.
+- D32 (2026-12-03, implementation). Decision: the retained
+  `Inspection.entry` field keeps a field-level
+  `cfg_attr(not(test), expect(dead_code))`. Evidence: the conversion reports
+  the executable and keeps the I/O error as its source, and a scratch probe
+  showed that a wildcard field binding is not counted as a read, so removing
+  the mark would warn. Rationale: the search must record which component
+  failed; a later structured-command report can name it without reshaping the
+  error type.
 
 ## Outcomes & retrospective
 

@@ -561,3 +561,37 @@ status.tool.check = Перевірка
 config.discovery.dangling_link = ціль символічного посилання відсутня.
 config.discovery.present_without_layer = запис існує, але не надав рівень конфігурації.
 config.discovery.inspection_failed = не вдалося перевірити запис.
+
+# Розв'язання довіреної оболонки. Токени селектора — це діагностичні ідентифікатори в нижньому регістрі; навколишній текст перекладається, а заповнювачі містять фрагменти, сформовані програмою, внутрішні слова яких залишаються ідентифікаторами.
+shell_selection.unknown = Оболонка «{ $name }» не є ні вбудованою оболонкою, ні оболонкою, оголошеною оператором.
+shell_selection.unsupported = Вбудована оболонка «{ $name }» не підтримується на цьому вузлі.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Довірена змінна PATH не встановлена, тому оболонку «{ $name }» неможливо визначити.
+    [no_admissible] Жоден запис PATH не є припустимим абсолютним каталогом, тому оболонку «{ $name }» неможливо визначити. Пропущені записи PATH: { $skipped }.
+    [not_on_search_path] Виконуваний файл «{ $executable }» для оболонки «{ $name }» відсутній у будь-якому припустимому каталозі PATH. Пропущені записи PATH: { $skipped }. Перший непридатний запис: { $first_unusable }.
+    [system_location_directory] Довірене розташування Windows PowerShell для оболонки «{ $name }» недоступне на цьому вузлі.
+    [system_location_missing] Довірений виконуваний файл Windows PowerShell для оболонки «{ $name }» відсутній у { $expected }.
+    [system_location_not_regular] Довірений шлях Windows PowerShell для оболонки «{ $name }» не є звичайним файлом: { $expected }.
+    [system_location_inspection] Не вдалося перевірити довірений шлях Windows PowerShell для оболонки «{ $name }».
+    [missing] Виконуваний файл «{ $executable }» для оболонки «{ $name }» не існує.
+    [unusable] Виконуваний файл «{ $executable }» для оболонки «{ $name }» неможливо запустити: { $reason }.
+    [unsafe_name] Виконуваний файл «{ $executable }» для оболонки «{ $name }» не є безпечним іменем файлу Windows.
+   *[inspection] Не вдалося перевірити виконуваний файл «{ $executable }» для оболонки «{ $name }».
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Визначення оболонки в { $key } називає «{ $name }», яка є вбудованою оболонкою.
+    [duplicate] Визначення оболонки в { $key } називає «{ $name }», яку вже оголошує попереднє визначення.
+   *[spelling] Визначення оболонки в { $key } називає «{ $name }», але його виконуваний файл не є припустимим написанням на цьому вузлі.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Значення { $variable } не є припустимим Unicode.
+    [nul] Значення { $variable } містить символ NUL.
+   *[empty] Значення { $variable } порожнє.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Запис { $index } змінної { $variable } порожній після видалення пробілів і табуляцій.
+   *[malformed] Запис { $index } змінної { $variable } не є припустимим розширенням.
+}
+shell_selection.help.registry = Виберіть вбудовану оболонку, підтримувану на цьому вузлі ({ $builtins }), або оголосіть її за допомогою ключа конфігурації [[shells]].
+shell_selection.help.install = Установіть програму, яку називає оболонка, або вкажіть у визначенні абсолютний виконуваний файл за допомогою ключа конфігурації [[shells]].
+shell_selection.help.environment = Перелічіть записи { $variable }, нумеруючи від нуля, за допомогою: { $command }

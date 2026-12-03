@@ -576,3 +576,37 @@ status.tool.check = Sprawdzanie
 config.discovery.dangling_link = brak celu dowiązania symbolicznego.
 config.discovery.present_without_layer = wpis istnieje, ale nie dostarczył żadnej warstwy konfiguracji.
 config.discovery.inspection_failed = nie udało się sprawdzić wpisu.
+
+# Rozwiązywanie zaufanej powłoki. Tokeny selektora to pisane małymi literami identyfikatory diagnostyczne; otaczająca je proza jest tłumaczona, a symbole zastępcze zawierają fragmenty renderowane przez program, których wewnętrzne słowa pozostają identyfikatorami.
+shell_selection.unknown = Powłoka „{ $name }” nie jest powłoką wbudowaną ani powłoką zadeklarowaną przez operatora.
+shell_selection.unsupported = Wbudowana powłoka „{ $name }” nie jest obsługiwana na tym hoście.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Zaufana zmienna PATH nie jest ustawiona, więc powłoki „{ $name }” nie można rozwiązać.
+    [no_admissible] Żaden wpis PATH nie jest dopuszczalnym katalogiem absolutnym, więc powłoki „{ $name }” nie można rozwiązać. Pominięte wpisy PATH: { $skipped }.
+    [not_on_search_path] Plik wykonywalny „{ $executable }” powłoki „{ $name }” nie znajduje się w żadnym dopuszczalnym katalogu PATH. Pominięte wpisy PATH: { $skipped }. Pierwszy nieużywalny wpis: { $first_unusable }.
+    [system_location_directory] Zaufana lokalizacja programu Windows PowerShell powłoki „{ $name }” nie jest dostępna na tym hoście.
+    [system_location_missing] Zaufany plik wykonywalny programu Windows PowerShell powłoki „{ $name }” brakuje w { $expected }.
+    [system_location_not_regular] Zaufana ścieżka programu Windows PowerShell powłoki „{ $name }” nie jest zwykłym plikiem: { $expected }.
+    [system_location_inspection] Nie udało się sprawdzić zaufanej ścieżki programu Windows PowerShell powłoki „{ $name }”.
+    [missing] Plik wykonywalny „{ $executable }” powłoki „{ $name }” nie istnieje.
+    [unusable] Nie można uruchomić pliku wykonywalnego „{ $executable }” powłoki „{ $name }”: { $reason }.
+    [unsafe_name] Plik wykonywalny „{ $executable }” powłoki „{ $name }” nie jest bezpieczną nazwą pliku Windows.
+   *[inspection] Sprawdzanie pliku wykonywalnego „{ $executable }” powłoki „{ $name }” nie powiodło się.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Definicja powłoki w { $key } nazywa „{ $name }”, która jest powłoką wbudowaną.
+    [duplicate] Definicja powłoki w { $key } nazywa „{ $name }”, którą wcześniejsza definicja już deklaruje.
+   *[spelling] Definicja powłoki w { $key } nazywa „{ $name }”, ale jej plik wykonywalny nie jest prawidłową pisownią na tym hoście.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Wartość { $variable } nie jest prawidłowym ciągiem Unicode.
+    [nul] Wartość { $variable } zawiera znak NUL.
+   *[empty] Wartość { $variable } jest pusta.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Wpis { $index } zmiennej { $variable } jest pusty po usunięciu spacji i tabulatorów.
+   *[malformed] Wpis { $index } zmiennej { $variable } nie jest prawidłowym rozszerzeniem.
+}
+shell_selection.help.registry = Wybierz wbudowaną powłokę obsługiwaną na tym hoście ({ $builtins }) lub zadeklaruj ją za pomocą klucza konfiguracji [[shells]].
+shell_selection.help.install = Zainstaluj program, który nazywa powłoka, lub wskaż w definicji absolutny plik wykonywalny za pomocą klucza konfiguracji [[shells]].
+shell_selection.help.environment = Wypisz wpisy zmiennej { $variable }, numerowane od zera, za pomocą: { $command }

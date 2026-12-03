@@ -159,6 +159,7 @@ impl ShellResolver {
                     return Err(ShellResolutionError::Unavailable {
                         name: invocation.name.clone(),
                         cause: UnavailableCause::Inspection {
+                            executable: candidate,
                             entry: Some(directory.index()),
                             source,
                         },
@@ -218,6 +219,7 @@ where
         Err(source) => Err(ShellResolutionError::Unavailable {
             name: name.clone(),
             cause: UnavailableCause::Inspection {
+                executable,
                 entry: None,
                 source,
             },

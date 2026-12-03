@@ -551,3 +551,37 @@ status.tool.check = Denetleme
 config.discovery.dangling_link = sembolik bağlantının hedefi yok.
 config.discovery.present_without_layer = girdi var ancak herhangi bir yapılandırma katmanı sağlamadı.
 config.discovery.inspection_failed = girdi incelenemedi.
+
+# Güvenilen kabuk çözümlemesi. Seçici belirteçleri küçük harfli tanılama tanımlayıcılarıdır; çevrelerindeki metin çevrilir ve yer tutucular, iç sözcükleri tanımlayıcı olarak kalan program tarafından üretilmiş parçalar taşır.
+shell_selection.unknown = "{ $name }" kabuğu ne yerleşik bir kabuk ne de operatör tarafından bildirilmiş bir kabuktur.
+shell_selection.unsupported = Yerleşik "{ $name }" kabuğu bu makinede desteklenmiyor.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Güvenilen PATH ayarlanmamış, bu nedenle "{ $name }" kabuğu çözümlenemiyor.
+    [no_admissible] Hiçbir PATH girdisi kabul edilebilir bir mutlak dizin değil, bu nedenle "{ $name }" kabuğu çözümlenemiyor. Atlanan PATH girdileri: { $skipped }.
+    [not_on_search_path] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyası kabul edilebilir hiçbir PATH dizininde değil. Atlanan PATH girdileri: { $skipped }. İlk kullanılamaz girdi: { $first_unusable }.
+    [system_location_directory] "{ $name }" kabuğunun güvenilen Windows PowerShell konumu bu makinede kullanılamıyor.
+    [system_location_missing] "{ $name }" kabuğunun güvenilen Windows PowerShell çalıştırılabilir dosyası { $expected } konumunda eksik.
+    [system_location_not_regular] "{ $name }" kabuğunun güvenilen Windows PowerShell yolu normal bir dosya değil: { $expected }.
+    [system_location_inspection] "{ $name }" kabuğunun güvenilen Windows PowerShell yolu denetlenemedi.
+    [missing] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyası mevcut değil.
+    [unusable] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyası çalıştırılamıyor: { $reason }.
+    [unsafe_name] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyası güvenli bir Windows dosya adı değil.
+   *[inspection] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyasının denetlenmesi başarısız oldu.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] { $key } konumundaki kabuk tanımı "{ $name }" adını veriyor; bu yerleşik bir kabuktur.
+    [duplicate] { $key } konumundaki kabuk tanımı "{ $name }" adını veriyor; bunu önceki bir tanım zaten bildiriyor.
+   *[spelling] { $key } konumundaki kabuk tanımı "{ $name }" adını veriyor, ancak çalıştırılabilir dosyası bu makinede geçerli bir yazım değil.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] { $variable } değeri geçerli Unicode değil.
+    [nul] { $variable } değeri bir NUL karakteri içeriyor.
+   *[empty] { $variable } değeri boş.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] { $variable } değişkeninin { $index } girdisi boşluklar ve sekmeler kaldırıldıktan sonra boş.
+   *[malformed] { $variable } değişkeninin { $index } girdisi geçerli bir uzantı değil.
+}
+shell_selection.help.registry = Bu makinede desteklenen yerleşik bir kabuk ({ $builtins }) seçin veya [[shells]] yapılandırma anahtarıyla bir kabuk bildirin.
+shell_selection.help.install = Kabuğun adını verdiği programı yükleyin veya [[shells]] yapılandırma anahtarıyla tanımı mutlak bir çalıştırılabilir dosyaya yönlendirin.
+shell_selection.help.environment = { $variable } girdilerini sıfırdan numaralandırarak şununla listeleyin: { $command }

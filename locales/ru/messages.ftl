@@ -561,3 +561,37 @@ status.tool.check = Проверка
 config.discovery.dangling_link = цель символической ссылки отсутствует.
 config.discovery.present_without_layer = запись существует, но не предоставила уровень конфигурации.
 config.discovery.inspection_failed = не удалось проверить запись.
+
+# Разрешение доверенной оболочки. Токены селектора — это диагностические идентификаторы в нижнем регистре; окружающий их текст переводится, а подстановки содержат фрагменты, сформированные программой, внутренние слова которых остаются идентификаторами.
+shell_selection.unknown = Оболочка «{ $name }» не является ни встроенной оболочкой, ни оболочкой, объявленной оператором.
+shell_selection.unsupported = Встроенная оболочка «{ $name }» не поддерживается на этом узле.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Доверенная переменная PATH не задана, поэтому оболочку «{ $name }» невозможно определить.
+    [no_admissible] Ни одна запись PATH не является допустимым абсолютным каталогом, поэтому оболочку «{ $name }» невозможно определить. Пропущенные записи PATH: { $skipped }.
+    [not_on_search_path] Исполняемый файл «{ $executable }» для оболочки «{ $name }» отсутствует в любом допустимом каталоге PATH. Пропущенные записи PATH: { $skipped }. Первая непригодная запись: { $first_unusable }.
+    [system_location_directory] Доверенное расположение Windows PowerShell для оболочки «{ $name }» недоступно на этом узле.
+    [system_location_missing] Доверенный исполняемый файл Windows PowerShell для оболочки «{ $name }» отсутствует в { $expected }.
+    [system_location_not_regular] Доверенный путь Windows PowerShell для оболочки «{ $name }» не является обычным файлом: { $expected }.
+    [system_location_inspection] Не удалось проверить доверенный путь Windows PowerShell для оболочки «{ $name }».
+    [missing] Исполняемый файл «{ $executable }» для оболочки «{ $name }» не существует.
+    [unusable] Исполняемый файл «{ $executable }» для оболочки «{ $name }» невозможно запустить: { $reason }.
+    [unsafe_name] Исполняемый файл «{ $executable }» для оболочки «{ $name }» не является безопасным именем файла Windows.
+   *[inspection] Не удалось проверить исполняемый файл «{ $executable }» для оболочки «{ $name }».
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Определение оболочки в { $key } называет «{ $name }», которая является встроенной оболочкой.
+    [duplicate] Определение оболочки в { $key } называет «{ $name }», которую уже объявляет более раннее определение.
+   *[spelling] Определение оболочки в { $key } называет «{ $name }», но его исполняемый файл не является допустимым написанием на этом узле.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Значение { $variable } не является допустимым Unicode.
+    [nul] Значение { $variable } содержит символ NUL.
+   *[empty] Значение { $variable } пусто.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Запись { $index } переменной { $variable } пуста после удаления пробелов и табуляций.
+   *[malformed] Запись { $index } переменной { $variable } не является допустимым расширением.
+}
+shell_selection.help.registry = Выберите встроенную оболочку, поддерживаемую на этом узле ({ $builtins }), или объявите её с помощью ключа конфигурации [[shells]].
+shell_selection.help.install = Установите программу, которую называет оболочка, или укажите в определении абсолютный исполняемый файл с помощью ключа конфигурации [[shells]].
+shell_selection.help.environment = Перечислите записи { $variable }, нумеруя с нуля, с помощью: { $command }

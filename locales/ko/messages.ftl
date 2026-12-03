@@ -546,3 +546,37 @@ status.tool.check = 검사
 config.discovery.dangling_link = 심볼릭 링크 대상이 없습니다.
 config.discovery.present_without_layer = 항목이 존재하지만 구성 계층을 제공하지 않았습니다.
 config.discovery.inspection_failed = 항목을 검사할 수 없습니다.
+
+# 신뢰할 수 있는 셸 확인. 선택자 토큰은 소문자 진단 식별자이며, 그 주변의 문장은 번역되고, 자리 표시자에는 프로그램이 생성한 조각이 들어가며 내부 단어는 식별자로 유지됩니다.
+shell_selection.unknown = '{ $name }' 셸은 내장 셸도 아니고 운영자가 선언한 셸도 아닙니다.
+shell_selection.unsupported = 내장 셸 '{ $name }'은(는) 이 호스트에서 지원되지 않습니다.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] 신뢰할 수 있는 PATH가 설정되어 있지 않으므로 '{ $name }' 셸을 해석할 수 없습니다.
+    [no_admissible] 허용되는 절대 디렉터리인 PATH 항목이 없으므로 '{ $name }' 셸을 해석할 수 없습니다. 건너뛴 PATH 항목: { $skipped }.
+    [not_on_search_path] '{ $name }' 셸의 실행 파일 '{ $executable }'이(가) 허용되는 어떤 PATH 디렉터리에도 없습니다. 건너뛴 PATH 항목: { $skipped }. 첫 번째 사용할 수 없는 항목: { $first_unusable }.
+    [system_location_directory] '{ $name }' 셸의 신뢰할 수 있는 Windows PowerShell 위치를 이 호스트에서 사용할 수 없습니다.
+    [system_location_missing] '{ $name }' 셸의 신뢰할 수 있는 Windows PowerShell 실행 파일이 { $expected }에 없습니다.
+    [system_location_not_regular] '{ $name }' 셸의 신뢰할 수 있는 Windows PowerShell 경로가 일반 파일이 아닙니다: { $expected }.
+    [system_location_inspection] '{ $name }' 셸의 신뢰할 수 있는 Windows PowerShell 경로를 검사할 수 없습니다.
+    [missing] '{ $name }' 셸의 실행 파일 '{ $executable }'이(가) 없습니다.
+    [unusable] '{ $name }' 셸의 실행 파일 '{ $executable }'을(를) 실행할 수 없습니다: { $reason }.
+    [unsafe_name] '{ $name }' 셸의 실행 파일 '{ $executable }'은(는) 안전한 Windows 파일 이름이 아닙니다.
+   *[inspection] '{ $name }' 셸의 실행 파일 '{ $executable }' 검사에 실패했습니다.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] { $key }의 셸 정의가 '{ $name }'이라는 이름을 지정하지만, 이는 내장 셸입니다.
+    [duplicate] { $key }의 셸 정의가 '{ $name }'이라는 이름을 지정하지만, 이전 정의가 이미 선언한 셸입니다.
+   *[spelling] { $key }의 셸 정의가 '{ $name }'이라는 이름을 지정하지만, 해당 실행 파일은 이 호스트에서 유효한 표기가 아닙니다.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] { $variable }의 값이 유효한 Unicode가 아닙니다.
+    [nul] { $variable }의 값에 NUL 문자가 포함되어 있습니다.
+   *[empty] { $variable }의 값이 비어 있습니다.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] { $variable }의 { $index }번째 항목은 공백과 탭을 제거한 후 비어 있습니다.
+   *[malformed] { $variable }의 { $index }번째 항목은 유효한 확장자가 아닙니다.
+}
+shell_selection.help.registry = 이 호스트에서 지원되는 내장 셸({ $builtins })을 선택하거나 [[shells]] 구성 키로 셸을 선언하십시오.
+shell_selection.help.install = 셸이 지정하는 프로그램을 설치하거나 [[shells]] 구성 키로 정의를 절대 실행 파일로 지정하십시오.
+shell_selection.help.environment = { $variable } 항목을 0부터 번호를 매겨 다음 명령으로 나열하십시오: { $command }
