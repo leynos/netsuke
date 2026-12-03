@@ -225,8 +225,8 @@ fn execute_build(
     )?;
     let parts = generated.into_build_parts();
     let console_edge_count = parts.bundle.console_edge_count();
-    // The workspace is resolved once and the same value judges the refusal and
-    // guards the reset, so no second lookup can answer differently. The named
+    // The workspace is resolved once: the same value judges the refusal,
+    // guards the reset, and supplies Ninja's working directory. The named
     // step owns the order: refusal, publication, pruning, reset.
     let workspace = Workspace::resolve(cli)?;
     let publication = refuse_publish_prune_and_reset(&BuildStatePlan {
@@ -247,7 +247,7 @@ fn execute_build(
     let build_path = build_file.as_path();
     let ninja_program = context.ninja_program;
     let ctx = || format!("running {ninja_program} with build file {build_path}");
-    let options = ninja::ninja_process_options(cli).with_context(ctx)?;
+    let options = ninja::ninja_process_options_in(cli, workspace.canonical()).with_context(ctx)?;
     let env = CommandEnv::inherit();
     let build_request = process::NinjaBuildRequest {
         program: context.ninja_program,
@@ -331,8 +331,8 @@ fn execute_ninja_tool(
         generate_ninja_with_shell(cli, context.reporter, Some(tool.key), graph_generation)?
             .into_bundle();
     // Ninja tools open their own verified directory for the invocation, so
-    // publication and pruning use that same handle.
-    let tool_dir = path_helpers::open_effective_dir(cli)?;
+    // publication, pruning, and the child process all agree on it.
+    let (tool_path, tool_dir) = path_helpers::open_effective_dir(cli)?;
     let publication = materialize_dyndep_bundle_in(&tool_dir, &bundle)?;
     let (ninja_file, dyndep_files) = bundle.into_parts();
     let ninja = NinjaContent::new(ninja_file);
@@ -346,22 +346,20 @@ fn execute_ninja_tool(
             context.ninja_program, tool.name, build_path
         )
     };
+    let options = ninja::ninja_process_options_in(cli, &tool_path)?;
+    let request = process::NinjaToolRequest {
+        program: context.ninja_program,
+        options: &options,
+        build_file: build_path,
+        tool: tool.name,
+        env: &CommandEnv::inherit(),
+        stderr_mode: StderrMode::from_json_enabled(cli.json),
+    };
     let tool_result = if context.progress_enabled {
-        let options = ninja::ninja_process_options(cli)?;
         let mut on_task_progress = reporter::on_task_progress_callback(context.reporter);
-        process::run_ninja_tool_with_status(
-            process::NinjaToolRequest {
-                program: context.ninja_program,
-                options: &options,
-                build_file: build_path,
-                tool: tool.name,
-                env: &CommandEnv::inherit(),
-                stderr_mode: StderrMode::from_json_enabled(cli.json),
-            },
-            &mut on_task_progress,
-        )
+        process::run_ninja_tool_with_status(request, &mut on_task_progress)
     } else {
-        ninja::run_ninja_tool_typed(context.ninja_program, cli, build_path, tool.name)
+        process::run_ninja_tool_with_typed(&request)
     };
     tool_result.map_err(|error| ninja_failure(error, ctx))?;
     if tool.prune_after_success {

@@ -3385,14 +3385,17 @@ Before it publishes a sidecar, prunes an obsolete one, or clears the force
 node, a build refuses any path that resolves into reserved generated state.
 Generation rejects the spellings it can judge lexically; the build resolves
 every declared path and the selected `--file` manifest against the canonical
-working directory, so an absolute path, a `..` spellings, a symbolic-link
-alias, and a dangling alias are judged too. The refusal returns a proof value
-that the force-node reset requires, so the destructive step cannot run without
-the check. The reset itself runs before Ninja for `build` and not for
-`generate`: writing the plan never removes the node. Both steps, with dyndep
-publication and pruning between them, are sequenced by
-`refuse_publish_prune_and_reset` in `src/runner/generated_state.rs`, which
-`execute_build` in `src/runner/mod.rs` calls once. See
+working directory, so an absolute path, a `..` spelling, a symbolic-link alias,
+and a dangling alias are judged too. The refusal returns a proof value that the
+force-node reset requires, so the destructive step cannot run without the
+check. The reset itself runs before Ninja for `build` and not for `generate`:
+writing the plan never removes the node. Both steps, with dyndep publication
+and pruning between them, are sequenced by `refuse_publish_prune_and_reset` in
+`src/runner/generated_state.rs`, which `execute_build` in `src/runner/mod.rs`
+calls once. The same resolved workspace supplies
+`NinjaProcessOptions.working_dir`, so the child process starts in the directory
+the refusal judged even when the `-C` spelling is a link retargeted after
+resolution; the Ninja tool path binds its verified directory the same way. See
 [ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md)
 and its 2026-11-19 amendment for the rationale.
 

@@ -72,13 +72,18 @@ pub(super) fn selected_directory(cli: &Cli) -> Utf8PathBuf {
         .unwrap_or_else(|| Utf8PathBuf::from("."))
 }
 
-/// Open the working directory Ninja will run in, through a capability handle.
+/// Open and canonicalize the working directory Ninja will run in.
+///
+/// The canonical path and the handle name one directory even when the
+/// selected spelling is a link. A caller that judges generated state against
+/// that directory can pass the same path to the child process, so Ninja
+/// cannot start in a tree the judgment never saw.
 ///
 /// # Errors
 ///
 /// Returns an error when the directory cannot be opened.
-pub(super) fn open_effective_dir(cli: &Cli) -> Result<Dir> {
-    open_directory(&selected_directory(cli)).map(|(_canonical, dir)| dir)
+pub(super) fn open_effective_dir(cli: &Cli) -> Result<(Utf8PathBuf, Dir)> {
+    open_directory(&selected_directory(cli))
 }
 
 /// Canonicalize and open one working directory.

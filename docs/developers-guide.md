@@ -1750,22 +1750,26 @@ arguments.
 
 `src/runner/phony_state/` splits the work by question. `workspace.rs` resolves
 the working directory once, into a canonical `Utf8Path` and a `Dir` handle, and
-`execute_build` passes that one value to the refusal and the reset so no second
-lookup can answer differently. `policy.rs` owns the refusal, its proof, and the
-verification the reset runs. `resolve.rs::resolves_into_reserved_state` answers
-whether one spelling reaches reserved state. It judges the spelling as written
-first: the filesystem reading follows a link before applying `..`, the folded
-reading answers for components that do not exist yet, and every existing
-ancestor is checked so a path that passes through the namespace and leaves it
-again is still refused. It then cancels `.` and `..` lexically, the way Ninja
-does, because Ninja removes a `..` against a component that need not exist, and
-judges that spelling the same way. It reports every canonicalization failure
-other than an absent component rather than folding the failure into "not
-reserved": a permission or symbolic-link error must stop the build, because a
-guard that failed open would delete the output it exists to protect. Resolution
-only reads; the removal always goes through the verified namespace handles. A
-refused build reports the same reservation diagnostic generation uses, because
-it is the same rule. Publication, pruning, and the reset are sequenced by
+`execute_build` passes that one value to the refusal, the reset, and the child
+process: `ninja_process_options_in` writes the resolved path into
+`NinjaProcessOptions.working_dir`, so Ninja starts in the directory the refusal
+judged even when the `-C` spelling is a link retargeted after resolution. The
+Ninja tool path opens its own verified directory and binds it the same way.
+`policy.rs` owns the refusal, its proof, and the verification the reset runs.
+`resolve.rs::resolves_into_reserved_state` answers whether one spelling reaches
+reserved state. It judges the spelling as written first: the filesystem reading
+follows a link before applying `..`, the folded reading answers for components
+that do not exist yet, and every existing ancestor is checked so a path that
+passes through the namespace and leaves it again is still refused. It then
+cancels `.` and `..` lexically, the way Ninja does, because Ninja removes a
+`..` against a component that need not exist, and judges that spelling the same
+way. It reports every canonicalization failure other than an absent component
+rather than folding the failure into "not reserved": a permission or
+symbolic-link error must stop the build, because a guard that failed open would
+delete the output it exists to protect. Resolution only reads; the removal
+always goes through the verified namespace handles. A refused build reports the
+same reservation diagnostic generation uses, because it is the same rule.
+Publication, pruning, and the reset are sequenced by
 `refuse_publish_prune_and_reset` in `src/runner/generated_state.rs`, which
 `execute_build` in `src/runner/mod.rs` calls once, so the order is a named
 function rather than a set of comments; the publication lease it returns stays
