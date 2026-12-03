@@ -384,7 +384,7 @@ a failure; record infrastructure faults separately from semantic failures.
   head) and twelve complete patches with file and hunk headers verified with
   `git apply --check`; and INV-7 and D23 claim only the extra frame and the
   measured 82/81 exemplar, with A5/A6 as sampled non-boundary coverage. Owner
-  acceptance of D16 (29 code files, 6,006 net lines) and D23 is required and
+  acceptance of D16 (29 code files, 6,044 net lines) and D23 is required and
   escalated; it cannot be obtained in this run because the interactive request
   to the plan owner was aborted.
 - [x] (2026-12-02) Fourth completeness assessment (assessment ID
@@ -447,9 +447,23 @@ a failure; record infrastructure faults separately from semantic failures.
   installation success case `a_stand_in_parameter_may_share_the_public_name`.
   D16 and `Outcomes` now state that the plan is `BLOCKED` pending owner
   acceptance rather than recording a decision to proceed. The splitter keeps
-  `scan.rs` under Whitaker's 400-line cap, and the final candidate measures 29
-  code files and 6,006 net code lines (documentation 5 files/228 lines;
+  `scan.rs` under Whitaker's 400-line cap, and that candidate measured 29 code
+  files and 6,006 net code lines (documentation 5 files/228 lines;
   configuration 1 file/1 line).
+- [x] (2026-12-03) Eighth completeness assessment (assessment ID
+  `epm-1088-088eb8ed8-completeness-followup-20261203`) resolved the
+  parameter/reference and decision-record findings and returned two ordering
+  defects in the guard. Both are repaired: body references to a declared
+  parameter are allowed because every parameter is assigned before the body
+  runs, and a default may reference only a parameter declared later, because
+  `MiniJinja` assigns parameters from last to first and evaluates a default
+  before its own parameter is assigned. `stub(greet=greet())` and
+  `stub(greet, x=greet)` are rejected; `stub(greet)` with body `{{ greet }}`
+  installs and journals one observation. Regressions:
+  `scan::tests::a_parameter_is_not_a_reference`,
+  `scan::tests::parameter_order_decides_when_a_default_is_safe`, and the
+  installation cases `a_stand_in_parameter_may_share_the_public_name` and
+  `a_stand_in_default_cannot_reference_its_own_parameter`.
 
 ## Surprises & discoveries
 
@@ -557,7 +571,7 @@ a failure; record infrastructure faults separately from semantic failures.
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
 - Observation (EP-M3): implementation changed 29 code files against the
-  20-file tolerance and 6,006 net code lines against 3,900, measured against
+  20-file tolerance and 6,044 net code lines against 3,900, measured against
   `f50c3e8ed` after the assessment fixes. The file overage is structural: the
   400-line module cap and the sibling-prefix layout contract force the
   production and test modules into smaller files. The line overage is the
@@ -697,7 +711,7 @@ Entries are by the planning agent unless stated otherwise.
   fallback was built; the rejection criteria in EP-M4 were never met.
 - D16 (2026-12-01). Decision: continue past the code tolerances with both
   overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
-  target), with execplans excluded: **29 code files against 20, and 6,006 net
+  target), with execplans excluded: **29 code files against 20, and 6,044 net
   code lines against 3,900** after the assessment fixes. Earlier measurements
   (4,827 lines against `d0b073783`; 4,995 lines at the first rebased head) are
   superseded. Rationale: the file overage is forced by the mandatory 400-line
@@ -756,7 +770,7 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 29 code files and 6,006 net code lines changed against tolerances of
+- Scope: 29 code files and 6,044 net code lines changed against tolerances of
   20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
   volume of tests A1 to A10 require; recorded as D16 with no functional scope
   growth. Explicit owner acceptance of the exception is escalated in the PR and
@@ -2061,7 +2075,7 @@ and the final implementation commits.
   103 tests and passed all 103 under both `--all-features` and the default
   feature set
   (`/tmp/subst-default2-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
-  This candidate carries the parameter/reference split and the final
+  This candidate carries the parameter/reference split and the then-current
   29-file/6,006-line scope; `cs delta f50c3e8ed` reports no findings.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),

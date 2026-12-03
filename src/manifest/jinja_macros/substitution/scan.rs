@@ -271,15 +271,25 @@ mod tests {
     }
 
     #[test]
-    fn a_parameter_may_share_the_public_name() {
-        check_stand_in_source("greet", "stub(greet)", "ok")
-            .expect("a declared parameter is not a reference to the public macro");
+    fn a_parameter_is_not_a_reference() {
+        for body in ["ok", "{{ greet }}"] {
+            check_stand_in_source("greet", "stub(greet)", body)
+                .expect("a declared parameter is not a reference to the public macro");
+        }
     }
 
     #[test]
-    fn a_parameter_shadows_the_public_name_in_defaults() {
-        check_stand_in_source("greet", "stub(greet, x=greet)", "{{ x }}")
-            .expect("a declared parameter shadows the public name in a default");
+    fn parameter_order_decides_when_a_default_is_safe() {
+        for signature in ["stub(greet=greet())", "stub(greet, x=greet)"] {
+            let error = check_stand_in_source("greet", signature, "ok")
+                .expect_err("an unassigned parameter leaves the default unresolved");
+            assert!(
+                matches!(error, MacroDoubleError::StandInRecurses { .. }),
+                "the default should be rejected for {signature:?}, got {error}"
+            );
+        }
+        check_stand_in_source("greet", "stub(x=greet, greet)", "ok")
+            .expect("a later parameter is assigned before an earlier default runs");
     }
 
     #[test]
