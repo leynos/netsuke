@@ -265,7 +265,18 @@ Budgets, justified by the survey in `Context and orientation`:
       the roadmap.
 - [x] (2026-12-03) Plan approved by the user. Recorded as `Status: APPROVED`
       and rebased on `origin/main` at `7e3ac14b5`.
-- [ ] `EP-M0` Feasibility probes recorded and discarded.
+- [x] (2026-12-03 05:13) `EP-M0` Feasibility probes recorded and discarded.
+      The D3 recipe needs marks only on unused free functions and inherent
+      methods: a derived trait implementation keeps a type's fields live, so a
+      type mark over such a type is an unfulfilled expectation. Typed scenarios
+      run inside the library test target and an unmatched step fails the build.
+      The catalogue parser accepts closed string selectors. A `spec_fn`
+      parameter takes a closure value, not a named `spec fn` item, and a full
+      kernel draft verified 33 items with zero errors. The hosted Windows
+      runner is not expected to carry an App Execution Alias. Gates on the
+      repaired probe candidate `04fd2cf7`: `make lint-clippy` exit 0 with zero
+      warnings, and `make verus` 3 verified with 0 errors. See
+      `Artefacts and notes`.
 - [ ] `EP-M1` Shared lexical and inspection seams extracted.
 - [ ] `EP-M2` Trusted search path admitted, with its Verus admission proof.
 - [ ] `EP-M3a` Domain resolver delivers the execution value, with the Verus
@@ -540,6 +551,18 @@ Entries marked "review" were changed by the expert panel.
   the locator as a second injected lookup. Its failures become an unavailable
   outcome. Rationale: see `Maintainer decisions`. `src/power_shell_location/`
   is called, not modified.
+- D27 (2026-12-03, implementation). Decision: the `EP-M0` evidence for the D3
+  question is `make lint-clippy` together with a warning-free
+  `cargo check --lib`; `make lint-default-features` and
+  `make test-default-features` are deferred to the `EP-M2` milestone, whose
+  real module is not feature-gated and whose required gate set includes both.
+  The functional probe ran `cargo nextest run --lib …` instead of the full
+  `--workspace --all-targets` selection, which every milestone gate runs.
+  Rationale: the probe is discarded, so its feature variants measure nothing
+  the real module's gates do not, and the shared compile-admission pool makes a
+  full workspace build on a throwaway tree expensive. The probe commit is
+  reverted by a follow-up commit; `git revert` of that commit is the recovery
+  boundary.
 
 ## Outcomes & retrospective
 
@@ -1623,6 +1646,68 @@ Reuse: `BuiltInShell`, `HostFamily`, `ShellName`, `ShellSelection`,
 for the domain's collision rule.
 
 ## Artefacts and notes
+
+### `EP-M0` feasibility probe (2026-12-03)
+
+Candidate: the probe commit on `11-2-3-execution-value-resolution`, reverted
+before `EP-M1`. The probe reproduced the `EP-M2` module shapes (captured
+environment, admission, strict `PATHEXT`), an in-library `rstest-bdd` scenario,
+and a Verus kernel skeleton.
+
+Transcript, in the order the questions were asked:
+
+```plaintext
+cargo check --lib --all-features                       0 warnings
+cargo nextest run --lib --all-features \
+  -E 'test(trusted_shell)'                             5 passed
+rename one feature step, then
+cargo test --lib --all-features --no-run               error: No matching step
+                                                       definition found for
+                                                       'Then the captured
+                                                       environment reports PATH
+                                                       and PATHEXT sometimes'
+make verus VERUS_FLAGS='--proof-file \
+  verus/trusted_shell/main.rs'                         3 verified, 0 errors
+make lint-clippy (superseded 9d034ffe1)                2 errors: shadow_reuse on
+                                                       a let-else binding, and
+                                                       missing_const_for_fn on
+                                                       an inherent method
+make lint-clippy (repaired 04fd2cf7)                   exit 0, zero warnings
+make verus (repaired 04fd2cf7)                         3 verified, 0 errors
+```
+
+Answers:
+
+1. The D3 recipe is accepted with one refinement. `cargo check --lib`
+   reported no warning but one unfulfilled expectation: a mark on
+   `AdmittedDirectory`, whose retained field is read by its derived `Debug` and
+   `PartialEq`. A derived trait implementation reads its fields, so it keeps
+   them live. Mark only the unused free functions and inherent methods; add a
+   type mark only when nothing in the non-test build reads its fields. The full
+   `make lint-clippy` found no dead-code problem. Its two findings were
+   ordinary style rules the design applies anyway: a `let-else` binding must
+   not reuse the parameter's name, and a small inherent classifier must be
+   `const fn`.
+2. `#[scenario]` and typed steps compile and run inside the library unit-test
+   target with `strict-compile-time-validation` enabled. An unmatched step
+   fails the build with `No matching step definition found` and lists the
+   available steps, so a specification cannot drift from its steps.
+3. The catalogue audit's Fluent parser collects `$variable` references from
+   select expressions; variant labels carry no `$`, so a closed string selector
+   such as `{ $cause -> [not_found] … }` adds no variables. The existing case
+   `A select expression: the selector and the variants both count` in
+   `tests/build_l10n_parser_tests.rs` is the evidence.
+4. The pinned Verus accepts the specification style, with one correction: a
+   `spec_fn` parameter takes a closure value, not a named `spec fn` item. The
+   kernel passes closures at every call site, and a full draft of the
+   admission, search, and resolution lemmas verified 33 items with zero errors
+   before `EP-M2` began.
+5. The GitHub-hosted Windows runner installs PowerShell 7 from the release MSI
+   (`images/windows/scripts/build/Install-PowershellCore.ps1` downloads
+   `PowerShell-<release>-win-x64.msi`) and Python from the tool cache, so no
+   App Execution Alias is expected for the tools this task searches. The D7
+   alias guard is therefore likely unexercised in CI; the filesystem test skips
+   explicitly when no alias is present.
 
 ### Planning experiment on D3
 
