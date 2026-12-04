@@ -503,7 +503,10 @@ test-linux-package-metadata: ## Test Linux package metadata reading and validati
 	@PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
 		--with pytest==9.0.2 --with hypothesis==6.151.9 python -m pytest \
 		scripts/tests/test_cargo_package_metadata.py \
-		scripts/tests/test_validate_linux_package_metadata.py -c /dev/null --rootdir=. \
+		scripts/tests/test_validate_linux_package_metadata.py \
+		scripts/tests/test_validate_linux_package_rpm_query.py \
+		scripts/tests/test_validate_linux_package_rpm_process.py \
+		scripts/tests/test_validate_linux_package_real_rpm.py -c /dev/null --rootdir=. \
 		-p no:cacheprovider
 
 test-ci-scripts: ## Test the CI helper scripts under scripts/ci with pytest and cmd-mox
