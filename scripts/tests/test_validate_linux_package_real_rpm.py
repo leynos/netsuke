@@ -67,10 +67,11 @@ def test_real_rpm_does_not_execute_macro_syntax_from_a_manifest_operand(
     private_directory = tmp_path / "private"
     private_directory.mkdir(mode=0o700)
     canary = tmp_path / "manifest-canary"
+    environment = {**os.environ, "RPM_CANARY": str(canary)}
     manifest = private_directory / "package.rpm"
-    manifest.write_text(f"%(touch${{IFS}}{canary})\n", encoding="utf-8")
+    manifest.write_text("%(touch${IFS}$RPM_CANARY)\n", encoding="utf-8")
     inspector = inspector_module.PackageInspector(
-        rpm_tool, manifest, _real_runner(), private_directory
+        rpm_tool, manifest, _real_runner(environment), private_directory
     )
 
     with pytest.raises(module.PackageValidationError) as excinfo:
@@ -83,12 +84,15 @@ def test_real_rpm_does_not_execute_macro_syntax_from_a_manifest_operand(
 
 
 def _query_staged_macro_source(
-    rpm_tool: str, source: pathlib.Path, tmp_path: pathlib.Path
+    rpm_tool: str,
+    source: pathlib.Path,
+    tmp_path: pathlib.Path,
+    canary: pathlib.Path,
 ) -> tuple[pathlib.Path, list[tuple[list[str], pathlib.Path | None]]]:
     """Stage ``source`` and record one real query's argv and child directory."""
     rpm_copy = load_rpm_copy()
     calls: list[tuple[list[str], pathlib.Path | None]] = []
-    environment = {**os.environ, "HOME": str(tmp_path)}
+    environment = {**os.environ, "HOME": str(tmp_path), "RPM_CANARY": str(canary)}
 
     def recording_runner(
         argv: list[str],
@@ -125,12 +129,14 @@ def test_real_rpm_stages_macro_named_sources_behind_a_clean_operand(
     rpm_tool = RPM_TOOL
     assert rpm_tool is not None, "the skip marker guarantees the rpm executable"
     canary = tmp_path / "staging-canary"
-    macro_parent = tmp_path / "%(touch${IFS}${HOME}${HOME:0:1}staging-canary)"
+    macro_parent = tmp_path / "%(touch${IFS}$RPM_CANARY)"
     macro_parent.mkdir()
     source = macro_parent / "netsuke.rpm"
     source.write_bytes(RPM_LEAD_MAGIC + b"not a real package")
 
-    private_directory, calls = _query_staged_macro_source(rpm_tool, source, tmp_path)
+    private_directory, calls = _query_staged_macro_source(
+        rpm_tool, source, tmp_path, canary
+    )
 
     assert not canary.exists(), "the macro-named source path must never reach rpm"
     assert calls, "the query should reach the real rpm"

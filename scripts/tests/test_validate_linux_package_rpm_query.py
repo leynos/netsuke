@@ -75,7 +75,7 @@ def test_main_queries_a_private_read_only_rpm_copy_through_a_fixed_operand(
     assert dist not in private_directory.parents, (
         "the staging directory must live outside the dist tree"
     )
-    rpm_tool = str(pathlib.Path("/usr/bin/rpm").resolve())
+    rpm_tool = str(pathlib.Path("/usr/bin/rpm").absolute())
     for call, tag in zip(queries, RPM_TAGS, strict=True):
         assert list(call.argv) == expected_rpm_argv(rpm_tool, tag), (
             "RPM must receive the hardened argv and the fixed operand"
