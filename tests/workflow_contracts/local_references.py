@@ -278,6 +278,12 @@ def _script_is_referenced(source: ReferenceSource, script_path: str) -> bool:
     bool
         Whether the source references the inventoried script.
     """
+    # Every form below, a path, a file name or an import, contains the script's
+    # stem, so a source without it cannot reference the script. Checking that
+    # first spares the regex scan of every source for every script, which
+    # otherwise took minutes under the whole inventory.
+    if Path(script_path).stem not in source.text:
+        return False
     if source.working_directory is not None and relative_script_is_referenced(
         source, script_path
     ):
