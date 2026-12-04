@@ -82,7 +82,7 @@ DIRECT_RUNNER_SOURCES = (
         ("release.yml", "metadata", "ubuntu-latest"),
         ("release.yml", "windows-native-recipe-smoke", "windows-latest"),
         ("release.yml", "release-candidate", "ubuntu-latest"),
-        ("release.yml", "downstream-canaries", "ubuntu-24.04"),
+        ("release.yml", "downstream-canaries", "ubuntu-latest"),
         ("release.yml", "downstream-canaries-windows", "windows-latest"),
         ("release.yml", "release", "ubuntu-latest"),
     ],
