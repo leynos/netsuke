@@ -210,3 +210,8 @@ def test_staged_rpm_copy_is_removed_after_rejecting_a_manifest(
         module.staged_rpm_copy(source),
     ):
         pytest.fail("manifest content must be rejected before it is used")
+
+    assert len(created) == 1, "one staging directory should be created"
+    assert all(not directory.exists() for directory in created), (
+        "a rejected staging directory must be removed"
+    )
