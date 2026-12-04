@@ -5,6 +5,12 @@
 //! need the real parser: an injected identifier previously became executable
 //! Ninja statements, and punctuation permitted by Ninja's identifier grammar
 //! still runs a recipe.
+//!
+//! The module is Unix-only because both scenarios use the `touch` recipe and
+//! the Unix integration workspace fixture. Windows coverage for the rejection
+//! boundary comes from the Ninja-independent tests.
+
+#![cfg(unix)]
 
 use anyhow::{Context, Result, bail, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
