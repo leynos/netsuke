@@ -113,7 +113,10 @@ def test_two_dispatches_and_a_tag_never_share_a_release_group() -> None:
 
 
 @given(first=st.integers(min_value=1), second=st.integers(min_value=1))
-@settings(max_examples=100)
+# `deadline=None`: each example evaluates the workflow's concurrency expression,
+# so its wall-clock time follows the load of the xdist workers sharing the
+# runner, and Hypothesis' 200 ms deadline then fails a correct property.
+@settings(max_examples=100, deadline=None)
 def test_two_dispatches_never_share_a_release_group(first: int, second: int) -> None:
     """Distinct dispatch run identifiers always render distinct groups."""
     assume(first != second)
@@ -132,7 +135,7 @@ def test_two_dispatches_never_share_a_release_group(first: int, second: int) -> 
     run_id=st.integers(min_value=1),
     ref=st.sampled_from(["refs/heads/main", "refs/tags/v1.2.3"]),
 )
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None)
 def test_a_dispatch_never_shares_a_non_dispatch_group(run_id: int, ref: str) -> None:
     """A dispatch run identifier never collides with a ref-based group."""
     dispatch = _release_group_for("workflow_dispatch", ref, str(run_id))
