@@ -1501,6 +1501,20 @@ rendering, current-shell state sharing, and failure attribution. The focused
 rendering, lowering, Ninja-generation, and real-Ninja integration tests are the
 behavioural contract for these boundaries.
 
+### Ninja action identifiers
+
+`src/ninja_gen/validation/action_id.rs` owns `validate_action_ids`, the
+graph-wide check that every `BuildGraph.actions` key and every
+`BuildEdge.action_id` matches Ninja's `ReadIdent` grammar `[a-zA-Z0-9_.-]+`.
+Both generation entry points call it before writing headers, rules, edges, or
+dyndep sidecars; a non-conforming identifier returns
+`NinjaGenError::InvalidActionId`. Manifest lowering emits conforming lowercase
+SHA-256 keys, so only a programmatic `BuildGraph` caller can encounter the
+rejection. The identifier also forms the PowerShell response-file suffix
+`$out.netsuke-{id}.ps1`, and the grammar keeps that suffix path-safe. Update
+the design contract in `docs/netsuke-design.md` §5.4 and ADR-0014 when the
+accepted grammar changes.
+
 ### Ninja text-escaping seam
 
 The seam is owned by `src/ninja_gen_escape.rs`. The Ninja action writer may

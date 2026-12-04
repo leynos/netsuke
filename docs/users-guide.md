@@ -897,6 +897,11 @@ those bindings and otherwise fails with
 [v0.1.0 migration guide](v0-1-0-migration-guide.md#bind-the-interpreter-through-the-rust-api)
 for the call shape.
 
+A `BuildGraph` built directly must also key every action and every
+`BuildEdge.action_id` with a non-empty `[a-zA-Z0-9_.-]+` identifier. Generation
+rejects any other value with `NinjaGenError::InvalidActionId` before writing
+output. Manifest lowering already generates conforming lowercase SHA-256 keys.
+
 ### What a static reader may rely on
 
 - Isolated entries start with the action's working directory and environment on

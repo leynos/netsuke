@@ -237,7 +237,7 @@ ir.recipe_expansion_budget_exceeded = Recipe expansion exceeded the manifest byt
 
 # Ninja generation errors.
 ninja_gen.missing_action = Missing action '{ $id }' referenced by a build edge.
-ninja_gen.invalid_action_id = Action identifier '{ $id }' is not a valid Ninja rule name; identifiers must be non-empty and use only ASCII letters, digits, '_', '.' and '-'.
+ninja_gen.invalid_action_id = Action identifier '{ $id }' is not a valid Ninja rule name; identifiers must be non-empty and use only ASCII letters and digits, '_', '.' and '-'.
 ninja_gen.console_dependency_only = Build edge '{ $output }' cannot select the console pool because its action is dependency-only.
 ninja_gen.console_pool_conflict = Build edge '{ $output }' selects the console pool but its action requests custom pool '{ $pool }'.
 ninja_gen.format = Failed to format the Ninja manifest output.

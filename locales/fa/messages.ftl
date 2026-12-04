@@ -237,7 +237,7 @@ ir.recipe_expansion_budget_exceeded = ‏گسترش دستور از بودجهٔ
 
 # خطاهای تولید پرونده‌های Ninja.
 ninja_gen.missing_action = کنش «{ $id }» که یک یال ساخت به آن ارجاع می‌دهد وجود ندارد.
-ninja_gen.invalid_action_id = شناسه کنش '{ $id }' نام قاعده معتبر Ninja نیست؛ شناسه‌ها باید غیرخالی باشند و فقط از حروف ASCII، ارقام و '_'، '.' و '-' استفاده کنند.
+ninja_gen.invalid_action_id = شناسه کنش '{ $id }' نام قاعده معتبر Ninja نیست؛ شناسه‌ها باید غیرخالی باشند و فقط از حروف و ارقام ASCII و '_'، '.' و '-' استفاده کنند.
 ninja_gen.console_dependency_only = ‏یال ساخت «{ $output }» نمی‌تواند مخزن کنسول را انتخاب کند، زیرا کنش آن فقط شامل وابستگی‌هاست.
 ninja_gen.console_pool_conflict = ‏یال ساخت «{ $output }» مخزن کنسول را انتخاب می‌کند، اما کنش آن مخزن سفارشی «{ $pool }» را درخواست می‌کند.
 ninja_gen.format = قالب‌بندی خروجی مانیفست Ninja ممکن نشد.
