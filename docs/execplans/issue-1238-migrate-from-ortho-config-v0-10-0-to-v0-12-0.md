@@ -218,7 +218,16 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   `unit_tests` visits every depth from 1 to `MAX_EXTENDS_DEPTH + 2`, making the
   "every depth" claim deterministic; both tests share
   `assert_chain_depth_verdict`. `D12` and `INV-EXTENDS` distinguish the sweep
-  from the sample and name `extends_proptests.rs` as an artefact.
+  from the sample and name `extends_proptests.rs` as an artefact. The first
+  push of that correction failed hosted `check-fmt` on one reflowed sentence
+  and default-features Clippy on an unbackticked `ExecPlan`; `09467a5b2` fixes
+  both and the eleven-gate batch (`*-final13`) is green on it: check-fmt,
+  typecheck, lint, lint-default-features, doc-coverage 98.39%, test (nextest
+  7227/7227 passed, 14 skipped; doctests 225 passed, 67 ignored), proptest
+  292/292, test-default-features 6837/6837 passed with the same doctest totals,
+  markdownlint and nixie; test-workflow-contracts failed its first run only on
+  the known 200 ms Hypothesis deadline (218.41 ms) and passed the single
+  authorized rerun. Hosted CI is green on the same head.
 
 ## Surprises & discoveries
 
@@ -799,6 +808,12 @@ Delivered candidate `bde163619` (rebased onto main `658da22bf`), final gate
 evidence in `/tmp/netsuke-1238/logs/<gate>-final9.{out,exit,timing}`. The
 execplan-only commit that records this evidence follows the gated head and is
 validated by `make check-fmt`, `make markdownlint` and `make nixie`.
+
+Final delivered candidate `09467a5b2` (rebased onto main `b0e5c7953`), final
+gate evidence in `/tmp/netsuke-1238/logs/<gate>-final13.{out,exit,timing}`.
+Hosted CI is green on the same head. This execplan-only commit follows that
+gated head and is validated by `make check-fmt`, `make markdownlint` and
+`make nixie`.
 
 ```plaintext
 check-fmt                PASS     2 s  675 Rust/Python files; 251 Markdown unchanged
