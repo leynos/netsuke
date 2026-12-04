@@ -241,7 +241,7 @@ ir.recipe_expansion_budget_exceeded = ‏تجاوز توسيع الوصفة مي
 
 # أخطاء توليد ملفات Ninja.
 ninja_gen.missing_action = الإجراء «{ $id }» الذي تشير إليه حافة بناء مفقود.
-ninja_gen.invalid_action_id = معرّف الإجراء '{ $id }' ليس اسم قاعدة Ninja صالحًا؛ يجب أن تكون المعرّفات غير فارغة وأن تستخدم فقط أحرف ASCII والأرقام و'_' و'.' و'-'.
+ninja_gen.invalid_action_id = معرّف الإجراء «{ $id }» ليس اسم قاعدة ‏Ninja صالحًا؛ يجب أن تكون المعرّفات غير فارغة وأن تستخدم فقط أحرف ‏ASCII والأرقام و‏'_' و‏'.' و‏'-'.
 ninja_gen.console_dependency_only = ‏لا يمكن لحافة البناء «{ $output }» اختيار مجموعة وحدة التحكم لأن إجراءها يقتصر على التبعيات.
 ninja_gen.console_pool_conflict = ‏تختار حافة البناء «{ $output }» مجموعة وحدة التحكم، لكن إجراءها يطلب مجموعة مخصصة «{ $pool }».
 ninja_gen.format = تعذّر تنسيق مخرجات ملف بيانات Ninja.
