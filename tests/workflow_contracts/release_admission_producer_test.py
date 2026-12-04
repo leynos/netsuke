@@ -278,9 +278,9 @@ def test_history_scan_isolates_both_implicit_ignore_file_locations() -> None:
 def test_admission_waits_for_the_producer_and_trusts_only_its_digest() -> None:
     """Admission needs the producer, and attribution is derived, not declared.
 
-    Scenario: the producer is removed, its artefact is missing, or the interim
-    block is lifted early. Invariant: the job graph breaks, the download fails,
-    and the gate receives the producer's digest beside the block's literal.
+    Scenario: the producer or its artefact is missing, or a caller attempts
+    to select producer trust. Invariant: admission requires the producer's
+    artefact, and the workflow owns both the digest source and trust literal.
     """
     job = workflow_job(_release(), ADMISSION_JOB)
     assert job.get("needs") == ["metadata", PRODUCER_JOB], (
@@ -299,8 +299,8 @@ def test_admission_waits_for_the_producer_and_trusts_only_its_digest() -> None:
     assert environment.get("NETSUKE_RELEASE_ADMISSION_EVIDENCE_SHA256") == (
         DIGEST_OUTPUT
     ), "the gate must receive the producer job's own digest output"
-    assert environment.get("NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED") == ("false"), (
-        "the interim block must stay until both live runs are demonstrated"
+    assert environment.get("NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED") == "true", (
+        "producer trust must be the workflow-owned literal"
     )
 
 

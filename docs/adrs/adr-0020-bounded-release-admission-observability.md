@@ -735,3 +735,28 @@ the issue before starting.
    downstream provenance, and before-and-after release lookups. Post the
    evidence and scope of the demonstration to #598. Keep the shipped literal
    `false` until both demonstrations meet the agreed acceptance criteria.
+
+## Addendum (2026-12-04) Live demonstration and rollout
+
+The maintainer approved the procedure above for the private
+`leynos/netsuke-sandbox` repository and its two disposable tags. The
+workflow-owned checkouts used the sandbox, the candidate installer fetched it
+with the read-only job token, and the GitHub-hosted Linux runners replaced the
+production Linux runner labels. Only the draft publisher could write. The
+sandbox workflow excluded registry publishing and public finalization. After an
+initial Linux runner exhausted its disk, the sandbox freed unused SDK and
+candidate-build space. The downstream tools, pins, and targets stayed fixed.
+
+The refusal tag supplied all eight successful results. The enforcing gate
+reported `untrusted_evidence`, the publisher skipped, and the GitHub readback
+showed no release for the tag. The admission tag supplied the same required
+result set for its own commit. The enforcing gate admitted that commit and the
+publisher created a draft release. Its downloaded assets matched the retained
+staged SHA-256 digests.
+
+Both outcomes satisfy the rollout condition above. The runs, commit IDs, and
+evidence digests are in the
+[#598 demonstration record](https://github.com/leynos/netsuke/issues/598#issuecomment-7401881239).
+The shipped workflow now sets producer trust to `true` and continues to
+require the producer's bound digest and the results from the exact publishing
+candidate.
