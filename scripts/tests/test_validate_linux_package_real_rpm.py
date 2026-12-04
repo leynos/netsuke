@@ -23,8 +23,16 @@ from linux_package_validation_fixtures import (
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-RPM_TOOL = shutil.which("rpm")
-RPMBUILD_TOOL = shutil.which("rpmbuild")
+
+def _absolute_tool(name: str) -> str | None:
+    """Return the absolute path of ``name`` on ``PATH``, or ``None``."""
+    if command := shutil.which(name):
+        return str(pathlib.Path(command).absolute())
+    return None
+
+
+RPM_TOOL = _absolute_tool("rpm")
+RPMBUILD_TOOL = _absolute_tool("rpmbuild")
 requires_real_rpm = pytest.mark.skipif(
     RPM_TOOL is None, reason="the real-RPM regression checks need the rpm executable"
 )
