@@ -5,9 +5,7 @@ Example: ``python3 scripts/validate_linux_package_metadata.py --help``.
 """
 
 import argparse
-import collections.abc as cabc
 import dataclasses
-import enum
 import hashlib
 import io
 import pathlib
@@ -18,42 +16,15 @@ import tarfile
 import typing as typ
 
 import cargo_package_metadata as cargo_meta
+from linux_package_inspector import PackageInspector
+from linux_package_rpm_copy import read_rpm_tag, staged_rpm_copy
+from linux_package_validation_errors import (
+    PackageValidationError,
+    PackageValidationIssue,
+)
 
-type SubprocessRunner = cabc.Callable[..., subprocess.CompletedProcess[bytes]]
-
-
-class PackageValidationIssue(enum.Enum):
-    """Name the package-validation failure cases reported by this script."""
-
-    MISSING_TOOL = "tool {!r} was not found on PATH"
-    PACKAGE_COUNT = "{}: expected exactly one direct {} package, found {}"
-    PACKAGE_FILE = "{}: expected a regular, non-symlink package file"
-    DIST_DIRECTORY = "{}: expected a regular, non-symlink distribution directory"
-    COMMAND_LAUNCH = "{}: field {}: unable to run inspection command: {}"
-    COMMAND_FAILED = "{}: field {}: inspection command failed with status {}: {}"
-    INVALID_UTF8 = "{}: field {}: inspection output is not UTF-8"
-    PACKAGE_NAME = "invalid package name for Debian copyright lookup: {!r}"
-    COPYRIGHT_COUNT = "{}: field Debian copyright: expected {}; actual {}"
-    COPYRIGHT_FILE = "{}: field Debian copyright: expected {}; actual non-regular"
-    COPYRIGHT_READ = "{}: field Debian copyright: expected {}; actual unreadable file"
-    INVALID_ARCHIVE = "{}: field Debian copyright: invalid package file list: {}"
-
-
-class PackageValidationError(ValueError):
-    """Carry a classified package-validation issue and its display values."""
-
-    def __init__(
-        self, issue: PackageValidationIssue, context: tuple[object, ...]
-    ) -> None:
-        """Store the issue and values used to render its diagnostic."""
-        self.issue = issue
-        self.context = context
-        super().__init__(str(self))
-
-    @typ.override
-    def __str__(self) -> str:
-        """Render the issue with its associated diagnostic values."""
-        return self.issue.value.format(*self.context)
+if typ.TYPE_CHECKING:
+    from linux_package_inspector import SubprocessRunner
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -66,46 +37,25 @@ class _PackageValidationRequest:
     licence_file: pathlib.Path
 
 
-@dataclasses.dataclass(frozen=True, slots=True)
-class _PackageInspector:
-    """Run Debian and RPM queries through an injectable command runner."""
-
-    command: str
-    package: pathlib.Path
-    runner: SubprocessRunner
-
-    def run(self, argv: list[str], field: str) -> bytes:
-        """Run one query and return stdout bytes or raise a classified failure."""
-        try:
-            result = self.runner(argv, capture_output=True, check=False)
-        except OSError as error:
-            raise PackageValidationError(
-                PackageValidationIssue.COMMAND_LAUNCH,
-                (self.package.name, field, error),
-            ) from error
-        if result.returncode:
-            detail = result.stderr.decode("utf-8", errors="replace").strip()
-            raise PackageValidationError(
-                PackageValidationIssue.COMMAND_FAILED,
-                (self.package.name, field, result.returncode, detail),
-            )
-        return result.stdout
-
-    def text(self, argv: list[str], field: str) -> str:
-        """Decode one query's UTF-8 stdout, such as ``b"ISC"`` as ``"ISC"``."""
-        output = self.run(argv, field)
-        try:
-            return output.decode("utf-8").strip()
-        except UnicodeDecodeError as error:
-            raise PackageValidationError(
-                PackageValidationIssue.INVALID_UTF8, (self.package.name, field)
-            ) from error
-
-
 def _required_tool(name: str) -> str:
-    """Return a tool path such as ``/usr/bin/rpm`` or name the missing tool."""
+    """Return an absolute tool path such as ``/usr/bin/rpm`` or name the missing tool.
+
+    The path is anchored to this process's working directory because RPM
+    queries run in a private child directory; a relative ``PATH`` entry would
+    otherwise stop resolving after the working directory changes.
+
+    Returns
+    -------
+    str
+        The absolute path of the required tool.
+
+    Raises
+    ------
+    PackageValidationError
+        If the tool is absent from ``PATH``.
+    """
     if command := shutil.which(name):
-        return command
+        return str(pathlib.Path(command).resolve())
     raise PackageValidationError(PackageValidationIssue.MISSING_TOOL, (name,))
 
 
@@ -130,26 +80,11 @@ def _package_files(dist: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
     return _find_package(dist, ".deb"), _find_package(dist, ".rpm")
 
 
-def _read_debian_field(inspector: _PackageInspector, field: str) -> str:
+def _read_debian_field(inspector: PackageInspector, field: str) -> str:
     """Read one Debian control value such as ``Maintainer`` using ``dpkg-deb``."""
     return inspector.text(
         [inspector.command, "--field", str(inspector.package), field], field
     )
-
-
-def _read_rpm_tag(inspector: _PackageInspector, tag: str) -> str:
-    """Read an RPM tag and map RPM's ``(none)`` marker to an empty value."""
-    value = inspector.text(
-        [
-            inspector.command,
-            "-qp",
-            "--queryformat",
-            f"%{{{tag}}}",
-            str(inspector.package),
-        ],
-        tag,
-    )
-    return "" if value == "(none)" else value
 
 
 def _copyright_fingerprint(contents: bytes) -> str:
@@ -227,7 +162,7 @@ def _read_copyright_member(
 
 
 def _read_debian_copyright(
-    inspector: _PackageInspector, package_name: str, expected: bytes
+    inspector: PackageInspector, package_name: str, expected: bytes
 ) -> bytes | None:
     """Read Debian's copyright member safely, returning ``None`` when missing."""
     member_path = _copyright_member_path(package_name)
@@ -270,7 +205,7 @@ def _record_copyright_comparison(
 
 
 def _validate_debian(
-    inspector: _PackageInspector,
+    inspector: PackageInspector,
     package_name: str,
     metadata: cargo_meta.PackageMetadata,
     licence_contents: bytes,
@@ -305,9 +240,9 @@ def _validate_debian(
 
 
 def _validate_rpm(
-    inspector: _PackageInspector, metadata: cargo_meta.PackageMetadata
+    inspector: PackageInspector, metadata: cargo_meta.PackageMetadata
 ) -> list[str]:
-    """Compare RPM tags, e.g. ``_read_rpm_tag(inspector, "LICENSE")`` reads ISC."""
+    """Compare RPM tags, e.g. ``read_rpm_tag(inspector, "LICENSE")`` reads ISC."""
     expected_fields = {
         "PACKAGER": metadata["maintainer"],
         "URL": metadata["homepage"],
@@ -318,7 +253,7 @@ def _validate_rpm(
     errors: list[str] = []
     for tag, expected in expected_fields.items():
         try:
-            actual = _read_rpm_tag(inspector, tag)
+            actual = read_rpm_tag(inspector, tag)
         except PackageValidationError as error:
             errors.append(str(error))
         else:
@@ -345,19 +280,24 @@ def validate_linux_package_metadata(
     debian_package, rpm_package = _package_files(request.dist)
     expected_licence = request.licence_file.read_bytes()
     selected_runner = runner if runner is not None else subprocess.run
-    debian_inspector = _PackageInspector(
+    debian_inspector = PackageInspector(
         _required_tool("dpkg-deb"), debian_package, selected_runner
     )
-    rpm_inspector = _PackageInspector(
-        _required_tool("rpm"), rpm_package, selected_runner
-    )
+    rpm_command = _required_tool("rpm")
     errors = _validate_debian(
         debian_inspector,
         request.package_name,
         metadata,
         expected_licence,
     )
-    errors.extend(_validate_rpm(rpm_inspector, metadata))
+    try:
+        with staged_rpm_copy(rpm_package) as private_directory:
+            rpm_inspector = PackageInspector(
+                rpm_command, rpm_package, selected_runner, private_directory
+            )
+            errors.extend(_validate_rpm(rpm_inspector, metadata))
+    except PackageValidationError as error:
+        errors.append(str(error))
     return errors
 
 

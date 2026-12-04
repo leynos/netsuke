@@ -1,144 +1,21 @@
 """Specify built Linux package metadata checks at the release boundary."""
 
 import hashlib
-import io
 import itertools
-import json
-import pathlib
-import subprocess  # ruff: ignore[suspicious-subprocess-import] - test seam.
-import tarfile
 import typing as typ
 
 import pytest
-from conftest import load_script_module
+from linux_package_validation_fixtures import (
+    LICENCE_CONTENTS,
+    VALID_METADATA,
+    FakePackageCommands,
+    load_validator,
+    prepare_inputs,
+    rpm_queries,
+)
 
 if typ.TYPE_CHECKING:
-    import types
-
-VALID_METADATA = {
-    "maintainer": "Cargo Fixture Maintainer <cargo@example.test>",
-    "homepage": "https://cargo.example.test/linux-package-fixture",
-    "license": "Apache-2.0",
-    "description": "A manifest-sourced Linux package fixture.",
-}
-# Keep package-command values literal so tests compare independent sources.
-DEBIAN_FIELDS = {
-    "Maintainer": "Cargo Fixture Maintainer <cargo@example.test>",
-    "Homepage": "https://cargo.example.test/linux-package-fixture",
-    "Description": "A manifest-sourced Linux package fixture.",
-}
-RPM_TAGS = {
-    "PACKAGER": "Cargo Fixture Maintainer <cargo@example.test>",
-    "URL": "https://cargo.example.test/linux-package-fixture",
-    "LICENSE": "Apache-2.0",
-    "SUMMARY": "A manifest-sourced Linux package fixture.",
-    "DESCRIPTION": "A manifest-sourced Linux package fixture.",
-}
-LICENCE_CONTENTS = b"Independent package fixture licence bytes.\n"
-VALIDATOR_MODULE_NAME = "validate_linux_package_metadata_test"
-
-
-class FakePackageCommands:
-    """Return configured package headers and a generated Debian file list."""
-
-    def __init__(
-        self,
-        *,
-        debian_fields: dict[str, str] | None = None,
-        rpm_tags: dict[str, str] | None = None,
-        copyright_contents: bytes | None = LICENCE_CONTENTS,
-        copyright_member_name: str = "./usr/share/doc/netsuke/copyright",
-    ) -> None:
-        """Configure package fields and optional copyright-file contents."""
-        self.debian_fields = dict(
-            DEBIAN_FIELDS if debian_fields is None else debian_fields
-        )
-        self.rpm_tags = dict(RPM_TAGS if rpm_tags is None else rpm_tags)
-        self.copyright_contents = copyright_contents
-        self.copyright_member_name = copyright_member_name
-        self.calls: list[list[str]] = []
-
-    def __call__(
-        self, argv: list[str], **kwargs: object
-    ) -> subprocess.CompletedProcess[bytes]:
-        """Answer one dpkg-deb or RPM query with captured byte output."""
-        del kwargs
-        self.calls.append(argv)
-        if pathlib.Path(argv[0]).name == "dpkg-deb":
-            if "--field" in argv:
-                value = self.debian_fields.get(argv[-1], "")
-                return _completed(argv, value.encode("utf-8"))
-            return _completed(
-                argv,
-                _copyright_archive(self.copyright_contents, self.copyright_member_name),
-            )
-
-        query = argv[argv.index("--queryformat") + 1]
-        tag = query.removeprefix("%{").removesuffix("}")
-        value = self.rpm_tags.get(tag, "")
-        return _completed(argv, value.encode("utf-8"))
-
-
-def _completed(argv: list[str], stdout: bytes) -> subprocess.CompletedProcess[bytes]:
-    """Build a successful result carrying the supplied stdout bytes."""
-    return subprocess.CompletedProcess(argv, 0, stdout, b"")
-
-
-def _copyright_archive(contents: bytes | None, member_name: str) -> bytes:
-    """Build a tar archive with one packaged copyright member."""
-    output = io.BytesIO()
-    with tarfile.open(fileobj=output, mode="w") as archive:
-        if contents is not None:
-            member = tarfile.TarInfo(member_name)
-            member.size = len(contents)
-            archive.addfile(member, io.BytesIO(contents))
-    return output.getvalue()
-
-
-def _module() -> types.ModuleType:
-    """Load the validator through the shared script test seam."""
-    return load_script_module(
-        VALIDATOR_MODULE_NAME, "validate_linux_package_metadata.py"
-    )
-
-
-def _prepare_inputs(
-    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> tuple[pathlib.Path, pathlib.Path, pathlib.Path, list[str]]:
-    """Create CLI inputs for a fake Debian and RPM package."""
-    module = _module()
-    monkeypatch.setattr(module.shutil, "which", lambda name: f"/usr/bin/{name}")
-    dist = tmp_path / "dist"
-    dist.mkdir()
-    (dist / "netsuke.deb").write_bytes(b"fake Debian package")
-    (dist / "netsuke.rpm").write_bytes(b"fake RPM package")
-
-    manifest = tmp_path / "Cargo.toml"
-    package = {
-        "authors": [VALID_METADATA["maintainer"], "Other Author"],
-        "homepage": VALID_METADATA["homepage"],
-        "license": VALID_METADATA["license"],
-        "description": VALID_METADATA["description"],
-    }
-    manifest.write_text(
-        "[package]\n"
-        + "\n".join(f"{key} = {json.dumps(value)}" for key, value in package.items())
-        + "\n",
-        encoding="utf-8",
-    )
-    licence_file = tmp_path / "LICENSE"
-    licence_file.write_bytes(LICENCE_CONTENTS)
-    arguments = [
-        "--dist",
-        str(dist),
-        "--manifest",
-        str(manifest),
-        "--package-name",
-        "netsuke",
-        "--license-file",
-        str(licence_file),
-    ]
-    return dist, manifest, licence_file, arguments
+    import pathlib
 
 
 @pytest.mark.parametrize(
@@ -155,10 +32,10 @@ def test_main_accepts_matching_headers_and_packaged_debian_copyright(
     copyright_member_name: str,
 ) -> None:
     """Accept independent sources and normalized Debian copyright paths."""
-    _, manifest, _, arguments = _prepare_inputs(tmp_path, monkeypatch)
+    _, manifest, _, arguments = prepare_inputs(tmp_path, monkeypatch)
     runner = FakePackageCommands(copyright_member_name=copyright_member_name)
 
-    status = _module().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner)
 
     captured = capsys.readouterr()
     assert status == 0, "matching package metadata should pass"
@@ -166,12 +43,12 @@ def test_main_accepts_matching_headers_and_packaged_debian_copyright(
         "successful package validation should print its status"
     )
     assert not captured.err, "matching package metadata should not report errors"
-    debian_fields = [call[-1] for call in runner.calls if "--field" in call]
+    debian_fields = [call.argv[-1] for call in runner.calls if "--field" in call.argv]
     assert debian_fields == ["Maintainer", "Homepage", "Description"], (
         "Debian header queries should cover the three available fields"
     )
-    rpm_queries = [call for call in runner.calls if "--queryformat" in call]
-    assert [call[call.index("--queryformat") + 1] for call in rpm_queries] == [
+    queries = rpm_queries(runner)
+    assert [call.argv[call.argv.index("--queryformat") + 1] for call in queries] == [
         "%{PACKAGER}",
         "%{URL}",
         "%{LICENSE}",
@@ -186,7 +63,7 @@ def test_main_accepts_matching_headers_and_packaged_debian_copyright(
         ),
         encoding="utf-8",
     )
-    status = _module().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner)
     captured = capsys.readouterr()
     assert status == 1, "changed manifest metadata should fail validation"
     assert (
@@ -201,7 +78,7 @@ def test_main_reports_every_empty_or_differing_package_field(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Report each empty or mismatching Debian and RPM metadata field."""
-    _, _, _, arguments = _prepare_inputs(tmp_path, monkeypatch)
+    _, _, _, arguments = prepare_inputs(tmp_path, monkeypatch)
     runner = FakePackageCommands(
         debian_fields={
             "Maintainer": "",
@@ -217,7 +94,7 @@ def test_main_reports_every_empty_or_differing_package_field(
         },
     )
 
-    status = _module().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner)
 
     captured = capsys.readouterr()
     assert status == 1, "mismatching package metadata should fail"
@@ -267,10 +144,10 @@ def test_main_rejects_missing_or_differing_debian_copyright(
     copyright_contents: bytes | None,
 ) -> None:
     """Reject an absent or differing Debian copyright member."""
-    _, _, _, arguments = _prepare_inputs(tmp_path, monkeypatch)
+    _, _, _, arguments = prepare_inputs(tmp_path, monkeypatch)
     runner = FakePackageCommands(copyright_contents=copyright_contents)
 
-    status = _module().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner)
 
     captured = capsys.readouterr()
     assert status == 1, "invalid Debian copyright contents should fail"
@@ -313,7 +190,7 @@ def test_main_requires_one_direct_package_of_each_format(
 ) -> None:
     """Reject a missing or duplicate direct package for either format."""
     suffix, extra_count = case
-    dist, _, _, arguments = _prepare_inputs(tmp_path, monkeypatch)
+    dist, _, _, arguments = prepare_inputs(tmp_path, monkeypatch)
     original = dist / f"netsuke{suffix}"
     if extra_count == 0:
         original.unlink()
@@ -321,7 +198,7 @@ def test_main_requires_one_direct_package_of_each_format(
         for number in range(extra_count):
             (dist / f"copy-{number}{suffix}").write_bytes(b"extra package")
 
-    status = _module().main(arguments, runner=FakePackageCommands())
+    status = load_validator().main(arguments, runner=FakePackageCommands())
 
     captured = capsys.readouterr()
     assert status == 1, "ambiguous package formats should fail"
@@ -341,12 +218,12 @@ def test_main_rejects_a_symlink_as_the_only_package_file(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Reject a package symlink even when it is the sole suffix match."""
-    dist, _, _, arguments = _prepare_inputs(tmp_path, monkeypatch)
+    dist, _, _, arguments = prepare_inputs(tmp_path, monkeypatch)
     (dist / "netsuke.deb").unlink()
     (dist / "source.blob").write_bytes(b"not the package")
     (dist / "netsuke.deb").symlink_to("source.blob")
 
-    status = _module().main(arguments, runner=FakePackageCommands())
+    status = load_validator().main(arguments, runner=FakePackageCommands())
 
     captured = capsys.readouterr()
     assert status == 1, "a package symlink should fail validation"
@@ -363,8 +240,8 @@ def test_main_reports_each_missing_package_inspection_tool(
     tool: str,
 ) -> None:
     """Fail clearly when either package inspection executable is unavailable."""
-    _prepare_inputs(tmp_path, monkeypatch)
-    module = _module()
+    dist, manifest, licence_file, _ = prepare_inputs(tmp_path, monkeypatch)
+    module = load_validator()
     monkeypatch.setattr(
         module.shutil, "which", lambda name: None if name == tool else name
     )
@@ -372,13 +249,13 @@ def test_main_reports_each_missing_package_inspection_tool(
     status = module.main(
         [
             "--dist",
-            str(tmp_path / "dist"),
+            str(dist),
             "--manifest",
-            str(tmp_path / "Cargo.toml"),
+            str(manifest),
             "--package-name",
             "netsuke",
             "--license-file",
-            str(tmp_path / "LICENSE"),
+            str(licence_file),
         ],
         runner=FakePackageCommands(),
     )
