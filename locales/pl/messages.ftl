@@ -239,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = Rozwinięcie receptury przekroczyło budż
 
 # Błędy generowania plików Ninja.
 ninja_gen.missing_action = Brakuje działania „{ $id }”, do którego odwołuje się krawędź budowania.
+ninja_gen.invalid_action_id = Identyfikator akcji '{ $id }' nie jest prawidłową nazwą reguły Ninja; identyfikatory muszą być niepuste i mogą zawierać wyłącznie litery ASCII, cyfry oraz '_', '.' i '-'.
 ninja_gen.console_dependency_only = Krawędź budowania „{ $output }” nie może wybrać puli konsoli, ponieważ jej działanie zawiera tylko zależności.
 ninja_gen.console_pool_conflict = Krawędź budowania „{ $output }” wybiera pulę konsoli, ale jej działanie żąda niestandardowej puli „{ $pool }”.
 ninja_gen.format = Nie udało się sformatować wyjścia manifestu Ninja.

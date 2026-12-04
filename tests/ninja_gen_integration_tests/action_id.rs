@@ -1,0 +1,160 @@
+//! Real-Ninja regression tests for action identifier validation.
+//!
+//! The identifier rejection itself is pinned without Ninja in
+//! `src/ninja_gen/tests/action_id.rs`. These scenarios cover the two facts that
+//! need the real parser: an injected identifier previously became executable
+//! Ninja statements, and punctuation permitted by Ninja's identifier grammar
+//! still runs a recipe.
+
+use anyhow::{Context, Result, bail, ensure};
+use camino::{Utf8Path, Utf8PathBuf};
+use cap_std::{ambient_authority, fs_utf8::Dir};
+use netsuke::ast::Recipe;
+use netsuke::ir::{Action, BuildEdge, BuildGraph};
+use netsuke::ninja_gen::{NinjaGenError, generate};
+use std::process::{Command, ExitStatus};
+use tempfile::TempDir;
+use test_support::ninja_gen::ninja_integration_setup;
+
+/// Ninja rule identifier exercised by one scenario.
+#[derive(Clone, Copy)]
+struct ActionId<'a>(&'a str);
+
+/// Recipe command embedded in one scenario.
+#[derive(Clone, Copy)]
+struct RecipeCommand<'a>(&'a str);
+
+/// Complete generated manifest written into a scenario workspace.
+#[derive(Clone, Copy)]
+struct GeneratedManifest<'a>(&'a str);
+
+/// Target requested from Ninja by one scenario.
+#[derive(Clone, Copy)]
+struct NinjaTarget<'a>(&'a str);
+
+/// Build a one-edge graph whose action key and edge reference share `action_id`.
+fn action_id_graph(action_id: ActionId<'_>, command: RecipeCommand<'_>) -> Result<BuildGraph> {
+    let mut graph = BuildGraph::default();
+    graph.actions.insert(
+        action_id.0.into(),
+        Action {
+            recipe: Recipe::Command {
+                command: command.0.into(),
+                isolation: netsuke::ast::CommandIsolation::Shared,
+            },
+            description: None,
+            depfile: None,
+            deps_format: None,
+            pool: None,
+            restat: false,
+        },
+    );
+    graph.insert_edge(BuildEdge {
+        action_id: action_id.0.into(),
+        inputs: Vec::new(),
+        implicit_deps: Vec::new(),
+        dependency_order: netsuke::ir::DependencyOrder::Parallel,
+        explicit_outputs: vec![Utf8PathBuf::from("out")],
+        implicit_outputs: Vec::new(),
+        order_only_deps: Vec::new(),
+        progress_label: None,
+        phony: false,
+        always: false,
+        output_visibility: netsuke::ir::EdgeOutputVisibility::default(),
+    })?;
+    graph.default_targets.push(Utf8PathBuf::from("out"));
+    Ok(graph)
+}
+
+/// Open an integration workspace as a UTF-8 path and directory handle.
+fn open_ninja_workspace(dir: &TempDir) -> Result<(Utf8PathBuf, Dir)> {
+    let dir_path = Utf8PathBuf::from_path_buf(dir.path().to_path_buf())
+        .map_err(|path| anyhow::anyhow!("temp dir path {path:?} is not UTF-8"))?;
+    let handle = Dir::open_ambient_dir(&dir_path, ambient_authority())
+        .with_context(|| format!("open ambient dir for temp workspace at {dir_path}"))?;
+    Ok((dir_path, handle))
+}
+
+/// Write `manifest` into the workspace and run Ninja for `target`.
+fn run_generated_ninja(
+    dir_path: &Utf8Path,
+    handle: &Dir,
+    manifest: GeneratedManifest<'_>,
+    target: NinjaTarget<'_>,
+) -> Result<ExitStatus> {
+    handle
+        .write("build.ninja", manifest.0.as_bytes())
+        .context("write ninja build file")?;
+    Command::new("ninja")
+        .arg(target.0)
+        .current_dir(dir_path.as_std_path())
+        .status()
+        .context("invoke ninja")
+}
+
+/// Verify an identifier carrying Ninja statements is rejected, never executed.
+///
+/// The old behaviour emitted the caller's text as a rule name, so the injected
+/// `evil` rule and `injected_marker` build statement became part of the plan.
+/// If generation ever succeeds again, this test drives Ninja at the injected
+/// target and reports whether execution escaped the supplied recipe.
+#[test]
+fn action_identifier_injection_is_rejected() -> Result<()> {
+    let Some(dir) = ninja_integration_setup() else {
+        return Ok(());
+    };
+    let (dir_path, handle) = open_ninja_workspace(&dir)?;
+    let injected_id =
+        "a\nrule evil\n  command = touch injected_marker\nbuild injected_marker: evil\n#";
+    let graph = action_id_graph(ActionId(injected_id), RecipeCommand("touch benign_marker"))?;
+
+    let ninja = match generate(&graph) {
+        Err(NinjaGenError::InvalidActionId { .. }) => return Ok(()),
+        Err(other) => bail!("expected InvalidActionId, got {other:?}"),
+        Ok(ninja) => ninja,
+    };
+
+    let status = run_generated_ninja(
+        &dir_path,
+        &handle,
+        GeneratedManifest(&ninja),
+        NinjaTarget("injected_marker"),
+    )?;
+    let injected_marker_exists = handle
+        .try_exists("injected_marker")
+        .context("check the injected marker")?;
+    bail!(
+        "generation accepted an identifier containing Ninja statements; \
+         ninja exited with {status} and injected_marker exists: {injected_marker_exists}"
+    );
+}
+
+/// Verify punctuation Ninja permits in identifiers survives a real build.
+#[test]
+fn punctuation_action_identifier_executes_under_ninja() -> Result<()> {
+    let Some(dir) = ninja_integration_setup() else {
+        return Ok(());
+    };
+    let (dir_path, handle) = open_ninja_workspace(&dir)?;
+    let graph = action_id_graph(
+        ActionId("build.v1_x-y"),
+        RecipeCommand("touch identifier-marker"),
+    )?;
+
+    let ninja = generate(&graph)?;
+    let status = run_generated_ninja(
+        &dir_path,
+        &handle,
+        GeneratedManifest(&ninja),
+        NinjaTarget("out"),
+    )?;
+    ensure!(status.success(), "ninja invocation should succeed");
+    let marker_exists = handle
+        .try_exists("identifier-marker")
+        .context("check the identifier marker")?;
+    ensure!(
+        marker_exists,
+        "punctuated identifier rule should execute its recipe"
+    );
+    Ok(())
+}

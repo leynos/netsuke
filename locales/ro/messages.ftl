@@ -238,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = Extinderea rețetei a depășit bugetul de
 
 # Erori la generarea fișierelor Ninja.
 ninja_gen.missing_action = Lipsește acțiunea „{ $id }” la care face referire o muchie de construire.
+ninja_gen.invalid_action_id = Identificatorul acțiunii '{ $id }' nu este un nume de regulă Ninja valid; identificatorii trebuie să fie ne-goi și să folosească doar litere ASCII, cifre și '_', '.' și '-'.
 ninja_gen.console_dependency_only = Muchia de construire „{ $output }” nu poate selecta pool-ul consolei, deoarece acțiunea sa conține doar dependențe.
 ninja_gen.console_pool_conflict = Muchia de construire „{ $output }” selectează pool-ul consolei, dar acțiunea sa solicită pool-ul personalizat „{ $pool }”.
 ninja_gen.format = Ieșirea manifestului Ninja nu a putut fi formatată.

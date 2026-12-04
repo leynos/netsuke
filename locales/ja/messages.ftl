@@ -236,6 +236,7 @@ ir.recipe_expansion_budget_exceeded = レシピの展開がマニフェストの
 
 # Ninja 生成のエラー。
 ninja_gen.missing_action = ビルド辺が参照するアクション「{ $id }」がありません。
+ninja_gen.invalid_action_id = アクション識別子 '{ $id }' は有効な Ninja ルール名ではありません。識別子は空でなく、ASCII 文字、数字、'_'、'.'、'-' のみを使用する必要があります。
 ninja_gen.console_dependency_only = ビルド辺「{ $output }」はコンソールプールを選択できません。アクションが依存関係のみだからです。
 ninja_gen.console_pool_conflict = ビルド辺「{ $output }」はコンソールプールを選択していますが、アクションはカスタムプール「{ $pool }」を要求しています。
 ninja_gen.format = Ninja マニフェストの出力を整形できませんでした。

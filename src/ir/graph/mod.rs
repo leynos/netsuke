@@ -37,7 +37,14 @@ pub type EdgeArena<T> = Vec<T>;
 /// The complete, static build graph.
 #[derive(Debug, Default, Clone)]
 pub struct BuildGraph {
-    /// All unique actions in the build keyed by a stable hash.
+    /// All unique actions in the build keyed by their stable rule name.
+    ///
+    /// Manifest lowering keys each action by a lowercase SHA-256 hash, which
+    /// is also the Ninja rule name. A programmatic caller must therefore use
+    /// only ASCII letters, digits, `_`, `.` and `-`; the Ninja generator
+    /// rejects any other key with
+    /// [`NinjaGenError::InvalidActionId`](crate::ninja_gen::NinjaGenError::InvalidActionId)
+    /// before writing output.
     pub actions: IrHashMap<String, Action>,
     /// Canonical build edges, each owned exactly once.
     edges: EdgeArena<BuildEdge>,
@@ -304,6 +311,12 @@ pub enum EdgeOutputVisibility {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuildEdge {
     /// Identifier of the [`Action`] used for this edge.
+    ///
+    /// This value becomes a Ninja rule reference, so it must match Ninja's
+    /// `[a-zA-Z0-9_.-]+` rule-name grammar. The generator rejects any other
+    /// identifier with
+    /// [`NinjaGenError::InvalidActionId`](crate::ninja_gen::NinjaGenError::InvalidActionId)
+    /// before writing output.
     pub action_id: String,
     /// Raw first declared output name for an inline recipe's progress label.
     ///

@@ -89,6 +89,7 @@ fn record_outcome<T>(
 const fn error_category(error: &NinjaGenError) -> &'static str {
     match error {
         NinjaGenError::MissingAction { .. } => "missing_action",
+        NinjaGenError::InvalidActionId { .. } => "invalid_action_id",
         NinjaGenError::ConsoleDependencyOnly { .. } => "console_dependency_only",
         NinjaGenError::ConsolePoolConflict { .. } => "console_pool_conflict",
         NinjaGenError::EmptyCommandRecipe { .. }
@@ -278,6 +279,11 @@ mod tests {
         use crate::localization::{self, keys};
         Ok(match category {
             "command_list" => NinjaGenError::EmptyCommandRecipe { action_index: 1 },
+            "invalid_action_id" => NinjaGenError::InvalidActionId {
+                id: "private-id".into(),
+                message: localization::message(keys::NINJA_GEN_INVALID_ACTION_ID)
+                    .with_arg("id", "private-id"),
+            },
             "console_dependency_only" => NinjaGenError::ConsoleDependencyOnly {
                 output: "private-output".into(),
                 message: localization::message(keys::NINJA_GEN_CONSOLE_DEPENDENCY_ONLY)
@@ -323,6 +329,7 @@ mod tests {
     #[case::ordinary_success(0, "disabled", "none")]
     #[case::console_success(2, "enabled", "none")]
     #[case::command_list_error(0, "disabled", "command_list")]
+    #[case::invalid_action_id_error(0, "disabled", "invalid_action_id")]
     #[case::dependency_only_error(2, "enabled", "console_dependency_only")]
     #[case::pool_conflict_error(2, "enabled", "console_pool_conflict")]
     fn generation_records_console_shape_and_bounded_outcomes(

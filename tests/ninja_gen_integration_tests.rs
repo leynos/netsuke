@@ -21,6 +21,9 @@ use tempfile::TempDir;
 #[cfg(unix)]
 use test_support::ninja_gen::{self, AssertionType, NinjaIntegrationCase};
 
+#[cfg(unix)]
+#[path = "ninja_gen_integration_tests/action_id.rs"]
+mod action_id;
 #[path = "ninja_gen_integration_tests/progress_localization.rs"]
 mod progress_localization;
 
