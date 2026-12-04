@@ -4752,6 +4752,24 @@ they deserialize, so a definition that exists is already locally valid; the
 same deserializers check a single occurrence and the merged vector. Nothing in
 this path executes a configured program.
 
+#### Addendum (2026-12-04): OrthoConfig 0.12.0 `extends` depth bound
+
+The migration to `ortho_config` 0.12.0 accepts the upstream bound on one
+`extends` chain, recorded as `D10` in the migration ExecPlan. The upstream
+source is `ortho_config::MAX_EXTENDS_DEPTH` and
+`OrthoError::ExtendsDepthExceeded`, introduced in the release documented by
+`docs/ortho-config-v0-12-0-migration-guide.md`. A chain may name at most 64
+files, counting the file that starts it, and the loader stops before reading
+the file that would exceed the limit, so a chain that 0.10.0 loaded can now
+fail. The acceptance is recorded because evading the bound would mean
+reimplementing a tested dependency loader, and the bound also makes the walk
+iterative and bounds reads; the maintainer's merge decision is the acceptance
+of this exception. The boundary is pinned by the named 64- and 65-file cases
+and the deterministic depth sweep in `src/cli/discovery/unit_tests.rs` and by
+`tests/config_discovery_e2e_tests.rs` at the binary boundary. This addendum is
+dated rather than folded into the section above so the original design text
+keeps its historical meaning.
+
 ### 8.5 Manual Pages
 
 The CLI definition doubles as the source for user documentation. Release

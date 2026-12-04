@@ -9,6 +9,7 @@
 
 use super::super::super::paths::{FailingPathNormalizer, FsPathNormalizer, PathNormalizer};
 use super::super::{ProjectIdentity, ProjectKey, config_discovery, first_automatic_chain};
+use crate::cli::discovery::event_assertions::{capture_events, find_event};
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use ortho_config::{ConfigDiscovery, DiscoveryLayersOutcome, MapEnv, MergeLayer, SharedEnvSource};
@@ -149,6 +150,53 @@ fn malformed_configuration_matches_ortho_discovery() -> Result<()> {
     ensure!(
         legacy == restricted,
         "both traversals must report the same load failure"
+    );
+    Ok(())
+}
+
+/// A discarded automatic-chain error emits one bounded telemetry event.
+///
+/// The malformed user candidate is retained as an optional error while the
+/// system candidate loads, which is exactly the discard path the event
+/// describes. The assertions pin the bounded fields and their values so a later
+/// change cannot widen the event to carry paths or error text.
+#[test]
+fn discarded_automatic_chain_errors_emit_a_bounded_event() -> Result<()> {
+    let temp = tempdir().context("create temp dir")?;
+    let project_dir = temp.path().join("project");
+    let xdg_home = temp.path().join("xdg-home");
+    let system = temp.path().join("system");
+    test_support::fs::create_dir(&project_dir).context("create project dir")?;
+    test_support::fs::create_dir_all(xdg_home.join("netsuke")).context("create xdg config dir")?;
+    test_support::fs::write(xdg_home.join("netsuke/config.toml"), "jobs = [\n")
+        .context("write malformed user config")?;
+    test_support::fs::create_dir_all(system.join("netsuke")).context("create system config dir")?;
+    test_support::fs::write(system.join("netsuke/config.toml"), "jobs = 3\n")
+        .context("write system config")?;
+
+    let mut env = MapEnv::new();
+    env.insert("HOME", temp.path().join("absent").into_os_string());
+    env.insert("XDG_CONFIG_HOME", xdg_home.as_os_str());
+    env.insert("XDG_CONFIG_DIRS", system.as_os_str());
+    let discovery = config_discovery(Some(&project_dir), Arc::new(env));
+    let normalizer = FsPathNormalizer;
+    let identity = ProjectIdentity::new(&normalizer, None);
+
+    let ((layers, _), events) = capture_events(|| first_automatic_chain(&discovery, &[], identity))
+        .map_err(|error| anyhow::anyhow!("restricted walk failed: {error:?}"))?;
+
+    ensure!(
+        !layers.is_empty(),
+        "the later system candidate should load despite the malformed user candidate"
+    );
+    let event = find_event(&events, "discarded a candidate load error")?;
+    ensure!(
+        event.contains("error_category=\"file\""),
+        "the discarded error should report its bounded category: {event}"
+    );
+    ensure!(
+        event.contains("authority=\"automatic_chain\""),
+        "the event should name the automatic walk as its authority: {event}"
     );
     Ok(())
 }

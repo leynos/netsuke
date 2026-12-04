@@ -10413,6 +10413,13 @@ all valid inputs.
   and `src/cli/discovery/replay_proptests.rs` proves repeated
   discovery-diagnostic replays stay identical without re-reading the
   environment.
+- The `extends` depth bound is covered by
+  `src/cli/discovery/extends_proptests.rs`. The property samples depths from 1
+  to `MAX_EXTENDS_DEPTH + 2`; the deterministic sweep
+  `every_chain_depth_agrees_with_the_extends_limit` in
+  `src/cli/discovery/unit_tests.rs` visits every depth in the same range. Both
+  call the shared `assert_chain_depth_verdict` helper, so the sampled and
+  exhaustive cases cannot disagree about the boundary.
 
 #### Emission determinism suites
 
@@ -13510,6 +13517,16 @@ the XDG variables, so the `APPDATA` and `LOCALAPPDATA` branches are pinned by
 unit cases instead: they set the variables in the injected `TestEnv` and run on
 every platform.
 
+The `extends` chain is bounded separately from candidate selection.
+`ortho_config::MAX_EXTENDS_DEPTH` caps one chain at 64 files, counting the file
+that starts it, and the loader fails with `OrthoError::ExtendsDepthExceeded`
+before the file that would exceed the limit is read. The named 64- and 65-file
+cases and the deterministic depth sweep in `src/cli/discovery/unit_tests.rs`
+pin the boundary through Netsuke's explicit loader,
+`tests/config_discovery_e2e_tests.rs` pins it through the real binary, and a
+chain reached only through automatic discovery is reported when no later
+candidate loads.
+
 `explicit_config_path_with_env` is the crate-internal seam for explicit
 config-file selection. It evaluates the precedence chain in this order:
 
@@ -13573,10 +13590,11 @@ bounded diagnostics produced by that resolution and by layer loading;
 The composition boundary records each file-layer discovery pass after the pure
 query returns. `DISCOVERY_TOTAL` has a bounded `outcome` label of `success` or
 `error`, and `DISCOVERY_DURATION` records the elapsed duration. A failed pass
-also emits a bounded `error_category` from the closed set `file`, `validation`,
-`cyclic_extends`, `cli_parsing`, `gathering`, `merge`, `aggregate`, and
-`other`. These metrics and events never include selectors, paths, or
-configuration values.
+also emits a bounded `error_category` from the closed set `file`,
+`dangling_link`, `present_without_layer`, `probe_failed`, `validation`,
+`cyclic_extends`, `extends_depth`, `cli_parsing`, `gathering`, `merge`,
+`aggregate`, and `other`. These metrics and events never include selectors,
+paths, or configuration values.
 
 The workspace's recorder-backed tests exercise both outcomes, the bounded
 failure classification, and the single duration sample through local

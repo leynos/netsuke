@@ -12,12 +12,11 @@
 #[cfg(test)]
 use ortho_config::MapEnv;
 use ortho_config::{
-    ConfigDiscovery, FileLayerChain, MergeLayer, OrthoResult, SharedEnvSource,
+    ConfigDiscovery, FileLayerChain, MergeLayer, OrthoError, OrthoResult, SharedEnvSource,
     load_config_file_as_chain,
 };
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-#[cfg(test)]
 use std::sync::Arc;
 
 use super::diagnostics::{BoundedConfigPath, ProjectLayerDeduplication};
@@ -99,13 +98,20 @@ pub(super) fn first_automatic_chain(
     user_candidates: &[PathBuf],
     identity: ProjectIdentity<'_>,
 ) -> OrthoResult<(Vec<MergeLayer<'static>>, bool)> {
-    let mut optional_errors = Vec::new();
+    let mut optional_errors: Vec<Arc<OrthoError>> = Vec::new();
     for candidate in discovery.candidates() {
         if is_refused_user_candidate(identity, user_candidates, &candidate) {
             continue;
         }
         match load_config_file_as_chain(&candidate) {
             Ok(Some(chain)) => {
+                for error in &optional_errors {
+                    tracing::debug!(
+                        error_category = super::telemetry::error_category(error.as_ref()),
+                        authority = "automatic_chain",
+                        "discarded a candidate load error because a later candidate loaded"
+                    );
+                }
                 let is_trusted = identity.candidate_is_trusted(&candidate);
                 return Ok((chain_layers(chain), is_trusted));
             }

@@ -228,6 +228,13 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   markdownlint and nixie; test-workflow-contracts failed its first run only on
   the known 200 ms Hypothesis deadline (218.41 ms) and passed the single
   authorized rerun. Hosted CI is green on the same head.
+- [x] (2026-12-04 22:30Z) Pre-merge review findings addressed. The
+  `Developer Documentation` check asked for the `extends` bound in the
+  developers' guide, the property-test and shared-helper notes, and `D10` as a
+  dated design addendum; the `Observability` check asked for an `extends_depth`
+  telemetry category and a bounded discard event in `first_automatic_chain`.
+  Both are implemented, with a category unit test and an event-capture test
+  over the real automatic walk.
 
 ## Surprises & discoveries
 
