@@ -184,6 +184,43 @@ def static_label(value: str) -> str | None:
     return match["literal"].replace("''", "'") or None
 
 
+#: A release caller's runner input on a dry run: GitHub-hosted on a dry run,
+#: the real release's runner otherwise.
+_DRY_RUN_RUNNER = re.compile(
+    r"^\$\{\{\s*needs\.metadata\.outputs\.dry_run\s*==\s*'true'\s*"
+    r"&&\s*'(?P<dry>[^']+)'\s*\|\|\s*'(?P<real>[^']+)'\s*\}\}$"
+)
+
+
+def dry_run_runner_arms(value: str) -> tuple[str, str] | None:
+    """Return the dry-run and real-release runners a dry-run choice names.
+
+    Parameters
+    ----------
+    value : str
+        A scalar read from a workflow, such as a caller's ``runner`` input.
+
+    Returns
+    -------
+    tuple[str, str] | None
+        The runner a dry run gets and the runner a real release gets, or
+        ``None`` when the value is not that one choice.
+
+    Examples
+    --------
+    >>> dry_run_runner_arms(
+    ...     "${{ needs.metadata.outputs.dry_run == 'true' && 'a' || 'b' }}"
+    ... )
+    ('a', 'b')
+    >>> dry_run_runner_arms("b") is None
+    True
+    """
+    match = _DRY_RUN_RUNNER.fullmatch(value.strip())
+    if match is None:
+        return None
+    return match["dry"], match["real"]
+
+
 def matrix_axis(value: str) -> str | None:
     """Return the matrix axis a whole expression reads, if it reads one.
 

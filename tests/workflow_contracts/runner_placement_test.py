@@ -12,10 +12,11 @@ Run via ``make test-workflow-contracts``.
 """
 
 import pytest
-from actions_expressions import static_label
+from actions_expressions import dry_run_runner_arms, static_label
 from fork_fallback import owned_runner
 from runner_placement_invariants import (
     CALLEE_SELECTED_RUNNER,
+    GITHUB_HOSTED_LABELS,
     GITHUB_HOSTED_ONLY_KEYS,
     REQUIRED_RUNNER_ASSIGNMENTS,
     UBICLOUD_COMPAT_LABEL,
@@ -171,10 +172,29 @@ def test_release_build_passes_its_platform_runner(
     workflow = load_workflow(WORKFLOW_DIR / "release.yml")
     build_job = workflow_job(workflow, job_name)
     inputs = require_mapping(build_job.get("with"), f"jobs.{job_name}.with")
-    actual_runner = inputs.get("runner")
+    actual_runner = owned_runner(inputs.get("runner"))
     assert actual_runner == expected_runner, (
         f"release.yml {job_name} must pass {expected_runner} to the package "
         f"workflow, got {actual_runner!r}"
+    )
+
+
+def test_release_dry_run_builds_linux_on_a_github_hosted_runner() -> None:
+    """Send the dry run's Linux builds to GitHub and a real release to Ubicloud."""
+    workflow = load_workflow(WORKFLOW_DIR / "release.yml")
+    build_job = workflow_job(workflow, "build-linux")
+    inputs = require_mapping(build_job.get("with"), "jobs.build-linux.with")
+    arms = dry_run_runner_arms(str(inputs.get("runner")))
+    assert arms is not None, (
+        "release.yml build-linux must choose its runner by the dry-run output, "
+        f"got {inputs.get('runner')!r}"
+    )
+    dry_run, real = arms
+    assert dry_run in GITHUB_HOSTED_LABELS, (
+        f"a dry run must run on a GitHub-hosted runner, got {dry_run!r}"
+    )
+    assert real == UBICLOUD_DEFAULT_LABEL, (
+        f"a real release keeps its Ubicloud runner, got {real!r}"
     )
 
 
@@ -353,7 +373,7 @@ def _checked_in_runner_assignments() -> dict[str, str]:
     for job_name in ("build-linux", "build-windows"):
         job = workflow_job(release, job_name)
         inputs = require_mapping(job.get("with"), f"jobs.{job_name}.with")
-        assignments[f"release.{job_name}"] = str(inputs.get("runner"))
+        assignments[f"release.{job_name}"] = owned_runner(inputs.get("runner"))
 
     build_macos = workflow_job(release, "build-macos")
     strategy = require_mapping(build_macos.get("strategy"), "jobs.build-macos.strategy")
