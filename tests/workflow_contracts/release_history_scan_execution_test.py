@@ -3,6 +3,7 @@
 Run via ``make test-workflow-contracts``.
 """
 
+import json
 import typing as typ
 
 import pytest
@@ -21,6 +22,22 @@ CLEAN_SUMMARY = "12:00AM INF no leaks found"
 CANDIDATE_COMMIT = "a" * 40
 
 
+FINDING = {
+    "Commit": CANDIDATE_COMMIT,
+    "File": "fixtures/example.txt",
+    "StartLine": 7,
+    "RuleID": "fixture",
+}
+
+
+@pytest.fixture
+def stage_findings(tmp_path: Path) -> None:
+    """Stage one extra finding to exercise the provenance output bound."""
+    report = [FINDING | {"Secret": "private-scan-value"}] * 21
+    (tmp_path / "findings.json").write_text(json.dumps(report), encoding="utf-8")
+
+
+@pytest.mark.usefixtures("stage_findings")
 @pytest.mark.parametrize(
     ("diagnostics", "scanner_status", "should_emit"),
     [
@@ -48,7 +65,11 @@ CANDIDATE_COMMIT = "a" * 40
     ],
 )
 def test_history_scan_emits_proof_only_after_complete_clean_read(
-    tmp_path: Path, diagnostics: str, scanner_status: int, *, should_emit: bool
+    tmp_path: Path,
+    diagnostics: str,
+    scanner_status: int,
+    *,
+    should_emit: bool,
 ) -> None:
     """Refuse a scanner that exits successfully after reading partial history."""
     workflow = require_mapping(
@@ -82,6 +103,10 @@ def test_history_scan_emits_proof_only_after_complete_clean_read(
         },
     )
     assert (completed.returncode == 0) is should_emit, completed.stderr
+    if scanner_status:
+        assert json.loads(completed.stdout) == [FINDING] * 20, (
+            "emit at most twenty findings and project only their provenance"
+        )
     proof = read_outputs(output).get("admission-proof")
     assert (proof is not None) is should_emit, "a partial scan must publish no proof"
     if proof is not None:
