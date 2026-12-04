@@ -919,6 +919,25 @@ jobs:
           printf '[extend]\nuseDefault = true\n' >"$scan_dir/config.toml"
           # Gitleaks also reads ignore files from its source and current
           # directory. Keep both out of the candidate's working tree.
+          # Maintainer-approved false positives from #598. Keep this list in
+          # the workflow, outside candidate control.
+          while read -r commit path line; do
+            printf '%s:%s:generic-api-key:%s\n' "$commit" "$path" "$line"
+          done >"$scan_dir/.gitleaksignore" <<'APPROVED_FINDINGS'
+          72ff54fa6e025b8ad96bedc3bf41aed804e5d545 tests/workflow_contracts/upload_declared_assets_producer.py 205
+          5fcca57d7d8e9b9dbe23bc0e73d8f688a272f255 tests/prover_tools_kani_check_command_tests.rs 136
+          5fcca57d7d8e9b9dbe23bc0e73d8f688a272f255 tests/prover_tools_kani_check_command_tests.rs 182
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_log_limits_test.py 42
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_log_limits_test.py 43
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_log_tail_test.py 105
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_log_tail_test.py 107
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 326
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 327
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 341
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 352
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 363
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 364
+          APPROVED_FINDINGS
           cd "$scan_dir"
           "$scan_dir/gitleaks" git --redact=100 --no-banner --ignore-gitleaks-allow \
             --config "$scan_dir/config.toml" --gitleaks-ignore-path "$scan_dir" \
