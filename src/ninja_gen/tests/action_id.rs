@@ -49,6 +49,16 @@ fn graph_with_action_id(action_id: &str) -> Result<BuildGraph> {
     graph_with_actions(&[action_id], action_id)
 }
 
+/// Assert `generate_bundle` rejects `graph` with `expected_id`.
+fn assert_generate_bundle_rejects(graph: &BuildGraph, expected_id: &str) -> Result<()> {
+    let error = generate_bundle(graph).expect_err("invalid identifiers must be rejected");
+    ensure!(
+        matches!(&error, NinjaGenError::InvalidActionId { id, .. } if id == expected_id),
+        "unexpected bundle-generation error for {expected_id:?}: {error:?}"
+    );
+    Ok(())
+}
+
 /// Assert `generate_into` rejects `graph` with `expected_id` and writes nothing.
 fn assert_generate_into_rejects(graph: &BuildGraph, expected_id: &str) -> Result<()> {
     let mut out = String::from(SENTINEL);
@@ -198,28 +208,14 @@ fn invalid_edge_action_id_precedes_missing_action() -> Result<()> {
 #[test]
 fn generate_bundle_rejects_invalid_action_id_without_output() -> Result<()> {
     let graph = graph_with_actions(&["a", "z\nx"], "a")?;
-
-    let error = generate_bundle(&graph)
-        .expect_err("an invalid action key must be rejected by bundle generation");
-    ensure!(
-        matches!(&error, NinjaGenError::InvalidActionId { id, .. } if id == "z\nx"),
-        "unexpected bundle-generation error: {error:?}"
-    );
-    Ok(())
+    assert_generate_bundle_rejects(&graph, "z\nx")
 }
 
 /// Reject an invalid edge reference independently in bundle generation.
 #[test]
 fn generate_bundle_rejects_invalid_edge_action_id() -> Result<()> {
     let graph = graph_with_actions(&["a"], "bad\nid")?;
-
-    let error = generate_bundle(&graph)
-        .expect_err("an invalid edge reference must be rejected by bundle generation");
-    ensure!(
-        matches!(&error, NinjaGenError::InvalidActionId { id, .. } if id == "bad\nid"),
-        "unexpected bundle edge error: {error:?}"
-    );
-    Ok(())
+    assert_generate_bundle_rejects(&graph, "bad\nid")
 }
 
 /// Reject invalid identifiers before resolving an explicit shell interpreter.
