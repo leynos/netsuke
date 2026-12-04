@@ -69,7 +69,11 @@ pub fn classify_lower(path: &str, error: &IrGenError) -> Result<LowerRejection> 
         IrGenError::InvalidManifest { .. }
         | IrGenError::InvalidCommand { .. }
         | IrGenError::ActionSerialisation { .. }
-        | IrGenError::AmbiguousSubstitutionBoundary { .. } => {
+        | IrGenError::AmbiguousSubstitutionBoundary { .. }
+        // A resource ceiling, like the other out-of-corpus failures: no
+        // corpus manifest approaches it, so reaching it is a fixture defect
+        // rather than an observation the ledger can record.
+        | IrGenError::RecipeExpansionBudgetExceeded { .. } => {
             bail!("manifest {path}: lowering failed for a reason outside the corpus: {error}")
         }
     }
