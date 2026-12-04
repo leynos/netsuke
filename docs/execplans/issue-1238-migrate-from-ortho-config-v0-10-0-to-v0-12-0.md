@@ -699,7 +699,8 @@ and open a draft pull request.
   Requirements and gaps: `REQ-DEP-012`. Acceptance evidence: `cargo tree`
   output and a scoped `Cargo.lock` diff. Conformance check: no Rust source
   changed; no new dependency. Recovery:
-  `git checkout -- Cargo.toml Cargo.lock build_slice_fixture/Cargo.toml`.
+  `git checkout -- Cargo.toml Cargo.lock build_slice_fixture/Cargo.toml
+  test_support/Cargo.lock .github/workflows/build-and-package.yml`.
   Remaining gaps: compile and behaviour. Compatibility decision: none.
 - Identifier and outcome: `EP-M3` compiling, behaviour-preserving tree with
   applicability tests. Requirements and gaps: `REQ-CONFIG-PARITY`,
