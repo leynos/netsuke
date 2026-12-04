@@ -230,8 +230,10 @@ manifest gains corrected behaviour without an edit:
   executable phony entry, and now removes the generated `.netsuke/phony/edge-*`
   outputs instead.
 - An `always: true` target that used to be skipped when up to date now re-runs.
-  Its dependants still rebuild only when the recipe changes the output's
-  modification time.
+  For a non-phony edge, an unchanged output does not itself force a dependant
+  to rebuild, though another changed input still can; a target that also sets
+  `phony: true` takes the phony lowering, where `restat` is suppressed and no
+  downstream pruning follows from the output's time.
 - A path an older Netsuke run declared as an executable phony edge's output is
   no longer declared, so `netsuke clean` will not remove it. A recipe that
   still writes its public name recreates that path on every build, so a single
