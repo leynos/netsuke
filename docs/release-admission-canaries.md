@@ -38,7 +38,10 @@ every canary:
    [release-candidate installer][installer], which fetches the exact commit
    from the repository the resolver read, builds it in the shipped release
    shape, and refuses a binary that reports a version other than the
-   candidate's.
+   candidate's. The build selects the platform linker and releases its source
+   and build workspace once it copies the binary. The Linux job also removes
+   unused Android, .NET, and GHC SDKs from its hosted image so the downstream
+   workspace has room for its own build.
 3. Install only the tools that canary names, from a closed set.
 4. Run `netsuke --verbose generate --output build.ninja` in the checkout, then
    `ninja -f build.ninja <target>` for each selected target.

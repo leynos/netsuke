@@ -161,7 +161,7 @@ def test_canary_jobs_check_out_only_the_action_and_its_scripts(job: str) -> None
     assert checkout == CANARY_CHECKOUT, (
         f"{job} must check out only the action and its scripts: {checkout!r}"
     )
-    assert steps[1].get("uses") == CANARY_ACTION, (
+    assert _step(job, "Run the downstream canary").get("uses") == CANARY_ACTION, (
         f"{job} must run the canary action by its workspace-relative path"
     )
 
