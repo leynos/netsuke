@@ -411,8 +411,8 @@ operator, user, and contributor references are easier to find.
   links as an intended mapping, not as their literal destination: a
   `users-guide.md` link resolves to Netsuke's own `docs/users-guide.md`, and a
   `v0-*-migration-guide.md` link names a file that exists here only under the
-  `ortho-config-` prefix. Use this index to reach the intended copy: this file
-  stands in for `users-guide.md`, the four
+  `ortho-config-` prefix. Use this index to reach the intended copy:
+  `ortho-config-users-guide.md` stands in for `users-guide.md`, the four
   `ortho-config-v0-*-migration-guide.md` files stand in for their unprefixed
   names, and `adrs/...` and `cargo-orthohelp-api-guide.md` have no local copy.
   Issue #1246 tracks giving readers a link-corrected route. Its examples are

@@ -363,6 +363,12 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   inherited mutation-selection work (56 non-ExecPlan files, 2,328 net Rust
   lines, 479 net configuration lines). These are the authorized exceptions,
   caused by explicit requirements rather than scope drift.
+- D12. Decision: pin the `extends` bound with a generated-depth property test
+  as well as the two named boundary examples. Rationale: the pre-merge proof
+  check asked for coverage across the range, and `proptest` exercises every
+  depth from 1 to `MAX_EXTENDS_DEPTH + 2` cheaply; the named 64/65 cases stay
+  as readable specification. Each case writes its chain into a fresh directory,
+  so cases cannot observe one another. Date/Author: 2026-12-04, agent.
 
 ## Outcomes & retrospective
 
@@ -600,15 +606,17 @@ relation, and it is pinned by its own boundary tests.
   unchanged apart from newly optional keys. Non-vacuity: the suite asserts a
   specific help identifier resolves for every published field.
 - Obligation: `INV-EXTENDS` — a chain within the upstream bound loads every
-  layer, and a chain one file past it is rejected by name. Method: boundary
-  tests through Netsuke's explicit loader. Rationale: the bound is a finite
-  boundary with a named error, so two cases are exhaustive for the contract.
-  Domain: a generated chain of `MAX_EXTENDS_DEPTH` and one of
-  `MAX_EXTENDS_DEPTH + 1` files. Artefact: `src/cli/discovery/unit_tests.rs`.
-  Evidence: the 64-file case loads 64 layers; the 65-file case yields
-  `OrthoError::ExtendsDepthExceeded` naming the same limit. Non-vacuity: the
-  64-file case exercises the admitted boundary, so the 65-file rejection cannot
-  pass by rejecting everything.
+  layer, and a chain past it is rejected by name. Method: named boundary tests
+  plus a generated-depth property test through Netsuke's explicit loader.
+  Rationale: the two boundary cases are readable specification, and the
+  property spans every depth from 1 to `MAX_EXTENDS_DEPTH + 2` so the whole
+  range is exercised rather than only its edges. Domain: generated chains of
+  1..=`MAX_EXTENDS_DEPTH + 2` files, each written into a fresh directory.
+  Artefact: `src/cli/discovery/unit_tests.rs`. Evidence: the 64-file case loads
+  64 layers; the 65-file case yields `OrthoError::ExtendsDepthExceeded` naming
+  the same limit; the generated cases assert the same split across the range.
+  Non-vacuity: depths on both sides of the threshold are generated, and the
+  boundary examples exercise the admitted and rejected edges.
 - Obligation: `INV-OUTPUT-PARITY` — the generated release help is the same text
   before and after the migration. Method: same-reader render of the base and
   migrated trees, byte comparison. Rationale: a byte comparison is the

@@ -368,4 +368,7 @@ mod helper_proptests;
 mod path_precedence_tests;
 
 #[cfg(test)]
+mod extends_proptests;
+
+#[cfg(test)]
 mod unit_tests;

@@ -147,7 +147,7 @@ fn invalid_explicit_selector_fails_despite_a_valid_project_file(
 /// and `config.toml` extends the last link. Every file carries `level =
 /// <index>` so the layers are distinguishable. The chain contains exactly
 /// `depth` files, including the entry file.
-fn write_extends_chain(dir: &Dir, depth: usize) -> anyhow::Result<()> {
+pub(super) fn write_extends_chain(dir: &Dir, depth: usize) -> anyhow::Result<()> {
     ensure!(depth >= 1, "a chain contains at least the entry file");
     for index in 0..depth - 1 {
         let body = if index == 0 {
