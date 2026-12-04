@@ -13510,12 +13510,17 @@ remains `outcome` alone.
 
 Re-check the user-path derivation on every `ortho_config` upgrade. The
 dependency's flat candidate order still places system scope before the home
-fallbacks, and `first_automatic_chain` still drops an optional candidate's load
-error when a later candidate succeeds; the user pass is what bounds both
-behaviours. The child-process regression matrix is Unix-only because it injects
-the XDG variables, so the `APPDATA` and `LOCALAPPDATA` branches are pinned by
-unit cases instead: they set the variables in the injected `TestEnv` and run on
-every platform.
+fallbacks, and `first_automatic_chain` discards each superseded optional
+candidate load error when a later candidate succeeds, logging each one at debug
+level through `log_discarded_candidate_errors` before returning the first
+loaded chain; the user pass is what bounds both behaviours. The event carries
+only the bounded `error_category` from `telemetry::error_category` and
+`authority="automatic_chain"`, with the message
+`discarded a candidate load error because a later candidate loaded`; it never
+carries a path or error text. The child-process regression matrix is Unix-only
+because it injects the XDG variables, so the `APPDATA` and `LOCALAPPDATA`
+branches are pinned by unit cases instead: they set the variables in the
+injected `TestEnv` and run on every platform.
 
 The `extends` chain is bounded separately from candidate selection.
 `ortho_config::MAX_EXTENDS_DEPTH` caps one chain at 64 files, counting the file

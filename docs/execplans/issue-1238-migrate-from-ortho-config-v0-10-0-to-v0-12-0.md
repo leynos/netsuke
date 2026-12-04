@@ -934,3 +934,7 @@ a compile error rather than a silent default.
 
 - 2026-12-02: Initial plan written after reconnaissance and the documentation
   import. No implementation has begun beyond the import and the branch setup.
+- 2026-12-04: Final documentation state. The migration is implemented, its
+  gates pass on the delivered heads recorded in `Progress`, and the pre-merge
+  findings on the `extends` bound, its telemetry and the property-test evidence
+  are addressed. Status is `COMPLETE`.
