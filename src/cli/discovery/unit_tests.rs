@@ -218,3 +218,54 @@ fn configuration_chain_past_the_extends_limit_is_rejected() -> anyhow::Result<()
     );
     Ok(())
 }
+
+/// Assert the loader's verdict for a chain of `depth` files.
+///
+/// The chain is written into a fresh temporary directory, so no case can
+/// observe another's files, and the loader is the same explicit one production
+/// uses. The property test in `extends_proptests` shares this helper, keeping
+/// the generated and exhaustive cases on one assertion.
+pub(super) fn assert_chain_depth_verdict(depth: usize) -> anyhow::Result<()> {
+    let dir = tempdir()?;
+    let root = Dir::open_ambient_dir(dir.path(), ambient_authority())?;
+    write_extends_chain(&root, depth)?;
+
+    let result = load_layers_from_path(&dir.path().join("config.toml"));
+    if depth <= ortho_config::MAX_EXTENDS_DEPTH {
+        let layers = result.with_context(|| format!("a {depth}-file chain should load"))?;
+        ensure!(
+            layers.len() == depth,
+            "every admitted file should contribute one layer for depth {depth}, got {}",
+            layers.len()
+        );
+        return Ok(());
+    }
+
+    let error = result
+        .err()
+        .with_context(|| format!("a {depth}-file chain should be rejected"))?;
+    ensure!(
+        matches!(
+            error.as_ref(),
+            OrthoError::ExtendsDepthExceeded { limit, .. }
+                if *limit == ortho_config::MAX_EXTENDS_DEPTH
+        ),
+        "the rejection should name the upstream limit for depth {depth}: {error:?}"
+    );
+    Ok(())
+}
+
+/// Every depth from one file to two past the limit agrees with the limit.
+///
+/// The generated property test samples this range, and the named boundary
+/// cases above are the readable specification. This sweep visits every value,
+/// so the ExecPlan's "every depth" claim is deterministic evidence rather than
+/// a hope about sampling. Two depths past the limit are enough to show the
+/// rejection is not an off-by-one at the edge.
+#[test]
+fn every_chain_depth_agrees_with_the_extends_limit() -> anyhow::Result<()> {
+    for depth in 1..=ortho_config::MAX_EXTENDS_DEPTH + 2 {
+        assert_chain_depth_verdict(depth)?;
+    }
+    Ok(())
+}

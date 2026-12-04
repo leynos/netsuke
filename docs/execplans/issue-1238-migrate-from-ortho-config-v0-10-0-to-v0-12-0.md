@@ -212,6 +212,13 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   `null` reset are pinned. Generated-output parity is measured against the base
   tree for the man page and all PowerShell artefacts. The configuration-budget
   breach is recorded in `D11`.
+- [x] (2026-12-04 12:55Z) Property-test evidence corrected. Review noted that a
+  random strategy does not visit every depth, so the generated cases are now
+  described as samples. `every_chain_depth_agrees_with_the_extends_limit` in
+  `unit_tests` visits every depth from 1 to `MAX_EXTENDS_DEPTH + 2`, making the
+  "every depth" claim deterministic; both tests share
+  `assert_chain_depth_verdict`. `D12` and `INV-EXTENDS` distinguish the sweep
+  from the sample and name `extends_proptests.rs` as an artefact.
 
 ## Surprises & discoveries
 
@@ -363,12 +370,15 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   inherited mutation-selection work (56 non-ExecPlan files, 2,328 net Rust
   lines, 479 net configuration lines). These are the authorized exceptions,
   caused by explicit requirements rather than scope drift.
-- D12. Decision: pin the `extends` bound with a generated-depth property test
-  as well as the two named boundary examples. Rationale: the pre-merge proof
-  check asked for coverage across the range, and `proptest` exercises every
-  depth from 1 to `MAX_EXTENDS_DEPTH + 2` cheaply; the named 64/65 cases stay
-  as readable specification. Each case writes its chain into a fresh directory,
-  so cases cannot observe one another. Date/Author: 2026-12-04, agent.
+- D12. Decision: pin the `extends` bound with a deterministic depth sweep and
+  a generated-depth property test, as well as the two named boundary examples.
+  Rationale: the pre-merge proof check asked for coverage across the range. The
+  deterministic sweep visits every depth from 1 to `MAX_EXTENDS_DEPTH + 2`, so
+  the range is exhausted rather than sampled, and the property test samples the
+  same range so the `make proptest` selector stays exercised. The named 64/65
+  cases stay as readable specification. Each case writes its chain into a fresh
+  directory, so cases cannot observe one another. Date/Author: 2026-12-04,
+  agent.
 
 ## Outcomes & retrospective
 
@@ -606,17 +616,20 @@ relation, and it is pinned by its own boundary tests.
   unchanged apart from newly optional keys. Non-vacuity: the suite asserts a
   specific help identifier resolves for every published field.
 - Obligation: `INV-EXTENDS` — a chain within the upstream bound loads every
-  layer, and a chain past it is rejected by name. Method: named boundary tests
-  plus a generated-depth property test through Netsuke's explicit loader.
-  Rationale: the two boundary cases are readable specification, and the
-  property spans every depth from 1 to `MAX_EXTENDS_DEPTH + 2` so the whole
-  range is exercised rather than only its edges. Domain: generated chains of
-  1..=`MAX_EXTENDS_DEPTH + 2` files, each written into a fresh directory.
-  Artefact: `src/cli/discovery/unit_tests.rs`. Evidence: the 64-file case loads
-  64 layers; the 65-file case yields `OrthoError::ExtendsDepthExceeded` naming
-  the same limit; the generated cases assert the same split across the range.
-  Non-vacuity: depths on both sides of the threshold are generated, and the
-  boundary examples exercise the admitted and rejected edges.
+  layer, and a chain past it is rejected by name. Method: named boundary tests,
+  a deterministic depth sweep and a generated-depth property test through
+  Netsuke's explicit loader. Rationale: the two boundary cases are readable
+  specification, the sweep visits every depth from 1 to `MAX_EXTENDS_DEPTH + 2`
+  so the whole range is exhausted rather than only its edges, and the property
+  test samples the same range. Domain: chains of 1..=`MAX_EXTENDS_DEPTH + 2`
+  files, each written into a fresh directory. Artefact:
+  `src/cli/discovery/unit_tests.rs` and `src/cli/discovery/extends_proptests.rs`.
+  Evidence: the 64-file case loads 64 layers; the 65-file case yields
+  `OrthoError::ExtendsDepthExceeded` naming the same limit; the sweep asserts
+  the same split at every depth; the generated cases assert it on sampled
+  depths. Non-vacuity: the sweep covers depths on both sides of the threshold,
+  the generated sample spans both sides, and the boundary examples exercise the
+  admitted and rejected edges.
 - Obligation: `INV-OUTPUT-PARITY` — the generated release help is the same text
   before and after the migration. Method: same-reader render of the base and
   migrated trees, byte comparison. Rationale: a byte comparison is the
