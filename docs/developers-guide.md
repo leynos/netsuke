@@ -3859,18 +3859,14 @@ Attribution is judged after identity and results, so the refusal is reported as
 scan or package job that emits no proof leaves a required result missing, and
 the verifier reports `missing_evidence`.
 
-The digest does not lift the interim publication block. The workflow still ships
-`NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED` as `false`, and an enforcing run
-requires it to be exactly `true` as well as the digest to match. So it does not
-admit even the producer's own document, and refuses one that passes the earlier
-checks with `untrusted_evidence`. Issue #598 requires one admitted and one
-refused live publishing run to be demonstrated before that literal changes.
-Observation mode ignores both conditions, so a rehearsal still reports the
-manifest it read and the read-only lane stays reachable.
-`scripts/tests/test_release_admission_producer_trust.py` pins the refusal for
-unset, empty, malformed, foreign, and `true` digests, the block's refusal of an
-attributed document, the admitting case for the producer's own digest once the
-block is lifted, and the observation-mode control.
+The workflow enables producer trust through
+`NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED: 'true'`. Enforcement still
+requires that literal and the producer job's matching digest. The
+[#598 demonstration record](https://github.com/leynos/netsuke/issues/598#issuecomment-7401881239)
+shows both enforcement outcomes on pinned commits in a private sandbox.
+Observation mode ignores both attribution conditions and still reports the
+manifest it read. `scripts/tests/test_release_admission_producer_trust.py`
+exercises producer trust, digest validation, and the observation-mode control.
 `scripts/tests/test_write_release_admission_evidence.py` checks the producer's
 output against the verifier's own parser.
 
@@ -3910,15 +3906,12 @@ the mode is derived from the release mode the metadata job already resolved.
 Enforcement landed before any producer existed, so the path that would publish
 without evidence was closed first.
 
-Publishing still fails closed. The downstream canaries now have a producer, the
-admission job waits for it, and the required set names every downstream canary.
-Two producers remain missing: `history_scan` and `release_candidate`. Until
-they exist, an enforcing run refuses with `missing_evidence`. A successful
-publishing run also has to be demonstrated end to end, alongside a refused one.
-That demonstration needs a real tag, and an admitted run also needs the two
-missing producers, so it is outstanding follow-up under
-[#598](https://github.com/leynos/netsuke/issues/598) rather than a completed
-step.
+Publishing fails closed. The admission job waits for a manifest covering
+`history_scan`, `release_candidate`, and all six downstream canary lanes. The
+scan and package jobs bind their proofs to the candidate commit and preserve
+the time each proof was produced. Every publishing run verifies these results
+against its own tagged commit. The sandbox demonstrations exercised the
+workflow's write guard and draft upload without releasing a distribution.
 
 The download is not itself a trust boundary, and this guide does not claim one;
 the digest is the boundary. `actions/download-artifact` resolves the current

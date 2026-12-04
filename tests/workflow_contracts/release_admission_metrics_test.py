@@ -58,9 +58,8 @@ ADMISSION_ENVIRONMENT = {
     "NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD": (
         "${{ github.event.pull_request.head.sha }}"
     ),
-    # The interim publication block, pinned as the exact literal the workflow
-    # ships: #598's live demonstrations must precede any change to it.
-    "NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED": "false",
+    # Producer trust belongs to the workflow and cannot come from a caller.
+    "NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED": "true",
     # Producer attribution, pinned as the producer job's own output: the gate
     # admits only a document whose bytes hash to the digest that job published,
     # and only this workflow file can name it. A declared literal here would

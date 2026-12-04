@@ -186,11 +186,9 @@ manifest passes the identity and result checks, which run first, the refusal is
 reported as `untrusted_evidence`. Identical bytes from another job hash to the
 same digest, so the digest does not identify the uploading job. Attribution of
 the uploader rests on the producer's job output being nameable only by this
-workflow, together with the interim block,
-`NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED`, which the workflow ships as
-`false`. Until #598's live publishing runs are demonstrated, that block refuses
-every manifest with that category, the producer's own included. Observation
-mode is unaffected: a pull-request dry run still reports the manifest it read.
+workflow and on the workflow enabling
+`NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED`. A pull-request dry run still
+reports the manifest it reads in observation mode.
 
 A pull-request run is judged against the pull request's own head commit rather
 than the synthetic merge commit `GITHUB_SHA` names, so the dry run reaches the
