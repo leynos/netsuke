@@ -623,13 +623,13 @@ relation, and it is pinned by its own boundary tests.
   so the whole range is exhausted rather than only its edges, and the property
   test samples the same range. Domain: chains of 1..=`MAX_EXTENDS_DEPTH + 2`
   files, each written into a fresh directory. Artefact:
-  `src/cli/discovery/unit_tests.rs` and `src/cli/discovery/extends_proptests.rs`.
-  Evidence: the 64-file case loads 64 layers; the 65-file case yields
-  `OrthoError::ExtendsDepthExceeded` naming the same limit; the sweep asserts
-  the same split at every depth; the generated cases assert it on sampled
-  depths. Non-vacuity: the sweep covers depths on both sides of the threshold,
-  the generated sample spans both sides, and the boundary examples exercise the
-  admitted and rejected edges.
+  `src/cli/discovery/unit_tests.rs` and
+  `src/cli/discovery/extends_proptests.rs`. Evidence: the 64-file case loads 64
+  layers; the 65-file case yields `OrthoError::ExtendsDepthExceeded` naming the
+  same limit; the sweep asserts the same split at every depth; the generated
+  cases assert it on sampled depths. Non-vacuity: the sweep covers depths on
+  both sides of the threshold, the generated sample spans both sides, and the
+  boundary examples exercise the admitted and rejected edges.
 - Obligation: `INV-OUTPUT-PARITY` — the generated release help is the same text
   before and after the migration. Method: same-reader render of the base and
   migrated trees, byte comparison. Rationale: a byte comparison is the

@@ -259,9 +259,9 @@ pub(super) fn assert_chain_depth_verdict(depth: usize) -> anyhow::Result<()> {
 ///
 /// The generated property test samples this range, and the named boundary
 /// cases above are the readable specification. This sweep visits every value,
-/// so the ExecPlan's "every depth" claim is deterministic evidence rather than
-/// a hope about sampling. Two depths past the limit are enough to show the
-/// rejection is not an off-by-one at the edge.
+/// making the `ExecPlan`'s "every depth" claim deterministic evidence rather
+/// than a hope about sampling. Two depths past the limit are enough to show
+/// the rejection is not an off-by-one at the edge.
 #[test]
 fn every_chain_depth_agrees_with_the_extends_limit() -> anyhow::Result<()> {
     for depth in 1..=ortho_config::MAX_EXTENDS_DEPTH + 2 {
