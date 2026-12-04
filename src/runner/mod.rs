@@ -80,11 +80,11 @@ pub use recipe_shell::telemetry::{
     RECIPE_SHELL_RESOLUTIONS_TOTAL,
 };
 
-use dyndep::{materialize_dyndep_bundle_in, prune_dyndep_bundle_in};
+use dyndep::{materialize_dyndep_bundle, prune_dyndep_bundle};
 use generated_state::{BuildStatePlan, refuse_publish_prune_and_reset};
 use graph::generation::{GraphGenerationContext, generate_ninja_with_shell};
 use path_helpers::resolve_output_path;
-use phony_state::Workspace;
+use phony_state::{Workspace, refuse_reserved_declarations};
 use recipe_shell::telemetry::{LegacyRecipeOperation, instrument_legacy_recipe_operation};
 
 /// Runtime dependencies shared by command dispatch handlers.
@@ -225,9 +225,8 @@ fn execute_build(
     )?;
     let parts = generated.into_build_parts();
     let console_edge_count = parts.bundle.console_edge_count();
-    // The workspace is resolved once: the same value judges the refusal,
-    // guards the reset, and supplies Ninja's working directory. The named
-    // step owns the order: refusal, publication, pruning, reset.
+    // One resolved workspace judges the refusal, guards the reset, and sets
+    // Ninja's working directory. The named step owns the order.
     let workspace = Workspace::resolve(cli)?;
     let publication = refuse_publish_prune_and_reset(&BuildStatePlan {
         workspace: &workspace,
@@ -327,14 +326,14 @@ fn execute_ninja_tool(
         subcommand = tool.name,
         "Preparing Ninja tool invocation"
     );
-    let bundle =
-        generate_ninja_with_shell(cli, context.reporter, Some(tool.key), graph_generation)?
-            .into_bundle();
-    // Ninja tools open their own verified directory for the invocation, so
-    // publication, pruning, and the child process all agree on it.
-    let (tool_path, tool_dir) = path_helpers::open_effective_dir(cli)?;
-    let publication = materialize_dyndep_bundle_in(&tool_dir, &bundle)?;
-    let (ninja_file, dyndep_files) = bundle.into_parts();
+    let parts = generate_ninja_with_shell(cli, context.reporter, Some(tool.key), graph_generation)?
+        .into_build_parts();
+    // The tool path judges the same declared paths and manifest as a build,
+    // then publishes, runs, and prunes in the workspace that refusal proved.
+    let workspace = Workspace::resolve(cli)?;
+    let reservation = refuse_reserved_declarations(&workspace, &cli.file, &parts.declared_paths)?;
+    let publication = materialize_dyndep_bundle(&workspace, &reservation, &parts.bundle)?;
+    let (ninja_file, dyndep_files) = parts.bundle.into_parts();
     let ninja = NinjaContent::new(ninja_file);
 
     let tmp = process::create_temp_ninja_file(&ninja)?;
@@ -346,7 +345,7 @@ fn execute_ninja_tool(
             context.ninja_program, tool.name, build_path
         )
     };
-    let options = ninja::ninja_process_options_in(cli, &tool_path)?;
+    let options = ninja::ninja_process_options_in(cli, workspace.canonical())?;
     let request = process::NinjaToolRequest {
         program: context.ninja_program,
         options: &options,
@@ -363,7 +362,7 @@ fn execute_ninja_tool(
     };
     tool_result.map_err(|error| ninja_failure(error, ctx))?;
     if tool.prune_after_success {
-        prune_dyndep_bundle_in(&tool_dir, &dyndep_files, &publication)?;
+        prune_dyndep_bundle(&workspace, &reservation, &dyndep_files, &publication)?;
     }
     context.reporter.report_complete(tool.key);
     drop(publication);

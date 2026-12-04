@@ -1343,6 +1343,9 @@ or clears the force node, `netsuke build` also resolves every path it owns —
 the declared paths and the selected `--file` manifest — against the working
 directory, so an absolute path, a `..` path that re-enters the workspace, a
 symbolic-link alias, or a dangling alias is refused rather than deleted.
+`netsuke generate` and the Ninja tools such as `netsuke clean` run the same
+refusal before they publish sidecars or remove anything, so every command that
+writes generated state or deletes build outputs holds the same guarantee.
 
 When migrating an existing manifest, see the
 [v0.1.0 migration guide](v0-1-0-migration-guide.md#opting-into-serial-dependency-ordering)

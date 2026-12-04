@@ -28,8 +28,13 @@ pub(super) fn refuse_publish_prune_and_reset(
     plan: &BuildStatePlan<'_>,
 ) -> Result<DyndepPublication> {
     let reservation = refuse_reserved_declarations(plan.workspace, plan.manifest, plan.declared)?;
-    let publication = materialize_dyndep_bundle(plan.workspace, plan.bundle)?;
-    prune_dyndep_bundle(plan.workspace, plan.bundle.dyndep_files(), &publication)?;
+    let publication = materialize_dyndep_bundle(plan.workspace, &reservation, plan.bundle)?;
+    prune_dyndep_bundle(
+        plan.workspace,
+        &reservation,
+        plan.bundle.dyndep_files(),
+        &publication,
+    )?;
     report_reset(reset_force_node(plan.workspace, &reservation)?);
     Ok(publication)
 }

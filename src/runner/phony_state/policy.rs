@@ -99,7 +99,7 @@ pub(in crate::runner) fn refuse_reserved_declarations(
 /// Returns an error when the proof belongs to another workspace, when a
 /// recorded path cannot be resolved, or when one now resolves into a reserved
 /// namespace.
-pub(super) fn verify_reservation(
+pub(in crate::runner) fn verify_reservation(
     workspace: &Workspace,
     reservation: &ReservedStateChecked,
 ) -> Result<()> {
