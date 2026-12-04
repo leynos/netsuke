@@ -238,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = A expansão da receita excedeu o orçament
 
 # Erros de geração do Ninja.
 ninja_gen.missing_action = Falta a ação «{ $id }» referenciada por uma aresta de compilação.
+ninja_gen.invalid_action_id = O identificador de ação '{ $id }' não é um nome de regra Ninja válido; os identificadores devem ser não vazios e utilizar apenas letras ASCII, dígitos e '_', '.' e '-'.
 ninja_gen.console_dependency_only = A aresta de compilação «{ $output }» não pode selecionar o pool da consola porque a sua ação só declara dependências.
 ninja_gen.console_pool_conflict = A aresta de compilação «{ $output }» seleciona o pool da consola, mas a sua ação pede o pool personalizado «{ $pool }».
 ninja_gen.format = Não foi possível formatar a saída do manifesto Ninja.

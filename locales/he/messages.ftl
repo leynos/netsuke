@@ -239,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = ‏חריגת הרחבת המתכון מת
 
 # שגיאות ביצירת קובצי Ninja.
 ninja_gen.missing_action = הפעולה „{ $id }” שאליה מפנה קשת בנייה חסרה.
+ninja_gen.invalid_action_id = מזהה הפעולה '{ $id }' אינו שם כלל Ninja חוקי; מזהים חייבים להיות לא ריקים ולהשתמש רק באותיות ASCII, ספרות ו-'_', '.' ו-'-'.
 ninja_gen.console_dependency_only = ‏קשת הבנייה „{ $output }” אינה יכולה לבחור במאגר המסוף, כי הפעולה שלה כוללת תלויות בלבד.
 ninja_gen.console_pool_conflict = ‏קשת הבנייה „{ $output }” בוחרת במאגר המסוף, אך הפעולה שלה מבקשת את המאגר המותאם אישית „{ $pool }”.
 ninja_gen.format = לא ניתן היה לעצב את פלט מניפסט Ninja.

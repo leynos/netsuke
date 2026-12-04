@@ -238,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = L'espansione della ricetta ha superato il 
 
 # Errori di generazione Ninja.
 ninja_gen.missing_action = Manca l'azione «{ $id }» referenziata da un arco di build.
+ninja_gen.invalid_action_id = L'identificatore dell'azione '{ $id }' non è un nome di regola Ninja valido; gli identificatori devono essere non vuoti e usare solo lettere ASCII, cifre e '_', '.' e '-'.
 ninja_gen.console_dependency_only = L’arco di build ‘{ $output }’ non può selezionare il pool console perché la sua azione dichiara solo dipendenze.
 ninja_gen.console_pool_conflict = L’arco di build ‘{ $output }’ seleziona il pool console, ma la sua azione richiede il pool personalizzato ‘{ $pool }’.
 ninja_gen.format = Impossibile formattare l'output del manifest Ninja.

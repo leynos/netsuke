@@ -237,6 +237,7 @@ ir.recipe_expansion_budget_exceeded = Oppskriftsutvidelsen overskred manifestets
 
 # Feil ved generering av Ninja.
 ninja_gen.missing_action = Handlingen «{ $id }» som en byggekant viser til, mangler.
+ninja_gen.invalid_action_id = Handlingsidentifikatoren '{ $id }' er ikke et gyldig Ninja-regelnavn; identifikatorer må være ikke-tomme og kan bare bruke ASCII-bokstaver, sifre og '_', '.' og '-'.
 ninja_gen.console_dependency_only = Byggekanten «{ $output }» kan ikke velge konsollpuljen fordi handlingen bare inneholder avhengigheter.
 ninja_gen.console_pool_conflict = Byggekanten «{ $output }» velger konsollpuljen, men handlingen ber om den egendefinerte puljen «{ $pool }».
 ninja_gen.format = Utdataene fra Ninja-manifestet kunne ikke formateres.

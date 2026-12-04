@@ -93,10 +93,12 @@ const DYNDEP_NAMESPACE: &str = ".netsuke/dyndep";
 ///
 /// # Errors
 ///
-/// Returns [`NinjaGenError::ReservedOutputPath`] when a user output or
-/// dependency collides with the reserved `.netsuke/serial` or
-/// `.netsuke/dyndep` namespace, and [`NinjaGenError::MissingAction`] when an
-/// edge references an unknown action. Returns
+/// Returns [`NinjaGenError::InvalidActionId`] when an action key or edge
+/// reference is not a valid Ninja rule name,
+/// [`NinjaGenError::ReservedOutputPath`] when a user output or dependency
+/// collides with the reserved `.netsuke/serial` or `.netsuke/dyndep`
+/// namespace, and [`NinjaGenError::MissingAction`] when an edge references an
+/// unknown action. Returns
 /// [`NinjaGenError::ConsoleDependencyOnly`] when a console edge uses a
 /// dependency-only action, and [`NinjaGenError::ConsolePoolConflict`] when its
 /// action requests a conflicting custom pool.
@@ -114,6 +116,9 @@ pub(crate) fn generate_bundle_for_shell(
     graph: &BuildGraph,
     shell: RecipeShell,
 ) -> Result<GeneratedNinja, NinjaGenError> {
+    // Validate before interpreter resolution so an invalid graph reports
+    // `InvalidActionId` even on a host where the shell cannot be bound.
+    super::validation::validate_action_ids(graph)?;
     let interpreter = resolve_default_interpreter(graph, shell)?;
     let binding = interpreter
         .as_ref()
@@ -206,8 +211,10 @@ pub(crate) fn generate_bundle_for_shell_with_interpreter(
 ///
 /// # Errors
 ///
-/// Returns [`NinjaGenError::UnsupportedPathCharacter`] when a graph path
-/// contains a character Ninja cannot represent, and
+/// Returns [`NinjaGenError::InvalidActionId`] when an action key or edge
+/// reference is not a valid Ninja rule name,
+/// [`NinjaGenError::UnsupportedPathCharacter`] when a graph path contains a
+/// character Ninja cannot represent, and
 /// [`NinjaGenError::ReservedOutputPath`] when a graph path collides with the
 /// reserved serial-ordering namespaces. Returns
 /// [`NinjaGenError::EmptyCommandRecipe`],
@@ -226,6 +233,7 @@ fn generate_bundle_inner(
     shell: RecipeShell,
     binding: InterpreterBinding<'_>,
 ) -> Result<GeneratedNinja, NinjaGenError> {
+    super::validation::validate_action_ids(graph)?;
     reject_unsupported_path_characters(graph)?;
     reject_reserved_paths(graph)?;
     super::validation::validate_console_scheduling(graph)?;

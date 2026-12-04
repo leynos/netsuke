@@ -3136,12 +3136,19 @@ structures to the Ninja file syntax.
 2. **Write Rules:** Sort `graph.actions` by action ID and write a corresponding
    Ninja `rule` statement for each executable `ir::Action`. Dependency-only
    actions are omitted because they have no command to execute. Their edges
-   select Ninja's built-in `phony` rule. The IR already contains ordinary
-   command text: its input and output paths have replaced Netsuke's `{{ ins }}`/
-   `{{ outs }}` markers during lowering. Scalar commands remain unwrapped.
-   List commands are emitted as the brace-group, `eval`, and `&&` chain
-   described in §2.3, including the bounded failure marker for each one-based
-   entry.
+   select Ninja's built-in `phony` rule. Every action identifier — each
+   `graph.actions` key and every `BuildEdge.action_id` — must match Ninja's
+   `ReadIdent` rule-name grammar `[a-zA-Z0-9_.-]+`. The generator validates the
+   whole graph before writing any output and rejects a non-conforming
+   identifier with `NinjaGenError::InvalidActionId`. Identifiers are validated
+   rather than escaped because Ninja has no escape syntax for rule names.
+   Manifest lowering generates lowercase SHA-256 hash keys that conform, while
+   a caller constructing `BuildGraph` directly must supply conforming
+   identifiers. The IR already contains ordinary command text: its input and
+   output paths have replaced Netsuke's `{{ ins }}`/ `{{ outs }}` markers
+   during lowering. Scalar commands remain unwrapped. List commands are emitted
+   as the brace-group, `eval`, and `&&` chain described in §2.3, including the
+   bounded failure marker for each one-based entry.
 
    When an action's `recipe` is a script, the generated rule wraps the script
    in the configured platform-specific interpreter. Unix uses `/bin/sh -e -c`,
@@ -3355,7 +3362,12 @@ edge-level choice does not affect action identity.
 - Actions are deduplicated using a SHA-256 hash of a canonical JSON
   serialization of their recipe, inputs, and outputs. Because commands embed
   shell-quoted file paths, two targets share an identifier only when both the
-  command text and file sets match exactly.
+  command text and file sets match exactly. The lowercase hex hash conforms to
+  Ninja's rule-name grammar, so manifest lowering never produces an identifier
+  the Ninja writer must reject. A caller that constructs `BuildGraph` directly
+  must supply action keys and `BuildEdge.action_id` values matching
+  `[a-zA-Z0-9_.-]+`; the generator validates them before emitting any output
+  and rejects non-conforming ones with `NinjaGenError::InvalidActionId`.
 - Multiple rule references in a single target are not yet supported. The IR
   generator reports `IrGenError::MultipleRules` when encountered, carrying at
   most the eight lexically smallest supplied names in ascending order and
