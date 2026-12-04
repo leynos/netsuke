@@ -127,7 +127,7 @@ def _assert_debian_process_calls(
 ) -> None:
     """Hold the Debian process calls to unchanged tools and operands."""
     calls = [record for record in records if record["tool"] == "dpkg-deb"]
-    dpkg_path = str((tmp_path / "bin" / "dpkg-deb").resolve())
+    dpkg_path = str((tmp_path / "bin" / "dpkg-deb").absolute())
     assert [_recorded_argv(call)[0] for call in calls] == [dpkg_path] * 4, (
         "Debian tools must stay anchored when RPM changes directory"
     )
@@ -144,7 +144,7 @@ def _assert_rpm_process_calls(
 ) -> None:
     """Hold the RPM process calls to the hardened private-copy contract."""
     calls = [record for record in records if record["tool"] == "rpm"]
-    rpm_path = str((tmp_path / "bin" / "rpm").resolve())
+    rpm_path = str((tmp_path / "bin" / "rpm").absolute())
     assert len(calls) == 5, "the process should issue five RPM queries"
     for call, tag in zip(calls, list(RPM_TAGS), strict=True):
         assert _recorded_argv(call) == expected_rpm_argv(rpm_path, tag), (

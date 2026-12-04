@@ -42,7 +42,9 @@ def _required_tool(name: str) -> str:
 
     The path is anchored to this process's working directory because RPM
     queries run in a private child directory; a relative ``PATH`` entry would
-    otherwise stop resolving after the working directory changes.
+    otherwise stop resolving after the working directory changes. Anchoring
+    does not dereference a symlink, so a launcher that dispatches on its
+    invoked name still sees the name ``PATH`` supplied.
 
     Returns
     -------
@@ -55,7 +57,7 @@ def _required_tool(name: str) -> str:
         If the tool is absent from ``PATH``.
     """
     if command := shutil.which(name):
-        return str(pathlib.Path(command).resolve())
+        return str(pathlib.Path(command).absolute())
     raise PackageValidationError(PackageValidationIssue.MISSING_TOOL, (name,))
 
 
