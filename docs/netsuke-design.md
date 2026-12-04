@@ -3352,7 +3352,8 @@ sequenceDiagram
     User->>Runner: netsuke build / clean / generate
     Runner->>NinjaGen: generate_bundle(graph)
     NinjaGen-->>Runner: GeneratedNinja (build_file, dyndep_files)
-    Runner->>Dyndep: materialize_dyndep_bundle(cli, bundle)
+    Runner->>Runner: refuse_reserved_declarations(workspace, declared)
+    Runner->>Dyndep: materialize_dyndep_bundle(workspace, reservation, bundle)
     Dyndep-->>Runner: dyndep sidecars materialized
     alt generate
         Runner-->>User: write generated Ninja manifest without invoking Ninja
