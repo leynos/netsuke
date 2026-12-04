@@ -148,6 +148,7 @@ impl InstallerHarness {
             )
             .env("RUNNER_OS", inputs.runner_os)
             .env("RUNNER_TEMP", self.root.path())
+            .env_remove("NETSUKE_PLATFORM_LINKER")
             .env_remove("RUSTFLAGS")
             .env_remove("CARGO_TARGET_DIR")
             .env_remove("CARGO_BUILD_TARGET");
