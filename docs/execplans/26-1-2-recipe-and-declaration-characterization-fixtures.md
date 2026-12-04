@@ -187,20 +187,70 @@ in one does not offset another.
 
 | Category      | Files | Net lines | Basis                                                                      |
 | ------------- | ----: | --------: | -------------------------------------------------------------------------- |
-| Code          | 28    | 3,800     | Estimate 23 files and 2,800 lines, plus about a third.                     |
+| Code          | 28    | 7,000     | Estimate 23 files and 2,800 lines, plus a third; raised on 2026-12-04.     |
 | Fixtures      | 110   | 1,200     | 88 manifests averaging 9 lines, 6 snapshots, and contingency for review.   |
 | Documentation | 13    | 850       | One ADR of about 350 lines and nine amended documents.                     |
 | Configuration | 4     | 40        | `typos.toml` regeneration or a CodeScene rule, if either proves necessary. |
 
-Measured on 2026-12-01 at HEAD `fba8995d6` with the commands above: code 28
-files and 4,632 net lines (**832 over the 3,800 cap**); fixtures 94 files and
-856 net lines (within 110/1,200); documentation 9 files and 468 net lines
-(within 13/850); configuration none (within 4/40). The code overage is
-escalated rather than absorbed: it is entirely test code, and its cause is that
-the plan counted rows as "about nine lines" each when a typed row with exact
-edge facts costs twelve to twenty, plus the 580 lines the generated property
-domain needed. No production line was added, and `src/`, `locales/`, `build.rs`,
+Measured on 2026-12-04 at HEAD `889e5da97` with the commands above: code 27
+files and 4,811 net lines; fixtures 96 files and 876 net lines (within
+110/1,200); documentation 9 files and 471 net lines (within 13/850);
+configuration 1 file and 10 net lines (within 4/40). Every category is within
+its limit except code.
+
+**Authorized exception (2026-12-04).** The approver raised the code ceiling
+from 3,800 to **7,000 net lines**. The measured 4,811 is therefore within
+budget, with 2,189 lines of headroom. The exception covers code only: fixtures,
+documentation, and configuration keep the limits in the table above. No
+production line was added, and `src/`, `locales/`, `build.rs`,
 `build_l10n_audit/`, and `benches/` are unchanged.
+
+How the code budget was spent, at `889e5da97`:
+
+| Area                                 | Files | Net lines |
+| ------------------------------------ | ----: | --------: |
+| Ledger and the seven family tables   | 9     | 1,556     |
+| Independent model and properties     | 5     | 1,022     |
+| Contracts and rejected-input tests   | 2     | 583       |
+| Observations and failure classifiers | 2     | 499       |
+| Command line, diagnostics, lint      | 3     | 607       |
+| Generated domain and its census      | 1     | 216       |
+| Crate root, capability helper, BDD   | 5     | 328       |
+| **Total**                            | 27    | **4,811** |
+
+The plan estimated 2,800 lines because it counted a ledger row as "about nine
+lines". A typed row with exact edge facts costs twelve to twenty, and the 88
+rows are the single largest item. The second surprise is the property work: the
+plan budgeted for properties but not for the generated domain, its YAML
+renderer, or the coverage census that keeps the properties non-vacuous.
+
+What was done to keep the budget down, rather than merely raise it:
+
+- **No new abstraction without a sweep.** Every helper added was first checked
+  against the repository. The suite reuses `cap_std::fs_utf8::Dir` for file
+  access, `netsuke::locale_resolution::SystemEnv` for the two variables a child
+  process needs, `test_support::generator_version` for snapshot redaction, and
+  the existing `rstest`, `insta`, `proptest`, `assert_cmd`, and `tempfile` dev
+  dependencies. No dependency and no `test_support` export was added.
+- **One model, not two.** The selection model is the only classifier of
+  manifest values; the plan's re-use policy forbids a second one, and the
+  observation layer reads the graph rather than re-deriving selection.
+- **One reader per boundary.** `observation::recipe_fact` is the integration
+  crate's only reader of `Action.recipe`, and the BDD step module holds the
+  behavioural suite's one reader, so the representation is touched in two
+  functions rather than across the ledger.
+- **Duplication found by review was removed, not exempted.** The two
+  replacement-row negatives became one `rstest` table, and the three diagnostic
+  baselines became one body that asserts all three contract halves; CodeScene's
+  duplication gate drove both. Only one exemption was taken — the string-heavy
+  argument warning in the literal ledger table — and it carries a measured
+  justification rather than a bare suppression.
+- **Dead code was deleted rather than kept.** Unused accessors, an
+  `unreachable!` arm, and a helper that only existed to satisfy an import were
+  removed when the review or the compiler flagged them.
+- **Files were split, not grown.** Two modules outgrew the 400-line cap and
+  were split along a real seam (`selection_model/{cycles,from_ast}`,
+  `observation/classify`), which also keeps each file reviewable.
 
 Stop and escalate if:
 
@@ -569,8 +619,10 @@ Evidence recorded late, and one budget deviation:
   was re-validated for its own gate. The full set is re-run by hosted CI on
   every push; pull request 1195's checks are the authoritative record for the
   final head.
-- The plan's stated budget of 3,800 code lines was exceeded; see the delta note
-  in `Progress`. That is a deviation from the plan, not an undelivered item.
+- The original 3,800-line code ceiling was exceeded. The approver raised it to
+  7,000 on 2026-12-04 under the authorized exception recorded in `Tolerances`,
+  which also states how the budget was spent and what was done to avoid new
+  abstraction, duplicated logic, and unnecessary code.
 
 Lessons:
 
