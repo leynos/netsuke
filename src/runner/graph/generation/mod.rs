@@ -52,7 +52,8 @@ impl GraphGenerationContext<'_> {
 /// The lookup contains only bounded output names and fingerprints; it does not
 /// keep the build graph alive after generation. CLI builds retain it through
 /// their synchronous Ninja call, while generate and Ninja-tool operations
-/// discard it with [`Self::into_bundle`].
+/// satisfy the reservation refusal from its declared paths and then drop the
+/// unused lookup.
 pub(in crate::runner) struct GeneratedNinjaWithTargets {
     /// Main Ninja file and any sidecars produced for this invocation.
     bundle: GeneratedNinja,
@@ -81,11 +82,6 @@ pub(in crate::runner) struct BuildParts {
 }
 
 impl GeneratedNinjaWithTargets {
-    /// Return the generated Ninja bundle and discard its lookup.
-    pub(in crate::runner) fn into_bundle(self) -> GeneratedNinja {
-        self.bundle
-    }
-
     /// Return the bundle and the prepared paths for one CLI build.
     pub(in crate::runner) fn into_build_parts(self) -> BuildParts {
         BuildParts {

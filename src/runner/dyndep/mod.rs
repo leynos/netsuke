@@ -4,8 +4,7 @@ pub(in crate::runner) mod generation_telemetry;
 mod publication;
 
 pub(in crate::runner) use publication::{
-    DyndepPublication, materialize_dyndep_bundle, materialize_dyndep_bundle_in,
-    prune_dyndep_bundle, prune_dyndep_bundle_in,
+    DyndepPublication, materialize_dyndep_bundle, prune_dyndep_bundle,
 };
 
 /// Publish sidecars into an already-resolved workspace for tests.

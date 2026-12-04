@@ -25,6 +25,29 @@ mod reset {
     pub fn reset_force_node(_workspace: &Workspace, _checked: &ReservedStateChecked) {}
 }
 
+mod publication {
+    use super::policy::ReservedStateChecked;
+
+    /// Stand-in for the workspace handle publication writes through.
+    pub struct Workspace;
+
+    /// Stand-in for the generated bundle being published.
+    pub struct GeneratedNinja;
+
+    /// Stand-in for the publication lease.
+    pub struct DyndepPublication;
+
+    /// Mirror of `dyndep::materialize_dyndep_bundle`.
+    pub fn materialize_dyndep_bundle(
+        _workspace: &Workspace,
+        _checked: &ReservedStateChecked,
+        _bundle: &GeneratedNinja,
+    ) -> DyndepPublication {
+        DyndepPublication
+    }
+}
+
 fn main() {
     let _ = reset::Workspace;
+    let _ = publication::Workspace;
 }

@@ -309,6 +309,16 @@ manifest gains corrected behaviour without an edit:
   the reservation rule stays with generation, and the working-directory
   resolution lives in the runner's command layer.
 
+  _Amendment (2026-12-04)._ Dyndep publication and pruning now require the
+  reservation proof as well as the force-node reset, and every publishing
+  command — `build`, `generate`, and the Ninja tool path — runs the refusal
+  first. Each step re-verifies the proof against its workspace, so a proof
+  issued for another workspace cannot authorize a write or a removal, and the
+  tool path binds the proved workspace's canonical path to Ninja's working
+  directory so a link retargeted after the refusal cannot move the child
+  process either. A compile-time fixture pins that publication without the
+  proof does not build.
+
 ## Architectural rationale
 
 The change keeps the backend's job as a mechanical translation of the IR, and

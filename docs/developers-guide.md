@@ -1740,13 +1740,15 @@ check runs unconditionally, before the force-node reset and before Ninja reads
 the build file, because a first build must refuse as firmly as a later one; a
 check that ran only once `.netsuke` existed would accept a reserved spelling on
 a clean workspace and fail every build after it. Its success value,
-`ReservedStateChecked`, is the only proof `reset_force_node` accepts, so the
-destructive half cannot be called without the refusal; the proof records the
-workspace it judged and the paths it checked, and the reset re-verifies that
-workspace and re-checks those paths, so a proof from another workspace cannot
-authorize a removal. `tests/reserved_state_proof_ui_tests.rs` pins both halves
-by compiling fixtures: the proof's fields are private, and the reset takes two
-arguments.
+`ReservedStateChecked`, is the only proof `reset_force_node`,
+`materialize_dyndep_bundle`, and `prune_dyndep_bundle` accept, so neither the
+destructive half nor a publication step can run without the refusal; the proof
+records the workspace it judged and the paths it checked, and each step
+re-verifies that workspace and re-checks those paths, so a proof from another
+workspace cannot authorize a write or a removal.
+`tests/reserved_state_proof_ui_tests.rs` pins the proof by compiling fixtures:
+the proof's fields are private, and the reset and publication each take the
+proof argument.
 
 `src/runner/phony_state/` splits the work by question. `workspace.rs` resolves
 the working directory once, into a canonical `Utf8Path` and a `Dir` handle, and
@@ -10847,17 +10849,15 @@ pins the crashing shape end to end. See
 
 `GeneratedNinja` is the query-command boundary: generation may construct and
 return it, but it must not publish any filesystem state.
-`src/runner/dyndep/publication.rs` owns the `materialize_dyndep_bundle`
-command, which every `build`, `clean`, and `generate` boundary must call before
-writing or invoking the main file. It takes the caller's resolved `Workspace`,
-so publication writes into the directory that caller resolved. On `build` that
-directory is the one the reservation refusal judged, because
-`refuse_publish_prune_and_reset` refuses before it publishes. `generate` also
-resolves a workspace, but it does not run the refusal, so its publication
-carries no reservation guarantee. The Ninja tool path holds no workspace: it
-opens one directory for the invocation and uses `materialize_dyndep_bundle_in`
-and `prune_dyndep_bundle_in` with that handle, so it likewise publishes without
-a reservation guarantee. Either form injects the directory handle into
+`src/runner/dyndep/publication.rs` owns the `materialize_dyndep_bundle` and
+`prune_dyndep_bundle` commands, which every `build`, `clean`, and `generate`
+boundary must call before writing or invoking the main file. Both take the
+caller's resolved `Workspace` and the reservation refusal's
+`ReservedStateChecked` proof, and both re-verify the proof before touching
+generated state, so a publishing command cannot write into a workspace the
+refusal did not judge. Every command path runs the refusal first: `build`
+through `refuse_publish_prune_and_reset`, and `generate` and the Ninja tool
+path before they publish. Each injects the directory handle into
 `src/runner/process/dyndep/files/mod.rs`, which owns atomic sidecar writes and
 content verification. The materializer may only use that injected `Dir`; it
 must not inspect CLI state or reopen ambient authority. It verifies existing
@@ -12344,23 +12344,21 @@ module re-derives it.
 
 `open_directory` canonicalizes one directory and opens it through a capability
 handle, returning both. `Workspace::open` in `src/runner/phony_state/` wraps
-it, and `open_effective_dir` is this function applied to the selected directory.
+it, and `Workspace::resolve` applies it to the selected directory.
 
-A build resolves one `Workspace` and hands it to every step that touches
+Every command resolves one `Workspace` and hands it to every step that touches
 generated state: the reservation refusal, dyndep publication and pruning, and
 the force-node reset all use that value's handle, so a `-C` symlink retargeted
-mid-command cannot move one step to a directory another never judged. The Ninja
-tool path has no workspace in scope, so it opens one directory for the
-invocation and publishes and prunes through that handle. Ninja itself is
-launched with the canonical path resolved at startup, because the process API
-takes a path rather than a capability handle; the handle therefore bounds
-Netsuke's own generated-state work, not the directory Ninja later opens.
+mid-command cannot move one step to a directory another never judged. Ninja
+itself is launched with that workspace's canonical path, because the process
+API takes a path rather than a capability handle; a link retargeted after the
+refusal therefore cannot move the child process either. The handle bounds
+Netsuke's own generated-state work, and the bound path keeps Ninja in the
+directory the refusal judged.
 
-`open_effective_dir` is therefore for callers that need their own handle to the
-effective working directory; prefer passing a resolved `Workspace` where one
-already exists. Keep manifest resolution (`resolve_manifest_path`), output-path
-resolution (`resolve_output_path`), and the manifest-existence check in this
-module too, so the runner's path arithmetic has one home.
+Keep manifest resolution (`resolve_manifest_path`), output-path resolution
+(`resolve_output_path`), and the manifest-existence check in this module too,
+so the runner's path arithmetic has one home.
 
 ### Temporary Ninja build files
 
