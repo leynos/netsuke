@@ -962,8 +962,14 @@ jobs:
             "$scan_dir/gitleaks" git --redact=100 --no-banner --no-color --log-level debug \
               --ignore-gitleaks-allow --config "$scan_dir/config.toml" \
               --gitleaks-ignore-path "$scan_dir" \
+              --report-format json --report-path "$scan_dir/findings.json" \
               --log-opts "--full-history --diff-merges=first-parent $actual_commit" "$git_dir"
           } >"$scan_log" 2>&1 || {
+            # Git stderr is not redacted by Gitleaks. Publish only bounded
+            # finding provenance and keep scanner output in its private directory.
+            if [[ -s "$scan_dir/findings.json" ]]; then
+              jq -c '.[0:20] | map({Commit, File, StartLine, RuleID})' "$scan_dir/findings.json"
+            fi
             echo 'Gitleaks reported findings or a scan failure' >&2
             exit 1
           }
@@ -974,7 +980,11 @@ jobs:
               incomplete = 1
             }
             $2 == "INF" && $3 == "no" && $4 == "leaks" && $5 == "found" { clean = 1 }
-            END { exit !(clean && !incomplete) }
+            END {
+              if (incomplete) print "Gitleaks reported a Git read error"
+              if (!clean) print "Gitleaks clean completion record is missing"
+              exit !(clean && !incomplete)
+            }
           ' "$scan_log" || {
             echo 'Gitleaks did not complete a clean history scan' >&2
             exit 1
