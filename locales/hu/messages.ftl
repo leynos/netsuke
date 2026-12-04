@@ -237,7 +237,7 @@ ir.recipe_expansion_budget_exceeded = A recept kiterjesztése túllépte a manif
 
 # A Ninja-fájlok előállításának hibái.
 ninja_gen.missing_action = Hiányzik a(z) „{ $id }” művelet, amelyre egy építési él hivatkozik.
-ninja_gen.invalid_action_id = A(z) '{ $id }' műveletazonosító nem érvényes Ninja-szabálynév; az azonosítóknak nem üreseknek kell lenniük, és csak ASCII-betűket, számjegyeket, valamint '_', '.' és '-' karaktereket használhatnak.
+ninja_gen.invalid_action_id = A(z) '{ $id }' műveletazonosító nem érvényes Ninja-szabálynév; az azonosítók nem lehetnek üresek, és csak ASCII-betűket, számjegyeket, valamint '_', '.' és '-' karaktereket használhatnak.
 ninja_gen.console_dependency_only = A(z) „{ $output }” építési él nem választhatja a konzolkészletet, mert a művelete csak függőségeket tartalmaz.
 ninja_gen.console_pool_conflict = A(z) „{ $output }” építési él a konzolkészletet választja, de a művelete a(z) „{ $pool }” egyéni készletet kéri.
 ninja_gen.format = A Ninja-jegyzék kimenetét nem sikerült formázni.
