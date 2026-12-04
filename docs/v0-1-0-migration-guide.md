@@ -366,6 +366,30 @@ loading. See the [resource budgets](users-guide.md#resource-budgets) section
 for the complete key, environment-variable, and flag reference, along with the
 failure diagnostic.
 
+## Bound delayed path-placeholder expansion
+
+The v0.1.0 release also applies the rendered-manifest ceiling to delayed
+path-placeholder expansion during graph construction. Manifest rendering leaves
+a short internal marker where a recipe writes `{{ ins }}` or `{{ outs }}`;
+lowering later replaces each accepted marker with its complete path list. Those
+binding bytes were previously unbounded. A manifest that previously loaded can
+now fail with `Manifest resource budget exhausted` at stage
+`graph_construction` when its expanded path lists exceed the 16 MiB default.
+
+The allowance is shared by every command, target, and action in one lowering
+pass, so splitting an expansion across recipes does not reset it. Raise the
+ceiling through the `manifest_rendered_manifest_bytes` configuration key, the
+`NETSUKE_MANIFEST_RENDERED_MANIFEST_BYTES` environment variable, or the
+`--manifest-rendered-manifest-bytes` flag when a manifest genuinely needs more;
+project configuration and its `extends` chain may only narrow the value. A
+build failure records one `netsuke_manifest_budget_exhausted_total` count
+labelled `stage="graph_construction"` and `budget="recipe_expansion_bytes"`,
+and the build path reports `error_category="recipe_expansion_budget_exceeded"`
+in its graph-generation telemetry. Manifest-query loads (`check` and
+`help targets`) report the diagnostic without that counter. See the
+[resource budgets](users-guide.md#resource-budgets) section for the complete
+reference and diagnostic.
+
 ## Bound `flatten` traversal
 
 The `flatten` filter now has fixed ceilings: 1,000,000 traversal visits
