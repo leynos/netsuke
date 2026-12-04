@@ -4023,7 +4023,7 @@ sinks, `bounding` owns the process-group command bound and the stream wiring,
 exit status, an elapsed bound, or a refused launch into the gate's own command
 result, `telemetry` owns the emitted records, `environment` reads a variable in
 one of Bash's two default forms, and `is_exactly_true` reads a switch that only
-the exact text `true` turns on, as the interim publication block does.
+the exact text `true` turns on, including the producer-trust literal.
 `filesystem` creates the artefact parents, truncates the artefacts, and
 performs the bounded evidence read with `read_bytes`, which refuses a document
 past its byte bound with `EvidenceTooLargeError` and a path that is not a
