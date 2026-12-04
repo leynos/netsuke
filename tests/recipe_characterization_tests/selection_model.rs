@@ -192,6 +192,11 @@ impl ModelManifest {
             _ => {
                 let mut sorted = names.clone();
                 sorted.sort();
+                // The diagnostic carries a bounded sample, not the whole
+                // selector: `IrGenError::MultipleRules` retains at most
+                // `MAX_REPORTED_SELECTOR_NAMES` sorted names, duplicates
+                // included, and states the omitted count in its message.
+                sorted.truncate(MAX_REPORTED_SELECTOR_NAMES);
                 Some(Selection::MultipleRules(sorted))
             }
         }
@@ -319,6 +324,13 @@ pub fn intended_outcome(manifest: &ModelManifest) -> IntendedOutcome {
         IntendedOutcome::Error(ModelError::Cycle(path))
     })
 }
+
+/// How many rule names `IrGenError::MultipleRules` retains.
+///
+/// The production constant is crate-private, so this mirrors the published
+/// bound rather than importing it; `selector_names_are_bounded` pins that the
+/// two still agree for a long selector.
+pub const MAX_REPORTED_SELECTOR_NAMES: usize = 8;
 
 /// One outcome class of the model, for the coverage census.
 ///

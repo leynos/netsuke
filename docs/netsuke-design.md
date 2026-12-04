@@ -3371,10 +3371,11 @@ edge-level choice does not affect action identity.
   target's file sets; a recipe that uses only `ins` can therefore still share
   an action across different outputs. A command with no placeholder acquires no
   path text at all, so two targets whose command has no marker share one action
-  whatever their outputs, unless their selected-rule descriptions differ. The
-  lowercase hex hash conforms to Ninja's rule-name grammar, so manifest
-  lowering never produces an identifier the Ninja writer must reject. A caller
-  that constructs `BuildGraph` directly must supply action keys and
+  whatever their outputs — but only when the action's remaining hashed fields
+  agree as well: the description, `depfile`, `deps_format`, `pool`, and
+  `restat`. The lowercase hex hash conforms to Ninja's rule-name grammar, so
+  manifest lowering never produces an identifier the Ninja writer must reject.
+  A caller that constructs `BuildGraph` directly must supply action keys and
   `BuildEdge.action_id` values matching `[a-zA-Z0-9_.-]+`; the generator
   validates them before emitting any output and rejects non-conforming ones
   with `NinjaGenError::InvalidActionId`.

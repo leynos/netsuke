@@ -185,6 +185,60 @@ fn corpus_excludes_forbidden_text(#[case] command: &str, #[case] expected: &str)
     );
 }
 
+/// The model's bounded sample agrees with production's reported sample.
+///
+/// The corpus's plural selectors name two rules, so no corpus row would catch
+/// the bound drifting. A nine-name selector crosses it: production reports
+/// eight names plus an omitted count, and the model must report the same
+/// eight.
+#[test]
+fn selector_names_are_bounded() {
+    let names: Vec<String> = (0..9).map(|index| format!("r{index}")).collect();
+    let rendered = names
+        .iter()
+        .map(|name| format!("\"{name}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let source = format!(
+        concat!(
+            "netsuke_version: \"1.0.0\"\n",
+            "targets:\n",
+            "  - name: out\n",
+            "    rule: [{rendered}]\n",
+        ),
+        rendered = rendered,
+    );
+    let loaded =
+        crate::observation::load_manifest(&source).expect("the nine-name manifest should load");
+    let model = crate::selection_model::ModelManifest::from_manifest(&loaded);
+    let production = crate::observation::production_outcome(&source)
+        .expect("the nine-name manifest should observe");
+    let expected = match &production {
+        crate::observation::ProductionOutcome::Error(
+            crate::ledger::LowerRejection::MultipleRules { rules, .. },
+        ) => rules.clone(),
+        other => panic!("expected MultipleRules, found {other:?}"),
+    };
+    assert_eq!(
+        expected.len(),
+        crate::selection_model::MAX_REPORTED_SELECTOR_NAMES,
+        "production should report the bounded sample: {expected:?}"
+    );
+    let modelled = match model.first_error() {
+        Some(crate::selection_model::ModelError::Selection(failure)) => {
+            match failure.to_lower_rejection() {
+                crate::ledger::LowerRejection::MultipleRules { rules, .. } => rules,
+                other => panic!("expected MultipleRules, found {other:?}"),
+            }
+        }
+        other => panic!("expected a selection failure, found {other:?}"),
+    };
+    assert_eq!(
+        modelled, expected,
+        "the model should report the same bounded sample as production"
+    );
+}
+
 /// Corpus identifiers resolve from Windows and Unix path forms alike.
 ///
 /// A Windows runner reports the manifest with backslashes and a `\\?\`

@@ -196,7 +196,7 @@ Measured on 2026-12-04 at HEAD `889e5da97` with the commands above: code 27
 files and 4,811 net lines; fixtures 96 files and 876 net lines (within
 110/1,200); documentation 9 files and 471 net lines (within 13/850);
 configuration 1 file and 10 net lines (within 4/40). Every category is within
-its limit except code.
+its limit, code under the authorized ceiling described next.
 
 **Authorized exception (2026-12-04).** The approver raised the code ceiling
 from 3,800 to **7,000 net lines**. The measured 4,811 is therefore within
@@ -823,7 +823,7 @@ Choice     c ::= DependencyOnly | Inline(id) | Names([name])
 win(R, n)  = body_i for the greatest i with name_i = n; absent if there is none
 select(R, Names(ns)) =
     EmptyRule                if ns = []
-    MultipleRules(sort ns)   if |ns| >= 2
+    MultipleRules(take 8 (sort ns))  if |ns| >= 2
     RuleNotFound(n)          if ns = [n] and win(R, n) is absent
     win(R, n)                otherwise
 check(k)   = DuplicateOutput(sorted duplicates) if an output of E[k] repeats within E[k]
@@ -832,7 +832,11 @@ check(k)   = DuplicateOutput(sorted duplicates) if an output of E[k] repeats wit
 ```
 
 `deps` is the union of `sources`, `deps`, and `order_only_deps`. Names compare
-exactly, without trimming. Outputs compare by path components.
+exactly, without trimming. Outputs compare by path components. `take 8` is the
+bounded sample `IrGenError::MultipleRules` carries: the sorted prefix of at
+most eight names, duplicates retained, with the omitted count stated in the
+message rather than the payload. The corpus's plural selectors name two rules,
+so their rows compare the full list.
 
 Let `e` be the least `k` with `check(k)` an error, and `d` the least `k` for
 which `check(k)` succeeds and selects `Deleg`. Either may be absent.
