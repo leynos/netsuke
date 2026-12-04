@@ -6591,6 +6591,15 @@ fails the lint; the
 discipline, and the baseline-gated R9112/C9112 checks) need CPython 3.14 and
 run as a second pass pinned to `DF12_PYTHON_LINTS_REF`.
 
+Every Python test and lint pass uses the repository's cores. Each `pytest`
+target in the Makefile adds `pytest-xdist==3.8.0` (`PYTEST_XDIST_WITH`) and
+runs with `-n auto` (`PYTEST_XDIST_ARGS`), because serial pytest leaves most of
+a runner idle; override either variable to change the pin or the worker count.
+The Hypothesis properties in `dispatch_concurrency_test.py` set `deadline=None`
+because worker load changes their wall time. Plain Pylint runs with `-j 0`. The
+df12 pass stays serial: under `--jobs` it repeats each message once per worker
+([df12-python-lints#24](https://github.com/leynos/df12-python-lints/issues/24)).
+
 Tool versions are pinned twice by design: the Makefile defaults (`RUFF_VERSION`,
 `INTERROGATE_VERSION`, `TY_VERSION`, `PYTHON_BASELINE`) drive local runs, and
 the `env` block of `.github/workflows/ci.yml` re-declares the same values,

@@ -709,7 +709,12 @@ jobs:
     needs:
       - metadata
       - release-candidate
-    runs-on: ubuntu-latest
+    # Pinned to the 24.04 image, not `ubuntu-latest`. The candidate build runs
+    # through `.cargo/mold-linker`, which asks for `mold`; `ubuntu-latest` now
+    # resolves to 26.04, where the link fails with "collect2: fatal error:
+    # cannot find 'ld'" (run 47264310664). Unpin once the candidate build
+    # no longer depends on the development linker wrapper.
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     continue-on-error: ${{ github.event_name == 'pull_request' }}
     permissions:

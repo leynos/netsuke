@@ -104,7 +104,7 @@ REQUIRED_RUNNER_ASSIGNMENTS = {
     "release.macos.aarch64-apple-darwin": "macos-15",
     "release.windows-native-recipe-smoke": "windows-latest",
     "release.release-candidate": "ubuntu-latest",
-    "release.downstream-canaries": "ubuntu-latest",
+    "release.downstream-canaries": "ubuntu-24.04",
     "release.downstream-canaries-windows": "windows-latest",
     "release.release": "ubuntu-latest",
     "build-and-package.build": CALLER_SELECTED_RUNNER,
