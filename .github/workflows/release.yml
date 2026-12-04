@@ -944,9 +944,29 @@ jobs:
           49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 364
           APPROVED_FINDINGS
           cd "$scan_dir"
-          "$scan_dir/gitleaks" git --redact=100 --no-banner --ignore-gitleaks-allow \
-            --config "$scan_dir/config.toml" --gitleaks-ignore-path "$scan_dir" \
-            --log-opts "--full-history --diff-merges=first-parent $actual_commit" "$git_dir"
+          scan_log="$scan_dir/gitleaks.log"
+          {
+            "$scan_dir/gitleaks" git --redact=100 --no-banner --no-color --log-level debug \
+              --ignore-gitleaks-allow --config "$scan_dir/config.toml" \
+              --gitleaks-ignore-path "$scan_dir" \
+              --log-opts "--full-history --diff-merges=first-parent $actual_commit" "$git_dir"
+          } >"$scan_log" 2>&1 || {
+            echo 'Gitleaks reported findings or a scan failure' >&2
+            exit 1
+          }
+          # The pinned scanner can exit zero after a Git stderr or Wait error.
+          # Its plain log identifies those failures even after a clean summary.
+          awk '
+            $2 == "ERR" || ($2 == "DBG" && $3 == "command" && $4 == "aborted") {
+              incomplete = 1
+            }
+            $2 == "INF" && $3 == "no" && $4 == "leaks" && $5 == "found" { clean = 1 }
+            END { exit !(clean && !incomplete) }
+          ' "$scan_log" || {
+            echo 'Gitleaks did not complete a clean history scan' >&2
+            exit 1
+          }
+          echo 'Gitleaks completed a clean history scan'
           printf 'admission-proof=%s %s\n' \
             "$actual_commit" "$(date -u +%FT%TZ)" >>"$GITHUB_OUTPUT"
 

@@ -9,7 +9,7 @@ keep the three links of that chain in place:
 - the producer job runs this repository's own script whatever the canaries
   concluded, and publishes the digest of the manifest it uploads;
 - the admission job needs the producer, tolerates no missing artefact, and
-  hands the gate that digest beside the interim block's ``false`` literal.
+  hands the gate that digest beside the workflow-owned trust literal.
 
 The canary names are spelled out here, so a matrix row added without a
 required result, or a required result without a row, fails the comparison.
@@ -262,7 +262,12 @@ def test_history_scan_isolates_both_implicit_ignore_file_locations() -> None:
         "release-history-scan", "Scan the candidate history with pinned Gitleaks"
     )
     shell = str(scan["run"]).replace("\\\n", "")
-    commands = [shlex.split(line, comments=True) for line in shell.splitlines()]
+    command_prefixes = ('cd "$scan_dir"', '"$scan_dir/gitleaks" git ')
+    commands = [
+        shlex.split(line, comments=True)
+        for line in shell.splitlines()
+        if line.lstrip().startswith(command_prefixes)
+    ]
     scanner = next(
         argv for argv in commands if argv[:2] == ["$scan_dir/gitleaks", "git"]
     )

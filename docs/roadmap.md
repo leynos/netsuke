@@ -2244,10 +2244,11 @@ runs prove the failure boundary before any job receives release permissions.
     that writes depends on the gate's success. The
     `release-admission-evidence` job combines downstream canary results with
     the candidate's history scan and offline crate validation, then publishes
-    a digest the gate verifies. Publication stays closed under the interim
-    producer-trust block. The enforcing gate reports `missing_evidence` for a
-    missing required result and `untrusted_evidence` for a complete manifest
-    without attribution. See [ADR-0020](adrs/adr-0020-bounded-release-admission-observability.md)
+    a digest the gate verifies. Publication requires trusted, successful
+    evidence for the candidate and a matching digest. The gate reports
+    `missing_evidence` for a missing required result and `untrusted_evidence`
+    for a complete manifest without attribution.
+    See [ADR-0020](adrs/adr-0020-bounded-release-admission-observability.md)
     and the
     [release-admission observability
     guidance](developers-guide.md#release-admission-observability).

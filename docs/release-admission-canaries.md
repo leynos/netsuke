@@ -163,16 +163,17 @@ digest is the attribution: only this repository's workflow can name the
 producer's output, so a document that a caller uploads under the same artefact
 name cannot be admitted. The gate checks attribution after identity and
 results, so such a document is refused as `untrusted_evidence` only if it
-passes those checks. An interim block stays beside that check: the workflow
-admits no manifest, attributed or not, until #598's live admitted and refused
-publishing runs are demonstrated.
+passes those checks. The workflow enables producer trust following #598's
+enforcing sandbox demonstrations. Publication requires all results to pass for
+the candidate and the manifest bytes to match the producer's digest.
 
 The producer also reads two direct job outputs from the same workflow run.
 
 - `release-history-scan` checks out the candidate with its full history and
   runs checksum-pinned Gitleaks with the built-in rules over its reachable
   commits. Gitleaks reads the Git metadata from a private runner directory,
-  using the job's configuration and redacting findings in the log.
+  using the job's configuration and redacting findings in its log. The job
+  emits proof after a clean scan summary with no Git read errors.
 - `package-crate` produces `release_candidate` after packaging the exact
   candidate, validating the resulting crate offline, and uploading the package
   and its identity record.
