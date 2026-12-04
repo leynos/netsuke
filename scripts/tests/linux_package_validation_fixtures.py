@@ -93,8 +93,10 @@ class FakePackageCommands:
         self, argv: list[str], **kwargs: object
     ) -> subprocess.CompletedProcess[bytes]:
         """Answer one dpkg-deb or RPM query with captured byte output."""
-        cwd = kwargs.get("cwd")
-        directory = cwd if isinstance(cwd, pathlib.Path) else None
+        directory: pathlib.Path | None = None
+        match kwargs.get("cwd"):
+            case pathlib.Path() as candidate:
+                directory = candidate
         operand_path = operand_mode = operand_bytes = None
         if "--queryformat" in argv:
             operand_path = pathlib.Path(argv[-1])
