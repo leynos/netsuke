@@ -695,6 +695,13 @@ and commit. The manifest preserves the completion times so the verifier can
 enforce freshness. The package result covers crate identity and validation. RFC
 0005 tracks the wider release verification programme.
 
+The repository maintainer (`leynos`) approved 13 historical Gitleaks false
+positives without expiry as a specific exception to RFC 0005. They cover ten
+cache keys in synthetic CI logs, two dummy tokens in Kani diagnostic tests and
+one release-target key used as a fixture directory name. The release workflow
+owns the list and constructs each fingerprint from the exact commit, path, rule
+and line in the scanner's private directory.
+
 The following GitHub-only procedure is proposed for maintainer approval on
 [#598](https://github.com/leynos/netsuke/issues/598). The approval must name a
 maintainer-controlled sandbox repository with Actions enabled and authorize the
