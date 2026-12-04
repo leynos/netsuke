@@ -105,13 +105,7 @@ pub(super) fn first_automatic_chain(
         }
         match load_config_file_as_chain(&candidate) {
             Ok(Some(chain)) => {
-                for error in &optional_errors {
-                    tracing::debug!(
-                        error_category = super::telemetry::error_category(error.as_ref()),
-                        authority = "automatic_chain",
-                        "discarded a candidate load error because a later candidate loaded"
-                    );
-                }
+                log_discarded_candidate_errors(&optional_errors);
                 let is_trusted = identity.candidate_is_trusted(&candidate);
                 return Ok((chain_layers(chain), is_trusted));
             }
@@ -123,6 +117,21 @@ pub(super) fn first_automatic_chain(
         .into_iter()
         .next()
         .map_or_else(|| Ok((Vec::new(), true)), Err)
+}
+
+/// Report each candidate load error a later successful candidate supersedes.
+///
+/// The event is bounded: it names only the closed error category and the
+/// automatic walk's authority, never a path or error text. Keeping the loop
+/// here also keeps the walk itself flat.
+fn log_discarded_candidate_errors(errors: &[Arc<OrthoError>]) {
+    for error in errors {
+        tracing::debug!(
+            error_category = super::telemetry::error_category(error.as_ref()),
+            authority = "automatic_chain",
+            "discarded a candidate load error because a later candidate loaded"
+        );
+    }
 }
 
 /// Report whether the scan must skip a candidate the user pass already refused.
