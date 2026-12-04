@@ -116,6 +116,9 @@ pub(crate) fn generate_bundle_for_shell(
     graph: &BuildGraph,
     shell: RecipeShell,
 ) -> Result<GeneratedNinja, NinjaGenError> {
+    // Validate before interpreter resolution so an invalid graph reports
+    // `InvalidActionId` even on a host where the shell cannot be bound.
+    super::validation::validate_action_ids(graph)?;
     let interpreter = resolve_default_interpreter(graph, shell)?;
     let binding = interpreter
         .as_ref()

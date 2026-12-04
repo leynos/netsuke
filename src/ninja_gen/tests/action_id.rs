@@ -7,7 +7,9 @@
 //! before either generation entry point writes output.
 
 use super::super::test_support::command_action;
-use super::{NinjaGenError, generate, generate_bundle, generate_into};
+use super::{
+    NinjaGenError, RecipeShell, generate, generate_bundle, generate_into, generate_into_with_shell,
+};
 use crate::ast::StringOrList;
 use crate::ir::{BuildEdge, BuildGraph, DependencyOrder};
 use anyhow::{Result, ensure};
@@ -66,6 +68,7 @@ fn assert_generate_into_rejects(graph: &BuildGraph, expected_id: &str) -> Result
 /// Accept every identifier shape Netsuke itself emits or documents.
 #[rstest]
 #[case::single_letter("a")]
+#[case::uppercase("Compile")]
 #[case::word("compile")]
 #[case::kebab_case("shared-list")]
 #[case::mixed_punctuation("v1.2_x")]
@@ -201,6 +204,39 @@ fn generate_bundle_rejects_invalid_action_id_without_output() -> Result<()> {
     ensure!(
         matches!(&error, NinjaGenError::InvalidActionId { id, .. } if id == "z\nx"),
         "unexpected bundle-generation error: {error:?}"
+    );
+    Ok(())
+}
+
+/// Reject an invalid edge reference independently in bundle generation.
+#[test]
+fn generate_bundle_rejects_invalid_edge_action_id() -> Result<()> {
+    let graph = graph_with_actions(&["a"], "bad\nid")?;
+
+    let error = generate_bundle(&graph)
+        .expect_err("an invalid edge reference must be rejected by bundle generation");
+    ensure!(
+        matches!(&error, NinjaGenError::InvalidActionId { id, .. } if id == "bad\nid"),
+        "unexpected bundle edge error: {error:?}"
+    );
+    Ok(())
+}
+
+/// Reject invalid identifiers before resolving an explicit shell interpreter.
+#[test]
+fn explicit_shell_route_rejects_invalid_ids_before_binding() -> Result<()> {
+    let graph = graph_with_action_id("bad\nid")?;
+    let mut out = String::from(SENTINEL);
+
+    let error = generate_into_with_shell(&graph, &mut out, RecipeShell::PowerShell)
+        .expect_err("the explicit-shell route must reject invalid identifiers");
+    ensure!(
+        matches!(&error, NinjaGenError::InvalidActionId { id, .. } if id == "bad\nid"),
+        "unexpected explicit-shell error: {error:?}"
+    );
+    ensure!(
+        out == SENTINEL,
+        "validation must run before any output is written: {out:?}"
     );
     Ok(())
 }

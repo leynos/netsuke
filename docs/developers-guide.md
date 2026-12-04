@@ -1511,9 +1511,12 @@ dyndep sidecars; a non-conforming identifier returns
 `NinjaGenError::InvalidActionId`. Manifest lowering emits conforming lowercase
 SHA-256 keys, so only a programmatic `BuildGraph` caller can encounter the
 rejection. The identifier also forms the PowerShell response-file suffix
-`$out.netsuke-{id}.ps1`, and the grammar keeps that suffix path-safe. Update
-the design contract in `docs/netsuke-design.md` §5.4 and ADR-0014 when the
-accepted grammar changes.
+`$out.netsuke-{id}.ps1`, and the grammar keeps that suffix path-safe. An
+executable action keyed `phony` passes the grammar but emits a rule Ninja
+rejects as a duplicate of its built-in rule; that pre-existing collision is
+tracked in #1252. Dependency-only `phony` actions emit no rule and use the
+built-in rule. Update the design contract in `docs/netsuke-design.md` §5.4 and
+ADR-0014 when the accepted grammar changes.
 
 ### Ninja text-escaping seam
 

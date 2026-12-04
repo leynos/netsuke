@@ -250,6 +250,9 @@ pub(crate) fn generate_into_with_shell<W: Write>(
     out: &mut W,
     shell: RecipeShell,
 ) -> Result<(), NinjaGenError> {
+    // Validate before interpreter resolution so an invalid graph reports
+    // `InvalidActionId` even on a host where the shell cannot be bound.
+    validate_action_ids(graph)?;
     let interpreter = resolve_default_interpreter(graph, shell)?;
     let binding = interpreter
         .as_ref()
