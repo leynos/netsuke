@@ -743,11 +743,18 @@ the build-slice fixture.
 
 ## Idempotence and recovery
 
-All steps are re-runnable. `cargo update` is idempotent for an already-resolved
-graph. The vendored documents are copied from the scratch directory at
-`/tmp/netsuke-1238/upstream/`, so a mistaken edit is repaired by copying again
-and re-checking the digest. Every milestone is one commit, so a failed
-milestone is reverted with `git revert` or by resetting to the previous commit.
+All steps are re-runnable with one check. `cargo update` is not permanently
+idempotent: it keeps an already-resolved graph only while no newer compatible
+patch has been published, so a rerun can move `Cargo.lock`. Run the resolution
+only when the lockfile is expected to change, then verify that
+`cargo tree -i ortho_config`, `cargo tree -i ortho_config_macros` and
+`cargo tree -i ortho_l10n` report 0.12.0 and that no unrelated package moved;
+if either check fails, restore the recorded lockfile from version control and
+investigate before continuing. The vendored documents are copied from the
+scratch directory at `/tmp/netsuke-1238/upstream/`, so a mistaken edit is
+repaired by copying again and re-checking the digest. Every milestone is one
+commit, so a failed milestone is reverted with `git revert` or by resetting to
+the previous commit.
 
 ## Artefacts and notes
 

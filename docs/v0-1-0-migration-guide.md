@@ -34,7 +34,7 @@ sections that match the features they use.
 | Required                                   | Backtick substitutions             | Move markers out of the newly rejected nesting; see [the section below](#backtick-substitutions-restore-their-owning-region). |
 | Review if enabled                          | Large `foreach` expansions         | Raise `manifest_expanded_bytes` if retained clones exceed 256 MiB.                                                            |
 | Review if enabled                          | Delayed path-placeholder expansion | Raise `manifest_rendered_manifest_bytes` if expanded `{{ ins }}`/`{{ outs }}` path lists exceed the 16 MiB default.           |
-| Required                                   | `extends` chains             | Flatten any chain longer than 64 files; a longer chain now fails to load.                                                     |
+| Required                                   | `extends` chains                   | Flatten any chain longer than 64 files; a longer chain now fails to load.                                                     |
 
 _Table 1: migration obligations for the beta series and console-pool option._
 
