@@ -3377,8 +3377,8 @@ edge-level choice does not affect action identity.
   manifest lowering never produces an identifier the Ninja writer must reject.
   A caller that constructs `BuildGraph` directly must supply action keys and
   `BuildEdge.action_id` values matching `[a-zA-Z0-9_.-]+`; the generator
-  validates them before emitting any output and rejects non-conforming ones
-  with `NinjaGenError::InvalidActionId`.
+  validates them before emitting any output and rejects non-conforming ones with
+  `NinjaGenError::InvalidActionId`.
 - Multiple rule references in a single target are not yet supported. The IR
   generator reports `IrGenError::MultipleRules` when encountered, carrying at
   most the eight lexically smallest supplied names in ascending order and
