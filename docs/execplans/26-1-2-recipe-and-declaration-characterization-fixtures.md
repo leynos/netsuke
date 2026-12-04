@@ -386,6 +386,20 @@ these numbers.
     typed `UnsafeNinjaValue` rather than a panic. `observe` classifies it by
     re-emitting a clone with every unresolved recipe replaced, which proves
     delegation is the only cause.
+- [x] (2026-12-04) Rebased onto `origin/main` at `122ac387d`, which had moved
+  by ten commits. The rebase surfaced its value: a new
+  `IrGenError::RecipeExpansionBudgetExceeded` variant made the conversion fail
+  to compile rather than silently misclassify, and it is now recorded with the
+  other out-of-corpus failures. Re-verified after the rebase; the corpus rows
+  and every property still hold.
+- [x] (2026-12-04) The approver raised the code ceiling from 3,800 to 7,000 net
+  lines. `Tolerances` records the exception, the measurement, a per-area
+  breakdown, and the work done to keep the budget down.
+- [x] (2026-12-04) Review round on the rebased head found three documentation
+  defects, one substantive: the model sorted the whole selector while
+  `IrGenError::MultipleRules` carries a bounded eight-name sample. The model
+  now truncates to the same bound and `selector_names_are_bounded` pins the two
+  against a nine-name selector.
 - [x] (2026-12-01) `EP-M5` documentation closure: developers' guide
   "Recipe and declaration characterization", repository layout, roadmap tick and
   `D-12` notes, RFC 0026, and the ADR-0035 amendment.
