@@ -182,11 +182,11 @@ fn discarded_automatic_chain_errors_emit_a_bounded_event() -> Result<()> {
     // Deriving both the formatted error and its source text from the same
     // loader the walk uses keeps the absence assertions specific: a leaked
     // path or parse message would contain one of them.
-    let error = load_config_file_as_chain(&malformed)
+    let load_error = load_config_file_as_chain(&malformed)
         .err()
         .context("the malformed candidate should fail to load")?;
-    let formatted_error = error.to_string();
-    let source_text = std::error::Error::source(error.as_ref())
+    let formatted_error = load_error.to_string();
+    let source_text = std::error::Error::source(load_error.as_ref())
         .map(ToString::to_string)
         .context("the file error should carry its parse source")?;
     let source_fragment = source_text
