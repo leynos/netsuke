@@ -2107,15 +2107,17 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   candidate. It fetches the exact `revision` from the GitHub `repository`
   (default `leynos/netsuke`; the canaries pass the repository the resolver
   read, so a reusable-workflow caller's candidate is reachable), verifies the
-  resolved commit, builds with `RUSTFLAGS` assigned as `make release` does, and
+  resolved commit, and builds in the shipped release shape, as `make release`
+  does. It assigns `RUSTFLAGS`, which displaces the checkout's
+  `.cargo/config.toml` flags, and sets `NETSUKE_PLATFORM_LINKER=1`, which opts
+  out of the `.cargo/mold-linker` wrapper the configuration's `linker` key
+  names, so the development `mold` linker never reaches a hosted runner. It
   refuses a binary whose `netsuke --version` differs from `expected-version`.
-  It outputs the `binary` path, `revision`, and `version`, choosing
+  Once the binary is copied out, it deletes the candidate checkout and Cargo
+  target directory, so the downstream workspace's own build has the runner's
+  disk space. It outputs the `binary` path, `revision`, and `version`, choosing
   `netsuke.exe` on Windows. It stays public, so a downstream project can run
-  its own gates against a candidate. The candidate's build still links through
-  `.cargo/mold-linker`, and the `ubuntu-latest` image (26.04) ships no `mold`,
-  so the Linux `downstream-canaries` job installs the pinned `mold` through
-  `setup-rust` (`install-mold: 'true'`, the version in `tools/mold/VERSION`)
-  before the canary step.
+  its own gates against a candidate.
 - `scripts/run_downstream_canary.py` runs the `generate`, `run`, and `report`
   phases. Its handlers are thin edges over pure decisions, and its siblings
   each own one concern. The runner is their only caller, so they are not a
@@ -2142,7 +2144,8 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   drives the runner end to end against fake executables. Beside the example
   tables, it runs two Hypothesis property modules:
   `scripts/tests/test_release_candidate_properties.py` (version-tag ordering,
-  and the refusal of trailing newlines and non-ASCII digits) and
+  the refusal of trailing newlines and non-ASCII digits, and the `auto` rule's
+  numeric release-candidate ordering against an independent model) and
   `scripts/tests/test_downstream_canary_properties.py` (list splitting, the
   status vocabulary, and selector parsing).
 - `.github/scripts/write_release_admission_evidence.py` is the evidence
@@ -2155,6 +2158,20 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   jobs that scanned the candidate history and validated the packaged crate. It
   checks the jobs' conclusions and candidate commits and preserves the
   observations' original timestamps.
+- The `release-history-scan` job in `release.yml` produces `history_scan`. It
+  checks out the candidate commit with its full history, downloads Gitleaks
+  8.30.1 (`GITLEAKS_VERSION`), and refuses the archive unless it matches the
+  pinned `GITLEAKS_SHA256`. It scans every commit reachable from the candidate
+  with the built-in rules, and emits its `admission-proof` output only after a
+  clean scan summary with no Git read errors. A failing scan publishes at most
+  20 findings' commit, file, line, and rule, never the matched text. The
+  approved exceptions are written into the job's `.gitleaksignore`;
+  [the canaries document](release-admission-canaries.md) describes the scan,
+  and the 2026-12-02 addendum to
+  [ADR-0020](adrs/adr-0020-bounded-release-admission-observability.md) records
+  the maintainer's approval of the 13 exceptions. The job runs where
+  `release-candidate` runs: on every non-pull-request run, and on a pull
+  request only when it is marked ready for review or reopened.
 
 The canary jobs run on GitHub-hosted runners. On a pull request they run only
 when it is marked ready for review or reopened, and never gate it: they are
@@ -4275,7 +4292,12 @@ the separate GitHub release writer after their prerequisites succeed.
 | `build-windows`               | `metadata`                                                                               | `contents: read`                    | always                                    |
 | `build-macos`                 | `metadata`                                                                               | `contents: read`                    | always                                    |
 | `windows-native-recipe-smoke` | `metadata`                                                                               | `contents: read`                    | publish, PR ready-for-review, or dispatch |
-| `release-admission-canaries`  | `metadata`                                                                               | `contents: read`, `actions: read`   | always                                    |
+| `release-candidate`           | `metadata`                                                                               | `contents: read`                    | non-PR, PR ready-for-review, or reopened  |
+| `downstream-canaries`         | `metadata`, `release-candidate`                                                          | `contents: read`                    | `release-candidate` succeeded             |
+| `downstream-canaries-windows` | `metadata`, `release-candidate`                                                          | `contents: read`                    | `release-candidate` succeeded             |
+| `release-history-scan`        | `metadata`                                                                               | `contents: read`                    | non-PR, PR ready-for-review, or reopened  |
+| `release-admission-evidence`  | `metadata`, both canary jobs, `release-history-scan`, `package-crate`                    | `contents: read`                    | `metadata` succeeded, not cancelled       |
+| `release-admission-canaries`  | `metadata`, `release-admission-evidence`                                                 | `contents: read`, `actions: read`   | both prerequisites succeeded              |
 | `package-crate`               | `metadata`                                                                               | `contents: read`                    | always                                    |
 | `publish-crates-io`           | all six validation jobs and `package-crate`                                              | `contents: read`, `id-token: write` | `should_publish == 'true'`                |
 | `release`                     | `metadata`, the three builds, `windows-native-recipe-smoke`                              | `contents: read`                    | `dry_run == 'true'`                       |
