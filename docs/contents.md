@@ -378,6 +378,10 @@ operator, user, and contributor references are easier to find.
 - [ADR-0087: Share one resource-bounds module](adrs/adr-0087-shared-resource-bounds-for-stdlib-helpers.md):
   One resource-bounds module across stdlib helpers, so the RFC 0006 ceilings,
   checked arithmetic, and typed refusals are written once.
+- [ADR-0091: Query a private RPM copy through a fixed
+  operand](adrs/adr-0091-query-a-private-rpm-copy-through-a-fixed-operand.md):
+  A private, lead-checked RPM copy queried through `--nomanifest`, `--` and a
+  fixed operand, so macro syntax cannot reach the package query.
 
 ## Proposals
 
