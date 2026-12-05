@@ -2524,7 +2524,7 @@ Table: CI lane runner shapes and concurrency settings.
 | Lane                                  | Runner                            | Concurrency configuration                                                        |
 | ------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
 | `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                |
-| `ci.yml` `python-contracts`           | `ubicloud-standard-2-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                           |
+| `ci.yml` `python-contracts`           | `ubicloud-standard-4-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                           |
 | `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                   |
 | `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                             |
 | `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204` | `BUILD_JOBS=-j 2`                                                                |
@@ -5570,7 +5570,7 @@ Table: runner placement for every repository-owned job.
 | Workflow and job                             | Runner                            | Reason                                  |
 | -------------------------------------------- | --------------------------------- | --------------------------------------- |
 | `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404` | Linux merge gate, escalated on evidence |
-| `ci.yml` `python-contracts`                  | `ubicloud-standard-2-ubuntu-2404` | Pure Python suites, no compile          |
+| `ci.yml` `python-contracts`                  | `ubicloud-standard-4-ubuntu-2404` | Pure Python suites, no compile          |
 | `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404` | Linux merge gate                        |
 | `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404` | Same instrumented workload as the gate  |
 | `netsukefile-test.yml` `netsukefile`         | `ubicloud-standard-2-ubuntu-2204` | Deliberate Ubuntu 22.04 compatibility   |
@@ -6628,7 +6628,8 @@ inputs and its schema projection; these helpers are not a collector API.
 Pull-request CI runs this target, and `make test-workflow-contracts`, in the
 `python-contracts` job rather than in `build-test`. Both are pure Python and
 read the repository's files, so the job needs only `make`, `uv` and `git`, runs
-beside the Rust lane instead of ahead of it, on the two-vCPU x64 shape.
+beside the Rust lane instead of ahead of it, on the four-vCPU x64 shape,
+because xdist scales with cores.
 
 `make test-release-admission` is the runtime gate for the release-admission
 Python gate. It uses the repository's Python 3.14 baseline and provisions

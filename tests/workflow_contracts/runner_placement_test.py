@@ -75,7 +75,7 @@ DIRECT_RUNNER_SOURCES = (
     ("workflow_name", "job_name", "expected_runner"),
     [
         ("ci.yml", "build-test", UBICLOUD_LARGE_LABEL),
-        ("ci.yml", "python-contracts", UBICLOUD_DEFAULT_LABEL),
+        ("ci.yml", "python-contracts", UBICLOUD_LARGE_LABEL),
         ("ci-windows.yml", "lint-windows", "windows-latest"),
         ("ci-windows.yml", "build-test-windows", "windows-latest"),
         ("ci.yml", "kani-smoke", UBICLOUD_DEFAULT_LABEL),
