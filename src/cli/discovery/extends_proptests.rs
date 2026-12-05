@@ -13,10 +13,11 @@ use proptest::prelude::*;
 proptest! {
     /// Every generated chain depth lands on the side of the limit it belongs to.
     ///
-    /// The range spans both sides of `MAX_EXTENDS_DEPTH`, so the threshold and
-    /// its neighbours are sampled. Each case writes its chain into a fresh
-    /// directory through the shared helper, so no case can observe another's
-    /// files.
+    /// The range spans both sides of `MAX_EXTENDS_DEPTH`. The strategy permits
+    /// the threshold and its neighbours but does not guarantee them, so the
+    /// deterministic sweep in `unit_tests` is what covers every value. Each
+    /// case writes its chain into a fresh directory through the shared helper,
+    /// so no case can observe another's files.
     #[test]
     fn generated_chain_depths_respect_the_extends_limit(
         depth in 1_usize..=(ortho_config::MAX_EXTENDS_DEPTH + 2),

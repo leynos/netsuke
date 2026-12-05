@@ -13529,8 +13529,9 @@ before the file that would exceed the limit is read. The named 64- and 65-file
 cases and the deterministic depth sweep in `src/cli/discovery/unit_tests.rs`
 pin the boundary through Netsuke's explicit loader,
 `tests/config_discovery_e2e_tests.rs` pins it through the real binary, and a
-chain reached only through automatic discovery is reported when no later
-candidate loads.
+chain reached only through automatic discovery is reported through the first
+retained failure when no later candidate loads, so an earlier candidate's
+failure can mask a later chain's.
 
 `explicit_config_path_with_env` is the crate-internal seam for explicit
 config-file selection. It evaluates the precedence chain in this order:
