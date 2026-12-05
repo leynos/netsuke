@@ -15527,6 +15527,38 @@ category. These are the two boundaries
 [Manifest telemetry: template render and macro invocation](#manifest-telemetry-template-render-and-macro-invocation)
 instruments.
 
+`src/manifest/jinja_macros/imports.rs` owns the prelude format:
+`macro_template_name` and `import_statement` are the only producers of template
+names and `{% from ... import ... %}` text, and `register_macro_import` and
+`macro_imports` read and append the `MACRO_IMPORTS_GLOBAL` string. Callers are
+limited to `jinja_macros` and its descendants, which keeps the prelude a plain
+string that templates can read and whose length is charged to the source budget.
+`compile_macro_template` (in `jinja_macros/mod.rs`) charges, registers, and
+validates one generated macro template; manifest registration and the test-only
+substitution installer share it so a generated template is accounted for and
+diagnosed exactly like a manifest one.
+
+Macro-to-macro calls are order-dependent, and the behaviour is characterized
+rather than accidental. A macro body captures its free names when the prelude
+imports it: a callee imported earlier in the same render is captured in-state,
+so a call block reaches it; a callee imported later resolves through the global
+function, whose fresh render state cannot accept a caller macro and fails with
+"template state went away"; and a macro whose name matches its own free
+reference binds itself. Roadmap 7.1.3's characterization suite pins all three
+(see
+[ADR-0090](adrs/adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md)).
+
+The substitution installer under `src/manifest/jinja_macros/substitution/` and
+its acceptance suites under `src/manifest/tests/macros/substitution/` are
+`#[cfg(test)]`. They have no production caller until roadmap 7.3.3 promotes the
+installer through `TemplateOverlays`; AGENTS.md forbids dead-code expectations,
+so the gate is removed only when the caller exists. The installer's
+`MacroObserver` seam mirrors `OverlayCallable` and is intended to become the
+journal boundary. Focused commands while working on it:
+`cargo nextest run --lib --all-features -E 'test(/macros::substitution/)'` (use
+the gate `RUSTFLAGS` from the Makefile to reuse build caches), and
+`make proptest` for the `substitution_property_tests` properties.
+
 ### Manifest telemetry: template render and macro invocation
 
 `src/manifest/jinja_macros/telemetry.rs` instruments the two boundaries above

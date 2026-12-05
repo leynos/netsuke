@@ -123,6 +123,7 @@ sources = [
   "src/manifest/hints.rs",
   "src/manifest/jinja_macros/call.rs",
   "src/manifest/jinja_macros/expression.rs",
+  "src/manifest/jinja_macros/imports.rs",
   "src/manifest/jinja_macros/invocation.rs",
   "src/manifest/jinja_macros/mod.rs",
   "src/manifest/jinja_macros/query_classification.rs",

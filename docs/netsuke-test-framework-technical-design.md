@@ -271,8 +271,11 @@ deliberately does not appear here — it has exactly one owner, `StdlibConfig`
 
 `TemplateOverlays` ships with the `functions` map only. Macro substitution
 (§5.4) also has to rewrite the macro-import prelude rather than merely add a
-global, so `macro_substitutions` is deferred to roadmap 7.1.3; private fields
-make that addition non-breaking.
+global, so `macro_substitutions` moves to roadmap 7.3.3, after roadmap 7.1.3's
+spike proved the rebinding mechanism (ADR-0090); private fields make that
+addition non-breaking. A macro double is a distinct overlay kind rather than a
+`with_function` entry: the namespace rule rejects manifest-macro names, and the
+prelude rewrite is not a function registration.
 
 `OverlayCallable` wraps a double's dispatch closure (§7): an
 `Arc<dyn Fn(&OverlayCall<'_, '_>) -> Result<Value, Error> + Send + Sync>`. Each
@@ -317,7 +320,10 @@ Registration order inside environment construction is:
 
 The overlay hook is compiled unconditionally: it is an ordinary parameter, not
 a test-only `cfg`, because the test runner is a production code path of the
-shipped binary (C9).
+shipped binary (C9). Roadmap 7.1.3's substitution installer is the one
+deliberate exception: it is `#[cfg(test)]` because it has no production caller
+until 7.3.3 wires it through these overlays, and AGENTS.md forbids dead-code
+expectations. Removing that gate is part of 7.3.3.
 
 For screen readers: The following flowchart follows one manifest load through
 `from_str_with_options`, branching at the `StdlibRegistration` mode. The
@@ -445,12 +451,46 @@ template-local names resolve ahead of environment globals — so a same-named
 `add_function` overlay is shadowed at render time, and a substituted
 `compile_cmd` would still run the original macro while journalling nothing.
 
-Macro substitution therefore edits the prelude as well as the global: for each
-substituted name the overlay removes that name's entry from
-`MACRO_IMPORTS_GLOBAL` and re-adds an import bound to the stand-in's compiled
-template. Both halves are one operation and must stay together; the phase-1
-spike (§14) covers the prelude rewrite, not merely `add_function` replacement,
-because the prelude is the half that actually decides which macro renders.
+Macro substitution therefore edits the prelude as well as the global, and it
+must do so per record and in place. The prelude is a sequence of
+`(template, name)` records; for every record whose name is selected, the
+overlay replaces that record's template with a wrapper template generated for
+that record and leaves every other record in position. Position matters because
+a macro body captures its free names when it is built, not when it is called: a
+caller defined before a duplicated name's later record reaches the earlier
+record's wrapper, and appending records, or wrapping only the last record of a
+name, would change which macro that caller reaches. The public global for a
+selected name is set to the wrapper of the name's last record, which is what
+the expression path and a later import already resolve to.
+
+The wrapper observes the call and then delegates: to the stand-in in substitute
+mode, or to the original template in spy mode. It is generated from the
+target's own `arguments` and `caller` attributes, never by parsing a signature,
+so defaults, keyword validation, and call blocks keep the target's semantics.
+In substitute mode it takes the stand-in's signature, because the stand-in may
+rename every parameter; omitted arguments are forwarded as undefined so the
+target applies its own defaults. A referenced `caller` is forwarded as a call
+block, a declared `caller` is forwarded in declaration order, and a target that
+accepts no call block rejects one with the same "unknown keyword argument"
+diagnosis. A stand-in that calls the public name is rejected at installation
+unless it is itself named that, because a differently named stand-in would
+recurse through the global with a fresh render state per hop.
+
+The observation records the public name, the wrapper's bound parameters in
+declaration order (omitted arguments as undefined; a declared `caller` as
+`<caller>` when defined and undefined when omitted), and whether a call block
+was supplied. It is made before delegation, so a target failure still leaves
+exactly one record, and a caller macro value is never stored. Mapping this onto
+the UX journal shape belongs to roadmap 7.3.1 and 7.3.3.
+
+Roadmap 7.1.3 proved the mechanism in a test-only installer and recorded the
+decision in
+[ADR-0090](adrs/adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md).
+Every dispatched call is observed exactly once on the template path, the
+expression path, and from inside other macros; unselected macros, call blocks,
+strict undefined behaviour, telemetry, and resource budgets keep their current
+behaviour; and the filtered-registration fallback was not needed. Promotion
+into the runner is roadmap 7.3.3.
 
 ### 5.5. Stdlib configuration under test
 
@@ -665,6 +705,14 @@ walks `Environment::globals` before `add_function` replaces a name and hands
 the displaced function to the overlay as `OverlayCall::shadowed`. A spy built
 on an overlay therefore delegates to the function it replaced instead of the
 runner having to re-create it.
+
+For macros, that handle is not enough. A macro spy must pass a call block
+through to the original, and a macro value records the render state that built
+it: calling it from the fresh state a global-hop invocation creates fails with
+"template state went away". The macro substitution overlay (§5.4) therefore
+captures the prelude record's _template_ rather than its value and generates a
+wrapper that imports that template and forwards the call block. Functions keep
+the `shadowed` handle; ADR-0090 records the refinement for macros only.
 
 Releasing the lock before invoking a spy's delegate is load-bearing, not an
 optimization. A spied callable may call another double — a spied macro whose
@@ -1147,10 +1195,15 @@ The minimum viable implementation, in dependency order:
    replacement semantics for shadowing, and the runner-side handle capture that
    spies depend on (§7). If shadowing fails, the fallback is filtering the
    macro out of `register_manifest_macros` via `TemplateOverlays`, which the
-   options structure already permits. Roadmap 7.1.2 settled both questions:
-   `add_function` replaces a registration, and the displaced function is
-   reachable by enumerating `Environment::globals` before replacement (§4.3,
-   §7).
+   options structure already permits. Roadmap 7.1.2 settled both questions for
+   functions: `add_function` replaces a registration, and the displaced
+   function is reachable by enumerating `Environment::globals` before
+   replacement (§4.3, §7). Roadmap 7.1.3 settled them for macros: replacing a
+   global is shadowed by the prelude import, a value handle cannot carry a call
+   block, and the mechanism that does work is per-record, in-place rebinding to
+   journalling wrappers with template-reference spy capture (§5.4, ADR-0090).
+   Its characterization and acceptance suites passed, so filtered registration
+   was not needed.
 2. Test-suite AST, parser, and discovery (I6). Localization keys for the
    dialect's diagnostics are defined from this phase onwards (§10).
 3. Mock engine and overlays for functions and macro substitution (I1, I3).

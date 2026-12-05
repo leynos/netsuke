@@ -135,7 +135,7 @@ pub(super) fn validate_macro(
 ///
 /// Returns an error when the template cannot be loaded or rendered, or when
 /// the named macro is not exported by the template.
-fn capture_macro<'source>(
+pub(super) fn capture_macro<'source>(
     env: &'source Environment<'source>,
     template_name: &str,
     macro_name: &str,

@@ -16,17 +16,29 @@ use serde::Serialize;
 
 mod call;
 mod expression;
+mod imports;
 mod invocation;
 mod query_classification;
+#[cfg(test)]
+mod substitution;
 pub(crate) use expression::{ExpressionEvaluation, evaluate_with_state};
 pub(crate) use query_classification::QueryEvaluation;
 use query_classification::classify_query_evaluation;
+#[cfg(test)]
+pub(crate) use substitution::{
+    CallerStyle, CapturedMacro, DoubleInstallation, DoubleMode, ImportRecord, MacroDouble,
+    MacroDoubleError, MacroObservation, MacroObserver, install_bare_stand_in, install_globals_only,
+    install_macro_doubles, install_self_calling_loop, rebind, rebuild_records, render_prelude,
+    wrapper_source,
+};
 pub(crate) mod telemetry;
 
 // Only the manifest test suite reaches the helper through the parent path;
 // `invocation` imports it from the sibling module directly.
 #[cfg(test)]
 pub(crate) use call::call_macro_value;
+pub(crate) use imports::parse_macro_name;
+use imports::{macro_imports, macro_template_name, register_macro_import};
 use invocation::{make_macro_fn, validate_macro};
 
 #[cfg(test)]
@@ -126,49 +138,6 @@ fn is_budget_error(error: &Error) -> bool {
     matches!(error.kind(), ErrorKind::OutOfFuel | ErrorKind::WriteFailure)
 }
 
-/// Extract the macro identifier from a signature string.
-///
-/// The signature must follow the form `name(params)` where `name` is a valid
-/// Jinja identifier and `params` is a parameter list (possibly empty).
-///
-/// # Errors
-///
-/// Returns an error if the signature is empty, lacks a parameter list, or the
-/// identifier before `(` is empty.
-///
-/// # Examples
-///
-/// ```rust,ignore
-/// let name = parse_macro_name("greet(name)").expect("valid signature");
-/// assert_eq!(name, "greet");
-/// ```
-pub(crate) fn parse_macro_name(signature: &str) -> Result<String> {
-    let trimmed = signature.trim();
-    if trimmed.is_empty() {
-        return Err(anyhow::anyhow!(
-            "{}",
-            localization::message(keys::MANIFEST_MACRO_SIGNATURE_MISSING_IDENTIFIER)
-                .with_arg("signature", signature)
-        ));
-    }
-    let Some((name_segment, _rest)) = trimmed.split_once('(') else {
-        return Err(anyhow::anyhow!(
-            "{}",
-            localization::message(keys::MANIFEST_MACRO_SIGNATURE_MISSING_PARAMS)
-                .with_arg("signature", signature)
-        ));
-    };
-    let identifier = name_segment.trim();
-    if identifier.is_empty() {
-        return Err(anyhow::anyhow!(
-            "{}",
-            localization::message(keys::MANIFEST_MACRO_SIGNATURE_MISSING_IDENTIFIER)
-                .with_arg("signature", signature)
-        ));
-    }
-    Ok(identifier.to_owned())
-}
-
 /// Register a single manifest macro in the Jinja environment.
 ///
 /// Compiles the macro body into a template and registers a callable function
@@ -197,23 +166,59 @@ fn register_macro_with_budget(
     budget: ManifestBudget,
 ) -> Result<()> {
     let name = parse_macro_name(&macro_def.signature)?;
-    let template_name = format!("__manifest_macro_{index}_{name}");
-    let template_source = format!(
+    let template_name = macro_template_name(index, &name);
+    let source = format!(
         "{{% macro {} %}}{}{{% endmacro %}}",
         macro_def.signature, macro_def.body
     );
-    budget
-        .charge_source(template_source.len(), ManifestBudgetStage::Source)
-        .map_err(|exhaustion| exhaustion.into_error(ErrorKind::WriteFailure))?;
-
-    env.add_template_owned(template_name.clone(), template_source)
-        .with_context(|| {
-            localization::message(keys::MANIFEST_MACRO_COMPILE_FAILED).with_arg("name", &name)
-        })?;
-
-    validate_macro(env, &template_name, &name)?;
+    compile_macro_template(
+        env,
+        MacroTemplateRequest {
+            template_name: &template_name,
+            source,
+            macro_name: &name,
+        },
+        &budget,
+    )?;
     register_macro_import(env, &template_name, &name);
     env.add_function(name.clone(), make_macro_fn(template_name, name, budget));
+    Ok(())
+}
+
+/// Borrow one macro-template compilation request.
+pub(super) struct MacroTemplateRequest<'a> {
+    /// Names the template to register.
+    pub(super) template_name: &'a str,
+    /// Holds the generated macro template source.
+    pub(super) source: String,
+    /// Names the exported macro for diagnostics.
+    pub(super) macro_name: &'a str,
+}
+
+/// Charge, register, and validate one macro template.
+///
+/// Registration and the test-only substitution installer share this path so a
+/// generated template is charged and validated exactly like a manifest one.
+///
+/// # Errors
+///
+/// Returns an error when the source budget is exhausted, the template fails to
+/// compile, or it does not export the named macro.
+pub(super) fn compile_macro_template(
+    env: &mut Environment<'static>,
+    request: MacroTemplateRequest<'_>,
+    budget: &ManifestBudget,
+) -> Result<()> {
+    budget
+        .charge_source(request.source.len(), ManifestBudgetStage::Source)
+        .map_err(|exhaustion| exhaustion.into_error(ErrorKind::WriteFailure))?;
+    let template_name = request.template_name.to_owned();
+    env.add_template_owned(template_name.clone(), request.source)
+        .with_context(|| {
+            localization::message(keys::MANIFEST_MACRO_COMPILE_FAILED)
+                .with_arg("name", request.macro_name)
+        })?;
+    validate_macro(env, &template_name, request.macro_name)?;
     Ok(())
 }
 
@@ -361,21 +366,5 @@ fn render_template_at<T: Serialize + ?Sized>(
                 |exhaustion| Err(exhaustion.into_error(ErrorKind::WriteFailure)),
             ),
         }
-    })
-}
-
-/// Append a `from ... import` statement for one macro to the import global.
-fn register_macro_import(env: &mut Environment<'static>, template_name: &str, macro_name: &str) {
-    let existing = macro_imports(env).unwrap_or_default();
-    let import = format!("{{% from '{template_name}' import {macro_name} %}}");
-    env.add_global(MACRO_IMPORTS_GLOBAL, [existing, import].concat());
-}
-
-/// Read the accumulated macro-import statements from the environment, if any.
-fn macro_imports(env: &Environment) -> Option<String> {
-    env.globals().find_map(|(name, value)| {
-        (name == MACRO_IMPORTS_GLOBAL)
-            .then(|| value.as_str().map(str::to_owned))
-            .flatten()
     })
 }

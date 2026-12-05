@@ -1,4 +1,5 @@
 //! Tests covering manifest macro parsing and registration.
+mod substitution;
 mod telemetry;
 
 use super::super::jinja_macros::{
