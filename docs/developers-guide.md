@@ -2177,6 +2177,56 @@ specified licence file. The RPM check compares `PACKAGER`, `URL`, `LICENSE`,
 packaging job before artefact upload. Run `make test-linux-package-metadata`
 for the focused reader and package-validator tests.
 
+#### RPM query hardening
+
+The RPM side is a subprocess boundary rather than a suffix check. After the
+Debian checks, `scripts/linux_package_rpm_copy.py` opens the selected `.rpm`
+once with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` and `O_CLOEXEC`, rechecks with
+`fstat` that the descriptor is a regular file, and copies it into a
+`tempfile.TemporaryDirectory` (mode `0700`) as `package.rpm`. The copy is
+created with `O_CREAT | O_EXCL | O_NOFOLLOW`, mode `0600`, and then made
+read-only (`0400`). The validator requires the first four bytes to be the RPM
+lead magic (`ed ab ee db`); any other content is classified as a non-RPM
+manifest or foreign file and RPM is never launched. All five tag queries use
+`rpm -qp --nomanifest --queryformat %{TAG} -- ./package.rpm` with the private
+directory as the child working directory, and the directory is removed after
+the last query. The caller's original basename remains the diagnostic identity,
+and `shutil.which` results are anchored to absolute paths so a relative `PATH`
+entry still resolves after the child changes directory.
+
+The fixed operand is the essential control, not the flags. On the development
+host's RPM 4.19.1.1, macro syntax in a pathname operand executed a command both
+with and without `--nomanifest` and the `--` terminator: those options stop
+manifest interpretation and option parsing, but not pathname macro expansion.
+The private copy gives RPM an operand that carries no caller path or macro
+syntax, and the lead-magic check stops textual manifests before RPM can
+interpret them. A regression test passes a manifest-like file to the real `rpm`
+and asserts the absence of its canary, and the full validator is exercised as a
+process with relative tools on `PATH`.
+
+The hardening has deliberate limits:
+
+- Real-tool behaviour is exercised by the optional pytest checks against the
+  `rpm` on `PATH` (RPM 4.19.1.1 on the development host) and by the release dry
+  run, whose Ubuntu 24.04 runner installs the distribution RPM 4.18.2. Other
+  RPM or popt builds are not guaranteed; a build that rejects `--nomanifest` or
+  `--` reports a classified command failure instead of silently weakening the
+  check.
+- The copy is taken from a single descriptor, but a concurrent writer can still
+  change the source after the copy; the queried bytes are the snapshot, not a
+  promise about the source's later contents.
+- RPM runs in a trusted environment and reads its own configuration, macro
+  files and `HOME`-dependent settings. Those are outside the validator's
+  control.
+- The copy has no size limit and queries have no per-query timeout. The dist
+  directory is build output, and the workflow step's own runtime bounds apply.
+- A binary RPM that passes the lead-magic check is parsed by RPM's own header
+  reader. The check separates binary packages from manifests; it does not
+  sandbox the header parser or authenticate provenance.
+- Real-RPM pytest coverage is optional: the checks skip with an explicit reason
+  when `rpm` or `rpmbuild` is absent. The release dry run is the mandatory
+  real-tool path.
+
 ### Linux package installation validation
 
 Metadata checks cannot prove a package installs. The Linux packaging job
