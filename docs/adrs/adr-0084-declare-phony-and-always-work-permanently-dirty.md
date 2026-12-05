@@ -321,6 +321,14 @@ manifest gains corrected behaviour without an edit:
   process either. A compile-time fixture pins that publication without the
   proof does not build.
 
+  _Amendment (2026-12-05)._ An executable `phony` edge whose action binds a
+  `depfile` but no `deps` gained a statement-level `deps = gcc` on its hidden
+  statement. The recipe can only write the depfile against its declared output,
+  which no longer matches the hidden statement, so Makefile-style loading
+  refused the depfile and its discovered inputs stopped scheduling their
+  producer. Recording the depfile in Ninja's dependency log preserves that
+  scheduling without reintroducing a same-named public output.
+
 ## Architectural rationale
 
 The change keeps the backend's job as a mechanical translation of the IR, and

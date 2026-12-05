@@ -48,6 +48,12 @@ pub(crate) struct DisplayEdge<'a> {
     /// Hidden executable output for a `phony` edge, whose public names become
     /// a native `phony` alias.
     pub(crate) hidden_output: Option<&'a Utf8PathBuf>,
+    /// Statement-level `deps` binding that translates a recipe-written depfile.
+    ///
+    /// The recipe can only name its declared output, so Makefile-style loading
+    /// would refuse the depfile on the hidden statement. `deps = gcc` records
+    /// the depfile's inputs against the hidden output instead.
+    pub(crate) translated_deps: Option<&'static str>,
     /// Whether the executable statement depends on the shared no-input force
     /// node, so the recipe runs on every invocation.
     pub(crate) needs_force: bool,
@@ -97,6 +103,9 @@ impl DisplayEdge<'_> {
             // hidden output prune the next run's dependants, so clear it the
             // same way `write_pool` clears an inherited console pool.
             writeln!(output, "  restat =")?;
+        }
+        if let Some(deps) = self.translated_deps {
+            writeln!(output, "  deps = {deps}")?;
         }
         self.write_description(output)?;
         self.write_pool(output)?;

@@ -4,10 +4,11 @@
 //! only name its declared output: `{{ outs }}` is lowered from the declared
 //! names, and `$out` is a literal shell variable. A depfile written against
 //! that public name therefore never matches the hidden output Makefile-style
-//! loading compares against, while a `deps` binding records the same depfile's
-//! inputs in Ninja's dependency log under the hidden output. These cases pin
-//! both outcomes; the crate root covers the depfile that is already present
-//! when the first build scans the graph.
+//! loading compares against. Lowering translates an unbound depfile into a
+//! statement-level `deps = gcc`, and a rule that binds `deps` itself keeps that
+//! binding; either way Ninja records the depfile's inputs in its dependency log
+//! under the hidden output, so the discovered producer is ordered on a later
+//! build. These cases pin both routes.
 
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
@@ -15,7 +16,6 @@ use netsuke::ir::{BuildEdge, BuildGraph, DependencyOrder, EdgeOutputVisibility};
 use netsuke::ninja_gen::{RecipeShell, generate_with_shell};
 use rstest::rstest;
 use std::process::Command;
-use tempfile::TempDir;
 use test_support::ninja::resolve_ninja_program;
 
 use super::{
@@ -87,20 +87,15 @@ fn run_ninja_tool(directory: &Utf8Path, tool: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// A recipe-written depfile with `deps` must order the producer next time.
+/// Build twice and require the recorded input to order the producer.
 ///
-/// The recipe names its public output as the depfile's target, which can never
-/// equal the hidden output, so Makefile-style loading would refuse it. Ninja's
-/// dependency log keys the entry by the hidden output instead, so the second
-/// build orders the always-dirty producer before the recipe.
-#[rstest]
-fn a_recipe_written_depfile_orders_the_producer_on_a_later_build(
-    temp_workspace: Result<Option<TempDir>>,
-) -> Result<()> {
-    let Some(directory) = temp_workspace? else {
+/// Both routes must record the depfile's inputs under the hidden output and
+/// then schedule the always-dirty producer before the recipe on the next build.
+fn assert_recorded_depfile_orders_the_producer(deps: bool) -> Result<()> {
+    let Some(directory) = temp_workspace()? else {
         return Ok(());
     };
-    let ninja = generate_with_shell(&recipe_depfile_graph(true), RecipeShell::Posix)
+    let ninja = generate_with_shell(&recipe_depfile_graph(deps), RecipeShell::Posix)
         .context("generate the recipe-depfile graph")?;
     let hidden = hidden_output(&ninja)?;
     let (root, path) = write_workspace(&directory, &ninja)?;
@@ -112,10 +107,10 @@ fn a_recipe_written_depfile_orders_the_producer_on_a_later_build(
         String::from_utf8_lossy(&first.stdout),
         String::from_utf8_lossy(&first.stderr),
     );
-    let deps = run_ninja_tool(&path, "deps")?;
+    let recorded = run_ninja_tool(&path, "deps")?;
     ensure!(
-        deps.contains(hidden.as_str()) && deps.contains(GENERATED),
-        "the dependency log must record the input against the hidden output: {deps}",
+        recorded.contains(hidden.as_str()) && recorded.contains(GENERATED),
+        "the dependency log must record the input against the hidden output: {recorded}",
     );
 
     let second = run_ninja(&path)?;
@@ -133,40 +128,18 @@ fn a_recipe_written_depfile_orders_the_producer_on_a_later_build(
     Ok(())
 }
 
-/// The same recipe-written depfile without `deps` must record nothing.
-///
-/// Makefile-style loading compares the depfile's target with the edge's first
-/// output and refuses the mismatch, so the producer stays unreachable and the
-/// recipe runs alone on both builds.
+/// A recipe-written depfile with an explicit `deps` must order the producer.
 #[rstest]
-fn without_deps_a_recipe_written_depfile_orders_nothing(
-    temp_workspace: Result<Option<TempDir>>,
-) -> Result<()> {
-    let Some(directory) = temp_workspace? else {
-        return Ok(());
-    };
-    let ninja = generate_with_shell(&recipe_depfile_graph(false), RecipeShell::Posix)
-        .context("generate the recipe-depfile graph")?;
-    let (root, path) = write_workspace(&directory, &ninja)?;
+fn a_recipe_written_depfile_with_deps_orders_the_producer() -> Result<()> {
+    assert_recorded_depfile_orders_the_producer(true)
+}
 
-    for _ in 0..2 {
-        let output = run_ninja(&path)?;
-        ensure!(
-            output.status.success(),
-            "the recipe must run without the discovered input: {}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr),
-        );
-    }
-    let deps = run_ninja_tool(&path, "deps")?;
-    ensure!(
-        !deps.contains(GENERATED),
-        "a refused depfile must record no input: {deps}",
-    );
-    let log = run_log(&root)?;
-    ensure!(
-        !log.iter().any(|entry| entry == "produce"),
-        "the producer must never run: {log:?}",
-    );
-    Ok(())
+/// A recipe-written depfile without `deps` is translated and orders the producer.
+///
+/// Lowering adds a statement-level `deps = gcc` to the hidden statement, so the
+/// depfile the recipe writes against its public name is recorded under the
+/// hidden output rather than refused by Makefile-style loading.
+#[rstest]
+fn a_recipe_written_depfile_without_deps_is_translated_and_orders_the_producer() -> Result<()> {
+    assert_recorded_depfile_orders_the_producer(false)
 }

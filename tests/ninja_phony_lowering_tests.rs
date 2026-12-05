@@ -225,6 +225,69 @@ fn hidden_statement_clears_an_inherited_restat() {
     );
 }
 
+/// Verify a recipe-written depfile is translated on the hidden statement.
+///
+/// The recipe can only name its declared output, and the hidden statement
+/// names a path it cannot write, so Makefile-style loading would refuse the
+/// depfile. The hidden statement therefore carries `deps = gcc` to record the
+/// depfile's inputs in Ninja's dependency log; an action that binds `deps`
+/// itself keeps that binding on its rule and gets no statement-level override.
+#[rstest]
+#[case::unbound_is_translated(None)]
+#[case::explicit_is_left_to_the_rule(Some("gcc"))]
+fn hidden_statement_translates_a_recipe_written_depfile(#[case] deps_format: Option<&str>) {
+    let action = Action {
+        depfile: Some("deps.d".to_owned()),
+        deps_format: deps_format.map(str::to_owned),
+        ..command_action("true", false)
+    };
+    let graph = graph_of(action, edge("a", "out", true, false));
+    let ninja = generate_posix(&graph);
+    let hidden = hidden_output(&ninja);
+    let block = statement(&ninja, &format!("build {hidden}: "));
+
+    if deps_format.is_none() {
+        assert!(
+            block.lines().any(|line| line.trim_end() == "  deps = gcc"),
+            "an unbound depfile must be translated on the hidden statement: {block}"
+        );
+    } else {
+        assert!(
+            !block
+                .lines()
+                .any(|line| line.trim_start().starts_with("deps =")),
+            "an explicit deps binding must stay on the rule: {block}"
+        );
+        assert!(
+            ninja.contains("  deps = gcc\n"),
+            "the rule must keep its own deps binding: {ninja}"
+        );
+    }
+}
+
+/// Verify a plain edge keeps Makefile-style depfile loading.
+///
+/// Its statement names the declared output, so a depfile the recipe writes
+/// against that name already matches and needs no translation.
+#[rstest]
+fn a_plain_edge_keeps_makefile_style_depfile_loading() {
+    let action = Action {
+        depfile: Some("deps.d".to_owned()),
+        deps_format: None,
+        ..command_action("true", false)
+    };
+    let graph = graph_of(action, edge("a", "out", false, false));
+    let ninja = generate_posix(&graph);
+    let block = statement(&ninja, "build out: ");
+
+    assert!(
+        !block
+            .lines()
+            .any(|line| line.trim_start().starts_with("deps =")),
+        "a plain edge must not gain a deps binding: {block}"
+    );
+}
+
 #[rstest]
 #[case::edge_supplied_restat(false, true)]
 #[case::action_supplied_restat(true, false)]

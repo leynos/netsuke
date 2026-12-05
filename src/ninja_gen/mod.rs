@@ -325,6 +325,7 @@ pub(crate) fn generate_into_with_binding<W: Write>(
                 implicit_deps: &edge.implicit_deps,
                 description: metadata.description.as_ref(),
                 hidden_output: metadata.hidden_output.as_ref(),
+                translated_deps: metadata.translated_deps,
                 needs_force: metadata.needs_force,
                 directory_nodes: &directory_nodes,
             }

@@ -40,6 +40,7 @@ fn format_edge(edge: &BuildEdge) -> String {
         implicit_deps: &edge.implicit_deps,
         description: None,
         hidden_output: None,
+        translated_deps: None,
         needs_force: false,
         directory_nodes: &[],
     }

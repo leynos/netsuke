@@ -1811,16 +1811,25 @@ so quoting and PowerShell encoding have one owner rather than a second, weaker
 encoder in the runner.
 
 A `depfile` on an executable phony edge is a rule binding, so the hidden
-statement inherits it. Without `deps`, Ninja accepts a depfile only when its
-first target equals the edge's first output, now the hidden path; no recipe can
-name that path, because `{{ outs }}` is lowered from the declared names and
-`$out` is a literal shell variable, so that form orders nothing. With `deps`,
-Ninja records the depfile's inputs in its dependency log against the hidden
-output and orders them on later builds. `tests/ninja_phony_depfile_tests.rs`
-pins both outcomes with a real Ninja: a pre-written depfile naming the hidden
-output orders the discovered producer at scan time, a recipe-written depfile
-with `deps` orders it on the next build, and the same recipe without `deps`
-never orders it. The manifest loader never sets `Action.depfile` or
+statement inherits it. Makefile-style loading accepts a depfile only when its
+first target equals the edge's first output, now the hidden path, and no recipe
+can name that path: `{{ outs }}` is lowered from the declared names and `$out`
+is a literal shell variable. `edge_metadata::for_edge` therefore sets
+`translated_deps = Some("gcc")` for an executable phony edge whose action binds
+a `depfile` and no `deps_format`, and `DisplayEdge` writes that as a
+statement-level `deps = gcc` on the hidden statement. Ninja then records the
+depfile's inputs in its dependency log against the hidden output and orders
+them on later builds. An action that binds `deps` itself keeps that rule
+binding and receives no statement-level override, and a plain edge needs no
+translation because its statement still names the declared output. The
+`recipe_written` suite in `tests/ninja_phony_depfile_tests/` pins both routes
+with a real Ninja: a recipe-written depfile with `deps`, and the same recipe
+with no binding, each records its input against the hidden output and orders
+the producer on the next build. The crate-root suite pins the consequence: a
+depfile that exists before the recipe runs is not consulted at scan time, so it
+cannot order the producer until a successful run records it.
+`tests/ninja_phony_lowering_tests.rs` pins the emitted binding and that a plain
+edge does not gain one. The manifest loader never sets `Action.depfile` or
 `Action.deps_format` in beta4, so only programmatic IR construction reaches the
 binding.
 

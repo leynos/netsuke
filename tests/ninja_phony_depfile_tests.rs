@@ -1,17 +1,20 @@
 //! Real-Ninja coverage for a depfile on an executable `phony` edge.
 //!
-//! A `phony` edge's recipe runs against a hidden output, so a Makefile-style
-//! depfile — a `depfile` binding without `deps` — must name that hidden path
-//! as its first target. No recipe can name it: `{{ outs }}` is lowered from
-//! the declared names, and `$out` is a literal shell variable. This suite pins
-//! each outcome that boundary produces:
+//! A `phony` edge's recipe runs against a hidden output, so Makefile-style
+//! loading would refuse a depfile whose first target is the declared name the
+//! recipe can write. Lowering therefore translates an unbound `depfile` into a
+//! statement-level `deps = gcc`, and Ninja records the depfile's inputs against
+//! the hidden output in its dependency log. This suite pins the boundary that
+//! produces:
 //!
-//! - A pre-written depfile naming the hidden output is loaded at scan time and
-//!   orders the discovered producer before the recipe.
-//! - A depfile the recipe writes against its public name is refused by
-//!   Makefile-style loading, so its producer never runs.
-//! - With `deps`, Ninja records that same recipe-written depfile's inputs
-//!   against the hidden output, and the next build orders the producer first.
+//! - A pre-written depfile is not consulted at scan time, so the first build
+//!   cannot get ordering from a depfile alone.
+//! - Without a recorded depfile the producer never runs, and the recipe stops
+//!   on its missing input.
+//!
+//! The recipe-written suite covers both recording routes — an action that
+//! binds `deps` and one that relies on the translation — and shows each one
+//! ordering the discovered producer on the next build.
 //!
 //! The graphs are constructed programmatically because `Action.depfile` and
 //! `Action.deps_format` are always `None` from the manifest loader; only
@@ -198,14 +201,15 @@ fn prepare_workspace(directory: &TempDir, load_depfile: bool) -> Result<(Dir, Ut
     Ok((root, path))
 }
 
-/// A loaded depfile must order the discovered producer before the phony recipe.
+/// A pre-written depfile must not order the producer at scan time.
 ///
-/// Ninja treats a rule-level `depfile` without `deps` as Makefile-style
-/// dependencies it reads at startup. The consumer names [`GENERATED`] nowhere
-/// and no declared dependency reaches the producer, so the producer can only
-/// run if Ninja loaded the depfile against the hidden output's own name.
+/// The hidden statement carries `deps = gcc`, so Ninja reads the dependency
+/// log rather than parsing a depfile at startup. A depfile that exists before
+/// the recipe first runs therefore cannot schedule the producer, and the
+/// consumer stops on its missing header. This pins the deliberate trade-off
+/// that lets a recipe-written depfile name the declared output.
 #[rstest]
-fn a_loaded_depfile_orders_the_discovered_producer_first(
+fn a_pre_written_depfile_is_not_loaded_before_the_recipe_runs(
     temp_workspace: Result<Option<TempDir>>,
 ) -> Result<()> {
     let Some(directory) = temp_workspace? else {
@@ -215,32 +219,25 @@ fn a_loaded_depfile_orders_the_discovered_producer_first(
 
     let output = run_ninja(&path)?;
     ensure!(
-        output.status.success(),
-        "a depfile naming the hidden output must let the build succeed: {}{}",
+        !output.status.success(),
+        "a pre-written depfile must not order the producer at scan time: {}{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );
     ensure!(
-        run_log(&root)? == ["produce", "consume"],
-        "the discovered producer must run before the phony recipe: {:?}",
+        run_log(&root)? == ["consume"],
+        "nothing recorded the discovered input, so only the consumer may run: {:?}",
         run_log(&root)?,
-    );
-    let result = root
-        .read_to_string(RESULT)
-        .context("read the consumer's output")?;
-    ensure!(
-        result.trim() == "header",
-        "the consumer must read what the producer wrote: {result:?}",
     );
     Ok(())
 }
 
-/// The same build without a depfile must never schedule the producer.
+/// Without a recorded depfile the producer never runs.
 ///
-/// This is the control for the assertion above: with nothing loading the
-/// discovered input, Ninja knows no edge reaches the producer, so it runs only
-/// the consumer, which fails on the missing header. An implementation that
-/// stopped honouring the depfile would produce exactly this outcome.
+/// Nothing names the producer as a declared dependency, so with no dependency
+/// log entry and no depfile the build runs only the consumer, which fails on
+/// the missing header. An implementation that stopped using Ninja's log for
+/// translated depfiles would produce exactly this outcome.
 #[rstest]
 fn without_a_loaded_depfile_the_producer_never_runs(
     temp_workspace: Result<Option<TempDir>>,

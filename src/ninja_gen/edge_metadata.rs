@@ -37,6 +37,14 @@ pub(super) struct EdgeMetadata<'a> {
     pub(super) description: Option<NinjaValue>,
     /// Hidden executable output replacing the public names on a phony edge.
     pub(super) hidden_output: Option<Utf8PathBuf>,
+    /// Statement-level `deps` binding that translates a recipe-written depfile.
+    ///
+    /// A recipe can only write a depfile naming the declared output, and the
+    /// hidden statement names a path the recipe cannot know, so Makefile-style
+    /// loading would refuse the depfile. Setting `deps = gcc` records the
+    /// depfile's inputs in Ninja's dependency log against the hidden output
+    /// instead, preserving dependency scheduling.
+    pub(super) translated_deps: Option<&'static str>,
     /// Whether the rendered statement depends on the shared force node.
     pub(super) needs_force: bool,
 }
@@ -83,6 +91,13 @@ pub(super) fn for_edge<'a>(
         EdgeClass::ExecutablePhony => Some(force_run::hidden_output(edge)),
         EdgeClass::DependencyOnly | EdgeClass::Executable => None,
     };
+    // Only the hidden statement loses the output the recipe can name, so only
+    // it needs the depfile translated into Ninja's dependency log. An explicit
+    // `deps` binding already records the depfile and is left untouched.
+    let translated_deps = (class == EdgeClass::ExecutablePhony
+        && action.depfile.is_some()
+        && action.deps_format.is_none())
+    .then_some("gcc");
 
     Ok(EdgeMetadata {
         action_name,
@@ -90,6 +105,7 @@ pub(super) fn for_edge<'a>(
         pool: action.pool.as_deref(),
         description,
         hidden_output,
+        translated_deps,
         needs_force: edge_needs_force(edge, is_dependency_only),
     })
 }

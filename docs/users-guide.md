@@ -1117,15 +1117,16 @@ is already a native `phony` node and gets no generated output, so the bullets
 above describe executable actions and targets only.
 
 A `depfile` on an executable phony action is a rule binding, so the hidden
-statement inherits it. Without a `deps` binding, Ninja reads the depfile at
-scan time and accepts it only when its first target names the edge's first
-output, the hidden path. A recipe cannot name that path: `{{ outs }}` is
-lowered from the declared names during graph construction, and `$out` is a
-literal shell variable, as for every other recipe. A Makefile-style depfile
-written by such a recipe therefore orders nothing. A rule that also sets `deps`
-differs: Ninja records the depfile's inputs against the hidden output in its
-dependency log, so they order later builds, though a build cannot use inputs it
-records itself.
+statement inherits it. The recipe can only name its declared output:
+`{{ outs }}` is lowered from the declared names during graph construction, and
+`$out` is a literal shell variable, as for every other recipe. The hidden
+statement names a path the recipe cannot write, so Makefile-style loading would
+refuse a depfile whose target is the public name. When the action binds no
+`deps` of its own, Netsuke adds `deps = gcc` to the hidden statement, so Ninja
+records the depfile's inputs against the hidden output in its dependency log
+and they order later builds. An action that binds `deps` itself keeps that
+binding, and Ninja records the depfile the same way. The first build has no
+recorded inputs yet, so discovery starts with the run that writes the depfile.
 
 A target with `always: true` and no `phony` flag keeps its declared output, so
 it may produce a real file. Netsuke makes its edge permanently dirty, so the

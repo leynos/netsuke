@@ -3229,7 +3229,10 @@ structures to the Ninja file syntax.
      hidden, content-addressed output beneath `.netsuke/phony`, and the
      declared names become a native `phony` alias over that output. Progress
      metadata stays on the hidden statement; `restat` is suppressed there
-     because the hidden path is never written. See
+     because the hidden path is never written. A recipe-written depfile can
+     only name the declared output, so when the action binds no `deps` of its
+     own the hidden statement gains `deps = gcc`, which records the depfile's
+     inputs against the hidden output in Ninja's dependency log. See
      [ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md).
    - A non-phony edge whose `always` flag is set keeps its declared output and
      gains the shared `.netsuke/phony/force` node as an implicit dependency, so

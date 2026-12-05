@@ -62,6 +62,7 @@ impl EdgeRenderer<'_> {
             action: rendered_action,
             description: metadata.description.as_ref(),
             hidden_output: metadata.hidden_output.as_ref(),
+            translated_deps: metadata.translated_deps,
             needs_force: metadata.needs_force,
         };
         if edge_requires_gates(edge) {
@@ -100,6 +101,7 @@ impl EdgeRenderer<'_> {
                 implicit_deps,
                 description: rendered_edge.description,
                 hidden_output: rendered_edge.hidden_output,
+                translated_deps: rendered_edge.translated_deps,
                 needs_force: rendered_edge.needs_force,
                 directory_nodes: &directory_nodes,
             }
@@ -117,6 +119,8 @@ struct RenderedEdge<'a> {
     description: Option<&'a NinjaValue>,
     /// Hidden output for an executable `phony` edge.
     hidden_output: Option<&'a Utf8PathBuf>,
+    /// Statement-level `deps` binding translating a recipe-written depfile.
+    translated_deps: Option<&'static str>,
     /// Whether the statement depends on the shared force node.
     needs_force: bool,
 }
