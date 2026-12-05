@@ -2,11 +2,10 @@
 //!
 //! `OrthoConfig` v0.12.0 rejects a chain naming more than `MAX_EXTENDS_DEPTH`
 //! files, counting the file that starts it. The named 64- and 65-file cases and
-//! the deterministic depth sweep in `unit_tests` are the readable
-//! specification; this property samples the same range with generated cases.
-//! The sweep proves every depth, and the sample keeps the property-test
-//! selector exercised so a future change to the loader cannot move the
-//! boundary without failing both.
+//! the deterministic depth sweep in `unit_tests` are the specification; this
+//! property samples the same range through the shared helper and therefore adds
+//! no coverage beyond the sweep. It stays so the `make proptest` selector keeps
+//! exercising the loader, and a boundary move still fails both.
 
 use super::unit_tests::assert_chain_depth_verdict;
 use proptest::prelude::*;

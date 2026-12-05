@@ -60,27 +60,38 @@ fn a_composition_without_defaults_reports_missing_required_values() -> Result<()
     Ok(())
 }
 
-/// A `null` in a higher layer clears an append vector.
+/// A `null` in a higher layer clears a populated append vector.
 ///
 /// `OrthoConfig`'s append strategy concatenates lower layers first and resets the
 /// accumulator on a `null`, so a project or environment layer can clear values
-/// an earlier layer supplied. The CLI layer cannot produce a `null` because
-/// `sanitize_value` removes `None` fields, so this drives the file layers
-/// directly.
+/// an earlier layer supplied. The first composition stops before the `null`
+/// layer and shows the values it supplied, so the second composition proves the
+/// reset empties an already-populated vector rather than passing on an empty
+/// one. The CLI layer cannot produce a `null` because `sanitize_value` removes
+/// `None` fields, so this drives the file layers directly.
 #[test]
 fn a_null_in_a_higher_layer_clears_an_append_vector() -> Result<()> {
     let defaults = sanitize_value(&CliConfig::default())
         .context("the default configuration should serialize")?;
-    let merged = merge(|composer| {
+    let populated = merge(|composer| {
+        composer.push_defaults(defaults.clone());
+        composer.push_file(json!({"fetch_allow_scheme": ["https", "git"]}), None);
+    })?;
+    ensure!(
+        populated.fetch_allow_scheme.as_slice() == ["https", "git"],
+        "the lower layer should populate the vector before the reset, got {:?}",
+        populated.fetch_allow_scheme
+    );
+
+    let cleared = merge(|composer| {
         composer.push_defaults(defaults);
         composer.push_file(json!({"fetch_allow_scheme": ["https", "git"]}), None);
         composer.push_file(json!({"fetch_allow_scheme": null}), None);
     })?;
-
     ensure!(
-        merged.fetch_allow_scheme.is_empty(),
-        "a null higher layer should clear the accumulated vector, got {:?}",
-        merged.fetch_allow_scheme
+        cleared.fetch_allow_scheme.is_empty(),
+        "a null higher layer should clear a populated vector, got {:?}",
+        cleared.fetch_allow_scheme
     );
     Ok(())
 }
