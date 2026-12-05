@@ -116,7 +116,11 @@ before execution, a critical requirement for compatibility with Ninja.
    [ADR-0035](adrs/adr-0035-own-semantic-compiler-and-execution-boundaries.md)
    owns this resolution boundary: its requirement that successful compilation
    exclude unresolved executable states is the gap that backend-only
-   enforcement leaves open. The
+   enforcement leaves open.
+   [ADR-0089](adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md)
+   settles the policy that closes it: a selected delegating rule becomes a
+   typed lowering error, `IrGenError::RuleDelegationUnsupported`, implemented
+   by roadmap task 26.2.2. The
    [26.1.1 inventory](hexagonal-hardening-inventory.md) records the pinned H1
    evidence and the lowering and backend sites that later changes must trace.
 
@@ -2968,10 +2972,10 @@ This transformation involves several steps:
    their execution environment differs.
 
 4. **Graph Validation:** As the graph is constructed, perform validation checks.
-   This includes ensuring that every rule referenced by a target exists in the
-   `actions` map and running a cycle detection algorithm (e.g., a depth-first
-   search maintaining a visitation state) on the dependency graph to fail early
-   on circular dependencies.
+   This includes ensuring that every rule selector names exactly one rule and
+   that the rule is declared in the rule map, and running a cycle detection
+   algorithm (e.g., a depth-first search maintaining a visitation state) on the
+   dependency graph to fail early on circular dependencies.
 
    The implemented algorithm performs a depth-first traversal of the complete
    target graph and maintains a recursion stack. `sources`, `deps`, and
@@ -3360,14 +3364,21 @@ renderer emits an empty edge-level `pool =` only when the shared rule declares
 edge-level choice does not affect action identity.
 
 - Actions are deduplicated using a SHA-256 hash of a canonical JSON
-  serialization of their recipe, inputs, and outputs. Because commands embed
-  shell-quoted file paths, two targets share an identifier only when both the
-  command text and file sets match exactly. The lowercase hex hash conforms to
-  Ninja's rule-name grammar, so manifest lowering never produces an identifier
-  the Ninja writer must reject. A caller that constructs `BuildGraph` directly
-  must supply action keys and `BuildEdge.action_id` values matching
-  `[a-zA-Z0-9_.-]+`; the generator validates them before emitting any output
-  and rejects non-conforming ones with `NinjaGenError::InvalidActionId`.
+  serialization of the parsed action — its recipe, description, and execution
+  metadata — so two targets share an identifier only when every hashed field
+  agrees. A recipe that refers to `ins` or `outs` additionally embeds
+  shell-quoted file paths once interpolated, so its text differs with the
+  target's file sets; a recipe that uses only `ins` can therefore still share
+  an action across different outputs. A command with no placeholder acquires no
+  path text at all, so two targets whose command has no marker share one action
+  whatever their outputs — but only when the action's remaining hashed fields
+  agree as well: the description, `depfile`, `deps_format`, `pool`, and
+  `restat`. The lowercase hex hash conforms to Ninja's rule-name grammar, so
+  manifest lowering never produces an identifier the Ninja writer must reject.
+  A caller that constructs `BuildGraph` directly must supply action keys and
+  `BuildEdge.action_id` values matching `[a-zA-Z0-9_.-]+`; the generator
+  validates them before emitting any output and rejects non-conforming ones with
+  `NinjaGenError::InvalidActionId`.
 - Multiple rule references in a single target are not yet supported. The IR
   generator reports `IrGenError::MultipleRules` when encountered, carrying at
   most the eight lexically smallest supplied names in ascending order and
@@ -3378,6 +3389,16 @@ edge-level choice does not affect action identity.
   every colliding occurrence in sorted order and validates a target's outputs
   with expected linear membership work plus `O(m log m)` comparisons to sort
   `m` collisions.
+- An entry that selects a rule through `rule:` selects exactly one rule, and of
+  several rules declared under one name the last declaration is the rule
+  wholly, recipe and description together. Selecting a rule whose own recipe is
+  `rule:` is not yet a typed lowering error: lowering passes the recipe through
+  unresolved, and emission rejects it. Roadmap task 26.2.2 replaces that path
+  with `IrGenError::RuleDelegationUnsupported`. The policies, their error
+  precedence, and their compatibility consequences are recorded in
+  [ADR-0089](adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md);
+  the observed and intended behaviour of every case is pinned by
+  `tests/recipe_characterization_tests`.
 - The Ninja generator sorts canonical arena edges before output. Output indexing
   no longer requires generator-side value recovery or deduplication. Sorting
   uses the joined path strings to keep ordering stable across platforms, which

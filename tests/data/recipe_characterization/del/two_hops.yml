@@ -1,0 +1,12 @@
+# A selected rule delegates two hops.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: b
+  - name: b
+    rule: c
+  - name: c
+    command: echo c
+targets:
+  - name: out
+    rule: a

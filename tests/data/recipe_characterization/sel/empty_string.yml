@@ -1,0 +1,5 @@
+# A selector is the empty string, which is an ordinary name.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    rule: ""

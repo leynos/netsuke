@@ -1,0 +1,9 @@
+# An action, not a target, selects the rule.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: echo r
+actions:
+  - name: act
+    rule: r
+targets: []

@@ -1,0 +1,14 @@
+# A selected rule's target has serial dependencies.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: echo r
+targets:
+  - name: out
+    rule: r
+    deps: [p, q]
+    dependency_order: serial
+  - name: p
+    command: echo p
+  - name: q
+    command: echo q

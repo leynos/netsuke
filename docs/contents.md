@@ -378,6 +378,10 @@ operator, user, and contributor references are easier to find.
 - [ADR-0087: Share one resource-bounds module](adrs/adr-0087-shared-resource-bounds-for-stdlib-helpers.md):
   One resource-bounds module across stdlib helpers, so the RFC 0006 ceilings,
   checked arithmetic, and typed refusals are written once.
+- [ADR-0089: Select one executable rule and reject delegation during
+  lowering](adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md):
+  One selected rule per entry, delegation rejected as a typed lowering error,
+  and duplicate rule names settling as last-wins.
 
 ## Proposals
 

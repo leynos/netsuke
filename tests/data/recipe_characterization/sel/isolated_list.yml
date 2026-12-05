@@ -1,0 +1,11 @@
+# A target selects a rule whose recipe is an isolated command list.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command:
+      - echo a
+      - echo b
+    command_isolation: isolated
+targets:
+  - name: out
+    rule: r

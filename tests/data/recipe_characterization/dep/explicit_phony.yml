@@ -1,0 +1,8 @@
+# An explicit phony entry with no recipe and non-blank deps.
+netsuke_version: "1.0.0"
+targets:
+  - name: agg
+    deps: x
+    phony: true
+  - name: x
+    command: echo x

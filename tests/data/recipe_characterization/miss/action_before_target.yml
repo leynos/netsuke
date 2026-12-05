@@ -1,0 +1,8 @@
+# Actions are lowered before targets, so the action's error wins.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    rule: nope_target
+actions:
+  - name: act
+    rule: nope_action

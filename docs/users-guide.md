@@ -749,6 +749,13 @@ in total, so giving both `rule` and `command` is rejected as a field conflict
 rather than as a selector problem, and `netsuke check --rule` sets lint
 severities rather than choosing a build recipe.
 
+A rule selected from an action or target must itself provide a `command` or a
+`script`. A rule whose own recipe is `rule:` cannot be built: selecting it is
+rejected, and a rule that nothing selects may exist without breaking the
+manifest. Give several rules different names. If a manifest nevertheless
+declares one name twice, the last declaration is the rule, both its recipe and
+its description, so prefer unique names rather than relying on that order.
+
 Rules may also provide `description`, text used for Ninja's progress display.
 
 Targets and actions may also provide `description`, but with a different

@@ -1,0 +1,7 @@
+# A rule with no recipe, which a target selects.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+targets:
+  - name: out
+    rule: r
