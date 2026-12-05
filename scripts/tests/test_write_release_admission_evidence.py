@@ -17,7 +17,11 @@ import typing as typ
 from pathlib import Path
 
 import pytest
-from downstream_canary_provenance import CanaryIdentity, provenance_record
+from downstream_canary_provenance import (
+    CanaryIdentity,
+    provenance_record,
+    utc_timestamp,
+)
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -57,10 +61,18 @@ RELEASE = {
     "run-id": "1234",
 }
 PRODUCERS = ("history-scan", "release-candidate")
+#: When the generated records completed: fresh for the whole test session.
+COMPLETED = dt.datetime.now(dt.UTC).replace(microsecond=0)
 
 
-def _record(canary: str, *, commit: str = COMMIT, passed: bool = True) -> object:
-    """Build the record the canary runner writes for one canary."""
+def _record(
+    canary: str,
+    *,
+    commit: str = COMMIT,
+    passed: bool = True,
+    completed_at: str | None = utc_timestamp(COMPLETED),
+) -> object:
+    """Build the record the canary runner writes, optionally without a time."""
     identity = CanaryIdentity(
         canary=canary,
         repository="leynos/example",
@@ -73,7 +85,12 @@ def _record(canary: str, *, commit: str = COMMIT, passed: bool = True) -> object
     )
     status = "passed" if passed else "failed"
     state = {"generate": "passed", "isolation": "passed", "targets": {"test": status}}
-    return provenance_record(identity, state, DOWNSTREAM_REVISION)
+    record = provenance_record(identity, state, DOWNSTREAM_REVISION, "")
+    if completed_at is None:
+        del record["completed_at"]
+    else:
+        record["completed_at"] = completed_at
+    return record
 
 
 def _write_records(directory: Path, records: cabc.Mapping[str, object]) -> None:
@@ -241,6 +258,18 @@ def test_real_verifier_checks_each_producer_proof(
             "mxd-sqlite",
             id="another-canary's-record",
         ),
+        pytest.param(
+            {"mxd-sqlite": _record("mxd-sqlite", completed_at=None)},
+            "success",
+            "mxd-sqlite",
+            id="no-completion-time",
+        ),
+        pytest.param(
+            {"mxd-sqlite": _record("mxd-sqlite", completed_at="2026-12-05T22:00:01")},
+            "success",
+            "mxd-sqlite",
+            id="completion-time-not-utc",
+        ),
     ],
 )
 def test_an_unproven_canary_is_declared_a_failure(
@@ -326,3 +355,37 @@ def test_every_downstream_result_is_required_by_the_verifier() -> None:
     """
     missing = sorted(set(downstream.RESULTS) - set(policy.REQUIRED_RESULTS))
     assert not missing, f"the verifier must require every downstream result: {missing}"
+
+
+def test_a_reused_canary_record_keeps_its_own_completion_time(tmp_path: Path) -> None:
+    """A canary record from an earlier attempt is judged when it ran.
+
+    A rerun of failed jobs reuses the canary job's earlier artefact. The new
+    manifest must carry that record's completion time, so the verifier's
+    freshness window refuses it even though the manifest itself is new.
+    """
+    stale = COMPLETED - dt.timedelta(days=2)
+    records = {
+        **_passing_records(),
+        "mxd-sqlite": _record("mxd-sqlite", completed_at=utc_timestamp(stale)),
+    }
+    fresh_proof = f"{COMMIT} {utc_timestamp(COMPLETED)}"
+    job_flags = {f"{name}-proof": fresh_proof for name in PRODUCERS}
+
+    parsed, _, _ = _produce(tmp_path, records, job_flags=job_flags)
+
+    observed = {name: result.observed_at for name, result in parsed.results.items()}
+    assert observed[downstream.result_name("mxd-sqlite")] == stale, (
+        "the reused record must keep its original completion time"
+    )
+    assert observed[downstream.result_name("mxd-postgres")] == COMPLETED, (
+        "a fresh record must carry its own completion time"
+    )
+    freshness = evidence.classify_freshness(
+        parsed,
+        now=COMPLETED.timestamp(),
+        max_age_seconds=evidence.DEFAULT_EVIDENCE_MAX_AGE_SECONDS,
+    )
+    assert freshness.error_category == policy.ErrorCategory.STALE_EVIDENCE, (
+        "the verifier must refuse the reused canary result as stale"
+    )

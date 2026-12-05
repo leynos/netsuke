@@ -12,6 +12,7 @@ resolver has its own boundary, ``.github/scripts/release_candidate_git.py``,
 because workflow scripts must load without third-party packages.
 """
 
+import datetime as dt
 import os
 import shutil
 import sys
@@ -37,8 +38,15 @@ class Which(typ.Protocol):
         ...
 
 
+def utc_now() -> dt.datetime:
+    """Return the current instant in UTC, the clock a step reads by default."""
+    return dt.datetime.now(dt.UTC)
+
+
 class Host(typ.NamedTuple):
-    """The ambient inputs a canary step reads: its environment and ``PATH``.
+    """The ambient inputs a canary step reads: environment, ``PATH``, and clock.
+
+    The clock defaults to :func:`utc_now`; tests inject a fixed instant.
 
     Examples
     --------
@@ -49,6 +57,7 @@ class Host(typ.NamedTuple):
 
     environment: cabc.Mapping[str, str]
     which: Which
+    now: cabc.Callable[[], dt.datetime] = utc_now
 
     @classmethod
     def ambient(cls) -> Host:

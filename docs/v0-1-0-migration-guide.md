@@ -1839,20 +1839,21 @@ its bytes do not hash to the digest the producer job published. The workflow
 enables producer trust and admits fresh, successful evidence that also passes
 identity and digest verification. The `release-admission-evidence` job writes
 the manifest after the downstream canary jobs conclude, including skipped ones,
-and records a canary whose provenance record is missing as that canary's
-failure. A produced manifest is therefore not proof that every canary ran: a
-canary counts as successful only when its job succeeded and its provenance
-record names this candidate and reports a pass. Both refusals are deliberate:
-the path that published without evidence is closed, and a same-run document
-that the producer did not write is refused. A caller of the reusable
-`release.yml` needs no new input, because the producer runs inside the
-workflow. Every write job skips when admission fails. The admission job also
-runs the gate from this repository's own workflow commit, so a calling workflow
-cannot supply an older or modified gate that reports a more favourable
-decision. The manifest includes the `history_scan` result from the candidate's
-full-history scan and the `release_candidate` result from candidate packaging
-and offline validation. Publication requires a successful enforcing admission
-for the tagged commit.
+and records a canary whose provenance record is missing, or carries no
+completion time, as that canary's failure. A produced manifest is therefore not
+proof that every canary ran: a canary counts as successful only when its job
+succeeded and its provenance record names this candidate and reports a pass.
+Each canary result keeps the time its run completed, so a rerun cannot present
+an old result as fresh. Both refusals are deliberate: the path that published
+without evidence is closed, and a same-run document that the producer did not
+write is refused. A caller of the reusable `release.yml` needs no new input,
+because the producer runs inside the workflow. Every write job skips when
+admission fails. The admission job also runs the gate from this repository's
+own workflow commit, so a calling workflow cannot supply an older or modified
+gate that reports a more favourable decision. The manifest includes the
+`history_scan` result from the candidate's full-history scan and the
+`release_candidate` result from candidate packaging and offline validation.
+Publication requires a successful enforcing admission for the tagged commit.
 
 See [Install Netsuke](users-guide.md#install-netsuke) for the caller-visible
 rules and the conditions the manifest must satisfy.

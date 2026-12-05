@@ -1,11 +1,14 @@
 """Build the bounded provenance record for one downstream migration canary.
 
 A release reviewer needs to know which downstream repository and revision ran,
-against which Netsuke commit and version, on which platform and lane, and which
-targets passed. This module owns that record's schema and its closed status
-vocabulary, and renders the one-line job summary. It performs no process work
-of its own: ``run_downstream_canary.py`` supplies the recorded step state and
-the observed downstream ``HEAD``.
+against which Netsuke commit and version, on which platform and lane, which
+targets passed, and when the run completed. The completion time is what the
+release-admission verifier's freshness window judges, so a record an earlier
+workflow attempt uploaded cannot pass as a fresh observation. This module owns
+that record's schema and its closed status vocabulary, and renders the
+one-line job summary. It performs no process work of its own:
+``run_downstream_canary.py`` supplies the recorded step state, the observed
+downstream ``HEAD``, and the completion time from its injected clock.
 
 The record is a provenance artefact, not a metric or trace series: it carries
 identifiers deliberately, and nothing here emits them as metric labels.
@@ -13,9 +16,10 @@ identifiers deliberately, and nothing here emits them as metric labels.
 
 import collections.abc as cabc
 import dataclasses
+import datetime as dt
 
-#: The provenance record's schema identifier.
-SCHEMA = "netsuke.downstream-canary.provenance/v1"
+#: The provenance record's schema identifier. Version 2 added ``completed_at``.
+SCHEMA = "netsuke.downstream-canary.provenance/v2"
 PASSED = "passed"
 FAILED = "failed"
 NOT_RUN = "not_run"
@@ -83,10 +87,33 @@ def bounded_status(value: object) -> str:
     return value if isinstance(value, str) and value in STATUSES else NOT_RUN
 
 
+def utc_timestamp(moment: dt.datetime) -> str:
+    """Spell an instant as a whole-second UTC timestamp ending in ``Z``.
+
+    Parameters
+    ----------
+    moment
+        An aware instant.
+
+    Returns
+    -------
+    str
+        The instant in the ``date -u +%FT%TZ`` shape the producer parses.
+
+    Examples
+    --------
+    >>> utc_timestamp(dt.datetime(2026, 12, 5, 22, 0, 1, 900, tzinfo=dt.UTC))
+    '2026-12-05T22:00:01Z'
+    """
+    whole = moment.astimezone(dt.UTC).replace(microsecond=0)
+    return whole.isoformat().replace("+00:00", "Z")
+
+
 def provenance_record(
     identity: CanaryIdentity,
     state: cabc.Mapping[str, object],
     downstream_head: str | None,
+    completed_at: str,
 ) -> dict[str, object]:
     """Build the provenance record from the run's identity and state.
 
@@ -101,6 +128,8 @@ def provenance_record(
         The state the earlier steps recorded, possibly empty.
     downstream_head
         The checkout's observed ``HEAD``, or ``None`` when unreadable.
+    completed_at
+        When the run completed, as :func:`utc_timestamp` spells it.
 
     Returns
     -------
@@ -135,6 +164,7 @@ def provenance_record(
         "isolation": isolation,
         "targets": targets,
         "outcome": PASSED if passed else FAILED,
+        "completed_at": completed_at,
     }
 
 
@@ -160,7 +190,8 @@ def summary_line(identity: CanaryIdentity, record: cabc.Mapping[str, object]) ->
     ...     {"MXD_BACKEND": "sqlite"}, ("test",))
     >>> record = provenance_record(
     ...     identity, {"generate": "passed", "isolation": "passed",
-    ...                "targets": {"test": "passed"}}, "a" * 40)
+    ...                "targets": {"test": "passed"}}, "a" * 40,
+    ...     "2026-12-05T22:00:01Z")
     >>> summary_line(identity, record).rstrip()
     '- **mxd-sqlite** (sqlite) on Linux: passed. `leynos/mxd@aaaaaaaaaaaa` with Netsuke `bbbbbbbbbbbb` (0.1.0); targets: `test` passed'
     """  # ruff: ignore[line-too-long] - the doctest output is one summary line.

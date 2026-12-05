@@ -8,6 +8,7 @@ rather than read from this process's environment or ``PATH``.
 """
 
 import argparse
+import datetime as dt
 import json
 import typing as typ
 
@@ -32,6 +33,7 @@ if typ.TYPE_CHECKING:
     from pathlib import Path
 
 REVISION = "c" * 40
+COMPLETED_AT = "2026-12-05T22:00:01Z"
 PASSING_STATE = {
     "generate": "passed",
     "isolation": "passed",
@@ -155,10 +157,11 @@ def test_compose_report_derives_the_outcome_from_its_inputs(
     state: dict[str, object], head: str | None, outcome: str
 ) -> None:
     """The record passes only for a passing state on the pinned revision."""
-    composed = runner.compose_report(_identity(), state, head)
+    composed = runner.compose_report(_identity(), state, head, COMPLETED_AT)
 
     assert composed.record["outcome"] == outcome, f"outcome for head {head!r}"
     assert composed.record["downstream_head"] == head, "the head is recorded"
+    assert composed.record["completed_at"] == COMPLETED_AT, "the time is recorded"
     assert composed.summary.startswith(
         f"- **mxd-sqlite** (sqlite) on Linux: {outcome}."
     ), f"the summary must report {outcome}: {composed.summary!r}"
@@ -270,15 +273,17 @@ def test_an_unusable_state_is_reported_and_read_as_nothing_run(
 
 
 def test_report_asks_the_injected_host_for_git(tmp_path: Path) -> None:
-    """``report`` finds Git through the injected host, not the ambient ``PATH``.
+    """``report`` reads Git and the clock through the injected host.
 
     The lookup answers ``None``, so no Git runs and the head is unknown; the
-    record is still written, and fails because the head is unproven.
+    record is still written, and fails because the head is unproven. Its
+    completion time is the injected clock's, truncated to the whole second.
     """
     which = RecordingWhich({"git": None})
     provenance = tmp_path / "provenance.json"
     (tmp_path / "state.json").write_text(json.dumps(PASSING_STATE), encoding="utf-8")
-    host = Host({"PATH": "/injected"}, which)
+    instant = dt.datetime(2026, 12, 5, 22, 0, 1, 500_000, tzinfo=dt.UTC)
+    host = Host({"PATH": "/injected"}, which, lambda: instant)
 
     status = runner.main(
         [
@@ -298,4 +303,7 @@ def test_report_asks_the_injected_host_for_git(tmp_path: Path) -> None:
     record = json.loads(provenance.read_text(encoding="utf-8"))
     assert (record["downstream_head"], record["outcome"]) == (None, "failed"), (
         "an unobservable head must fail the record"
+    )
+    assert record["completed_at"] == COMPLETED_AT, (
+        f"the record must carry the injected completion time: {record!r}"
     )

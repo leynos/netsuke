@@ -1931,8 +1931,8 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   - `scripts/downstream_canary_process.py` is the only process and host
     boundary. Each tool runs through a Cuprum catalogue allowing exactly the
     resolved `netsuke`, `ninja`, or `git` path, with its output echoed to the
-    job log. The environment and executable lookup reach the handlers as a
-    `Host`, which `main` builds once. Tests inject their own.
+    job log. The environment, executable lookup, and clock reach the handlers
+    as a `Host`, which `main` builds once. Tests inject their own.
   `make test-downstream-canary` tests the resolver, the runner, and the
   evidence producer below, and CI runs it.
   `scripts/tests/test_downstream_canary_core.py` checks the pure decisions and
@@ -1953,7 +1953,9 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   digest. The producer reads `history_scan` and `release_candidate` from the
   jobs that scanned the candidate history and validated the packaged crate. It
   checks the jobs' conclusions and candidate commits and preserves the
-  observations' original timestamps.
+  observations' original timestamps. A canary's success likewise carries its
+  provenance record's `completed_at`, which the report phase stamps from the
+  injected clock; a record without one is a failure.
 - The `release-history-scan` job in `release.yml` produces `history_scan`. It
   checks out the candidate commit with its full history, downloads Gitleaks
   8.30.1 (`GITLEAKS_VERSION`), and refuses the archive unless it matches the
