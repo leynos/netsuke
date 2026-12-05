@@ -45,8 +45,6 @@ INSTRUMENTED_BUILD_JOBS = (
 UBICLOUD_LARGE_LABEL = "ubicloud-standard-4-ubuntu-2404"
 #: The deliberate Ubuntu 22.04 compatibility lane.
 UBICLOUD_COMPAT_LABEL = "ubicloud-standard-2-ubuntu-2204"
-#: The arm shape for the pure-Python, architecture-neutral contract job.
-UBICLOUD_ARM_LABEL = "ubicloud-standard-2-arm-ubuntu-2404"
 #: The runner labels GitHub hosts, written out rather than matched by prefix:
 #: the registry question needs an exact set, and a prefix test would absorb any
 #: new label that looks hosted. A name added here is a deliberate statement
@@ -68,7 +66,6 @@ UBICLOUD_LABELS = (
     UBICLOUD_DEFAULT_LABEL,
     UBICLOUD_LARGE_LABEL,
     UBICLOUD_COMPAT_LABEL,
-    UBICLOUD_ARM_LABEL,
 )
 
 #: vCPU count of every runner shape the repository selects. Worker bounds are
@@ -77,14 +74,13 @@ LANE_VCPUS = {
     UBICLOUD_DEFAULT_LABEL: 2,
     UBICLOUD_LARGE_LABEL: 4,
     UBICLOUD_COMPAT_LABEL: 2,
-    UBICLOUD_ARM_LABEL: 2,
     "windows-latest": 4,
     "windows-11-arm": 4,
 }
 
 REQUIRED_RUNNER_ASSIGNMENTS = {
     "ci.build-test": UBICLOUD_LARGE_LABEL,
-    "ci.python-contracts": UBICLOUD_ARM_LABEL,
+    "ci.python-contracts": UBICLOUD_DEFAULT_LABEL,
     "ci-windows.lint-windows": "windows-latest",
     "ci-windows.build-test-windows": "windows-latest",
     # The MSI gate runs one leg per shipping architecture, so its matrix is

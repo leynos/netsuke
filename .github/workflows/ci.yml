@@ -348,14 +348,13 @@ jobs:
     # The workflow contracts and the release-admission runtime tests are pure
     # Python: they read the repository's files and never compile Rust, so they
     # run beside `build-test` rather than inside it and the pull request waits
-    # for the slower of the two instead of their sum. An arm runner is enough
-    # (nothing here is architecture-bound), and it is cheaper than the x86-64
-    # shape. A fork or Dependabot pull request falls back to a GitHub-hosted
+    # for the slower of the two instead of their sum. The two-vCPU shape is
+    # enough: nothing here compiles. A fork or Dependabot pull request falls back to a GitHub-hosted
     # runner, as `build-test` does.
     runs-on: >-
       ${{ (github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-2-arm-ubuntu-2404' }}
+      && 'ubuntu-latest' || 'ubicloud-standard-2-ubuntu-2404' }}
     # The nightly schedule exists for the Kani proofs alone.
     if: github.event_name != 'schedule'
     timeout-minutes: 15

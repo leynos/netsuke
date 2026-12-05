@@ -8,7 +8,6 @@ self-hosted-runner:
     - ubicloud-standard-2-ubuntu-2404
     - ubicloud-standard-4-ubuntu-2404
     - ubicloud-standard-2-ubuntu-2204
-    - ubicloud-standard-2-arm-ubuntu-2404
 
 # Path-specific exemptions. Each one is a gap in actionlint's vendored context
 # types, not a defect in the workflow. An entry filters by file and diagnostic

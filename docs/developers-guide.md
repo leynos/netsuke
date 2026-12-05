@@ -2521,16 +2521,16 @@ the declared count, so a shape change cannot leave an oversubscribed job behind.
 
 Table: CI lane runner shapes and concurrency settings.
 
-| Lane                                  | Runner                                | Concurrency configuration                                                        |
-| ------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------- |
-| `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404`     | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                |
-| `ci.yml` `python-contracts`           | `ubicloud-standard-2-arm-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                           |
-| `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404`     | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                   |
-| `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404`     | no Cargo or nextest worker variables                                             |
-| `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204`     | `BUILD_JOBS=-j 2`                                                                |
-| `release.yml` `build-linux`           | `ubicloud-standard-2-ubuntu-2404`     | caller-selected packaging runner; no sccache                                     |
-| `ci-windows.yml` `lint-windows`       | `windows-latest`                      | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4` |
-| `ci-windows.yml` `build-test-windows` | `windows-latest`                      | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4` |
+| Lane                                  | Runner                            | Concurrency configuration                                                        |
+| ------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
+| `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                |
+| `ci.yml` `python-contracts`           | `ubicloud-standard-2-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                           |
+| `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                   |
+| `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                             |
+| `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204` | `BUILD_JOBS=-j 2`                                                                |
+| `release.yml` `build-linux`           | `ubicloud-standard-2-ubuntu-2404` | caller-selected packaging runner; no sccache                                     |
+| `ci-windows.yml` `lint-windows`       | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4` |
+| `ci-windows.yml` `build-test-windows` | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4` |
 
 #### The fork arm on the pull-request lanes
 
@@ -5567,23 +5567,23 @@ shape would buy nothing and Ubicloud has no single-vCPU option to buy it with.
 
 Table: runner placement for every repository-owned job.
 
-| Workflow and job                             | Runner                                | Reason                                  |
-| -------------------------------------------- | ------------------------------------- | --------------------------------------- |
-| `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404`     | Linux merge gate, escalated on evidence |
-| `ci.yml` `python-contracts`                  | `ubicloud-standard-2-arm-ubuntu-2404` | Pure Python, no compile, arch-neutral   |
-| `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404`     | Linux merge gate                        |
-| `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404`     | Same instrumented workload as the gate  |
-| `netsukefile-test.yml` `netsukefile`         | `ubicloud-standard-2-ubuntu-2204`     | Deliberate Ubuntu 22.04 compatibility   |
-| `release.yml` `build-linux`                  | `ubicloud-standard-2-ubuntu-2404`     | Linux packaging and the dry-run gate    |
-| `ci-windows.yml` `lint-windows`              | `windows-latest`                      | No Ubicloud Windows image               |
-| `ci-windows.yml` `build-test-windows`        | `windows-latest`                      | No Ubicloud Windows image               |
-| `release.yml` `build-windows`                | `windows-latest`                      | No Ubicloud Windows image               |
-| `release.yml` `windows-native-recipe-smoke`  | `windows-latest`                      | No Ubicloud Windows image               |
-| `release.yml` `build-macos` (x86_64)         | `macos-15-intel`                      | No Ubicloud macOS image                 |
-| `release.yml` `build-macos` (aarch64)        | `macos-15`                            | No Ubicloud macOS image                 |
-| `release.yml` `metadata`                     | `ubuntu-latest`                       | API-bound administrative job            |
-| `release.yml` `release`                      | `ubuntu-latest`                       | API-bound publication job               |
-| `delayed-pr-comment.yml` `delay_and_comment` | `ubuntu-latest`                       | Not developer-blocking                  |
+| Workflow and job                             | Runner                            | Reason                                  |
+| -------------------------------------------- | --------------------------------- | --------------------------------------- |
+| `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404` | Linux merge gate, escalated on evidence |
+| `ci.yml` `python-contracts`                  | `ubicloud-standard-2-ubuntu-2404` | Pure Python suites, no compile          |
+| `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404` | Linux merge gate                        |
+| `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404` | Same instrumented workload as the gate  |
+| `netsukefile-test.yml` `netsukefile`         | `ubicloud-standard-2-ubuntu-2204` | Deliberate Ubuntu 22.04 compatibility   |
+| `release.yml` `build-linux`                  | `ubicloud-standard-2-ubuntu-2404` | Linux packaging and the dry-run gate    |
+| `ci-windows.yml` `lint-windows`              | `windows-latest`                  | No Ubicloud Windows image               |
+| `ci-windows.yml` `build-test-windows`        | `windows-latest`                  | No Ubicloud Windows image               |
+| `release.yml` `build-windows`                | `windows-latest`                  | No Ubicloud Windows image               |
+| `release.yml` `windows-native-recipe-smoke`  | `windows-latest`                  | No Ubicloud Windows image               |
+| `release.yml` `build-macos` (x86_64)         | `macos-15-intel`                  | No Ubicloud macOS image                 |
+| `release.yml` `build-macos` (aarch64)        | `macos-15`                        | No Ubicloud macOS image                 |
+| `release.yml` `metadata`                     | `ubuntu-latest`                   | API-bound administrative job            |
+| `release.yml` `release`                      | `ubuntu-latest`                   | API-bound publication job               |
+| `delayed-pr-comment.yml` `delay_and_comment` | `ubuntu-latest`                   | Not developer-blocking                  |
 
 `ubicloud-standard-2` alone would also select Ubuntu 24.04 today, but naming
 the image keeps a change to Ubicloud's default from silently moving compiled
@@ -6628,8 +6628,7 @@ inputs and its schema projection; these helpers are not a collector API.
 Pull-request CI runs this target, and `make test-workflow-contracts`, in the
 `python-contracts` job rather than in `build-test`. Both are pure Python and
 read the repository's files, so the job needs only `make`, `uv` and `git`, runs
-beside the Rust lane instead of ahead of it, and sits on an arm runner because
-nothing in it is architecture-bound.
+beside the Rust lane instead of ahead of it, on the two-vCPU x64 shape.
 
 `make test-release-admission` is the runtime gate for the release-admission
 Python gate. It uses the repository's Python 3.14 baseline and provisions
