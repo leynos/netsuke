@@ -542,3 +542,37 @@ status.tool.check = Kontroll
 config.discovery.dangling_link = målet for den symbolske lenken mangler.
 config.discovery.present_without_layer = oppføringen finnes, men ga ingen konfigurasjonslag.
 config.discovery.inspection_failed = oppføringen kunne ikke undersøkes.
+
+# Pålitelig shell-oppløsning. Velgertokener er diagnostiske identifikatorer med små bokstaver; prosaen rundt dem oversettes, og plassholderne inneholder programgenererte fragmenter der de interne ordene forblir identifikatorer.
+shell_selection.unknown = Shellen «{ $name }» er verken en innebygd shell eller en shell som operatøren har erklært.
+shell_selection.unsupported = Den innebygde shellen «{ $name }» støttes ikke på denne verten.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Den betrodde PATH-variabelen er ikke angitt, så shellen «{ $name }» kan ikke løses opp.
+    [no_admissible] Ingen PATH-oppføring er en tillatt absolutt katalog, så shellen «{ $name }» kan ikke løses opp. Overhoppede PATH-oppføringer: { $skipped }.
+    [not_on_search_path] Den kjørbare filen «{ $executable }» for shellen «{ $name }» finnes ikke i noen tillatt PATH-katalog. Overhoppede PATH-oppføringer: { $skipped }. Første ubrukelige oppføring: { $first_unusable }.
+    [system_location_directory] Den betrodde Windows PowerShell-plasseringen for shellen «{ $name }» er ikke tilgjengelig på denne verten.
+    [system_location_missing] Den betrodde Windows PowerShell-kjørbare filen for shellen «{ $name }» mangler på { $expected }.
+    [system_location_not_regular] Den betrodde Windows PowerShell-banen for shellen «{ $name }» er ikke en vanlig fil: { $expected }.
+    [system_location_inspection] Den betrodde Windows PowerShell-banen for shellen «{ $name }» kunne ikke undersøkes.
+    [missing] Den kjørbare filen «{ $executable }» for shellen «{ $name }» finnes ikke.
+    [unusable] Den kjørbare filen «{ $executable }» for shellen «{ $name }» kan ikke kjøres: { $reason }.
+    [unsafe_name] Den kjørbare filen «{ $executable }» for shellen «{ $name }» er ikke et trygt Windows-filnavn.
+   *[inspection] Undersøkelsen av den kjørbare filen «{ $executable }» for shellen «{ $name }» mislyktes.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Shell-definisjonen ved { $key } navngir «{ $name }», som er en innebygd shell.
+    [duplicate] Shell-definisjonen ved { $key } navngir «{ $name }», som en tidligere definisjon allerede erklærer.
+   *[spelling] Shell-definisjonen ved { $key } navngir «{ $name }», men dens kjørbare fil er ikke en gyldig skrivemåte på denne verten.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Verdien av { $variable } er ikke gyldig Unicode.
+    [nul] Verdien av { $variable } inneholder et NUL-tegn.
+   *[empty] Verdien av { $variable } er tom.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Oppføring { $index } i { $variable } er tom etter fjerning av mellomrom og tabulatorer.
+   *[malformed] Oppføring { $index } i { $variable } er ikke en gyldig utvidelse.
+}
+shell_selection.help.registry = Velg en innebygd shell som støttes på denne verten ({ $builtins }), eller erklær en med konfigurasjonsnøkkelen [[shells]].
+shell_selection.help.install = Installer programmet som shellen navngir, eller pek definisjonen mot en absolutt kjørbar fil med konfigurasjonsnøkkelen [[shells]].
+shell_selection.help.environment = Vis oppføringene i { $variable }, nummerert fra null, med: { $command }

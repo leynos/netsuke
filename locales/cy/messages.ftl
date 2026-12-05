@@ -558,3 +558,37 @@ status.tool.check = Gwirio
 config.discovery.dangling_link = mae targed y ddolen symbolaidd ar goll.
 config.discovery.present_without_layer = mae'r cofnod yn bodoli ond ni ddarparodd haen ffurfweddu.
 config.discovery.inspection_failed = nid oedd modd archwilio'r cofnod.
+
+# Datrys plisgyn dibynadwy. Mae tocynnau'r detholydd yn ddynodwyr diagnostig â llythrennau bach; cyfieithir y rhyddiaith o'u hamgylch, ac mae'r deiliaid lle yn cynnwys darnau a rendrwyd gan y rhaglen y mae eu geiriau mewnol yn aros yn ddynodwyr.
+shell_selection.unknown = Nid yw'r plisgyn ‘{ $name }’ yn blisgyn mewnol nac yn blisgyn a ddatganwyd gan y gweithredwr.
+shell_selection.unsupported = Nid yw'r plisgyn mewnol ‘{ $name }’ yn cael ei gefnogi ar y gwesteiwr hwn.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Nid yw'r PATH dibynadwy wedi'i osod, felly ni ellir datrys y plisgyn ‘{ $name }’.
+    [no_admissible] Nid yw unrhyw gofnod PATH yn gyfeiriadur absoliwt derbyniol, felly ni ellir datrys y plisgyn ‘{ $name }’. Cofnodion PATH a hepgorwyd: { $skipped }.
+    [not_on_search_path] Nid yw'r rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’ mewn unrhyw gyfeiriadur PATH derbyniol. Cofnodion PATH a hepgorwyd: { $skipped }. Y cofnod cyntaf nas gellir ei ddefnyddio: { $first_unusable }.
+    [system_location_directory] Nid yw lleoliad dibynadwy Windows PowerShell ar gyfer y plisgyn ‘{ $name }’ ar gael ar y gwesteiwr hwn.
+    [system_location_missing] Mae'r rhaglen weithredadwy ddibynadwy Windows PowerShell ar gyfer y plisgyn ‘{ $name }’ ar goll yn { $expected }.
+    [system_location_not_regular] Nid yw'r llwybr dibynadwy Windows PowerShell ar gyfer y plisgyn ‘{ $name }’ yn ffeil reolaidd: { $expected }.
+    [system_location_inspection] Ni ellid archwilio'r llwybr dibynadwy Windows PowerShell ar gyfer y plisgyn ‘{ $name }’.
+    [missing] Nid yw'r rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’ yn bodoli.
+    [unusable] Ni ellir rhedeg y rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’: { $reason }.
+    [unsafe_name] Nid yw'r rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’ yn enw ffeil Windows diogel.
+   *[inspection] Methodd archwilio'r rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Mae'r diffiniad plisgyn yn { $key } yn enwi ‘{ $name }’, sy'n blisgyn mewnol.
+    [duplicate] Mae'r diffiniad plisgyn yn { $key } yn enwi ‘{ $name }’, a ddatgenir eisoes gan ddiffiniad cynharach.
+   *[spelling] Mae'r diffiniad plisgyn yn { $key } yn enwi ‘{ $name }’, ond nid yw ei raglen weithredadwy yn sillafiad dilys ar y gwesteiwr hwn.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Nid yw gwerth { $variable } yn Unicode dilys.
+    [nul] Mae gwerth { $variable } yn cynnwys nod NUL.
+   *[empty] Mae gwerth { $variable } yn wag.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Mae cofnod { $index } o { $variable } yn wag ar ôl tynnu bylchau a thabiau.
+   *[malformed] Nid yw cofnod { $index } o { $variable } yn estyniad dilys.
+}
+shell_selection.help.registry = Dewiswch blisgyn mewnol a gefnogir ar y gwesteiwr hwn ({ $builtins }), neu datganwch un gyda'r allwedd ffurfweddu [[shells]].
+shell_selection.help.install = Gosodwch y rhaglen a enwir gan y plisgyn, neu pwyntwch y diffiniad at raglen weithredadwy absoliwt gyda'r allwedd ffurfweddu [[shells]].
+shell_selection.help.environment = Rhestrwch gofnodion { $variable }, wedi'u rhifo o sero, gyda: { $command }

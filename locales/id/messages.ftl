@@ -539,3 +539,37 @@ status.tool.check = Pemeriksaan
 config.discovery.dangling_link = target tautan simbolis tidak ada.
 config.discovery.present_without_layer = entri ada tetapi tidak menyediakan lapisan konfigurasi.
 config.discovery.inspection_failed = entri tidak dapat diperiksa.
+
+# Resolusi shell tepercaya. Token pemilih adalah pengenal diagnostik huruf kecil; prosa di sekitarnya diterjemahkan, dan placeholder memuat fragmen yang dihasilkan program yang kata-kata internalnya tetap berupa pengenal.
+shell_selection.unknown = Shell "{ $name }" bukan shell bawaan maupun shell yang dideklarasikan oleh operator.
+shell_selection.unsupported = Shell bawaan "{ $name }" tidak didukung pada host ini.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] PATH tepercaya tidak ditetapkan, sehingga shell "{ $name }" tidak dapat diselesaikan.
+    [no_admissible] Tidak ada entri PATH yang merupakan direktori absolut yang dapat diterima, sehingga shell "{ $name }" tidak dapat diselesaikan. Entri PATH yang dilewati: { $skipped }.
+    [not_on_search_path] Executable "{ $executable }" untuk shell "{ $name }" tidak berada di direktori PATH mana pun yang dapat diterima. Entri PATH yang dilewati: { $skipped }. Entri pertama yang tidak dapat digunakan: { $first_unusable }.
+    [system_location_directory] Lokasi Windows PowerShell tepercaya untuk shell "{ $name }" tidak tersedia pada host ini.
+    [system_location_missing] Executable Windows PowerShell tepercaya untuk shell "{ $name }" tidak ditemukan di { $expected }.
+    [system_location_not_regular] Jalur Windows PowerShell tepercaya untuk shell "{ $name }" bukan berkas biasa: { $expected }.
+    [system_location_inspection] Jalur Windows PowerShell tepercaya untuk shell "{ $name }" tidak dapat diperiksa.
+    [missing] Executable "{ $executable }" untuk shell "{ $name }" tidak ada.
+    [unusable] Executable "{ $executable }" untuk shell "{ $name }" tidak dapat dieksekusi: { $reason }.
+    [unsafe_name] Executable "{ $executable }" untuk shell "{ $name }" bukan nama berkas Windows yang aman.
+   *[inspection] Pemeriksaan executable "{ $executable }" untuk shell "{ $name }" gagal.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Definisi shell di { $key } menamai "{ $name }", yang merupakan shell bawaan.
+    [duplicate] Definisi shell di { $key } menamai "{ $name }", yang sudah dideklarasikan oleh definisi sebelumnya.
+   *[spelling] Definisi shell di { $key } menamai "{ $name }", tetapi executable-nya bukan ejaan yang valid pada host ini.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Nilai { $variable } bukan Unicode yang valid.
+    [nul] Nilai { $variable } memuat karakter NUL.
+   *[empty] Nilai { $variable } kosong.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Entri { $index } dari { $variable } kosong setelah spasi dan tab dihapus.
+   *[malformed] Entri { $index } dari { $variable } bukan ekstensi yang valid.
+}
+shell_selection.help.registry = Pilih shell bawaan yang didukung pada host ini ({ $builtins }), atau deklarasikan shell dengan kunci konfigurasi [[shells]].
+shell_selection.help.install = Pasang program yang dinamai shell, atau arahkan definisi ke executable absolut dengan kunci konfigurasi [[shells]].
+shell_selection.help.environment = Daftar entri { $variable }, bernomor mulai dari nol, dengan: { $command }

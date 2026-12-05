@@ -542,3 +542,37 @@ status.tool.check = بررسی
 config.discovery.dangling_link = هدف پیوند نمادین وجود ندارد.
 config.discovery.present_without_layer = ورودی وجود دارد اما هیچ لایه پیکربندی ارائه نکرد.
 config.discovery.inspection_failed = ورودی بررسی نشد.
+
+# حل پوستهٔ مورد اعتماد. نشانه‌های انتخابگر شناسه‌های تشخیصی با حروف کوچک هستند؛ متن پیرامون آن‌ها ترجمه می‌شود و جانگهدارها قطعه‌های تولیدشده توسط برنامه را در خود دارند که واژه‌های درونی آن‌ها شناسه می‌مانند.
+shell_selection.unknown = پوستهٔ «{ $name }» نه یک پوستهٔ داخلی است و نه پوسته‌ای که اپراتور اعلام کرده است.
+shell_selection.unsupported = پوستهٔ داخلی «{ $name }» روی این میزبان پشتیبانی نمی‌شود.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] مقدار PATH مورد اعتماد تعیین نشده است، بنابراین پوستهٔ «{ $name }» قابل حل نیست.
+    [no_admissible] هیچ مدخلی از PATH یک شاخهٔ مطلق پذیرفتنی نیست، بنابراین پوستهٔ «{ $name }» قابل حل نیست. مدخل‌های نادیده‌گرفته‌شدهٔ PATH: { $skipped }.
+    [not_on_search_path] پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» در هیچ شاخهٔ پذیرفتنیِ PATH نیست. مدخل‌های نادیده‌گرفته‌شدهٔ PATH: { $skipped }. نخستین مدخل غیرقابل‌استفاده: { $first_unusable }.
+    [system_location_directory] مکان مورد اعتماد Windows PowerShell برای پوستهٔ «{ $name }» روی این میزبان در دسترس نیست.
+    [system_location_missing] پروندهٔ اجراپذیر مورد اعتماد Windows PowerShell برای پوستهٔ «{ $name }» در { $expected } موجود نیست.
+    [system_location_not_regular] مسیر مورد اعتماد Windows PowerShell برای پوستهٔ «{ $name }» یک پروندهٔ معمولی نیست: { $expected }.
+    [system_location_inspection] بررسی مسیر مورد اعتماد Windows PowerShell برای پوستهٔ «{ $name }» ممکن نشد.
+    [missing] پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» وجود ندارد.
+    [unusable] پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» قابل اجرا نیست: { $reason }.
+    [unsafe_name] پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» نام فایل امن ویندوز نیست.
+   *[inspection] بررسی پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» ناموفق بود.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] تعریف پوسته در { $key } نام «{ $name }» را می‌آورد که یک پوستهٔ داخلی است.
+    [duplicate] تعریف پوسته در { $key } نام «{ $name }» را می‌آورد که تعریفی پیشین آن را اعلام کرده است.
+   *[spelling] تعریف پوسته در { $key } نام «{ $name }» را می‌آورد، اما پروندهٔ اجراپذیر آن روی این میزبان املای معتبری نیست.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] مقدار { $variable } Unicode معتبر نیست.
+    [nul] مقدار { $variable } دارای نویسهٔ NUL است.
+   *[empty] مقدار { $variable } تهی است.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] مدخل { $index } از { $variable } پس از حذف فاصله‌ها و تب‌ها تهی است.
+   *[malformed] مدخل { $index } از { $variable } پسوند معتبری نیست.
+}
+shell_selection.help.registry = یک پوستهٔ داخلی پشتیبانی‌شده روی این میزبان انتخاب کنید ({ $builtins })، یا پوسته‌ای را با کلید تنظیمات [[shells]] اعلام کنید.
+shell_selection.help.install = برنامه‌ای را که پوسته نام می‌برد نصب کنید، یا تعریف را با کلید تنظیمات [[shells]] به یک پروندهٔ اجراپذیر مطلق اشاره دهید.
+shell_selection.help.environment = مدخل‌های { $variable } را که از صفر شماره‌گذاری شده‌اند با این دستور فهرست کنید: { $command }

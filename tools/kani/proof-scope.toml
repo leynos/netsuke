@@ -151,6 +151,7 @@ sources = [
   "src/power_shell_location/mod.rs",
   "src/recipe_shell/mod.rs",
   "src/shell_selection/built_in/mod.rs",
+  "src/shell_selection/host_path/mod.rs",
   "src/shell_selection/mod.rs",
   "src/shell_selection/name/mod.rs",
   "src/shell_selection/selection/mod.rs",
@@ -227,6 +228,19 @@ sources = [
   "src/stdlib/which/workspace_switch/mod.rs",
   "src/terminal_text.rs",
   "src/theme/mod.rs",
+  "src/trusted_shell/config/mod.rs",
+  "src/trusted_shell/diagnostic/mod.rs",
+  "src/trusted_shell/environment/mod.rs",
+  "src/trusted_shell/error/mod.rs",
+  "src/trusted_shell/filesystem/mod.rs",
+  "src/trusted_shell/mod.rs",
+  "src/trusted_shell/registry/mod.rs",
+  "src/trusted_shell/resolved/mod.rs",
+  "src/trusted_shell/resolver/mod.rs",
+  "src/trusted_shell/resolver/search.rs",
+  "src/trusted_shell/search_path/mod.rs",
+  "src/trusted_shell/search_path/path/mod.rs",
+  "src/trusted_shell/search_path/pathext/mod.rs",
 ]
 
 # What builds and runs the proofs rather than what they prove, and the inputs of

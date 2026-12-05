@@ -538,3 +538,37 @@ status.tool.check = ตรวจสอบ
 config.discovery.dangling_link = ไม่พบเป้าหมายของลิงก์สัญลักษณ์
 config.discovery.present_without_layer = รายการมีอยู่แต่ไม่ได้ให้เลเยอร์การกำหนดค่า
 config.discovery.inspection_failed = ไม่สามารถตรวจสอบรายการได้
+
+# การแก้ไขชื่อเชลล์ที่เชื่อถือได้ โทเค็นตัวเลือกเป็นตัวระบุการวินิจฉัยตัวพิมพ์เล็ก ข้อความโดยรอบได้รับการแปล และตัวยึดตำแหน่งบรรจุชิ้นส่วนที่โปรแกรมสร้างขึ้นซึ่งคำภายในยังคงเป็นตัวระบุ
+shell_selection.unknown = เชลล์ “{ $name }” ไม่ใช่เชลล์ในตัวและไม่ใช่เชลล์ที่ผู้ดำเนินการประกาศ
+shell_selection.unsupported = เชลล์ในตัว “{ $name }” ไม่ได้รับการสนับสนุนบนโฮสต์นี้
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] PATH ที่เชื่อถือได้ไม่ได้ถูกตั้งค่า จึงไม่สามารถแปลงชื่อเชลล์ “{ $name }” ได้
+    [no_admissible] ไม่มีรายการ PATH ใดเป็นไดเรกทอรีแบบสัมบูรณ์ที่ยอมรับได้ จึงไม่สามารถแปลงชื่อเชลล์ “{ $name }” ได้ รายการ PATH ที่ข้าม: { $skipped }
+    [not_on_search_path] ไฟล์เรียกใช้ “{ $executable }” ของเชลล์ “{ $name }” ไม่อยู่ในไดเรกทอรี PATH ที่ยอมรับได้ใด ๆ รายการ PATH ที่ข้าม: { $skipped } รายการแรกที่ใช้ไม่ได้: { $first_unusable }
+    [system_location_directory] ตำแหน่ง Windows PowerShell ที่เชื่อถือได้ของเชลล์ “{ $name }” ไม่พร้อมใช้งานบนโฮสต์นี้
+    [system_location_missing] ไฟล์เรียกใช้ Windows PowerShell ที่เชื่อถือได้ของเชลล์ “{ $name }” หายไปที่ { $expected }
+    [system_location_not_regular] พาธ Windows PowerShell ที่เชื่อถือได้ของเชลล์ “{ $name }” ไม่ใช่ไฟล์ปกติ: { $expected }
+    [system_location_inspection] ไม่สามารถตรวจสอบพาธ Windows PowerShell ที่เชื่อถือได้ของเชลล์ “{ $name }” ได้
+    [missing] ไฟล์เรียกใช้ “{ $executable }” ของเชลล์ “{ $name }” ไม่มีอยู่
+    [unusable] ไม่สามารถเรียกใช้ไฟล์ “{ $executable }” ของเชลล์ “{ $name }” ได้: { $reason }
+    [unsafe_name] ไฟล์เรียกใช้ “{ $executable }” ของเชลล์ “{ $name }” ไม่ใช่ชื่อไฟล์ Windows ที่ปลอดภัย
+   *[inspection] การตรวจสอบไฟล์เรียกใช้ “{ $executable }” ของเชลล์ “{ $name }” ล้มเหลว
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] คำจำกัดความเชลล์ที่ { $key } ระบุชื่อ “{ $name }” ซึ่งเป็นเชลล์ในตัว
+    [duplicate] คำจำกัดความเชลล์ที่ { $key } ระบุชื่อ “{ $name }” ซึ่งคำจำกัดความก่อนหน้าระบุไว้แล้ว
+   *[spelling] คำจำกัดความเชลล์ที่ { $key } ระบุชื่อ “{ $name }” แต่ไฟล์เรียกใช้ของเชลล์ไม่ใช่การสะกดที่ถูกต้องบนโฮสต์นี้
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] ค่าของ { $variable } ไม่ใช่ Unicode ที่ถูกต้อง
+    [nul] ค่าของ { $variable } มีอักขระ NUL
+   *[empty] ค่าของ { $variable } ว่างเปล่า
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] รายการ { $index } ของ { $variable } ว่างเปล่าหลังตัดช่องว่างและแท็บออก
+   *[malformed] รายการ { $index } ของ { $variable } ไม่ใช่นามสกุลไฟล์ที่ถูกต้อง
+}
+shell_selection.help.registry = เลือกเชลล์ในตัวที่สนับสนุนบนโฮสต์นี้ ({ $builtins }) หรือประกาศเชลล์ด้วยคีย์การกำหนดค่า [[shells]]
+shell_selection.help.install = ติดตั้งโปรแกรมที่เชลล์ระบุชื่อ หรือชี้คำจำกัดความไปยังไฟล์เรียกใช้แบบสัมบูรณ์ด้วยคีย์การกำหนดค่า [[shells]]
+shell_selection.help.environment = แสดงรายการของ { $variable } โดยเริ่มหมายเลขจากศูนย์ด้วย: { $command }

@@ -538,3 +538,37 @@ status.tool.check = Kiểm tra
 config.discovery.dangling_link = thiếu đích của liên kết tượng trưng.
 config.discovery.present_without_layer = mục nhập tồn tại nhưng không cung cấp lớp cấu hình nào.
 config.discovery.inspection_failed = không thể kiểm tra mục nhập.
+
+# Phân giải shell tin cậy. Các token bộ chọn là định danh chẩn đoán viết thường; phần văn xuôi xung quanh được dịch, và các phần giữ chỗ chứa các mảnh do chương trình kết xuất mà các từ bên trong vẫn là định danh.
+shell_selection.unknown = Shell “{ $name }” không phải là shell tích hợp cũng không phải là shell do người vận hành khai báo.
+shell_selection.unsupported = Shell tích hợp “{ $name }” không được hỗ trợ trên máy chủ này.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] PATH tin cậy chưa được đặt, vì vậy không thể phân giải shell “{ $name }”.
+    [no_admissible] Không có mục PATH nào là thư mục tuyệt đối hợp lệ, vì vậy không thể phân giải shell “{ $name }”. Các mục PATH bị bỏ qua: { $skipped }.
+    [not_on_search_path] Tệp thực thi “{ $executable }” của shell “{ $name }” không nằm trong bất kỳ thư mục PATH hợp lệ nào. Các mục PATH bị bỏ qua: { $skipped }. Mục đầu tiên không dùng được: { $first_unusable }.
+    [system_location_directory] Vị trí Windows PowerShell tin cậy của shell “{ $name }” không khả dụng trên máy chủ này.
+    [system_location_missing] Tệp thực thi Windows PowerShell tin cậy của shell “{ $name }” bị thiếu tại { $expected }.
+    [system_location_not_regular] Đường dẫn Windows PowerShell tin cậy của shell “{ $name }” không phải là tệp thông thường: { $expected }.
+    [system_location_inspection] Không thể kiểm tra đường dẫn Windows PowerShell tin cậy của shell “{ $name }”.
+    [missing] Tệp thực thi “{ $executable }” của shell “{ $name }” không tồn tại.
+    [unusable] Không thể thực thi tệp “{ $executable }” của shell “{ $name }”: { $reason }.
+    [unsafe_name] Tệp thực thi “{ $executable }” của shell “{ $name }” không phải là tên tệp Windows an toàn.
+   *[inspection] Việc kiểm tra tệp thực thi “{ $executable }” của shell “{ $name }” đã thất bại.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Định nghĩa shell tại { $key } đặt tên “{ $name }”, đây là một shell tích hợp.
+    [duplicate] Định nghĩa shell tại { $key } đặt tên “{ $name }”, mà một định nghĩa trước đó đã khai báo.
+   *[spelling] Định nghĩa shell tại { $key } đặt tên “{ $name }”, nhưng tệp thực thi của nó không phải là cách viết hợp lệ trên máy chủ này.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Giá trị của { $variable } không phải là Unicode hợp lệ.
+    [nul] Giá trị của { $variable } chứa ký tự NUL.
+   *[empty] Giá trị của { $variable } trống.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Mục { $index } của { $variable } trống sau khi loại bỏ dấu cách và dấu tab.
+   *[malformed] Mục { $index } của { $variable } không phải là phần mở rộng hợp lệ.
+}
+shell_selection.help.registry = Chọn một shell tích hợp được hỗ trợ trên máy chủ này ({ $builtins }) hoặc khai báo một shell bằng khóa cấu hình [[shells]].
+shell_selection.help.install = Cài đặt chương trình mà shell đặt tên hoặc trỏ định nghĩa tới một tệp thực thi tuyệt đối bằng khóa cấu hình [[shells]].
+shell_selection.help.environment = Liệt kê các mục của { $variable }, được đánh số từ 0, bằng: { $command }

@@ -546,3 +546,37 @@ status.tool.check = Check
 config.discovery.dangling_link = the symbolic link target is missing.
 config.discovery.present_without_layer = the entry exists but supplied no configuration layer.
 config.discovery.inspection_failed = the entry could not be inspected.
+
+# Trusted shell resolution. The selector tokens are lowercase diagnostic identifiers; the prose around them is translated, and the placeables carry program-rendered fragments whose internal words stay as identifiers.
+shell_selection.unknown = The shell '{ $name }' is neither a built-in shell nor a shell declared by the operator.
+shell_selection.unsupported = The built-in shell '{ $name }' is not supported on this host.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] The trusted PATH is not set, so the shell '{ $name }' cannot be resolved.
+    [no_admissible] No PATH entry is an admissible absolute directory, so the shell '{ $name }' cannot be resolved. Skipped PATH entries: { $skipped }.
+    [not_on_search_path] The executable '{ $executable }' for the shell '{ $name }' is not in any admissible PATH directory. Skipped PATH entries: { $skipped }. First unusable entry: { $first_unusable }.
+    [system_location_directory] The trusted Windows PowerShell location for the shell '{ $name }' is unavailable on this host.
+    [system_location_missing] The trusted Windows PowerShell executable for the shell '{ $name }' is missing at { $expected }.
+    [system_location_not_regular] The trusted Windows PowerShell path for the shell '{ $name }' is not a regular file: { $expected }.
+    [system_location_inspection] The trusted Windows PowerShell path for the shell '{ $name }' could not be inspected.
+    [missing] The executable '{ $executable }' for the shell '{ $name }' does not exist.
+    [unusable] The executable '{ $executable }' for the shell '{ $name }' cannot be executed: { $reason }.
+    [unsafe_name] The executable '{ $executable }' for the shell '{ $name }' is not a safe Windows file name.
+   *[inspection] Inspecting the executable '{ $executable }' for the shell '{ $name }' failed.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] The shell definition at { $key } names '{ $name }', which is a built-in shell.
+    [duplicate] The shell definition at { $key } names '{ $name }', which an earlier definition already declares.
+   *[spelling] The shell definition at { $key } names '{ $name }', but its executable is not a valid spelling on this host.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] The value of { $variable } is not valid Unicode.
+    [nul] The value of { $variable } contains a NUL character.
+   *[empty] The value of { $variable } is empty.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Entry { $index } of { $variable } is empty after trimming spaces and tabs.
+   *[malformed] Entry { $index } of { $variable } is not a valid extension.
+}
+shell_selection.help.registry = Select a built-in shell supported on this host ({ $builtins }), or declare one with the [[shells]] configuration key.
+shell_selection.help.install = Install the program the shell names, or point the definition at an absolute executable with the [[shells]] configuration key.
+shell_selection.help.environment = List the { $variable } entries, numbered from zero, with: { $command }

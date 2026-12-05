@@ -542,3 +542,37 @@ status.tool.check = Kontroll
 config.discovery.dangling_link = målobjektet för den symboliska länken saknas.
 config.discovery.present_without_layer = posten finns men gav inget konfigurationslager.
 config.discovery.inspection_failed = posten kunde inte granskas.
+
+# Betrodd shell-upplösning. Väljartoken är diagnostiska identifierare med små bokstäver; prosan runt dem översätts och platshållarna innehåller programgenererade fragment vars interna ord förblir identifierare.
+shell_selection.unknown = Shellet ”{ $name }” är varken ett inbyggt shell eller ett shell som operatorn har deklarerat.
+shell_selection.unsupported = Det inbyggda shellet ”{ $name }” stöds inte på den här värden.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Den betrodda PATH-variabeln är inte angiven, så shellet ”{ $name }” kan inte lösas upp.
+    [no_admissible] Ingen PATH-post är en tillåten absolut katalog, så shellet ”{ $name }” kan inte lösas upp. Överhoppade PATH-poster: { $skipped }.
+    [not_on_search_path] Den körbara filen ”{ $executable }” för shellet ”{ $name }” finns inte i någon tillåten PATH-katalog. Överhoppade PATH-poster: { $skipped }. Första oanvändbara post: { $first_unusable }.
+    [system_location_directory] Den betrodda Windows PowerShell-platsen för shellet ”{ $name }” är inte tillgänglig på den här värden.
+    [system_location_missing] Den betrodda Windows PowerShell-körbara filen för shellet ”{ $name }” saknas på { $expected }.
+    [system_location_not_regular] Den betrodda Windows PowerShell-sökvägen för shellet ”{ $name }” är inte en vanlig fil: { $expected }.
+    [system_location_inspection] Den betrodda Windows PowerShell-sökvägen för shellet ”{ $name }” kunde inte inspekteras.
+    [missing] Den körbara filen ”{ $executable }” för shellet ”{ $name }” finns inte.
+    [unusable] Den körbara filen ”{ $executable }” för shellet ”{ $name }” kan inte köras: { $reason }.
+    [unsafe_name] Den körbara filen ”{ $executable }” för shellet ”{ $name }” är inte ett säkert Windows-filnamn.
+   *[inspection] Inspektionen av den körbara filen ”{ $executable }” för shellet ”{ $name }” misslyckades.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Shelldefinitionen vid { $key } namnger ”{ $name }”, som är ett inbyggt shell.
+    [duplicate] Shelldefinitionen vid { $key } namnger ”{ $name }”, som en tidigare definition redan deklarerar.
+   *[spelling] Shelldefinitionen vid { $key } namnger ”{ $name }”, men dess körbara fil är inte en giltig stavning på den här värden.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Värdet för { $variable } är inte giltig Unicode.
+    [nul] Värdet för { $variable } innehåller ett NUL-tecken.
+   *[empty] Värdet för { $variable } är tomt.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Post { $index } i { $variable } är tom efter borttagning av blanksteg och tabbar.
+   *[malformed] Post { $index } i { $variable } är inte en giltig filändelse.
+}
+shell_selection.help.registry = Välj ett inbyggt shell som stöds på den här värden ({ $builtins }), eller deklarera ett med konfigurationsnyckeln [[shells]].
+shell_selection.help.install = Installera programmet som shellet namnger, eller peka definitionen mot en absolut körbar fil med konfigurationsnyckeln [[shells]].
+shell_selection.help.environment = Lista posterna i { $variable }, numrerade från noll, med: { $command }

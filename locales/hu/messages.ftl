@@ -544,3 +544,37 @@ status.tool.check = Ellenőrzés
 config.discovery.dangling_link = a szimbolikus hivatkozás célja hiányzik.
 config.discovery.present_without_layer = a bejegyzés létezik, de nem adott konfigurációs réteget.
 config.discovery.inspection_failed = a bejegyzést nem sikerült megvizsgálni.
+
+# Megbízható shellfeloldás. A szelektor tokenek kisbetűs diagnosztikai azonosítók; a körülöttük lévő szöveg fordított, a helyőrzők pedig a program által előállított részleteket tartalmaznak, amelyek belső szavai azonosítók maradnak.
+shell_selection.unknown = A(z) „{ $name }” shell nem beépített shell, és nem is az operátor által deklarált shell.
+shell_selection.unsupported = A(z) „{ $name }” beépített shell nem támogatott ezen a gazdagépen.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] A megbízható PATH nincs beállítva, ezért a(z) „{ $name }” shell nem oldható fel.
+    [no_admissible] Egyetlen PATH-bejegyzés sem elfogadható abszolút könyvtár, ezért a(z) „{ $name }” shell nem oldható fel. Kihagyott PATH-bejegyzések: { $skipped }.
+    [not_on_search_path] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl nincs egyetlen elfogadható PATH-könyvtárban sem. Kihagyott PATH-bejegyzések: { $skipped }. Első használhatatlan bejegyzés: { $first_unusable }.
+    [system_location_directory] A(z) „{ $name }” shell megbízható Windows PowerShell-helye nem érhető el ezen a gazdagépen.
+    [system_location_missing] A(z) „{ $name }” shell megbízható Windows PowerShell futtatható fájlja hiányzik a következő helyről: { $expected }.
+    [system_location_not_regular] A(z) „{ $name }” shell megbízható Windows PowerShell-útvonala nem szabályos fájl: { $expected }.
+    [system_location_inspection] A(z) „{ $name }” shell megbízható Windows PowerShell-útvonalát nem sikerült megvizsgálni.
+    [missing] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl nem létezik.
+    [unusable] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl nem futtatható: { $reason }.
+    [unsafe_name] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl nem biztonságos Windows-fájlnév.
+   *[inspection] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl vizsgálata sikertelen.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] A(z) { $key } helyen lévő shelldefiníció a(z) „{ $name }” nevet adja, amely beépített shell.
+    [duplicate] A(z) { $key } helyen lévő shelldefiníció a(z) „{ $name }” nevet adja, amelyet egy korábbi definíció már deklarál.
+   *[spelling] A(z) { $key } helyen lévő shelldefiníció a(z) „{ $name }” nevet adja, de a futtatható fájlja nem érvényes írásmód ezen a gazdagépen.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] { $variable } értéke nem érvényes Unicode.
+    [nul] { $variable } értéke NUL-karaktert tartalmaz.
+   *[empty] { $variable } értéke üres.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] { $variable } { $index }. bejegyzése üres a szóközök és tabulátorok eltávolítása után.
+   *[malformed] { $variable } { $index }. bejegyzése nem érvényes kiterjesztés.
+}
+shell_selection.help.registry = Válasszon egy ezen a gazdagépen támogatott beépített shellt ({ $builtins }), vagy deklaráljon egyet a(z) [[shells]] konfigurációs kulccsal.
+shell_selection.help.install = Telepítse a shell által megnevezett programot, vagy állítsa a definíciót abszolút futtatható fájlra a(z) [[shells]] konfigurációs kulccsal.
+shell_selection.help.environment = Listázza a(z) { $variable } bejegyzéseit nullától számozva ezzel: { $command }

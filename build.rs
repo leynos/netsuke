@@ -231,6 +231,7 @@ fn emit_rerun_directives() {
     println!("cargo:rerun-if-changed=src/host/pattern.rs");
     println!("cargo:rerun-if-changed=src/shell_selection/mod.rs");
     println!("cargo:rerun-if-changed=src/shell_selection/built_in/mod.rs");
+    println!("cargo:rerun-if-changed=src/shell_selection/host_path/mod.rs");
     println!("cargo:rerun-if-changed=src/shell_selection/name/mod.rs");
     println!("cargo:rerun-if-changed=src/shell_selection/selection/mod.rs");
     // Cargo supplies package metadata, TARGET, and PROFILE itself. Watching

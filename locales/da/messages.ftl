@@ -542,3 +542,37 @@ status.tool.check = Kontrol
 config.discovery.dangling_link = symlinkets mål mangler.
 config.discovery.present_without_layer = posten findes, men gav ingen konfigurationslag.
 config.discovery.inspection_failed = posten kunne ikke undersøges.
+
+# Pålidelig shell-opløsning. Selector-tokens er diagnostiske identifikatorer med små bogstaver; prosaen omkring dem oversættes, og pladsholderne indeholder programgenererede fragmenter, hvis interne ord forbliver identifikatorer.
+shell_selection.unknown = Shellen "{ $name }" er hverken en indbygget shell eller en shell, som operatøren har erklæret.
+shell_selection.unsupported = Den indbyggede shell "{ $name }" understøttes ikke på denne vært.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Den pålidelige PATH er ikke angivet, så shellen "{ $name }" kan ikke opløses.
+    [no_admissible] Ingen PATH-opslag er en tilladelig absolut mappe, så shellen "{ $name }" kan ikke opløses. Oversprungne PATH-opslag: { $skipped }.
+    [not_on_search_path] Den kørbare fil "{ $executable }" til shellen "{ $name }" findes ikke i nogen tilladelig PATH-mappe. Oversprungne PATH-opslag: { $skipped }. Første ubrugelige opslag: { $first_unusable }.
+    [system_location_directory] Den pålidelige Windows PowerShell-placering til shellen "{ $name }" er ikke tilgængelig på denne vært.
+    [system_location_missing] Den pålidelige Windows PowerShell-kørbare fil til shellen "{ $name }" mangler på { $expected }.
+    [system_location_not_regular] Den pålidelige Windows PowerShell-sti til shellen "{ $name }" er ikke en almindelig fil: { $expected }.
+    [system_location_inspection] Den pålidelige Windows PowerShell-sti til shellen "{ $name }" kunne ikke undersøges.
+    [missing] Den kørbare fil "{ $executable }" til shellen "{ $name }" findes ikke.
+    [unusable] Den kørbare fil "{ $executable }" til shellen "{ $name }" kan ikke køres: { $reason }.
+    [unsafe_name] Den kørbare fil "{ $executable }" til shellen "{ $name }" er ikke et sikkert Windows-filnavn.
+   *[inspection] Undersøgelsen af den kørbare fil "{ $executable }" til shellen "{ $name }" mislykkedes.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Shell-definitionen ved { $key } benævner "{ $name }", som er en indbygget shell.
+    [duplicate] Shell-definitionen ved { $key } benævner "{ $name }", som en tidligere definition allerede erklærer.
+   *[spelling] Shell-definitionen ved { $key } benævner "{ $name }", men dens kørbare fil er ikke en gyldig stavemåde på denne vært.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Værdien af { $variable } er ikke gyldig Unicode.
+    [nul] Værdien af { $variable } indeholder et NUL-tegn.
+   *[empty] Værdien af { $variable } er tom.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Opslag { $index } i { $variable } er tomt efter fjernelse af mellemrum og tabulatorer.
+   *[malformed] Opslag { $index } i { $variable } er ikke en gyldig udvidelse.
+}
+shell_selection.help.registry = Vælg en indbygget shell, der understøttes på denne vært ({ $builtins }), eller erklær en med konfigurationsnøglen [[shells]].
+shell_selection.help.install = Installer det program, som shellen benævner, eller peg definitionen mod en absolut kørbar fil med konfigurationsnøglen [[shells]].
+shell_selection.help.environment = Vis opslagene i { $variable }, nummereret fra nul, med: { $command }
