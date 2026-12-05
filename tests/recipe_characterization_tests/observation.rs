@@ -27,7 +27,7 @@ use crate::ledger::{Lowered, Observed, Row};
 mod classify;
 
 use classify::classify_load;
-pub use classify::classify_lower;
+pub use classify::{classify_lower, load_manifest};
 
 /// The environment reader every corpus manifest loads against.
 ///
@@ -391,13 +391,4 @@ pub fn lower(yaml: &str) -> Result<std::result::Result<BuildGraph, crate::ledger
         Ok(graph) => Ok(Ok(graph)),
         Err(error) => Ok(Err(classify_lower("<generated>", &error)?)),
     }
-}
-
-/// Load one manifest with the corpus's empty environment.
-///
-/// # Errors
-///
-/// Returns an error when the manifest does not load.
-pub fn load_manifest(yaml: &str) -> Result<netsuke::ast::NetsukeManifest> {
-    manifest::from_str_with_env(yaml, &empty_env()).context("a generated manifest should load")
 }

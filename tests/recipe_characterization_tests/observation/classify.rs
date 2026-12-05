@@ -6,7 +6,7 @@
 //! it apart from observation keeps both files small, and it is the only place
 //! that interprets an error's text.
 
-use anyhow::{Error, Result, bail};
+use anyhow::{Context as _, Error, Result, bail};
 use netsuke::ir::IrGenError;
 
 use crate::ledger::{LoadRejection, LowerRejection};
@@ -106,4 +106,14 @@ fn is_isolate_or_format(character: char) -> bool {
         character,
         '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{200B}'..='\u{200D}' | '\u{FEFF}'
     )
+}
+
+/// Load one manifest with the corpus's empty environment.
+///
+/// # Errors
+///
+/// Returns an error when the manifest does not load.
+pub fn load_manifest(yaml: &str) -> anyhow::Result<netsuke::ast::NetsukeManifest> {
+    netsuke::manifest::from_str_with_env(yaml, &crate::observation::empty_env())
+        .context("a generated manifest should load")
 }

@@ -18,6 +18,11 @@ use crate::ledger::LowerRejection;
 
 #[path = "selection_model/cycles.rs"]
 mod cycles;
+#[path = "selection_model/limits.rs"]
+mod limits;
+
+pub use limits::MAX_REPORTED_SELECTOR_NAMES;
+use limits::bounded_sample;
 #[path = "selection_model/from_ast.rs"]
 mod from_ast;
 
@@ -189,16 +194,7 @@ impl ModelManifest {
                     body: body.clone(),
                 },
             )),
-            _ => {
-                let mut sorted = names.clone();
-                sorted.sort();
-                // The diagnostic carries a bounded sample, not the whole
-                // selector: `IrGenError::MultipleRules` retains at most
-                // `MAX_REPORTED_SELECTOR_NAMES` sorted names, duplicates
-                // included, and states the omitted count in its message.
-                sorted.truncate(MAX_REPORTED_SELECTOR_NAMES);
-                Some(Selection::MultipleRules(sorted))
-            }
+            _ => Some(Selection::MultipleRules(bounded_sample(names))),
         }
     }
 
@@ -324,13 +320,6 @@ pub fn intended_outcome(manifest: &ModelManifest) -> IntendedOutcome {
         IntendedOutcome::Error(ModelError::Cycle(path))
     })
 }
-
-/// How many rule names `IrGenError::MultipleRules` retains.
-///
-/// The production constant is crate-private, so this mirrors the published
-/// bound rather than importing it; `selector_names_are_bounded` pins that the
-/// two still agree for a long selector.
-pub const MAX_REPORTED_SELECTOR_NAMES: usize = 8;
 
 /// One outcome class of the model, for the coverage census.
 ///
