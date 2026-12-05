@@ -10883,13 +10883,13 @@ hidden-output override as an ordinary one; the override goes on the hidden
 statement, and the gates stay in its implicit-dependency slot. The eligibility
 preflight lives in `src/ninja_gen/validation/hidden_output.rs` and is called at
 the same position in the two writers, so an ineligible opted-in edge reports
-`HiddenOutputUnavailable` rather than being masked by another fault. In the
-string writer, `generate_into_with_binding` runs it first, before path
-validation, the reserved-namespace check, console scheduling, and the
-`DyndepFilesRequired` refusal. In `generate_bundle_inner` the path-character
-and reserved-path checks run first and the preflight follows, because the
-bundle writer must reject a path Ninja could not represent before it renders
-any statement.
+`HiddenOutputUnavailable` rather than being masked by another fault. Both
+writers run the action-identifier check first; the eligibility preflight
+follows it and the console-scheduling check. In the string writer,
+`generate_into_with_binding` then validates paths and reserved names, while
+`generate_bundle_inner` runs those two checks before the eligibility preflight,
+because the bundle writer must reject a path Ninja could not represent before
+it renders any statement.
 
 Generated bundles need Ninja 1.10 or newer only when a serial direct-dependency
 list has at least two items and therefore needs staged ordering; parallel lists

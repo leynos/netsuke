@@ -340,10 +340,13 @@ observation.
   encoding. This keeps one insertion point for scalar commands, command lists,
   scripts, isolated subshells, and the isolated PowerShell parent, and it means
   no failure-attribution index moves.
-- Ineligible edges are refused by one graph preflight run first in both writers,
+- Ineligible edges are refused by one graph preflight run early in both writers,
   so an ineligible action reports the typed error before path, reserved-name,
   console, or dyndep checks can mask it. Alternative: refuse per edge while
-  rendering (partial output, two writers to keep in step).
+  rendering (partial output, two writers to keep in step). The rebase onto the
+  current `#1166` head moved the preflight behind that branch's new
+  action-identifier check; the relative order of the other checks is unchanged,
+  and the developers' guide states the order each writer now uses.
 - The new `NinjaGenError` variant uses a plain English `#[error(...)]` message
   rather than a Fluent key, matching the recent command-list variants. A Fluent
   key would require synchronized entries in every catalogue, which is a
