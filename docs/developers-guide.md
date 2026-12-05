@@ -2521,15 +2521,15 @@ the declared count, so a shape change cannot leave an oversubscribed job behind.
 
 Table: CI lane runner shapes and concurrency settings.
 
-| Lane                                  | Runner                            | Concurrency configuration                                                        |
-| ------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
-| `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                |
-| `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                   |
-| `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                             |
-| `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204` | `BUILD_JOBS=-j 2`                                                                |
-| `release.yml` `build-linux`           | `ubicloud-standard-2-ubuntu-2404` | caller-selected packaging runner; no sccache                                     |
-| `ci-windows.yml` `lint-windows`       | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4` |
-| `ci-windows.yml` `build-test-windows` | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4` |
+| Lane                                  | Runner                            | Concurrency configuration                                                                |
+| ------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
+| `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                        |
+| `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                           |
+| `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                                     |
+| `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204` | `BUILD_JOBS=-j 2`                                                                        |
+| `release.yml` `build-linux`           | `ubicloud-standard-2-ubuntu-2404` | caller-selected packaging runner, `ubuntu-24.04` on the pull-request dry run; no sccache |
+| `ci-windows.yml` `lint-windows`       | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4`         |
+| `ci-windows.yml` `build-test-windows` | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4`         |
 
 #### The fork arm on the pull-request lanes
 
@@ -2594,16 +2594,24 @@ earlier step failed: a fallback skips the report in both states, and every
 other case runs it.
 
 Every other Ubicloud lane keeps its plain label, and the contract asserts that
-too, so the expression does not spread by imitation. `coverage-upload` is push
-and dispatch only. Both jobs in `coverage-pr-submit.yml` trigger on
-`workflow_run`, which runs in this repository's context whatever the
-originating pull request was, so no fork ever selects their runner.
-`release.yml` `build-linux` is called rather than triggered.
+too, so the expression does not spread by imitation. The one exception is
+`release.yml` `build-linux`, whose `runner` input is a second expression-based
+choice: `needs.metadata.outputs.dry_run == 'true'` selects `ubuntu-24.04` for
+the pull-request dry run and `ubicloud-standard-2-ubuntu-2404` for a real
+release. `coverage-upload` is push and dispatch only. Both jobs in
+`coverage-pr-submit.yml` trigger on `workflow_run`, which runs in this
+repository's context whatever the originating pull request was, so no fork ever
+selects their runner. `release.yml` `build-linux` is called rather than
+triggered.
 
 The table above records the runner this repository's own branches get. Every
 rule that sizes a lane reads that arm, through `owned_runner` in
 `tests/workflow_contracts/fork_fallback.py`: a fork's run is a GitHub-hosted
-fallback whose shape the worker bounds deliberately do not govern.
+fallback whose shape the worker bounds deliberately do not govern. For
+`build-linux`, `owned_runner` also resolves the dry-run arm through
+`dry_run_runner_arms` in `tests/workflow_contracts/actions_expressions.py`, and
+`tests/workflow_contracts/release_dry_run_runner_test.py` holds the dry-run
+runner contract.
 
 Keep the continuation at the same indent as the first line. A more-indented
 line inside a folded scalar keeps its break, so the expression arrives with a
@@ -5566,22 +5574,22 @@ shape would buy nothing and Ubicloud has no single-vCPU option to buy it with.
 
 Table: runner placement for every repository-owned job.
 
-| Workflow and job                             | Runner                            | Reason                                  |
-| -------------------------------------------- | --------------------------------- | --------------------------------------- |
-| `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404` | Linux merge gate, escalated on evidence |
-| `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404` | Linux merge gate                        |
-| `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404` | Same instrumented workload as the gate  |
-| `netsukefile-test.yml` `netsukefile`         | `ubicloud-standard-2-ubuntu-2204` | Deliberate Ubuntu 22.04 compatibility   |
-| `release.yml` `build-linux`                  | `ubicloud-standard-2-ubuntu-2404` | Linux packaging and the dry-run gate    |
-| `ci-windows.yml` `lint-windows`              | `windows-latest`                  | No Ubicloud Windows image               |
-| `ci-windows.yml` `build-test-windows`        | `windows-latest`                  | No Ubicloud Windows image               |
-| `release.yml` `build-windows`                | `windows-latest`                  | No Ubicloud Windows image               |
-| `release.yml` `windows-native-recipe-smoke`  | `windows-latest`                  | No Ubicloud Windows image               |
-| `release.yml` `build-macos` (x86_64)         | `macos-15-intel`                  | No Ubicloud macOS image                 |
-| `release.yml` `build-macos` (aarch64)        | `macos-15`                        | No Ubicloud macOS image                 |
-| `release.yml` `metadata`                     | `ubuntu-latest`                   | API-bound administrative job            |
-| `release.yml` `release`                      | `ubuntu-latest`                   | API-bound publication job               |
-| `delayed-pr-comment.yml` `delay_and_comment` | `ubuntu-latest`                   | Not developer-blocking                  |
+| Workflow and job                             | Runner                            | Reason                                           |
+| -------------------------------------------- | --------------------------------- | ------------------------------------------------ |
+| `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404` | Linux merge gate, escalated on evidence          |
+| `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404` | Linux merge gate                                 |
+| `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404` | Same instrumented workload as the gate           |
+| `netsukefile-test.yml` `netsukefile`         | `ubicloud-standard-2-ubuntu-2204` | Deliberate Ubuntu 22.04 compatibility            |
+| `release.yml` `build-linux`                  | `ubicloud-standard-2-ubuntu-2404` | Linux packaging; the dry run uses `ubuntu-24.04` |
+| `ci-windows.yml` `lint-windows`              | `windows-latest`                  | No Ubicloud Windows image                        |
+| `ci-windows.yml` `build-test-windows`        | `windows-latest`                  | No Ubicloud Windows image                        |
+| `release.yml` `build-windows`                | `windows-latest`                  | No Ubicloud Windows image                        |
+| `release.yml` `windows-native-recipe-smoke`  | `windows-latest`                  | No Ubicloud Windows image                        |
+| `release.yml` `build-macos` (x86_64)         | `macos-15-intel`                  | No Ubicloud macOS image                          |
+| `release.yml` `build-macos` (aarch64)        | `macos-15`                        | No Ubicloud macOS image                          |
+| `release.yml` `metadata`                     | `ubuntu-latest`                   | API-bound administrative job                     |
+| `release.yml` `release`                      | `ubuntu-latest`                   | API-bound publication job                        |
+| `delayed-pr-comment.yml` `delay_and_comment` | `ubuntu-latest`                   | Not developer-blocking                           |
 
 `ubicloud-standard-2` alone would also select Ubuntu 24.04 today, but naming
 the image keeps a change to Ubicloud's default from silently moving compiled

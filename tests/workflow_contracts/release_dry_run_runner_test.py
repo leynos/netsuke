@@ -27,6 +27,9 @@ def test_release_dry_run_builds_linux_on_a_github_hosted_runner() -> None:
     assert dry_run in GITHUB_HOSTED_LABELS, (
         f"a dry run must run on a GitHub-hosted runner, got {dry_run!r}"
     )
+    assert dry_run.startswith("ubuntu-"), (
+        f"a dry run's Linux builds need an Ubuntu runner, got {dry_run!r}"
+    )
     assert real == UBICLOUD_DEFAULT_LABEL, (
         f"a real release keeps its Ubicloud runner, got {real!r}"
     )
