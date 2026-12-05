@@ -2252,6 +2252,13 @@ runs prove the failure boundary before any job receives release permissions.
     and the
     [release-admission observability
     guidance](developers-guide.md#release-admission-observability).
+  - Remaining: the evidence manifest carries the history-scan,
+    candidate-package, and six downstream-canary results; the other required
+    gates arrive with 9.4.1. Admission does not yet recompute each staged
+    archive's SHA-256 or compare it with its `.sha256` sidecar and a manifest
+    digest. `verify-release-inventory` checks the draft release's assets only
+    after both publishers have run. Until both land, the success criterion's
+    three-way digest agreement is unmet, so this item stays open.
   - See [RFC 0005 §Phase 4: Turn on
     admission](rfcs/rfc-0005-harden-release-integrity-and-admission.md#phase-4-turn-on-admission).
   - Success: no job with publication permission can run before successful
