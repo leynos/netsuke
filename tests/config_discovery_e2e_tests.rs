@@ -260,3 +260,141 @@ proptest! {
         prop_assert!(result.is_ok(), "{result:?}");
     }
 }
+
+/// Write a `depth`-file TOML `extends` chain and return the entry path.
+///
+/// `link_0` is the root ancestor and carries `root_body`, each later link
+/// extends the one before it, and `config.toml` extends the last link. The
+/// chain contains exactly `depth` files including the entry.
+fn write_extends_chain(
+    dir: &std::path::Path,
+    depth: usize,
+    root_body: &str,
+) -> Result<std::path::PathBuf> {
+    ensure!(depth >= 1, "a chain contains at least the entry file");
+    for index in 0..depth - 1 {
+        let body = if index == 0 {
+            root_body.to_owned()
+        } else {
+            format!("extends = \"link_{}.toml\"\n", index - 1)
+        };
+        test_fs::write(dir.join(format!("link_{index}.toml")), body)
+            .with_context(|| format!("write chain link {index}"))?;
+    }
+    let entry = if depth <= 1 {
+        root_body.to_owned()
+    } else {
+        format!("extends = \"link_{}.toml\"\n", depth - 2)
+    };
+    test_fs::write(dir.join("config.toml"), entry).context("write chain entry")?;
+    Ok(dir.join("config.toml"))
+}
+
+/// Settings written to a generated chain's root ancestor.
+#[derive(Clone, Copy)]
+enum RootBody {
+    /// An empty file.
+    Empty,
+    /// `json = true`, so the graph response is structured JSON.
+    Json,
+}
+
+impl RootBody {
+    /// Return this variant's TOML body.
+    const fn as_toml(self) -> &'static str {
+        match self {
+            Self::Empty => "",
+            Self::Json => "json = true\n",
+        }
+    }
+}
+
+/// Run the binary's graph workflow with an `extends` chain of `depth` files.
+///
+/// The child runs from a fresh workspace with the chain as `--config`.
+fn run_graph_with_chain(depth: usize, body: RootBody) -> Result<std::process::Output> {
+    let context = format!("a {depth}-file extends chain");
+    let temp = workspace(&context)?;
+    let entry = write_extends_chain(temp.path(), depth, body.as_toml())?;
+    let workspace_path = utf8_workspace_path(&temp)?;
+    isolated_netsuke_command(&workspace_path)
+        .arg("--config")
+        .arg(&entry)
+        .arg("graph")
+        .output()
+        .with_context(|| format!("run graph with {context}"))
+}
+
+/// A chain exactly at the upstream limit completes the binary workflow.
+///
+/// `OrthoConfig` v0.12.0 bounds one `extends` chain at `MAX_EXTENDS_DEPTH`
+/// files, counting the entry file, so the admitted boundary is proven through
+/// the real binary.
+#[test]
+fn a_chain_at_the_extends_limit_completes_the_binary_workflow() -> Result<()> {
+    let output = run_graph_with_chain(ortho_config::MAX_EXTENDS_DEPTH, RootBody::Json)?;
+    ensure!(
+        output.status.success(),
+        "a chain at the limit should complete the workflow: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // The root ancestor's `json = true` must reach the merged configuration,
+    // so the graph response is JSON rather than the DOT rendering.
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let response: Value =
+        serde_json::from_str(&stdout).with_context(|| format!("parse graph JSON: {stdout}"))?;
+    ensure!(
+        response.get("schema_version").is_some(),
+        "the ancestor's json setting should select the structured response: {stdout}"
+    );
+    Ok(())
+}
+
+/// A chain one file past the upstream limit fails the binary workflow.
+///
+/// The process must exit non-zero and name the limit on standard error, so an
+/// operator sees why a previously accepted configuration no longer loads.
+#[test]
+fn a_chain_past_the_extends_limit_fails_the_binary_workflow() -> Result<()> {
+    let output = run_graph_with_chain(ortho_config::MAX_EXTENDS_DEPTH + 1, RootBody::Empty)?;
+    ensure!(
+        !output.status.success(),
+        "a chain past the limit must fail the workflow"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    ensure!(
+        stderr.contains("extends chain exceeds the maximum depth of 64 files"),
+        "the failure should name the limit: {stderr}"
+    );
+    Ok(())
+}
+
+/// A missing `NETSUKE_CONFIG` file fails despite a valid project file.
+///
+/// The explicit selector is a deliberate choice, so a missing file is fatal
+/// even when `.netsuke.toml` would otherwise load. The process must exit
+/// non-zero and name the missing selector path.
+#[test]
+fn a_missing_environment_selector_fails_despite_a_valid_project_file() -> Result<()> {
+    let temp = workspace("missing environment selector")?;
+    test_fs::write(temp.path().join(".netsuke.toml"), "jobs = 1\n")
+        .context("write valid project configuration")?;
+    let missing = temp.path().join("missing.toml");
+    let workspace_path = utf8_workspace_path(&temp)?;
+    let output = isolated_netsuke_command(&workspace_path)
+        .env("NETSUKE_CONFIG", &missing)
+        .arg("graph")
+        .output()
+        .context("run graph with a missing NETSUKE_CONFIG")?;
+
+    ensure!(
+        !output.status.success(),
+        "a missing NETSUKE_CONFIG must fail despite a valid project file"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    ensure!(
+        stderr.contains("missing.toml"),
+        "the failure should name the missing selector path: {stderr}"
+    );
+    Ok(())
+}

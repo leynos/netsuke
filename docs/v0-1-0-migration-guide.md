@@ -34,6 +34,7 @@ sections that match the features they use.
 | Required                                   | Backtick substitutions             | Move markers out of the newly rejected nesting; see [the section below](#backtick-substitutions-restore-their-owning-region). |
 | Review if enabled                          | Large `foreach` expansions         | Raise `manifest_expanded_bytes` if retained clones exceed 256 MiB.                                                            |
 | Review if enabled                          | Delayed path-placeholder expansion | Raise `manifest_rendered_manifest_bytes` if expanded `{{ ins }}`/`{{ outs }}` path lists exceed the 16 MiB default.           |
+| Required                                   | `extends` chains                   | Flatten any chain longer than 64 files; a longer chain now fails to load.                                                     |
 
 _Table 1: migration obligations for the beta series and console-pool option._
 
@@ -404,6 +405,22 @@ across manifests. The ceilings are fixed and apply to discovery and build
 rendering alike; they are covered under
 [resource budgets](users-guide.md#resource-budgets) alongside the existing
 manifest-evaluation limits.
+
+## Bound `extends` chains
+
+A configuration file's `extends` chain may now name at most 64 files, counting
+the file that starts it. The limit arrives with the OrthoConfig 0.12.0
+dependency upgrade; earlier releases loaded chains of any length. A chain that
+exceeds the limit fails before the excess file is read, with a diagnostic that
+names the limit and the chain admitted so far.
+
+An explicitly selected chain (`--config` or `NETSUKE_CONFIG`) and a project or
+user configuration chain fail the load when they exceed the limit. A chain
+reached only through the dependency's automatic candidate walk is not fatal by
+itself: when no candidate loads, discovery reports the first retained failure,
+which may belong to a different candidate. Flatten any chain longer than 64
+files: merge inherited values into fewer files, or remove a link that no longer
+carries settings.
 
 ## Declare the manifest schema version
 

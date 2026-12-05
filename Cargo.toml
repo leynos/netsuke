@@ -164,7 +164,7 @@ url = "^2.5.0"
 # `build` or `dev` one. See docs/developers-guide.md, "Mutation-testing
 # workflow contract tests".
 mutants = "0.0.4"
-ortho_config = { version = "0.10.0", features = ["serde_json"] }
+ortho_config = { version = "0.12.0", features = ["serde_json"] }
 sys-locale = "0.3.2"
 unicode-width = "0.2.1"
 
@@ -179,7 +179,7 @@ camino = { version = "1.2.0", features = ["serde1"] }
 clap = { version = "4.5.0", features = ["derive"] }
 clap_complete = "4.5.0"
 clap_mangen = "0.3.0"
-ortho_config = { version = "0.10.0", features = ["serde_json"] }
+ortho_config = { version = "0.12.0", features = ["serde_json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "1"

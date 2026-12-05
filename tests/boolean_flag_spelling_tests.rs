@@ -1,6 +1,6 @@
 //! Process-level contracts for the spelling of boolean command-line flags.
 //!
-//! `ortho_config` 0.10.0 taught its *generated* parsers to accept
+//! `ortho_config` 0.12.0 taught its *generated* parsers to accept
 //! `--flag=<BOOL>` with an optional value. Netsuke does not use a generated
 //! parser: `src/cli/command.rs` declares every boolean as a plain
 //! `#[arg(long)]` switch. These tests therefore record preservation, not new
@@ -193,7 +193,7 @@ struct Rejected<'a> {
 ///
 /// Clap reports too many values, so the process exits 2 and names the switch
 /// and the value it saw. `--flag=` carries no value at all, so `ortho_config`
-/// 0.10.0 drops the empty `InvalidValue` from the Fluent arguments and the
+/// 0.12.0 drops the empty `InvalidValue` from the Fluent arguments and the
 /// message cannot resolve `$value`; without the restoration in
 /// `src/cli/localization/mod.rs` those cases log a missing-translation warning
 /// and print clap's untranslated text. The German cases would also pass if the

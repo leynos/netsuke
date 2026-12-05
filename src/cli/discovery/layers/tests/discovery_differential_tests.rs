@@ -9,9 +9,13 @@
 
 use super::super::super::paths::{FailingPathNormalizer, FsPathNormalizer, PathNormalizer};
 use super::super::{ProjectIdentity, ProjectKey, config_discovery, first_automatic_chain};
+use crate::cli::discovery::event_assertions::{EventAssertion, capture_events, find_event};
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
-use ortho_config::{ConfigDiscovery, DiscoveryLayersOutcome, MapEnv, MergeLayer, SharedEnvSource};
+use ortho_config::{
+    ConfigDiscovery, DiscoveryLayersOutcome, MapEnv, MergeLayer, SharedEnvSource,
+    load_config_file_as_chain,
+};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
@@ -149,6 +153,75 @@ fn malformed_configuration_matches_ortho_discovery() -> Result<()> {
     ensure!(
         legacy == restricted,
         "both traversals must report the same load failure"
+    );
+    Ok(())
+}
+
+/// A discarded automatic-chain error emits one bounded telemetry event.
+///
+/// The malformed user candidate is retained as an optional error while the
+/// system candidate loads, which is exactly the discard path the event
+/// describes. The assertions pin the bounded fields and prove the event carries
+/// neither the candidate path nor the parse-error text. Sensitivity was
+/// checked by temporarily adding the error's `Display` to the event, which
+/// makes this test fail.
+#[test]
+fn discarded_automatic_chain_errors_emit_a_bounded_event() -> Result<()> {
+    let temp = tempdir().context("create temp dir")?;
+    let project_dir = temp.path().join("project");
+    let xdg_home = temp.path().join("xdg-home");
+    let system = temp.path().join("system");
+    test_support::fs::create_dir(&project_dir).context("create project dir")?;
+    test_support::fs::create_dir_all(xdg_home.join("netsuke")).context("create xdg config dir")?;
+    let malformed = xdg_home.join("netsuke/config.toml");
+    test_support::fs::write(&malformed, "jobs = [\n").context("write malformed user config")?;
+    test_support::fs::create_dir_all(system.join("netsuke")).context("create system config dir")?;
+    test_support::fs::write(system.join("netsuke/config.toml"), "jobs = 3\n")
+        .context("write system config")?;
+
+    // Deriving both the formatted error and its source text from the same
+    // loader the walk uses keeps the absence assertions specific: a leaked
+    // path or parse message would contain one of them.
+    let load_error = load_config_file_as_chain(&malformed)
+        .err()
+        .context("the malformed candidate should fail to load")?;
+    let formatted_error = load_error.to_string();
+    let source_text = std::error::Error::source(load_error.as_ref())
+        .map(ToString::to_string)
+        .context("the file error should carry its parse source")?;
+    let source_fragment = source_text
+        .lines()
+        .next()
+        .context("the parse source should have text")?;
+
+    let mut env = MapEnv::new();
+    env.insert("HOME", temp.path().join("absent").into_os_string());
+    env.insert("XDG_CONFIG_HOME", xdg_home.as_os_str());
+    env.insert("XDG_CONFIG_DIRS", system.as_os_str());
+    let discovery = config_discovery(Some(&project_dir), Arc::new(env));
+    let normalizer = FsPathNormalizer;
+    let identity = ProjectIdentity::new(&normalizer, None);
+
+    let ((layers, _), events) = capture_events(|| first_automatic_chain(&discovery, &[], identity))
+        .map_err(|error| anyhow::anyhow!("restricted walk failed: {error:?}"))?;
+
+    ensure!(
+        !layers.is_empty(),
+        "the later system candidate should load despite the malformed user candidate"
+    );
+    let event = find_event(&events, "discarded a candidate load error")?;
+    EventAssertion::new(event, &malformed).ensure_private_event_fields(&formatted_error)?;
+    ensure!(
+        !event.contains(source_fragment),
+        "the event must not carry parse-error text: {event}"
+    );
+    ensure!(
+        event.contains("error_category=\"file\""),
+        "the discarded error should report its bounded category: {event}"
+    );
+    ensure!(
+        event.contains("authority=\"automatic_chain\""),
+        "the event should name the automatic walk as its authority: {event}"
     );
     Ok(())
 }

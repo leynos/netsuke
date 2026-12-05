@@ -42,14 +42,17 @@ pub(super) fn describe_metrics() {
 /// stable `other` label rather than leaking error text into telemetry. A file
 /// error that carries a candidate-failure marker reports that marker's closed
 /// reason, so the three fail-closed user-scope branches stay distinguishable
-/// from a generic load failure.
-fn error_category(error: &OrthoError) -> &'static str {
+/// from a generic load failure. The upstream `extends` depth bound reports
+/// `extends_depth`, so a rejected chain is distinguishable from a generic
+/// file failure.
+pub(super) fn error_category(error: &OrthoError) -> &'static str {
     match error {
         OrthoError::File { source, .. } => {
             candidate_failure(source.as_ref()).map_or("file", candidate_failure_label)
         }
         OrthoError::Validation { .. } => "validation",
         OrthoError::CyclicExtends { .. } => "cyclic_extends",
+        OrthoError::ExtendsDepthExceeded { .. } => "extends_depth",
         OrthoError::CliParsing(_) => "cli_parsing",
         OrthoError::Gathering(_) => "gathering",
         OrthoError::Merge { .. } => "merge",
@@ -296,6 +299,7 @@ mod tests {
                     | "probe_failed"
                     | "validation"
                     | "cyclic_extends"
+                    | "extends_depth"
                     | "cli_parsing"
                     | "gathering"
                     | "merge"
@@ -342,6 +346,21 @@ mod tests {
             error_category(error),
             "file",
             "an ordinary load failure must not claim a candidate-failure category"
+        );
+    }
+
+    /// The upstream `extends` depth bound reports its own closed category.
+    #[test]
+    fn extends_depth_failures_report_the_extends_depth_category() {
+        let error = OrthoError::ExtendsDepthExceeded {
+            limit: ortho_config::MAX_EXTENDS_DEPTH,
+            chain: "a.toml -> b.toml".to_owned(),
+        };
+
+        assert_eq!(
+            error_category(&error),
+            "extends_depth",
+            "a depth-bound rejection must not collapse into the generic file category"
         );
     }
 

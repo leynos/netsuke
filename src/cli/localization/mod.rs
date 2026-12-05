@@ -53,7 +53,7 @@ const EMPTY_VALUE_TEXT: &str = "''";
 
 /// Restores the empty value that `ortho_config` drops from clap's context.
 ///
-/// `ortho_config` 0.10.0 omits every empty context value when it builds the
+/// `ortho_config` 0.12.0 omits every empty context value when it builds the
 /// localization arguments, and `clap` reports `--flag=` as `TooManyValues` with
 /// an empty `InvalidValue`. Formatting `clap-error-too-many-values` therefore
 /// cannot resolve `$value`: the adapter logs a missing-translation warning and

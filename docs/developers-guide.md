@@ -7301,7 +7301,7 @@ by `release_help_identifiers_are_netsuke_declared_not_generated` in
 `src/cli/release_help/metadata_tests/mod.rs`. A new derived field, or a new
 upstream metadata change, is expected to reach one of them.
 
-The root synopsis is cleared for the same reason. `ortho_config` 0.10.0's
+The root synopsis is cleared for the same reason. `ortho_config` 0.12.0's
 derive defaults `synopsis_id` to a generated `<app>-usage` identifier that no
 catalogue declares, so `cargo-orthohelp` rendered `[missing: netsuke-usage]`
 into the manual page. `ReleaseHelpCli::try_get_doc_metadata` sets the root
@@ -7348,7 +7348,7 @@ workflow does not fall back to compiling the tool from source. The cache entry
 owns `~/.cargo/bin`, and its key includes the tool version and pinned
 `rust-build-release` revision because that action provisions `cargo-binstall`
 there. Only cargo-orthohelp 0.9.1 and later publish the required assets, and
-the lane pins 0.10.0; see [leynos/ortho-config#479][ortho-config-479],
+the lane pins 0.12.0; see [leynos/ortho-config#479][ortho-config-479],
 [leynos/ortho-config#480][ortho-config-480].
 
 Three workflow and cache contracts hold this boundary. The Rust
@@ -7406,13 +7406,13 @@ unit tests, and `rstest-bdd` release-help scenarios.
 
 ### The Windows nested build in the release workflow
 
-`cargo-orthohelp` 0.10.0 compiles a bridge binary at generation time, so
-`Generate release help` now runs a nested host Cargo build that 0.9.1 did not.
-On Windows, that nested build resolves `link.exe` through `PATH`, and every
-Bash step on the lane starts with Git's `/usr/bin` ahead of Visual Studio,
-whose coreutils `link` answers first and fails with "extra operand". The
-release binary has already linked successfully by then, so the fault surfaces
-only on the Windows lanes and nothing else in the job catches it.
+Since `cargo-orthohelp` 0.10.0, generation compiles a bridge binary, so
+`Generate release help` runs a nested host Cargo build that 0.9.1 did not. On
+Windows, that nested build resolves `link.exe` through `PATH`, and every Bash
+step on the lane starts with Git's `/usr/bin` ahead of Visual Studio, whose
+coreutils `link` answers first and fails with "extra operand". The release
+binary has already linked successfully by then, so the fault surfaces only on
+the Windows lanes and nothing else in the job catches it.
 
 `.github/workflows/build-and-package.yml` therefore carries a
 `Configure MSVC for nested Cargo builds` step. It is Windows-only
@@ -8359,6 +8359,17 @@ the corpus small and the strategy structural.
 code. Keep fixture tests beside the fixture when they exercise a local
 invariant; use the `tests/build_tools_*.rs` integration crates when the
 assertion spans the application-facing sandbox or Makefile contract.
+
+`test_support` also carries a committed `Cargo.lock` snapshot. Cargo resolves
+the package through the workspace's root lock, so an ordinary build never
+rewrites the nested file. Regenerate it from the root lock's pins after a
+dependency change: copy `test_support/Cargo.toml` into a scratch directory,
+point its `netsuke` path dependency at the worktree, add an empty
+`[workspace]`/`[workspace.lints.clippy]` and a stub `src/lib.rs`, seed
+`Cargo.lock` from the root lock, run `cargo metadata --offline`, and copy the
+result back. Seeding from the root lock keeps every root pin and changes only
+packages whose resolved graphs really differ; a fresh resolution would also
+move unrelated packages to newer patch versions.
 
 ### Benchmark evidence
 
@@ -10427,6 +10438,13 @@ all valid inputs.
   and `src/cli/discovery/replay_proptests.rs` proves repeated
   discovery-diagnostic replays stay identical without re-reading the
   environment.
+- The `extends` depth bound is covered by
+  `src/cli/discovery/extends_proptests.rs`. The property samples depths from 1
+  to `MAX_EXTENDS_DEPTH + 2`; the deterministic sweep
+  `every_chain_depth_agrees_with_the_extends_limit` in
+  `src/cli/discovery/unit_tests.rs` visits every depth in the same range. Both
+  call the shared `assert_chain_depth_verdict` helper, so the sampled and
+  exhaustive cases cannot disagree about the boundary.
 
 #### Emission determinism suites
 
@@ -13371,7 +13389,7 @@ environment scalar but not from a quoted file value. The decision is recorded in
 
 #### Netsuke-owned user-scope pass
 
-`ortho_config` 0.10.0 assembles automatic candidates in the order
+`ortho_config` 0.12.0 assembles automatic candidates in the order
 `XDG_CONFIG_HOME`, `XDG_CONFIG_DIRS`, `APPDATA`/`LOCALAPPDATA`, then the home
 fallbacks, and stops at the first candidate that loads. A valid system file
 therefore suppresses `$HOME/.config/netsuke/config.toml` or
@@ -13517,12 +13535,28 @@ remains `outcome` alone.
 
 Re-check the user-path derivation on every `ortho_config` upgrade. The
 dependency's flat candidate order still places system scope before the home
-fallbacks, and `first_automatic_chain` still drops an optional candidate's load
-error when a later candidate succeeds; the user pass is what bounds both
-behaviours. The child-process regression matrix is Unix-only because it injects
-the XDG variables, so the `APPDATA` and `LOCALAPPDATA` branches are pinned by
-unit cases instead: they set the variables in the injected `TestEnv` and run on
-every platform.
+fallbacks, and `first_automatic_chain` discards each superseded optional
+candidate load error when a later candidate succeeds, logging each one at debug
+level through `log_discarded_candidate_errors` before returning the first
+loaded chain; the user pass is what bounds both behaviours. The event carries
+only the bounded `error_category` from `telemetry::error_category` and
+`authority="automatic_chain"`, with the message
+`discarded a candidate load error because a later candidate loaded`; it never
+carries a path or error text. The child-process regression matrix is Unix-only
+because it injects the XDG variables, so the `APPDATA` and `LOCALAPPDATA`
+branches are pinned by unit cases instead: they set the variables in the
+injected `TestEnv` and run on every platform.
+
+The `extends` chain is bounded separately from candidate selection.
+`ortho_config::MAX_EXTENDS_DEPTH` caps one chain at 64 files, counting the file
+that starts it, and the loader fails with `OrthoError::ExtendsDepthExceeded`
+before the file that would exceed the limit is read. The named 64- and 65-file
+cases and the deterministic depth sweep in `src/cli/discovery/unit_tests.rs`
+pin the boundary through Netsuke's explicit loader,
+`tests/config_discovery_e2e_tests.rs` pins it through the real binary, and a
+chain reached only through automatic discovery is reported through the first
+retained failure when no later candidate loads, so an earlier candidate's
+failure can mask a later chain's.
 
 `explicit_config_path_with_env` is the crate-internal seam for explicit
 config-file selection. It evaluates the precedence chain in this order:
@@ -13587,10 +13621,11 @@ bounded diagnostics produced by that resolution and by layer loading;
 The composition boundary records each file-layer discovery pass after the pure
 query returns. `DISCOVERY_TOTAL` has a bounded `outcome` label of `success` or
 `error`, and `DISCOVERY_DURATION` records the elapsed duration. A failed pass
-also emits a bounded `error_category` from the closed set `file`, `validation`,
-`cyclic_extends`, `cli_parsing`, `gathering`, `merge`, `aggregate`, and
-`other`. These metrics and events never include selectors, paths, or
-configuration values.
+also emits a bounded `error_category` from the closed set `file`,
+`dangling_link`, `present_without_layer`, `probe_failed`, `validation`,
+`cyclic_extends`, `extends_depth`, `cli_parsing`, `gathering`, `merge`,
+`aggregate`, and `other`. These metrics and events never include selectors,
+paths, or configuration values.
 
 The workspace's recorder-backed tests exercise both outcomes, the bounded
 failure classification, and the single duration sample through local

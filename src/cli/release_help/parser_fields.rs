@@ -129,6 +129,9 @@ pub(super) fn documented_clap_parser_field(
         examples: Vec::new(),
         links: Vec::new(),
         notes: Vec::new(),
+        // A parser-only selector describes no configuration field, so it makes
+        // no profile-exposure declaration.
+        profile_field: None,
     })
 }
 
