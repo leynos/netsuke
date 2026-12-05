@@ -228,3 +228,77 @@ the manifest path, and the manifest body cannot reach a label. The accompanying
 category only. The failure boundary classifies these rejections separately as
 `error_kind = "manifest_schema_version"`, reading the diagnostic's stable code
 rather than its localized message.
+
+## Amendments
+
+One amendment is recorded below. It corrects how manifest macros are bound and
+how that binding affects invocation telemetry; it changes neither the telemetry
+policy nor runtime behaviour. No separate ADR amends this record, so the Status
+section carries no `Amended by ADR-nnnn` banner; this dated entry is the record.
+
+### Amendment 1: macro binding routes and invocation telemetry (2026-12-05)
+
+The decision states, at lines 51–55, that macros reached through a template
+import "never reach `make_macro_fn`". That statement is inaccurate: it
+describes the direct import path only. The original text remains a historical
+record of the decision as accepted, and this entry supersedes the claim.
+
+Manifest macros are bound in two ways, and one render can use both.
+`register_macro_with_budget` installs each macro as an import declaration and
+as a same-named global function
+([`mod.rs`](../../src/manifest/jinja_macros/mod.rs)):
+
+- **Imported binding.** `register_macro_import` appends a
+  `{% from ... import ... %}` statement to the `MACRO_IMPORTS_GLOBAL` prelude.
+  `render_template_at` prepends the accumulated prelude to the outer template
+  source only. A call written in that outer template resolves to the imported
+  binding, which evaluates inside the render call and supports Jinja call
+  blocks.
+- **Global binding.** The same registration installs a callback built by
+  `make_macro_fn`
+  ([`invocation.rs`](../../src/manifest/jinja_macros/invocation.rs)) under the
+  macro's name with `Environment::add_function`. Compiled expressions resolve
+  to it directly. A macro body is compiled in its own template, which imports
+  no sibling manifest macro, so a call from that body to a manifest macro
+  imported later in the prelude also resolves to this global callback. The
+  7.1.3 characterization work pins that route as
+  `argument_shapes::a_later_import_is_reached_through_the_global` and records
+  the engine findings in `ADR-0090`; neither document is present in this
+  revision. [Roadmap item 7.1.3](../roadmap.md#71-seams-and-loader-options) is
+  the spike that produced them.
+
+At this revision the split is reproducible. Registering the called macro before
+the calling macro leaves the calling body on the imported binding: a plain call
+and a call block both render correctly, and only the template-render counter
+moves. Registering the called macro after the calling macro sends the body
+through the global callback: a plain call succeeds and increments
+`netsuke_manifest_macro_invocations_total`, while a call block fails with
+`InvalidOperation` and the message "cannot call this macro. template state went
+away."
+
+The failure follows from MiniJinja's state identity check. In the pinned
+MiniJinja 2.24.0, `Macro::call` rejects a macro whose recorded `state_id`
+differs from the active state's `id`
+([source](https://docs.rs/minijinja/2.24.0/src/minijinja/vm/macro_object.rs.html)).
+`make_macro_fn` renders the called macro's defining template into a fresh
+captured state, so a `caller` value created by the outer render belongs to a
+different state and fails that check when the invoked macro evaluates
+`caller()`. A plain call carries no caller value and is not affected.
+
+The rejected alternative at lines 136–140 assumes the metrics can answer
+whether a render's macro imports ran or fell back to compiled-expression
+invocation. They cannot, at that granularity. `has_macro_imports` records only
+whether the prelude exists, not which binding an individual call used. The
+invocation counter increments once for every execution of a `make_macro_fn`
+callback, whatever called it, so a macro-to-macro call made during a render can
+increment it. The aggregate counters therefore cannot classify the route of an
+individual render. The imported-macro test
+`imported_macro_render_does_not_emit_invocation_metrics` in
+[`macro_invocation_telemetry.rs`](../../src/manifest/tests/macro_invocation_telemetry.rs)
+pins the direct outer-template import call only; it does not exercise the
+macro-to-macro global route.
+
+The bounded, redacted telemetry decision is unchanged. The metric names,
+labels, redaction contract, and instrumentation boundaries this record accepted
+still hold. This amendment changes neither telemetry policy nor runtime
+behaviour, and it fixes no engine behaviour.
