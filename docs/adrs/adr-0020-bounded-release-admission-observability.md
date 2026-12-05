@@ -760,3 +760,39 @@ evidence digests are in the
 The shipped workflow now sets producer trust to `true` and continues to
 require the producer's bound digest and the results from the exact publishing
 candidate.
+
+## Addendum (2026-12-05) Canary completion times and the candidate boundary
+
+This addendum amends, and does not replace, the 2026-12-02 and 2026-12-04
+addenda.
+
+The producer stamped each downstream canary result with the manifest's issue
+time, because the provenance record carried no completion time. A rerun of
+failed jobs reuses a successful canary job's earlier artefact, so a new
+manifest could present an old canary result as fresh, and the verifier's
+24-hour window could not see its age. The provenance record now carries
+`completed_at`, the UTC second at which the canary's report phase ran, read
+from the runner's injected clock, and its schema is
+`netsuke.downstream-canary.provenance/v2`. A successful canary result keeps
+that time as its `observed_at`, exactly as the history-scan and
+candidate-package results keep theirs, and a record without a UTC completion
+time is a declared failure.
+
+The producer evidence is bounded by the candidate's author. Every producer job
+except the history scan executes candidate code: the canaries compile the
+candidate, running its build scripts, and its binary generates the Ninja graph
+the downstream gates run from; `package-crate` keeps `cargo package`
+verification, which compiles the candidate in the same way. A candidate whose
+code is hostile can therefore report a pass whatever harness surrounds it: it
+runs on the same runner before any result is read, and it decides which
+commands the gates execute. Pinning the canary action, the gate, and the
+producer to `job.workflow_sha` stops a reusable-workflow caller from
+substituting the harness's implementation, as the 2026-11-17 addendum records,
+but it does not authenticate evidence about a candidate against that
+candidate's own code. A reusable caller's candidate comes from the caller's
+repository, so that caller already controls both. The gate admits the evidence
+the workflow observed for the exact candidate. The evidence catches defects in
+a candidate written in good faith; it is not a sandbox for adversarial
+candidate code. Isolating it would need a privilege boundary between the
+candidate and the harness, such as a separate user or virtual machine, which
+the release jobs do not have.

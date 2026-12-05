@@ -10,9 +10,12 @@ job uploads one provenance record (``scripts/downstream_canary_provenance.py``
 owns its schema); this script reads them, decides one result per canary, and
 writes the schema-1 manifest ``_release_admission.manifest`` parses. A canary
 succeeds only when its job succeeded, its record is the expected schema and
-names that canary, it built this release's commit, and it passed. Anything
-else -- a missing or unreadable record, another candidate, a failed target --
-is declared as a failure, never omitted, so the verifier refuses it.
+names that canary, it built this release's commit, it passed, and it records
+the UTC time it completed. Anything else -- a missing or unreadable record,
+another candidate, a failed target, no completion time -- is declared as a
+failure, never omitted, so the verifier refuses it. A success keeps the
+record's completion time, so a later manifest cannot renew an earlier attempt's
+record past the verifier's freshness window.
 
 The script then publishes the manifest's SHA-256 to ``GITHUB_OUTPUT``. The job
 re-exports that value as a job output, and the admission job hands it to the
@@ -54,7 +57,7 @@ from _release_admission import (
 )
 
 #: The provenance schema the canary records are written in.
-PROVENANCE_SCHEMA = "netsuke.downstream-canary.provenance/v1"
+PROVENANCE_SCHEMA = "netsuke.downstream-canary.provenance/v2"
 #: The provenance outcome a passing canary reports.
 PASSED = "passed"
 #: The artefact name prefix each canary job uploads its record under.
@@ -106,6 +109,32 @@ class JobResult:
     proof: str = ""
 
 
+def utc_observation(text: object) -> str | None:
+    """Return a UTC timestamp spelled with ``Z``, or ``None`` if it is not one.
+
+    Returns
+    -------
+    str | None
+        The normalized timestamp, or ``None`` for anything else.
+
+    Examples
+    --------
+    >>> utc_observation("2026-12-05T22:00:01Z")
+    '2026-12-05T22:00:01Z'
+    >>> utc_observation("2026-12-05T22:00:01+01:00") is None
+    True
+    """
+    if not isinstance(text, str):
+        return None
+    try:
+        observed = dt.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if observed.tzinfo != dt.UTC:
+        return None
+    return observed.isoformat().replace("+00:00", "Z")
+
+
 def producer_result(
     job: JobResult, release: Release, issued_at: str
 ) -> dict[str, str] | None:
@@ -133,17 +162,11 @@ def producer_result(
         return None
     if len(job.proof) > MAX_JOB_PROOF_LENGTH:
         return failure
-    try:
-        commit, timestamp = job.proof.split(" ")
-        observed = dt.datetime.fromisoformat(timestamp)
-    except ValueError:
+    commit, _separator, timestamp = job.proof.partition(" ")
+    observed = utc_observation(timestamp)
+    if commit != release.commit or observed is None:
         return failure
-    if commit != release.commit or observed.tzinfo != dt.UTC:
-        return failure
-    return {
-        "outcome": policy.Outcome.SUCCESS.value,
-        "observed_at": observed.isoformat().replace("+00:00", "Z"),
-    }
+    return {"outcome": policy.Outcome.SUCCESS.value, "observed_at": observed}
 
 
 def canary_succeeded(
@@ -177,6 +200,36 @@ def canary_succeeded(
     return all(record.get(key) == value for key, value in expected.items())
 
 
+def canary_completion(
+    canary: str, record: object, *, commit: str, job_result: str
+) -> str | None:
+    """Return when a passing canary completed, or ``None`` if it did not pass.
+
+    Returns
+    -------
+    str | None
+        The record's UTC ``completed_at``, or ``None``, declared a failure.
+    """
+    if not isinstance(record, cabc.Mapping) or not canary_succeeded(
+        canary, record, commit=commit, job_result=job_result
+    ):
+        return None
+    return utc_observation(record.get("completed_at"))
+
+
+def declared_result(completed_at: str | None, issued_at: str) -> dict[str, str]:
+    """Declare a success at its completion time, or a failure at issue time.
+
+    Returns
+    -------
+    dict[str, str]
+        The manifest result for one canary.
+    """
+    if completed_at is None:
+        return {"outcome": policy.Outcome.FAILURE.value, "observed_at": issued_at}
+    return {"outcome": policy.Outcome.SUCCESS.value, "observed_at": completed_at}
+
+
 def build_manifest(
     release: Release,
     records: cabc.Mapping[str, object],
@@ -205,19 +258,15 @@ def build_manifest(
     moment = issued_at.astimezone(dt.UTC).isoformat().replace("+00:00", "Z")
     absent = JobResult("")
     results = {
-        downstream.result_name(canary): {
-            "outcome": (
-                policy.Outcome.SUCCESS
-                if canary_succeeded(
-                    canary,
-                    records.get(canary),
-                    commit=release.commit,
-                    job_result=jobs.get(canary, absent).conclusion,
-                )
-                else policy.Outcome.FAILURE
-            ).value,
-            "observed_at": moment,
-        }
+        downstream.result_name(canary): declared_result(
+            canary_completion(
+                canary,
+                records.get(canary),
+                commit=release.commit,
+                job_result=jobs.get(canary, absent).conclusion,
+            ),
+            moment,
+        )
         for canary in downstream.CANARIES
     }
     for name in ("history_scan", "release_candidate"):
