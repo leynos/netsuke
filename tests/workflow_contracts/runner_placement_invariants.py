@@ -81,6 +81,7 @@ LANE_VCPUS = {
 REQUIRED_RUNNER_ASSIGNMENTS = {
     "ci.build-test": UBICLOUD_LARGE_LABEL,
     "ci.python-contracts": UBICLOUD_LARGE_LABEL,
+    "ci.release-admission": UBICLOUD_LARGE_LABEL,
     "ci-windows.lint-windows": "windows-latest",
     "ci-windows.build-test-windows": "windows-latest",
     # The MSI gate runs one leg per shipping architecture, so its matrix is
