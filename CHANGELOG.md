@@ -178,6 +178,19 @@
 <!-- markdownlint-disable-next-line MD024 -->
 ### Fixed
 
+- Run every action, and every target declaring `phony: true`, every time it is
+  reached, even when a file or directory of the same name exists, and stop
+  `netsuke clean` from removing that path. A phony executable edge now
+  publishes its name as a native Ninja `phony` alias over a hidden output under
+  `.netsuke/phony`; a non-phony `always: true` edge gains a shared, permanently
+  dirty prerequisite, so its recipe re-runs while an output whose modification
+  time is unchanged still prunes downstream work. An edge that sets both flags
+  takes the phony lowering instead, where `restat` is suppressed and no
+  downstream pruning follows. `netsuke build` clears a stray path left at that
+  prerequisite's reserved name, so it cannot silently turn forcing off, and
+  creates the parent directories of a phony edge's declared outputs, which
+  Ninja no longer sees on the hidden statement
+  ([#1144](https://github.com/leynos/netsuke/issues/1144), [ADR-0084](docs/adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md))
 - Bound `flatten`'s recursive expansion: one manifest load shares a budget of
   1,000,000 item visits including containers and 100,000 retained leaves, and
   rejects nesting deeper than 128 levels, reporting a localized error that
@@ -190,11 +203,12 @@
   `foreach`, so an unknown-field error in an entry with two or more unknown
   fields after the control key names the first unknown field as written rather
   than a later one ([#1055](https://github.com/leynos/netsuke/pull/1055))
-- Bound `shell_join`'s intermediate allocation: the filter appends into one
-  buffer under a fixed 1 MiB ceiling and rejects an over-limit join with
+- Keep `shell_join`'s accepted encoded output under 1 MiB: the filter appends
+  into one buffer and rejects an over-limit join with
   `netsuke::jinja::shell::join_limit`, instead of materializing an encoded copy
-  of every member and then the joined string
-  ([#970](https://github.com/leynos/netsuke/issues/970))
+  of every member and then the joined string. A single member may encode past
+  the ceiling before that rejection truncates the buffer back to its previous
+  length ([#970](https://github.com/leynos/netsuke/issues/970))
 - Install the x64 and Arm64 Windows MSIs under `C:\Program Files\netsuke`
   rather than `C:\Program Files (x86)\netsuke`, and migrate a v0.1.0-beta4
   installation out of the 32-bit directory on upgrade
