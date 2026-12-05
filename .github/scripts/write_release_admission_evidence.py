@@ -19,9 +19,8 @@ re-exports that value as a job output, and the admission job hands it to the
 gate, which admits only a document whose bytes hash to it. That digest is the
 binding from the uploaded artefact to this producer.
 
-It declares only what it observed: the downstream results. ``history_scan``
-and ``release_candidate`` have producers of their own to come, and until they
-exist the gate refuses the manifest as missing evidence.
+The history scan and candidate packaging jobs report their checked-out
+commit and completion time through direct job outputs.
 
 Usage
 -----
@@ -64,6 +63,8 @@ PROVENANCE_ARTEFACT_PREFIX = "downstream-canary-provenance-"
 PROVENANCE_FILE = "downstream-canary-provenance.json"
 #: The job result GitHub reports for a job whose every matrix row passed.
 JOB_SUCCESS = "success"
+#: Space for the full commit and UTC completion timestamp.
+MAX_JOB_PROOF_LENGTH = 128
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -86,6 +87,63 @@ class Release:
     commit: str
     tag: str
     run_id: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class JobResult:
+    """Keep a producer's conclusion with its output for manifest assembly.
+
+    Attributes
+    ----------
+    conclusion
+        The job result supplied by GitHub Actions.
+    proof
+        The direct job output for the history scan or candidate package.
+        Downstream jobs supply their own provenance files instead.
+    """
+
+    conclusion: str
+    proof: str = ""
+
+
+def producer_result(
+    job: JobResult, release: Release, issued_at: str
+) -> dict[str, str] | None:
+    """Translate a direct job output without renewing its completion time.
+
+    A successful job without evidence leaves the result missing. Failed jobs
+    and malformed or mismatched proofs produce a failure. The verifier applies
+    its freshness window to the original completion time.
+
+    Returns
+    -------
+    dict[str, str] | None
+        The manifest result, or absence when a successful job has no proof.
+
+    Examples
+    --------
+    >>> release = Release("leynos/netsuke", "a" * 40, "v0.1.0", "1")
+    >>> producer_result(JobResult("success"), release, "2026-01-01T00:00:00Z") is None
+    True
+    """
+    failure = {"outcome": policy.Outcome.FAILURE.value, "observed_at": issued_at}
+    if job.conclusion != JOB_SUCCESS:
+        return failure
+    if not job.proof:
+        return None
+    if len(job.proof) > MAX_JOB_PROOF_LENGTH:
+        return failure
+    try:
+        commit, timestamp = job.proof.split(" ")
+        observed = dt.datetime.fromisoformat(timestamp)
+    except ValueError:
+        return failure
+    if commit != release.commit or observed.tzinfo != dt.UTC:
+        return failure
+    return {
+        "outcome": policy.Outcome.SUCCESS.value,
+        "observed_at": observed.isoformat().replace("+00:00", "Z"),
+    }
 
 
 def canary_succeeded(
@@ -122,7 +180,7 @@ def canary_succeeded(
 def build_manifest(
     release: Release,
     records: cabc.Mapping[str, object],
-    job_results: cabc.Mapping[str, str],
+    jobs: cabc.Mapping[str, JobResult],
     issued_at: dt.datetime,
 ) -> dict[str, object]:
     """Build the schema-1 evidence manifest for every downstream canary.
@@ -134,8 +192,8 @@ def build_manifest(
     records
         Each canary's decoded provenance record, keyed by canary; an absent
         key is a canary that left no readable record.
-    job_results
-        Each canary's job result, keyed by canary.
+    jobs
+        Producer job conclusions and direct outputs, keyed by result source.
     issued_at
         The instant the manifest is issued, in UTC.
 
@@ -145,6 +203,7 @@ def build_manifest(
         The manifest, ready to serialize.
     """
     moment = issued_at.astimezone(dt.UTC).isoformat().replace("+00:00", "Z")
+    absent = JobResult("")
     results = {
         downstream.result_name(canary): {
             "outcome": (
@@ -153,7 +212,7 @@ def build_manifest(
                     canary,
                     records.get(canary),
                     commit=release.commit,
-                    job_result=job_results.get(canary, ""),
+                    job_result=jobs.get(canary, absent).conclusion,
                 )
                 else policy.Outcome.FAILURE
             ).value,
@@ -161,6 +220,10 @@ def build_manifest(
         }
         for canary in downstream.CANARIES
     }
+    for name in ("history_scan", "release_candidate"):
+        result = producer_result(jobs.get(name, absent), release, moment)
+        if result is not None:
+            results[name] = result
     return {
         "schema_version": manifest.SCHEMA_VERSION,
         "repository": release.repository,
@@ -194,21 +257,21 @@ def read_records(directory: Path) -> dict[str, object]:
     return records
 
 
-def job_results(linux: str, windows: str) -> dict[str, str]:
+def job_results(linux: str, windows: str) -> dict[str, JobResult]:
     """Map each canary to the result of the job that ran it.
 
     Returns
     -------
-    dict[str, str]
+    dict[str, JobResult]
         The Linux or Windows job result, keyed by canary.
 
     Examples
     --------
-    >>> job_results("success", "failure")["ortho-config-windows"]
+    >>> job_results("success", "failure")["ortho-config-windows"].conclusion
     'failure'
     """
     return {
-        canary: windows if canary in downstream.WINDOWS_CANARIES else linux
+        canary: JobResult(windows if canary in downstream.WINDOWS_CANARIES else linux)
         for canary in downstream.CANARIES
     }
 
@@ -227,8 +290,17 @@ def serialize(document: cabc.Mapping[str, object]) -> bytes:
 def _parse_arguments(argv: cabc.Sequence[str] | None) -> argparse.Namespace:
     """Parse the command line."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    for name in ("repository", "commit", "tag", "run-id", "linux-result"):
+    for name in (
+        "repository",
+        "commit",
+        "tag",
+        "run-id",
+        "linux-result",
+    ):
         parser.add_argument(f"--{name}", required=True)
+    for producer in ("history-scan", "release-candidate"):
+        parser.add_argument(f"--{producer}-result", required=True)
+        parser.add_argument(f"--{producer}-proof", required=True)
     parser.add_argument("--windows-result", required=True)
     parser.add_argument("--provenance-dir", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
@@ -255,7 +327,16 @@ def main(argv: cabc.Sequence[str] | None = None) -> int:
         build_manifest(
             release,
             read_records(arguments.provenance_dir),
-            job_results(arguments.linux_result, arguments.windows_result),
+            {
+                **job_results(arguments.linux_result, arguments.windows_result),
+                "history_scan": JobResult(
+                    arguments.history_scan_result, arguments.history_scan_proof
+                ),
+                "release_candidate": JobResult(
+                    arguments.release_candidate_result,
+                    arguments.release_candidate_proof,
+                ),
+            },
             dt.datetime.now(dt.UTC),
         )
     )

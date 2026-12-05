@@ -6,7 +6,7 @@
 
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Output},
 };
 
@@ -148,6 +148,7 @@ impl InstallerHarness {
             )
             .env("RUNNER_OS", inputs.runner_os)
             .env("RUNNER_TEMP", self.root.path())
+            .env_remove("NETSUKE_PLATFORM_LINKER")
             .env_remove("RUSTFLAGS")
             .env_remove("CARGO_TARGET_DIR")
             .env_remove("CARGO_BUILD_TARGET");
@@ -178,6 +179,43 @@ impl InstallerHarness {
     /// Read recorded Git command arguments.
     pub(crate) fn git_args(&self) -> Result<String> {
         test_fs::read_to_string(&self.git_args_path).context("read recorded Git arguments")
+    }
+
+    /// Require a successful run to leave only the copied binary behind.
+    ///
+    /// The checkout and Cargo target directory share the binary's candidate
+    /// workspace under `RUNNER_TEMP`; the canary needs that disk space for the
+    /// downstream build, so both must be gone once the binary is copied out.
+    pub(crate) fn require_build_tree_removed(&self) -> Result<()> {
+        let outputs = self.outputs()?;
+        let binary = PathBuf::from(
+            outputs
+                .get("binary")
+                .context("installer should expose the binary output")?,
+        );
+        let candidate_root = binary
+            .parent()
+            .and_then(Path::parent)
+            .context("candidate binary should sit in a bin directory")?;
+        ensure!(
+            candidate_root.starts_with(self.root.path()),
+            "candidate workspace {} should sit under RUNNER_TEMP",
+            candidate_root.display()
+        );
+        ensure!(
+            test_fs::try_is_file(&binary)?,
+            "installer should keep the copied binary {}",
+            binary.display()
+        );
+        for build_dir in ["source", "target"] {
+            let path = candidate_root.join(build_dir);
+            ensure!(
+                test_fs::inspect_path(&path)? == test_fs::PathState::Absent,
+                "installer should remove the candidate {build_dir} directory {}",
+                path.display()
+            );
+        }
+        Ok(())
     }
 }
 

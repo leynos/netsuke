@@ -38,7 +38,10 @@ every canary:
    [release-candidate installer][installer], which fetches the exact commit
    from the repository the resolver read, builds it in the shipped release
    shape, and refuses a binary that reports a version other than the
-   candidate's.
+   candidate's. The build selects the platform linker and releases its source
+   and build workspace once it copies the binary. The Linux job also removes
+   unused Android, .NET, and GHC SDKs from its hosted image so the downstream
+   workspace has room for its own build.
 3. Install only the tools that canary names, from a closed set.
 4. Run `netsuke --verbose generate --output build.ninja` in the checkout, then
    `ninja -f build.ninja <target>` for each selected target.
@@ -50,11 +53,12 @@ The candidate is resolved once per run by `release-candidate`, using
 - A tag release and a pull request's dry run build the commit the run is for.
 - A manual dispatch builds the candidate its `candidate-ref` input selects,
   which defaults to `auto`.
-- A reusable-workflow caller may set `release.yml`'s `candidate-ref` input to
-  another ref, or to `auto`, which selects the newest `-rcN` tag while it is
-  also the newest version tag, and otherwise `main`. Admission only ever counts
-  canaries that built the run's own commit, so a run of another candidate
-  reports them as failures in observation mode.
+- A reusable-workflow rehearsal may set `release.yml`'s `candidate-ref` input
+  to another ref, or to `auto`. The latter selects the newest version tag if it
+  is an RC and selects `main` otherwise. It compares RC sequences numerically
+  and prefers `rc.N` over `rcN` at the same rank. A stable version supersedes
+  the RC for that version. Admission reports another candidate's canaries as
+  failures in observation mode. Publishing runs use the run's own commit.
 
 A maintainer starts a rehearsal with:
 
@@ -159,14 +163,26 @@ digest is the attribution: only this repository's workflow can name the
 producer's output, so a document that a caller uploads under the same artefact
 name cannot be admitted. The gate checks attribution after identity and
 results, so such a document is refused as `untrusted_evidence` only if it
-passes those checks. An interim block stays beside that check: the workflow
-admits no manifest, attributed or not, until #598's live admitted and refused
-publishing runs are demonstrated.
+passes those checks. The workflow enables producer trust following #598's
+enforcing sandbox demonstrations. Publication requires all results to pass for
+the candidate and the manifest bytes to match the producer's digest.
 
-The producer declares the downstream results only. The `history_scan` and
-`release_candidate` results have no producer yet, so an enforcing run still
-refuses with `missing_evidence`, and publication stays fail-closed until they
-exist.
+The producer also reads two direct job outputs from the same workflow run.
+
+- `release-history-scan` checks out the candidate with its full history and
+  runs checksum-pinned Gitleaks with the built-in rules over its reachable
+  commits. Gitleaks reads the Git metadata from a private runner directory,
+  using the job's configuration and redacting findings in its log. The job
+  emits proof after a clean scan summary with no Git read errors.
+- `package-crate` produces `release_candidate` after packaging the exact
+  candidate, validating the resulting crate offline, and uploading the package
+  and its identity record.
+
+Both jobs report the observed checkout SHA and actual completion time. A failed
+job or mismatched record yields a failure. A successful job without a record
+leaves the evidence missing. The verifier applies its 24-hour default freshness
+window to each original observation, including when GitHub reuses a successful
+job's output on a rerun of failed jobs.
 
 ## Deliberate migration boundaries
 

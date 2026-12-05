@@ -4,6 +4,11 @@
 # `CARGO_BUILD_TARGET` triple adds a directory level.
 set -euo pipefail
 
+if [[ "${NETSUKE_PLATFORM_LINKER:-}" != "1" ]]; then
+  echo 'candidate build must explicitly opt out of the development linker' >&2
+  exit 1
+fi
+
 printf '%s\n' "$*" > "${NETSUKE_CARGO_ARGS}"
 printf '%s\n' "${RUSTFLAGS-<unset>}" > "${NETSUKE_CARGO_RUSTFLAGS}"
 

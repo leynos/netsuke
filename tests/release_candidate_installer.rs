@@ -79,6 +79,7 @@ fn installer_builds_the_expected_platform_binary(#[case] runner_os: &str) -> Res
             .is_some_and(|path| path.ends_with(binary_name(runner_os))),
         "installer should expose the {runner_os} binary name"
     );
+    harness.require_build_tree_removed()?;
 
     Ok(())
 }

@@ -8,9 +8,16 @@ version tag. The properties here generate version tags in the shapes that
 The ordering properties draw SemVer-canonical pre-release identifiers, meaning
 numeric identifiers carry no leading zero, because that is the form SemVer 2.0
 defines precedence for. ``VERSION_TAG`` refuses a zero-padded numeric
-identifier, and the last property here holds it to that: such a tag is not a
-version tag, so it cannot share a key with the tag it pads. The final two
-hold every generated version tag to the ``\Z`` anchor and to ASCII digits.
+identifier, and the leading-zero property holds it to that: such a tag is not a
+version tag, so it cannot share a key with the tag it pads. Two further
+properties hold every generated version tag to the ``\Z`` anchor and to ASCII
+digits.
+
+The ``auto`` rule orders release candidates by their numeric sequence rather
+than by SemVer's text comparison of ``rcN``, and prefers the ``rc.N`` spelling
+at equal sequence. The final two properties check that rule against an
+independent model, and check that a release of the same or a later version
+sends ``auto`` to ``main``.
 """
 
 import importlib.util
@@ -201,4 +208,87 @@ def test_a_non_ascii_digit_is_never_part_of_a_version(
     damaged = f"{tag[:position]}{digit}{tag[position + 1 :]}"
     assert resolver.version_key(damaged) is None, (
         f"{damaged!r} carries a non-ASCII digit and must not be read as a version"
+    )
+
+
+#: A release-candidate sequence number. The range crosses digit-count
+#: boundaries, where text ordering (``rc10`` before ``rc2``) and numeric
+#: ordering disagree.
+RC_SEQUENCE = st.integers(min_value=0, max_value=10_000)
+#: A version core as ``(major, minor, patch)``; tuples compare as SemVer cores.
+type Core = tuple[int, int, int]
+CORE = st.tuples(CORE_NUMBER, CORE_NUMBER, CORE_NUMBER)
+#: Which spellings a sequence number appears in: ``rc.N`` (``True``),
+#: ``rcN`` (``False``), or both, so equal-sequence ties are routine.
+SPELLING_CHOICES = st.sampled_from([(True,), (False,), (True, False)])
+#: Distinct release-candidate spellings of one version: a sequence number and
+#: whether the tag spells it ``rc.N`` (``True``) or ``rcN`` (``False``).
+RC_SPELLINGS = st.dictionaries(
+    RC_SEQUENCE, SPELLING_CHOICES, min_size=1, max_size=6
+).map(
+    lambda choices: [
+        (sequence, is_dotted)
+        for sequence, spellings in choices.items()
+        for is_dotted in spellings
+    ]
+)
+
+
+def _rc_tag(core: Core, sequence: int, *, is_dotted: bool) -> str:
+    """Spell a release-candidate tag as ``vX.Y.Z-rc.N`` or ``vX.Y.Z-rcN``."""
+    separator = "." if is_dotted else ""
+    return f"{_spell_tag(*core, None)}-rc{separator}{sequence}"
+
+
+def _expected_latest_rc(core: Core, spellings: list[tuple[int, bool]]) -> str:
+    """Model the numeric rule: the highest sequence, then the dotted spelling."""
+    # Tuples order by sequence first, and ``True`` outranks ``False``, so the
+    # maximum pair is the dotted tag whenever both spellings share a sequence.
+    sequence, is_dotted = max(spellings)
+    return _rc_tag(core, sequence, is_dotted=is_dotted)
+
+
+@settings(max_examples=200, deadline=None, derandomize=True)
+@given(core=CORE, spellings=RC_SPELLINGS, data=st.data())
+def test_numeric_rc_order_picks_the_highest_sequence(
+    core: Core, spellings: list[tuple[int, bool]], data: st.DataObject
+) -> None:
+    """Numeric RC ordering chooses the highest sequence, dotted at a tie."""
+    tags = [_rc_tag(core, sequence, is_dotted=dotted) for sequence, dotted in spellings]
+    shuffled = data.draw(st.permutations(tags), label="shuffled")
+    expected = _expected_latest_rc(core, spellings)
+
+    assert resolver.latest_version_tag(tags, numeric_rc=True) == expected, (
+        f"latest numeric RC of {tags!r} must be {expected!r}"
+    )
+    assert resolver.latest_version_tag(shuffled, numeric_rc=True) == expected, (
+        f"the input order {shuffled!r} must not decide the latest RC"
+    )
+
+
+@settings(max_examples=200, deadline=None, derandomize=True)
+@given(rc_core=CORE, spellings=RC_SPELLINGS, data=st.data())
+def test_auto_selects_the_rc_only_while_no_release_matches_or_follows_it(
+    rc_core: Core, spellings: list[tuple[int, bool]], data: st.DataObject
+) -> None:
+    """``auto`` picks the newest RC unless a release of its version or later exists."""
+    # Drawing the release core from the RC's own core as well as at random
+    # makes the same-version boundary a routine case rather than a rare one.
+    release_core = data.draw(
+        st.one_of(st.none(), st.just(rc_core), CORE), label="release_core"
+    )
+    tags = [
+        _rc_tag(rc_core, sequence, is_dotted=dotted) for sequence, dotted in spellings
+    ]
+    if release_core is not None:
+        tags.append(_spell_tag(*release_core, None))
+    shuffled = data.draw(st.permutations(tags), label="shuffled")
+
+    if release_core is not None and release_core >= rc_core:
+        expected = (resolver.MAIN_REF, "main")
+    else:
+        latest_rc = _expected_latest_rc(rc_core, spellings)
+        expected = (f"refs/tags/{latest_rc}", "rc-tag")
+    assert resolver.select_auto_ref(shuffled) == expected, (
+        f"auto over {shuffled!r} must select {expected!r}"
     )

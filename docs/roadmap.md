@@ -2241,13 +2241,14 @@ runs prove the failure boundary before any job receives release permissions.
     retain the JSONL metrics file as a workflow artefact, and expose the final
     outcome in the job summary. The workflow now enforces the gate on
     publishing runs and observes it on pull-request dry runs, and every job
-    that writes depends on the gate's success. Publication is therefore
-    refused until every required result has a producer. The downstream canary
-    results come from the `release-admission-evidence` job, which publishes a
-    digest the gate verifies; the history-scan and release-candidate results
-    still have none. An enforcing run reports a missing manifest or result as
-    `missing_evidence`, and a document the producer did not write as
-    `untrusted_evidence`. See [ADR-0020](adrs/adr-0020-bounded-release-admission-observability.md)
+    that writes depends on the gate's success. The
+    `release-admission-evidence` job combines downstream canary results with
+    the candidate's history scan and offline crate validation, then publishes
+    a digest the gate verifies. Publication requires trusted, successful
+    evidence for the candidate and a matching digest. The gate reports
+    `missing_evidence` for a missing required result and `untrusted_evidence`
+    for a complete manifest without attribution.
+    See [ADR-0020](adrs/adr-0020-bounded-release-admission-observability.md)
     and the
     [release-admission observability
     guidance](developers-guide.md#release-admission-observability).
