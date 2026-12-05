@@ -2186,13 +2186,22 @@ credential is persisted into the downstream tree.
 
 `tests/workflow_release_canaries.rs` holds the release wiring, pins, lanes, and
 pull-request policy, and `tests/workflow_contracts/downstream_canary_test.py`
-holds the composite action's shape. The canary runner tests drive a fake
-downstream checkout, and fake `netsuke` and `ninja` executables, from
-`scripts/tests/downstream_canary_test_support.py`. The release-candidate
-installer is tested by `tests/release_candidate_installer.rs`, whose harness
-lives in `tests/release_candidate_installer/` and runs the installer against
-fake `git` and `cargo` adapters loaded from
-`tests/data/release_candidate_installer/`.
+holds the composite action's shape.
+`tests/workflow_contracts/downstream_canary_disk_reclaim_test.py` holds the
+Linux canary's disk-reclaim step: exactly the three unused SDK trees, removed
+immediately before the canary action, and never in the Windows job. The
+history-scan and candidate-package proof steps run under Bash, from the
+workflow's own text, in
+`tests/workflow_contracts/release_history_scan_execution_test.py` and
+`tests/workflow_contracts/release_candidate_proof_execution_test.py`. The
+canary runner tests drive a fake downstream checkout, and fake `netsuke` and
+`ninja` executables, from `scripts/tests/downstream_canary_test_support.py`.
+The release-candidate installer is tested by
+`tests/release_candidate_installer.rs`, whose harness lives in
+`tests/release_candidate_installer/` and runs the installer against fake `git`
+and `cargo` adapters loaded from `tests/data/release_candidate_installer/`. It
+requires a successful run to keep only the copied binary, and a failed build to
+publish no outputs and stop before that cleanup.
 
 A pull request's dry run rehearses the whole release, canaries included, when
 the pull request is marked ready for review, and publishes nothing; the canary

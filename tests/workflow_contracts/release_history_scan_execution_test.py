@@ -1,5 +1,23 @@
 """Exercise the history-scan proof boundary under Bash.
 
+The ``scan`` step of ``release.yml``'s ``release-history-scan`` job runs
+checksum-pinned Gitleaks over every commit reachable from the candidate and
+writes ``admission-proof`` (the commit and a UTC time) to ``GITHUB_OUTPUT``.
+``release-admission-evidence`` turns that proof into the ``history_scan``
+result. Gitleaks can exit ``0`` after Git failed to read part of the history,
+so a zero exit is not enough: the step emits proof only when the scanner's own
+log ends in a clean summary and records no Git read error.
+
+The test extracts the step's ``run`` body from the workflow, from the point it
+enters its private scan directory, and runs it under Bash with a stub
+``gitleaks`` that replays a chosen log and exit status. The workflow text is
+therefore what is tested. ``composite_action_execution`` supplies the stub
+writer, the shell runner, and the ``GITHUB_OUTPUT`` decoder;
+``workflow_loading`` locates the step. The cases cover a clean scan, a benign
+Git warning, a Git read error on standard error, an aborted Git command, a scan
+with findings, and a log with no completion summary. With findings, at most 20
+are published, each reduced to its commit, file, line, and rule.
+
 Run via ``make test-workflow-contracts``.
 """
 

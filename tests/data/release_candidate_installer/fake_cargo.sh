@@ -23,6 +23,14 @@ done
 
 output_dir="${target_dir}/${CARGO_BUILD_TARGET:+${CARGO_BUILD_TARGET}/}release"
 mkdir -p "${output_dir}"
+
+# A test may fail the build after Cargo has started writing its target
+# directory, as a real compile error does, but before any binary exists.
+if [[ -n "${NETSUKE_FAKE_CARGO_STATUS:-}" ]]; then
+  echo 'fake cargo: simulated build failure' >&2
+  exit "${NETSUKE_FAKE_CARGO_STATUS}"
+fi
+
 cat > "${output_dir}/${NETSUKE_FAKE_BINARY_NAME}" <<'BINARY'
 #!/usr/bin/env bash
 printf 'netsuke %s\n' "${NETSUKE_FAKE_VERSION}"

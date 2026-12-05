@@ -181,6 +181,52 @@ impl InstallerHarness {
         test_fs::read_to_string(&self.git_args_path).context("read recorded Git arguments")
     }
 
+    /// Return the candidate workspace named by the recorded `--target-dir`.
+    ///
+    /// The installer builds into `<workspace>/target`, so the Cargo arguments
+    /// locate the workspace even when no binary output was published.
+    fn candidate_workspace(&self) -> Result<PathBuf> {
+        let cargo_args = self.cargo_args()?;
+        let (_, target_dir) = cargo_args
+            .trim_end()
+            .split_once("--target-dir ")
+            .context("installer should pass Cargo a --target-dir")?;
+        let workspace = Path::new(target_dir)
+            .parent()
+            .context("the Cargo target directory should sit in a candidate workspace")?;
+        ensure!(
+            workspace.starts_with(self.root.path()),
+            "candidate workspace {} should sit under RUNNER_TEMP",
+            workspace.display()
+        );
+        Ok(workspace.to_path_buf())
+    }
+
+    /// Require a failed build to publish nothing and stop before cleanup.
+    ///
+    /// The cleanup belongs after the copy: a failed build must neither expose
+    /// outputs a downstream step could consume nor have reached the removal.
+    pub(crate) fn require_build_stopped_before_copy(&self) -> Result<()> {
+        ensure!(
+            test_fs::inspect_path(&self.github_output_path)? == test_fs::PathState::Absent,
+            "a failed build should publish no GitHub outputs"
+        );
+        let workspace = self.candidate_workspace()?;
+        ensure!(
+            test_fs::inspect_path(workspace.join("bin").join("netsuke"))?
+                == test_fs::PathState::Absent,
+            "a failed build should copy no binary into {}",
+            workspace.display()
+        );
+        for build_dir in ["source", "target"] {
+            ensure!(
+                test_fs::inspect_path(workspace.join(build_dir))? == test_fs::PathState::Directory,
+                "the {build_dir} directory should remain until a binary has been copied"
+            );
+        }
+        Ok(())
+    }
+
     /// Require a successful run to leave only the copied binary behind.
     ///
     /// The checkout and Cargo target directory share the binary's candidate
