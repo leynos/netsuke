@@ -34,13 +34,13 @@ from workflow_loading import (
     NEXTEST_JOBS,
     REPO_ROOT,
     SETUP_RUST_JOBS,
-    _WorkflowLoader,
     job_steps,
     load_workflow,
     named_step,
     require_mapping,
     step_runs,
 )
+from workflow_yaml_loader import WorkflowLoader
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -69,7 +69,7 @@ def _tool_input(step: dict[str, object]) -> object:
 
 def test_workflow_loader_keeps_github_actions_trigger_words_as_strings() -> None:
     """Keep GitHub Actions trigger words distinct from YAML boolean literals."""
-    loader = _WorkflowLoader("on: on\nyes: yes\noff: off\nno: no\n")
+    loader = WorkflowLoader("on: on\nyes: yes\noff: off\nno: no\n")
     try:
         document = loader.get_single_data()
     finally:
@@ -103,7 +103,7 @@ def test_workflow_loader_keeps_github_actions_trigger_words_as_strings() -> None
 )
 def test_workflow_loader_boolean_literals(literal: str, *, expected: bool) -> None:
     """Resolve YAML 1.2 boolean literals in every permitted case variant."""
-    loader = _WorkflowLoader(f"value: {literal}\n")
+    loader = WorkflowLoader(f"value: {literal}\n")
     try:
         document = loader.get_single_data()
     finally:

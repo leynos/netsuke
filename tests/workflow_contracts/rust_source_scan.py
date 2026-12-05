@@ -4,6 +4,11 @@ import re
 
 RAW_STRING_START = re.compile(r'(?:br|r)(?P<hashes>#*)"')
 
+#: Every position where some form of non-code text can begin. Jumping from one
+#: candidate to the next skips the (vast) code in between, where the character
+#: scan used to call five boundary functions per character.
+_NON_CODE_START = re.compile(r"""//|/\*|"|'|(?:br|r)\#*\"""")
+
 
 def _masked(text: str) -> str:
     """Return spaces matching `text`, retaining its line boundaries."""
@@ -106,7 +111,8 @@ def mask_non_code(source: str, retained_literals: set[str]) -> str:
     """
     masked = list(source)
     index = 0
-    while index < len(source):
+    while (candidate := _NON_CODE_START.search(source, index)) is not None:
+        index = candidate.start()
         end = _non_code_end(source, index)
         if end is None:
             index += 1
