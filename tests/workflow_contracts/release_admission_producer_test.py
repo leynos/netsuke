@@ -158,6 +158,8 @@ def test_canary_jobs_check_out_only_the_action_and_its_scripts(job: str) -> None
     assert checkout == CANARY_CHECKOUT, (
         f"{job} must check out only the action and its scripts: {checkout!r}"
     )
+    # Setup steps (the mold install) may sit between the checkout and the
+    # canary; `downstream_canary_mold_test.py` holds their ordering.
     assert CANARY_ACTION in [step.get("uses") for step in steps[1:]], (
         f"{job} must run the canary action by its workspace-relative path"
     )
