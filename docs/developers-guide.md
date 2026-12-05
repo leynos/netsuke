@@ -1894,7 +1894,7 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   `.cargo/mold-linker`, and the `ubuntu-latest` image (26.04) ships no `mold`,
   so the Linux `downstream-canaries` job installs the pinned `mold` through
   `setup-rust` (`install-mold: 'true'`, the version in `tools/mold/VERSION`)
-  before the canary step; `downstream_canary_mold_test.py` holds that contract.
+  before the canary step.
 - `scripts/run_downstream_canary.py` runs the `generate`, `run`, and `report`
   phases. Its handlers are thin edges over pure decisions, and its siblings
   each own one concern. The runner is their only caller, so they are not a
