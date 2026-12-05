@@ -171,7 +171,7 @@ def test_release_build_passes_its_platform_runner(
     workflow = load_workflow(WORKFLOW_DIR / "release.yml")
     build_job = workflow_job(workflow, job_name)
     inputs = require_mapping(build_job.get("with"), f"jobs.{job_name}.with")
-    actual_runner = inputs.get("runner")
+    actual_runner = owned_runner(inputs.get("runner"))
     assert actual_runner == expected_runner, (
         f"release.yml {job_name} must pass {expected_runner} to the package "
         f"workflow, got {actual_runner!r}"
@@ -353,7 +353,7 @@ def _checked_in_runner_assignments() -> dict[str, str]:
     for job_name in ("build-linux", "build-windows"):
         job = workflow_job(release, job_name)
         inputs = require_mapping(job.get("with"), f"jobs.{job_name}.with")
-        assignments[f"release.{job_name}"] = str(inputs.get("runner"))
+        assignments[f"release.{job_name}"] = owned_runner(inputs.get("runner"))
 
     build_macos = workflow_job(release, "build-macos")
     strategy = require_mapping(build_macos.get("strategy"), "jobs.build-macos.strategy")
