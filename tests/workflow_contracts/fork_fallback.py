@@ -231,6 +231,7 @@ def owned_runner(declaration: object) -> str:
 #: exists to catch would pass the required check and appear after merge.
 FORK_FALLBACK_RUNNERS: typ.Final[dict[str, str]] = {
     "ci.build-test": FORK_FALLBACK_RUNNER,
+    "ci.python-contracts": FORK_FALLBACK_RUNNER,
     "ci.kani-smoke": FORK_FALLBACK_RUNNER,
     "ci-default-features.default-features": FORK_FALLBACK_RUNNER,
     "netsukefile-test.netsukefile": "ubuntu-22.04",

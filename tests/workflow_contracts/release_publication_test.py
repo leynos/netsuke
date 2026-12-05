@@ -36,7 +36,6 @@ from workflow_loading import (
     job_steps,
     load_workflow,
     named_step,
-    step_index_by_key,
 )
 
 if typ.TYPE_CHECKING:
@@ -147,20 +146,14 @@ def test_the_target_is_declared_phony() -> None:
     )
 
 
-def test_ci_runs_the_target_after_the_workflow_contract_gate() -> None:
-    """Require the pull-request lane to run the target, after its contracts.
+def test_ci_runs_the_publication_target() -> None:
+    """Require the pull-request lane to run the dedicated target.
 
-    Order is load-bearing and not cosmetic. The workflow-contract suite is
-    what asserts this wiring; running the module suites first would mean a
-    broken coupling reports as a test failure rather than as a wiring failure,
-    which is a harder thing to diagnose.
+    The workflow-contract suite, which asserts this wiring, runs in its own
+    job, so no order between the two is meaningful; what matters is that the
+    lane invokes the target and not an inlined copy of it.
     """
     steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "build-test")
-    contracts = step_index_by_key(steps, "name", "Workflow contract tests")
-    publication = step_index_by_key(steps, "name", CI_STEP_NAME)
-    assert publication > contracts, (
-        f"{CI_STEP_NAME} must run after the workflow-contract gate"
-    )
     step = named_step(steps, CI_STEP_NAME)
     assert step.get("run") == f"make {TARGET}", (
         f"CI must invoke the dedicated target with `make {TARGET}`, "

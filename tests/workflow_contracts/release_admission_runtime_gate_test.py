@@ -176,7 +176,7 @@ def test_pull_request_ci_runs_runtime_tests_separately_from_workflow_contracts()
     The workflow-contract target remains an independent gate and precedes the
     dedicated release-admission runtime target.
     """
-    steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "build-test")
+    steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "python-contracts")
     workflow_contracts = named_step(steps, "Workflow contract tests")
     runtime = named_step(steps, "Release-admission runtime tests")
     assert workflow_contracts.get("run") == "make test-workflow-contracts", (

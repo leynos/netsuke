@@ -93,13 +93,9 @@ def test_the_anchored_filter_check_stays_off_the_static_lane() -> None:
     build. A listing check there would make that lane build the workspace, and
     would then build it a second time when the coverage step ran.
     """
-    steps = job_steps(load_workflow(WORKFLOW_DIR / "ci.yml"), "build-test")
-    static = named_step(steps, STATIC_LANE_STEP)
-    check = named_step(steps, ANCHORED_FILTER_STEP)
-    assert steps.index(static) < steps.index(check), (
-        f"{ANCHORED_FILTER_STEP} must not be folded into {STATIC_LANE_STEP}; it "
-        "belongs after the coverage step, not before it"
-    )
+    workflow = load_workflow(WORKFLOW_DIR / "ci.yml")
+    static = named_step(job_steps(workflow, "python-contracts"), STATIC_LANE_STEP)
+    named_step(job_steps(workflow, "build-test"), ANCHORED_FILTER_STEP)
     assert ANCHORED_FILTER_MODULE not in str(static.get("run", "")), (
         f"{STATIC_LANE_STEP} must stay static: it must not run the listing check"
     )

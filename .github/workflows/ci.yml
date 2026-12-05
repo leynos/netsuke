@@ -242,10 +242,6 @@ jobs:
         run: make spelling
       - name: Validate Mermaid diagrams
         run: make nixie
-      - name: Workflow contract tests
-        run: make test-workflow-contracts
-      - name: Release-admission runtime tests
-        run: make test-release-admission
       - name: Linux package metadata tests
         run: make test-linux-package-metadata
       - name: Package verification
@@ -347,6 +343,40 @@ jobs:
           registry-hit: ${{ steps.caches.outputs['registry-hit'] }}
           tools-hit: ${{ steps.caches.outputs['tools-hit'] }}
           whitaker-hit: ${{ steps.caches.outputs['whitaker-hit'] }}
+
+  python-contracts:
+    # The workflow contracts and the release-admission runtime tests are pure
+    # Python: they read the repository's files and never compile Rust, so they
+    # run beside `build-test` rather than inside it and the pull request waits
+    # for the slower of the two instead of their sum. An arm runner is enough
+    # (nothing here is architecture-bound), and it is cheaper than the x86-64
+    # shape. A fork or Dependabot pull request falls back to a GitHub-hosted
+    # runner, as `build-test` does.
+    runs-on: >-
+      ${{ (github.event.pull_request.head.repo.fork
+      || github.event.pull_request.user.login == 'dependabot[bot]')
+      && 'ubuntu-latest' || 'ubicloud-standard-2-arm-ubuntu-2404' }}
+    # The nightly schedule exists for the Kani proofs alone.
+    if: github.event_name != 'schedule'
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
+      UV_TOOL_DIR: ${{ github.workspace }}/.uv-tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup uv
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          python-version: ${{ env.PYTHON_BASELINE }}
+          enable-cache: 'false'
+      - name: Workflow contract tests
+        run: make test-workflow-contracts
+      - name: Release-admission runtime tests
+        run: make test-release-admission
 
   windows:
     # The Windows merge gates live in a reusable workflow so this file stays
