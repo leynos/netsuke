@@ -629,10 +629,12 @@ The cleaner model is:
   environment before rendering other sections.
 
 - `phony`: When set to `true`, the target names a logical operation rather than
-  a file. The default value is `false`. The backend publishes the name as a
-  native Ninja `phony` alias over a hidden output under `.netsuke/phony`, so a
-  file or directory of the same name neither suppresses the recipe nor is
-  removed by `clean`. See §5.4 and
+  a file. The default value is `false`. For an executable target, the backend
+  publishes the name as a native Ninja `phony` alias over a hidden output under
+  `.netsuke/phony`, so a file or directory of the same name neither suppresses
+  the recipe nor is removed by `clean`. A dependency-only aggregate already
+  renders as Ninja's built-in `phony` rule and gains no hidden output. See §5.4
+  and
   [ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md).
 
 - `always`: When set to `true`, the target runs on every invocation regardless

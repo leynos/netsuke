@@ -92,18 +92,19 @@ pub(super) fn for_edge<'a>(
         EdgeClass::DependencyOnly | EdgeClass::Executable => None,
     };
     // Only the hidden statement loses the output the recipe can name, so only
-    // it needs the depfile translated into Ninja's dependency log. An explicit
-    // `deps` binding already records the depfile and is left untouched, and an
-    // empty binding is not a depfile at all.
-    let translated_deps = (class == EdgeClass::ExecutablePhony
-        && action
-            .depfile
-            .as_deref()
-            .is_some_and(|path| !path.is_empty())
-        && action.deps_format.is_none())
-    .then_some("gcc");
+    // it needs the depfile translated into Ninja's dependency log. A non-empty
+    // `deps` binding already records the depfile and is left untouched; an
+    // empty path or an empty format binding is no binding at all.
+    let declared_depfile = action.depfile.as_deref().filter(|path| !path.is_empty());
+    let explicit_deps = action
+        .deps_format
+        .as_deref()
+        .is_some_and(|format| !format.is_empty());
+    let translated_deps =
+        (class == EdgeClass::ExecutablePhony && declared_depfile.is_some() && !explicit_deps)
+            .then_some("gcc");
     if translated_deps.is_some() {
-        refuse_declared_depfile(edge, action.depfile.as_deref())?;
+        refuse_declared_depfile(edge, declared_depfile)?;
     }
 
     Ok(EdgeMetadata {

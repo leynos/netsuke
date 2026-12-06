@@ -1823,13 +1823,13 @@ them on later builds. An action that binds `deps` itself keeps that rule
 binding and receives no statement-level override, and a plain edge needs no
 translation because its statement still names the declared output. The
 `recipe_written` suite in `tests/ninja_phony_depfile_tests/` pins both routes
-with a real Ninja: a recipe-written depfile with `deps`, and the same recipe
-with no binding, each records its input against the hidden output and orders
-the producer on the next build. The crate-root suite pins the consequence: a
-depfile that exists before the recipe runs is not consulted at scan time, so it
-cannot order the producer until a successful run records it. First-build
-discovery from a pre-seeded depfile, and a hidden-output API for recipes that
-want to write one, are deferred to #1179 and #1226.
+with a real Ninja: a recipe-written depfile with `deps = gcc`, and the same
+recipe with no binding, each records its input against the hidden output and
+orders the producer on the next build. The crate-root suite pins the
+consequence: a depfile that exists before the recipe runs is not consulted at
+scan time, so it cannot order the producer until a successful run records it.
+First-build discovery from a pre-seeded depfile, and a hidden-output API for
+recipes that want to write one, are deferred to #1179 and #1226.
 `tests/ninja_phony_lowering_tests.rs` pins the emitted binding and that a plain
 edge does not gain one. The manifest loader never sets `Action.depfile` or
 `Action.deps_format` in beta4, so only programmatic IR construction reaches the
@@ -12182,12 +12182,15 @@ propagates every other metadata error.
 `test_support::ninja::resolve_ninja_program` (`test_support/src/ninja.rs`)
 returns the absolute path of the first executable `ninja` on the ambient
 `PATH`, or `None` when none is found. It is the test-side resolver, distinct
-from the production `src/runner/process/ninja/program.rs` seam. Tests use it so
-that the probe which decides whether a Ninja-backed test can run and the child
-process that test launches select the same executable: both walk `PATH` with
-one executability rule and resolve relative entries against the current
-directory. Invoke it only from tests and test-support code; production code
-must resolve Ninja through its own injected seam.
+from the production `src/runner/process/ninja/program.rs` seam. Tests use the
+resolved path so that the probe which decides whether a Ninja-backed test can
+run and the child process that test launches normally select the same
+executable: both walk `PATH` with the same directory rule. On Windows the join
+adds no platform suffix, so a `PATH` holding only `ninja.exe` resolves to
+`None`; the probe then falls back to the bare name and can succeed where a test
+that requires the resolved path skips. Invoke it only from tests and
+test-support code; production code must resolve Ninja through its own injected
+seam.
 
 ### `test_support::ninja_script`
 

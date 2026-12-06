@@ -141,9 +141,11 @@ build out: check in | .netsuke/phony/force
 
 The edge-level `restat = 1` is kept exactly as before. Ninja records each
 output's modification time after the run and treats an output whose time did
-not change as clean, so a recipe that leaves the output's time alone prunes its
-dependants. A rewrite rebuilds them only when it changes the recorded
-modification time; a rewrite that leaves that time unchanged still prunes them.
+not change as clean, so an unchanged output does not itself force its
+dependants to rebuild; a dependant with another changed input still can. A
+rewrite rebuilds dependants only when it changes the recorded modification
+time; a rewrite that leaves that time unchanged does not force them on this
+output alone.
 
 ### Shared details
 
@@ -219,10 +221,14 @@ modification time; a rewrite that leaves that time unchanged still prunes them.
 
 ## Migration plan
 
-One manifest shape must change: a manifest that declares a path under
-`.netsuke/phony` must move that path, because the namespace now holds the state
-these lowerings generate and generation rejects the spelling. Every other
-manifest gains corrected behaviour without an edit:
+One manifest shape must change: a manifest that declares a path reaching any
+reserved generated-state namespace — `.netsuke/serial`, `.netsuke/dyndep`, or
+`.netsuke/phony` — must move it. Generation rejects literal and foldable
+spellings and ignores ASCII case, so a previously accepted spelling such as
+`.NETSUKE/DYNDEP/x.dd` is now refused; the build-time check also refuses an
+absolute path, a `..` path that re-enters the workspace, and a symbolic-link
+alias into any of the three namespaces. Every other manifest gains corrected
+behaviour without an edit:
 
 - An action or `phony: true` target that a same-named path used to suppress now
   runs every time the target is reached.

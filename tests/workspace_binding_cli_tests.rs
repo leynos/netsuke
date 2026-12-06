@@ -103,8 +103,13 @@ fn fixture() -> Result<Fixture> {
 /// Run `netsuke -C alias <arguments>` with the recording Ninja.
 fn run(fixture: &Fixture, arguments: &[&str]) -> Result<(std::process::Output, Vec<String>)> {
     let log = fixture.root.join("binding.log");
+    // Clear the developer's environment so a stray `NETSUKE_*` setting cannot
+    // redirect manifest discovery away from the fixture.
     let output = assert_cmd::cargo::cargo_bin_cmd!("netsuke")
         .current_dir(fixture.root.as_std_path())
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", fixture.root.as_str())
         .env("NETSUKE_NINJA", fixture.root.join("fake-ninja"))
         .env("NETSUKE_BINDING_LOG", &log)
         .arg("-C")
