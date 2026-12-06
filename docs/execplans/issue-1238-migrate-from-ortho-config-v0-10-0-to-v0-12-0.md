@@ -827,13 +827,8 @@ b19d19d0...f98da  docs/ortho-config-v0-11-0-migration-guide.md
 Delivered candidate `bde163619` (rebased onto main `658da22bf`), final gate
 evidence in `/tmp/netsuke-1238/logs/<gate>-final9.{out,exit,timing}`. The
 execplan-only commit that records this evidence follows the gated head and is
-validated by `make check-fmt`, `make markdownlint` and `make nixie`.
-
-Gated candidate `09467a5b2` (rebased onto main `b0e5c7953`), gate evidence in
-`/tmp/netsuke-1238/logs/<gate>-final13.{out,exit,timing}`. Hosted CI was green
-on the same head. The execplan-only commit that recorded that evidence follows
-the gated head and is validated by `make check-fmt`, `make markdownlint` and
-`make nixie`.
+validated by `make check-fmt`, `make markdownlint` and `make nixie`. The table
+records the `final9` batch on `bde163619`:
 
 ```plaintext
 check-fmt                PASS     2 s  675 Rust/Python files; 251 Markdown unchanged
@@ -855,6 +850,12 @@ migrated-lineage heads; CodeScene reports `pass`. CodeScene's local delta
 (`cs delta` over the PR base) reports no issues; the one duplication finding
 that the hosted gate raised against the first e2e version was repaired in
 `754661503` by sharing one chain-workflow helper, and the file is back at 10.00.
+
+Gated candidate `09467a5b2` (rebased onto main `b0e5c7953`), gate evidence in
+`/tmp/netsuke-1238/logs/<gate>-final13.{out,exit,timing}`. Hosted CI was green
+on the same head. The execplan-only commit that recorded that evidence follows
+the gated head and is validated by `make check-fmt`, `make markdownlint` and
+`make nixie`.
 
 `EP-M1` baseline inventory at commit `7a89bd16d`, compiler
 `rustc 1.102.0-nightly (ac8310ba6 2026-11-09)` on the `nightly-2026-11-10` pin,
