@@ -1,0 +1,8 @@
+# A rule is declared with an empty name and selected by it.
+netsuke_version: "1.0.0"
+rules:
+  - name: ""
+    command: echo blank
+targets:
+  - name: out
+    rule: ""

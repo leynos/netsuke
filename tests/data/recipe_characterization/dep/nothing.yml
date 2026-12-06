@@ -1,0 +1,4 @@
+# An entry with no recipe and no deps.
+netsuke_version: "1.0.0"
+targets:
+  - name: agg

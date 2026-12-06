@@ -1,0 +1,16 @@
+# A target selecting a delegating rule has serial dependencies.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: b
+  - name: b
+    command: echo b
+targets:
+  - name: out
+    rule: a
+    deps: [p, q]
+    dependency_order: serial
+  - name: p
+    command: echo p
+  - name: q
+    command: echo q

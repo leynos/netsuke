@@ -1,0 +1,8 @@
+# A dependency-only entry keeps sources separate from deps.
+netsuke_version: "1.0.0"
+targets:
+  - name: agg
+    sources: w
+    deps: x
+  - name: x
+    command: echo x
