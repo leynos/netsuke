@@ -235,6 +235,16 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   telemetry category and a bounded discard event in `first_automatic_chain`.
   Both are implemented, with a category unit test and an event-capture test
   over the real automatic walk.
+- [x] (2026-12-06 16:20Z) Discovery-level extends coverage added. The
+  `Testing (Overall)` review recommended exercising the overlong-chain cases
+  through the walk rather than the loader alone:
+  `an_overlong_automatic_candidate_is_discarded_when_a_later_candidate_loads`
+  proves a superseded 65-file user chain is reported only through the bounded
+  `extends_depth` event while the system candidate loads, and
+  `an_overlong_project_chain_is_reported_as_the_retained_failure` proves a
+  65-file project chain that no later candidate supersedes is returned as
+  `OrthoError::ExtendsDepthExceeded`. Both live in
+  `src/cli/discovery/layers/tests/extends_chain_tests.rs`.
 
 ## Surprises & discoveries
 
@@ -816,10 +826,10 @@ evidence in `/tmp/netsuke-1238/logs/<gate>-final9.{out,exit,timing}`. The
 execplan-only commit that records this evidence follows the gated head and is
 validated by `make check-fmt`, `make markdownlint` and `make nixie`.
 
-Final delivered candidate `09467a5b2` (rebased onto main `b0e5c7953`), final
-gate evidence in `/tmp/netsuke-1238/logs/<gate>-final13.{out,exit,timing}`.
-Hosted CI is green on the same head. This execplan-only commit follows that
-gated head and is validated by `make check-fmt`, `make markdownlint` and
+Gated candidate `09467a5b2` (rebased onto main `b0e5c7953`), gate evidence in
+`/tmp/netsuke-1238/logs/<gate>-final13.{out,exit,timing}`. Hosted CI was green
+on the same head. The execplan-only commit that recorded that evidence follows
+the gated head and is validated by `make check-fmt`, `make markdownlint` and
 `make nixie`.
 
 ```plaintext

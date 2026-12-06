@@ -333,6 +333,8 @@ mod authority;
 
 mod discovery_differential_tests;
 
+mod extends_chain_tests;
+
 mod project_chain_tests;
 
 mod user_scope;
