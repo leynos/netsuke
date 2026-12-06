@@ -38,6 +38,31 @@ _NON_BLOCKING = getattr(os, "O_NONBLOCK", 0)
 _CLOSE_ON_EXEC = getattr(os, "O_CLOEXEC", 0)
 
 
+def _wrap_source_descriptor(descriptor: int, package: pathlib.Path) -> typ.IO[bytes]:
+    """Wrap the raw descriptor, closing it when wrapping fails.
+
+    Returns
+    -------
+    IO[bytes]
+        The binary file object that owns the descriptor.
+
+    Raises
+    ------
+    PackageValidationError
+        If the descriptor cannot be wrapped as a binary file.
+    """
+    try:
+        return os.fdopen(descriptor, "rb")
+    except OSError as error:
+        # fdopen rejects a directory descriptor before the fstat recheck, so
+        # close the raw descriptor rather than leaking it.
+        with contextlib.suppress(OSError):
+            os.close(descriptor)
+        raise PackageValidationError(
+            PackageValidationIssue.PACKAGE_OPEN, (package.name, error)
+        ) from error
+
+
 @contextlib.contextmanager
 def _open_package_source(package: pathlib.Path) -> cabc.Iterator[typ.IO[bytes]]:
     """Yield the sole descriptor from which the private copy is made.
@@ -63,7 +88,7 @@ def _open_package_source(package: pathlib.Path) -> cabc.Iterator[typ.IO[bytes]]:
         raise PackageValidationError(
             PackageValidationIssue.PACKAGE_OPEN, (package.name, error)
         ) from error
-    with os.fdopen(descriptor, "rb") as source:
+    with _wrap_source_descriptor(descriptor, package) as source:
         try:
             mode = os.fstat(source.fileno()).st_mode
         except OSError as error:

@@ -2219,7 +2219,11 @@ The private copy gives RPM an operand that carries no caller path or macro
 syntax, and the lead-magic check stops textual manifests before RPM can
 interpret them. A regression test passes a manifest-like file to the real `rpm`
 and asserts the absence of its canary, and the full validator is exercised as a
-process with relative tools on `PATH`.
+process with relative tools on `PATH`. Hypothesis property tests in
+`scripts/tests/test_validate_linux_package_rpm_properties.py` cover the open
+input spaces behind the named examples: arbitrary dist names and basenames
+never reach the RPM argv, the lead-magic gate accepts exactly binary packages,
+and the staged copy stays byte-identical and read-only.
 
 The hardening has deliberate limits:
 

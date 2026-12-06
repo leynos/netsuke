@@ -77,7 +77,7 @@ def test_real_rpm_does_not_execute_macro_syntax_from_a_manifest_operand(
     canary = tmp_path / "manifest-canary"
     environment = {**os.environ, "RPM_CANARY": str(canary)}
     manifest = private_directory / "package.rpm"
-    manifest.write_text("%(touch${IFS}$RPM_CANARY)\n", encoding="utf-8")
+    manifest.write_text('%(touch${IFS}"$RPM_CANARY")\n', encoding="utf-8")
     inspector = inspector_module.PackageInspector(
         rpm_tool, manifest, _real_runner(environment), private_directory
     )
@@ -137,7 +137,7 @@ def test_real_rpm_stages_macro_named_sources_behind_a_clean_operand(
     rpm_tool = RPM_TOOL
     assert rpm_tool is not None, "the skip marker guarantees the rpm executable"
     canary = tmp_path / "staging-canary"
-    macro_parent = tmp_path / "%(touch${IFS}$RPM_CANARY)"
+    macro_parent = tmp_path / '%(touch${IFS}"$RPM_CANARY")'
     macro_parent.mkdir()
     source = macro_parent / "netsuke.rpm"
     source.write_bytes(RPM_LEAD_MAGIC + b"not a real package")

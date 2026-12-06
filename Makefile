@@ -509,6 +509,9 @@ test-linux-package-metadata: ## Test Linux package metadata reading and validati
 		scripts/tests/test_cargo_package_metadata.py \
 		scripts/tests/test_validate_linux_package_metadata.py \
 		scripts/tests/test_validate_linux_package_rpm_query.py \
+		scripts/tests/test_validate_linux_package_rpm_staging_errors.py \
+		scripts/tests/test_validate_linux_package_rpm_properties.py \
+		scripts/tests/test_linux_package_inspector.py \
 		scripts/tests/test_validate_linux_package_rpm_process.py \
 		scripts/tests/test_validate_linux_package_real_rpm.py -c /dev/null --rootdir=. \
 		-p no:cacheprovider
