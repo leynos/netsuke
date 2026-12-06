@@ -77,16 +77,18 @@ def _open_package_source(package: pathlib.Path) -> cabc.Iterator[typ.IO[bytes]]:
         yield source
 
 
-def _write_read_only_copy(
-    source: typ.IO[bytes], destination: pathlib.Path, package_name: str
-) -> None:
-    """Copy the opened source into a new private file and make it read-only.
+def _create_private_copy(destination: pathlib.Path, package_name: str) -> typ.IO[bytes]:
+    """Create the exclusive private copy file and return its binary sink.
+
+    Returns
+    -------
+    IO[bytes]
+        The newly created private file opened for writing.
 
     Raises
     ------
     PackageValidationError
-        If the destination cannot be created exclusively, the copy fails, or
-        the read-only mode cannot be applied.
+        If the destination exists, is a link, or cannot be created.
     """
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NO_FOLLOW | _CLOSE_ON_EXEC
     try:
@@ -96,26 +98,60 @@ def _write_read_only_copy(
             PackageValidationIssue.PACKAGE_STAGE, (package_name, error)
         ) from error
     try:
-        sink = os.fdopen(descriptor, "wb")
+        return os.fdopen(descriptor, "wb")
     except OSError as error:
         with contextlib.suppress(OSError):
             os.close(descriptor)
         raise PackageValidationError(
             PackageValidationIssue.PACKAGE_STAGE, (package_name, error)
         ) from error
+
+
+def _copy_package_bytes(
+    source: typ.IO[bytes], sink: typ.IO[bytes], package_name: str
+) -> None:
+    """Copy the source bytes into the private sink.
+
+    Raises
+    ------
+    PackageValidationError
+        If the copy itself fails.
+    """
     try:
-        with sink:
-            shutil.copyfileobj(source, sink)
+        shutil.copyfileobj(source, sink)
     except OSError as error:
         raise PackageValidationError(
             PackageValidationIssue.PACKAGE_COPY, (package_name, error)
         ) from error
+
+
+def _protect_copy(destination: pathlib.Path, package_name: str) -> None:
+    """Make the completed private copy read-only.
+
+    Raises
+    ------
+    PackageValidationError
+        If the read-only mode cannot be applied.
+    """
     try:
         destination.chmod(_READ_ONLY_MODE)
     except OSError as error:
         raise PackageValidationError(
             PackageValidationIssue.PACKAGE_PROTECT, (package_name, error)
         ) from error
+
+
+def _write_read_only_copy(
+    source: typ.IO[bytes], destination: pathlib.Path, package_name: str
+) -> None:
+    """Copy the opened source into a new private file and make it read-only.
+
+    Staging, copy and protection failures propagate from the helpers as
+    classified errors.
+    """
+    with _create_private_copy(destination, package_name) as sink:
+        _copy_package_bytes(source, sink, package_name)
+    _protect_copy(destination, package_name)
 
 
 def _require_rpm_lead(destination: pathlib.Path, package_name: str) -> None:

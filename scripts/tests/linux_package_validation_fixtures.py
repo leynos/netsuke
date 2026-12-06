@@ -93,17 +93,8 @@ class FakePackageCommands:
         self, argv: list[str], **kwargs: object
     ) -> subprocess.CompletedProcess[bytes]:
         """Answer one dpkg-deb or RPM query with captured byte output."""
-        directory: pathlib.Path | None = None
-        match kwargs.get("cwd"):
-            case pathlib.Path() as candidate:
-                directory = candidate
-        operand_path = operand_mode = operand_bytes = None
-        if "--queryformat" in argv:
-            operand_path = pathlib.Path(argv[-1])
-            if directory is not None:
-                operand_path = directory / operand_path
-            operand_bytes = operand_path.read_bytes()
-            operand_mode = stat.S_IMODE(operand_path.stat().st_mode)
+        directory = _child_directory(kwargs.get("cwd"))
+        operand_path, operand_mode, operand_bytes = _recorded_operand(argv, directory)
         self.calls.append(
             PackageCall(
                 tuple(argv),
@@ -114,19 +105,48 @@ class FakePackageCommands:
                 operand_bytes,
             )
         )
-        if pathlib.Path(argv[0]).name == "dpkg-deb":
-            if "--field" in argv:
-                value = self.debian_fields.get(argv[-1], "")
-                return _completed(argv, value.encode("utf-8"))
-            return _completed(
-                argv,
-                _copyright_archive(self.copyright_contents, self.copyright_member_name),
-            )
+        match pathlib.Path(argv[0]).name:
+            case "dpkg-deb":
+                return self._answer_debian(argv)
+            case _:
+                return self._answer_rpm(argv)
 
+    def _answer_debian(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
+        """Answer one Debian field or copyright query."""
+        if "--field" in argv:
+            value = self.debian_fields.get(argv[-1], "")
+            return _completed(argv, value.encode("utf-8"))
+        return _completed(
+            argv,
+            _copyright_archive(self.copyright_contents, self.copyright_member_name),
+        )
+
+    def _answer_rpm(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
+        """Answer one RPM queryformat request from the configured tags."""
         query = argv[argv.index("--queryformat") + 1]
         tag = query.removeprefix("%{").removesuffix("}")
         value = self.rpm_tags.get(tag, "")
         return _completed(argv, value.encode("utf-8"))
+
+
+def _child_directory(value: object) -> pathlib.Path | None:
+    """Return the recorded child directory when the keyword carries one."""
+    match value:
+        case pathlib.Path() as directory:
+            return directory
+        case _:
+            return None
+
+
+def _recorded_operand(
+    argv: list[str], directory: pathlib.Path | None
+) -> tuple[pathlib.Path | None, int | None, bytes | None]:
+    """Resolve and capture an RPM query's staged operand, if this is one."""
+    if "--queryformat" not in argv:
+        return None, None, None
+    relative = pathlib.Path(argv[-1])
+    operand = relative if directory is None else directory / relative
+    return operand, stat.S_IMODE(operand.stat().st_mode), operand.read_bytes()
 
 
 def _completed(argv: list[str], stdout: bytes) -> subprocess.CompletedProcess[bytes]:
