@@ -1140,11 +1140,10 @@ recipe again with a generated prelude that assigns and exports the variable for
 the edge, and writes the result as an edge-level `command`, so the rule itself
 stays shared with every other edge of the action. A recipe such as
 `printf '%s: generated.h\n' "$NETSUKE_PHONY_OUT" > deps.d` then writes a
-depfile
-whose primary target is the path Ninja compares against, which matters when the
-tool that writes the depfile derives its target from the output path it was
-given. The translation above already records such a depfile, so the reference is
-not what orders the producer; it makes the recorded target correct.
+depfile whose primary target is the path Ninja compares against, which matters
+when the tool that writes the depfile derives its target from the output path
+it was given. The translation above already records such a depfile, so the
+reference is not what orders the producer; it makes the recorded target correct.
 
 The opt-in fails closed. Generation refuses an opted-in action attached to an
 edge that cannot carry a hidden output — a non-phony edge, a dependency-only

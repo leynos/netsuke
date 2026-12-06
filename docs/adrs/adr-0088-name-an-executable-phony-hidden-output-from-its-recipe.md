@@ -28,11 +28,16 @@ recipe can name it:
   recipe text so a recipe dollar stays literal, so the shell sees an unset
   variable named `out`, not Ninja's output path.
 
-The consequence, measured against Ninja 1.11.1, is that a recipe-written
-Makefile-style depfile is refused and its discovered producer never runs. A
-rule that also sets `deps` records the same depfile's inputs in Ninja's
-dependency log against the hidden output, so they order later builds, but the
-build that records them cannot use them.
+Measured against Ninja 1.11.1, a recipe-written Makefile-style depfile whose
+target is the public name is therefore refused while the statement still names
+only the hidden output.
+[ADR-0084](adr-0084-declare-phony-and-always-work-permanently-dirty.md) now
+answers the scheduling half of this on its own: a `depfile` binding without
+`deps` is translated into a statement-level `deps = gcc`, so Ninja records the
+depfile's inputs against the hidden output and orders later builds by them.
+What that translation cannot do is make the depfile's *target* true, and a tool
+that derives the target from the output path it was given will still write a
+name that describes nothing.
 
 The reach is small today: the manifest loader always sets `Action.depfile` and
 `Action.deps_format` to `None`, so only programmatic IR construction can
@@ -99,7 +104,7 @@ is the action identity, and the hidden digest is edge-local.
 | One rule per action     | yes        | yes        | yes             | no               |
 | Existing action digests | unchanged  | unchanged  | unchanged       | unchanged        |
 
-_Table 1: The four approaches against the constraints that decide them._
+*Table 1: The four approaches against the constraints that decide them.*
 
 ## Decision outcome
 
@@ -177,11 +182,13 @@ emission depends on iteration order, environment, clock, or host.
 
 ## Consequences
 
-- A programmatic IR caller can write a Makefile-style depfile from the recipe.
-  On the first invocation Ninja has no depfile to read; on the second it loads
-  the depfile, discovers the producer, and orders it before the recipe. That
-  second-invocation behaviour is the decision's whole point and is pinned by
-  real-Ninja tests.
+- A programmatic IR caller can name the hidden output from the recipe, so the
+  depfile it writes records the path Ninja actually compares against. Ordering
+  no longer depends on this: ADR-0084's translation records any depfile a
+  hidden statement declares, and the second invocation orders the producer
+  either way. The reference's remaining value is a truthful depfile target,
+  which tools that derive that target from their output argument need.
+  Real-Ninja tests pin both outcomes.
 - An action that opts in hashes differently from one that does not, which is
   required: deduplication must not merge two actions that emit different text.
   An action that leaves the field at its default hashes exactly as before.

@@ -1,9 +1,12 @@
 //! Real-Ninja coverage for a recipe that names its own hidden output.
 //!
 //! An opted-in action receives the hidden `.netsuke/phony` path in
-//! `NETSUKE_PHONY_OUT`, so its recipe can write a Makefile-style depfile whose
-//! primary target is the path Ninja compares against. Ninja cannot read a
-//! depfile it is about to have written, so the discovery shows up on the second
+//! `NETSUKE_PHONY_OUT`, so its recipe can write a depfile whose primary target
+//! is the path Ninja compares against. The hidden statement also carries a
+//! `deps` binding — the action's own, or the `deps = gcc` the generator adds
+//! when the action binds none — so Ninja records the depfile's inputs in its
+//! dependency log against the hidden output. Ninja cannot use inputs it records
+//! during the build that records them, so the discovery shows up on the second
 //! invocation: the producer named by the depfile runs before the recipe.
 //!
 //! Both writers are covered. The ordinary scenarios generate one build file;
@@ -22,8 +25,8 @@ use tempfile::TempDir;
 use test_support::ninja::resolve_ninja_program;
 
 use super::{
-    DEPFILE, GENERATED, RECIPE_PATH, RESULT, RUNS_LOG, run_log, run_ninja, temp_workspace,
-    write_workspace,
+    DEPFILE, DEPFILE_COPY, GENERATED, RECIPE_PATH, RESULT, RUNS_LOG, run_log, run_ninja,
+    temp_workspace, write_workspace,
 };
 
 /// The literal the consumer's recipe writes as the depfile's primary target.
@@ -57,7 +60,7 @@ fn consumer_action(deps: Option<&str>) -> Action {
     Action {
         recipe: Recipe::Command {
             command: StringOrList::String(format!(
-                "printf 'consume\\n' >> {RUNS_LOG} && printf '%s: {GENERATED}\\n' \"{NAMED_OUTPUT_REFERENCE}\" > {DEPFILE}"
+                "printf 'consume\\n' >> {RUNS_LOG} && printf '%s: {GENERATED}\\n' \"{NAMED_OUTPUT_REFERENCE}\" > {DEPFILE} && cp {DEPFILE} {DEPFILE_COPY}"
             )),
             isolation: CommandIsolation::Shared,
         },
@@ -191,33 +194,31 @@ fn run_ninja_tool(directory: &Utf8Path, tool: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Assert the consumer's depfile names the hidden output Ninja compares against.
+/// Assert the recipe named the hidden output and Ninja recorded its input.
 ///
-/// A `deps` rule makes Ninja delete the depfile once it has recorded the
-/// inputs, so the dependency log is the evidence there; without `deps`, the
-/// file itself survives and is read directly.
+/// A `deps` statement makes Ninja delete the depfile once it has recorded the
+/// inputs, so the recipe leaves a copy for the target assertion and the
+/// dependency log carries the recording evidence. Both routes — the action's
+/// own `deps` binding and the generator's translation — must record.
 fn ensure_discovery_names_hidden(
     root: &Dir,
     path: &Utf8Path,
     ninja: &str,
-    deps_format: Option<&str>,
+    _deps_format: Option<&str>,
 ) -> Result<Utf8PathBuf> {
     let hidden = hidden_output_for(ninja, "consume")?;
-    if deps_format.is_some() {
-        let log = run_ninja_tool(path, "deps")?;
-        ensure!(
-            log.contains(hidden.as_str()) && log.contains(GENERATED),
-            "the dependency log must record {GENERATED} against {hidden}: {log}",
-        );
-        return Ok(hidden);
-    }
-    let content = root
-        .read_to_string(DEPFILE)
-        .context("read the recipe-written depfile")?;
+    let preserved = root
+        .read_to_string(DEPFILE_COPY)
+        .context("read the copy of the recipe-written depfile")?;
     let expected = format!("{hidden}: {GENERATED}");
     ensure!(
-        content.lines().next() == Some(expected.as_str()),
-        "the recipe must name the hidden output as the primary target: expected {expected:?}, got {content:?}",
+        preserved.lines().next() == Some(expected.as_str()),
+        "the recipe must name the hidden output as the primary target: expected {expected:?}, got {preserved:?}",
+    );
+    let recorded = run_ninja_tool(path, "deps")?;
+    ensure!(
+        recorded.contains(hidden.as_str()) && recorded.contains(GENERATED),
+        "the dependency log must record {GENERATED} against {hidden}: {recorded}",
     );
     Ok(hidden)
 }

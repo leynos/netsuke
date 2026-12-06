@@ -60,6 +60,9 @@ const RUNS_LOG: &str = "runs.log";
 /// The depfile the consumer's rule names.
 const DEPFILE: &str = "deps.d";
 
+/// A copy the opted-in recipe leaves, because `deps` makes Ninja delete the depfile.
+const DEPFILE_COPY: &str = "deps.copy";
+
 /// Provide a temporary workspace, or skip when Ninja is unavailable.
 ///
 /// Only a failed Ninja probe is a skip: a probe answer means the scenario was
