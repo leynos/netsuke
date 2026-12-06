@@ -12187,10 +12187,10 @@ resolved path so that the probe which decides whether a Ninja-backed test can
 run and the child process that test launches normally select the same
 executable: both walk `PATH` with the same directory rule. On Windows the join
 adds no platform suffix, so a `PATH` holding only `ninja.exe` resolves to
-`None`; the probe then falls back to the bare name and can succeed where a test
-that requires the resolved path skips. Invoke it only from tests and
-test-support code; production code must resolve Ninja through its own injected
-seam.
+`None`; the probe then falls back to the bare name and can succeed where a
+caller that requires the resolved path reports an error. Invoke it only from
+tests and test-support code; production code must resolve Ninja through its own
+injected seam.
 
 ### `test_support::ninja_script`
 
