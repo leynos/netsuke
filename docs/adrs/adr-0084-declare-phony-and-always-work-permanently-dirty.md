@@ -329,7 +329,11 @@ manifest gains corrected behaviour without an edit:
   which no longer matches the hidden statement, so Makefile-style loading
   refused the depfile and its discovered inputs stopped scheduling their
   producer. Recording the depfile in Ninja's dependency log preserves that
-  scheduling without reintroducing a same-named public output.
+  scheduling without reintroducing a same-named public output. Discovery
+  therefore starts with the run that writes the depfile: restoring first-build
+  discovery from a pre-seeded depfile, and exposing a hidden-output API, are
+  deferred to #1179 and #1226 rather than reopening the same-named-path problem
+  here.
 
 ## Architectural rationale
 

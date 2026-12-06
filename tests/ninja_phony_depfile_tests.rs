@@ -30,7 +30,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
 use netsuke::ast::{CommandIsolation, Recipe, StringOrList};
 use netsuke::ir::{Action, BuildEdge, BuildGraph, DependencyOrder, EdgeOutputVisibility};
-use netsuke::ninja_gen::{RecipeShell, generate_with_shell};
+use netsuke::ninja_gen::{NinjaGenError, RecipeShell, generate_with_shell};
 use rstest::{fixture, rstest};
 use std::process::{Command, Output};
 use tempfile::TempDir;
@@ -208,6 +208,10 @@ fn prepare_workspace(directory: &TempDir, load_depfile: bool) -> Result<(Dir, Ut
 /// the recipe first runs therefore cannot schedule the producer, and the
 /// consumer stops on its missing header. This pins the deliberate trade-off
 /// that lets a recipe-written depfile name the declared output.
+// @codescene(disable:"Code Duplication") Twin of
+// `without_a_loaded_depfile_the_producer_never_runs`: both drive the same
+// build and assert the same failure, and only the pre-existing depfile
+// differs, so the shared shape is the experiment (reviewed 2026-12-06).
 #[rstest]
 fn a_pre_written_depfile_is_not_loaded_before_the_recipe_runs(
     temp_workspace: Result<Option<TempDir>>,
@@ -238,6 +242,10 @@ fn a_pre_written_depfile_is_not_loaded_before_the_recipe_runs(
 /// log entry and no depfile the build runs only the consumer, which fails on
 /// the missing header. An implementation that stopped using Ninja's log for
 /// translated depfiles would produce exactly this outcome.
+// @codescene(disable:"Code Duplication") Twin of
+// `a_pre_written_depfile_is_not_loaded_before_the_recipe_runs`; one setup value
+// varies between the pair and both assertions are behavioural (reviewed
+// 2026-12-06).
 #[rstest]
 fn without_a_loaded_depfile_the_producer_never_runs(
     temp_workspace: Result<Option<TempDir>>,
@@ -257,6 +265,114 @@ fn without_a_loaded_depfile_the_producer_never_runs(
         run_log(&root)? == ["consume"],
         "nothing may schedule the producer without the depfile: {:?}",
         run_log(&root)?,
+    );
+    Ok(())
+}
+
+/// Build a self-contained consumer whose rule binds `depfile`.
+fn self_contained_graph(depfile: &str) -> BuildGraph {
+    let mut graph = BuildGraph::default();
+    graph.actions.insert(
+        "consume".to_owned(),
+        action(
+            &format!("printf 'consume\\n' >> {RUNS_LOG} && printf 'out\\n' > {RESULT}"),
+            Some(depfile),
+            None,
+        ),
+    );
+    graph
+        .insert_edge(BuildEdge {
+            action_id: "consume".to_owned(),
+            inputs: Vec::new(),
+            implicit_deps: Vec::new(),
+            dependency_order: DependencyOrder::Parallel,
+            explicit_outputs: vec![Utf8PathBuf::from(RESULT)],
+            implicit_outputs: Vec::new(),
+            order_only_deps: Vec::new(),
+            progress_label: None,
+            phony: true,
+            always: false,
+            output_visibility: EdgeOutputVisibility::default(),
+        })
+        .expect("fixture outputs are unique");
+    graph.default_targets.push(Utf8PathBuf::from(RESULT));
+    graph
+}
+
+/// An empty depfile binding must not fail a successful recipe.
+///
+/// `Some("")` reaches the action unchanged; the rule then renders an empty
+/// `depfile =` binding, which Ninja treats as absent. Adding `deps = gcc` for
+/// it would make Ninja reject the edge after the command succeeded, turning a
+/// working build into a failure, so the translation must stay off.
+#[rstest]
+fn an_empty_depfile_binding_does_not_fail_the_recipe(
+    temp_workspace: Result<Option<TempDir>>,
+) -> Result<()> {
+    let Some(directory) = temp_workspace? else {
+        return Ok(());
+    };
+    let graph = self_contained_graph("");
+    let ninja = generate_with_shell(&graph, RecipeShell::Posix)
+        .context("generate the empty-depfile graph")?;
+    let (root, path) = write_workspace(&directory, &ninja)?;
+
+    let output = run_ninja(&path)?;
+    ensure!(
+        output.status.success(),
+        "an empty depfile binding must leave the recipe successful: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    ensure!(
+        run_log(&root)? == ["consume"],
+        "an empty binding records nothing, so only the consumer runs: {:?}",
+        run_log(&root)?,
+    );
+    Ok(())
+}
+
+/// A translated depfile the edge also outputs must be refused before Ninja.
+///
+/// Ninja deletes the depfile once `deps = gcc` records it, so declaring the
+/// same path as an output would hand dependants a missing file. Generation
+/// refuses that combination instead of producing a plan that deletes it.
+#[rstest]
+fn a_translated_depfile_declared_as_an_output_is_refused(
+    temp_workspace: Result<Option<TempDir>>,
+) -> Result<()> {
+    let Some(_directory) = temp_workspace? else {
+        return Ok(());
+    };
+    let mut graph = BuildGraph::default();
+    graph.actions.insert(
+        "consume".to_owned(),
+        action(&format!("printf 'out\\n' > {RESULT}"), Some(DEPFILE), None),
+    );
+    graph
+        .insert_edge(BuildEdge {
+            action_id: "consume".to_owned(),
+            inputs: Vec::new(),
+            implicit_deps: Vec::new(),
+            dependency_order: DependencyOrder::Parallel,
+            explicit_outputs: vec![Utf8PathBuf::from(RESULT)],
+            implicit_outputs: vec![Utf8PathBuf::from(DEPFILE)],
+            order_only_deps: Vec::new(),
+            progress_label: None,
+            phony: true,
+            always: false,
+            output_visibility: EdgeOutputVisibility::default(),
+        })
+        .expect("fixture outputs are unique");
+
+    let error = generate_with_shell(&graph, RecipeShell::Posix)
+        .expect_err("a translated depfile that is also an output must be refused");
+    ensure!(
+        matches!(
+            error,
+            NinjaGenError::DepfileDeclaredAsOutput { ref depfile, .. } if depfile == DEPFILE
+        ),
+        "the refusal must name the conflicting depfile, got {error:?}",
     );
     Ok(())
 }

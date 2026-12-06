@@ -203,12 +203,11 @@
   `foreach`, so an unknown-field error in an entry with two or more unknown
   fields after the control key names the first unknown field as written rather
   than a later one ([#1055](https://github.com/leynos/netsuke/pull/1055))
-- Keep `shell_join`'s accepted encoded output under 1 MiB: the filter appends
-  into one buffer and rejects an over-limit join with
+- Bound `shell_join`'s intermediate allocation: the filter appends into one
+  buffer under a fixed 1 MiB ceiling and rejects an over-limit join with
   `netsuke::jinja::shell::join_limit`, instead of materializing an encoded copy
-  of every member and then the joined string. A single member may encode past
-  the ceiling before that rejection truncates the buffer back to its previous
-  length ([#970](https://github.com/leynos/netsuke/issues/970))
+  of every member and then the joined string
+  ([#970](https://github.com/leynos/netsuke/issues/970))
 - Install the x64 and Arm64 Windows MSIs under `C:\Program Files\netsuke`
   rather than `C:\Program Files (x86)\netsuke`, and migrate a v0.1.0-beta4
   installation out of the 32-bit directory on upgrade

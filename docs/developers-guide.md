@@ -1827,7 +1827,9 @@ with a real Ninja: a recipe-written depfile with `deps`, and the same recipe
 with no binding, each records its input against the hidden output and orders
 the producer on the next build. The crate-root suite pins the consequence: a
 depfile that exists before the recipe runs is not consulted at scan time, so it
-cannot order the producer until a successful run records it.
+cannot order the producer until a successful run records it. First-build
+discovery from a pre-seeded depfile, and a hidden-output API for recipes that
+want to write one, are deferred to #1179 and #1226.
 `tests/ninja_phony_lowering_tests.rs` pins the emitted binding and that a plain
 edge does not gain one. The manifest loader never sets `Action.depfile` or
 `Action.deps_format` in beta4, so only programmatic IR construction reaches the
