@@ -10243,7 +10243,7 @@ scenario in `tests/features/recipe_characterization.feature`.
 
 `Action.recipe` is read at three places, and retyping it means editing all
 three and no ledger row: `observation::recipe_fact`, which records what an edge
-runs; `observation::has_unresolved_recipe`, which recognises the delegation
+runs; `observation::has_unresolved_recipe`, which recognizes the delegation
 state for the emission probe; and `tests/bdd/steps/recipe_characterization.rs`'s
 `recipe_for`, the behavioural suite's one reader. `relation_property_tests`
 compares recipes only through `Debug`, so it needs no edit beyond the type
