@@ -288,6 +288,59 @@ fn a_plain_edge_keeps_makefile_style_depfile_loading() {
     );
 }
 
+/// Verify an empty depfile binding is not translated.
+///
+/// Ninja refuses `deps = gcc` without a depfile path, so an empty binding must
+/// keep its previous meaning of "no depfile" rather than gain a translation.
+#[rstest]
+fn an_empty_depfile_binding_is_not_translated() {
+    let action = Action {
+        depfile: Some(String::new()),
+        deps_format: None,
+        ..command_action("true", false)
+    };
+    let graph = graph_of(action, edge("a", "out", true, false));
+    let ninja = generate_posix(&graph);
+    let hidden = hidden_output(&ninja);
+    let block = statement(&ninja, &format!("build {hidden}: "));
+
+    assert!(
+        !block
+            .lines()
+            .any(|line| line.trim_start().starts_with("deps =")),
+        "an empty depfile binding must not be translated: {block}"
+    );
+}
+
+/// Verify a translated depfile that is also an output is refused.
+///
+/// Ninja deletes the depfile once `deps = gcc` records it, so an edge that
+/// declares the same path as an output would hand its dependants a file the
+/// build removes.
+#[rstest]
+fn a_translated_depfile_declared_as_an_output_is_refused() {
+    let action = Action {
+        depfile: Some("deps.d".to_owned()),
+        deps_format: None,
+        ..command_action("true", false)
+    };
+    let mut phantom_output = edge("a", "out", true, false);
+    phantom_output
+        .implicit_outputs
+        .push(Utf8PathBuf::from("deps.d"));
+    let graph = graph_of(action, phantom_output);
+
+    let error = generate_with_shell(&graph, RecipeShell::Posix)
+        .expect_err("a translated depfile that is also an output must be refused");
+    assert!(
+        matches!(
+            error,
+            NinjaGenError::DepfileDeclaredAsOutput { ref depfile, .. } if depfile == "deps.d"
+        ),
+        "the error must name the conflicting depfile, got {error:?}"
+    );
+}
+
 #[rstest]
 #[case::edge_supplied_restat(false, true)]
 #[case::action_supplied_restat(true, false)]

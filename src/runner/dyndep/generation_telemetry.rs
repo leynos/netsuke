@@ -110,6 +110,7 @@ const fn error_category(error: &NinjaGenError) -> &'static str {
         NinjaGenError::DyndepFilesRequired { .. } => "dyndep_files_required",
         NinjaGenError::ReservedOutputPath { .. } => "reserved_output_path",
         NinjaGenError::UnsupportedPathCharacter { .. } => "unsupported_path_character",
+        NinjaGenError::DepfileDeclaredAsOutput { .. } => "depfile_declared_as_output",
         NinjaGenError::UnsafeNinjaPath { .. } => "unsafe_ninja_path",
     }
 }

@@ -93,11 +93,18 @@ pub(super) fn for_edge<'a>(
     };
     // Only the hidden statement loses the output the recipe can name, so only
     // it needs the depfile translated into Ninja's dependency log. An explicit
-    // `deps` binding already records the depfile and is left untouched.
+    // `deps` binding already records the depfile and is left untouched, and an
+    // empty binding is not a depfile at all.
     let translated_deps = (class == EdgeClass::ExecutablePhony
-        && action.depfile.is_some()
+        && action
+            .depfile
+            .as_deref()
+            .is_some_and(|path| !path.is_empty())
         && action.deps_format.is_none())
     .then_some("gcc");
+    if translated_deps.is_some() {
+        refuse_declared_depfile(edge, action.depfile.as_deref())?;
+    }
 
     Ok(EdgeMetadata {
         action_name,
@@ -108,6 +115,35 @@ pub(super) fn for_edge<'a>(
         translated_deps,
         needs_force: edge_needs_force(edge, is_dependency_only),
     })
+}
+
+/// Refuse a translated depfile the same edge declares as an output.
+///
+/// Ninja removes the depfile after `deps = gcc` records it, so an edge that
+/// also declares that path as an output would hand its dependants a file the
+/// build deletes. The manifest loader never sets a depfile, so this guards
+/// programmatic IR construction.
+///
+/// # Errors
+///
+/// Returns [`NinjaGenError::DepfileDeclaredAsOutput`] when the action's depfile
+/// is one of the edge's explicit or implicit outputs.
+fn refuse_declared_depfile(edge: &BuildEdge, depfile: Option<&str>) -> Result<(), NinjaGenError> {
+    let Some(path) = depfile else {
+        return Ok(());
+    };
+    let is_declared = edge
+        .explicit_outputs
+        .iter()
+        .chain(&edge.implicit_outputs)
+        .any(|output| output.as_str() == path);
+    if is_declared {
+        return Err(NinjaGenError::DepfileDeclaredAsOutput {
+            action_id: edge.action_id.clone(),
+            depfile: path.to_owned(),
+        });
+    }
+    Ok(())
 }
 
 /// Return whether one edge is lowered to a hidden executable statement.

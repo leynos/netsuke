@@ -1124,9 +1124,13 @@ statement names a path the recipe cannot write, so Makefile-style loading would
 refuse a depfile whose target is the public name. When the action binds no
 `deps` of its own, Netsuke adds `deps = gcc` to the hidden statement, so Ninja
 records the depfile's inputs against the hidden output in its dependency log
-and they order later builds. An action that binds `deps` itself keeps that
-binding, and Ninja records the depfile the same way. The first build has no
-recorded inputs yet, so discovery starts with the run that writes the depfile.
+and they order later builds. An action that binds `deps = gcc` itself keeps
+that binding and records the depfile the same way; `deps = msvc` reads
+`/showIncludes` output instead and does not read a depfile. The first build has
+no recorded inputs yet, so discovery starts with the run that writes the
+depfile. The manifest loader never sets `Action.depfile` or
+`Action.deps_format` in this release, so this description applies only to
+programmatic IR construction.
 
 A target with `always: true` and no `phony` flag keeps its declared output, so
 it may produce a real file. Netsuke makes its edge permanently dirty, so the

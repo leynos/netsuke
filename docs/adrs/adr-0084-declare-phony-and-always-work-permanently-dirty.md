@@ -274,17 +274,19 @@ manifest gains corrected behaviour without an edit:
   relies on elsewhere, and the command is chosen to be safe to repeat; the cost
   is one extra shell per selected nested phony output, per build.
 - A `depfile` on an executable phony edge is a rule binding, so the hidden
-  statement inherits it. Without a `deps` binding, Ninja reads the depfile at
-  scan time and accepts it only when its first target equals the edge's first
-  output, which is now the hidden path. No recipe can name that path:
-  `{{ outs }}` is lowered from the declared names, and `$out` is a literal
-  shell variable like every other recipe dollar, so a Makefile-style depfile
-  written by the recipe is refused and orders nothing. A rule that also sets
-  `deps` records the depfile's inputs in Ninja's dependency log against the
-  hidden output, so they order later builds; the build that records them cannot
-  use them. Real-Ninja tests pin both outcomes. The manifest loader never sets
-  `Action.depfile` or `Action.deps_format` in beta4, so only programmatic IR
-  construction reaches this path today.
+  statement inherits it. Makefile-style loading accepts a depfile only when its
+  first target equals the edge's first output, which is now the hidden path; no
+  recipe can name that path, because `{{ outs }}` is lowered from the declared
+  names and `$out` is a literal shell variable like every other recipe dollar.
+  The 2026-12-05 amendment therefore adds `deps = gcc` to the hidden statement
+  when the action binds no `deps`, which records the depfile's inputs in
+  Ninja's dependency log against the hidden output so they order later builds;
+  the build that records them cannot use them. A rule that binds `deps = gcc`
+  itself records them the same way, while `deps = msvc` reads `/showIncludes`
+  output and ignores a depfile. Real-Ninja tests pin the recording routes and
+  the pre-written case. The manifest loader never sets `Action.depfile` or
+  `Action.deps_format` in beta4, so only programmatic IR construction reaches
+  this path today.
 - The force node is a real path in the build directory. If a file, directory,
   or symbolic link exists at `.netsuke/phony/force`, Ninja finds the phony
   node's output present and treats the forced edges as clean, so they stop
@@ -322,7 +324,7 @@ manifest gains corrected behaviour without an edit:
   proof does not build.
 
   _Amendment (2026-12-05)._ An executable `phony` edge whose action binds a
-  `depfile` but no `deps` gained a statement-level `deps = gcc` on its hidden
+  `depfile` and no `deps` gained a statement-level `deps = gcc` on its hidden
   statement. The recipe can only write the depfile against its declared output,
   which no longer matches the hidden statement, so Makefile-style loading
   refused the depfile and its discovered inputs stopped scheduling their
