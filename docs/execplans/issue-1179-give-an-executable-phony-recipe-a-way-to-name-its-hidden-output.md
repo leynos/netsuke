@@ -281,13 +281,23 @@ observation.
       every doctest), `test-workflow-contracts`, and `markdownlint`. The hosted
       suite is also green on that head, including `build-test`, the Windows
       build and lint jobs, `kani-smoke`, and the whole release family.
+- [x] (2026-12-06) Third rebase. The prerequisite head moved twice more, the
+      second time rewriting its history; the branch was replayed onto
+      `eb22825f3`. Four conflicts were additive or superseded-base text, and
+      each resolution keeps the base's newer translation-aware wording.
+      All six gates pass on the replayed head `981830959`: `check-fmt`, `test`
+      (7553 nextest cases and every doctest), `typecheck`, `lint`,
+      `doc-coverage` at 98.46%, and `markdownlint`. The semantic audit shows no
+      diverged target-only path and no deletion beyond this branch's own.
 - [ ] Delivery. The pull request is stacked on `#1166`, which is open with a
       change request of its own and is being revised by another session. Landing
       this branch first would carry the `.netsuke/phony` lowering into a feature
       diff rather than to trunk, and rebasing or merging that prerequisite is
-      not this branch's decision. A fresh CodeRabbit review of `8c1333bab` is
-      queued on the shared queue (about eleven hours out), so the stale
-      change request on the earlier head is also still open.
+      not this branch's decision. The replayed head is unpublished by
+      instruction: the remote branch no longer shares this history, so
+      publishing needs a force-with-lease, and the current instruction withholds
+      it. Recovery refs under `refs/recovery/1179-r3-*` hold the pre-rebase
+      head, its boundary, and the target.
 
 ## Surprises & discoveries
 
