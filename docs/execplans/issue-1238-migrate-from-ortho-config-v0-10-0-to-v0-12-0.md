@@ -237,14 +237,17 @@ Budgets are measured against commit `689d364bf4`, excluding this ExecPlan file.
   over the real automatic walk.
 - [x] (2026-12-06 16:20Z) Discovery-level extends coverage added. The
   `Testing (Overall)` review recommended exercising the overlong-chain cases
-  through the walk rather than the loader alone:
-  `an_overlong_automatic_candidate_is_discarded_when_a_later_candidate_loads`
-  proves a superseded 65-file user chain is reported only through the bounded
-  `extends_depth` event while the system candidate loads, and
-  `an_overlong_project_chain_is_reported_as_the_retained_failure` proves a
-  65-file project chain that no later candidate supersedes is returned as
-  `OrthoError::ExtendsDepthExceeded`. Both live in
-  `src/cli/discovery/layers/tests/extends_chain_tests.rs`.
+  through the production automatic path rather than the loader or the
+  restricted walk alone. Review then established that an overlong user chain
+  cannot fall back to a system file, because the user pass rejects a present
+  but unloadable candidate before the dependency's scan runs, so the reachable
+  superseded case is an overlong system base followed by a valid one.
+  `src/cli/discovery/layers/tests/extends_chain_tests.rs` now captures
+  `collect_file_layers_with_normalizer_and_trace` and covers three cases: an
+  overlong user chain fails despite a valid system file; an overlong first
+  `XDG_CONFIG_DIRS` base is discarded, so a later valid system base is the only
+  layer and the bounded `extends_depth` event is emitted; and an overlong
+  project chain is returned as the retained failure.
 
 ## Surprises & discoveries
 
