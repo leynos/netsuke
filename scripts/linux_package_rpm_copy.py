@@ -146,11 +146,22 @@ def _write_read_only_copy(
 ) -> None:
     """Copy the opened source into a new private file and make it read-only.
 
-    Staging, copy and protection failures propagate from the helpers as
-    classified errors.
+    Raises
+    ------
+    PackageValidationError
+        If the destination cannot be created exclusively, the copy fails, a
+        buffered write fails while the sink closes, or the read-only mode
+        cannot be applied.
     """
-    with _create_private_copy(destination, package_name) as sink:
-        _copy_package_bytes(source, sink, package_name)
+    try:
+        with _create_private_copy(destination, package_name) as sink:
+            _copy_package_bytes(source, sink, package_name)
+    except OSError as error:
+        # The buffered sink flushes on close, so a full disk can surface here
+        # rather than inside copyfileobj; classify it like any copy failure.
+        raise PackageValidationError(
+            PackageValidationIssue.PACKAGE_COPY, (package_name, error)
+        ) from error
     _protect_copy(destination, package_name)
 
 

@@ -6,6 +6,7 @@ operand so neither the CLI's dist path nor arbitrary file contents can reach
 the RPM argument vector.
 """
 
+import io
 import pathlib
 import typing as typ
 
@@ -215,3 +216,39 @@ def test_staged_rpm_copy_is_removed_after_rejecting_a_manifest(
     assert all(not directory.exists() for directory in created), (
         "a rejected staging directory must be removed"
     )
+
+
+class _FailingCloseSink(io.BytesIO):
+    """Simulate a buffered copy sink whose final flush fails on close."""
+
+    @typ.override
+    def close(self) -> None:
+        """Close normally, then report the buffered flush failure."""
+        super().close()
+        message = "simulated flush failure"
+        raise OSError(message)
+
+
+def test_write_read_only_copy_classifies_close_time_failures(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Classify a buffered write failure at close as a copy failure."""
+    module = load_rpm_copy()
+    monkeypatch.setattr(
+        module,
+        "_create_private_copy",
+        lambda destination, package_name: _FailingCloseSink(),
+    )
+
+    with pytest.raises(module.PackageValidationError) as excinfo:
+        module._write_read_only_copy(
+            io.BytesIO(b"package bytes"), tmp_path / "package.rpm", "netsuke.rpm"
+        )
+
+    assert excinfo.value.issue is module.PackageValidationIssue.PACKAGE_COPY, (
+        "a close-time write failure must keep the copy classification"
+    )
+    assert "netsuke.rpm: unable to copy package into private staging" in str(
+        excinfo.value
+    ), "the diagnostic must retain the package basename"
