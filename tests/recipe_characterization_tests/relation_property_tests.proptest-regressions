@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 37e0d6b27be595d5dc1010d39dc07804eea5b1bec9f129ce2da9e13b0df61acd # shrinks to generated = Generated { model: ModelManifest { rules: [ModelRule { name: "a", body: Deleg([]) }], actions: [ModelEntry { outputs: ["out"], choice: Names(["a"]), prereqs: [] }], targets: [] }, yaml: "netsuke_version: \"1.0.0\"\nrules:\n  - name: \"a\"\n    rule: []\nactions:\n  - name: [\"out\"]\n    rule: [\"a\"]\n" }
+cc 8c0395672ccc92ac91524eeee57e1962dc3dffb94c03aabe1280e1492b4c9348 # shrinks to generated = Generated { model: ModelManifest { rules: [ModelRule { name: "a", body: Deleg([]) }], actions: [ModelEntry { outputs: ["out"], choice: Names(["a"]), prereqs: [] }], targets: [] }, yaml: "netsuke_version: \"1.0.0\"\nrules:\n  - name: \"a\"\n    rule: []\nactions:\n  - name: [\"out\"]\n    rule: [\"a\"]\n" }
+cc 4c46694568fc34e4c84b481e1ff3ca5f6f06d9cf3a712999039a75667e65e55d # shrinks to generated = Generated { model: ModelManifest { rules: [ModelRule { name: "c", body: Deleg([]) }, ModelRule { name: "c", body: Deleg([]) }], actions: [ModelEntry { outputs: ["out"], choice: Names(["a"]), prereqs: [] }], targets: [] }, yaml: "netsuke_version: \"1.0.0\"\nrules:\n  - name: \"c\"\n    rule: []\n  - name: \"c\"\n    rule: []\nactions:\n  - name: [\"out\"]\n    rule: [\"a\"]\n" }
+cc 0f0f053bd47abfaffef3c950b04ed8a169363ec69353f6ed42b68a3de26ecc0e # shrinks to generated = Generated { model: ModelManifest { rules: [ModelRule { name: "a", body: Deleg([]), description: None }, ModelRule { name: "c", body: Deleg([]), description: None }, ModelRule { name: "c", body: Deleg([]), description: None }], actions: [], targets: [ModelEntry { outputs: ["r"], choice: Names(["c"]), prereqs: [] }] }, yaml: "netsuke_version: \"1.0.0\"\nrules:\n  - name: \"a\"\n    rule: []\n  - name: \"c\"\n    rule: []\n  - name: \"c\"\n    rule: []\ntargets:\n  - name: [\"r\"]\n    rule: [\"c\"]\n" }

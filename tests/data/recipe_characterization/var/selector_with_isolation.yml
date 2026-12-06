@@ -1,0 +1,9 @@
+# Isolation beside a selector instead of a command list.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: [a]
+targets:
+  - name: out
+    rule: r
+    command_isolation: isolated

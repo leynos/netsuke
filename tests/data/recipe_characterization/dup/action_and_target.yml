@@ -1,0 +1,8 @@
+# An action and a target claim the same output.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    command: echo t
+actions:
+  - name: out
+    command: echo a

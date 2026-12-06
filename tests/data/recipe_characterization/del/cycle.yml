@@ -1,0 +1,10 @@
+# Two selected rules delegate to each other.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: b
+  - name: b
+    rule: a
+targets:
+  - name: out
+    rule: a

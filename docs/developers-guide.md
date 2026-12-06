@@ -10251,6 +10251,62 @@ provisions `pytest`, `pyyaml`, `hypothesis`, and `cmd-mox==0.2.0` through
 `uv run --with`, so `uv` is the only prerequisite and no virtual environment
 needs creating by hand.
 
+### Recipe and declaration characterization
+
+`tests/recipe_characterization_tests.rs` records what lowering does with every
+shape of recipe and declaration, and separately what phases 26 and 27 must do
+with it. Roadmap task 26.1.2 added it so that the representation change in 26.2
+can tell a preserved behaviour from an accident.
+
+The corpus is `tests/data/recipe_characterization/`, one manifest per case in
+seven family directories: `sel` (rule selection), `miss` (missing references),
+`del` (delegation), `cyc` (prerequisite cycles), `dup` (duplicate outputs and
+rule names), `dep` (dependency-only entries), and `var` (command, script, and
+selector forms). A manifest is a case by construction: the runner is driven by
+`#[files]`, so adding a file adds a test, and `corpus_files_match_ledger_rows`
+requires the ledger to keep up.
+
+The ledger in `tests/recipe_characterization_tests/rows/` states two things per
+row and keeps them apart. `observed` is what lowering does today. `intent` is
+one of:
+
+- `Preserve`: the observed outcome is the contract.
+- `Replace`: a named roadmap task must change it to a stated outcome; every
+  such row names task 26.2.2 and the error ADR-0089 specifies.
+- `Hold`: phases 26 and 27 must not change it, it is not endorsed, and a named
+  issue decides it. Each `Hold` names issue #1231, #1232, #1233, or #1234 and
+  task 26.3.2 as its forced review.
+
+`tests/recipe_characterization_tests/selection_model.rs` is an independent
+model of selection and error order, written from the ExecPlan's specification
+and sharing no import with `netsuke::ir`. It finds the winning rule by reverse
+linear search where production uses a map, duplicates by pairwise comparison
+where production uses an index, and cycles by removing unblocked entries where
+production uses a depth-first search. Agreement is therefore corroboration. Do
+not rebuild it on production's data structures, and do not add a second
+classifier or selection model: extend these.
+
+Re-use policy: the corpus manifests are shared test data and any suite may read
+them. The ledger, observation, and model are private to the crate. If a later
+task needs `observe` from another crate, move it to `test_support` in that task
+with its own review.
+
+Retirement rule: a `Replace` row may change only to `Preserve` of its recorded
+replacement, and any other outcome needs an ADR amendment first. A `Hold` row
+changes only when its issue closes with a decision. In the commit that
+implements `RuleDelegationUnsupported`, task 26.2.2 retires every `Replace`
+row, points `lowering_agrees_with_the_selection_model` at the intended outcome,
+retires the observed-outcome model and `L-ERASE`, and replaces the delegation
+scenario in `tests/features/recipe_characterization.feature`.
+
+`Action.recipe` is read at three places, and retyping it means editing all
+three and no ledger row: `observation::recipe_fact`, which records what an edge
+runs; `observation::has_unresolved_recipe`, which recognizes the delegation
+state for the emission probe; and `tests/bdd/steps/recipe_characterization.rs`'s
+`recipe_for`, the behavioural suite's one reader. `relation_property_tests`
+compares recipes only through `Debug`, so it needs no edit beyond the type
+deriving `Debug`. Task 26.2.1 should expect exactly that surface.
+
 ### RFC 0006 standard-library coverage contract
 
 `tests/rfc_stdlib_coverage_tests.rs` runs seven repository checks:

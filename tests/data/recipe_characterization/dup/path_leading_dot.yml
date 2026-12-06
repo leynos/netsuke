@@ -1,0 +1,7 @@
+# A leading dot is not ignored, so the outputs differ.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    command: echo 1
+  - name: ./out
+    command: echo 2

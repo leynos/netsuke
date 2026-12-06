@@ -44,6 +44,7 @@ mod manifest_load_options;
 mod ninja;
 mod process;
 mod progress_output;
+mod recipe_characterization;
 mod shell_selection;
 mod stdlib;
 mod terminal_rendering;

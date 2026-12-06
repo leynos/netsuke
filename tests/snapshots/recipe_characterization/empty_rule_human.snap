@@ -1,0 +1,6 @@
+---
+source: tests/recipe_characterization_tests/diagnostics.rs
+expression: human
+---
+✖ Error: Failed to build graph from the manifest.
+  × Target 'out' must reference a rule.

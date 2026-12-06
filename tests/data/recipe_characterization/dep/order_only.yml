@@ -1,0 +1,7 @@
+# An entry with only order-only deps is not dependency-only.
+netsuke_version: "1.0.0"
+targets:
+  - name: agg
+    order_only_deps: x
+  - name: x
+    command: echo x

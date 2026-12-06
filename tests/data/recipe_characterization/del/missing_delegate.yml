@@ -1,0 +1,8 @@
+# A selected rule delegates to a rule that is not declared.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: nope
+targets:
+  - name: out
+    rule: a

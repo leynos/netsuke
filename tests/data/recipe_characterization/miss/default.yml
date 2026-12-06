@@ -1,0 +1,6 @@
+# An unknown defaults entry is lowered and emitted.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    command: echo r
+defaults: [nope]
