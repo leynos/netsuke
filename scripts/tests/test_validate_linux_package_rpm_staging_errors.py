@@ -8,6 +8,8 @@ rather than silently widening acceptance.
 """
 
 import dataclasses
+import errno
+import io
 import os
 import pathlib
 import typing as typ
@@ -175,4 +177,132 @@ def test_staged_rpm_copy_classifies_path_failures(
         source,
         getattr(module.PackageValidationIssue, case.issue_name),
         case.message,
+    )
+
+
+def test_staged_rpm_copy_reports_a_missing_private_directory(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Classify a temporary-directory creation failure and copy nothing."""
+    module = load_rpm_copy()
+    source = _lead_package(tmp_path)
+
+    def deny_directory(*args: object, **kwargs: object) -> object:
+        """Refuse every temporary-directory request."""
+        message = "no temporary directory"
+        raise OSError(message)
+
+    monkeypatch.setattr(module.tempfile, "TemporaryDirectory", deny_directory)
+
+    _assert_staging_failure(
+        module,
+        source,
+        module.PackageValidationIssue.PACKAGE_DIRECTORY,
+        "a staging-directory failure must stay classified",
+    )
+    assert not list(tmp_path.rglob("package.rpm")), (
+        "no private copy may be created when the directory cannot be made"
+    )
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class FdopenFailureCase:
+    """Describe which descriptor wrapping call fails and how it is classified."""
+
+    fail_on_call: int
+    issue_name: str
+    message: str
+
+
+_FDOPEN_FAILURE_CASES = [
+    pytest.param(
+        FdopenFailureCase(
+            1,
+            "PACKAGE_OPEN",
+            "a source descriptor that cannot be wrapped must stay an open failure",
+        ),
+        id="source",
+    ),
+    pytest.param(
+        FdopenFailureCase(
+            2,
+            "PACKAGE_STAGE",
+            "a private sink that cannot be wrapped must stay a staging failure",
+        ),
+        id="sink",
+    ),
+]
+
+
+@pytest.mark.parametrize("case", _FDOPEN_FAILURE_CASES)
+def test_staged_rpm_copy_reports_a_fdopen_failure(
+    case: FdopenFailureCase,
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Classify a descriptor wrapping failure and close the raw descriptor."""
+    module = load_rpm_copy()
+    source = _lead_package(tmp_path)
+    descriptors: list[int] = []
+
+    def deny_selected(descriptor: int, mode: str = "rb") -> object:
+        """Wrap descriptors until the selected call, then refuse."""
+        descriptors.append(descriptor)
+        if len(descriptors) == case.fail_on_call:
+            raise OSError(case.message)
+        return io.FileIO(descriptor, mode)
+
+    monkeypatch.setattr(os, "fdopen", deny_selected)
+
+    _assert_staging_failure(
+        module,
+        source,
+        getattr(module.PackageValidationIssue, case.issue_name),
+        case.message,
+    )
+    assert len(descriptors) == case.fail_on_call, (
+        "wrapping must reach the selected descriptor"
+    )
+    with pytest.raises(OSError, match="Bad file descriptor") as excinfo:
+        os.fstat(descriptors[-1])
+    assert excinfo.value.errno == errno.EBADF, "the failed descriptor must be closed"
+
+
+def test_staged_rpm_copy_reports_a_fstat_failure(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Classify a failed regular-file recheck on the source descriptor."""
+    module = load_rpm_copy()
+    source = _lead_package(tmp_path)
+
+    def deny_fstat(descriptor: int) -> object:
+        """Refuse every descriptor inspection."""
+        message = "fstat denied"
+        raise OSError(message)
+
+    monkeypatch.setattr(os, "fstat", deny_fstat)
+
+    _assert_staging_failure(
+        module,
+        source,
+        module.PackageValidationIssue.PACKAGE_OPEN,
+        "a failed descriptor recheck must stay an open failure",
+    )
+
+
+def test_staged_rpm_copy_rejects_a_directory_source(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Classify a directory rejected by fdopen as an open failure."""
+    module = load_rpm_copy()
+    source = tmp_path / "directory.rpm"
+    source.mkdir()
+
+    _assert_staging_failure(
+        module,
+        source,
+        module.PackageValidationIssue.PACKAGE_OPEN,
+        "a directory source must be refused without leaking its descriptor",
     )

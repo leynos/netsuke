@@ -166,17 +166,11 @@ def _assert_rpm_process_calls(
     )
 
 
-@posix_only
-def test_main_runs_rpm_against_a_private_copy_in_a_real_process(
-    tmp_path: pathlib.Path,
-) -> None:
-    """Run the validator with relative tools on PATH and a private RPM cwd."""
-    bin_directory = tmp_path / "bin"
-    _write_package_tools(bin_directory)
-    write_package_inputs(tmp_path)
-    log_path = tmp_path / "package-commands.jsonl"
-
-    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argument list, no shell.
+def _run_validator_process(
+    tmp_path: pathlib.Path, log_path: pathlib.Path
+) -> subprocess.CompletedProcess[str]:
+    """Run the validator with relative tools on ``PATH``."""
+    return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed argument list, no shell.
         [
             sys.executable,
             str(VALIDATOR_SCRIPT),
@@ -197,6 +191,19 @@ def test_main_runs_rpm_against_a_private_copy_in_a_real_process(
         timeout=120,
     )
 
+
+@posix_only
+def test_main_runs_rpm_against_a_private_copy_in_a_real_process(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Run the validator with relative tools on PATH and a private RPM cwd."""
+    bin_directory = tmp_path / "bin"
+    _write_package_tools(bin_directory)
+    write_package_inputs(tmp_path)
+    log_path = tmp_path / "package-commands.jsonl"
+
+    result = _run_validator_process(tmp_path, log_path)
+
     assert result.returncode == 0, f"the validator should pass: {result.stderr}"
     assert result.stdout == "ok: Debian and RPM package metadata match Cargo.toml\n", (
         "the validator should print its success status"
@@ -204,3 +211,35 @@ def test_main_runs_rpm_against_a_private_copy_in_a_real_process(
     records = [json.loads(line) for line in log_path.read_text().splitlines()]
     _assert_debian_process_calls(records, tmp_path)
     _assert_rpm_process_calls(records, tmp_path)
+
+
+@posix_only
+def test_main_invokes_the_symlink_name_discovered_on_path(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Keep the invoked symlink name in argv[0] rather than its target."""
+    bin_directory = tmp_path / "bin"
+    _write_package_tools(bin_directory)
+    (bin_directory / "rpm").unlink()
+    launcher = _write_fake_tool(
+        bin_directory,
+        "rpm-launcher",
+        _RPM_PROGRAM_TEMPLATE.replace("__TAGS__", repr(RPM_TAGS)),
+    )
+    (bin_directory / "rpm").symlink_to(launcher.name)
+    write_package_inputs(tmp_path)
+    log_path = tmp_path / "package-commands.jsonl"
+
+    result = _run_validator_process(tmp_path, log_path)
+
+    assert result.returncode == 0, f"the validator should pass: {result.stderr}"
+    records = [json.loads(line) for line in log_path.read_text().splitlines()]
+    rpm_calls = [record for record in records if record["tool"] == "rpm"]
+    assert rpm_calls, "the symlinked rpm should be invoked"
+    invoked = _recorded_argv(rpm_calls[0])[0]
+    assert invoked == str((bin_directory / "rpm").absolute()), (
+        "argv[0] must keep the symlink name PATH supplied"
+    )
+    assert invoked != str(launcher.absolute()), (
+        "argv[0] must not resolve the launcher target"
+    )

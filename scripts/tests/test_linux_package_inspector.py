@@ -9,7 +9,7 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import] - test seam.
 import typing as typ
 
 import pytest
-from linux_package_validation_fixtures import load_inspector
+from linux_package_validation_fixtures import load_inspector, load_rpm_copy
 
 if typ.TYPE_CHECKING:
     import pathlib
@@ -87,4 +87,26 @@ def test_inspector_classifies_invalid_utf8(
 
     assert excinfo.value.issue is module.PackageValidationIssue.INVALID_UTF8, (
         "undecodable output must stay an encoding failure"
+    )
+
+
+def test_read_rpm_tag_maps_the_none_marker_to_empty(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Map RPM's ``(none)`` marker to an empty tag value."""
+    inspector_module = load_inspector()
+    rpm_copy = load_rpm_copy()
+
+    def none_runner(
+        argv: list[str], **kwargs: object
+    ) -> subprocess.CompletedProcess[bytes]:
+        """Report RPM's missing-tag marker."""
+        return subprocess.CompletedProcess(argv, 0, b"(none)", b"")
+
+    inspector = inspector_module.PackageInspector(
+        "rpm", tmp_path / "netsuke.rpm", none_runner
+    )
+
+    assert not rpm_copy.read_rpm_tag(inspector, "PACKAGER"), (
+        "RPM's (none) marker must map to an empty value"
     )
