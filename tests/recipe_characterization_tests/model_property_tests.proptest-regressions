@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4f05f80afff3973d2af51f5921cd13b1e842b19a654f99bba0e6c298f08f9249 # shrinks to generated = Generated { model: ModelManifest { rules: [ModelRule { name: "b", body: Deleg([]), description: None }, ModelRule { name: "c", body: Deleg([]), description: None }], actions: [], targets: [ModelEntry { outputs: ["q"], choice: Names(["b"]), prereqs: [] }] }, yaml: "netsuke_version: \"1.0.0\"\nrules:\n  - name: \"b\"\n    rule: []\n  - name: \"c\"\n    rule: []\ntargets:\n  - name: [\"q\"]\n    rule: [\"b\"]\n" }

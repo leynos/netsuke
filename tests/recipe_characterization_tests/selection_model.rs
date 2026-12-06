@@ -20,9 +20,12 @@ use crate::ledger::LowerRejection;
 mod cycles;
 #[path = "selection_model/limits.rs"]
 mod limits;
+#[path = "selection_model/outputs.rs"]
+mod outputs;
 
 pub use limits::MAX_REPORTED_SELECTOR_NAMES;
 use limits::bounded_sample;
+pub(crate) use outputs::same_output;
 #[path = "selection_model/from_ast.rs"]
 mod from_ast;
 
@@ -229,31 +232,6 @@ impl ModelManifest {
             }),
         }
     }
-}
-
-/// The components two output paths are compared by.
-///
-/// This mirrors `AXIOM-PATH-EQ`, which the corpus exercises rather than this
-/// model proving: `camino` path equality drops interior `.` components and
-/// repeated or trailing separators, but keeps a *leading* `.` and any `..`.
-/// So `x/./out`, `x//out`, and `x/out/` all equal `x/out`, while `./out` and
-/// `x/z/../out` do not.
-fn path_components(path: &str) -> Vec<&str> {
-    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
-    // A leading `.` is significant; every later one is not.
-    let keep = usize::from(parts.first() == Some(&"."));
-    let mut cleaned = Vec::with_capacity(parts.len());
-    for (index, part) in parts.into_iter().enumerate() {
-        if index < keep || part != "." {
-            cleaned.push(part);
-        }
-    }
-    cleaned
-}
-
-/// Whether two output paths name the same output.
-pub(super) fn same_output(left: &str, right: &str) -> bool {
-    path_components(left) == path_components(right)
 }
 
 /// The outputs of one entry that collide with `seen` or with each other.

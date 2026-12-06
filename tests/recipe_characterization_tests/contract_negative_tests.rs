@@ -239,6 +239,28 @@ fn selector_names_are_bounded() {
     );
 }
 
+/// An absolute output path is not the same output as a relative one.
+///
+/// The model compares outputs by path components, and `camino` gives an
+/// absolute path a root component. Dropping the empty split segment would make
+/// `/a/b` and `a/b` collide, which production does not do.
+#[test]
+fn absolute_and_relative_outputs_differ() {
+    use crate::selection_model::same_output;
+    assert!(
+        !same_output("/a/b", "a/b"),
+        "an absolute path should not equal its relative form"
+    );
+    assert!(
+        !same_output("/out", "out"),
+        "an absolute single-segment path should not equal its relative form"
+    );
+    assert!(
+        same_output("/a/./b", "/a/b"),
+        "interior dots should still be ignored on absolute paths"
+    );
+}
+
 /// Corpus identifiers resolve from Windows and Unix path forms alike.
 ///
 /// A Windows runner reports the manifest with backslashes and a `\\?\`

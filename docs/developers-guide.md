@@ -10241,10 +10241,13 @@ row, points `lowering_agrees_with_the_selection_model` at the intended outcome,
 retires the observed-outcome model and `L-ERASE`, and replaces the delegation
 scenario in `tests/features/recipe_characterization.feature`.
 
-`observation::recipe_fact` is the integration crate's only reader of
-`Action.recipe`, and `tests/bdd/steps/recipe_characterization.rs` holds the
-behavioural suite's one reader, so 26.2.1 can retype that field by editing two
-functions and no ledger row.
+`Action.recipe` is read at three places, and retyping it means editing all
+three and no ledger row: `observation::recipe_fact`, which records what an edge
+runs; `observation::has_unresolved_recipe`, which recognises the delegation
+state for the emission probe; and `tests/bdd/steps/recipe_characterization.rs`'s
+`recipe_for`, the behavioural suite's one reader. `relation_property_tests`
+compares recipes only through `Debug`, so it needs no edit beyond the type
+deriving `Debug`. Task 26.2.1 should expect exactly that surface.
 
 ### RFC 0006 standard-library coverage contract
 

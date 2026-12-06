@@ -33,6 +33,8 @@ mod generator;
 mod ledger;
 #[path = "recipe_characterization_tests/lint_consumers.rs"]
 mod lint_consumers;
+#[path = "recipe_characterization_tests/model_property_tests.rs"]
+mod model_property_tests;
 #[path = "recipe_characterization_tests/observation.rs"]
 mod observation;
 #[path = "recipe_characterization_tests/relation_property_tests.rs"]
