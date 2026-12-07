@@ -7,6 +7,7 @@
 mod env_value_forms;
 mod explicit_cli_wins;
 mod layer_masking;
+mod schema_defaults_tests;
 
 use super::merge_probe::{isolated_environment, merge_in_child};
 use anyhow::{Context, Result, ensure};

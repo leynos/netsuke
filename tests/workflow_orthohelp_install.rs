@@ -39,7 +39,7 @@ fn assert_orthohelp_comes_from_a_prebuilt_release(contents: &str) -> Result<()> 
         "workflow should keep the installer invocation thin"
     );
     ensure!(
-        install_body.contains("INPUT_VERSION: '0.10.0'"),
+        install_body.contains("INPUT_VERSION: '0.12.0'"),
         "workflow should pin the installed version through INPUT_VERSION"
     );
     ensure!(

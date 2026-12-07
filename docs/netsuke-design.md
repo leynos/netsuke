@@ -4601,30 +4601,34 @@ while the project file's identity is ambiguous, because none can then be ruled
 out as the project file. Only when the pass adopts no chain does discovery ask
 OrthoConfig's `ConfigDiscovery` for its candidate paths, then load each
 candidate's `extends` chain with `load_config_file_as_chain()`, retaining the
-first chain that exists. It skips a candidate that both matches the project
-configuration file and is one of the user locations the pass derived, because
-the dependency lists the `XDG_CONFIG_HOME` base before every system directory:
-when that base is the project directory, the scan would otherwise return the
-file the user pass just refused and the system layers would never load. A
-project file reached only through a project root is still returned, since it
-cannot outrank a system candidate, and the project second pass appends the
-skipped chain with project quarantine. A candidate that neither resolves nor
-literally spells the project path is treated as unresolved: it stays in the
-walk, but the chain it supplies is loaded without operator authority, so an
-identity that cannot be established never grants trust. It does not call
-`compose_layers()`, because that call returns a flattened layer list without
-reporting which candidate root supplied it, and root provenance is what decides
-whether an occurrence may declare executable policy. The restricted walk
-registers no selector environment variable and injects no explicit path, so
-every candidate it visits is an operator-location candidate or the project
-root; explicit `--config` and `NETSUKE_CONFIG` selection remains on its own
-untrusted path. If the retained chain does not include the project-scope file,
-a second pass loads that file directly and appends its layers. Thus, this walk
-does not merge every scope, and it does not by itself establish
-project/user/system precedence. Environment variables and CLI arguments then
-override the file layers.
+first chain that exists. That loader bounds one chain at
+`ortho_config::MAX_EXTENDS_DEPTH` files, counting the file that starts it, and
+reports a deeper chain as `OrthoError::ExtendsDepthExceeded` before reading the
+file that would exceed the limit. The walk itself, `first_automatic_chain` in
+`src/cli/discovery/layers/automatic.rs`, skips a candidate that both matches
+the project configuration file and is one of the user locations the pass
+derived, because the dependency lists the `XDG_CONFIG_HOME` base before every
+system directory: when that base is the project directory, the scan would
+otherwise return the file the user pass just refused and the system layers
+would never load. A project file reached only through a project root is still
+returned, since it cannot outrank a system candidate, and the project second
+pass appends the skipped chain with project quarantine. A candidate that
+neither resolves nor literally spells the project path is treated as
+unresolved: it stays in the walk, but the chain it supplies is loaded without
+operator authority, so an identity that cannot be established never grants
+trust. It does not call `compose_layers()`, because that call returns a
+flattened layer list without reporting which candidate root supplied it, and
+root provenance is what decides whether an occurrence may declare executable
+policy. The restricted walk registers no selector environment variable and
+injects no explicit path, so every candidate it visits is an operator-location
+candidate or the project root; explicit `--config` and `NETSUKE_CONFIG`
+selection remains on its own untrusted path. If the retained chain does not
+include the project-scope file, a second pass loads that file directly and
+appends its layers. Thus, this walk does not merge every scope, and it does not
+by itself establish project/user/system precedence. Environment variables and
+CLI arguments then override the file layers.
 
-The user pass exists because OrthoConfig 0.10.0 probes `XDG_CONFIG_DIRS` before
+The user pass exists because OrthoConfig 0.12.0 probes `XDG_CONFIG_DIRS` before
 its home fallbacks, so a valid system file would otherwise suppress a user file
 whenever `XDG_CONFIG_HOME` does not name that user file directly. Netsuke
 therefore owns the user-before-system ordering; see
@@ -4863,6 +4867,24 @@ they deserialize, so a definition that exists is already locally valid; the
 same deserializers check a single occurrence and the merged vector. Nothing in
 this path executes a configured program.
 
+#### Addendum (2026-12-04): OrthoConfig 0.12.0 `extends` depth bound
+
+The migration to `ortho_config` 0.12.0 accepts the upstream bound on one
+`extends` chain, recorded as `D10` in the migration ExecPlan. The upstream
+source is `ortho_config::MAX_EXTENDS_DEPTH` and
+`OrthoError::ExtendsDepthExceeded`, introduced in the release documented by
+`docs/ortho-config-v0-12-0-migration-guide.md`. A chain may name at most 64
+files, counting the file that starts it, and the loader stops before reading
+the file that would exceed the limit, so a chain that 0.10.0 loaded can now
+fail. The acceptance is recorded because evading the bound would mean
+reimplementing a tested dependency loader, and the bound also makes the walk
+iterative and bounds reads; the maintainer's merge decision is the acceptance
+of this exception. The boundary is pinned by the named 64- and 65-file cases
+and the deterministic depth sweep in `src/cli/discovery/unit_tests.rs` and by
+`tests/config_discovery_e2e_tests.rs` at the binary boundary. This addendum is
+dated rather than folded into the section above so the original design text
+keeps its historical meaning.
+
 ### 8.5 Manual Pages
 
 The CLI definition doubles as the source for user documentation. Release
@@ -4914,7 +4936,7 @@ helper itself: after generating, `scripts/generate-release-help.sh` flattens
 the roff or MAML markup and requires the reconciled flag spellings, the policy
 value sets, and the absence of the rejected `--default-targets` spelling.
 Release automation runs that verification against the pinned `cargo-orthohelp`
-0.10.0 output for every target, so a renderer that drops an option fails the
+0.12.0 output for every target, so a renderer that drops an option fails the
 release build rather than passing a fake-renderer suite.
 
 [ADR 0048]: adrs/adr-0048-explicit-config-selection-outside-orthoconfig.md
@@ -4928,9 +4950,9 @@ Release engineering is delegated to GitHub Actions workflows built on the
 SHAs so release automation remains reproducible. The tagging workflow first
 verifies that the Git ref matches `Cargo.toml` and records the crate's binary
 name once so all subsequent jobs operate on consistent metadata. Each build job
-installs `cargo-orthohelp = 0.10.0`, invokes the `rust-build-release` composite
+installs `cargo-orthohelp = 0.12.0`, invokes the `rust-build-release` composite
 action, and then runs `scripts/generate-release-help.sh` before staging or
-packaging. The pinned v0.10.0 executable is invoked by the helper as
+packaging. The pinned v0.12.0 executable is invoked by the helper as
 `cargo-orthohelp orthohelp`.
 
 Linux builds cross-compile for `x86_64` and `aarch64`, stage the binary and

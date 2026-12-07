@@ -1,6 +1,6 @@
 //! The Netsuke-owned user-scope discovery pass and its fail-closed reasons.
 //!
-//! `OrthoConfig` 0.10.0 interleaves `XDG_CONFIG_DIRS` between the user and home
+//! `OrthoConfig` 0.12.0 interleaves `XDG_CONFIG_DIRS` between the user and home
 //! candidates, so a system file can hide the user's own configuration. Netsuke
 //! therefore walks the user locations itself before handing the dependency's
 //! scan the sanitised remainder, and it rejects a candidate that is present but
@@ -43,6 +43,8 @@ pub(super) struct AutomaticLayers {
     pub(super) is_trusted_root: bool,
     /// Which scope supplied the chain.
     pub(super) user_scope: UserScopeTrace,
+    /// Closed categories of load errors a later automatic candidate superseded.
+    pub(super) discarded_categories: Vec<&'static str>,
 }
 
 /// Which scope supplied the automatic base chain.
@@ -139,11 +141,12 @@ pub(super) fn automatic_base_layers_with_probe(
     // load configuration from wherever the tool happened to run.
     let fallback_env: SharedEnvSource = Arc::new(SanitisedUserBases::new(env_source));
     let discovery = config_discovery(directory.map(PathBuf::from).as_ref(), fallback_env);
-    let (layers, is_trusted_root) = first_automatic_chain(&discovery, &user_candidates, identity)?;
+    let chain = first_automatic_chain(&discovery, &user_candidates, identity)?;
     Ok(AutomaticLayers {
-        layers,
-        is_trusted_root,
+        layers: chain.layers,
+        is_trusted_root: chain.is_trusted_root,
         user_scope: UserScopeTrace::Fallback,
+        discarded_categories: chain.discarded_categories,
     })
 }
 
@@ -188,6 +191,7 @@ fn user_scope_base_layers(
             user_scope: UserScopeTrace::Adopted {
                 path_hash: path_hash(candidate),
             },
+            discarded_categories: Vec::new(),
         }));
     }
     Ok(None)

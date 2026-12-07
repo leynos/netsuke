@@ -257,10 +257,20 @@ is also carried by the [`ProjectIdentity`] that pairs it with the key, from the
 caller that classified the key, instead of being constructed inside the
 predicate, so both comparisons resolve through one seam.
 
-[`first_automatic_chain`]: ../../src/cli/discovery/layers/mod.rs
-[`is_refused_user_candidate`]: ../../src/cli/discovery/layers/mod.rs
+[`first_automatic_chain`]: ../../src/cli/discovery/layers/automatic.rs
+[`is_refused_user_candidate`]: ../../src/cli/discovery/layers/automatic.rs
 [`classify_candidate`]: ../../src/cli/discovery/layers/project_key.rs
 [`ProjectIdentity`]: ../../src/cli/discovery/layers/project_key.rs
+
+## Amendment — 2026-12-07: automatic candidate selection moved
+
+Restricted automatic candidate selection moved from
+`src/cli/discovery/layers/mod.rs` to `src/cli/discovery/layers/automatic.rs`,
+which now owns `config_discovery`, `first_automatic_chain`, `AutomaticChain`,
+`is_refused_user_candidate` and `chain_layers`. The split keeps candidate
+selection separate from scope composition and the parent module within its size
+limit; behaviour and the decision recorded above are unchanged. The link
+targets above point at the new module.
 
 ## Related documents
 

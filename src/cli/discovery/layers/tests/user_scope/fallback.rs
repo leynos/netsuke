@@ -1,10 +1,11 @@
 //! Fallback-environment tests for the user-scope base rule.
 //!
 //! The user pass rejects an empty or non-absolute base, but `ortho_config`
-//! 0.10.0 filters only empty values. These tests pin both halves of the rule:
-//! the candidate derivation ignores such a value, and the environment view
-//! handed to the dependency's own scan hides it, so it cannot return as a
-//! working-directory relative candidate.
+//! 0.12.0 anchors a relative value to the source's working directory, so the
+//! dependency would otherwise accept it. These tests pin both halves of the
+//! rule: the candidate derivation ignores such a value, and the environment
+//! view handed to the dependency's own scan hides it, so it cannot return as a
+//! candidate anchored to the working directory.
 
 use crate::cli::discovery::discovery_env_source;
 use crate::cli::discovery::layers::config_discovery;
@@ -80,14 +81,26 @@ fn absolute_value_passes_through(
     );
 }
 
+/// Return whether `candidate` names a location under the relative base.
+///
+/// `OrthoConfig` v0.12.0 anchors a relative base to the source's working
+/// directory, so the dependency emits an absolute path where v0.10.0 emitted
+/// the value as written. Both shapes end with the same components, which is
+/// what this predicate checks.
+fn is_relative_base_candidate(candidate: &Path) -> bool {
+    candidate.ends_with("relative-base/netsuke/config.toml")
+        || candidate.ends_with("relative-base/.netsuke.toml")
+}
+
 /// A relative base cannot enter the dependency's own candidate list.
 ///
 /// This is the discriminating case. The dependency admits a relative value, so
 /// the first assertion fails if that behaviour changes and the case would stop
-/// proving anything. The later assertions fail if the fallback scan is handed
-/// the raw environment, because the relative base then becomes a
-/// working-directory relative user candidate that could supply configuration
-/// and the policy it carries.
+/// proving anything. Since v0.12.0 admits it by anchoring it to the source's
+/// working directory; either shape counts. The later assertions fail if the
+/// fallback scan is handed the raw environment, because the relative base then
+/// becomes a user candidate that could supply configuration and the policy it
+/// carries.
 #[test]
 fn relative_base_cannot_enter_the_fallback_scan() -> Result<()> {
     let temp = tempdir().context("create temp dir")?;
@@ -105,7 +118,7 @@ fn relative_base_cannot_enter_the_fallback_scan() -> Result<()> {
     ensure!(
         leaking
             .iter()
-            .any(|candidate| candidate == Path::new("relative-base/netsuke/config.toml")),
+            .any(|candidate| is_relative_base_candidate(candidate)),
         "the dependency should admit a relative base, or this case cannot discriminate: {leaking:?}"
     );
 
@@ -115,6 +128,12 @@ fn relative_base_cannot_enter_the_fallback_scan() -> Result<()> {
     ensure!(
         candidates.iter().all(|candidate| candidate.is_absolute()),
         "no fallback candidate may resolve against the working directory: {candidates:?}"
+    );
+    ensure!(
+        candidates
+            .iter()
+            .all(|candidate| !is_relative_base_candidate(candidate)),
+        "the sanitised view must hide the relative base: {candidates:?}"
     );
     ensure!(
         candidates.contains(&system_file),

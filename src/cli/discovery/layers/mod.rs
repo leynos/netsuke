@@ -11,12 +11,11 @@
 
 #[cfg(test)]
 use ortho_config::MapEnv;
-use ortho_config::{
-    ConfigDiscovery, FileLayerChain, MergeLayer, OrthoResult, SharedEnvSource,
-    load_config_file_as_chain,
-};
+use ortho_config::{MergeLayer, OrthoResult, SharedEnvSource, load_config_file_as_chain};
 use std::borrow::Cow;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
 #[cfg(test)]
 use std::sync::Arc;
 
@@ -32,6 +31,9 @@ use project_key::{ProjectIdentity, ProjectKey};
 
 mod trace;
 pub(in crate::cli::discovery) use trace::{AutomaticTrace, ProjectScopeTrace};
+
+mod automatic;
+pub(super) use automatic::{chain_layers, config_discovery, first_automatic_chain};
 
 pub(super) mod user_candidate;
 use user_candidate::{AutomaticLayers, automatic_base_layers};
@@ -56,102 +58,6 @@ struct ProjectScope<'a> {
     trace_path: BoundedConfigPath,
     /// Authority evidence for the discovered root.
     trust: RootTrust<'a>,
-}
-
-/// Build the restricted automatic discovery scanner.
-///
-/// Anchors the project root to `directory` when supplied; otherwise the default
-/// project roots apply. The builder is deliberately restricted to location
-/// candidates: it registers no selector environment variable and injects no
-/// explicit path, so every candidate is an operator-location or project-root
-/// candidate and the walk cannot be steered from the environment or CLI.
-pub(super) fn config_discovery(
-    directory: Option<&PathBuf>,
-    env_source: SharedEnvSource,
-) -> ConfigDiscovery {
-    let mut builder = ConfigDiscovery::builder("netsuke").env_source(env_source);
-    if let Some(dir) = directory {
-        builder = builder.clear_project_roots().add_project_root(dir);
-    }
-    builder.build()
-}
-
-/// Return the first automatically discovered chain and whether its root is trusted.
-///
-/// Mirrors `OrthoConfig`'s first-success traversal: candidates are tried in
-/// order, a missing candidate continues to the next one, and the first chain
-/// found wins. Load errors are retained only for the no-chain case, matching
-/// the optional-error handling the previous single call produced.
-///
-/// One candidate is skipped: a user-scope location that the user pass already
-/// refused because it is the project configuration file. The dependency lists
-/// the `XDG_CONFIG_HOME` base candidates before every system candidate, so when
-/// that base is the project directory the project file would otherwise win this
-/// walk and the system layers would never load. Skipping it is safe because the
-/// project pass appends the same chain with project quarantine, which is the
-/// composition the refusal rule already promises.
-///
-/// `identity` pairs the project key with the resolution seam that classified it,
-/// so a candidate and the key it is compared with are resolved through the same
-/// view.
-pub(super) fn first_automatic_chain(
-    discovery: &ConfigDiscovery,
-    user_candidates: &[PathBuf],
-    identity: ProjectIdentity<'_>,
-) -> OrthoResult<(Vec<MergeLayer<'static>>, bool)> {
-    let mut optional_errors = Vec::new();
-    for candidate in discovery.candidates() {
-        if is_refused_user_candidate(identity, user_candidates, &candidate) {
-            continue;
-        }
-        match load_config_file_as_chain(&candidate) {
-            Ok(Some(chain)) => {
-                let is_trusted = identity.candidate_is_trusted(&candidate);
-                return Ok((chain_layers(chain), is_trusted));
-            }
-            Ok(None) => {}
-            Err(error) => optional_errors.push(error),
-        }
-    }
-    optional_errors
-        .into_iter()
-        .next()
-        .map_or_else(|| Ok((Vec::new(), true)), Err)
-}
-
-/// Report whether the scan must skip a candidate the user pass already refused.
-///
-/// Two conditions must both hold. The candidate must be a definite identity
-/// match for the project configuration file, and it must be one of the
-/// user-scope locations the user pass itself derived. A candidate reached only
-/// through a project root still wins the walk: it cannot outrank a system
-/// candidate, because the dependency lists project roots last, and returning it
-/// preserves the project-only composition path.
-///
-/// Neither an ambiguous key nor an unresolvable candidate is a match. The key's
-/// ambiguity withholds every candidate's authority without identifying any of
-/// them, so treating it as a match would skip the system candidates too. A
-/// candidate whose identity cannot be established is likewise only *possibly*
-/// the project file: skipping it could drop an ordinary user chain, so it stays
-/// in the walk and is loaded untrusted instead.
-fn is_refused_user_candidate(
-    identity: ProjectIdentity<'_>,
-    user_candidates: &[PathBuf],
-    candidate: &Path,
-) -> bool {
-    identity.candidate_is_project_file(candidate)
-        && user_candidates
-            .iter()
-            .any(|user_candidate| user_candidate.as_path() == candidate)
-}
-
-/// Flatten a file layer chain into owned merge layers.
-pub(super) fn chain_layers(chain: FileLayerChain) -> Vec<MergeLayer<'static>> {
-    chain
-        .values
-        .into_iter()
-        .map(|(value, path)| MergeLayer::file(Cow::Owned(value), Some(path)))
-        .collect()
 }
 
 /// Build the discovery chain and its bounded project-scope trace metadata.
@@ -188,6 +94,7 @@ pub(super) fn collect_file_layers_with_normalizer_and_trace(
         layers: file_layers,
         is_trusted_root,
         user_scope,
+        discarded_categories,
     } = match automatic_base_layers(directory, env_source, identity) {
         Ok(found) => found,
         // The pass failed before it reached a decision, so there is no
@@ -207,6 +114,7 @@ pub(super) fn collect_file_layers_with_normalizer_and_trace(
             AutomaticTrace::new(
                 Some(user_scope),
                 Some(ProjectScopeTrace::Included(project_trace_path)),
+                discarded_categories,
             ),
             Ok(scope_project_chain(file_layers, index)),
         );
@@ -223,7 +131,10 @@ pub(super) fn collect_file_layers_with_normalizer_and_trace(
             },
         },
     );
-    (AutomaticTrace::new(Some(user_scope), project_scope), result)
+    (
+        AutomaticTrace::new(Some(user_scope), project_scope, discarded_categories),
+        result,
+    )
 }
 
 /// Load project layers and preserve authority when operator and project paths overlap.

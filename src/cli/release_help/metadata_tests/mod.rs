@@ -36,6 +36,7 @@ pub(super) fn inert_field_metadata(name: String) -> FieldMetadata {
         examples: Vec::new(),
         links: Vec::new(),
         notes: Vec::new(),
+        profile_field: None,
     }
 }
 

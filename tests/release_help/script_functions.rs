@@ -168,7 +168,7 @@ fn require_file_logs_non_empty_output_size() -> Result<()> {
     Ok(())
 }
 
-/// Excerpt of the manual page `cargo-orthohelp` 0.10.0 renders.
+/// Excerpt of the manual page `cargo-orthohelp` 0.12.0 renders.
 ///
 /// The spellings are the renderer's own, not the fake generator's: hyphens are
 /// escaped as `\-` and flags, value names and possible values carry roff font
