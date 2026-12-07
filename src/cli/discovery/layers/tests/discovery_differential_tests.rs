@@ -48,6 +48,19 @@ fn isolated_env_with_xdg(root: &Path, xdg_home: &Path) -> SharedEnvSource {
     Arc::new(env)
 }
 
+/// Return the rendered field names in a captured event.
+///
+/// Tokens without `=` belong to a field value (the fixed message contains
+/// spaces), so only tokens whose prefix names a field contribute. A duplicate
+/// or extra field appears here, which is what lets the event test reject a
+/// widened event.
+fn event_field_names(event: &str) -> Vec<&str> {
+    event
+        .split_whitespace()
+        .filter_map(|token| token.split_once('=').map(|(name, _)| name))
+        .collect()
+}
+
 /// Collapse layers into the path and value pair a comparison can observe.
 fn flatten(layers: Vec<MergeLayer<'static>>) -> FlatLayers {
     layers
@@ -226,6 +239,12 @@ fn discarded_automatic_chain_errors_replay_a_bounded_event() -> Result<()> {
     ensure!(
         !event.contains(source_fragment),
         "the event must not carry parse-error text: {event}"
+    );
+    let mut fields = event_field_names(event);
+    fields.sort_unstable();
+    ensure!(
+        fields == ["authority", "error_category", "message"],
+        "the event must carry only the fixed message, error_category and authority fields: {event}"
     );
     ensure!(
         event.contains("error_category=\"file\""),

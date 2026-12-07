@@ -270,7 +270,7 @@ which now owns `config_discovery`, `first_automatic_chain`, `AutomaticChain`,
 `is_refused_user_candidate` and `chain_layers`. The split keeps candidate
 selection separate from scope composition and the parent module within its size
 limit; behaviour and the decision recorded above are unchanged. The link
-targets below point at the new module.
+targets above point at the new module.
 
 ## Related documents
 

@@ -5,12 +5,15 @@
 //! the deterministic depth sweep in `unit_tests` are the specification; this
 //! property samples the same range through the shared helper and therefore adds
 //! no coverage beyond the sweep. It stays so the `make proptest` selector keeps
-//! exercising the loader, and a boundary move still fails both.
+//! exercising the loader, with a small fixed case count because the sweep
+//! already covers every value, and a boundary move still fails both.
 
 use super::unit_tests::assert_chain_depth_verdict;
 use proptest::prelude::*;
 
 proptest! {
+    #![proptest_config(ProptestConfig::with_cases(16))]
+
     /// Every generated chain depth lands on the side of the limit it belongs to.
     ///
     /// The range spans both sides of `MAX_EXTENDS_DEPTH`. The strategy permits

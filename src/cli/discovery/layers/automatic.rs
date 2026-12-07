@@ -40,8 +40,10 @@ pub(in crate::cli::discovery) fn config_discovery(
 ///
 /// Mirrors `OrthoConfig`'s first-success traversal: candidates are tried in
 /// order, a missing candidate continues to the next one, and the first chain
-/// found wins. Load errors are retained only for the no-chain case, matching
-/// the optional-error handling the previous single call produced.
+/// found wins. When a later candidate loads, the retained errors become
+/// [`AutomaticChain::discarded_categories`] for the deferred trace. When no
+/// candidate loads, the first retained error is returned instead, matching the
+/// optional-error handling the previous single call produced.
 ///
 /// One candidate is skipped: a user-scope location that the user pass already
 /// refused because it is the project configuration file. The dependency lists

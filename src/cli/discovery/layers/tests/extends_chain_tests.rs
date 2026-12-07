@@ -121,16 +121,16 @@ fn an_overlong_system_candidate_is_discarded_for_a_later_one() -> Result<()> {
     );
     let expected = normalized_path_key(&FsPathNormalizer, &valid_config.to_string_lossy())
         .context("canonicalise the expected system path")?;
+    let loaded: Vec<std::path::PathBuf> = discovered
+        .layers()
+        .iter()
+        .filter_map(|layer| layer.path())
+        .map(|path| normalized_path_key(&FsPathNormalizer, path.as_str()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .context("canonicalise discovered layer paths")?;
     ensure!(
-        discovered
-            .layers()
-            .iter()
-            .filter_map(|layer| layer.path())
-            .any(|path| {
-                normalized_path_key(&FsPathNormalizer, path.as_str())
-                    .is_ok_and(|key| key == expected)
-            }),
-        "the later valid system base should be the layer that loaded"
+        loaded.len() == 1 && loaded.first() == Some(&expected),
+        "the later valid system base should be the only layer, got {loaded:?}"
     );
 
     let events = replay_events(&discovered)?;
