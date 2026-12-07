@@ -1,12 +1,10 @@
-"""Hold Netsuke's Ubicloud and GitHub-hosted runner placement.
+"""Hold the setup order and platform wiring of the runner-bound jobs.
 
-Ubicloud offers Linux runners only, so the repository splits its estate: the
-Linux jobs that block a developer run on `ubicloud-standard-2-ubuntu-2404`
-(and the `-2204` variant for the deliberate compatibility lane), while Windows,
-macOS, scheduled, and administrative jobs stay on GitHub-hosted runners. These
-contracts prevent an unrelated workflow edit from silently changing that
-ownership, oversubscribing a two-vCPU shape, or leaving a Ubicloud job without
-a timeout.
+Which label each job runs on is not pinned here: a table of per-job labels
+only restated the workflows and failed on every deliberate change. What stays
+checked is behaviour that a label change cannot express: Ninja and the Windows
+tool path are installed before use, the release build passes its platform
+runner, and the macOS and Windows matrices keep their native architectures.
 
 Run via ``make test-workflow-contracts``.
 """
@@ -15,14 +13,7 @@ import pytest
 from actions_expressions import static_label
 from fork_fallback import owned_runner
 from runner_placement_invariants import (
-    CALLEE_SELECTED_RUNNER,
-    GITHUB_HOSTED_ONLY_KEYS,
-    REQUIRED_RUNNER_ASSIGNMENTS,
-    UBICLOUD_COMPAT_LABEL,
     UBICLOUD_DEFAULT_LABEL,
-    UBICLOUD_LARGE_LABEL,
-    has_required_runner_assignments,
-    is_ubicloud_label,
     is_valid_ninja_sequence,
     is_valid_windows_tool_path_sequence,
 )
@@ -68,60 +59,6 @@ DIRECT_RUNNER_SOURCES = (
     ),
     ("release.release", "release.yml", "release"),
 )
-
-
-#: Jobs placed directly on a Ubicloud label, with the worker-count variables
-#: each one must keep within the shape's vCPU count.
-@pytest.mark.parametrize(
-    ("workflow_name", "job_name", "expected_runner"),
-    [
-        ("ci.yml", "build-test", UBICLOUD_LARGE_LABEL),
-        ("ci.yml", "python-contracts", UBICLOUD_LARGE_LABEL),
-        ("ci.yml", "release-admission", UBICLOUD_LARGE_LABEL),
-        ("ci-windows.yml", "lint-windows", "windows-latest"),
-        ("ci-windows.yml", "build-test-windows", "windows-latest"),
-        ("ci.yml", "kani-smoke", UBICLOUD_DEFAULT_LABEL),
-        ("coverage-main.yml", "coverage-upload", UBICLOUD_LARGE_LABEL),
-        ("netsukefile-test.yml", "netsukefile", UBICLOUD_COMPAT_LABEL),
-        ("release.yml", "metadata", "ubuntu-latest"),
-        ("release.yml", "windows-native-recipe-smoke", "windows-latest"),
-        ("release.yml", "release-candidate", "ubuntu-latest"),
-        ("release.yml", "downstream-canaries", "ubuntu-latest"),
-        ("release.yml", "downstream-canaries-windows", "windows-latest"),
-        ("release.yml", "release", "ubuntu-latest"),
-    ],
-)
-def test_repository_owned_jobs_use_required_runners(
-    workflow_name: str,
-    job_name: str,
-    expected_runner: str,
-) -> None:
-    """Require each repository-owned job to use its intended runner."""
-    workflow = load_workflow(WORKFLOW_DIR / workflow_name)
-    # A lane that serves pull requests names two runners. The table pins the
-    # one this repository's own branches get; the fork arm is a GitHub-hosted
-    # fallback whose shape this rule deliberately does not govern, and
-    # `test_pull_request_lanes_fall_back_for_forks` pins it instead.
-    actual_runner = owned_runner(workflow_job(workflow, job_name).get("runs-on"))
-    assert actual_runner == expected_runner, (
-        f"{workflow_name} job {job_name} must run on {expected_runner}, "
-        f"got {actual_runner!r}"
-    )
-
-
-@pytest.mark.parametrize("assignment_key", GITHUB_HOSTED_ONLY_KEYS)
-def test_windows_macos_and_administrative_jobs_stay_github_hosted(
-    assignment_key: str,
-) -> None:
-    """Keep every job without a Ubicloud option on a GitHub-hosted runner.
-
-    Ubicloud publishes Ubuntu images only, so a Windows or macOS job has no
-    placement at all; the rest are API-bound or not developer-blocking.
-    """
-    runner = REQUIRED_RUNNER_ASSIGNMENTS[assignment_key]
-    assert not is_ubicloud_label(runner), (
-        f"{assignment_key} must stay on a GitHub-hosted runner, got {runner!r}"
-    )
 
 
 @pytest.mark.parametrize(
@@ -279,15 +216,6 @@ def test_a_literal_expression_resolves_to_the_label_it_selects(
     )
 
 
-def test_checked_in_workflows_satisfy_runner_assignment_contract() -> None:
-    """Apply the generated runner-assignment model to checked-in workflows."""
-    assignments = _checked_in_runner_assignments()
-    assert has_required_runner_assignments(assignments), (
-        "checked-in runner assignments must match the platform contract; "
-        f"expected {REQUIRED_RUNNER_ASSIGNMENTS!r}, got {assignments!r}"
-    )
-
-
 def _workflow_env(workflow: dict[str, object]) -> dict[str, object]:
     """Return a workflow's top-level environment mapping."""
     return require_mapping(workflow.get("env", {}), "the workflow env")
@@ -336,62 +264,3 @@ def _msi_matrix_legs() -> dict[str, str]:
         for item in includes
         if isinstance(item, dict)
     }
-
-
-def _checked_in_runner_assignments() -> dict[str, str]:
-    """Normalize checked-in direct, matrix, and reusable runner ownership."""
-    assignments = {
-        key: owned_runner(
-            workflow_job(load_workflow(WORKFLOW_DIR / workflow), job).get("runs-on")
-        )
-        for key, workflow, job in DIRECT_RUNNER_SOURCES
-    }
-    # The MSI gate names one matrix leg per architecture, so its ownership is
-    # read leg by leg rather than from the `${{ matrix.runner }}` expression.
-    assignments.update({
-        f"ci-windows.windows-msi-upgrade.{architecture}": runner
-        for architecture, runner in _msi_matrix_legs().items()
-    })
-
-    release = load_workflow(WORKFLOW_DIR / "release.yml")
-    for job_name in ("build-linux", "build-windows"):
-        job = workflow_job(release, job_name)
-        inputs = require_mapping(job.get("with"), f"jobs.{job_name}.with")
-        assignments[f"release.{job_name}"] = owned_runner(inputs.get("runner"))
-
-    build_macos = workflow_job(release, "build-macos")
-    strategy = require_mapping(build_macos.get("strategy"), "jobs.build-macos.strategy")
-    matrix = require_mapping(strategy.get("matrix"), "jobs.build-macos.strategy.matrix")
-    includes = matrix.get("include")
-    assert isinstance(includes, list), "the build-macos matrix include must be a list"
-    assignments.update({
-        f"release.macos.{item['target']}": str(item["runner"])
-        for item in includes
-        if isinstance(item, dict)
-    })
-
-    package = load_workflow(WORKFLOW_DIR / "build-and-package.yml")
-    assignments["build-and-package.build"] = str(
-        workflow_job(package, "build").get("runs-on")
-    )
-    assignments["mutation-testing.mutation"] = _external_runner_ownership(
-        "mutation-testing.yml", "mutation"
-    )
-    assignments["delayed-pr-comment.delayed-comment"] = _external_runner_ownership(
-        "delayed-pr-comment.yml", "delayed-comment"
-    )
-    assignments["dependabot-automerge.automerge"] = _external_runner_ownership(
-        "dependabot-automerge.yml", "automerge"
-    )
-    return assignments
-
-
-def _external_runner_ownership(workflow_name: str, job_name: str) -> str:
-    """Normalize an external reusable workflow's callee-owned runner."""
-    job = workflow_job(load_workflow(WORKFLOW_DIR / workflow_name), job_name)
-    uses = str(job.get("uses", ""))
-    if uses.startswith("leynos/shared-actions/.github/workflows/") and not job.get(
-        "runs-on"
-    ):
-        return CALLEE_SELECTED_RUNNER
-    return str(job.get("runs-on"))

@@ -2737,8 +2737,8 @@ one writer, and pull requests restore without publishing.
 
 Lanes do not share one shape. Each declares its vCPU count once and derives
 every worker bound from that single number, and
-`tests/workflow_contracts/runner_placement_test.py` holds the flags equal to
-the declared count, so a shape change cannot leave an oversubscribed job behind.
+`tests/workflow_contracts/runner_shape_test.py` holds the flags equal to the
+declared count, so a shape change cannot leave an oversubscribed job behind.
 
 Table: CI lane runner shapes and concurrency settings.
 
@@ -2756,14 +2756,15 @@ Table: CI lane runner shapes and concurrency settings.
 
 #### The fork arm on the pull-request lanes
 
-A pull request from a fork cannot obtain a Ubicloud runner, so the three lanes
-that serve pull requests, `build-test`, `kani-smoke`, and `netsukefile`, name
-their runner through an expression rather than a label. A pull request
-Dependabot opened takes the same hosted arm: hosted minutes cost nothing on a
-public repository, and Dependabot opens many pull requests, which therefore
-build cold. The expression tests the pull request's author, not `github.actor`,
-because the actor is whoever triggered the run, so a person pushing to a
-Dependabot branch would flip the runner:
+A pull request from a fork cannot obtain a Ubicloud runner, so the six lanes
+that serve pull requests, `build-test`, `python-contracts`, `release-admission`,
+`default-features`, `kani-smoke`, and `netsukefile`, name their runner through
+an expression rather than a label. A pull request Dependabot opened takes the
+same hosted arm: hosted minutes cost nothing on a public repository, and
+Dependabot opens many pull requests, which therefore build cold. The expression
+tests the pull request's author, not `github.actor`, because the actor is
+whoever triggered the run, so a person pushing to a Dependabot branch would
+flip the runner:
 
 ```yaml
 runs-on: >-
@@ -2782,9 +2783,10 @@ the Ubicloud arm.
 
 The fork arm is pinned per lane rather than shared, and `FORK_FALLBACK_RUNNERS`
 in `tests/workflow_contracts/fork_fallback.py` records which label each takes.
-`build-test` and `kani-smoke` fall back to `ubuntu-latest`; `netsukefile` falls
-back to `ubuntu-22.04`, because that lane exists for Ubuntu 22.04's older glibc
-and keeps `NETSUKE_RUNNER_IMAGE: ubuntu2204`. A fork's pull request sent to
+`build-test`, `python-contracts`, `release-admission`, `default-features` and
+`kani-smoke` fall back to `ubuntu-latest`; `netsukefile` falls back to
+`ubuntu-22.04`, because that lane exists for Ubuntu 22.04's older glibc and
+keeps `NETSUKE_RUNNER_IMAGE: ubuntu2204`. A fork's pull request sent to
 `ubuntu-latest` would run on a newer image, so the one regression the lane
 exists to catch would pass the required check and appear only after merge. The
 mapping is proved by a mutation that sends `netsukefile` to `ubuntu-latest`:
@@ -5925,8 +5927,12 @@ The workflow contract tests in `tests/workflow_contracts/` hold these
 placement, ownership, and setup-order boundaries. Test-only pure validators
 live in `runner_placement_invariants.py`; checked-in workflow tests and bounded
 Hypothesis properties share them, and production code must not import them.
-Placement lives in `runner_placement_test.py` and the shapes jobs are sized to
-in `runner_shape_test.py`, which also holds the memory measurement that lets an
+Runner labels are not pinned by a table: a table of per-job labels only
+restated the workflows and failed on every deliberate change. What stays
+checked is behaviour: the setup order in `runner_placement_test.py`, the fork
+arm in `fork_fallback_test.py`, the actionlint registry in
+`runner_registry_test.py`, and the shapes jobs are sized to in
+`runner_shape_test.py`, which also holds the memory measurement that lets an
 escalation be reviewed.
 
 ### Cancelling superseded pull-request runs

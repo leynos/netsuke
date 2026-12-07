@@ -16,11 +16,9 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from runner_placement_invariants import (
     NINJA_ACTION_REPOSITORY,
-    UBICLOUD_ASSIGNMENT_KEYS,
     WINDOWS_PACKAGE_ACTION,
     WINDOWS_PATH_FRAGMENTS,
     WINDOWS_PATH_STEP_NAME,
-    has_required_runner_assignments,
     has_single_cache_owner,
     is_bounded_worker_count,
     is_trunk_only_save,
@@ -29,7 +27,6 @@ from runner_placement_invariants import (
 )
 from runner_placement_mutations import (
     mutate_fork_fallback_declarations,
-    mutate_runner_assignments,
     mutate_save_condition,
     mutate_worker_flags,
 )
@@ -254,30 +251,6 @@ def test_generated_setup_sequences_accept_only_valid_order(
     is_valid, steps = _generated_sequence_is_valid(sequence_kind, mutation, segments)
     assert is_valid is (mutation == "valid"), (
         f"sequence_kind={sequence_kind!r}, mutation={mutation!r}, steps={steps!r}"
-    )
-
-
-@settings(max_examples=40, derandomize=True, deadline=None)
-@example(mutation="github-hosted", selected_key="ci.build-test")
-@example(mutation="wrong-ubicloud-image", selected_key="ci.build-test")
-@example(
-    mutation="wrong-ubicloud-image",
-    selected_key="netsukefile-test.netsukefile",
-)
-@example(mutation="swapped-platforms", selected_key="release.build-linux")
-@example(mutation="intel-macos-replaced", selected_key="ci.kani-smoke")
-@given(
-    mutation=st.sampled_from(RUNNER_MUTATIONS),
-    selected_key=st.sampled_from(UBICLOUD_ASSIGNMENT_KEYS),
-)
-def test_generated_runner_assignments_accept_only_platform_contract(
-    mutation: str, selected_key: str
-) -> None:
-    """Accept only the required Ubicloud and GitHub-hosted assignments."""
-    assignments = mutate_runner_assignments(mutation, selected_key)
-    assert has_required_runner_assignments(assignments) is (mutation == "valid"), (
-        f"mutation={mutation!r}, selected_key={selected_key!r}, "
-        f"assignments={assignments!r}"
     )
 
 

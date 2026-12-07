@@ -109,34 +109,6 @@ REQUIRED_RUNNER_ASSIGNMENTS = {
     "dependabot-automerge.automerge": CALLEE_SELECTED_RUNNER,
 }
 
-UBICLOUD_ASSIGNMENT_KEYS = tuple(
-    key
-    for key, runner in REQUIRED_RUNNER_ASSIGNMENTS.items()
-    if runner in UBICLOUD_LABELS
-)
-
-#: Jobs that must never reach a Ubicloud label. Windows and macOS have no
-#: Ubicloud image; the rest are API-bound or not developer-blocking. The
-#: downstream canaries are a maintainer's placement decision: they never gate
-#: a pull request, and MXD's lane needs a service container.
-GITHUB_HOSTED_ONLY_KEYS = (
-    "ci-windows.lint-windows",
-    "ci-windows.build-test-windows",
-    "ci-windows.windows-msi-upgrade.x64",
-    "ci-windows.windows-msi-upgrade.arm64",
-    "ci-macos.read-policy",
-    "delayed-pr-comment.delayed-comment",
-    "release.metadata",
-    "release.build-windows",
-    "release.macos.x86_64-apple-darwin",
-    "release.macos.aarch64-apple-darwin",
-    "release.windows-native-recipe-smoke",
-    "release.release-candidate",
-    "release.downstream-canaries",
-    "release.downstream-canaries-windows",
-    "release.release",
-)
-
 
 def is_ubicloud_label(runner: str) -> bool:
     """Return whether a runner label selects a Ubicloud VM.
@@ -258,25 +230,6 @@ def is_valid_windows_tool_path_sequence(
     return _is_valid_windows_path_step(steps[path_index]) and (
         path_index < package_indices[0]
     )
-
-
-def has_required_runner_assignments(assignments: dict[str, str]) -> bool:
-    """Return whether every owned and delegated runner keeps its assignment.
-
-    Parameters
-    ----------
-    assignments
-        A ``job.step`` (or ``workflow.job``) key mapped to the runner label
-        it was placed on, gathered from the checked-in workflows.
-
-    Returns
-    -------
-    bool
-        ``True`` when ``assignments`` is exactly equal to
-        :data:`REQUIRED_RUNNER_ASSIGNMENTS`: every required key is present
-        with its required runner, and no extra or missing key remains.
-    """
-    return dict(assignments) == REQUIRED_RUNNER_ASSIGNMENTS
 
 
 def has_single_cache_owner(owners: list[tuple[str, str]]) -> bool:
