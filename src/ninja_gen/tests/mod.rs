@@ -341,6 +341,7 @@ fn generate_posix(graph: &BuildGraph) -> Result<String, NinjaGenError> {
     Ok(ninja)
 }
 
+mod action_id;
 mod bash_binding;
 mod command_syntax;
 mod console;

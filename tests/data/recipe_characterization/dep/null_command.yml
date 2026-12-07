@@ -1,0 +1,8 @@
+# An explicit null command is an absent recipe.
+netsuke_version: "1.0.0"
+targets:
+  - name: agg
+    command: null
+    deps: x
+  - name: x
+    command: echo x

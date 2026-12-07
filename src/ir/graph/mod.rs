@@ -37,7 +37,16 @@ pub type EdgeArena<T> = Vec<T>;
 /// The complete, static build graph.
 #[derive(Debug, Default, Clone)]
 pub struct BuildGraph {
-    /// All unique actions in the build keyed by a stable hash.
+    /// All unique actions in the build keyed by their stable identifier.
+    ///
+    /// Manifest lowering keys each action by a lowercase SHA-256 hash. An
+    /// executable action's key is also its Ninja rule name; a dependency-only
+    /// action is omitted from the rule list, so its edges use the built-in
+    /// `phony` rule instead. A programmatic caller must therefore supply a
+    /// non-empty key using only ASCII letters, digits, `_`, `.` and `-`; the
+    /// Ninja generator rejects any other key with
+    /// [`NinjaGenError::InvalidActionId`](crate::ninja_gen::NinjaGenError::InvalidActionId)
+    /// before writing output.
     pub actions: IrHashMap<String, Action>,
     /// Canonical build edges, each owned exactly once.
     edges: EdgeArena<BuildEdge>,
@@ -304,6 +313,14 @@ pub enum EdgeOutputVisibility {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuildEdge {
     /// Identifier of the [`Action`] used for this edge.
+    ///
+    /// This value becomes a Ninja rule reference for an executable action. A
+    /// dependency-only action emits no rule, so its edge selects the built-in
+    /// `phony` rule instead. The identifier must be non-empty and match
+    /// Ninja's `[a-zA-Z0-9_.-]+` rule-name grammar; the generator rejects any
+    /// other identifier with
+    /// [`NinjaGenError::InvalidActionId`](crate::ninja_gen::NinjaGenError::InvalidActionId)
+    /// before writing output.
     pub action_id: String,
     /// Raw first declared output name for an inline recipe's progress label.
     ///

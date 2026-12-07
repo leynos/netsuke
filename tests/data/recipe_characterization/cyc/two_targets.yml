@@ -1,0 +1,9 @@
+# Two targets depend on each other.
+netsuke_version: "1.0.0"
+targets:
+  - name: b
+    command: echo b
+    deps: a
+  - name: a
+    command: echo a
+    deps: b

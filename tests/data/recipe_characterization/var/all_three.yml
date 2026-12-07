@@ -1,0 +1,7 @@
+# An entry supplies all three recipe fields.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    command: a
+    script: b
+    rule: c

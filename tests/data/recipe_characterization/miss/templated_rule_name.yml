@@ -1,0 +1,10 @@
+# Rule names are not rendered, so a rendered selector cannot match one.
+netsuke_version: "1.0.0"
+vars:
+  which: r
+rules:
+  - name: "{{ which }}"
+    command: echo r
+targets:
+  - name: out
+    rule: r

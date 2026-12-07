@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Nepodařilo se použít uchování vygenerovaného dyndep (cesta: { $path }).
 runner.io.dyndep.alias = Vygenerovaná cesta dyndep { $path } je symbolický odkaz, spojení nebo není adresář; nahraďte ji skutečným adresářem.
 runner.io.dyndep.open = Nepodařilo se otevřít vygenerovaný adresář dyndep { $path }.
+runner.io.phony.inspect = Nepodařilo se zkontrolovat vyhrazený stav phony (cesta: { $path }).
+runner.io.phony.reset = Nepodařilo se vymazat vyhrazený stav phony (cesta: { $path }).
 cli.about = Netsuke překládá manifesty YAML + Jinja na plány sestavení pro Ninju.
 cli.long_about = Netsuke převádí manifesty YAML + Jinja na reprodukovatelné grafy Ninja a spouští Ninju s bezpečným výchozím nastavením.
 cli.usage = { $usage }
@@ -239,6 +241,7 @@ ir.recipe_expansion_budget_exceeded = Rozšíření receptu překročilo bajtov�
 
 # Chyby při generování souborů Ninja.
 ninja_gen.missing_action = Chybí akce „{ $id }“, na kterou odkazuje hrana sestavení.
+ninja_gen.invalid_action_id = Identifikátor akce '{ $id }' není platný název pravidla Ninja; identifikátory musí být neprázdné a smějí obsahovat pouze písmena ASCII, číslice a znaky '_', '.' a '-'.
 ninja_gen.console_dependency_only = Hrana sestavení „{ $output }“ nemůže vybrat fond konzole, protože její akce slouží pouze jako závislost.
 ninja_gen.console_pool_conflict = Hrana sestavení „{ $output }“ vybírá fond konzole, ale její akce požaduje vlastní fond „{ $pool }“.
 ninja_gen.format = Výstup manifestu Ninja se nepodařilo naformátovat.

@@ -1,0 +1,8 @@
+# An isolated command list.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    command:
+      - echo a
+      - echo b
+    command_isolation: isolated

@@ -1,0 +1,7 @@
+# A rule with no recipe that nothing selects still fails loading.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+targets:
+  - name: out
+    command: echo 1

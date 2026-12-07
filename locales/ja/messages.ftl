@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = { $path } 配下で生成済み dyndep の保持を適用できませんでした。
 runner.io.dyndep.alias = 生成された dyndep パス { $path } はシンボリックリンクまたはジャンクションであるか、ディレクトリではありません。実際のディレクトリに置き換えてください。
 runner.io.dyndep.open = 生成された dyndep ディレクトリ { $path } を開けませんでした。
+runner.io.phony.inspect = { $path } にある予約済み phony 状態を検査できませんでした。
+runner.io.phony.reset = { $path } にある予約済み phony 状態を消去できませんでした。
 cli.about = Netsuke は YAML + Jinja のマニフェストを Ninja のビルド計画にコンパイルします。
 cli.long_about = Netsuke は YAML + Jinja のマニフェストを再現可能な Ninja グラフに変換し、安全な既定値で Ninja を実行します。
 cli.usage = { $usage }
@@ -236,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = レシピの展開がマニフェストの
 
 # Ninja 生成のエラー。
 ninja_gen.missing_action = ビルド辺が参照するアクション「{ $id }」がありません。
+ninja_gen.invalid_action_id = アクション識別子 '{ $id }' は有効な Ninja ルール名ではありません。識別子は空でなく、ASCII 英字、数字、'_'、'.'、'-' のみを使用する必要があります。
 ninja_gen.console_dependency_only = ビルド辺「{ $output }」はコンソールプールを選択できません。アクションが依存関係のみだからです。
 ninja_gen.console_pool_conflict = ビルド辺「{ $output }」はコンソールプールを選択していますが、アクションはカスタムプール「{ $pool }」を要求しています。
 ninja_gen.format = Ninja マニフェストの出力を整形できませんでした。

@@ -1,0 +1,13 @@
+---
+source: tests/recipe_characterization_tests/diagnostics.rs
+expression: human
+---
+✖ Error: Failed to load manifest at Netsukefile.
+netsuke::manifest::parse
+
+  × Manifest parse failed.
+  ├─▶ netsuke::manifest::structure
+  │   
+  │     × Manifest structure error in Netsukefile: missing one of command, script, or rule
+  │   
+  ╰─▶ missing one of command, script, or rule

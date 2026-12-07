@@ -1,0 +1,11 @@
+# An action selects a delegating rule.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: b
+  - name: b
+    command: echo b
+actions:
+  - name: act
+    rule: a
+targets: []

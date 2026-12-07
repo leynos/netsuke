@@ -21,7 +21,7 @@ Examples
 ['${{ matrix.os }}']
 """
 
-from actions_expressions import matrix_axis, static_label
+from actions_expressions import dry_run_runner_arms, matrix_axis, static_label
 from matrix_legs import matrix_legs
 
 #: The path prefix that makes a reusable-workflow call local to this repository.
@@ -147,4 +147,9 @@ def caller_runner_labels(job: dict[str, object]) -> list[str]:
         return []
     inputs = job.get("with")
     runner = inputs.get("runner") if isinstance(inputs, dict) else None
-    return selected_labels(runner, job) if isinstance(runner, str) else []
+    if not isinstance(runner, str):
+        return []
+    arms = dry_run_runner_arms(runner)
+    if arms is not None:
+        return list(arms)
+    return selected_labels(runner, job)

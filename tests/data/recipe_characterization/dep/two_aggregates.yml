@@ -1,0 +1,9 @@
+# Two dependency-only entries with identical deps share an action.
+netsuke_version: "1.0.0"
+targets:
+  - name: agg
+    deps: x
+  - name: agg2
+    deps: x
+  - name: x
+    command: echo x

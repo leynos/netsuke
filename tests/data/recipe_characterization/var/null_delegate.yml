@@ -1,0 +1,8 @@
+# A rule whose delegate is explicitly null.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: null
+targets:
+  - name: out
+    rule: a

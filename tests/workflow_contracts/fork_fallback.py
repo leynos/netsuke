@@ -29,6 +29,8 @@ True
 import re
 import typing as typ
 
+from actions_expressions import dry_run_runner_arms
+
 if typ.TYPE_CHECKING:  # pragma: no cover - typing only
     import collections.abc as cabc
 
@@ -210,7 +212,15 @@ def owned_runner(declaration: object) -> str:
         as text when it is not one.
     """
     placement = read_placement(declaration)
-    return placement.owned if placement is not None else str(declaration)
+    if placement is not None:
+        return placement.owned
+    # A release caller's runner input on a dry run: the real release's runner
+    # is the one the placement rules govern.
+    if isinstance(declaration, str):
+        arms = dry_run_runner_arms(declaration)
+        if arms is not None:
+            return arms[1]
+    return str(declaration)
 
 
 #: Assignment keys whose lane serves pull requests and therefore needs the

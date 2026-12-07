@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = { $path } altındaki oluşturulan dyndep dosyasının tutulması uygulanamadı.
 runner.io.dyndep.alias = Oluşturulan dyndep yolu { $path } bir sembolik bağlantı ya da bağlantı noktasıdır veya bir dizin değildir; gerçek bir dizinle değiştirin.
 runner.io.dyndep.open = Oluşturulan dyndep dizini { $path } açılamadı.
+runner.io.phony.inspect = { $path } konumundaki ayrılmış phony durumu denetlenemedi.
+runner.io.phony.reset = { $path } konumundaki ayrılmış phony durumu temizlenemedi.
 cli.about = Netsuke, YAML + Jinja bildirimlerini Ninja derleme planlarına derler.
 cli.long_about = Netsuke, YAML + Jinja bildirimlerini yeniden üretilebilir Ninja çizgelerine dönüştürür ve Ninja'yı güvenli varsayılanlarla çalıştırır.
 cli.usage = { $usage }
@@ -237,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = Tarif genişletmesi, manifest bayt bütçe
 
 # Ninja üretimi hataları.
 ninja_gen.missing_action = Bir derleme kenarının başvurduğu "{ $id }" eylemi eksik.
+ninja_gen.invalid_action_id = '{ $id }' eylem tanımlayıcısı geçerli bir Ninja kural adı değil; tanımlayıcılar boş olmamalı ve yalnızca ASCII harfleri, rakamları ve '_', '.', '-' karakterlerini kullanmalıdır.
 ninja_gen.console_dependency_only = "{ $output }" derleme kenarı, eylemi yalnızca bağımlılıklardan oluştuğu için konsol havuzunu seçemez.
 ninja_gen.console_pool_conflict = "{ $output }" derleme kenarı konsol havuzunu seçiyor, ancak eylemi özel "{ $pool }" havuzunu istiyor.
 ninja_gen.format = Ninja bildiriminin çıktısı biçimlendirilemedi.

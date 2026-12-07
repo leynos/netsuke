@@ -31,7 +31,7 @@ mod explicit_shell;
 mod escape;
 mod recipe_shell;
 mod validation;
-use validation::validate_console_scheduling;
+use validation::{validate_action_ids, validate_console_scheduling};
 
 pub use crate::recipe_shell::{InterpreterExecutable, InterpreterExecutableError, RecipeShell};
 pub use error::NinjaGenError;
@@ -66,9 +66,16 @@ const CONSOLE_POOL: &str = "console";
 mod display_edge;
 pub(crate) use display_edge::DisplayEdge;
 mod edge_metadata;
+mod force_run;
+// Only in-crate tests compare the force node's component spelling against this
+// constant; production code reaches it through `force_run` itself.
+#[cfg(test)]
+pub(crate) use force_run::FORCE_PATH;
 mod named_action;
 mod order;
+mod output_dirs;
 mod progress_label;
+pub(crate) mod reserved_paths;
 pub(crate) use named_action::NamedAction;
 use order::{ordered_default_targets, ordered_edges};
 /// Generate a Ninja build file as a string.
@@ -106,8 +113,9 @@ use order::{ordered_default_targets, ordered_edges};
 ///
 /// # Errors
 ///
-/// Returns [`NinjaGenError`] if a build edge references an unknown action, a
-/// programmatic action has an empty command recipe, a command-list entry starts
+/// Returns [`NinjaGenError`] if an action identifier is not a valid Ninja rule
+/// name, a build edge references an unknown action, a programmatic action has
+/// an empty command recipe, a command-list entry starts
 /// multiple background jobs, a command-list entry uses an unsupported `exec`
 /// structure, a command-list `eval` payload cannot be analysed, a command-list
 /// entry contains a Ninja control character, isolated mode is attached to a
@@ -158,8 +166,9 @@ pub fn generate(graph: &BuildGraph) -> Result<String, NinjaGenError> {
 ///
 /// # Errors
 ///
-/// Returns [`NinjaGenError`] if a build edge references an unknown action, a
-/// programmatic action has an empty command recipe, a command-list entry starts
+/// Returns [`NinjaGenError`] if an action identifier is not a valid Ninja rule
+/// name, a build edge references an unknown action, a programmatic action has
+/// an empty command recipe, a command-list entry starts
 /// multiple background jobs, a command-list entry uses an unsupported `exec`
 /// structure, a command-list `eval` payload cannot be analysed, a command-list
 /// entry contains a Ninja control character, isolated mode is attached to a
@@ -248,6 +257,9 @@ pub(crate) fn generate_into_with_shell<W: Write>(
     out: &mut W,
     shell: RecipeShell,
 ) -> Result<(), NinjaGenError> {
+    // Validate before interpreter resolution so an invalid graph reports
+    // `InvalidActionId` even on a host where the shell cannot be bound.
+    validate_action_ids(graph)?;
     let interpreter = resolve_default_interpreter(graph, shell)?;
     let binding = interpreter
         .as_ref()
@@ -287,6 +299,7 @@ pub(crate) fn generate_into_with_binding<W: Write>(
     // Both entry points reach the writer through this function, so validating
     // here keeps console scheduling checked on the trusted-interpreter path as
     // well as the legacy shell path.
+    validate_action_ids(graph)?;
     validate_console_scheduling(graph)?;
     reject_unsupported_path_characters(graph)?;
     reject_reserved_paths(graph)?;
@@ -296,8 +309,11 @@ pub(crate) fn generate_into_with_binding<W: Write>(
         });
     }
     write_action_rules(graph, out, shell, binding)?;
+    force_run::write_force_statement(graph, out)?;
+    output_dirs::write_statements(graph, out, shell, binding)?;
     for edge in ordered_edges(graph.edges()) {
         let metadata = edge_metadata::for_edge(graph, edge, localizer.as_ref())?;
+        let directory_nodes = output_dirs::nodes(graph, edge);
         write!(
             out,
             "{}",
@@ -308,6 +324,10 @@ pub(crate) fn generate_into_with_binding<W: Write>(
                 action_pool: metadata.pool,
                 implicit_deps: &edge.implicit_deps,
                 description: metadata.description.as_ref(),
+                hidden_output: metadata.hidden_output.as_ref(),
+                translated_deps: metadata.translated_deps,
+                needs_force: metadata.needs_force,
+                directory_nodes: &directory_nodes,
             }
         )?;
     }

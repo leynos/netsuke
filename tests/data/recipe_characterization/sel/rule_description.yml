@@ -1,0 +1,10 @@
+# A selected rule's description becomes the action's description.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: echo r
+    description: RD
+targets:
+  - name: out
+    rule: r
+    description: TD

@@ -270,8 +270,10 @@ jobs:
       platform: linux
       # Both Linux targets cross-compile from the x64 shape, as they did
       # before. Start at the recipe's default and escalate only with
-      # measurements from three warm runs.
-      runner: ubicloud-standard-2-ubuntu-2404
+      # measurements from three warm runs. The pull-request dry run is a
+      # rehearsal that nothing waits on, so it runs on a GitHub-hosted runner;
+      # a real release keeps Ubicloud.
+      runner: ${{ needs.metadata.outputs.dry_run == 'true' && 'ubuntu-24.04' || 'ubicloud-standard-2-ubuntu-2404' }}
       target: ${{ matrix.target }}
       commit: ${{ needs.metadata.outputs.candidate_commit }}
       bin-name: ${{ needs.metadata.outputs.bin_name }}

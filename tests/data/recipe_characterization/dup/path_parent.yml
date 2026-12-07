@@ -1,0 +1,7 @@
+# An interior parent segment is not collapsed, so the outputs differ.
+netsuke_version: "1.0.0"
+targets:
+  - name: x/out
+    command: echo 1
+  - name: x/z/../out
+    command: echo 2

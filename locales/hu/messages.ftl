@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = A generált dyndep { $path } alatti megőrzését nem sikerült alkalmazni.
 runner.io.dyndep.alias = A létrehozott dyndep-útvonal ({ $path }) szimbolikus hivatkozás, csatlakozási pont, vagy nem könyvtár; cserélje valódi könyvtárra.
 runner.io.dyndep.open = A létrehozott dyndep-könyvtár ({ $path }) megnyitása nem sikerült.
+runner.io.phony.inspect = A fenntartott phony állapot ellenőrzése sikertelen innen: { $path }.
+runner.io.phony.reset = A fenntartott phony állapot törlése sikertelen innen: { $path }.
 cli.about = A Netsuke YAML- és Jinja-jegyzékeket fordít Ninja-építési tervekké.
 cli.long_about = A Netsuke a YAML- és Jinja-jegyzékeket reprodukálható Ninja-gráfokká alakítja, majd biztonságos alapértelmezésekkel futtatja a Ninját.
 cli.usage = { $usage }
@@ -237,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = A recept kiterjesztése túllépte a manif
 
 # A Ninja-fájlok előállításának hibái.
 ninja_gen.missing_action = Hiányzik a(z) „{ $id }” művelet, amelyre egy építési él hivatkozik.
+ninja_gen.invalid_action_id = A(z) '{ $id }' műveletazonosító nem érvényes Ninja-szabálynév; az azonosítók nem lehetnek üresek, és csak ASCII-betűket, számjegyeket, valamint '_', '.' és '-' karaktereket használhatnak.
 ninja_gen.console_dependency_only = A(z) „{ $output }” építési él nem választhatja a konzolkészletet, mert a művelete csak függőségeket tartalmaz.
 ninja_gen.console_pool_conflict = A(z) „{ $output }” építési él a konzolkészletet választja, de a művelete a(z) „{ $pool }” egyéni készletet kéri.
 ninja_gen.format = A Ninja-jegyzék kimenetét nem sikerült formázni.

@@ -1,0 +1,10 @@
+# An unselected rule delegates to itself.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: a
+  - name: b
+    command: echo b
+targets:
+  - name: out
+    rule: b

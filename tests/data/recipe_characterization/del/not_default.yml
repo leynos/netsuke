@@ -1,0 +1,13 @@
+# A delegating selection is not a default target.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: b
+  - name: b
+    command: echo b
+targets:
+  - name: ok
+    command: echo ok
+  - name: out
+    rule: a
+defaults: [ok]

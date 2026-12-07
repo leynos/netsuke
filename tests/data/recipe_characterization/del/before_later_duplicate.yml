@@ -1,0 +1,14 @@
+# A delegating selection precedes a later duplicate output.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: b
+  - name: b
+    command: echo b
+targets:
+  - name: out
+    rule: a
+  - name: p
+    command: echo 1
+  - name: p
+    command: echo 2

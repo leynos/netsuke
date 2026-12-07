@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = 无法应用 { $path } 处生成的 dyndep 保留设置。
 runner.io.dyndep.alias = 生成的 dyndep 路径 { $path } 是符号链接、联接点或不是目录；请将其替换为真实目录。
 runner.io.dyndep.open = 无法打开生成的 dyndep 目录 { $path }。
+runner.io.phony.inspect = 无法检查 { $path } 处保留的 phony 状态。
+runner.io.phony.reset = 无法清除 { $path } 处保留的 phony 状态。
 cli.about = Netsuke 将 YAML + Jinja 清单编译为 Ninja 构建计划。
 cli.long_about = Netsuke 把 YAML + Jinja 清单转换为可复现的 Ninja 图，并以安全的默认设置运行 Ninja。
 cli.usage = { $usage }
@@ -235,6 +237,7 @@ ir.recipe_expansion_budget_exceeded = 配方展开超过了清单的字节预算
 
 # Ninja 生成错误。
 ninja_gen.missing_action = 缺少构建边引用的操作“{ $id }”。
+ninja_gen.invalid_action_id = 操作标识符 '{ $id }' 不是有效的 Ninja 规则名称；标识符必须非空，且只能使用 ASCII 字母、数字以及 '_'、'.' 和 '-'。
 ninja_gen.console_dependency_only = 构建边“{ $output }”无法选择控制台池，因为它的操作仅包含依赖项。
 ninja_gen.console_pool_conflict = 构建边“{ $output }”选择了控制台池，但它的操作请求自定义池“{ $pool }”。
 ninja_gen.format = 无法格式化 Ninja 清单的输出。
