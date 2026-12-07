@@ -8,6 +8,13 @@ use anyhow::{Result, ensure};
 use camino::Utf8PathBuf;
 use rstest::rstest;
 
+/// Generate `graph` through both writers, returning each refusal.
+fn refuse_both(graph: &BuildGraph) -> (NinjaGenError, NinjaGenError) {
+    let direct = generate(graph).expect_err("the string writer must refuse the graph");
+    let bundle = generate_bundle(graph).expect_err("the bundle writer must refuse the graph");
+    (direct, bundle)
+}
+
 /// Assert both writers refuse `graph` with the typed eligibility error.
 ///
 /// The string writer runs the preflight before path validation and the bundle
@@ -19,15 +26,14 @@ use rstest::rstest;
 /// Returns a failure when either writer accepts the graph or reports another
 /// error.
 fn ensure_both_writers_refuse(graph: &BuildGraph) -> Result<()> {
-    let direct = generate(graph).expect_err("direct generation must refuse the graph");
+    let (direct, bundle) = refuse_both(graph);
     ensure!(
         matches!(direct, NinjaGenError::HiddenOutputUnavailable { .. }),
-        "direct generation must report the eligibility error: {direct}"
+        "the string writer must report the eligibility error: {direct}"
     );
-    let bundle = generate_bundle(graph).expect_err("bundle generation must refuse the graph");
     ensure!(
         matches!(bundle, NinjaGenError::HiddenOutputUnavailable { .. }),
-        "bundle generation must report the eligibility error: {bundle}"
+        "the bundle writer must report the eligibility error: {bundle}"
     );
     Ok(())
 }
@@ -76,46 +82,17 @@ fn a_dependency_only_action_cannot_name_a_hidden_output() -> Result<()> {
     ensure_both_writers_refuse(&graph)?;
     Ok(())
 }
-/// An edge with no output at all is refused.
-#[test]
-fn an_outputless_edge_is_refused() -> Result<()> {
-    let mut graph = BuildGraph::default();
-    graph
-        .actions
-        .insert("publish".to_owned(), action_naming("echo hi", true));
-    graph
-        .insert_edge(BuildEdge {
-            action_id: "publish".to_owned(),
-            inputs: Vec::new(),
-            implicit_deps: Vec::new(),
-            dependency_order: DependencyOrder::Parallel,
-            explicit_outputs: Vec::new(),
-            implicit_outputs: Vec::new(),
-            order_only_deps: Vec::new(),
-            progress_label: None,
-            phony: true,
-            always: false,
-            output_visibility: crate::ir::EdgeOutputVisibility::default(),
-        })
-        .expect("an outputless edge has no alias to collide");
-    let error = generate(&graph).expect_err("an outputless opt-in must be refused");
-    ensure!(
-        matches!(
-            &error,
-            NinjaGenError::HiddenOutputUnavailable { outputs, .. } if outputs.is_empty()
-        ),
-        "the refusal must report the empty output set: {error}"
-    );
-    ensure_both_writers_refuse(&graph)?;
-    Ok(())
-}
-/// An implicit-only `phony` edge is refused, because its alias cannot be written.
+/// An edge naming no explicit output is refused, whatever it names implicitly.
 ///
 /// Ninja's parser rejects a `build` statement whose first output is empty, and
 /// the public alias writes the explicit list first, so an opted-in action on an
-/// edge naming only implicit outputs would emit a manifest that cannot be read.
-#[test]
-fn an_implicit_only_edge_is_refused() -> Result<()> {
+/// edge without an explicit output would emit a manifest that cannot be read.
+/// The refusal names the outputs the edge does carry, so an implicit-only edge
+/// reports its implicit output rather than an empty set.
+#[rstest]
+#[case::outputless(Vec::new())]
+#[case::implicit_only(vec!["stamp".to_owned()])]
+fn an_edge_without_an_explicit_output_is_refused(#[case] implicit: Vec<String>) -> Result<()> {
     let mut graph = BuildGraph::default();
     graph
         .actions
@@ -127,7 +104,7 @@ fn an_implicit_only_edge_is_refused() -> Result<()> {
             implicit_deps: Vec::new(),
             dependency_order: DependencyOrder::Parallel,
             explicit_outputs: Vec::new(),
-            implicit_outputs: vec![Utf8PathBuf::from("stamp")],
+            implicit_outputs: implicit.iter().map(Utf8PathBuf::from).collect(),
             order_only_deps: Vec::new(),
             progress_label: None,
             phony: true,
@@ -135,14 +112,13 @@ fn an_implicit_only_edge_is_refused() -> Result<()> {
             output_visibility: crate::ir::EdgeOutputVisibility::default(),
         })
         .expect("an edge without explicit outputs has no alias to collide");
-    let error = generate(&graph).expect_err("an implicit-only opt-in must be refused");
+    let error = generate(&graph).expect_err("an opt-in without an explicit output must fail");
     ensure!(
         matches!(
             &error,
-            NinjaGenError::HiddenOutputUnavailable { outputs, .. }
-                if outputs == &vec!["stamp".to_owned()]
+            NinjaGenError::HiddenOutputUnavailable { outputs, .. } if outputs == &implicit
         ),
-        "the refusal must name the implicit output: {error}"
+        "the refusal must report the outputs the edge carries: {error}"
     );
     ensure_both_writers_refuse(&graph)?;
     Ok(())
@@ -193,14 +169,12 @@ fn a_reserved_path_is_refused_in_writer_order(
     #[case] reserved: &str,
     #[case] eligible: bool,
 ) -> Result<()> {
-    let graph = reserved_opt_in_graph(reserved, eligible);
-    let direct = generate(&graph).expect_err("the string writer must refuse the graph");
+    let (direct, bundle) = refuse_both(&reserved_opt_in_graph(reserved, eligible));
     if eligible {
         ensure_reserved_path("string writer", &direct)?;
     } else {
         ensure_ineligible_opt_in("string writer", &direct)?;
     }
-    let bundle = generate_bundle(&graph).expect_err("the bundle writer must refuse the graph");
     ensure_reserved_path("bundle writer", &bundle)?;
     Ok(())
 }
