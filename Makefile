@@ -489,8 +489,10 @@ test-downstream-canary: ## Validate the downstream migration-canary tooling
 		scripts/tests/test_downstream_canary_core.py \
 		scripts/tests/test_downstream_canary_arguments.py \
 		scripts/tests/test_write_release_admission_evidence.py \
+		scripts/tests/test_canary_provenance_records.py \
 		.github/scripts/resolve_release_candidate.py \
 		.github/scripts/write_release_admission_evidence.py \
+		.github/scripts/canary_provenance_records.py \
 		scripts/run_downstream_canary.py scripts/downstream_canary_arguments.py \
 		scripts/downstream_canary_provenance.py scripts/downstream_canary_process.py \
 		scripts/downstream_canary_isolation.py scripts/downstream_canary_state.py \

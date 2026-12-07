@@ -96,7 +96,7 @@ def _record(
 def _write_records(directory: Path, records: cabc.Mapping[str, object]) -> None:
     """Lay records out as ``actions/download-artifact`` extracts a pattern."""
     for canary, record in records.items():
-        artefact = directory / f"downstream-canary-provenance-{canary}"
+        artefact = directory / f"downstream-canary-provenance-{canary}-1"
         artefact.mkdir(parents=True)
         payload = record if isinstance(record, str) else json.dumps(record)
         (artefact / "downstream-canary-provenance.json").write_text(

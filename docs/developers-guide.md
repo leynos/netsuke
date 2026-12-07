@@ -2151,16 +2151,20 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   status vocabulary, and selector parsing).
 - `.github/scripts/write_release_admission_evidence.py` is the evidence
   producer, run by the `release-admission-evidence` job. It reads each canary's
-  provenance record from the `downstream-canary-provenance-*` artefacts,
-  declares one result per canary, writes the schema-1 manifest, and publishes
-  the manifest's SHA-256 as the job's `evidence_sha256` output. The admission
-  job checks the uploaded `release-admission-evidence` document against that
-  digest. The producer reads `history_scan` and `release_candidate` from the
-  jobs that scanned the candidate history and validated the packaged crate. It
-  checks the jobs' conclusions and candidate commits and preserves the
-  observations' original timestamps. A canary's success likewise carries its
-  provenance record's `completed_at`, which the report phase stamps from the
-  injected clock; a record without one is a failure.
+  provenance record from the `downstream-canary-provenance-*` artefacts through
+  `.github/scripts/canary_provenance_records.py`, whose only caller it is. That
+  module owns the record schema the producer accepts and picks each canary's
+  highest `-<run attempt>` suffix, so a rerun of failed jobs is judged by the
+  rerun's own record. The producer declares one result per canary, writes the
+  schema-1 manifest, and publishes the manifest's SHA-256 as the job's
+  `evidence_sha256` output. The admission job checks the uploaded
+  `release-admission-evidence` document against that digest. The producer reads
+  `history_scan` and `release_candidate` from the jobs that scanned the
+  candidate history and validated the packaged crate. It checks the jobs'
+  conclusions and candidate commits and preserves the observations' original
+  timestamps. A canary's success likewise carries its provenance record's
+  `completed_at`, which the report phase stamps from the injected clock; a
+  record without one is a failure.
 - The `release-history-scan` job in `release.yml` produces `history_scan`. It
   checks out the candidate commit with its full history, downloads Gitleaks
   8.30.1 (`GITLEAKS_VERSION`), and refuses the archive unless it matches the

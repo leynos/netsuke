@@ -140,11 +140,15 @@ the run completed (`completed_at`, schema
 pinned revision cannot pass. Command output stays in the job log, and a service
 connection string reaches the tools without being recorded.
 
-Each record is uploaded as `downstream-canary-provenance-<canary>` on every
-run, dry runs included, because the release-admission evidence producer reads
-it. Unlike the release-admission metrics and traces, that upload is not gated
-on workflow artefact uploads. The record is a provenance artefact, not a metric
-or trace series; see
+Each record is uploaded as `downstream-canary-provenance-<canary>-<attempt>` on
+every run, dry runs included, because the release-admission evidence producer
+reads it. The attempt is the workflow run attempt, so a rerun of failed jobs
+uploads the rerun canary's record beside the first attempt's rather than under
+the same name, and the producer reads each canary's highest attempt. A canary
+that failed and then passed on a rerun is judged by the passing run, and a
+later failure is never hidden by an earlier pass. Unlike the release-admission
+metrics and traces, that upload is not gated on workflow artefact uploads. The
+record is a provenance artefact, not a metric or trace series; see
 [ADR-0020](adrs/adr-0020-bounded-release-admission-observability.md).
 
 ## How the canaries reach admission

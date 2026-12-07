@@ -778,6 +778,15 @@ that time as its `observed_at`, exactly as the history-scan and
 candidate-package results keep theirs, and a record without a UTC completion
 time is a declared failure.
 
+A rerun of failed jobs also exposed a naming collision. Every attempt uploaded
+its record as `downstream-canary-provenance-<canary>`, so a rerun canary left
+two artefacts with one name. Both extracted into one directory, and the first
+attempt's failed record decided the result even though the rerun passed
+(rehearsal 47800849973, attempt 2). The upload name now carries the run
+attempt, following the attempt-specific telemetry names of the 2026-11-08
+addendum, and the producer reads each canary's highest attempt through
+`.github/scripts/canary_provenance_records.py`.
+
 The producer evidence is bounded by the candidate's author. Every producer job
 except the history scan executes candidate code: the canaries compile the
 candidate, running its build scripts, and its binary generates the Ninja graph

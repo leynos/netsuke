@@ -210,6 +210,22 @@ def test_provenance_is_always_recorded_and_uploaded() -> None:
     )
 
 
+def test_provenance_artefact_is_named_per_run_attempt() -> None:
+    """A rerun's record sits beside the first attempt's instead of colliding.
+
+    ``write_release_admission_evidence.py`` reads each canary's highest
+    ``-<attempt>`` suffix; without the suffix, a rerun of a failed canary
+    uploads a second artefact under the same name, both extract into one
+    directory, and the stale record can win.
+    """
+    upload = require_mapping(
+        step("Upload downstream canary provenance").get("with"), "provenance upload"
+    )
+    assert upload.get("name") == (
+        "downstream-canary-provenance-${{ inputs.canary }}-${{ github.run_attempt }}"
+    ), f"the provenance artefact must carry the run attempt: {upload.get('name')!r}"
+
+
 def test_extra_environment_never_reaches_the_record() -> None:
     """Service credentials are passed to the tools but never recorded.
 

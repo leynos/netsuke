@@ -6,8 +6,10 @@
 r"""Write the release-admission evidence manifest from the downstream canaries.
 
 This is the producer RFC 0005's admission gate reads. Each downstream canary
-job uploads one provenance record (``scripts/downstream_canary_provenance.py``
-owns its schema); this script reads them, decides one result per canary, and
+job uploads one provenance record per run attempt
+(``scripts/downstream_canary_provenance.py`` owns its schema, and
+``canary_provenance_records`` reads the latest attempt's record); this script
+decides one result per canary, and
 writes the schema-1 manifest ``_release_admission.manifest`` parses. A canary
 succeeds only when its job succeeded, its record is the expected schema and
 names that canary, it built this release's commit, it passed, and it records
@@ -38,12 +40,12 @@ package jobs' conclusions and their ``<commit> <UTC time>`` job outputs::
 """
 
 import argparse
-import collections.abc as cabc
 import dataclasses
 import datetime as dt
 import hashlib
 import json
 import sys
+import typing as typ
 from pathlib import Path
 
 # The workflow runs this file by path, so the package beside it is not
@@ -55,17 +57,16 @@ from _release_admission import (
     manifest,
     policy,
 )
+from canary_provenance_records import (
+    JOB_SUCCESS,
+    canary_completion,
+    read_records,
+    utc_observation,
+)
 
-#: The provenance schema the canary records are written in.
-PROVENANCE_SCHEMA = "netsuke.downstream-canary.provenance/v2"
-#: The provenance outcome a passing canary reports.
-PASSED = "passed"
-#: The artefact name prefix each canary job uploads its record under.
-PROVENANCE_ARTEFACT_PREFIX = "downstream-canary-provenance-"
-#: The record's file name inside each artefact.
-PROVENANCE_FILE = "downstream-canary-provenance.json"
-#: The job result GitHub reports for a job whose every matrix row passed.
-JOB_SUCCESS = "success"
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
 #: Space for the full commit and UTC completion timestamp.
 MAX_JOB_PROOF_LENGTH = 128
 
@@ -109,32 +110,6 @@ class JobResult:
     proof: str = ""
 
 
-def utc_observation(text: object) -> str | None:
-    """Return a UTC timestamp spelled with ``Z``, or ``None`` if it is not one.
-
-    Returns
-    -------
-    str | None
-        The normalized timestamp, or ``None`` for anything else.
-
-    Examples
-    --------
-    >>> utc_observation("2026-12-05T22:00:01Z")
-    '2026-12-05T22:00:01Z'
-    >>> utc_observation("2026-12-05T22:00:01+01:00") is None
-    True
-    """
-    if not isinstance(text, str):
-        return None
-    try:
-        observed = dt.datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    if observed.tzinfo != dt.UTC:
-        return None
-    return observed.isoformat().replace("+00:00", "Z")
-
-
 def producer_result(
     job: JobResult, release: Release, issued_at: str
 ) -> dict[str, str] | None:
@@ -167,54 +142,6 @@ def producer_result(
     if commit != release.commit or observed is None:
         return failure
     return {"outcome": policy.Outcome.SUCCESS.value, "observed_at": observed}
-
-
-def canary_succeeded(
-    canary: str, record: object, *, commit: str, job_result: str
-) -> bool:
-    """Return whether one canary's record admits it.
-
-    Returns
-    -------
-    bool
-        Whether the job passed and the record names this canary, the expected
-        schema and commit, and a passing outcome.
-
-    Examples
-    --------
-    >>> record = {"schema": PROVENANCE_SCHEMA, "canary": "mxd-sqlite",
-    ...           "netsuke_revision": "a" * 40, "outcome": "passed"}
-    >>> canary_succeeded("mxd-sqlite", record, commit="a" * 40, job_result="success")
-    True
-    >>> canary_succeeded("mxd-sqlite", record, commit="b" * 40, job_result="success")
-    False
-    """
-    if job_result != JOB_SUCCESS or not isinstance(record, cabc.Mapping):
-        return False
-    expected = {
-        "schema": PROVENANCE_SCHEMA,
-        "canary": canary,
-        "netsuke_revision": commit,
-        "outcome": PASSED,
-    }
-    return all(record.get(key) == value for key, value in expected.items())
-
-
-def canary_completion(
-    canary: str, record: object, *, commit: str, job_result: str
-) -> str | None:
-    """Return when a passing canary completed, or ``None`` if it did not pass.
-
-    Returns
-    -------
-    str | None
-        The record's UTC ``completed_at``, or ``None``, declared a failure.
-    """
-    if not isinstance(record, cabc.Mapping) or not canary_succeeded(
-        canary, record, commit=commit, job_result=job_result
-    ):
-        return None
-    return utc_observation(record.get("completed_at"))
 
 
 def declared_result(completed_at: str | None, issued_at: str) -> dict[str, str]:
@@ -282,28 +209,6 @@ def build_manifest(
         "issued_at": moment,
         "results": results,
     }
-
-
-def read_records(directory: Path) -> dict[str, object]:
-    """Read every canary's provenance record that can be decoded.
-
-    ``actions/download-artifact`` extracts each artefact into a directory named
-    after it. A record that is absent or not JSON is left out, which the
-    manifest then reports as that canary's failure.
-
-    Returns
-    -------
-    dict[str, object]
-        Each decodable record, keyed by canary.
-    """
-    records: dict[str, object] = {}
-    for canary in downstream.CANARIES:
-        path = directory / f"{PROVENANCE_ARTEFACT_PREFIX}{canary}" / PROVENANCE_FILE
-        try:
-            records[canary] = json.loads(path.read_text(encoding="utf-8"))
-        except OSError, ValueError:
-            continue
-    return records
 
 
 def job_results(linux: str, windows: str) -> dict[str, JobResult]:
@@ -375,7 +280,7 @@ def main(argv: cabc.Sequence[str] | None = None) -> int:
     document = serialize(
         build_manifest(
             release,
-            read_records(arguments.provenance_dir),
+            read_records(arguments.provenance_dir, downstream.CANARIES),
             {
                 **job_results(arguments.linux_result, arguments.windows_result),
                 "history_scan": JobResult(
