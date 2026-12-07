@@ -167,12 +167,12 @@ Obligations and their methods:
 
 - `REQ-REF-1`, ordinary POSIX. A real-Ninja test runs a phony consumer whose
   recipe writes a depfile naming `"$NETSUKE_PHONY_OUT"` and leaves a copy of
-  it, because a `deps` statement makes Ninja delete the depfile once it records
-  the inputs. Witness: the copy's first line equals the hidden path printed in
-  the generated text, and `ninja -t deps` records the discovered input against
-  that hidden output. Both routes — the generator's translation and an explicit
-  `deps = gcc` — are covered, and the second invocation orders the producer
-  before the recipe.
+  it, because a `deps = gcc` statement makes Ninja delete the depfile once it
+  records the inputs. Witness: the copy's first line names the hidden path as
+  its primary target and lists the generated input, and `ninja -t deps` records
+  that input against the same hidden output. Both routes — the generator's
+  translation and an explicit `deps = gcc` — are covered, and the second
+  invocation orders the producer before the recipe.
 - `REQ-REF-1`, PowerShell. A generation test decodes the Base64 UTF-16LE
   payload and asserts the `$env:NETSUKE_PHONY_OUT = '…'` assignment precedes
   the recipe text. PowerShell is not installed on the gate host, so this
@@ -314,11 +314,13 @@ observation.
   because it prints the expanded command without running anything.
 - A rule-level `depfile` remains visible on an edge that carries an edge-level
   `command`, which is what makes the whole feature possible at all.
-- Ninja deletes a depfile after reading it when the statement sets `deps`. The
+- Ninja deletes a depfile once a `deps = gcc` statement records it. The
   generator now translates an unbound `depfile` into `deps = gcc`, so every
   hidden-edge depfile is recorded and then deleted; the evidence is the
   dependency log (`ninja -t deps`) plus the copy the recipe leaves, not the
-  depfile itself.
+  depfile itself. An explicit `deps = msvc` is preserved and reads
+  `/showIncludes` output instead, so the recording claim covers the translated
+  route and explicit `deps = gcc` only.
 - A staged serial bundle lowers every `phony` dependency to its own hidden
   statement, so a test that looks for "the" hidden output must identify it by
   the rule name. Searching for the prefix alone finds the first dependency.
