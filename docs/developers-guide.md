@@ -2111,13 +2111,14 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   does. It assigns `RUSTFLAGS`, which displaces the checkout's
   `.cargo/config.toml` flags, and sets `NETSUKE_PLATFORM_LINKER=1`, which opts
   out of the `.cargo/mold-linker` wrapper the configuration's `linker` key
-  names, so the development `mold` linker never reaches a hosted runner. It
-  refuses a binary whose `netsuke --version` differs from `expected-version`.
-  Once the binary is copied out, it deletes the candidate checkout and Cargo
-  target directory, so the downstream workspace's own build has the runner's
-  disk space. It outputs the `binary` path, `revision`, and `version`, choosing
-  `netsuke.exe` on Windows. It stays public, so a downstream project can run
-  its own gates against a candidate.
+  names. The build therefore never selects the development `mold` linker and
+  needs no `mold` on the runner, which matters because the `ubuntu-latest`
+  image (26.04) ships none. It refuses a binary whose `netsuke --version`
+  differs from `expected-version`. Once the binary is copied out, it deletes
+  the candidate checkout and Cargo target directory, so the downstream
+  workspace's own build has the runner's disk space. It outputs the `binary`
+  path, `revision`, and `version`, choosing `netsuke.exe` on Windows. It stays
+  public, so a downstream project can run its own gates against a candidate.
 - `scripts/run_downstream_canary.py` runs the `generate`, `run`, and `report`
   phases. Its handlers are thin edges over pure decisions, and its siblings
   each own one concern. The runner is their only caller, so they are not a

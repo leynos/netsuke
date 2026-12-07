@@ -804,19 +804,6 @@ jobs:
             /scripts/
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      # The candidate build runs through `.cargo/mold-linker`, which asks the
-      # compiler driver for `mold`. `ubuntu-latest` is the 26.04 image, which
-      # ships none, so the link fails with "collect2: fatal error: cannot find
-      # 'ld'" (run 47264310664). Install the pinned mold the way the mutation
-      # worker does; the installer's cargo build inherits it on PATH.
-      - name: Install the pinned mold
-        uses: leynos/shared-actions/.github/actions/setup-rust@6cec89bac47a21cf756d68d638a9a510998e57f8
-        with:
-          install-mold: 'true'
-          mold-version: 2.41.0
-          cache-provider: external
-          expect-cache: any
-          use-sccache: 'false'
       - name: Reclaim disk space for the downstream build
         shell: bash
         run: |
