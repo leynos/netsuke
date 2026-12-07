@@ -13260,8 +13260,9 @@ Private helper functions for config discovery and JSON-output resolution.
 Configuration merge helpers:
 
 - `config_discovery(directory: Option<&PathBuf>, env_source: SharedEnvSource)`
-  builds the single-pass OrthoConfig discovery scanner with an optional
-  project-root anchor and the injected environment source.
+  in `src/cli/discovery/layers/automatic.rs` builds the single-pass OrthoConfig
+  discovery scanner with an optional project-root anchor and the injected
+  environment source.
 - `project_scope_file(directory: Option<&Path>) -> Option<PathBuf>` resolves
   the expected project `.netsuke.toml` path for project-layer detection.
 - `project_scope_layers(project_file: Option<&Path>)` loads the project-scope
@@ -13395,24 +13396,24 @@ adopted: adoption returns before the dependency's scan loads the system layers,
 so a system `env_block_var` or `fetch_default_deny` restriction would stop
 applying to a file the project itself controls. The refusal is decisive, so a
 project file cannot promote a lower-priority user file over the system layers.
-When no usable user candidate exists, `layers/mod.rs::first_automatic_chain`
-runs, which is what still reaches system scope and the project roots and then
-appends the project chain.
+When no usable user candidate exists,
+`layers/automatic.rs::first_automatic_chain` runs, which is what still reaches
+system scope and the project roots and then appends the project chain.
 
 That fallback scan must not return the candidate the user pass refused. The
 dependency lists the `XDG_CONFIG_HOME` base candidates before every system
 candidate, so when that base is the project directory the scan would return the
 project file first and the system layers would never load.
-`layers/mod.rs::is_refused_user_candidate` therefore skips a candidate that is
-both a definite identity match for the project configuration file and one of
-the locations `user_scope_candidates` derived. Neither condition is sufficient
-alone. A project file reached only through a project root still wins the walk,
-because the dependency lists project roots last and returning it keeps the
-project-only composition path. An ambiguous key withholds every candidate's
-authority without identifying any of them, so treating it as a match would skip
-the system candidates too. Skipping the candidate loses nothing: the project
-pass loads the same chain with the project quarantine and appends it after the
-system layers.
+`layers/automatic.rs::is_refused_user_candidate` therefore skips a candidate
+that is both a definite identity match for the project configuration file and
+one of the locations `user_scope_candidates` derived. Neither condition is
+sufficient alone. A project file reached only through a project root still wins
+the walk, because the dependency lists project roots last and returning it
+keeps the project-only composition path. An ambiguous key withholds every
+candidate's authority without identifying any of them, so treating it as a
+match would skip the system candidates too. Skipping the candidate loses
+nothing: the project pass loads the same chain with the project quarantine and
+appends it after the system layers.
 
 `layers/project_key.rs::ProjectKey::classify_candidate` answers that comparison
 with a closed three-state result rather than a boolean. `Project` means the
@@ -14244,8 +14245,13 @@ comparison, and tests alongside the main discovery flow:
 - `discovery/layers/` — the collection pass that keeps each root's authority
   attached to the layer it loaded. It runs the `OrthoConfig` scan and the
   project-scope second pass, and returns `ScopedFileLayer` values rather than
-  bare `MergeLayer`s. Each occurrence carries `RootAuthority::Operator` when a
-  system or user root loaded it, and `RootAuthority::Untrusted` when a project,
+  bare `MergeLayer`s. `layers/automatic.rs` owns restricted automatic candidate
+  selection: it builds the scanner (`config_discovery`), walks the candidates
+  (`first_automatic_chain`), returns an `AutomaticChain`, and flattens chains
+  with `chain_layers`. It logs nothing during discovery, because the filter is
+  raised later; `layers/mod.rs` composes its result with the user and project
+  scope passes. Each occurrence carries `RootAuthority::Operator` when a system
+  or user root loaded it, and `RootAuthority::Untrusted` when a project,
   explicit, or environment root did, or when an untrusted root appears anywhere
   in its chain. Authority is separate from `FileScope`: scope decides
   precedence and quarantine, authority decides whether the occurrence may
