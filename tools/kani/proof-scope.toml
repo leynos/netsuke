@@ -37,6 +37,7 @@ sources = [
   "src/cli/discovery/diagnostics.rs",
   "src/cli/discovery/environment.rs",
   "src/cli/discovery/json.rs",
+  "src/cli/discovery/layers/automatic.rs",
   "src/cli/discovery/layers/mod.rs",
   "src/cli/discovery/layers/project_key.rs",
   "src/cli/discovery/layers/trace.rs",
