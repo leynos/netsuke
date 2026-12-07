@@ -35,15 +35,10 @@ env:
 jobs:
   default-features:
     name: Default features
-    # A pull request from a fork cannot obtain a Ubicloud runner, so the fork
-    # arm falls back to a GitHub-hosted one, as in `ci.yml`'s `build-test`.
-    # Dependabot pull requests run on the hosted pool too (free on a public
-    # repository). The author is tested, not the actor, which changes when
-    # someone else pushes to the branch.
-    runs-on: >-
-      ${{ (github.event.pull_request.head.repo.fork
-      || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-4-ubuntu-2404' }}
+    # GitHub-hosted: the lane is not a required check and nothing needs it, so
+    # it spends no Ubicloud minutes. It uses no compiler cache, so it loses
+    # nothing there, and hosted minutes cost nothing on a public repository.
+    runs-on: ubuntu-latest
     # A cold build of both feature sets' worth of targets, rustdoc, Clippy, and
     # the full suite: measured well under this ceiling, which exists so a hung
     # nested Cargo build fails the lane instead of holding a runner for hours.

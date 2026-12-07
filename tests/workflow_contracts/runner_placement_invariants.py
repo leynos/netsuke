@@ -90,7 +90,7 @@ REQUIRED_RUNNER_ASSIGNMENTS = {
     "ci-windows.windows-msi-upgrade.arm64": "windows-11-arm",
     "ci-macos.read-policy": "macos-latest",
     "ci.kani-smoke": UBICLOUD_DEFAULT_LABEL,
-    "ci-default-features.default-features": UBICLOUD_LARGE_LABEL,
+    "ci-default-features.default-features": "ubuntu-latest",
     "coverage-main.coverage-upload": UBICLOUD_LARGE_LABEL,
     "delayed-pr-comment.delayed-comment": CALLEE_SELECTED_RUNNER,
     "netsukefile-test.netsukefile": UBICLOUD_COMPAT_LABEL,
