@@ -69,14 +69,16 @@ The validator opens the source once with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`
 and `O_CLOEXEC`, rechecks with `fstat` that the descriptor is a regular file,
 and copies it into a `tempfile.TemporaryDirectory` (mode `0700`). The copy is
 created with `O_CREAT | O_EXCL | O_NOFOLLOW`, mode `0600`, then made read-only
-(`0400`). The first four bytes must be the RPM lead magic (`ed ab ee db`);
-anything else is classified as non-RPM content and RPM is never launched. All
-five queries use `rpm -qp --nomanifest --queryformat %{TAG} -- ./package.rpm`
-with the private directory as the child working directory. Tool paths resolved
-through `shutil.which` are converted to absolute paths so a relative `PATH`
-entry still works after the child changes directory. The directory lives for
-all five queries and is removed afterwards; cleanup is suppressed from
-replacing an earlier validation error.
+(`0400`). The copy must start with the four-byte RPM lead magic
+(`ed ab ee db`); content without that prefix is classified as non-RPM and RPM
+is never launched. The prefix check does not validate the remaining headers.
+All five queries use
+`rpm -qp --nomanifest --queryformat %{TAG} -- ./package.rpm` with the private
+directory as the child working directory. Tool paths resolved through
+`shutil.which` are converted to absolute paths so a relative `PATH` entry still
+works after the child changes directory. The directory lives for all five
+queries and is removed afterwards; cleanup is suppressed from replacing an
+earlier validation error.
 
 ### Option C: Read the package header with a library that never evaluates macros
 
@@ -118,18 +120,20 @@ cleanup and real-tool behaviour.
   fails every query with a classified command failure rather than silently
   weakening the check.
 - The copy is taken from one descriptor, but a concurrent writer can still
-  modify the source after the copy. The queried bytes are the copied snapshot,
-  not a guarantee about the source's later contents.
+  modify the source during copying: `shutil.copyfileobj` reads incrementally,
+  so the staged bytes can combine source states. Once the copy is complete,
+  later source changes do not alter it; the queried bytes are that snapshot,
+  not a guarantee about the source at any other time.
 - RPM remains a trusted tool in a trusted environment: it reads its own
   configuration, macro files and `HOME`-dependent settings, and those are
   outside this validator's control.
 - The copy has no size limit, and queries have no per-query timeout. The dist
   directory is produced by the build job, and the workflow step's own runtime
   bounds apply.
-- A crafted binary RPM that passes the lead-magic check is parsed by RPM's own
-  header reader, which this repository does not sandbox. The lead-magic check
-  distinguishes binary packages from textual manifests; it does not
-  authenticate provenance.
+- Any copy that passes the lead-magic prefix check is parsed by RPM's own
+  header reader, which this repository does not sandbox. The prefix check
+  separates content that begins with the RPM lead from textual manifests; it
+  does not validate the complete package or authenticate provenance.
 - Real-RPM pytest coverage is optional because `rpm` and `rpmbuild` are not
   installed on every development host. The release dry run is the mandatory
   real-tool path.
