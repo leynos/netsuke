@@ -9,8 +9,7 @@ as new files under ``scripts/tests``, which ``make test`` does not reach at all
 invokes it, those modules are inert.
 
 So this contract holds the wiring, not the behaviour. It pins the Makefile
-target's command line, the CI step that runs it, the step's position relative
-to the workflow-contract gate it must follow, and — the check that actually
+target's command line, the CI step that runs it, and — the check that actually
 closes the hazard — that no ``scripts/tests`` module is left uncollected by any
 recipe. The last one is general on purpose: it is what catches the *next*
 module, long after this branch is merged.

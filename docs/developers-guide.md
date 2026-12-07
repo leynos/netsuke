@@ -5782,10 +5782,11 @@ the suites import their modules by bare name.
 suite, the workflow contracts under `tests/workflow_contracts`, and a selected
 set of `scripts/tests` modules including the release helpers. Among those
 contracts, `release_publication_test` pins the target's command line, the CI
-step that invokes it, that step's position after the workflow-contract gate,
-and — the check that closes the real hazard — that no `scripts/tests` module is
-left uncollected by any recipe. A suite nothing collects passes `make test`,
-passes review, and reports nothing.
+step that invokes it in `build-test` (the workflow-contract gate it once
+followed now runs in `python-contracts`, so no order is pinned), and — the
+check that closes the real hazard — that no `scripts/tests` module is left
+uncollected by any recipe. A suite nothing collects passes `make test`, passes
+review, and reports nothing.
 
 ## GitHub Actions runner placement
 
@@ -6272,12 +6273,15 @@ not need. `release-dry-run.yml` calls `release.yml` and forwards none, because
 `release.yml` reads only `secrets.GITHUB_TOKEN`, which a called workflow has
 without being forwarded it.
 
-Every contract reads workflows through `_WorkflowLoader` in
-`tests/workflow_contracts/workflow_loading.py`. It refuses a mapping that
-repeats a key, rather than keeping the last value as PyYAML does. A job that
-declared `runs-on` twice would otherwise read as whichever label came second,
-and a paid label in the first half would escape every placement contract.
-GitHub rejects such a workflow anyway, so the refusal costs nothing.
+Every contract reads workflows through `WorkflowLoader` in
+`tests/workflow_contracts/workflow_yaml_loader.py`, driven by
+`tests/workflow_contracts/workflow_loading.py`, which also caches each parse by
+text and hands every caller its own deep copy, so one test's edits never reach
+another. The loader refuses a mapping that repeats a key, rather than keeping
+the last value as PyYAML does. A job that declared `runs-on` twice would
+otherwise read as whichever label came second, and a paid label in the first
+half would escape every placement contract. GitHub rejects such a workflow
+anyway, so the refusal costs nothing.
 
 `make test` runs the non-doctest suite through
 [cargo-nextest](https://nexte.st/) and the doctests separately. CI pins the
