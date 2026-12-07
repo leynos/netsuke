@@ -244,7 +244,6 @@ FORK_FALLBACK_RUNNERS: typ.Final[dict[str, str]] = {
     "ci.python-contracts": FORK_FALLBACK_RUNNER,
     "ci.release-admission": FORK_FALLBACK_RUNNER,
     "ci.kani-smoke": FORK_FALLBACK_RUNNER,
-    "ci-default-features.default-features": FORK_FALLBACK_RUNNER,
     "netsukefile-test.netsukefile": "ubuntu-22.04",
 }
 

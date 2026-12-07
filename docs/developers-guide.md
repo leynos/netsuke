@@ -2756,9 +2756,9 @@ Table: CI lane runner shapes and concurrency settings.
 
 #### The fork arm on the pull-request lanes
 
-A pull request from a fork cannot obtain a Ubicloud runner, so the six lanes
-that serve pull requests, `build-test`, `python-contracts`, `release-admission`,
-`default-features`, `kani-smoke`, and `netsukefile`, name their runner through
+A pull request from a fork cannot obtain a Ubicloud runner, so the five lanes
+that serve pull requests on Ubicloud, `build-test`, `python-contracts`,
+`release-admission`, `kani-smoke`, and `netsukefile`, name their runner through
 an expression rather than a label. A pull request Dependabot opened takes the
 same hosted arm: hosted minutes cost nothing on a public repository, and
 Dependabot opens many pull requests, which therefore build cold. The expression
@@ -2781,12 +2781,15 @@ Two of those lanes also serve `push`. No second condition is needed: on a push
 the pull-request properties are empty strings (falsy), so the expression takes
 the Ubicloud arm.
 
+The `default-features` lane is not a required check and nothing needs it, so it
+runs on `ubuntu-latest` outright and has no arm to pin.
+
 The fork arm is pinned per lane rather than shared, and `FORK_FALLBACK_RUNNERS`
 in `tests/workflow_contracts/fork_fallback.py` records which label each takes.
-`build-test`, `python-contracts`, `release-admission`, `default-features` and
-`kani-smoke` fall back to `ubuntu-latest`; `netsukefile` falls back to
-`ubuntu-22.04`, because that lane exists for Ubuntu 22.04's older glibc and
-keeps `NETSUKE_RUNNER_IMAGE: ubuntu2204`. A fork's pull request sent to
+`build-test`, `python-contracts`, `release-admission` and `kani-smoke` fall
+back to `ubuntu-latest`; `netsukefile` falls back to `ubuntu-22.04`, because
+that lane exists for Ubuntu 22.04's older glibc and keeps
+`NETSUKE_RUNNER_IMAGE: ubuntu2204`. A fork's pull request sent to
 `ubuntu-latest` would run on a newer image, so the one regression the lane
 exists to catch would pass the required check and appear only after merge. The
 mapping is proved by a mutation that sends `netsukefile` to `ubuntu-latest`:
