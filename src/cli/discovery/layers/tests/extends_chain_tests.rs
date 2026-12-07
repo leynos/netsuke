@@ -15,9 +15,9 @@ use super::{TestEnv, replay_events, utf8_directory};
 use crate::cli::Cli;
 use crate::cli::discovery::discover_file_layers;
 use crate::cli::discovery::event_assertions::find_event;
+use crate::cli::discovery::paths::{FsPathNormalizer, normalized_path_key};
 use crate::cli::discovery::unit_tests::write_extends_chain;
 use anyhow::{Context, Result, ensure};
-use camino::Utf8Path;
 use cap_std::{ambient_authority, fs::Dir};
 use ortho_config::OrthoError;
 use std::path::Path;
@@ -119,12 +119,17 @@ fn an_overlong_system_candidate_is_discarded_for_a_later_one() -> Result<()> {
         discovered.first_error().is_none(),
         "the later valid system candidate should load"
     );
-    let valid_utf8 = Utf8Path::from_path(&valid_config).context("system path is UTF-8")?;
+    let expected = normalized_path_key(&FsPathNormalizer, &valid_config.to_string_lossy())
+        .context("canonicalise the expected system path")?;
     ensure!(
         discovered
             .layers()
             .iter()
-            .any(|layer| layer.path() == Some(valid_utf8)),
+            .filter_map(|layer| layer.path())
+            .any(|path| {
+                normalized_path_key(&FsPathNormalizer, path.as_str())
+                    .is_ok_and(|key| key == expected)
+            }),
         "the later valid system base should be the layer that loaded"
     );
 
