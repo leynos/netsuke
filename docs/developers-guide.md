@@ -5927,10 +5927,11 @@ The workflow contract tests in `tests/workflow_contracts/` hold these
 placement, ownership, and setup-order boundaries. Test-only pure validators
 live in `runner_placement_invariants.py`; checked-in workflow tests and bounded
 Hypothesis properties share them, and production code must not import them.
-Runner labels are not pinned by a table: a table of per-job labels only
-restated the workflows and failed on every deliberate change. What stays
-checked is behaviour: the setup order in `runner_placement_test.py`, the fork
-arm in `fork_fallback_test.py`, the actionlint registry in
+Runner labels are not pinned by a test, including the `runner` input that
+`release.yml` passes to `build-linux` and `build-windows`: a table of per-job
+labels only restated the workflows and failed on every deliberate change. What
+stays checked is behaviour: the setup order in `runner_placement_test.py`, the
+fork arm in `fork_fallback_test.py`, the actionlint registry in
 `runner_registry_test.py`, and the shapes jobs are sized to in
 `runner_shape_test.py`, which also holds the memory measurement that lets an
 escalation be reviewed.

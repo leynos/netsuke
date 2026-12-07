@@ -3,17 +3,15 @@
 Which label each job runs on is not pinned here: a table of per-job labels
 only restated the workflows and failed on every deliberate change. What stays
 checked is behaviour that a label change cannot express: Ninja and the Windows
-tool path are installed before use, the release build passes its platform
-runner, and the macOS and Windows matrices keep their native architectures.
+tool path are installed before use, and the macOS and Windows matrices keep
+their native architectures.
 
 Run via ``make test-workflow-contracts``.
 """
 
 import pytest
 from actions_expressions import static_label
-from fork_fallback import owned_runner
 from runner_placement_invariants import (
-    UBICLOUD_DEFAULT_LABEL,
     is_valid_ninja_sequence,
     is_valid_windows_tool_path_sequence,
 )
@@ -94,28 +92,6 @@ def test_main_coverage_requires_real_ninja() -> None:
     env = require_mapping(coverage_job.get("env"), "jobs.coverage-upload.env")
     assert env.get("NETSUKE_REQUIRE_NINJA") == "1", (
         "coverage-main.yml must require real-Ninja integration coverage"
-    )
-
-
-@pytest.mark.parametrize(
-    ("job_name", "expected_runner"),
-    [
-        ("build-linux", UBICLOUD_DEFAULT_LABEL),
-        ("build-windows", "windows-latest"),
-    ],
-)
-def test_release_build_passes_its_platform_runner(
-    job_name: str,
-    expected_runner: str,
-) -> None:
-    """Require packaging to pass its platform's intended runner label."""
-    workflow = load_workflow(WORKFLOW_DIR / "release.yml")
-    build_job = workflow_job(workflow, job_name)
-    inputs = require_mapping(build_job.get("with"), f"jobs.{job_name}.with")
-    actual_runner = owned_runner(inputs.get("runner"))
-    assert actual_runner == expected_runner, (
-        f"release.yml {job_name} must pass {expected_runner} to the package "
-        f"workflow, got {actual_runner!r}"
     )
 
 
