@@ -205,7 +205,12 @@ def test_auto_ignores_a_release_candidate_with_non_ascii_digits() -> None:
     [
         (["v0.1.0-beta3", "v0.1.0-rc1"], ("refs/tags/v0.1.0-rc1", "rc-tag")),
         (["v0.1.0-rc1", "v0.1.0-rc2", "vTEST"], ("refs/tags/v0.1.0-rc2", "rc-tag")),
+        (["v0.1.0-rc10", "v0.1.0-rc2"], ("refs/tags/v0.1.0-rc10", "rc-tag")),
+        (["v0.1.0-rc10", "v0.1.0-rc.2"], ("refs/tags/v0.1.0-rc10", "rc-tag")),
+        (["v0.1.0-rc10", "v0.1.0-rc.10"], ("refs/tags/v0.1.0-rc.10", "rc-tag")),
         (["v0.1.0-rc1", "v0.1.0"], (resolver.MAIN_REF, "main")),
+        (["v0.1.0-rc99", "v0.2.0"], (resolver.MAIN_REF, "main")),
+        (["v0.2.0-rc1", "v0.1.0"], ("refs/tags/v0.2.0-rc1", "rc-tag")),
         (["v0.1.0-beta3"], (resolver.MAIN_REF, "main")),
         ([], (resolver.MAIN_REF, "main")),
     ],

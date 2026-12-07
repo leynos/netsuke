@@ -6,42 +6,46 @@
 r"""Write the release-admission evidence manifest from the downstream canaries.
 
 This is the producer RFC 0005's admission gate reads. Each downstream canary
-job uploads one provenance record (``scripts/downstream_canary_provenance.py``
-owns its schema); this script reads them, decides one result per canary, and
+job uploads one provenance record per run attempt
+(``scripts/downstream_canary_provenance.py`` owns its schema, and
+``canary_provenance_records`` reads the latest attempt's record); this script
+decides one result per canary, and
 writes the schema-1 manifest ``_release_admission.manifest`` parses. A canary
 succeeds only when its job succeeded, its record is the expected schema and
-names that canary, it built this release's commit, and it passed. Anything
-else -- a missing or unreadable record, another candidate, a failed target --
-is declared as a failure, never omitted, so the verifier refuses it.
+names that canary, it built this release's commit, it passed, and it records
+the UTC time it completed. Anything else -- a missing or unreadable record,
+another candidate, a failed target, no completion time -- is declared as a
+failure, never omitted, so the verifier refuses it. A success keeps the
+record's completion time, so a later manifest cannot renew an earlier attempt's
+record past the verifier's freshness window.
 
 The script then publishes the manifest's SHA-256 to ``GITHUB_OUTPUT``. The job
 re-exports that value as a job output, and the admission job hands it to the
 gate, which admits only a document whose bytes hash to it. That digest is the
 binding from the uploaded artefact to this producer.
 
-It declares only what it observed: the downstream results. ``history_scan``
-and ``release_candidate`` have producers of their own to come, and until they
-exist the gate refuses the manifest as missing evidence.
-
 Usage
 -----
-From the verifier checkout's parent directory::
+From the verifier checkout's parent directory, with the history-scan and
+package jobs' conclusions and their ``<commit> <UTC time>`` job outputs::
 
     uv run --no-config --no-project --script \
         gate/.github/scripts/write_release_admission_evidence.py \
         --repository leynos/netsuke --commit <sha> --tag v0.1.0 \
         --run-id 1234 --provenance-dir provenance \
         --linux-result success --windows-result success \
+        --history-scan-result success --history-scan-proof "<sha> <time>" \
+        --release-candidate-result success --release-candidate-proof "<sha> <time>" \
         --output evidence/evidence.json --github-output "$GITHUB_OUTPUT"
 """
 
 import argparse
-import collections.abc as cabc
 import dataclasses
 import datetime as dt
 import hashlib
 import json
 import sys
+import typing as typ
 from pathlib import Path
 
 # The workflow runs this file by path, so the package beside it is not
@@ -53,17 +57,18 @@ from _release_admission import (
     manifest,
     policy,
 )
+from canary_provenance_records import (
+    JOB_SUCCESS,
+    canary_completion,
+    read_records,
+    utc_observation,
+)
 
-#: The provenance schema the canary records are written in.
-PROVENANCE_SCHEMA = "netsuke.downstream-canary.provenance/v1"
-#: The provenance outcome a passing canary reports.
-PASSED = "passed"
-#: The artefact name prefix each canary job uploads its record under.
-PROVENANCE_ARTEFACT_PREFIX = "downstream-canary-provenance-"
-#: The record's file name inside each artefact.
-PROVENANCE_FILE = "downstream-canary-provenance.json"
-#: The job result GitHub reports for a job whose every matrix row passed.
-JOB_SUCCESS = "success"
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+#: Space for the full commit and UTC completion timestamp.
+MAX_JOB_PROOF_LENGTH = 128
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -88,41 +93,74 @@ class Release:
     run_id: str
 
 
-def canary_succeeded(
-    canary: str, record: object, *, commit: str, job_result: str
-) -> bool:
-    """Return whether one canary's record admits it.
+@dataclasses.dataclass(frozen=True, slots=True)
+class JobResult:
+    """Keep a producer's conclusion with its output for manifest assembly.
+
+    Attributes
+    ----------
+    conclusion
+        The job result supplied by GitHub Actions.
+    proof
+        The direct job output for the history scan or candidate package.
+        Downstream jobs supply their own provenance files instead.
+    """
+
+    conclusion: str
+    proof: str = ""
+
+
+def producer_result(
+    job: JobResult, release: Release, issued_at: str
+) -> dict[str, str] | None:
+    """Translate a direct job output without renewing its completion time.
+
+    A successful job without evidence leaves the result missing. Failed jobs
+    and malformed or mismatched proofs produce a failure. The verifier applies
+    its freshness window to the original completion time.
 
     Returns
     -------
-    bool
-        Whether the job passed and the record names this canary, the expected
-        schema and commit, and a passing outcome.
+    dict[str, str] | None
+        The manifest result, or absence when a successful job has no proof.
 
     Examples
     --------
-    >>> record = {"schema": PROVENANCE_SCHEMA, "canary": "mxd-sqlite",
-    ...           "netsuke_revision": "a" * 40, "outcome": "passed"}
-    >>> canary_succeeded("mxd-sqlite", record, commit="a" * 40, job_result="success")
+    >>> release = Release("leynos/netsuke", "a" * 40, "v0.1.0", "1")
+    >>> producer_result(JobResult("success"), release, "2026-01-01T00:00:00Z") is None
     True
-    >>> canary_succeeded("mxd-sqlite", record, commit="b" * 40, job_result="success")
-    False
     """
-    if job_result != JOB_SUCCESS or not isinstance(record, cabc.Mapping):
-        return False
-    expected = {
-        "schema": PROVENANCE_SCHEMA,
-        "canary": canary,
-        "netsuke_revision": commit,
-        "outcome": PASSED,
-    }
-    return all(record.get(key) == value for key, value in expected.items())
+    failure = {"outcome": policy.Outcome.FAILURE.value, "observed_at": issued_at}
+    if job.conclusion != JOB_SUCCESS:
+        return failure
+    if not job.proof:
+        return None
+    if len(job.proof) > MAX_JOB_PROOF_LENGTH:
+        return failure
+    commit, _separator, timestamp = job.proof.partition(" ")
+    observed = utc_observation(timestamp)
+    if commit != release.commit or observed is None:
+        return failure
+    return {"outcome": policy.Outcome.SUCCESS.value, "observed_at": observed}
+
+
+def declared_result(completed_at: str | None, issued_at: str) -> dict[str, str]:
+    """Declare a success at its completion time, or a failure at issue time.
+
+    Returns
+    -------
+    dict[str, str]
+        The manifest result for one canary.
+    """
+    if completed_at is None:
+        return {"outcome": policy.Outcome.FAILURE.value, "observed_at": issued_at}
+    return {"outcome": policy.Outcome.SUCCESS.value, "observed_at": completed_at}
 
 
 def build_manifest(
     release: Release,
     records: cabc.Mapping[str, object],
-    job_results: cabc.Mapping[str, str],
+    jobs: cabc.Mapping[str, JobResult],
     issued_at: dt.datetime,
 ) -> dict[str, object]:
     """Build the schema-1 evidence manifest for every downstream canary.
@@ -134,8 +172,8 @@ def build_manifest(
     records
         Each canary's decoded provenance record, keyed by canary; an absent
         key is a canary that left no readable record.
-    job_results
-        Each canary's job result, keyed by canary.
+    jobs
+        Producer job conclusions and direct outputs, keyed by result source.
     issued_at
         The instant the manifest is issued, in UTC.
 
@@ -145,22 +183,23 @@ def build_manifest(
         The manifest, ready to serialize.
     """
     moment = issued_at.astimezone(dt.UTC).isoformat().replace("+00:00", "Z")
+    absent = JobResult("")
     results = {
-        downstream.result_name(canary): {
-            "outcome": (
-                policy.Outcome.SUCCESS
-                if canary_succeeded(
-                    canary,
-                    records.get(canary),
-                    commit=release.commit,
-                    job_result=job_results.get(canary, ""),
-                )
-                else policy.Outcome.FAILURE
-            ).value,
-            "observed_at": moment,
-        }
+        downstream.result_name(canary): declared_result(
+            canary_completion(
+                canary,
+                records.get(canary),
+                commit=release.commit,
+                job_result=jobs.get(canary, absent).conclusion,
+            ),
+            moment,
+        )
         for canary in downstream.CANARIES
     }
+    for name in ("history_scan", "release_candidate"):
+        result = producer_result(jobs.get(name, absent), release, moment)
+        if result is not None:
+            results[name] = result
     return {
         "schema_version": manifest.SCHEMA_VERSION,
         "repository": release.repository,
@@ -172,43 +211,21 @@ def build_manifest(
     }
 
 
-def read_records(directory: Path) -> dict[str, object]:
-    """Read every canary's provenance record that can be decoded.
-
-    ``actions/download-artifact`` extracts each artefact into a directory named
-    after it. A record that is absent or not JSON is left out, which the
-    manifest then reports as that canary's failure.
-
-    Returns
-    -------
-    dict[str, object]
-        Each decodable record, keyed by canary.
-    """
-    records: dict[str, object] = {}
-    for canary in downstream.CANARIES:
-        path = directory / f"{PROVENANCE_ARTEFACT_PREFIX}{canary}" / PROVENANCE_FILE
-        try:
-            records[canary] = json.loads(path.read_text(encoding="utf-8"))
-        except OSError, ValueError:
-            continue
-    return records
-
-
-def job_results(linux: str, windows: str) -> dict[str, str]:
+def job_results(linux: str, windows: str) -> dict[str, JobResult]:
     """Map each canary to the result of the job that ran it.
 
     Returns
     -------
-    dict[str, str]
+    dict[str, JobResult]
         The Linux or Windows job result, keyed by canary.
 
     Examples
     --------
-    >>> job_results("success", "failure")["ortho-config-windows"]
+    >>> job_results("success", "failure")["ortho-config-windows"].conclusion
     'failure'
     """
     return {
-        canary: windows if canary in downstream.WINDOWS_CANARIES else linux
+        canary: JobResult(windows if canary in downstream.WINDOWS_CANARIES else linux)
         for canary in downstream.CANARIES
     }
 
@@ -227,8 +244,17 @@ def serialize(document: cabc.Mapping[str, object]) -> bytes:
 def _parse_arguments(argv: cabc.Sequence[str] | None) -> argparse.Namespace:
     """Parse the command line."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    for name in ("repository", "commit", "tag", "run-id", "linux-result"):
+    for name in (
+        "repository",
+        "commit",
+        "tag",
+        "run-id",
+        "linux-result",
+    ):
         parser.add_argument(f"--{name}", required=True)
+    for producer in ("history-scan", "release-candidate"):
+        parser.add_argument(f"--{producer}-result", required=True)
+        parser.add_argument(f"--{producer}-proof", required=True)
     parser.add_argument("--windows-result", required=True)
     parser.add_argument("--provenance-dir", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
@@ -254,8 +280,17 @@ def main(argv: cabc.Sequence[str] | None = None) -> int:
     document = serialize(
         build_manifest(
             release,
-            read_records(arguments.provenance_dir),
-            job_results(arguments.linux_result, arguments.windows_result),
+            read_records(arguments.provenance_dir, downstream.CANARIES),
+            {
+                **job_results(arguments.linux_result, arguments.windows_result),
+                "history_scan": JobResult(
+                    arguments.history_scan_result, arguments.history_scan_proof
+                ),
+                "release_candidate": JobResult(
+                    arguments.release_candidate_result,
+                    arguments.release_candidate_proof,
+                ),
+            },
             dt.datetime.now(dt.UTC),
         )
     )

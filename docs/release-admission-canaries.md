@@ -38,7 +38,10 @@ every canary:
    [release-candidate installer][installer], which fetches the exact commit
    from the repository the resolver read, builds it in the shipped release
    shape, and refuses a binary that reports a version other than the
-   candidate's.
+   candidate's. The build selects the platform linker and releases its source
+   and build workspace once it copies the binary. The Linux job also removes
+   unused Android, .NET, and GHC SDKs from its hosted image so the downstream
+   workspace has room for its own build.
 3. Install only the tools that canary names, from a closed set.
 4. Run `netsuke --verbose generate --output build.ninja` in the checkout, then
    `ninja -f build.ninja <target>` for each selected target.
@@ -50,11 +53,12 @@ The candidate is resolved once per run by `release-candidate`, using
 - A tag release and a pull request's dry run build the commit the run is for.
 - A manual dispatch builds the candidate its `candidate-ref` input selects,
   which defaults to `auto`.
-- A reusable-workflow caller may set `release.yml`'s `candidate-ref` input to
-  another ref, or to `auto`, which selects the newest `-rcN` tag while it is
-  also the newest version tag, and otherwise `main`. Admission only ever counts
-  canaries that built the run's own commit, so a run of another candidate
-  reports them as failures in observation mode.
+- A reusable-workflow rehearsal may set `release.yml`'s `candidate-ref` input
+  to another ref, or to `auto`. The latter selects the newest version tag if it
+  is an RC and selects `main` otherwise. It compares RC sequences numerically
+  and prefers `rc.N` over `rcN` at the same rank. A stable version supersedes
+  the RC for that version. Admission reports another candidate's canaries as
+  failures in observation mode. Publishing runs use the run's own commit.
 
 A maintainer starts a rehearsal with:
 
@@ -129,17 +133,25 @@ the canary branch and a new pin, as the current pins record.
 Each canary writes one `downstream-canary-provenance.json` record and one line
 in the job summary. The record names the downstream repository, the pinned and
 observed downstream revisions, the Netsuke commit and version, the platform,
-the lane selectors, and the status of generation, lane isolation, and every
-selected target, using only `passed`, `failed`, or `not_run`. A run whose
-checkout is not at the pinned revision cannot pass. Command output stays in the
-job log, and a service connection string reaches the tools without being
-recorded.
+the lane selectors, the status of generation, lane isolation, and every
+selected target, using only `passed`, `failed`, or `not_run`, and the UTC time
+the run completed (`completed_at`, schema
+`netsuke.downstream-canary.provenance/v2`). A run whose checkout is not at the
+pinned revision cannot pass. Command output stays in the job log, and a service
+connection string reaches the tools without being recorded.
 
-Each record is uploaded as `downstream-canary-provenance-<canary>` on every
-run, dry runs included, because the release-admission evidence producer reads
-it. Unlike the release-admission metrics and traces, that upload is not gated
-on workflow artefact uploads. The record is a provenance artefact, not a metric
-or trace series; see
+Each record is uploaded as `downstream-canary-provenance-<canary>-<attempt>` on
+every run, dry runs included, because the release-admission evidence producer
+reads it. The attempt is the workflow run attempt, so a rerun of failed jobs
+uploads the rerun canary's record beside the first attempt's rather than under
+the same name, and the producer reads each canary's highest attempt. A canary
+that failed and then passed on a rerun is judged by the passing run, and a
+later failure is never hidden by an earlier pass. A failed or digest-mismatched
+provenance download fails the producer job, which blocks admission, while a run
+in which no canary uploaded a record downloads nothing and declares every
+canary failed. Unlike the release-admission metrics and traces, that upload is
+not gated on workflow artefact uploads. The record is a provenance artefact,
+not a metric or trace series; see
 [ADR-0020](adrs/adr-0020-bounded-release-admission-observability.md).
 
 ## How the canaries reach admission
@@ -148,9 +160,13 @@ The `release-admission-evidence` job runs after both canary jobs, whatever they
 concluded. It reads each canary's provenance record and declares one result per
 canary in the schema-1 manifest that the admission gate verifies. A canary
 succeeds only when its job succeeded, and its record names that canary, reports
-the release commit as its Netsuke revision, and has the outcome `passed`.
-Anything else is declared as a failure rather than omitted, including a missing
-or unreadable record, a failed target, and a skipped or cancelled job.
+the release commit as its Netsuke revision, has the outcome `passed`, and
+carries a UTC completion time. Anything else is declared as a failure rather
+than omitted, including a missing or unreadable record, a record without a
+completion time, a failed target, and a skipped or cancelled job. A success
+carries the record's own completion time, not the manifest's, so a record that
+an earlier attempt of the run uploaded, and that a rerun of failed jobs reuses,
+is judged by the verifier's 24-hour freshness window from when the canary ran.
 
 The job publishes the SHA-256 of the manifest bytes it wrote as its
 `evidence_sha256` output. The admission job passes that digest to the gate, and
@@ -159,14 +175,26 @@ digest is the attribution: only this repository's workflow can name the
 producer's output, so a document that a caller uploads under the same artefact
 name cannot be admitted. The gate checks attribution after identity and
 results, so such a document is refused as `untrusted_evidence` only if it
-passes those checks. An interim block stays beside that check: the workflow
-admits no manifest, attributed or not, until #598's live admitted and refused
-publishing runs are demonstrated.
+passes those checks. The workflow enables producer trust following #598's
+enforcing sandbox demonstrations. Publication requires all results to pass for
+the candidate and the manifest bytes to match the producer's digest.
 
-The producer declares the downstream results only. The `history_scan` and
-`release_candidate` results have no producer yet, so an enforcing run still
-refuses with `missing_evidence`, and publication stays fail-closed until they
-exist.
+The producer also reads two direct job outputs from the same workflow run.
+
+- `release-history-scan` checks out the candidate with its full history and
+  runs checksum-pinned Gitleaks with the built-in rules over its reachable
+  commits. Gitleaks reads the Git metadata from a private runner directory,
+  using the job's configuration and redacting findings in its log. The job
+  emits proof after a clean scan summary with no Git read errors.
+- `package-crate` produces `release_candidate` after packaging the exact
+  candidate, validating the resulting crate offline, and uploading the package
+  and its identity record.
+
+Both jobs report the observed checkout SHA and actual completion time. A failed
+job or mismatched record yields a failure. A successful job without a record
+leaves the evidence missing. The verifier applies its 24-hour default freshness
+window to each original observation, including when GitHub reuses a successful
+job's output on a rerun of failed jobs.
 
 ## Deliberate migration boundaries
 

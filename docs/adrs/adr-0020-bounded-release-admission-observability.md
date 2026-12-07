@@ -682,3 +682,132 @@ counter. Producer trust is unchanged:
 [#598](https://github.com/leynos/netsuke/issues/598) remains the
 trusted-producer tracking issue. A rehearsal's observed success still is not
 publication approval.
+
+## Addendum (2026-12-02) Candidate evidence and proposed live demonstration
+
+The `release-history-scan` job uses the metadata job's commit as its checkout
+ref. It scans every commit reachable from that revision with checksum-pinned
+Gitleaks, built-in rules and redacted output. The existing `package-crate` job
+supplies `release_candidate` after packaging and offline validation of the same
+commit and successful artefact upload. The manifest producer takes both records
+from their direct job outputs in the same run and checks each job conclusion
+and commit. The manifest preserves the completion times so the verifier can
+enforce freshness. The package result covers crate identity and validation. RFC
+0005 tracks the wider release verification programme.
+
+The repository maintainer (`leynos`) approved 13 historical Gitleaks false
+positives without expiry as a specific exception to RFC 0005. They cover ten
+cache keys in synthetic CI logs, two dummy tokens in Kani diagnostic tests and
+one release-target key used as a fixture directory name. The release workflow
+owns the list and constructs each fingerprint from the exact commit, path, rule
+and line in the scanner's private directory.
+
+The following GitHub-only procedure is proposed for maintainer approval on
+[#598](https://github.com/leynos/netsuke/issues/598). The approval must name a
+maintainer-controlled sandbox repository with Actions enabled and authorize the
+tags and the draft release upload. Record the approved repository and scope on
+the issue before starting.
+
+1. Prepare two commits in the sandbox from the reviewed producer revision.
+   Keep the admission code, digest binding, downstream pins and GitHub draft
+   publisher's admission predicates. Point the workflow-owned checkouts at the
+   sandbox so their immutable workflow SHAs resolve there. Keep
+   `contents: read` and `actions: read` on evidence jobs and allow
+   `contents: write` on the sandbox's GitHub draft publisher. Disable the
+   registry publisher and remove its OIDC scope. Leave public release
+   finalization disabled. Use no production secrets, tokens or environments.
+2. Assign separate unused sandbox prerelease versions in the candidate's Cargo
+   metadata and matching MSI-compatible tags, proposed as `v0.1.0-beta59801` and
+   `v0.1.0-beta59802`. Record the reviewed diffs, full SHAs and tag targets.
+   Keep the sandbox trust literal `false` on the first commit and set it to
+   `true` on the second. Push each tag only to the approved sandbox remote.
+3. For the first run, require complete, fresh, candidate-matching evidence
+   from all producers. Confirm enforcement refuses it as `untrusted_evidence`,
+   every release-write job is skipped, and the sandbox has no release for the
+   refused tag. A missing artefact or an earlier validation failure does not
+   exercise attribution.
+4. For the second run, require the same producer checks and an enforcing
+   `success` for the tag SHA. Confirm the sandbox GitHub draft publisher
+   uploads the declared assets. Record the draft inventory and verify its
+   assets against the staged digests.
+5. Retain the run URLs and attempts, job conclusions and gate outputs,
+   immutable refs, evidence manifests and digests, redacted scan logs,
+   downstream provenance, and before-and-after release lookups. Post the
+   evidence and scope of the demonstration to #598. Keep the shipped literal
+   `false` until both demonstrations meet the agreed acceptance criteria.
+
+## Addendum (2026-12-04) Live demonstration and rollout
+
+The maintainer approved the procedure above for the private
+`leynos/netsuke-sandbox` repository and its two disposable tags. The
+workflow-owned checkouts used the sandbox, the candidate installer fetched it
+with the read-only job token, and the GitHub-hosted Linux runners replaced the
+production Linux runner labels. Only the draft publisher could write. The
+sandbox workflow excluded registry publishing and public finalization. After an
+initial Linux runner exhausted its disk, the sandbox freed unused SDK and
+candidate-build space. The downstream tools, pins, and targets stayed fixed.
+
+The refusal tag supplied all eight successful results. The enforcing gate
+reported `untrusted_evidence`, the publisher skipped, and the GitHub readback
+showed no release for the tag. The admission tag supplied the same required
+result set for its own commit. The enforcing gate admitted that commit and the
+publisher created a draft release. Its downloaded assets matched the retained
+staged SHA-256 digests.
+
+Both outcomes satisfy the rollout condition above. The runs, commit IDs, and
+evidence digests are in the
+[#598 demonstration record](https://github.com/leynos/netsuke/issues/598#issuecomment-7401881239).
+The shipped workflow now sets producer trust to `true` and continues to
+require the producer's bound digest and the results from the exact publishing
+candidate.
+
+## Addendum (2026-12-05) Canary completion times and the candidate boundary
+
+This addendum amends, and does not replace, the 2026-12-02 and 2026-12-04
+addenda.
+
+The producer stamped each downstream canary result with the manifest's issue
+time, because the provenance record carried no completion time. A rerun of
+failed jobs reuses a successful canary job's earlier artefact, so a new
+manifest could present an old canary result as fresh, and the verifier's
+24-hour window could not see its age. The provenance record now carries
+`completed_at`, the UTC second at which the canary's report phase ran, read
+from the runner's injected clock, and its schema is
+`netsuke.downstream-canary.provenance/v2`. A successful canary result keeps
+that time as its `observed_at`, exactly as the history-scan and
+candidate-package results keep theirs, and a record without a UTC completion
+time is a declared failure.
+
+A rerun of failed jobs also exposed a naming collision. Every attempt uploaded
+its record as `downstream-canary-provenance-<canary>`, so a rerun canary left
+two artefacts with one name. Both extracted into one directory, and the first
+attempt's failed record decided the result even though the rerun passed
+(rehearsal 47800849973, attempt 2). The upload name now carries the run
+attempt, following the attempt-specific telemetry names of the 2026-11-08
+addendum, and the producer reads each canary's highest attempt through
+`.github/scripts/canary_provenance_records.py`. That reader also accepts the
+layout `actions/download-artifact` uses when a single artefact matches, which
+it extracts in place rather than into a directory named after it. The
+provenance download no longer tolerates failure: the action extracts before it
+checks digests, so a tolerated failure could hand the producer a record that
+failed its integrity check. A pattern that matches nothing still succeeds, so
+skipped canaries reach the producer as declared failures.
+
+The producer evidence is bounded by the candidate's author. Every producer job
+except the history scan executes candidate code: the canaries compile the
+candidate, running its build scripts, and its binary generates the Ninja graph
+the downstream gates run from; `package-crate` keeps `cargo package`
+verification, which compiles the candidate in the same way. A candidate whose
+code is hostile can therefore report a pass whatever harness surrounds it: it
+runs on the same runner before any result is read, and it decides which
+commands the gates execute. Pinning the canary action, the gate, and the
+producer to `job.workflow_sha` stops a reusable-workflow caller from
+substituting the harness's implementation, as the 2026-11-17 addendum records,
+but it does not authenticate evidence about a candidate against that
+candidate's own code. A reusable caller's candidate comes from the caller's
+repository, so that caller already controls both. The gate admits the evidence
+the workflow observed for the exact candidate. The evidence catches defects in
+a candidate written in good faith; it is not a sandbox for adversarial
+candidate code. Isolating it would need a privilege boundary between the
+candidate and the harness, such as a separate user or virtual machine, which
+the release jobs do not have.

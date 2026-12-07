@@ -48,8 +48,8 @@ VERSION_TAG = re.compile(
     r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
     rf"(?:-({_PRERELEASE_IDENTIFIER}(?:\.{_PRERELEASE_IDENTIFIER})*))?\Z"
 )
-#: The pre-release component of a release-candidate tag, such as ``rc1``.
-RELEASE_CANDIDATE = re.compile(r"^rc\.?[0-9]+\Z")
+#: The pre-release component and sequence number of a release-candidate tag.
+RELEASE_CANDIDATE = re.compile(r"^rc\.?([0-9]+)\Z")
 #: A full hexadecimal commit identifier.
 COMMIT_ID = re.compile(r"^[0-9a-f]{40}$")
 
@@ -118,13 +118,17 @@ def version_key(tag: str) -> VersionKey | None:
     return (int(major), int(minor), int(patch), 0, identifiers)
 
 
-def latest_version_tag(tags: cabc.Iterable[str]) -> str | None:
-    """Return the version tag with the highest SemVer precedence.
+def latest_version_tag(
+    tags: cabc.Iterable[str], *, numeric_rc: bool = False
+) -> str | None:
+    """Return the version tag with the highest precedence.
 
     Parameters
     ----------
     tags
         Tag names; non-version tags are ignored.
+    numeric_rc
+        Compare RC sequences numerically and prefer dotted tags at equal rank.
 
     Returns
     -------
@@ -136,10 +140,17 @@ def latest_version_tag(tags: cabc.Iterable[str]) -> str | None:
     >>> latest_version_tag(["vTEST", "v0.1.0-beta3", "v0.1.0-rc1"])
     'v0.1.0-rc1'
     """
-    keyed = [(key, tag) for tag in tags if (key := version_key(tag)) is not None]
-    if not keyed:
-        return None
-    return max(keyed)[1]
+    keyed = []
+    for tag in tags:
+        if VERSION_TAG.fullmatch(tag) is None:
+            continue
+        core, _, prerelease = tag.partition("-")
+        rc = RELEASE_CANDIDATE.fullmatch(prerelease) if numeric_rc else None
+        normalized = f"{core}-rc.{int(rc[1])}" if rc else tag
+        key = version_key(normalized)
+        if key is not None:
+            keyed.append((key, tag == normalized, tag))
+    return max(keyed)[2] if keyed else None
 
 
 def is_release_candidate_tag(tag: str) -> bool:
@@ -191,7 +202,7 @@ def select_auto_ref(tags: cabc.Iterable[str]) -> tuple[str, str]:
     >>> select_auto_ref(["v0.1.0-rc1", "v0.1.0"])
     ('refs/remotes/origin/main', 'main')
     """
-    latest = latest_version_tag(tags)
+    latest = latest_version_tag(tags, numeric_rc=True)
     if latest is not None and is_release_candidate_tag(latest):
         return f"refs/tags/{latest}", "rc-tag"
     return MAIN_REF, "main"

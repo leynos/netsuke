@@ -6,6 +6,7 @@ the downstream repository. The child receives an explicit environment, so no
 test mutates its own process environment.
 """
 
+import datetime as dt
 import os
 import sys
 import typing as typ
@@ -42,6 +43,7 @@ def test_passing_lane_records_full_provenance(canary: Canary) -> None:
     """A clean run records every identity field and a passing outcome."""
     assert generate(canary) == 0, "generation should pass"
     assert run(canary, "lint", "test", forbid=("postgres",)) == 0, "targets pass"
+    started = dt.datetime.now(dt.UTC).replace(microsecond=0)
 
     record = canary.report("lint", "test")
 
@@ -57,7 +59,14 @@ def test_passing_lane_records_full_provenance(canary: Canary) -> None:
     assert canary.statuses(record) == {"lint": "passed", "test": "passed"}, (
         "every target should pass"
     )
-    assert set(record) == {*IDENTITY_FIELDS, *PHASE_FIELDS}, "no unexpected fields"
+    assert set(record) == {*IDENTITY_FIELDS, *PHASE_FIELDS, "completed_at"}, (
+        "no unexpected fields"
+    )
+    completed = dt.datetime.fromisoformat(record["completed_at"])
+    assert record["completed_at"].endswith("Z"), "the time must be spelled in UTC"
+    assert started <= completed <= dt.datetime.now(dt.UTC), (
+        f"the record must carry the time the report ran: {record['completed_at']!r}"
+    )
     assert canary.summary.read_text(encoding="utf-8").startswith(
         "- **mxd-sqlite** (sqlite) on Linux: passed."
     ), "the job summary should gain one line"

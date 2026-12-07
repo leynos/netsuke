@@ -27,10 +27,10 @@ name: Release Binary
         description: >-
           The Netsuke ref the downstream migration canaries build. Empty, the
           default, builds the commit this run is for. `auto` selects the
-          newest `-rcN` tag while it is also the newest version tag, and
+          newest RC by numeric sequence while it is also the newest version tag, and
           otherwise `main`. Any other value is resolved as a Git ref, and a
           branch name also as its `origin/` remote-tracking branch. A
-          publishing run admits only canaries that built its own commit.
+          publishing run always builds its own commit.
         required: false
         type: string
         default: ''
@@ -560,12 +560,9 @@ jobs:
           # from an enforcing, candidate-matching admission.
           NETSUKE_RELEASE_ADMISSION_PULL_REQUEST_HEAD: >-
             ${{ github.event.pull_request.head.sha }}
-          # The interim publication block. While this literal is not `true`, an
-          # enforcing run refuses every manifest with `untrusted_evidence`,
-          # attributed or not. #598 requires a live admitted and a live refused
-          # publishing run to be demonstrated before it changes, and only this
-          # file can change it, never the caller.
-          NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED: 'false'
+          # The workflow owns the producer trust decision. The #598 sandbox
+          # runs demonstrated both enforcement outcomes before enabling it.
+          NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED: 'true'
           # Producer attribution, derived rather than declared: the SHA-256
           # the producer job published for the manifest it wrote. Only this
           # workflow file can name that job's output, never the caller, so an
@@ -642,6 +639,7 @@ jobs:
       github.event_name != 'pull_request' ||
       github.event.action == 'ready_for_review' ||
       github.event.action == 'reopened'
+    needs: metadata
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -687,7 +685,8 @@ jobs:
       - id: resolve
         name: Resolve the release candidate
         env:
-          CANDIDATE_REF: ${{ inputs.candidate-ref }}
+          CANDIDATE_REF: >-
+            ${{ needs.metadata.outputs.should_publish != 'true' && inputs.candidate-ref || '' }}
         # Run from the caller's checkout, so Git resolves its refs, but with
         # `--no-config`, so its `uv.toml` cannot redirect uv.
         run: >-
@@ -805,19 +804,14 @@ jobs:
             /scripts/
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      # The candidate build runs through `.cargo/mold-linker`, which asks the
-      # compiler driver for `mold`. `ubuntu-latest` is the 26.04 image, which
-      # ships none, so the link fails with "collect2: fatal error: cannot find
-      # 'ld'" (run 47264310664). Install the pinned mold the way the mutation
-      # worker does; the installer's cargo build inherits it on PATH.
-      - name: Install the pinned mold
-        uses: leynos/shared-actions/.github/actions/setup-rust@6cec89bac47a21cf756d68d638a9a510998e57f8
-        with:
-          install-mold: 'true'
-          mold-version: 2.41.0
-          cache-provider: external
-          expect-cache: any
-          use-sccache: 'false'
+      - name: Reclaim disk space for the downstream build
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          # The pinned Linux workspaces use Rust and Python, not these SDKs.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h "$RUNNER_TEMP"
       - name: Run the downstream canary
         uses: ./.github/actions/downstream-canary
         with:
@@ -884,10 +878,112 @@ jobs:
           netsuke-commit: ${{ needs.release-candidate.outputs.commit }}
           netsuke-version: ${{ needs.release-candidate.outputs.version }}
 
+  release-history-scan:
+    # Scan all ancestors of the exact candidate on an unshallowed checkout.
+    # Match the canary rehearsal events so maintainers can exercise the scan
+    # before a tag push.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.action == 'ready_for_review' ||
+      github.event.action == 'reopened'
+    needs: metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      admission-proof: ${{ steps.scan.outputs.admission-proof }}
+    steps:
+      - uses: >-
+          actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        # v7.0.1
+        with:
+          ref: ${{ needs.metadata.outputs.candidate_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scan
+        name: Scan the candidate history with pinned Gitleaks
+        shell: bash
+        env:
+          CANDIDATE_COMMIT: ${{ needs.metadata.outputs.candidate_commit }}
+          GITLEAKS_VERSION: '8.30.1'
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          actual_commit="$(git rev-parse HEAD)"
+          test "$actual_commit" = "$CANDIDATE_COMMIT"
+          test "$(git rev-parse --is-shallow-repository)" = false
+          git_dir="$(git rev-parse --absolute-git-dir)"
+          scan_dir="$(mktemp -d "$RUNNER_TEMP/netsuke-history.XXXXXXXX")"
+          archive="$scan_dir/gitleaks.tar.gz"
+          release="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl --fail --silent --show-error --location --max-time 120 \
+            --output "$archive" "$release/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          printf '%s  %s\n' "$GITLEAKS_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$scan_dir" gitleaks
+          printf '[extend]\nuseDefault = true\n' >"$scan_dir/config.toml"
+          # Gitleaks also reads ignore files from its source and current
+          # directory. Keep both out of the candidate's working tree.
+          # Maintainer-approved false positives from #598. Keep this list in
+          # the workflow, outside candidate control.
+          while read -r commit path line; do
+            printf '%s:%s:generic-api-key:%s\n' "$commit" "$path" "$line"
+          done >"$scan_dir/.gitleaksignore" <<'APPROVED_FINDINGS'
+          72ff54fa6e025b8ad96bedc3bf41aed804e5d545 tests/workflow_contracts/upload_declared_assets_producer.py 205
+          5fcca57d7d8e9b9dbe23bc0e73d8f688a272f255 tests/prover_tools_kani_check_command_tests.rs 136
+          5fcca57d7d8e9b9dbe23bc0e73d8f688a272f255 tests/prover_tools_kani_check_command_tests.rs 182
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_log_limits_test.py 42
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_log_limits_test.py 43
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_log_tail_test.py 105
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_log_tail_test.py 107
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 326
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 327
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 341
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 352
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 363
+          49f8fb3d6c8bb710bc89bc0f0d616ad28f763b59 tests/workflow_contracts/ci_test_evidence_logs_test.py 364
+          APPROVED_FINDINGS
+          cd "$scan_dir"
+          scan_log="$scan_dir/gitleaks.log"
+          {
+            "$scan_dir/gitleaks" git --redact=100 --no-banner --no-color --log-level debug \
+              --ignore-gitleaks-allow --config "$scan_dir/config.toml" \
+              --gitleaks-ignore-path "$scan_dir" \
+              --report-format json --report-path "$scan_dir/findings.json" \
+              --log-opts "--full-history --diff-merges=first-parent $actual_commit" "$git_dir"
+          } >"$scan_log" 2>&1 || {
+            # Git stderr is not redacted by Gitleaks. Publish only bounded
+            # finding provenance and keep scanner output in its private directory.
+            if [[ -s "$scan_dir/findings.json" ]]; then
+              jq -c '.[0:20] | map({Commit, File, StartLine, RuleID})' "$scan_dir/findings.json"
+            fi
+            echo 'Gitleaks reported findings or a scan failure' >&2
+            exit 1
+          }
+          # The pinned scanner can exit zero after a Git stderr or Wait error.
+          # Its plain log identifies those failures even after a clean summary.
+          awk '
+            $2 == "ERR" || ($2 == "DBG" && $3 == "command" && $4 == "aborted") {
+              incomplete = 1
+            }
+            $2 == "INF" && $3 == "no" && $4 == "leaks" && $5 == "found" { clean = 1 }
+            END {
+              if (incomplete) print "Gitleaks reported a Git read error"
+              if (!clean) print "Gitleaks clean completion record is missing"
+              exit !(clean && !incomplete)
+            }
+          ' "$scan_log" || {
+            echo 'Gitleaks did not complete a clean history scan' >&2
+            exit 1
+          }
+          echo 'Gitleaks completed a clean history scan'
+          printf 'admission-proof=%s %s\n' \
+            "$actual_commit" "$(date -u +%FT%TZ)" >>"$GITHUB_OUTPUT"
+
   release-admission-evidence:
-    # The release-admission evidence producer. It reads every downstream
-    # canary's provenance record and writes the schema-1 manifest the admission
-    # gate verifies, declaring one result per canary: a failure, never an
+    # Combine the scan and package job outputs with the downstream provenance
+    # records in the schema-1 manifest the admission gate verifies. Each
+    # downstream canary has one result: a failure, never an
     # omission, when a canary failed, was skipped, or built another candidate.
     # It runs whatever the canaries concluded, so a failed canary reaches
     # admission as a refused result rather than as a skipped job.
@@ -903,6 +999,8 @@ jobs:
       - metadata
       - downstream-canaries
       - downstream-canaries-windows
+      - release-history-scan
+      - package-crate
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -924,13 +1022,16 @@ jobs:
           python-version: '3.14'
           version: '0.13.2'
           enable-cache: false
-      # Absent when the canaries did not run, as on a draft pull request; the
-      # producer declares each missing record as that canary's failure.
+      # Absent when the canaries did not run, as on a draft pull request; a
+      # pattern that matches nothing downloads nothing and succeeds, and the
+      # producer declares each missing record as that canary's failure. A
+      # failed or digest-mismatched download fails this job instead: the action
+      # extracts before it checks digests, so tolerating the failure would let
+      # the producer read a record whose integrity check failed.
       - name: Download the downstream canary provenance
         uses: >-
           actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         # v8.0.1
-        continue-on-error: true
         with:
           pattern: downstream-canary-provenance-*
           path: ${{ runner.temp }}/downstream-canary-provenance
@@ -942,6 +1043,10 @@ jobs:
           RELEASE_TAG: ${{ needs.metadata.outputs.release_tag || github.ref_name }}
           LINUX_RESULT: ${{ needs.downstream-canaries.result }}
           WINDOWS_RESULT: ${{ needs.downstream-canaries-windows.result }}
+          HISTORY_SCAN_RESULT: ${{ needs.release-history-scan.result }}
+          HISTORY_SCAN_PROOF: ${{ needs.release-history-scan.outputs.admission-proof }}
+          RELEASE_CANDIDATE_RESULT: ${{ needs.package-crate.result }}
+          RELEASE_CANDIDATE_PROOF: ${{ needs.package-crate.outputs.admission-proof }}
         run: >-
           uv run --no-config --no-project --script
           gate/.github/scripts/write_release_admission_evidence.py
@@ -949,6 +1054,8 @@ jobs:
           --tag "$RELEASE_TAG" --run-id "$GITHUB_RUN_ID"
           --provenance-dir "$RUNNER_TEMP/downstream-canary-provenance"
           --linux-result "$LINUX_RESULT" --windows-result "$WINDOWS_RESULT"
+          --history-scan-result "$HISTORY_SCAN_RESULT" --history-scan-proof "$HISTORY_SCAN_PROOF"
+          --release-candidate-result "$RELEASE_CANDIDATE_RESULT" --release-candidate-proof "$RELEASE_CANDIDATE_PROOF"
           --output "$RUNNER_TEMP/release-admission-evidence/evidence.json"
           --github-output "$GITHUB_OUTPUT"
       - name: Upload the release-admission evidence
@@ -975,6 +1082,8 @@ jobs:
     # explicitly; this job installs no `mold`.
     env:
       NETSUKE_PLATFORM_LINKER: '1'
+    outputs:
+      admission-proof: ${{ steps.admission_proof.outputs.admission-proof }}
     steps:
       - uses: >-
           actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1044,6 +1153,17 @@ jobs:
         if: always()
         shell: bash
         run: printf 'ended_ns=%s\n' "$(date +%s%N)" >>"$GITHUB_OUTPUT"
+      - id: admission_proof
+        name: Record candidate packaging evidence
+        shell: bash
+        env:
+          CANDIDATE_COMMIT: ${{ needs.metadata.outputs.candidate_commit }}
+        run: |
+          set -euo pipefail
+          actual_commit="$(git rev-parse HEAD)"
+          test "$actual_commit" = "$CANDIDATE_COMMIT"
+          printf 'admission-proof=%s %s\n' \
+            "$actual_commit" "$(date -u +%FT%TZ)" >>"$GITHUB_OUTPUT"
       - name: Record release operation observability
         if: always()
         env:

@@ -241,10 +241,12 @@ runs:
     - name: Upload downstream canary provenance
       # Always uploaded, dry runs included: the release-admission evidence
       # producer reads every record, and a missing one is a failed canary.
+      # The run-attempt suffix keeps a rerun's record apart from the first
+      # attempt's; the producer reads each canary's highest attempt.
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       # v7.0.1
       with:
-        name: downstream-canary-provenance-${{ inputs.canary }}
+        name: downstream-canary-provenance-${{ inputs.canary }}-${{ github.run_attempt }}
         path: ${{ runner.temp }}/downstream-canary-provenance.json
         if-no-files-found: error

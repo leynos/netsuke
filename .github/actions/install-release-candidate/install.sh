@@ -89,15 +89,16 @@ if ! (
   cd "${candidate_source_dir}"
   # Build the shipped shape, as `make release` does: assigning RUSTFLAGS, even
   # to an empty inherited value, displaces the checkout's development
-  # `.cargo/config.toml` rustflags, including the Linux-only `mold` linker a
-  # hosted runner does not provide.
+  # `.cargo/config.toml` rustflags. The linker key introduced by ADR-0086
+  # survives that assignment, so select the platform linker explicitly.
   #
   # Pin the output location too. A caller's `CARGO_TARGET_DIR` or
   # `CARGO_BUILD_TARGET` would otherwise move the binary away from where it is
   # copied below; the flag outranks the first, and the second is cleared.
   unset CARGO_BUILD_TARGET
-  RUSTFLAGS="${RUSTFLAGS-}" cargo build --locked --release --bin netsuke \
-    --target-dir "${candidate_target_dir}"
+  NETSUKE_PLATFORM_LINKER=1 RUSTFLAGS="${RUSTFLAGS-}" \
+    cargo build --locked --release --bin netsuke \
+      --target-dir "${candidate_target_dir}"
 ); then
   emit_failure_event locked_cargo_build cargo_build_failed
   echo 'candidate Cargo build failed' >&2
@@ -105,6 +106,10 @@ if ! (
 fi
 emit_event locked_cargo_build success
 cp "${candidate_target_dir}/release/${candidate_binary_name}" "${candidate_binary}"
+
+# The canary consumes only the copied binary. Reuse its build space on the
+# hosted runner for the downstream workspace's own compilation.
+rm -rf -- "${candidate_target_dir}" "${candidate_source_dir}"
 
 emit_event candidate_version_check started
 if ! version_output="$("${candidate_binary}" --version)"; then

@@ -6,7 +6,7 @@
 
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Output},
 };
 
@@ -148,6 +148,7 @@ impl InstallerHarness {
             )
             .env("RUNNER_OS", inputs.runner_os)
             .env("RUNNER_TEMP", self.root.path())
+            .env_remove("NETSUKE_PLATFORM_LINKER")
             .env_remove("RUSTFLAGS")
             .env_remove("CARGO_TARGET_DIR")
             .env_remove("CARGO_BUILD_TARGET");
@@ -178,6 +179,89 @@ impl InstallerHarness {
     /// Read recorded Git command arguments.
     pub(crate) fn git_args(&self) -> Result<String> {
         test_fs::read_to_string(&self.git_args_path).context("read recorded Git arguments")
+    }
+
+    /// Return the candidate workspace named by the recorded `--target-dir`.
+    ///
+    /// The installer builds into `<workspace>/target`, so the Cargo arguments
+    /// locate the workspace even when no binary output was published.
+    fn candidate_workspace(&self) -> Result<PathBuf> {
+        let cargo_args = self.cargo_args()?;
+        let (_, target_dir) = cargo_args
+            .trim_end()
+            .split_once("--target-dir ")
+            .context("installer should pass Cargo a --target-dir")?;
+        let workspace = Path::new(target_dir)
+            .parent()
+            .context("the Cargo target directory should sit in a candidate workspace")?;
+        ensure!(
+            workspace.starts_with(self.root.path()),
+            "candidate workspace {} should sit under RUNNER_TEMP",
+            workspace.display()
+        );
+        Ok(workspace.to_path_buf())
+    }
+
+    /// Require a failed build to publish nothing and stop before cleanup.
+    ///
+    /// The cleanup belongs after the copy: a failed build must neither expose
+    /// outputs a downstream step could consume nor have reached the removal.
+    pub(crate) fn require_build_stopped_before_copy(&self) -> Result<()> {
+        ensure!(
+            test_fs::inspect_path(&self.github_output_path)? == test_fs::PathState::Absent,
+            "a failed build should publish no GitHub outputs"
+        );
+        let workspace = self.candidate_workspace()?;
+        ensure!(
+            test_fs::inspect_path(workspace.join("bin").join("netsuke"))?
+                == test_fs::PathState::Absent,
+            "a failed build should copy no binary into {}",
+            workspace.display()
+        );
+        for build_dir in ["source", "target"] {
+            ensure!(
+                test_fs::inspect_path(workspace.join(build_dir))? == test_fs::PathState::Directory,
+                "the {build_dir} directory should remain until a binary has been copied"
+            );
+        }
+        Ok(())
+    }
+
+    /// Require a successful run to leave only the copied binary behind.
+    ///
+    /// The checkout and Cargo target directory share the binary's candidate
+    /// workspace under `RUNNER_TEMP`; the canary needs that disk space for the
+    /// downstream build, so both must be gone once the binary is copied out.
+    pub(crate) fn require_build_tree_removed(&self) -> Result<()> {
+        let outputs = self.outputs()?;
+        let binary = PathBuf::from(
+            outputs
+                .get("binary")
+                .context("installer should expose the binary output")?,
+        );
+        let candidate_root = binary
+            .parent()
+            .and_then(Path::parent)
+            .context("candidate binary should sit in a bin directory")?;
+        ensure!(
+            candidate_root.starts_with(self.root.path()),
+            "candidate workspace {} should sit under RUNNER_TEMP",
+            candidate_root.display()
+        );
+        ensure!(
+            test_fs::try_is_file(&binary)?,
+            "installer should keep the copied binary {}",
+            binary.display()
+        );
+        for build_dir in ["source", "target"] {
+            let path = candidate_root.join(build_dir);
+            ensure!(
+                test_fs::inspect_path(&path)? == test_fs::PathState::Absent,
+                "installer should remove the candidate {build_dir} directory {}",
+                path.display()
+            );
+        }
+        Ok(())
     }
 }
 

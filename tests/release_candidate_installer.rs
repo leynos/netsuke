@@ -79,6 +79,25 @@ fn installer_builds_the_expected_platform_binary(#[case] runner_os: &str) -> Res
             .is_some_and(|path| path.ends_with(binary_name(runner_os))),
         "installer should expose the {runner_os} binary name"
     );
+    harness.require_build_tree_removed()?;
+
+    Ok(())
+}
+
+// Verify that a failed candidate build publishes no binary and never reaches
+// the post-copy cleanup, so no downstream step can consume a partial build.
+#[test]
+fn installer_publishes_nothing_when_the_candidate_build_fails() -> Result<()> {
+    let harness = InstallerHarness::new()?;
+
+    let output = harness.run_inheriting(&[("NETSUKE_FAKE_CARGO_STATUS", "101")])?;
+
+    ensure!(
+        !output.status.success(),
+        "installer should fail when the candidate build fails"
+    );
+    require_failure_event(&output, "locked_cargo_build", "cargo_build_failed")?;
+    harness.require_build_stopped_before_copy()?;
 
     Ok(())
 }

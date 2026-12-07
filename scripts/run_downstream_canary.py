@@ -15,8 +15,9 @@ each phase is visible in the job log:
     Refuse a generated manifest that contains a pattern the selected lane must
     not reach, then run each requested target with ``ninja -f build.ninja``.
 ``report``
-    Always runs. Write the bounded provenance record and one job-summary line
-    from whatever the earlier steps recorded.
+    Always runs. Write the bounded provenance record, stamped with the UTC
+    time it completed, and one job-summary line from whatever the earlier
+    steps recorded.
 
 The steps share a small JSON state file. Statuses are drawn from a closed
 vocabulary and command output stays in the job log, so the provenance record
@@ -26,7 +27,7 @@ The decisions are pure functions of their inputs: lane isolation and the
 ``run`` step's exit status in ``downstream_canary_isolation``, and the record
 and summary a report writes in :func:`compose_report`. The step handlers are
 the edges that read files, launch tools, and print. They receive the
-environment and the executable lookup as a :class:`Host` built once in
+environment, the executable lookup, and the clock as a :class:`Host` built once in
 :func:`main`; every process launch goes through ``downstream_canary_process``,
 and the shared state through ``downstream_canary_state``.
 """
@@ -47,6 +48,7 @@ from downstream_canary_provenance import (
     CanaryIdentity,
     provenance_record,
     summary_line,
+    utc_timestamp,
 )
 from downstream_canary_state import save_state, state_or_nothing_run
 
@@ -164,6 +166,7 @@ def compose_report(
     identity: CanaryIdentity,
     state: cabc.Mapping[str, object],
     downstream_head: str | None,
+    completed_at: str,
 ) -> Report:
     """Build the provenance record and summary line from the step's inputs.
 
@@ -175,13 +178,15 @@ def compose_report(
         The shared step state, or ``{}`` when it was unusable.
     downstream_head
         The checkout's observed ``HEAD``, or ``None``.
+    completed_at
+        When the run completed, as a UTC timestamp.
 
     Returns
     -------
     Report
         The record and its summary line.
     """
-    record = provenance_record(identity, state, downstream_head)
+    record = provenance_record(identity, state, downstream_head, completed_at)
     return Report(record, summary_line(identity, record))
 
 
@@ -282,7 +287,7 @@ def report(arguments: argparse.Namespace, *, host: Host) -> int:
     arguments
         Parsed ``report`` arguments.
     host
-        The step's environment and executable lookup.
+        The step's environment, executable lookup, and clock.
 
     Returns
     -------
@@ -304,6 +309,7 @@ def report(arguments: argparse.Namespace, *, host: Host) -> int:
         identity,
         state_or_nothing_run(arguments.state),
         observed_head(arguments.workdir, git),
+        utc_timestamp(host.now()),
     )
     arguments.provenance.write_text(
         json.dumps(written.record, indent=2, sort_keys=True) + "\n", encoding="utf-8"

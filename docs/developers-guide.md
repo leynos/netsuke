@@ -2136,15 +2136,18 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   candidate. It fetches the exact `revision` from the GitHub `repository`
   (default `leynos/netsuke`; the canaries pass the repository the resolver
   read, so a reusable-workflow caller's candidate is reachable), verifies the
-  resolved commit, builds with `RUSTFLAGS` assigned as `make release` does, and
-  refuses a binary whose `netsuke --version` differs from `expected-version`.
-  It outputs the `binary` path, `revision`, and `version`, choosing
-  `netsuke.exe` on Windows. It stays public, so a downstream project can run
-  its own gates against a candidate. The candidate's build still links through
-  `.cargo/mold-linker`, and the `ubuntu-latest` image (26.04) ships no `mold`,
-  so the Linux `downstream-canaries` job installs the pinned `mold` through
-  `setup-rust` (`install-mold: 'true'`, the version in `tools/mold/VERSION`)
-  before the canary step.
+  resolved commit, and builds in the shipped release shape, as `make release`
+  does. It assigns `RUSTFLAGS`, which displaces the checkout's
+  `.cargo/config.toml` flags, and sets `NETSUKE_PLATFORM_LINKER=1`, which opts
+  out of the `.cargo/mold-linker` wrapper the configuration's `linker` key
+  names. The build therefore never selects the development `mold` linker and
+  needs no `mold` on the runner, which matters because the `ubuntu-latest`
+  image (26.04) ships none. It refuses a binary whose `netsuke --version`
+  differs from `expected-version`. Once the binary is copied out, it deletes
+  the candidate checkout and Cargo target directory, so the downstream
+  workspace's own build has the runner's disk space. It outputs the `binary`
+  path, `revision`, and `version`, choosing `netsuke.exe` on Windows. It stays
+  public, so a downstream project can run its own gates against a candidate.
 - `scripts/run_downstream_canary.py` runs the `generate`, `run`, and `report`
   phases. Its handlers are thin edges over pure decisions, and its siblings
   each own one concern. The runner is their only caller, so they are not a
@@ -2162,8 +2165,8 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   - `scripts/downstream_canary_process.py` is the only process and host
     boundary. Each tool runs through a Cuprum catalogue allowing exactly the
     resolved `netsuke`, `ninja`, or `git` path, with its output echoed to the
-    job log. The environment and executable lookup reach the handlers as a
-    `Host`, which `main` builds once. Tests inject their own.
+    job log. The environment, executable lookup, and clock reach the handlers
+    as a `Host`, which `main` builds once. Tests inject their own.
   `make test-downstream-canary` tests the resolver, the runner, and the
   evidence producer below, and CI runs it.
   `scripts/tests/test_downstream_canary_core.py` checks the pure decisions and
@@ -2171,17 +2174,40 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   drives the runner end to end against fake executables. Beside the example
   tables, it runs two Hypothesis property modules:
   `scripts/tests/test_release_candidate_properties.py` (version-tag ordering,
-  and the refusal of trailing newlines and non-ASCII digits) and
+  the refusal of trailing newlines and non-ASCII digits, and the `auto` rule's
+  numeric release-candidate ordering against an independent model) and
   `scripts/tests/test_downstream_canary_properties.py` (list splitting, the
   status vocabulary, and selector parsing).
 - `.github/scripts/write_release_admission_evidence.py` is the evidence
   producer, run by the `release-admission-evidence` job. It reads each canary's
-  provenance record from the `downstream-canary-provenance-*` artefacts,
-  declares one result per canary, writes the schema-1 manifest, and publishes
-  the manifest's SHA-256 as the job's `evidence_sha256` output. The admission
-  job checks the uploaded `release-admission-evidence` document against that
-  digest. The producer declares only the downstream results: `history_scan` and
-  `release_candidate` have no producer yet.
+  provenance record from the `downstream-canary-provenance-*` artefacts through
+  `.github/scripts/canary_provenance_records.py`, whose only caller it is. That
+  module owns the record schema the producer accepts and picks each canary's
+  highest `-<run attempt>` suffix, so a rerun of failed jobs is judged by the
+  rerun's own record. The producer declares one result per canary, writes the
+  schema-1 manifest, and publishes the manifest's SHA-256 as the job's
+  `evidence_sha256` output. The admission job checks the uploaded
+  `release-admission-evidence` document against that digest. The producer reads
+  `history_scan` and `release_candidate` from the jobs that scanned the
+  candidate history and validated the packaged crate. It checks the jobs'
+  conclusions and candidate commits and preserves the observations' original
+  timestamps. A canary's success likewise carries its provenance record's
+  `completed_at`, which the report phase stamps from the injected clock; a
+  record without one is a failure.
+- The `release-history-scan` job in `release.yml` produces `history_scan`. It
+  checks out the candidate commit with its full history, downloads Gitleaks
+  8.30.1 (`GITLEAKS_VERSION`), and refuses the archive unless it matches the
+  pinned `GITLEAKS_SHA256`. It scans every commit reachable from the candidate
+  with the built-in rules, and emits its `admission-proof` output only after a
+  clean scan summary with no Git read errors. A failing scan publishes at most
+  20 findings' commit, file, line, and rule, never the matched text. The
+  approved exceptions are written into the job's `.gitleaksignore`;
+  [the canaries document](release-admission-canaries.md) describes the scan,
+  and the 2026-12-02 addendum to
+  [ADR-0020](adrs/adr-0020-bounded-release-admission-observability.md) records
+  the maintainer's approval of the 13 exceptions. The job runs where
+  `release-candidate` runs: on every non-pull-request run, and on a pull
+  request only when it is marked ready for review or reopened.
 
 The canary jobs run on GitHub-hosted runners. On a pull request they run only
 when it is marked ready for review or reopened, and never gate it: they are
@@ -2196,13 +2222,22 @@ credential is persisted into the downstream tree.
 
 `tests/workflow_release_canaries.rs` holds the release wiring, pins, lanes, and
 pull-request policy, and `tests/workflow_contracts/downstream_canary_test.py`
-holds the composite action's shape. The canary runner tests drive a fake
-downstream checkout, and fake `netsuke` and `ninja` executables, from
-`scripts/tests/downstream_canary_test_support.py`. The release-candidate
-installer is tested by `tests/release_candidate_installer.rs`, whose harness
-lives in `tests/release_candidate_installer/` and runs the installer against
-fake `git` and `cargo` adapters loaded from
-`tests/data/release_candidate_installer/`.
+holds the composite action's shape.
+`tests/workflow_contracts/downstream_canary_disk_reclaim_test.py` holds the
+Linux canary's disk-reclaim step: exactly the three unused SDK trees, removed
+immediately before the canary action, and never in the Windows job. The
+history-scan and candidate-package proof steps run under Bash, from the
+workflow's own text, in
+`tests/workflow_contracts/release_history_scan_execution_test.py` and
+`tests/workflow_contracts/release_candidate_proof_execution_test.py`. The
+canary runner tests drive a fake downstream checkout, and fake `netsuke` and
+`ninja` executables, from `scripts/tests/downstream_canary_test_support.py`.
+The release-candidate installer is tested by
+`tests/release_candidate_installer.rs`, whose harness lives in
+`tests/release_candidate_installer/` and runs the installer against fake `git`
+and `cargo` adapters loaded from `tests/data/release_candidate_installer/`. It
+requires a successful run to keep only the copied binary, and a failed build to
+publish no outputs and stop before that cleanup.
 
 A pull request's dry run rehearses the whole release, canaries included, when
 the pull request is marked ready for review, and publishes nothing; the canary
@@ -3454,13 +3489,12 @@ dispatched ref's `github.sha`, while the downstream canaries build the selected
 candidate; admission is report-only on a dispatch, so a candidate other than
 `github.sha` produces evidence that cannot admit a release.
 
-The `auto` rule's exact ordering remains an open question on
-[#598](https://github.com/leynos/netsuke/issues/598). An undotted `rcN` is
-compared as text, so `rc10` ranks below `rc2`; whether it should rank
-numerically is undecided. A stable tag outranks an RC of the same version, so
-`auto` falls back to `main` rather than rehearsing the newest RC; whether a
-stable tag should supersede an RC is also undecided. Pass an explicit
-`candidate-ref` when a rehearsal must pin a particular candidate.
+For `auto`, compare `rcN` and `rc.N` by numeric sequence within the same
+version. For example, `rc10` follows `rc2`, and the dotted spelling wins when
+both tags name the same sequence. A stable tag of the same or a later version
+supersedes the RC and sends `auto` to `main`. Pass an explicit `candidate-ref`
+to rehearse a superseded RC. A publishing run always uses its triggering
+commit, including when a reusable workflow caller supplies `candidate-ref`.
 
 The dry run still enters the `release` job to rehearse staging. The package
 jobs upload their package artefacts under `should_upload_package_artifacts`;
@@ -3883,22 +3917,18 @@ repository's workflow can name the producer's job output, so a caller cannot
 supply a digest for a document it uploaded: an enforcing run cannot admit such
 a document, and it treats an unset, empty, or malformed digest the same way.
 Attribution is judged after identity and results, so the refusal is reported as
-`untrusted_evidence` only for a document that passes those checks. Until
-`history_scan` and `release_candidate` have producers, the refusal is
-`missing_evidence`.
+`untrusted_evidence` only for a document that passes those checks. A successful
+scan or package job that emits no proof leaves a required result missing, and
+the verifier reports `missing_evidence`.
 
-The digest does not lift the interim publication block. The workflow still ships
-`NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED` as `false`, and an enforcing run
-requires it to be exactly `true` as well as the digest to match. So it does not
-admit even the producer's own document, and refuses one that passes the earlier
-checks with `untrusted_evidence`. Issue #598 requires one admitted and one
-refused live publishing run to be demonstrated before that literal changes.
-Observation mode ignores both conditions, so a rehearsal still reports the
-manifest it read and the read-only lane stays reachable.
-`scripts/tests/test_release_admission_producer_trust.py` pins the refusal for
-unset, empty, malformed, foreign, and `true` digests, the block's refusal of an
-attributed document, the admitting case for the producer's own digest once the
-block is lifted, and the observation-mode control.
+The workflow enables producer trust through
+`NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED: 'true'`. Enforcement still
+requires that literal and the producer job's matching digest. The
+[#598 demonstration record](https://github.com/leynos/netsuke/issues/598#issuecomment-7401881239)
+shows both enforcement outcomes on pinned commits in a private sandbox.
+Observation mode ignores both attribution conditions and still reports the
+manifest it read. `scripts/tests/test_release_admission_producer_trust.py`
+exercises producer trust, digest validation, and the observation-mode control.
 `scripts/tests/test_write_release_admission_evidence.py` checks the producer's
 output against the verifier's own parser.
 
@@ -3938,15 +3968,12 @@ the mode is derived from the release mode the metadata job already resolved.
 Enforcement landed before any producer existed, so the path that would publish
 without evidence was closed first.
 
-Publishing still fails closed. The downstream canaries now have a producer, the
-admission job waits for it, and the required set names every downstream canary.
-Two producers remain missing: `history_scan` and `release_candidate`. Until
-they exist, an enforcing run refuses with `missing_evidence`. A successful
-publishing run also has to be demonstrated end to end, alongside a refused one.
-That demonstration needs a real tag, and an admitted run also needs the two
-missing producers, so it is outstanding follow-up under
-[#598](https://github.com/leynos/netsuke/issues/598) rather than a completed
-step.
+Publishing fails closed. The admission job waits for a manifest covering
+`history_scan`, `release_candidate`, and all six downstream canary lanes. The
+scan and package jobs bind their proofs to the candidate commit and preserve
+the time each proof was produced. Every publishing run verifies these results
+against its own tagged commit. The sandbox demonstrations exercised the
+workflow's write guard and draft upload without releasing a distribution.
 
 The download is not itself a trust boundary, and this guide does not claim one;
 the digest is the boundary. `actions/download-artifact` resolves the current
@@ -4058,7 +4085,7 @@ sinks, `bounding` owns the process-group command bound and the stream wiring,
 exit status, an elapsed bound, or a refused launch into the gate's own command
 result, `telemetry` owns the emitted records, `environment` reads a variable in
 one of Bash's two default forms, and `is_exactly_true` reads a switch that only
-the exact text `true` turns on, as the interim publication block does.
+the exact text `true` turns on, including the producer-trust literal.
 `filesystem` creates the artefact parents, truncates the artefacts, and
 performs the bounded evidence read with `read_bytes`, which refuses a document
 past its byte bound with `EvidenceTooLargeError` and a path that is not a
@@ -4310,7 +4337,12 @@ the separate GitHub release writer after their prerequisites succeed.
 | `build-windows`               | `metadata`                                                                               | `contents: read`                    | always                                    |
 | `build-macos`                 | `metadata`                                                                               | `contents: read`                    | always                                    |
 | `windows-native-recipe-smoke` | `metadata`                                                                               | `contents: read`                    | publish, PR ready-for-review, or dispatch |
-| `release-admission-canaries`  | `metadata`                                                                               | `contents: read`, `actions: read`   | always                                    |
+| `release-candidate`           | `metadata`                                                                               | `contents: read`                    | non-PR, PR ready-for-review, or reopened  |
+| `downstream-canaries`         | `metadata`, `release-candidate`                                                          | `contents: read`                    | `release-candidate` succeeded             |
+| `downstream-canaries-windows` | `metadata`, `release-candidate`                                                          | `contents: read`                    | `release-candidate` succeeded             |
+| `release-history-scan`        | `metadata`                                                                               | `contents: read`                    | non-PR, PR ready-for-review, or reopened  |
+| `release-admission-evidence`  | `metadata`, both canary jobs, `release-history-scan`, `package-crate`                    | `contents: read`                    | `metadata` succeeded, not cancelled       |
+| `release-admission-canaries`  | `metadata`, `release-admission-evidence`                                                 | `contents: read`, `actions: read`   | both prerequisites succeeded              |
 | `package-crate`               | `metadata`                                                                               | `contents: read`                    | always                                    |
 | `publish-crates-io`           | all six validation jobs and `package-crate`                                              | `contents: read`, `id-token: write` | `should_publish == 'true'`                |
 | `release`                     | `metadata`, the three builds, `windows-native-recipe-smoke`                              | `contents: read`                    | `dry_run == 'true'`                       |
