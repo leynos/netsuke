@@ -22,18 +22,18 @@ re-exports that value as a job output, and the admission job hands it to the
 gate, which admits only a document whose bytes hash to it. That digest is the
 binding from the uploaded artefact to this producer.
 
-The history scan and candidate packaging jobs report their checked-out
-commit and completion time through direct job outputs.
-
 Usage
 -----
-From the verifier checkout's parent directory::
+From the verifier checkout's parent directory, with the history-scan and
+package jobs' conclusions and their ``<commit> <UTC time>`` job outputs::
 
     uv run --no-config --no-project --script \
         gate/.github/scripts/write_release_admission_evidence.py \
         --repository leynos/netsuke --commit <sha> --tag v0.1.0 \
         --run-id 1234 --provenance-dir provenance \
         --linux-result success --windows-result success \
+        --history-scan-result success --history-scan-proof "<sha> <time>" \
+        --release-candidate-result success --release-candidate-proof "<sha> <time>" \
         --output evidence/evidence.json --github-output "$GITHUB_OUTPUT"
 """
 
