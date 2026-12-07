@@ -2401,6 +2401,89 @@ specified licence file. The RPM check compares `PACKAGER`, `URL`, `LICENSE`,
 packaging job before artefact upload. Run `make test-linux-package-metadata`
 for the focused reader and package-validator tests.
 
+#### RPM query hardening
+
+The RPM side is a subprocess boundary rather than a suffix check. After the
+Debian checks, `scripts/linux_package_rpm_copy.py` opens the selected `.rpm`
+once with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` and `O_CLOEXEC`, rechecks with
+`fstat` that the descriptor is a regular file, and copies it into a
+`tempfile.TemporaryDirectory` (mode `0700`) as `package.rpm`. The copy is
+created with `O_CREAT | O_EXCL | O_NOFOLLOW`, mode `0600`, and then made
+read-only (`0400`). The validator requires the copy to start with the four-byte
+RPM lead magic (`ed ab ee db`); content without that prefix is classified as a
+non-RPM manifest or foreign file and RPM is never launched. The prefix check
+accepts any file that starts with those bytes; it does not validate the
+remaining RPM headers. All five tag queries use
+`rpm -qp --nomanifest --queryformat %{TAG} -- ./package.rpm` with the private
+directory as the child working directory, and the directory is removed after
+the last query. The caller's original basename remains the diagnostic identity,
+and `shutil.which` results are anchored to absolute paths so a relative `PATH`
+entry still resolves after the child changes directory.
+
+##### Module boundary
+
+Three modules own the hardened path, and the entry-point script imports them:
+
+- `scripts/linux_package_rpm_copy.py` owns staging and the hardened query. Its
+  public names are `staged_rpm_copy(package)`, a context manager that yields
+  the private directory, and `read_rpm_tag(inspector, tag)`, which maps RPM's
+  `(none)` marker to an empty value.
+- `scripts/linux_package_inspector.py` owns the shared subprocess seam.
+  `PackageInspector` carries the command, the caller-facing package path, an
+  injectable `SubprocessRunner`, and an optional child `cwd`; its `run` method
+  returns stdout bytes and its `text` method decodes UTF-8, classifying launch,
+  exit-status and encoding failures.
+- `scripts/linux_package_validation_errors.py` owns the shared
+  `PackageValidationIssue` enum and the `PackageValidationError` type that the
+  validator, inspector and staging module raise.
+
+The tests share `scripts/tests/linux_package_validation_fixtures.py`, which
+provides the fake package commands, the Cargo and licence fixtures, and the
+script-module loaders. `make test-linux-package-metadata` runs that fixture
+layer through the metadata, RPM query, staging-error, property, inspector,
+process and optional real-RPM modules.
+
+The fixed operand is the essential control, not the flags. On the development
+host's RPM 4.19.1.1, macro syntax in a pathname operand executed a command both
+with and without `--nomanifest` and the `--` terminator: those options stop
+manifest interpretation and option parsing, but not pathname macro expansion.
+The private copy gives RPM an operand that carries no caller path or macro
+syntax, and the lead-magic check stops textual manifests before RPM can
+interpret them. A regression test passes a manifest-like file to the real `rpm`
+and asserts the absence of its canary, and the full validator is exercised as a
+process with relative tools on `PATH`. Hypothesis property tests in
+`scripts/tests/test_validate_linux_package_rpm_properties.py` cover the open
+input spaces behind the named examples: arbitrary dist names and basenames
+never reach the RPM argv, the lead-magic prefix check accepts exactly the files
+that start with those four bytes, and the staged copy stays byte-identical and
+read-only.
+
+The hardening has deliberate limits:
+
+- Real-tool behaviour is exercised by the optional pytest checks against the
+  `rpm` on `PATH` (RPM 4.19.1.1 on the development host) and by the release dry
+  run, whose Ubuntu 24.04 runner installs the distribution RPM 4.18.2. Other
+  RPM or popt builds are not guaranteed; a build that rejects `--nomanifest` or
+  `--` reports a classified command failure instead of silently weakening the
+  check.
+- The copy is taken from a single descriptor, but a concurrent writer can
+  still change the source during copying: `shutil.copyfileobj` reads
+  incrementally, so the staged bytes can combine different source states. Once
+  the copy is complete, later source changes do not alter it; the queried bytes
+  are that snapshot, not a promise about the source at any other time.
+- RPM runs in a trusted environment and reads its own configuration, macro
+  files and `HOME`-dependent settings. Those are outside the validator's
+  control.
+- The copy has no size limit and queries have no per-query timeout. The dist
+  directory is build output, and the workflow step's own runtime bounds apply.
+- Any copy that passes the lead-magic prefix check is parsed by RPM's own
+  header reader. The check separates content that begins with the RPM lead from
+  textual manifests; it does not validate the complete package, sandbox the
+  header parser or authenticate provenance.
+- Real-RPM pytest coverage is optional: the checks skip with an explicit reason
+  when `rpm` or `rpmbuild` is absent. The release dry run is the mandatory
+  real-tool path.
+
 ### Linux package installation validation
 
 Metadata checks cannot prove a package installs. The Linux packaging job

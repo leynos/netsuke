@@ -384,6 +384,10 @@ operator, user, and contributor references are easier to find.
   lowering](adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md):
   One selected rule per entry, delegation rejected as a typed lowering error,
   and duplicate rule names settling as last-wins.
+- [ADR-0091: Query a private RPM copy through a fixed
+  operand](adrs/adr-0091-query-a-private-rpm-copy-through-a-fixed-operand.md):
+  A private, lead-checked RPM copy queried through `--nomanifest`, `--` and a
+  fixed operand, so macro syntax cannot reach the package query.
 
 ## Proposals
 
