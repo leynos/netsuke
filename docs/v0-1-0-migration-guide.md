@@ -554,8 +554,8 @@ owned sink and completion-ordering contract.
 and is omitted from the serialized action **only at that default**, so an
 action that does not opt in keeps its digest and its generated text; an action
 that sets it serializes the `true`. A caller that constructs `Action` as a
-struct literal must now name the field; a caller that deserializes one receives
-the default when the field is absent. The
+struct literal must now name the field. Manifest lowering always uses the
+default, because `Action` has no deserialization path. The
 [users' guide](users-guide.md#rely-on-phony-and-always-work-running) describes
 what opting in does and when a graph is refused for it.
 

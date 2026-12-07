@@ -304,7 +304,7 @@ pub struct Action {
     /// This is a backend-neutral request: it says nothing about how a backend
     /// satisfies it. The Ninja backend answers it with the reserved
     /// `NETSUKE_PHONY_OUT` environment variable, which
-    /// [ADR-0088](../adrs/adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md)
+    /// [ADR-0088](https://github.com/leynos/netsuke/blob/main/docs/adrs/adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md)
     /// records. Only a programmatic caller can set it, because the manifest
     /// loader always uses the default.
     ///

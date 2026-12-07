@@ -166,11 +166,13 @@ with the implementation and the full gate set passes.
 Obligations and their methods:
 
 - `REQ-REF-1`, ordinary POSIX. A real-Ninja test runs a phony consumer whose
-  recipe writes a depfile naming `"$NETSUKE_PHONY_OUT"`. Witness: the depfile
-  file exists after the first invocation and its first line equals the hidden
-  path printed in the generated text. A negative control keeps the non-opted-in
-  graph: its recipe sees an unset variable and writes an empty target, so the
-  second invocation orders nothing.
+  recipe writes a depfile naming `"$NETSUKE_PHONY_OUT"` and leaves a copy of
+  it, because a `deps` statement makes Ninja delete the depfile once it records
+  the inputs. Witness: the copy's first line equals the hidden path printed in
+  the generated text, and `ninja -t deps` records the discovered input against
+  that hidden output. Both routes — the generator's translation and an explicit
+  `deps = gcc` — are covered, and the second invocation orders the producer
+  before the recipe.
 - `REQ-REF-1`, PowerShell. A generation test decodes the Base64 UTF-16LE
   payload and asserts the `$env:NETSUKE_PHONY_OUT = '…'` assignment precedes
   the recipe text. PowerShell is not installed on the gate host, so this
@@ -312,9 +314,11 @@ observation.
   because it prints the expanded command without running anything.
 - A rule-level `depfile` remains visible on an edge that carries an edge-level
   `command`, which is what makes the whole feature possible at all.
-- Ninja deletes a depfile after reading it when the rule sets `deps`, so a
-  `deps` scenario's evidence is the dependency log (`ninja -t deps`), not the
-  file. The without-`deps` scenario keeps reading the file, which survives.
+- Ninja deletes a depfile after reading it when the statement sets `deps`. The
+  generator now translates an unbound `depfile` into `deps = gcc`, so every
+  hidden-edge depfile is recorded and then deleted; the evidence is the
+  dependency log (`ninja -t deps`) plus the copy the recipe leaves, not the
+  depfile itself.
 - A staged serial bundle lowers every `phony` dependency to its own hidden
   statement, so a test that looks for "the" hidden output must identify it by
   the rule name. Searching for the prefix alone finds the first dependency.
@@ -350,13 +354,15 @@ observation.
   encoding. This keeps one insertion point for scalar commands, command lists,
   scripts, isolated subshells, and the isolated PowerShell parent, and it means
   no failure-attribution index moves.
-- Ineligible edges are refused by one graph preflight run early in both writers,
-  so an ineligible action reports the typed error before path, reserved-name,
-  console, or dyndep checks can mask it. Alternative: refuse per edge while
-  rendering (partial output, two writers to keep in step). The rebase onto the
-  current `#1166` head moved the preflight behind that branch's new
-  action-identifier check; the relative order of the other checks is unchanged,
-  and the developers' guide states the order each writer now uses.
+- Ineligible edges are refused by one graph preflight in both writers, and it
+  precedes console validation there, so console scheduling cannot mask it. The
+  writers differ around it: the string writer validates paths and reserved
+  names after the preflight, while the bundle writer does so before, so a
+  reserved path on a bundle edge reports `ReservedOutputPath` instead.
+  Alternative: refuse per edge while rendering (partial output, two writers to
+  keep in step). The rebase onto the current `#1166` head also placed the
+  branch's new action-identifier check first in both writers; the developers'
+  guide states the order each writer now uses.
 - The new `NinjaGenError` variant uses a plain English `#[error(...)]` message
   rather than a Fluent key, matching the recent command-list variants. A Fluent
   key would require synchronized entries in every catalogue, which is a

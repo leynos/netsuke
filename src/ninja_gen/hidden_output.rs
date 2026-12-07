@@ -35,7 +35,7 @@ use camino::Utf8Path;
 ///
 /// The name belongs to the backend, not to the IR: the domain records only that
 /// a recipe asks to reach its phony output, and this is how Ninja satisfies it.
-/// See [ADR-0088](../../docs/adrs/adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md).
+/// See [ADR-0088](https://github.com/leynos/netsuke/blob/main/docs/adrs/adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md).
 ///
 /// # Examples
 ///
