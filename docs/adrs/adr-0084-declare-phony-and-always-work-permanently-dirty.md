@@ -359,3 +359,24 @@ moves the difference into the statement shape rather than into new IR state:
 the flags already existed and were previously ignored or overloaded. It also
 keeps the generator's determinism claim intact, because every generated path is
 either derived from the graph's own paths or a fixed reserved name.
+
+## Addendum — 2026-11-30: Reserved-output-path translations
+
+All registered catalogues now describe `ninja_gen.reserved_output_path` as
+Netsuke's generated build state rather than the serial dependency state alone.
+The change covers the `.netsuke/serial`, `.netsuke/dyndep`, and
+`.netsuke/phony` namespaces, so the limitation that "the other catalogues
+retain the earlier wording" is retired. The accepted text above is preserved as
+the record at acceptance.
+
+When ADR-0084 was accepted, `en-GB` already matched `en-US`; the limitation
+therefore applied to the other 33 catalogues, not all 34 non-lead catalogues.
+
+Native-speaker review was not available for this change. An independent review
+(GPT-6 Astra) checked every edited message against the localization style
+guide, glossary, and translator guide, and revisions were applied to German,
+Hebrew, Japanese, Dutch, Swedish, Vietnamese, and Simplified Chinese. The
+translations remain open to correction by native speakers. This addendum
+records the change and the review actually performed rather than editing the
+accepted text; the known risks and limitations section, including the migration
+warning, is otherwise unchanged.
