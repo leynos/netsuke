@@ -134,6 +134,35 @@ def test_attempts_compare_as_numbers_and_names_do_not_alias(tmp_path: Path) -> N
     )
 
 
+@pytest.mark.parametrize(
+    ("canary", "expected"),
+    [
+        pytest.param("ortho-config-windows", "2026-12-07T11:00:00Z", id="named"),
+        pytest.param("ortho-config", None, id="other-canary-absent"),
+    ],
+)
+def test_a_lone_artefact_extracted_in_place_is_read(
+    tmp_path: Path, canary: str, expected: str | None
+) -> None:
+    """One matching artefact lands directly in the directory and still counts.
+
+    The download action extracts a single match without a directory named
+    after it, so only the Windows canary uploading must still be judged.
+    """
+    (tmp_path / records.PROVENANCE_FILE).write_text(
+        json.dumps(
+            _record(
+                "ortho-config-windows", passed=True, completed_at="2026-12-07T11:00:00Z"
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    assert _completion(tmp_path, canary) == expected, (
+        f"the in-place record must decide only the canary it names: {canary}"
+    )
+
+
 def test_an_unreadable_download_directory_yields_no_records(tmp_path: Path) -> None:
     """A missing download directory leaves every canary to fail, not crash."""
     assert records.read_records(tmp_path / "absent", CANARIES) == {}, (

@@ -146,9 +146,12 @@ reads it. The attempt is the workflow run attempt, so a rerun of failed jobs
 uploads the rerun canary's record beside the first attempt's rather than under
 the same name, and the producer reads each canary's highest attempt. A canary
 that failed and then passed on a rerun is judged by the passing run, and a
-later failure is never hidden by an earlier pass. Unlike the release-admission
-metrics and traces, that upload is not gated on workflow artefact uploads. The
-record is a provenance artefact, not a metric or trace series; see
+later failure is never hidden by an earlier pass. A failed or digest-mismatched
+provenance download fails the producer job, which blocks admission, while a run
+in which no canary uploaded a record downloads nothing and declares every
+canary failed. Unlike the release-admission metrics and traces, that upload is
+not gated on workflow artefact uploads. The record is a provenance artefact,
+not a metric or trace series; see
 [ADR-0020](adrs/adr-0020-bounded-release-admission-observability.md).
 
 ## How the canaries reach admission

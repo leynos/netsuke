@@ -309,6 +309,23 @@ def test_admission_waits_for_the_producer_and_trusts_only_its_digest() -> None:
     )
 
 
+def test_producer_fails_closed_on_a_failed_provenance_download() -> None:
+    """A failed or digest-mismatched download stops the producer.
+
+    ``actions/download-artifact`` extracts before it checks digests, so a
+    tolerated failure would hand the producer a record that failed its
+    integrity check. Skipped canaries still pass: no match downloads nothing.
+    """
+    download = _step(PRODUCER_JOB, "Download the downstream canary provenance")
+    inputs = require_mapping(download.get("with"), "provenance download inputs")
+    assert "continue-on-error" not in download, (
+        "a failed provenance download must fail the producer, not reach it"
+    )
+    assert inputs.get("digest-mismatch", "error") == "error", (
+        "a digest mismatch must fail the download"
+    )
+
+
 def test_release_candidate_runs_this_repositorys_resolver() -> None:
     """The resolver comes from this workflow's commit; the refs, from the caller.
 

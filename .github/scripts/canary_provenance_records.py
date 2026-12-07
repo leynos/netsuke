@@ -91,8 +91,20 @@ def latest_attempt(names: cabc.Iterable[str], canary: str) -> str | None:
     return max(attempts)[1] if attempts else None
 
 
+def _load_record(path: Path) -> object | None:
+    """Return the decoded record at ``path``, or ``None`` if unreadable."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return None
+
+
 def read_records(directory: Path, canaries: cabc.Iterable[str]) -> dict[str, object]:
     """Read each canary's latest decodable provenance record.
+
+    ``actions/download-artifact`` extracts a lone matching artefact straight
+    into ``directory`` rather than into a directory named after it. That record
+    is then the only one, so it is keyed by the canary it names.
 
     A canary with no artefact, or whose latest record is absent or not JSON, is
     left out, which the manifest then reports as that canary's failure. An
@@ -103,20 +115,25 @@ def read_records(directory: Path, canaries: cabc.Iterable[str]) -> dict[str, obj
     dict[str, object]
         Each decodable record, keyed by canary.
     """
+    wanted = tuple(canaries)
+    lone = _load_record(directory / PROVENANCE_FILE)
+    if isinstance(lone, cabc.Mapping):
+        canary = lone.get("canary")
+        return {canary: lone} if canary in wanted else {}
     try:
         names = [entry.name for entry in directory.iterdir() if entry.is_dir()]
     except OSError:
         return {}
     records: dict[str, object] = {}
-    for canary in canaries:
+    for canary in wanted:
         artefact = latest_attempt(names, canary)
-        if artefact is None:
-            continue
-        try:
-            text = (directory / artefact / PROVENANCE_FILE).read_text(encoding="utf-8")
-            records[canary] = json.loads(text)
-        except OSError, ValueError:
-            continue
+        record = (
+            None
+            if artefact is None
+            else _load_record(directory / artefact / PROVENANCE_FILE)
+        )
+        if record is not None:
+            records[canary] = record
     return records
 
 

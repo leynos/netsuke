@@ -785,7 +785,13 @@ attempt's failed record decided the result even though the rerun passed
 (rehearsal 47800849973, attempt 2). The upload name now carries the run
 attempt, following the attempt-specific telemetry names of the 2026-11-08
 addendum, and the producer reads each canary's highest attempt through
-`.github/scripts/canary_provenance_records.py`.
+`.github/scripts/canary_provenance_records.py`. That reader also accepts the
+layout `actions/download-artifact` uses when a single artefact matches, which
+it extracts in place rather than into a directory named after it. The
+provenance download no longer tolerates failure: the action extracts before it
+checks digests, so a tolerated failure could hand the producer a record that
+failed its integrity check. A pattern that matches nothing still succeeds, so
+skipped canaries reach the producer as declared failures.
 
 The producer evidence is bounded by the candidate's author. Every producer job
 except the history scan executes candidate code: the canaries compile the
