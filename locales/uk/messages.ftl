@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Не вдалося застосувати правила зберігання згенерованого файлу dyndep (шлях: { $path }).
 runner.io.dyndep.alias = Створений шлях dyndep { $path } є символічним посиланням, точкою з'єднання або не є каталогом; замініть його справжнім каталогом.
 runner.io.dyndep.open = Не вдалося відкрити створений каталог dyndep { $path }.
+runner.io.phony.inspect = Не вдалося перевірити зарезервований стан phony (шлях: { $path }).
+runner.io.phony.reset = Не вдалося очистити зарезервований стан phony (шлях: { $path }).
 cli.about = Netsuke компілює маніфести YAML + Jinja у плани збирання Ninja.
 cli.long_about = Netsuke перетворює маніфести YAML + Jinja на відтворювані графи Ninja й запускає Ninja з безпечними типовими значеннями.
 cli.usage = { $usage }
@@ -239,6 +241,7 @@ ir.recipe_expansion_budget_exceeded = Розширення рецепта пер
 
 # Помилки створення файлів Ninja.
 ninja_gen.missing_action = Відсутня дія «{ $id }», на яку посилається ребро збирання.
+ninja_gen.invalid_action_id = Ідентифікатор дії '{ $id }' не є припустимою назвою правила Ninja; ідентифікатори мають бути непорожніми й використовувати лише літери ASCII, цифри та символи '_', '.' і '-'.
 ninja_gen.console_dependency_only = Ребро збирання «{ $output }» не може вибрати пул консолі, оскільки його дія містить лише залежності.
 ninja_gen.console_pool_conflict = Ребро збирання «{ $output }» вибирає пул консолі, але його дія запитує власний пул «{ $pool }».
 ninja_gen.format = Не вдалося відформатувати вивід маніфесту Ninja.

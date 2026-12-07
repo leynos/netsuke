@@ -1,0 +1,7 @@
+# Two entries repeat two outputs; the report is sorted.
+netsuke_version: "1.0.0"
+targets:
+  - name: [x, w]
+    command: echo 1
+  - name: [x, w]
+    command: echo 2

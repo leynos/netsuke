@@ -1,0 +1,6 @@
+# A foreach expansion produces the same output twice.
+netsuke_version: "1.0.0"
+targets:
+  - name: "{{ item }}"
+    foreach: [a, a]
+    command: echo 1

@@ -1,0 +1,10 @@
+# A selector names two rules, supplied in reverse order.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: echo r
+  - name: s
+    command: echo s
+targets:
+  - name: out
+    rule: [s, r]

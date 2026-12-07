@@ -14,6 +14,7 @@ mod dispatch;
 mod dyndep;
 mod error;
 mod failure_diagnostic;
+mod generated_state;
 mod manifest_structure_telemetry;
 mod reporter;
 #[cfg(test)]
@@ -62,6 +63,7 @@ mod graph;
 mod help;
 mod ninja;
 mod path_helpers;
+mod phony_state;
 mod process;
 mod recipe_shell;
 pub use build_targets::BuildTargets;
@@ -79,8 +81,10 @@ pub use recipe_shell::telemetry::{
 };
 
 use dyndep::{materialize_dyndep_bundle, prune_dyndep_bundle};
+use generated_state::{BuildStatePlan, refuse_publish_prune_and_reset};
 use graph::generation::{GraphGenerationContext, generate_ninja_with_shell};
 use path_helpers::resolve_output_path;
+use phony_state::{Workspace, refuse_reserved_declarations};
 use recipe_shell::telemetry::{LegacyRecipeOperation, instrument_legacy_recipe_operation};
 
 /// Runtime dependencies shared by command dispatch handlers.
@@ -219,11 +223,19 @@ fn execute_build(
         Some(keys::STATUS_TOOL_BUILD.into()),
         graph_generation,
     )?;
-    let (bundle, command_list_targets) = generated.into_build_parts();
-    let console_edge_count = bundle.console_edge_count();
-    let publication = materialize_dyndep_bundle(cli, &bundle)?;
-    prune_dyndep_bundle(cli, bundle.dyndep_files(), &publication)?;
-    let ninja = NinjaContent::new(bundle.into_parts().0);
+    let parts = generated.into_build_parts();
+    let console_edge_count = parts.bundle.console_edge_count();
+    // One resolved workspace judges the refusal, guards the reset, and sets
+    // Ninja's working directory. The named step owns the order.
+    let workspace = Workspace::resolve(cli)?;
+    let publication = refuse_publish_prune_and_reset(&BuildStatePlan {
+        workspace: &workspace,
+        bundle: &parts.bundle,
+        manifest: &cli.file,
+        declared: &parts.declared_paths,
+    })?;
+    let ninja = NinjaContent::new(parts.bundle.into_parts().0);
+    let command_list_targets = parts.command_list_targets;
     let targets = if args.targets.is_empty() {
         BuildTargets::new(&cli.default_targets)
     } else {
@@ -234,7 +246,7 @@ fn execute_build(
     let build_path = build_file.as_path();
     let ninja_program = context.ninja_program;
     let ctx = || format!("running {ninja_program} with build file {build_path}");
-    let options = ninja::ninja_process_options(cli).with_context(ctx)?;
+    let options = ninja::ninja_process_options_in(cli, workspace.canonical()).with_context(ctx)?;
     let env = CommandEnv::inherit();
     let build_request = process::NinjaBuildRequest {
         program: context.ninja_program,
@@ -314,11 +326,14 @@ fn execute_ninja_tool(
         subcommand = tool.name,
         "Preparing Ninja tool invocation"
     );
-    let bundle =
-        generate_ninja_with_shell(cli, context.reporter, Some(tool.key), graph_generation)?
-            .into_bundle();
-    let publication = materialize_dyndep_bundle(cli, &bundle)?;
-    let (ninja_file, dyndep_files) = bundle.into_parts();
+    let parts = generate_ninja_with_shell(cli, context.reporter, Some(tool.key), graph_generation)?
+        .into_build_parts();
+    // The tool path judges the same declared paths and manifest as a build,
+    // then publishes, runs, and prunes in the workspace that refusal proved.
+    let workspace = Workspace::resolve(cli)?;
+    let reservation = refuse_reserved_declarations(&workspace, &cli.file, &parts.declared_paths)?;
+    let publication = materialize_dyndep_bundle(&workspace, &reservation, &parts.bundle)?;
+    let (ninja_file, dyndep_files) = parts.bundle.into_parts();
     let ninja = NinjaContent::new(ninja_file);
 
     let tmp = process::create_temp_ninja_file(&ninja)?;
@@ -330,26 +345,24 @@ fn execute_ninja_tool(
             context.ninja_program, tool.name, build_path
         )
     };
+    let options = ninja::ninja_process_options_in(cli, workspace.canonical())?;
+    let request = process::NinjaToolRequest {
+        program: context.ninja_program,
+        options: &options,
+        build_file: build_path,
+        tool: tool.name,
+        env: &CommandEnv::inherit(),
+        stderr_mode: StderrMode::from_json_enabled(cli.json),
+    };
     let tool_result = if context.progress_enabled {
-        let options = ninja::ninja_process_options(cli)?;
         let mut on_task_progress = reporter::on_task_progress_callback(context.reporter);
-        process::run_ninja_tool_with_status(
-            process::NinjaToolRequest {
-                program: context.ninja_program,
-                options: &options,
-                build_file: build_path,
-                tool: tool.name,
-                env: &CommandEnv::inherit(),
-                stderr_mode: StderrMode::from_json_enabled(cli.json),
-            },
-            &mut on_task_progress,
-        )
+        process::run_ninja_tool_with_status(request, &mut on_task_progress)
     } else {
-        ninja::run_ninja_tool_typed(context.ninja_program, cli, build_path, tool.name)
+        process::run_ninja_tool_with_typed(&request)
     };
     tool_result.map_err(|error| ninja_failure(error, ctx))?;
     if tool.prune_after_success {
-        prune_dyndep_bundle(cli, &dyndep_files, &publication)?;
+        prune_dyndep_bundle(&workspace, &reservation, &dyndep_files, &publication)?;
     }
     context.reporter.report_complete(tool.key);
     drop(publication);

@@ -1,0 +1,7 @@
+# An entry with only sources is not dependency-only.
+netsuke_version: "1.0.0"
+targets:
+  - name: agg
+    sources: x
+  - name: x
+    command: echo x

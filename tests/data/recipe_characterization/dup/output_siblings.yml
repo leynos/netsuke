@@ -1,0 +1,5 @@
+# One entry declares the same output twice.
+netsuke_version: "1.0.0"
+targets:
+  - name: [out, out]
+    command: echo 1

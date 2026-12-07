@@ -1,0 +1,6 @@
+# A target depends on itself.
+netsuke_version: "1.0.0"
+targets:
+  - name: a
+    command: echo a
+    deps: a

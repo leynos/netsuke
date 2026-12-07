@@ -26,6 +26,26 @@ pub(in crate::runner) fn ninja_process_options(
     Ok(process::NinjaProcessOptions { working_dir, jobs })
 }
 
+/// Translate CLI state into options bound to a verified working directory.
+///
+/// The runner resolves the working directory once, judges generated state
+/// against it, and then binds the child process to the same path. Passing the
+/// resolved path rather than the CLI spelling means a link retargeted after
+/// resolution cannot move Ninja to a tree the judgment never saw.
+///
+/// # Errors
+///
+/// Returns [`io::ErrorKind::InvalidInput`] when the job count lies outside the
+/// supported `1..=64` range.
+pub(in crate::runner) fn ninja_process_options_in(
+    cli: &Cli,
+    working_dir: &Utf8Path,
+) -> io::Result<process::NinjaProcessOptions> {
+    let mut options = ninja_process_options(cli)?;
+    options.working_dir = Some(working_dir.to_owned());
+    Ok(options)
+}
+
 /// Invoke the Ninja executable with the provided CLI settings.
 ///
 /// This compatibility wrapper translates parser state at the orchestration
@@ -148,6 +168,29 @@ mod tests {
         ensure!(
             options.jobs == Some(expected),
             "a present valid job count should be preserved, got {:?}",
+            options.jobs
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn ninja_process_options_in_binds_the_verified_directory() -> Result<()> {
+        let cli = Cli {
+            directory: Some(camino::Utf8PathBuf::from("link/to/workspace")),
+            jobs: Some(4),
+            ..Cli::default()
+        };
+        let verified = Utf8Path::new("/resolved/workspace");
+        let options = ninja_process_options_in(&cli, verified)?;
+        ensure!(
+            options.working_dir.as_deref() == Some(verified),
+            "the verified directory should replace the CLI spelling, got {:?}",
+            options.working_dir
+        );
+        let expected_jobs = process::NinjaJobCount::try_new(4)?;
+        ensure!(
+            options.jobs == Some(expected_jobs),
+            "binding the directory should preserve the job count, got {:?}",
             options.jobs
         );
         Ok(())

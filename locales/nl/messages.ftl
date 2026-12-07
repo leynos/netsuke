@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = De retentie van het gegenereerde dyndep-bestand onder { $path } kon niet worden toegepast.
 runner.io.dyndep.alias = Het gegenereerde dyndep-pad { $path } is een symbolische koppeling, een junction of geen map; vervang het door een echte map.
 runner.io.dyndep.open = Kan de gegenereerde dyndep-map { $path } niet openen.
+runner.io.phony.inspect = De gereserveerde phony-status op { $path } kon niet worden geïnspecteerd.
+runner.io.phony.reset = De gereserveerde phony-status op { $path } kon niet worden opgeruimd.
 cli.about = Netsuke compileert YAML- en Jinja-manifesten tot Ninja-bouwplannen.
 cli.long_about = Netsuke zet YAML- en Jinja-manifesten om in reproduceerbare Ninja-grafen en voert Ninja uit met veilige standaardwaarden.
 cli.usage = { $usage }
@@ -237,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = De receptuitbreiding overschreed het byteb
 
 # Fouten bij het genereren van Ninja.
 ninja_gen.missing_action = De actie ‘{ $id }’ waarnaar een bouwkant verwijst, ontbreekt.
+ninja_gen.invalid_action_id = De actie-identificatie '{ $id }' is geen geldige Ninja-regelnaam; identificaties moeten niet leeg zijn en mogen alleen ASCII-letters, cijfers en '_', '.' en '-' gebruiken.
 ninja_gen.console_dependency_only = De bouwkant ‘{ $output }’ kan de consolepool niet selecteren, omdat de actie alleen afhankelijkheden bevat.
 ninja_gen.console_pool_conflict = De bouwkant ‘{ $output }’ selecteert de consolepool, maar de actie vraagt om de aangepaste pool ‘{ $pool }’.
 ninja_gen.format = De uitvoer van het Ninja-manifest kon niet worden opgemaakt.

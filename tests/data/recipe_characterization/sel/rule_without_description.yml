@@ -1,0 +1,9 @@
+# A target description is not used when the rule has none.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: echo r
+targets:
+  - name: out
+    rule: r
+    description: TD

@@ -116,7 +116,11 @@ before execution, a critical requirement for compatibility with Ninja.
    [ADR-0035](adrs/adr-0035-own-semantic-compiler-and-execution-boundaries.md)
    owns this resolution boundary: its requirement that successful compilation
    exclude unresolved executable states is the gap that backend-only
-   enforcement leaves open. The
+   enforcement leaves open.
+   [ADR-0089](adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md)
+   settles the policy that closes it: a selected delegating rule becomes a
+   typed lowering error, `IrGenError::RuleDelegationUnsupported`, implemented
+   by roadmap task 26.2.2. The
    [26.1.1 inventory](hexagonal-hardening-inventory.md) records the pinned H1
    evidence and the lowering and backend sites that later changes must trace.
 
@@ -624,11 +628,23 @@ The cleaner model is:
   YAML `|` block style. Netsuke registers these macros in the template
   environment before rendering other sections.
 
-- `phony`: When set to `true`, the target runs when explicitly requested even if
-  a file with the same name exists. The default value is `false`.
+- `phony`: When set to `true`, the target names a logical operation rather than
+  a file. The default value is `false`. For an executable target, the backend
+  publishes the name as a native Ninja `phony` alias over a hidden output under
+  `.netsuke/phony`, so a file or directory of the same name neither suppresses
+  the recipe nor is removed by `clean`. A dependency-only aggregate already
+  renders as Ninja's built-in `phony` rule and gains no hidden output. See §5.4
+  and
+  [ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md).
 
 - `always`: When set to `true`, the target runs on every invocation regardless
-  of timestamps or dependencies. The default value is `false`.
+  of timestamps or dependencies. The default value is `false`. For a non-phony
+  edge the backend makes it permanently dirty through the shared
+  `.netsuke/phony/force` node, while retaining the edge-level `restat` that
+  lets an unchanged output prune downstream work. An edge that also sets
+  `phony` takes the hidden-output lowering instead, where `restat` is
+  suppressed and no downstream pruning follows from an unchanged same-named
+  file.
 
 - `console`: When set to `true`, Netsuke assigns this action or target's build
   edge to Ninja's special `console` pool so command output can be forwarded as
@@ -1251,11 +1267,11 @@ pub struct Target {
     #[serde(default)]
     pub env: HashMap<String, EnvValue>,
 
-    /// Run this target when requested even if a file with the same name exists.
+    /// Declares that the target is a logical operation rather than a file.
     #[serde(default)]
     pub phony: bool,
 
-    /// Run this target on every invocation regardless of timestamps.
+    /// Force the recipe to run even if the outputs are up to date.
     #[serde(default)]
     pub always: bool,
 
@@ -1413,7 +1429,11 @@ see keys in a stable sequence after foreach expansion, matching the authoring
 intent and keeping diagnostics and serialized output predictable (clause `C-2`,
 *Expansion invariants* in section 2.5). Targets also accept optional `phony` and
 `always` booleans. They default to `false`, making it explicit when an action
-should run regardless of file timestamps. Targets listed in the `actions`
+should run regardless of file timestamps. Both flags reach the emitter
+unchanged and apply to executable edges: `phony` selects the hidden-output and
+alias lowering and `always` makes the edge permanently dirty (§5.4). A
+dependency-only aggregate renders as Ninja's built-in `phony` rule with no
+recipe, so neither flag changes its statement. Targets listed in the `actions`
 section are deserialized using a custom helper so they are always treated as
 `phony` tasks. This ensures preparation actions never generate build artefacts.
 Convenience functions in `src/manifest/mod.rs` load a manifest from a string or
@@ -2814,9 +2834,11 @@ pub enum EdgeOutputVisibility {
 }
 
 /// Represents a single build statement, analogous to a Ninja 'build' edge.
-/// It connects a set of inputs to a set of outputs via an Action. The `phony`
-/// and `always` flags control execution when outputs already exist or when
-/// timestamps would normally skip the step.
+/// It connects a set of inputs to a set of outputs via an Action. On an
+/// executable edge, the `phony` flag marks a logical operation, lowered to a
+/// `phony` alias over a hidden output, and `always` marks work that must run
+/// whenever the edge is reached. A dependency-only edge already renders as
+/// Ninja's `phony` rule, so neither flag changes its statement.
 pub struct BuildEdge {
     /// The unique identifier of the Action used for this edge.
     pub action_id: String,
@@ -2968,10 +2990,10 @@ This transformation involves several steps:
    their execution environment differs.
 
 4. **Graph Validation:** As the graph is constructed, perform validation checks.
-   This includes ensuring that every rule referenced by a target exists in the
-   `actions` map and running a cycle detection algorithm (e.g., a depth-first
-   search maintaining a visitation state) on the dependency graph to fail early
-   on circular dependencies.
+   This includes ensuring that every rule selector names exactly one rule and
+   that the rule is declared in the rule map, and running a cycle detection
+   algorithm (e.g., a depth-first search maintaining a visitation state) on the
+   dependency graph to fail early on circular dependencies.
 
    The implemented algorithm performs a depth-first traversal of the complete
    target graph and maintains a recursion stack. `sources`, `deps`, and
@@ -3136,12 +3158,19 @@ structures to the Ninja file syntax.
 2. **Write Rules:** Sort `graph.actions` by action ID and write a corresponding
    Ninja `rule` statement for each executable `ir::Action`. Dependency-only
    actions are omitted because they have no command to execute. Their edges
-   select Ninja's built-in `phony` rule. The IR already contains ordinary
-   command text: its input and output paths have replaced Netsuke's `{{ ins }}`/
-   `{{ outs }}` markers during lowering. Scalar commands remain unwrapped.
-   List commands are emitted as the brace-group, `eval`, and `&&` chain
-   described in §2.3, including the bounded failure marker for each one-based
-   entry.
+   select Ninja's built-in `phony` rule. Every action identifier — each
+   `graph.actions` key and every `BuildEdge.action_id` — must match Ninja's
+   `ReadIdent` rule-name grammar `[a-zA-Z0-9_.-]+`. The generator validates the
+   whole graph before writing any output and rejects a non-conforming
+   identifier with `NinjaGenError::InvalidActionId`. Identifiers are validated
+   rather than escaped because Ninja has no escape syntax for rule names.
+   Manifest lowering generates lowercase SHA-256 hash keys that conform, while
+   a caller constructing `BuildGraph` directly must supply conforming
+   identifiers. The IR already contains ordinary command text: its input and
+   output paths have replaced Netsuke's `{{ ins }}`/ `{{ outs }}` markers
+   during lowering. Scalar commands remain unwrapped. List commands are emitted
+   as the brace-group, `eval`, and `&&` chain described in §2.3, including the
+   bounded failure marker for each one-based entry.
 
    When an action's `recipe` is a script, the generated rule wraps the script
    in the configured platform-specific interpreter. Unix uses `/bin/sh -e -c`,
@@ -3183,10 +3212,7 @@ structures to the Ninja file syntax.
    statement carrying all of its output aliases. This involves formatting the
    lists of explicit outputs, implicit outputs, inputs, implicit dependencies,
    and order-only dependencies using the correct Ninja syntax (`:`, `|`, and
-   `||`).[^7] Use Ninja's built-in `phony` rule when `phony` is `true`. For an
-   `always` edge, either generate a `phony` build with no outputs or emit a
-   dummy output marked `restat = 1` and depend on a permanently dirty target so
-   the command runs on each invocation.
+   `||`).[^7]
 
    Code snippet
 
@@ -3195,6 +3221,43 @@ structures to the Ninja file syntax.
    build foo.o: cc foo.c
    build bar.o: cc bar.c
    build my_app: link foo.o bar.o | lib_dependency.a
+   ```
+
+   The `phony` and `always` flags then decide the statement shape:
+
+   - A dependency-only action selects Ninja's built-in `phony` rule with its
+     implicit dependencies as inputs, and produces no recipe statement.
+   - An executable edge whose `phony` flag is set carries its recipe on a
+     hidden, content-addressed output beneath `.netsuke/phony`, and the
+     declared names become a native `phony` alias over that output. Progress
+     metadata stays on the hidden statement; `restat` is suppressed there
+     because the hidden path is never written. A recipe-written depfile can
+     only name the declared output, so when the action binds no `deps` of its
+     own the hidden statement gains `deps = gcc`, which records the depfile's
+     inputs against the hidden output in Ninja's dependency log. See
+     [ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md).
+   - A non-phony edge whose `always` flag is set keeps its declared output and
+     gains the shared `.netsuke/phony/force` node as an implicit dependency, so
+     the recipe runs whenever execution reaches the edge while the retained
+     `restat` still prunes downstream work when the output is unchanged. An
+     `always` target outside the selected graph is not reached, so it does not
+     run on that invocation.
+
+   The force statement `build .netsuke/phony/force: phony` is written once,
+   after the rules and before the first edge, and only when a rendered edge
+   consumes it. Neither the force node nor a hidden output is added to the
+   default targets.
+
+   Code snippet
+
+   ```ninja
+   rule check
+     command = cargo test
+
+   build .netsuke/phony/force: phony
+
+   build .netsuke/phony/edge-<digest>: check | .netsuke/phony/force
+   build test: phony .netsuke/phony/edge-<digest>
    ```
 
 #### POSIX script transport encoding
@@ -3270,10 +3333,10 @@ encoding pass per script.
    sidecars. Each runner command then materializes those sidecars through an
    injected effective-working-directory capability before it writes or runs the
    main file. The main file declares `ninja_required_version = 1.10` only when
-   it contains such staged serial ordering. `.netsuke/serial` and
-   `.netsuke/dyndep` are reserved for generated state. `serial` applies only to
-   direct implicit dependencies; it does not delay an independently reachable
-   node elsewhere in the graph.
+   it contains such staged serial ordering. `.netsuke/serial`,
+   `.netsuke/dyndep`, and `.netsuke/phony` are reserved for generated state.
+   `serial` applies only to direct implicit dependencies; it does not delay an
+   independently reachable node elsewhere in the graph.
 
 Figure: Runner-owned serial dyndep bundle generation and execution.
 
@@ -3294,7 +3357,8 @@ sequenceDiagram
     User->>Runner: netsuke build / clean / generate
     Runner->>NinjaGen: generate_bundle(graph)
     NinjaGen-->>Runner: GeneratedNinja (build_file, dyndep_files)
-    Runner->>Dyndep: materialize_dyndep_bundle(cli, bundle)
+    Runner->>Runner: refuse_reserved_declarations(workspace, declared)
+    Runner->>Dyndep: materialize_dyndep_bundle(workspace, reservation, bundle)
     Dyndep-->>Runner: dyndep sidecars materialized
     alt generate
         Runner-->>User: write generated Ninja manifest without invoking Ninja
@@ -3327,6 +3391,26 @@ by bare entry name through the resulting handle. The lease remains advisory and
 coordinates only cooperating Netsuke processes. See
 [ADR-0012](adrs/adr-0012-bound-dyndep-sidecar-retention.md) for this policy.
 
+Before it publishes a sidecar, prunes an obsolete one, or clears the force
+node, every command refuses any path that resolves into reserved generated
+state. Generation rejects the spellings it can judge lexically; the command
+resolves every declared path and the selected `--file` manifest against the
+canonical working directory, so an absolute path, a `..` spelling, a
+symbolic-link alias, and a dangling alias are judged too. The refusal returns a
+proof value that dyndep publication, pruning, and the force-node reset all
+require and re-verify, so no step that writes or removes generated state can
+run without the check. The reset itself runs before Ninja for `build` and not
+for `generate`: writing the plan never removes the node. For `build`, dyndep
+publication and pruning sit between the refusal and the reset, sequenced by
+`refuse_publish_prune_and_reset` in `src/runner/generated_state.rs`, which
+`execute_build` in `src/runner/mod.rs` calls once; `execute_generate` and the
+Ninja tool path run the same refusal before they publish. The same resolved
+workspace supplies `NinjaProcessOptions.working_dir` for `build` and the tool
+path, so the child process starts in the directory the refusal judged even when
+the `-C` spelling is a link retargeted after resolution. See
+[ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md)
+and its amendments for the rationale.
+
 4\. **Write Defaults:** Finally, write the `default` statement, listing all
 paths from `graph.default_targets`.
 
@@ -3352,10 +3436,30 @@ renderer emits an empty edge-level `pool =` only when the shared rule declares
 `console`, so `Action.pool = "compile"`, for example, stays in effect. This
 edge-level choice does not affect action identity.
 
+- The `phony` and `always` flags change the generated statement shape rather
+  than the IR: a phony executable edge moves its recipe onto a hidden output
+  under the reserved `.netsuke/phony` namespace and republishes its name as a
+  native `phony` alias, while an `always` edge keeps its output and gains a
+  shared permanently dirty node. Nothing in the graph, action identity, or
+  manifest schema changes, so every consumer of the IR sees the same values it
+  always did. See
+  [ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md).
 - Actions are deduplicated using a SHA-256 hash of a canonical JSON
-  serialization of their recipe, inputs, and outputs. Because commands embed
-  shell-quoted file paths, two targets share an identifier only when both the
-  command text and file sets match exactly.
+  serialization of the parsed action — its recipe, description, and execution
+  metadata — so two targets share an identifier only when every hashed field
+  agrees. A recipe that refers to `ins` or `outs` additionally embeds
+  shell-quoted file paths once interpolated, so its text differs with the
+  target's file sets; a recipe that uses only `ins` can therefore still share
+  an action across different outputs. A command with no placeholder acquires no
+  path text at all, so two targets whose command has no marker share one action
+  whatever their outputs — but only when the action's remaining hashed fields
+  agree as well: the description, `depfile`, `deps_format`, `pool`, and
+  `restat`. The lowercase hex hash conforms to Ninja's rule-name grammar, so
+  manifest lowering never produces an identifier the Ninja writer must reject.
+  A caller that constructs `BuildGraph` directly must supply action keys and
+  `BuildEdge.action_id` values matching `[a-zA-Z0-9_.-]+`; the generator
+  validates them before emitting any output and rejects non-conforming ones with
+  `NinjaGenError::InvalidActionId`.
 - Multiple rule references in a single target are not yet supported. The IR
   generator reports `IrGenError::MultipleRules` when encountered, carrying at
   most the eight lexically smallest supplied names in ascending order and
@@ -3366,6 +3470,16 @@ edge-level choice does not affect action identity.
   every colliding occurrence in sorted order and validates a target's outputs
   with expected linear membership work plus `O(m log m)` comparisons to sort
   `m` collisions.
+- An entry that selects a rule through `rule:` selects exactly one rule, and of
+  several rules declared under one name the last declaration is the rule
+  wholly, recipe and description together. Selecting a rule whose own recipe is
+  `rule:` is not yet a typed lowering error: lowering passes the recipe through
+  unresolved, and emission rejects it. Roadmap task 26.2.2 replaces that path
+  with `IrGenError::RuleDelegationUnsupported`. The policies, their error
+  precedence, and their compatibility consequences are recorded in
+  [ADR-0089](adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md);
+  the observed and intended behaviour of every case is pinned by
+  `tests/recipe_characterization_tests`.
 - The Ninja generator sorts canonical arena edges before output. Output indexing
   no longer requires generator-side value recovery or deduplication. Sorting
   uses the joined path strings to keep ordering stable across platforms, which

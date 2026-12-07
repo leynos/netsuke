@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Không thể áp dụng việc giữ lại tệp dyndep đã tạo tại { $path }.
 runner.io.dyndep.alias = Đường dẫn dyndep được tạo { $path } là liên kết tượng trưng, điểm nối hoặc không phải thư mục; hãy thay thế bằng thư mục thật.
 runner.io.dyndep.open = Không thể mở thư mục dyndep được tạo { $path }.
+runner.io.phony.inspect = Không thể kiểm tra trạng thái phony được dành riêng tại { $path }.
+runner.io.phony.reset = Không thể xóa trạng thái phony được dành riêng tại { $path }.
 cli.about = Netsuke biên dịch tệp kê khai YAML + Jinja thành kế hoạch dựng Ninja.
 cli.long_about = Netsuke chuyển tệp kê khai YAML + Jinja thành đồ thị Ninja có thể tái lập rồi chạy Ninja với các giá trị mặc định an toàn.
 cli.usage = { $usage }
@@ -236,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = Việc mở rộng công thức đã vư�
 
 # Lỗi khi tạo tệp Ninja.
 ninja_gen.missing_action = Thiếu hành động “{ $id }” mà một cạnh dựng tham chiếu.
+ninja_gen.invalid_action_id = Mã định danh hành động '{ $id }' không phải là tên quy tắc Ninja hợp lệ; mã định danh phải không rỗng và chỉ sử dụng chữ cái ASCII, chữ số và '_', '.' và '-'.
 ninja_gen.console_dependency_only = Cạnh dựng “{ $output }” không thể chọn pool console vì hành động của nó chỉ chứa các phụ thuộc.
 ninja_gen.console_pool_conflict = Cạnh dựng “{ $output }” chọn pool console, nhưng hành động yêu cầu pool tùy chỉnh “{ $pool }”.
 ninja_gen.format = Không định dạng được đầu ra của tệp kê khai Ninja.

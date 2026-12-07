@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Gagal menerapkan retensi dyndep yang dibuat di bawah { $path }.
 runner.io.dyndep.alias = Jalur dyndep yang dihasilkan { $path } adalah tautan simbolis, persimpangan, atau bukan direktori; ganti dengan direktori sungguhan.
 runner.io.dyndep.open = Gagal membuka direktori dyndep yang dihasilkan { $path }.
+runner.io.phony.inspect = Gagal memeriksa status phony yang dicadangkan di { $path }.
+runner.io.phony.reset = Gagal membersihkan status phony yang dicadangkan di { $path }.
 cli.about = Netsuke mengompilasi manifes YAML + Jinja menjadi rencana build Ninja.
 cli.long_about = Netsuke mengubah manifes YAML + Jinja menjadi graf Ninja yang dapat direproduksi dan menjalankan Ninja dengan nilai bawaan yang aman.
 cli.usage = { $usage }
@@ -236,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = Perluasan resep melebihi anggaran byte man
 
 # Galat pembuatan berkas Ninja.
 ninja_gen.missing_action = Tindakan "{ $id }" yang dirujuk sebuah sisi build tidak ada.
+ninja_gen.invalid_action_id = Pengenal tindakan '{ $id }' bukan nama aturan Ninja yang valid; pengenal harus tidak kosong dan hanya menggunakan huruf ASCII, angka, serta '_', '.' dan '-'.
 ninja_gen.console_dependency_only = Sisi build ‘{ $output }’ tidak dapat memilih pool konsol karena tindakannya hanya berisi dependensi.
 ninja_gen.console_pool_conflict = Sisi build ‘{ $output }’ memilih pool konsol, tetapi tindakannya meminta pool khusus ‘{ $pool }’.
 ninja_gen.format = Keluaran manifes Ninja tidak dapat diformat.

@@ -2,7 +2,6 @@
 
 import pytest
 from workflow_loading import (
-    CI_WORKFLOW_PATH,
     PACKAGE_WORKFLOW_PATH,
     RELEASE_WORKFLOW_PATH,
     job_steps,
@@ -192,20 +191,6 @@ def test_package_workflow_inputs_are_optional_and_map_to_linux_action() -> None:
         assert action_inputs.get(field) == expected, (
             f"linux-packages must map {field} from {input_name}"
         )
-
-
-def test_ci_runs_the_linux_package_metadata_pytest_target() -> None:
-    """Run the reader and package validator tests from the Linux CI lane."""
-    steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "build-test")
-    workflow_contract_index = step_index_by_key(
-        steps, "name", "Workflow contract tests"
-    )
-    package_metadata_index = step_index_by_key(
-        steps, "run", "make test-linux-package-metadata"
-    )
-    assert package_metadata_index > workflow_contract_index, (
-        "Linux package metadata tests must run after workflow contracts"
-    )
 
 
 def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> None:

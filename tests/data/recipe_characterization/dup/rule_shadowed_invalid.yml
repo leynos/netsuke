@@ -1,0 +1,9 @@
+# Every declaration must load, even a shadowed one.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+  - name: r
+    command: echo second
+targets:
+  - name: out
+    rule: r

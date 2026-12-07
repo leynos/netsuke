@@ -1,0 +1,6 @@
+# A dependency no entry produces is an external file.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    command: echo r
+    deps: external

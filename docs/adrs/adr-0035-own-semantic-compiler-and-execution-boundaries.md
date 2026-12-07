@@ -96,3 +96,13 @@ rule and declaration policy, task 26.3.1 must select the smallest shell-bound
 representation, and task 27.2.2 must review execution and preparation lease
 ownership against the existing dyndep contract. Acceptance approves the
 direction and scope; it does not mark any migration task complete.
+
+Amendment 2026-12-01: task 26.1.2 is complete. The gate it owed this record is
+settled in
+[ADR-0089](adr-0089-select-one-rule-and-reject-delegation-during-lowering.md):
+an entry selects exactly one rule, selecting a delegating rule becomes
+`IrGenError::RuleDelegationUnsupported` during lowering rather than an
+unresolved state, and duplicate rule names keep last-wins precedence through
+phases 26 and 27. The executable record of what lowering does today, and what
+it must do, is `tests/recipe_characterization_tests`. The shell-bound
+representation and the lease ownership review remain open above.

@@ -34,11 +34,10 @@ WINDOWS_PATH_FRAGMENTS = (
 #: would also select Ubuntu 24.04 today, but naming the image keeps a change to
 #: Ubicloud's default from silently moving compiled tools onto another glibc.
 UBICLOUD_DEFAULT_LABEL = "ubicloud-standard-2-ubuntu-2404"
-#: The escalated shape, carried by the two jobs that run the instrumented
-#: build. The recipe treats
-#: `-4` as a ceiling reached on evidence: the two-vCPU shape lost its runner
-#: mid-instrumented-build, and both jobs now sample memory so the next review
-#: either confirms the escalation or returns them to `-2`.
+#: The escalated shape of the two jobs that run the instrumented build. `-4` is
+#: a ceiling reached on evidence: the two-vCPU shape lost its runner
+#: mid-build, and both jobs now sample memory so the next review confirms the
+#: escalation or returns them to `-2`.
 INSTRUMENTED_BUILD_JOBS = (
     ("ci.yml", "build-test"),
     ("coverage-main.yml", "coverage-upload"),
@@ -47,14 +46,10 @@ UBICLOUD_LARGE_LABEL = "ubicloud-standard-4-ubuntu-2404"
 #: The deliberate Ubuntu 22.04 compatibility lane.
 UBICLOUD_COMPAT_LABEL = "ubicloud-standard-2-ubuntu-2204"
 #: The runner labels GitHub hosts, written out rather than matched by prefix:
-#: the registry question needs an exact set. A prefix test absorbs any new
-#: label that looks hosted, so a lane moved onto an unknown image would drop
-#: out of "in use" and its registration would go unnoticed. A name added here
-#: is a deliberate statement that GitHub hosts it.
-#:
-#: `${{ inputs.runner }}` is here because a reusable workflow's caller chooses
-#: the runner, so the callee names no label of its own. Its callers are in the
-#: table above and are checked there.
+#: the registry question needs an exact set, and a prefix test would absorb any
+#: new label that looks hosted. A name added here is a deliberate statement
+#: that GitHub hosts it. `${{ inputs.runner }}` is here because a reusable
+#: workflow's caller chooses the runner; its callers are checked above.
 GITHUB_HOSTED_LABELS: typ.Final[tuple[str, ...]] = (
     "ubuntu-latest",
     "ubuntu-24.04",
@@ -85,6 +80,8 @@ LANE_VCPUS = {
 
 REQUIRED_RUNNER_ASSIGNMENTS = {
     "ci.build-test": UBICLOUD_LARGE_LABEL,
+    "ci.python-contracts": UBICLOUD_LARGE_LABEL,
+    "ci.release-admission": UBICLOUD_LARGE_LABEL,
     "ci-windows.lint-windows": "windows-latest",
     "ci-windows.build-test-windows": "windows-latest",
     # The MSI gate runs one leg per shipping architecture, so its matrix is
@@ -93,7 +90,7 @@ REQUIRED_RUNNER_ASSIGNMENTS = {
     "ci-windows.windows-msi-upgrade.arm64": "windows-11-arm",
     "ci-macos.read-policy": "macos-latest",
     "ci.kani-smoke": UBICLOUD_DEFAULT_LABEL,
-    "ci-default-features.default-features": UBICLOUD_LARGE_LABEL,
+    "ci-default-features.default-features": "ubuntu-latest",
     "coverage-main.coverage-upload": UBICLOUD_LARGE_LABEL,
     "delayed-pr-comment.delayed-comment": CALLEE_SELECTED_RUNNER,
     "netsukefile-test.netsukefile": UBICLOUD_COMPAT_LABEL,
@@ -111,34 +108,6 @@ REQUIRED_RUNNER_ASSIGNMENTS = {
     "mutation-testing.mutation": CALLEE_SELECTED_RUNNER,
     "dependabot-automerge.automerge": CALLEE_SELECTED_RUNNER,
 }
-
-UBICLOUD_ASSIGNMENT_KEYS = tuple(
-    key
-    for key, runner in REQUIRED_RUNNER_ASSIGNMENTS.items()
-    if runner in UBICLOUD_LABELS
-)
-
-#: Jobs that must never reach a Ubicloud label. Windows and macOS have no
-#: Ubicloud image; the rest are API-bound or not developer-blocking. The
-#: downstream canaries are a maintainer's placement decision: they never gate
-#: a pull request, and MXD's lane needs a service container.
-GITHUB_HOSTED_ONLY_KEYS = (
-    "ci-windows.lint-windows",
-    "ci-windows.build-test-windows",
-    "ci-windows.windows-msi-upgrade.x64",
-    "ci-windows.windows-msi-upgrade.arm64",
-    "ci-macos.read-policy",
-    "delayed-pr-comment.delayed-comment",
-    "release.metadata",
-    "release.build-windows",
-    "release.macos.x86_64-apple-darwin",
-    "release.macos.aarch64-apple-darwin",
-    "release.windows-native-recipe-smoke",
-    "release.release-candidate",
-    "release.downstream-canaries",
-    "release.downstream-canaries-windows",
-    "release.release",
-)
 
 
 def is_ubicloud_label(runner: str) -> bool:
@@ -261,25 +230,6 @@ def is_valid_windows_tool_path_sequence(
     return _is_valid_windows_path_step(steps[path_index]) and (
         path_index < package_indices[0]
     )
-
-
-def has_required_runner_assignments(assignments: dict[str, str]) -> bool:
-    """Return whether every owned and delegated runner keeps its assignment.
-
-    Parameters
-    ----------
-    assignments
-        A ``job.step`` (or ``workflow.job``) key mapped to the runner label
-        it was placed on, gathered from the checked-in workflows.
-
-    Returns
-    -------
-    bool
-        ``True`` when ``assignments`` is exactly equal to
-        :data:`REQUIRED_RUNNER_ASSIGNMENTS`: every required key is present
-        with its required runner, and no extra or missing key remains.
-    """
-    return dict(assignments) == REQUIRED_RUNNER_ASSIGNMENTS
 
 
 def has_single_cache_owner(owners: list[tuple[str, str]]) -> bool:

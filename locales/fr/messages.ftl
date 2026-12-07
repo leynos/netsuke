@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Impossible d’appliquer la rétention du dyndep généré à l’emplacement { $path }.
 runner.io.dyndep.alias = Le chemin dyndep généré { $path } est un lien symbolique, une jonction ou n'est pas un répertoire ; remplacez-le par un répertoire réel.
 runner.io.dyndep.open = Impossible d'ouvrir le répertoire dyndep généré { $path }.
+runner.io.phony.inspect = Impossible d’inspecter l’état phony réservé à l’emplacement { $path }.
+runner.io.phony.reset = Impossible d’effacer l’état phony réservé à l’emplacement { $path }.
 cli.about = Netsuke compile des manifestes YAML + Jinja en plans de compilation Ninja.
 cli.long_about = Netsuke transforme des manifestes YAML + Jinja en graphes Ninja reproductibles et exécute Ninja avec des valeurs par défaut sûres.
 cli.usage = { $usage }
@@ -238,6 +240,7 @@ ir.recipe_expansion_budget_exceeded = Le développement de la recette a dépass�
 
 # Erreurs de génération Ninja.
 ninja_gen.missing_action = Action « { $id } » manquante alors qu'une arête de compilation la référence.
+ninja_gen.invalid_action_id = L'identifiant d'action '{ $id }' n'est pas un nom de règle Ninja valide ; les identifiants doivent être non vides et n'utiliser que des lettres ASCII, des chiffres et les caractères '_', '.' et '-'.
 ninja_gen.console_dependency_only = L’arête de compilation « { $output } » ne peut pas sélectionner le pool console, car son action ne contient que des dépendances.
 ninja_gen.console_pool_conflict = L’arête de compilation « { $output } » sélectionne le pool console, mais son action demande le pool personnalisé « { $pool } ».
 ninja_gen.format = Impossible de formater la sortie du manifeste Ninja.

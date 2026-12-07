@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Dh’fhàillig cur an gnìomh gleidheadh an dyndep a chaidh a chruthachadh fo { $path }.
 runner.io.dyndep.alias = Tha an t-slighe dyndep a chaidh a chruthachadh { $path } na ceangal samhlachail, na cheangal eile, no chan eil i na phasgan; cuir pasgan fìor na h-àite.
 runner.io.dyndep.open = Cha b' urrainn dhuinn am pasgan dyndep a chaidh a chruthachadh { $path } fhosgladh.
+runner.io.phony.inspect = Dh’fhàillig sgrùdadh na staid phony glèidhte aig { $path }.
+runner.io.phony.reset = Dh’fhàillig glanadh na staid phony glèidhte aig { $path }.
 cli.about = Bidh Netsuke a' cur ri chèile foirm-liostaichean YAML + Jinja gu planaichean togail Ninja.
 cli.long_about = Bidh Netsuke ag atharrachadh fhoirm-liostaichean YAML + Jinja gu graf Ninja a ghabhas ath-dhèanamh, agus a' ruith Ninja le bun-roghainnean sàbhailte.
 cli.usage = { $usage }
@@ -239,6 +241,7 @@ ir.recipe_expansion_budget_exceeded = Chaidh leudachadh an reasabaidh thairis ai
 
 # Mearachdan dèanamh Ninja.
 ninja_gen.missing_action = Tha an gnìomh “{ $id }” air a bheil oir togail a' toirt iomradh a dhìth.
+ninja_gen.invalid_action_id = Chan eil an aithnichear gnìomha '{ $id }' na ainm riaghail Ninja dligheach; feumaidh aithnichearan a bhith neo-fhalamh agus dìreach litrichean ASCII, àireamhan agus '_', '.' agus '-' a chleachdadh.
 ninja_gen.console_dependency_only = Chan urrainn do dh’oir togail ‘{ $output }’ amar a’ chonsail a thaghadh oir chan eil san ghnìomh aige ach eisimeileachdan.
 ninja_gen.console_pool_conflict = Tha oir togail ‘{ $output }’ a’ taghadh amar a’ chonsail, ach tha an gnìomh aige ag iarraidh an amar ghnàthaichte ‘{ $pool }’.
 ninja_gen.format = Cha b' urrainnear às-chur an fhoirm-liosta Ninja fhòrmatadh.

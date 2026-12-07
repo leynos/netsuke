@@ -1,0 +1,5 @@
+# An empty scalar command.
+netsuke_version: "1.0.0"
+targets:
+  - name: out
+    command: ""

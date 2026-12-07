@@ -222,6 +222,16 @@ output and some leaf files so the long-lived structure remains visible.
   plan-derived tests of colour, glyphs, progress, accessibility, diagnostics,
   tracing, and help output.
 - `tests/data/`: Manifest fixtures and other structured test inputs.
+- `tests/data/recipe_characterization/`: The roadmap-26.1.2 corpus, one manifest
+  per characterized case in seven family directories (`sel`, `miss`, `del`,
+  `cyc`, `dup`, `dep`, `var`). Shared test data: any suite may read it, but the
+  ledger that states each case's intent is private to
+  `tests/recipe_characterization_tests`.
+- `tests/recipe_characterization_tests.rs` and
+  `tests/recipe_characterization_tests/`: The ledger, observation, independent
+  selection model, contracts, command-line and diagnostic baselines, and the
+  generated property domain for the characterization. See "Recipe and
+  declaration characterization" in the developers' guide.
 - `tests/features/`: Cross-platform behavioural feature files.
 - `tests/features_unix/`: Unix-specific behavioural feature files.
 - `tests/snapshots/`: Checked-in integration-test snapshots.

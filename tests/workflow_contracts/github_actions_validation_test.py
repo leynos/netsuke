@@ -14,6 +14,7 @@ Run via ``make test-workflow-contracts``.
 import subprocess
 import typing as typ
 
+import pytest
 import yaml
 from action_references import require_external_action_sha
 from actionlint_installer_contract import (
@@ -22,8 +23,6 @@ from actionlint_installer_contract import (
     ACTIONLINT_STEP_ENV_CONTRACTS,
 )
 from cmd_mox import CmdMox
-from hypothesis import given, settings
-from hypothesis import strategies as st
 from workflow_loading import (
     CI_WORKFLOW_PATH,
     REPO_ROOT,
@@ -313,10 +312,12 @@ def test_github_actions_lint_propagates_actionlint_failure(cmd_mox: CmdMox) -> N
     )
 
 
-@settings(max_examples=25, deadline=None, derandomize=True)
-@given(
-    yamllint_exit=st.integers(min_value=0, max_value=255),
-    actionlint_exit=st.integers(min_value=0, max_value=255),
+# The contract depends only on whether each status is zero, so one run per
+# combination of zero and non-zero stands in for the range, and the extremes
+# (1 and 255) catch a status that is truncated or masked.
+@pytest.mark.parametrize(
+    ("yamllint_exit", "actionlint_exit"),
+    [(0, 0), (1, 0), (255, 0), (0, 1), (0, 255), (3, 7)],
 )
 def test_github_actions_lint_preserves_linter_exit_contract(
     yamllint_exit: int,

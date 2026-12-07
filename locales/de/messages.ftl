@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Die Aufbewahrung der generierten dyndep unter { $path } konnte nicht angewendet werden.
 runner.io.dyndep.alias = Der generierte dyndep-Pfad { $path } ist ein symbolischer Link, ein Junction-Punkt oder kein Verzeichnis; ersetzen Sie ihn durch ein echtes Verzeichnis.
 runner.io.dyndep.open = Das generierte dyndep-Verzeichnis { $path } konnte nicht geöffnet werden.
+runner.io.phony.inspect = Der reservierte phony-Status unter { $path } konnte nicht geprüft werden.
+runner.io.phony.reset = Der reservierte phony-Status unter { $path } konnte nicht bereinigt werden.
 cli.about = Netsuke übersetzt YAML- + Jinja-Manifeste in Ninja-Build-Pläne.
 cli.long_about = Netsuke wandelt YAML- + Jinja-Manifeste in reproduzierbare Ninja-Graphen um und führt Ninja mit sicheren Voreinstellungen aus.
 cli.usage = { $usage }
@@ -237,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = Die Rezepterweiterung hat das Bytebudget d
 
 # Fehler bei der Ninja-Erzeugung.
 ninja_gen.missing_action = Die von einer Build-Kante referenzierte Aktion „{ $id }“ fehlt.
+ninja_gen.invalid_action_id = Der Aktionsbezeichner '{ $id }' ist kein gültiger Ninja-Regelname; Bezeichner dürfen nicht leer sein und nur ASCII-Buchstaben, Ziffern sowie '_', '.' und '-' enthalten.
 ninja_gen.console_dependency_only = Die Build-Kante „{ $output }“ kann den Konsolen-Pool nicht auswählen, weil ihre Aktion nur Abhängigkeiten enthält.
 ninja_gen.console_pool_conflict = Die Build-Kante „{ $output }“ wählt den Konsolen-Pool aus, aber ihre Aktion fordert den benutzerdefinierten Pool „{ $pool }“ an.
 ninja_gen.format = Die Ausgabe des Ninja-Manifests konnte nicht formatiert werden.
