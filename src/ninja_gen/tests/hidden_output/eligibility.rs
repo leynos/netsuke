@@ -98,10 +98,10 @@ fn an_outputless_edge_is_refused() -> Result<()> {
         })
         .expect("an outputless edge has no alias to collide");
     let error = generate(&graph).expect_err("an outputless opt-in must be refused");
-    assert!(
+    ensure!(
         matches!(
-            error,
-            NinjaGenError::HiddenOutputUnavailable { ref outputs, .. } if outputs.is_empty()
+            &error,
+            NinjaGenError::HiddenOutputUnavailable { outputs, .. } if outputs.is_empty()
         ),
         "the refusal must report the empty output set: {error}"
     );
@@ -135,10 +135,10 @@ fn an_implicit_only_edge_is_refused() -> Result<()> {
         })
         .expect("an edge without explicit outputs has no alias to collide");
     let error = generate(&graph).expect_err("an implicit-only opt-in must be refused");
-    assert!(
+    ensure!(
         matches!(
-            error,
-            NinjaGenError::HiddenOutputUnavailable { ref outputs, .. }
+            &error,
+            NinjaGenError::HiddenOutputUnavailable { outputs, .. }
                 if outputs == &vec!["stamp".to_owned()]
         ),
         "the refusal must name the implicit output: {error}"
