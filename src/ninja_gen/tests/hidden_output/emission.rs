@@ -7,10 +7,11 @@
 use super::super::RecipeShell;
 use super::{
     ActionId, HIDDEN_OUTPUT_VARIABLE, Ninja, Output, action_naming, alias_statement,
-    decode_power_shell, hidden_command_line, hidden_line, hidden_output, hidden_output_for,
-    insert_edge, opted_in_graph, power_shell_interpreter,
+    decode_base64_payload, decode_power_shell, hidden_binding, hidden_command_line, hidden_line,
+    hidden_output, hidden_output_for, insert_edge, opted_in_graph, power_shell_interpreter,
 };
-use crate::ir::{BuildEdge, BuildGraph, DependencyOrder};
+use crate::ast::{CommandIsolation, Recipe, StringOrList};
+use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder};
 use crate::ninja_gen::dyndep::generate_bundle_for_shell;
 use crate::ninja_gen::{generate_with_interpreter, generate_with_shell};
 use anyhow::{Context, Result, ensure};
@@ -145,6 +146,76 @@ fn an_oversized_power_shell_override_spells_its_response_file() -> Result<()> {
     Ok(())
 }
 
+/// An isolated PowerShell list carries the prelude and a literal response file.
+///
+/// An isolated list is the one recipe shape that selects a different renderer,
+/// so it exercises the `(isolated, literal)` branch of the dispatch. The list is
+/// oversized, which forces the response-file transport, and the command must
+/// name that file by path: substituting the rule's `$rspfile` reference there
+/// would leave an edge-level binding that Ninja cannot expand.
+#[test]
+fn an_isolated_power_shell_list_spells_a_literal_response_file() -> Result<()> {
+    let mut graph = BuildGraph::default();
+    graph.actions.insert(
+        "publish".to_owned(),
+        Action {
+            recipe: Recipe::Command {
+                // Each entry must stay under the isolated child's command-line
+                // limit, while their combined parent script is far past it, so
+                // the transport falls back to a response file.
+                command: StringOrList::List(
+                    (0..8)
+                        .map(|index| format!("Write-Output '{index}{}'", "x".repeat(10_000)))
+                        .collect(),
+                ),
+                isolation: CommandIsolation::Isolated,
+            },
+            description: None,
+            depfile: Some("deps.d".to_owned()),
+            deps_format: None,
+            pool: None,
+            restat: false,
+            names_hidden_output: true,
+        },
+    );
+    insert_edge(&mut graph, ActionId("publish"), Output("result.txt"), true);
+    graph.default_targets.push(Utf8PathBuf::from("result.txt"));
+
+    let executable = power_shell_interpreter();
+    let ninja = generate_with_interpreter(&graph, RecipeShell::PowerShell, &executable)?;
+    let hidden = hidden_output(Ninja::new(&ninja))?;
+    let command = hidden_command_line(Ninja::new(&ninja))?;
+    let response_file = format!("{hidden}.netsuke-publish.ps1");
+    ensure!(
+        command.contains(&format!("-File \"{response_file}\"")),
+        "the isolated override must name its response file literally, not through the \
+         rule's $rspfile reference: {command}"
+    );
+    ensure!(
+        ninja.contains("  rspfile = $out.netsuke-publish.ps1"),
+        "the rule must keep its own response-file reference:\n{ninja}"
+    );
+    let content = hidden_binding(Ninja::new(&ninja), "rspfile_content")?;
+    let payload = content
+        .split_once("netsukePayload = '")
+        .and_then(|(_, rest)| rest.split_once("';"))
+        .map(|(payload, _)| payload)
+        .context("the response file must carry a Base64 payload")?;
+    let parent = decode_base64_payload(payload)?;
+    let expected = format!("$env:{HIDDEN_OUTPUT_VARIABLE} = '{hidden}'");
+    let prelude = parent
+        .find(&expected)
+        .with_context(|| format!("the isolated parent script must set the variable:\n{parent}"))?;
+    let child_launch = parent.find("$netsukeChildExecutable").with_context(|| {
+        format!("the fixture must reach the isolated child launcher:\n{parent}")
+    })?;
+    ensure!(
+        prelude < child_launch,
+        "the parent must set the variable before it launches any child:\n{parent}"
+    );
+    Ok(())
+}
+
 /// A PowerShell override that fits clears response-file bindings from the rule.
 #[test]
 fn a_direct_power_shell_override_clears_the_rule_response_file() -> Result<()> {
@@ -159,9 +230,8 @@ fn a_direct_power_shell_override_clears_the_rule_response_file() -> Result<()> {
     Ok(())
 }
 
-/// A non-phony edge is refused by both writers.
+/// A staged serial bundle renders the override on its hidden statement.
 #[test]
-
 fn a_staged_serial_bundle_carries_the_override() -> Result<()> {
     let mut graph = BuildGraph::default();
     graph

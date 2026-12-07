@@ -200,12 +200,7 @@ fn run_ninja_tool(directory: &Utf8Path, tool: &str) -> Result<String> {
 /// inputs, so the recipe leaves a copy for the target assertion and the
 /// dependency log carries the recording evidence. Both routes — the action's
 /// own `deps` binding and the generator's translation — must record.
-fn ensure_discovery_names_hidden(
-    root: &Dir,
-    path: &Utf8Path,
-    ninja: &str,
-    _deps_format: Option<&str>,
-) -> Result<Utf8PathBuf> {
+fn ensure_discovery_names_hidden(root: &Dir, path: &Utf8Path, ninja: &str) -> Result<Utf8PathBuf> {
     let hidden = hidden_output_for(ninja, "consume")?;
     let preserved = root
         .read_to_string(DEPFILE_COPY)
@@ -259,7 +254,7 @@ fn run_ordinary(directory: &TempDir, deps_format: Option<&str>) -> Result<()> {
         "the first build cannot use a depfile it is about to write: {:?}",
         run_log(&root)?,
     );
-    let hidden = ensure_discovery_names_hidden(&root, &path, &ninja, deps_format)?;
+    let hidden = ensure_discovery_names_hidden(&root, &path, &ninja)?;
 
     let second = run_ninja(&path)?;
     ensure!(
@@ -349,6 +344,6 @@ fn a_serial_bundle_orders_the_named_producer_on_the_second_build(
         "the serial bundle must order the producer on the second build: {:?}",
         run_log(&root)?,
     );
-    let hidden = ensure_discovery_names_hidden(&root, &path, &ninja, None)?;
+    let hidden = ensure_discovery_names_hidden(&root, &path, &ninja)?;
     ensure_nothing_was_materialized(&root, hidden.as_path())
 }

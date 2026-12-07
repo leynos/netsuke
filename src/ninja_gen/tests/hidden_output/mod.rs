@@ -176,22 +176,37 @@ fn hidden_output(ninja: Ninja<'_>) -> Result<String> {
     Ok(outputs.to_owned())
 }
 
+/// Return one binding indented under the hidden statement.
+///
+/// # Errors
+///
+/// Returns an error when the hidden statement does not carry `key`.
+fn hidden_binding(ninja: Ninja<'_>, key: &str) -> Result<String> {
+    let prefix = hidden_statement_prefix();
+    let binding = format!("  {key} = ");
+    let mut lines = ninja.as_str().lines();
+    lines
+        .find(|line| line.starts_with(&prefix))
+        .with_context(|| {
+            format!(
+                "the generated text must name one hidden statement:\n{}",
+                ninja.as_str()
+            )
+        })?;
+    lines
+        .take_while(|line| !line.is_empty())
+        .find(|line| line.starts_with(&binding))
+        .map(str::to_owned)
+        .with_context(|| format!("the hidden statement must carry a `{key}` binding"))
+}
+
 /// Return the `command` binding indented under the hidden statement.
 ///
 /// # Errors
 ///
 /// Returns an error when the hidden statement carries no command binding.
 fn hidden_command_line(ninja: Ninja<'_>) -> Result<String> {
-    let prefix = hidden_statement_prefix();
-    let mut lines = ninja.as_str().lines();
-    lines
-        .find(|line| line.starts_with(&prefix))
-        .context("the generated text must name one hidden statement")?;
-    lines
-        .take_while(|line| !line.is_empty())
-        .find(|line| line.starts_with("  command = "))
-        .map(str::to_owned)
-        .context("the hidden statement must carry a command binding")
+    hidden_binding(ninja, "command")
 }
 
 /// Return the public alias's statement and its indented bindings.
@@ -233,6 +248,18 @@ fn utf16le_text(bytes: &[u8]) -> Result<String> {
     String::from_utf16(&units).context("the payload must be UTF-16LE text")
 }
 
+/// Decode one raw Base64 UTF-16LE payload.
+///
+/// # Errors
+///
+/// Returns an error when the payload is not Base64 or not UTF-16LE text.
+fn decode_base64_payload(payload: &str) -> Result<String> {
+    let bytes = STANDARD
+        .decode(payload.trim())
+        .context("the payload must be Base64")?;
+    utf16le_text(&bytes)
+}
+
 /// Decode the UTF-16LE Base64 payload of one encoded PowerShell command.
 ///
 /// # Errors
@@ -244,10 +271,7 @@ fn decode_power_shell(command: &str) -> Result<String> {
         .split_once("-EncodedCommand ")
         .map(|(_, payload)| payload.trim())
         .context("an encoded PowerShell command must carry a payload")?;
-    let bytes = STANDARD
-        .decode(payload)
-        .context("the payload must be Base64")?;
-    utf16le_text(&bytes)
+    decode_base64_payload(payload)
 }
 
 mod eligibility;

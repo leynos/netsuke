@@ -7,6 +7,30 @@ use crate::ir::{Action, BuildEdge, BuildGraph, DependencyOrder};
 use anyhow::{Result, ensure};
 use camino::Utf8PathBuf;
 
+/// Assert both writers refuse `graph` with the typed eligibility error.
+///
+/// The string writer runs the preflight before path validation and the bundle
+/// writer after it, so a shape that is merely ineligible must be refused by
+/// both; only a reserved path can differ between them.
+///
+/// # Errors
+///
+/// Returns a failure when either writer accepts the graph or reports another
+/// error.
+fn ensure_both_writers_refuse(graph: &BuildGraph) -> Result<()> {
+    let direct = generate(graph).expect_err("direct generation must refuse the graph");
+    ensure!(
+        matches!(direct, NinjaGenError::HiddenOutputUnavailable { .. }),
+        "direct generation must report the eligibility error: {direct}"
+    );
+    let bundle = generate_bundle(graph).expect_err("bundle generation must refuse the graph");
+    ensure!(
+        matches!(bundle, NinjaGenError::HiddenOutputUnavailable { .. }),
+        "bundle generation must report the eligibility error: {bundle}"
+    );
+    Ok(())
+}
+
 /// A non-phony edge is refused by both writers.
 #[test]
 fn a_non_phony_edge_is_refused() -> Result<()> {
@@ -34,7 +58,7 @@ fn a_non_phony_edge_is_refused() -> Result<()> {
 
 /// A dependency-only action cannot be opted in, even on a `phony` edge.
 #[test]
-fn a_dependency_only_action_cannot_name_a_hidden_output() {
+fn a_dependency_only_action_cannot_name_a_hidden_output() -> Result<()> {
     let mut graph = BuildGraph::default();
     graph.actions.insert(
         "group".to_owned(),
@@ -48,16 +72,12 @@ fn a_dependency_only_action_cannot_name_a_hidden_output() {
         },
     );
     insert_edge(&mut graph, ActionId("group"), Output("all"), true);
-    let error = generate(&graph).expect_err("a dependency-only opt-in must be refused");
-    assert!(
-        matches!(error, NinjaGenError::HiddenOutputUnavailable { .. }),
-        "the refusal must be the typed eligibility error: {error}"
-    );
+    ensure_both_writers_refuse(&graph)?;
+    Ok(())
 }
-
 /// An edge with no output at all is refused.
 #[test]
-fn an_outputless_edge_is_refused() {
+fn an_outputless_edge_is_refused() -> Result<()> {
     let mut graph = BuildGraph::default();
     graph
         .actions
@@ -85,15 +105,16 @@ fn an_outputless_edge_is_refused() {
         ),
         "the refusal must report the empty output set: {error}"
     );
+    ensure_both_writers_refuse(&graph)?;
+    Ok(())
 }
-
 /// An implicit-only `phony` edge is refused, because its alias cannot be written.
 ///
 /// Ninja's parser rejects a `build` statement whose first output is empty, and
 /// the public alias writes the explicit list first, so an opted-in action on an
 /// edge naming only implicit outputs would emit a manifest that cannot be read.
 #[test]
-fn an_implicit_only_edge_is_refused() {
+fn an_implicit_only_edge_is_refused() -> Result<()> {
     let mut graph = BuildGraph::default();
     graph
         .actions
@@ -122,4 +143,6 @@ fn an_implicit_only_edge_is_refused() {
         ),
         "the refusal must name the implicit output: {error}"
     );
+    ensure_both_writers_refuse(&graph)?;
+    Ok(())
 }
