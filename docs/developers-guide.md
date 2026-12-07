@@ -2107,12 +2107,15 @@ targets, and the retained Makefile boundaries; this section covers the tooling.
   candidate. It fetches the exact `revision` from the GitHub `repository`
   (default `leynos/netsuke`; the canaries pass the repository the resolver
   read, so a reusable-workflow caller's candidate is reachable), verifies the
-  resolved commit, builds with `RUSTFLAGS` assigned as `make release` does, so
-  the development `mold` linker never reaches a hosted runner, and refuses a
-  binary whose `netsuke --version` differs from `expected-version`. It outputs
-  the `binary` path, `revision`, and `version`, choosing `netsuke.exe` on
-  Windows. It stays public, so a downstream project can run its own gates
-  against a candidate.
+  resolved commit, builds with `RUSTFLAGS` assigned as `make release` does, and
+  refuses a binary whose `netsuke --version` differs from `expected-version`.
+  It outputs the `binary` path, `revision`, and `version`, choosing
+  `netsuke.exe` on Windows. It stays public, so a downstream project can run
+  its own gates against a candidate. The candidate's build still links through
+  `.cargo/mold-linker`, and the `ubuntu-latest` image (26.04) ships no `mold`,
+  so the Linux `downstream-canaries` job installs the pinned `mold` through
+  `setup-rust` (`install-mold: 'true'`, the version in `tools/mold/VERSION`)
+  before the canary step.
 - `scripts/run_downstream_canary.py` runs the `generate`, `run`, and `report`
   phases. Its handlers are thin edges over pure decisions, and its siblings
   each own one concern. The runner is their only caller, so they are not a
@@ -6837,6 +6840,15 @@ fails the lint; the
 (structural pattern matching, assert messages, suppression hygiene, snapshot
 discipline, and the baseline-gated R9112/C9112 checks) need CPython 3.14 and
 run as a second pass pinned to `DF12_PYTHON_LINTS_REF`.
+
+Every Python test and lint pass uses the repository's cores. Each `pytest`
+target in the Makefile adds `pytest-xdist==3.8.0` (`PYTEST_XDIST_WITH`) and
+runs with `-n auto` (`PYTEST_XDIST_ARGS`), because serial pytest leaves most of
+a runner idle; override either variable to change the pin or the worker count.
+The Hypothesis properties in `dispatch_concurrency_test.py` set `deadline=None`
+because worker load changes their wall time. Plain Pylint runs with `-j 0`. The
+df12 pass stays serial: under `--jobs` it repeats each message once per worker
+([df12-python-lints#24](https://github.com/leynos/df12-python-lints/issues/24)).
 
 Tool versions are pinned twice by design: the Makefile defaults (`RUFF_VERSION`,
 `INTERROGATE_VERSION`, `TY_VERSION`, `PYTHON_BASELINE`) drive local runs, and
