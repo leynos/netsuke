@@ -6818,7 +6818,8 @@ fails the lint; the
 [df12-python-lints](https://github.com/leynos/df12-python-lints) messages
 (structural pattern matching, assert messages, suppression hygiene, snapshot
 discipline, and the baseline-gated R9112/C9112 checks) need CPython 3.14 and
-run as a second pass pinned to `DF12_PYTHON_LINTS_REF`.
+run as a second pass pinned to `DF12_PYTHON_LINTS_REF`, a commit that stops
+`--jobs` repeating each message once per worker. Both passes run with `-j 0`.
 
 Tool versions are pinned twice by design: the Makefile defaults (`RUFF_VERSION`,
 `INTERROGATE_VERSION`, `TY_VERSION`, `PYTHON_BASELINE`) drive local runs, and
