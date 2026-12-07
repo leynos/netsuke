@@ -148,57 +148,59 @@ fn an_implicit_only_edge_is_refused() -> Result<()> {
     Ok(())
 }
 
-/// Pin the order each writer checks an ineligible opt-in against a reserved path.
-///
-/// The string writer validates the hidden-output binding before paths and the
-/// bundle writer validates paths first, so one graph reports a different error
-/// from each. Pinning both keeps that asymmetry deliberate: swapping either
-/// order must fail here.
-#[rstest]
-#[case(".netsuke/phony/result.txt")]
-#[case(".netsuke/dyndep/result.txt")]
-#[case(".netsuke/serial/result.txt")]
-fn an_ineligible_opt_in_on_a_reserved_path_is_refused_in_writer_order(
-    #[case] reserved: &str,
-) -> Result<()> {
+/// Build one opted-in action behind one edge on a reserved output.
+fn reserved_opt_in_graph(reserved: &str, phony: bool) -> BuildGraph {
     let mut graph = BuildGraph::default();
     graph
         .actions
         .insert("publish".to_owned(), action_naming("echo hi", true));
-    insert_edge(&mut graph, ActionId("publish"), Output(reserved), false);
-    let direct = generate(&graph).expect_err("the string writer must refuse the graph");
+    insert_edge(&mut graph, ActionId("publish"), Output(reserved), phony);
+    graph
+}
+
+/// Assert a result reports the reserved-path refusal attributed to `writer`.
+fn ensure_reserved_path(writer: &str, error: &NinjaGenError) -> Result<()> {
     ensure!(
-        matches!(direct, NinjaGenError::HiddenOutputUnavailable { .. }),
-        "the string writer must report the ineligible shape before the path: {direct}"
-    );
-    let bundle = generate_bundle(&graph).expect_err("the bundle writer must refuse the graph");
-    ensure!(
-        matches!(bundle, NinjaGenError::ReservedOutputPath { .. }),
-        "the bundle writer must report the reserved path before the shape: {bundle}"
+        matches!(error, NinjaGenError::ReservedOutputPath { .. }),
+        "the {writer} must report the reserved path: {error}"
     );
     Ok(())
 }
 
-/// Refuse an eligible opt-in whose output sits in a reserved namespace.
+/// Assert a result reports the ineligible shape attributed to `writer`.
+fn ensure_ineligible_opt_in(writer: &str, error: &NinjaGenError) -> Result<()> {
+    ensure!(
+        matches!(error, NinjaGenError::HiddenOutputUnavailable { .. }),
+        "the {writer} must report the ineligible shape before the path: {error}"
+    );
+    Ok(())
+}
+
+/// Pin how each writer orders reserved paths against the opt-in preflight.
+///
+/// The string writer validates the hidden-output binding before paths and the
+/// bundle writer validates paths first, so an ineligible opt-in on a reserved
+/// path reports a different error from each. Swapping either order changes one
+/// of these rows, which is what keeps the asymmetry deliberate.
 #[rstest]
-#[case(".netsuke/phony/result.txt")]
-#[case(".netsuke/dyndep/result.txt")]
-#[case(".netsuke/serial/result.txt")]
-fn an_eligible_opt_in_on_a_reserved_path_is_refused(#[case] reserved: &str) -> Result<()> {
-    let mut graph = BuildGraph::default();
-    graph
-        .actions
-        .insert("publish".to_owned(), action_naming("echo hi", true));
-    insert_edge(&mut graph, ActionId("publish"), Output(reserved), true);
+#[case::ineligible_phony(".netsuke/phony/result.txt", false)]
+#[case::ineligible_dyndep(".netsuke/dyndep/result.txt", false)]
+#[case::ineligible_serial(".netsuke/serial/result.txt", false)]
+#[case::eligible_phony(".netsuke/phony/result.txt", true)]
+#[case::eligible_dyndep(".netsuke/dyndep/result.txt", true)]
+#[case::eligible_serial(".netsuke/serial/result.txt", true)]
+fn a_reserved_path_is_refused_in_writer_order(
+    #[case] reserved: &str,
+    #[case] eligible: bool,
+) -> Result<()> {
+    let graph = reserved_opt_in_graph(reserved, eligible);
     let direct = generate(&graph).expect_err("the string writer must refuse the graph");
-    ensure!(
-        matches!(direct, NinjaGenError::ReservedOutputPath { .. }),
-        "the string writer must report the reserved path: {direct}"
-    );
+    if eligible {
+        ensure_reserved_path("string writer", &direct)?;
+    } else {
+        ensure_ineligible_opt_in("string writer", &direct)?;
+    }
     let bundle = generate_bundle(&graph).expect_err("the bundle writer must refuse the graph");
-    ensure!(
-        matches!(bundle, NinjaGenError::ReservedOutputPath { .. }),
-        "the bundle writer must report the reserved path: {bundle}"
-    );
+    ensure_reserved_path("bundle writer", &bundle)?;
     Ok(())
 }
