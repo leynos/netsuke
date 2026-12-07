@@ -298,6 +298,10 @@ mod tests {
                     .with_arg("output", "private-output")
                     .with_arg("pool", "private-pool"),
             },
+            "hidden_output_unavailable" => NinjaGenError::HiddenOutputUnavailable {
+                action_id: "private-action".into(),
+                outputs: vec!["private-output".into()],
+            },
             _ => anyhow::bail!("unknown generation fixture category: {category}"),
         })
     }
@@ -334,6 +338,7 @@ mod tests {
     #[case::invalid_action_id_error(0, "disabled", "invalid_action_id")]
     #[case::dependency_only_error(2, "enabled", "console_dependency_only")]
     #[case::pool_conflict_error(2, "enabled", "console_pool_conflict")]
+    #[case::hidden_output_unavailable_error(0, "disabled", "hidden_output_unavailable")]
     fn generation_records_console_shape_and_bounded_outcomes(
         #[case] console_edges: usize,
         #[case] scheduling: &str,
