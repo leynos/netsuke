@@ -9,7 +9,10 @@
 
 use super::super::super::paths::{FailingPathNormalizer, FsPathNormalizer, PathNormalizer};
 use super::super::{ProjectIdentity, ProjectKey, config_discovery, first_automatic_chain};
-use crate::cli::discovery::event_assertions::{EventAssertion, capture_events, find_event};
+use super::{TestEnv, replay_events, utf8_directory};
+use crate::cli::Cli;
+use crate::cli::discovery::discover_file_layers;
+use crate::cli::discovery::event_assertions::{EventAssertion, find_event};
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use ortho_config::{
@@ -79,7 +82,7 @@ fn restricted_outcome(
     // user-scope candidate needs skipping: the walk still mirrors ortho's.
     let identity = ProjectIdentity::new(normalizer, project_key);
     first_automatic_chain(discovery, &[], identity)
-        .map(|(layers, _)| flatten(layers))
+        .map(|chain| flatten(chain.layers))
         .map_err(|error| error.to_string())
 }
 
@@ -157,27 +160,32 @@ fn malformed_configuration_matches_ortho_discovery() -> Result<()> {
     Ok(())
 }
 
-/// A discarded automatic-chain error emits one bounded telemetry event.
+/// A discarded automatic-chain error replays as one bounded telemetry event.
 ///
-/// The malformed user candidate is retained as an optional error while the
-/// system candidate loads, which is exactly the discard path the event
-/// describes. The assertions pin the bounded fields and prove the event carries
-/// neither the candidate path nor the parse-error text. Sensitivity was
-/// checked by temporarily adding the error's `Display` to the event, which
-/// makes this test fail.
+/// The first system base is malformed and the second loads, which is the
+/// reachable production discard path: the user pass finds nothing, the
+/// dependency scan supersedes the failed base, and the bounded category travels
+/// with the discovered layers until `emit_diagnostics` replays it. The
+/// assertions pin the replayed fields and prove the event carries neither the
+/// candidate path nor the parse-error text. Sensitivity was checked by
+/// temporarily adding the error's `Display` to the event, which makes this test
+/// fail.
 #[test]
-fn discarded_automatic_chain_errors_emit_a_bounded_event() -> Result<()> {
+fn discarded_automatic_chain_errors_replay_a_bounded_event() -> Result<()> {
     let temp = tempdir().context("create temp dir")?;
     let project_dir = temp.path().join("project");
-    let xdg_home = temp.path().join("xdg-home");
-    let system = temp.path().join("system");
     test_support::fs::create_dir(&project_dir).context("create project dir")?;
-    test_support::fs::create_dir_all(xdg_home.join("netsuke")).context("create xdg config dir")?;
-    let malformed = xdg_home.join("netsuke/config.toml");
-    test_support::fs::write(&malformed, "jobs = [\n").context("write malformed user config")?;
-    test_support::fs::create_dir_all(system.join("netsuke")).context("create system config dir")?;
-    test_support::fs::write(system.join("netsuke/config.toml"), "jobs = 3\n")
-        .context("write system config")?;
+    let xdg_home = temp.path().join("xdg-home");
+    test_support::fs::create_dir(&xdg_home).context("create xdg home")?;
+    let first = temp.path().join("system-first");
+    let malformed = first.join("netsuke/config.toml");
+    test_support::fs::create_dir_all(malformed.parent().context("config parent")?)
+        .context("create first system dir")?;
+    test_support::fs::write(&malformed, "jobs = [\n").context("write malformed system config")?;
+    let second = temp.path().join("system-second");
+    test_support::fs::create_dir_all(second.join("netsuke")).context("create second system dir")?;
+    test_support::fs::write(second.join("netsuke/config.toml"), "jobs = 3\n")
+        .context("write valid system config")?;
 
     // Deriving both the formatted error and its source text from the same
     // loader the walk uses keeps the absence assertions specific: a leaked
@@ -194,21 +202,25 @@ fn discarded_automatic_chain_errors_emit_a_bounded_event() -> Result<()> {
         .next()
         .context("the parse source should have text")?;
 
-    let mut env = MapEnv::new();
-    env.insert("HOME", temp.path().join("absent").into_os_string());
-    env.insert("XDG_CONFIG_HOME", xdg_home.as_os_str());
-    env.insert("XDG_CONFIG_DIRS", system.as_os_str());
-    let discovery = config_discovery(Some(&project_dir), Arc::new(env));
-    let normalizer = FsPathNormalizer;
-    let identity = ProjectIdentity::new(&normalizer, None);
-
-    let ((layers, _), events) = capture_events(|| first_automatic_chain(&discovery, &[], identity))
-        .map_err(|error| anyhow::anyhow!("restricted walk failed: {error:?}"))?;
-
+    let xdg_dirs = std::env::join_paths([&first, &second]).context("join system bases")?;
+    let env = TestEnv::default()
+        .with_var("XDG_CONFIG_HOME", xdg_home.as_os_str())
+        .with_var("XDG_CONFIG_DIRS", xdg_dirs.as_os_str());
+    let cli = Cli {
+        directory: Some(utf8_directory(&project_dir)?),
+        ..Cli::default()
+    };
+    let discovered = discover_file_layers(&cli, &env);
     ensure!(
-        !layers.is_empty(),
-        "the later system candidate should load despite the malformed user candidate"
+        discovered.first_error().is_none(),
+        "the later system candidate should load despite the malformed first one"
     );
+    ensure!(
+        !discovered.layers().is_empty(),
+        "the later system candidate should supply layers"
+    );
+
+    let events = replay_events(&discovered)?;
     let event = find_event(&events, "discarded a candidate load error")?;
     EventAssertion::new(event, &malformed).ensure_private_event_fields(&formatted_error)?;
     ensure!(
@@ -318,15 +330,15 @@ fn unresolved_candidate_chain_is_not_trusted() -> Result<()> {
     let project_key = ProjectKey::classify(&FsPathNormalizer, &project_dir.join(".netsuke.toml"));
 
     let identity = ProjectIdentity::new(&FailingPathNormalizer, Some(&project_key));
-    let (layers, is_trusted) = first_automatic_chain(&discovery, &[], identity)
+    let chain = first_automatic_chain(&discovery, &[], identity)
         .map_err(|error| anyhow::anyhow!("{error}"))?;
 
     ensure!(
-        !layers.is_empty(),
+        !chain.layers.is_empty(),
         "the operator configuration should still supply a layer"
     );
     ensure!(
-        !is_trusted,
+        !chain.is_trusted_root,
         "a candidate whose identity cannot be established must not donate operator authority"
     );
     Ok(())

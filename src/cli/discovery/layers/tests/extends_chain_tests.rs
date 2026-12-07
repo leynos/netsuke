@@ -1,8 +1,9 @@
 //! Production-discovery coverage for the upstream `extends` chain bound.
 //!
 //! The loader-level tests pin the boundary itself. These run the production
-//! automatic path, `collect_file_layers_with_normalizer_and_trace`, so the
-//! documented discovery rules are exercised where they actually apply.
+//! automatic path, `discover_file_layers`, so the documented discovery rules
+//! are exercised where they actually apply, and the discard telemetry is
+//! asserted through the deferred replay rather than at emission time.
 //!
 //! The user-scope pass runs before the dependency's scan and rejects a present
 //! but unloadable user candidate, so an overlong user chain fails rather than
@@ -10,45 +11,41 @@
 //! when the user pass finds nothing, and it walks `XDG_CONFIG_DIRS` bases in
 //! order, so a later system base can supersede an overlong earlier one.
 
-use super::super::super::paths::FsPathNormalizer;
-use super::super::collect_file_layers_with_normalizer_and_trace;
-use crate::cli::discovery::event_assertions::{capture_events, find_event};
+use super::{TestEnv, replay_events, utf8_directory};
+use crate::cli::Cli;
+use crate::cli::discovery::discover_file_layers;
+use crate::cli::discovery::event_assertions::find_event;
 use crate::cli::discovery::unit_tests::write_extends_chain;
 use anyhow::{Context, Result, ensure};
+use camino::Utf8Path;
 use cap_std::{ambient_authority, fs::Dir};
-use ortho_config::{MapEnv, MergeLayer, OrthoError, SharedEnvSource};
-use std::ffi::OsString;
-use std::sync::Arc;
+use ortho_config::OrthoError;
+use std::path::Path;
 use tempfile::tempdir;
 
 /// Open `path` as a capability directory, creating it first.
-fn config_dir(path: &std::path::Path) -> Result<Dir> {
+fn config_dir(path: &Path) -> Result<Dir> {
     test_support::fs::create_dir_all(path)
         .with_context(|| format!("create config directory {}", path.display()))?;
     Dir::open_ambient_dir(path, ambient_authority())
         .with_context(|| format!("open config directory {}", path.display()))
 }
 
-/// Build the environment the production automatic path reads.
-fn discovery_env(
-    xdg_home: &std::path::Path,
-    xdg_dirs: OsString,
-    home: &std::path::Path,
-) -> SharedEnvSource {
-    let mut env = MapEnv::new();
-    env.insert("HOME", home.as_os_str());
-    env.insert("XDG_CONFIG_HOME", xdg_home.as_os_str());
-    env.insert("XDG_CONFIG_DIRS", xdg_dirs);
-    Arc::new(env)
+/// Build discovery for an isolated project directory.
+fn automatic_cli(project: &Path) -> Result<Cli> {
+    test_support::fs::create_dir(project).context("create project directory")?;
+    Ok(Cli {
+        directory: Some(utf8_directory(project)?),
+        ..Cli::default()
+    })
 }
 
-/// Return the file name of each layered path, in merge order.
-fn layer_names(layers: &[MergeLayer<'static>]) -> Vec<String> {
-    layers
-        .iter()
-        .filter_map(|layer| layer.path())
-        .filter_map(|path| path.file_name().map(ToOwned::to_owned))
-        .collect()
+/// Build the environment the production automatic path reads.
+fn discovery_env(xdg_home: &Path, xdg_dirs: &std::ffi::OsStr, home: &Path) -> TestEnv {
+    TestEnv::default()
+        .with_var("HOME", home.as_os_str())
+        .with_var("XDG_CONFIG_HOME", xdg_home.as_os_str())
+        .with_var("XDG_CONFIG_DIRS", xdg_dirs)
 }
 
 /// An overlong user chain fails instead of falling back to a valid system file.
@@ -70,18 +67,13 @@ fn an_overlong_user_chain_fails_without_falling_back() -> Result<()> {
         .context("write valid system config")?;
     let home = temp.path().join("home");
     test_support::fs::create_dir(&home).context("create home directory")?;
-    let env_source = discovery_env(&xdg_home, system.into_os_string(), &home);
+    let env = discovery_env(&xdg_home, system.as_os_str(), &home);
+    let cli = automatic_cli(&temp.path().join("project"))?;
 
-    let (project, normalizer) = (temp.path().join("project"), FsPathNormalizer);
-    test_support::fs::create_dir(&project).context("create project dir")?;
-    let error = collect_file_layers_with_normalizer_and_trace(
-        Some(project.as_path()),
-        &normalizer,
-        env_source,
-    )
-    .1
-    .err()
-    .context("an overlong user chain should fail despite a valid system file")?;
+    let discovered = discover_file_layers(&cli, &env);
+    let error = discovered
+        .first_error()
+        .context("an overlong user chain should fail despite a valid system file")?;
 
     ensure!(
         matches!(
@@ -94,22 +86,24 @@ fn an_overlong_user_chain_fails_without_falling_back() -> Result<()> {
     Ok(())
 }
 
-/// An overlong system candidate is discarded when a later system candidate loads.
+/// An overlong system candidate is discarded for a later system candidate.
 ///
 /// The user pass finds nothing, so the dependency's scan runs over two
 /// `XDG_CONFIG_DIRS` bases. The first chain exceeds the bound and the second is
 /// valid, which is the reachable production fallback the documented rule
-/// describes. The discarded error must surface only through the bounded event.
+/// describes. The discarded category travels with the discovered layers and is
+/// replayed by the deferred trace.
 #[test]
-fn an_overlong_system_candidate_is_discarded_when_a_later_candidate_loads() -> Result<()> {
+fn an_overlong_system_candidate_is_discarded_for_a_later_one() -> Result<()> {
     let temp = tempdir().context("create temp dir")?;
     let xdg_home = temp.path().join("xdg-home");
-    test_support::fs::create_dir_all(&xdg_home).context("create xdg home")?;
+    test_support::fs::create_dir(&xdg_home).context("create xdg home")?;
     let overlong = temp.path().join("system-first");
     let overlong_dir = config_dir(&overlong.join("netsuke"))?;
     write_extends_chain(&overlong_dir, ortho_config::MAX_EXTENDS_DEPTH + 1)
         .context("write overlong system chain")?;
     let valid = temp.path().join("system-second");
+    let valid_config = valid.join("netsuke/config.toml");
     let valid_dir = config_dir(&valid.join("netsuke"))?;
     valid_dir
         .write("config.toml", b"jobs = 3\n")
@@ -117,29 +111,24 @@ fn an_overlong_system_candidate_is_discarded_when_a_later_candidate_loads() -> R
     let xdg_dirs = std::env::join_paths([&overlong, &valid]).context("join system bases")?;
     let home = temp.path().join("home");
     test_support::fs::create_dir(&home).context("create home directory")?;
-    let env_source = discovery_env(&xdg_home, xdg_dirs, &home);
+    let env = discovery_env(&xdg_home, &xdg_dirs, &home);
+    let cli = automatic_cli(&temp.path().join("project"))?;
 
-    let project = temp.path().join("project");
-    let normalizer = FsPathNormalizer;
-    test_support::fs::create_dir(&project).context("create project dir")?;
-    let ((_trace, layers), events) = capture_events(|| {
-        Ok::<_, anyhow::Error>(collect_file_layers_with_normalizer_and_trace(
-            Some(project.as_path()),
-            &normalizer,
-            env_source,
-        ))
-    })?;
-    let merge_layers: Vec<MergeLayer<'static>> = layers
-        .context("the later valid system candidate should load")?
-        .into_iter()
-        .map(|scoped| scoped.layer)
-        .collect();
-
+    let discovered = discover_file_layers(&cli, &env);
     ensure!(
-        layer_names(&merge_layers) == ["config.toml"],
-        "the later valid system candidate should be the only layer, got {:?}",
-        layer_names(&merge_layers)
+        discovered.first_error().is_none(),
+        "the later valid system candidate should load"
     );
+    let valid_utf8 = Utf8Path::from_path(&valid_config).context("system path is UTF-8")?;
+    ensure!(
+        discovered
+            .layers()
+            .iter()
+            .any(|layer| layer.path() == Some(valid_utf8)),
+        "the later valid system base should be the layer that loaded"
+    );
+
+    let events = replay_events(&discovered)?;
     let event = find_event(&events, "discarded a candidate load error")?;
     ensure!(
         event.contains("error_category=\"extends_depth\""),
@@ -170,17 +159,16 @@ fn an_overlong_project_chain_is_reported_as_the_retained_failure() -> Result<()>
     let absent = temp.path().join("absent");
     let home = temp.path().join("home");
     test_support::fs::create_dir(&home).context("create home directory")?;
-    let env_source = discovery_env(&absent, absent.join("dirs").into_os_string(), &home);
+    let env = discovery_env(&absent, absent.join("dirs").as_os_str(), &home);
+    let cli = Cli {
+        directory: Some(utf8_directory(&project)?),
+        ..Cli::default()
+    };
 
-    let normalizer = FsPathNormalizer;
-    let error = collect_file_layers_with_normalizer_and_trace(
-        Some(project.as_path()),
-        &normalizer,
-        env_source,
-    )
-    .1
-    .err()
-    .context("an overlong project chain should fail the walk")?;
+    let discovered = discover_file_layers(&cli, &env);
+    let error = discovered
+        .first_error()
+        .context("an overlong project chain should fail the walk")?;
 
     ensure!(
         matches!(

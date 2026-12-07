@@ -93,11 +93,15 @@ pub(super) fn config_discovery(
 /// `identity` pairs the project key with the resolution seam that classified it,
 /// so a candidate and the key it is compared with are resolved through the same
 /// view.
+///
+/// Nothing is logged here: discovery runs before the tracing filter is raised,
+/// so the discarded errors travel back as bounded categories and are replayed
+/// by [`AutomaticTrace::emit`].
 pub(super) fn first_automatic_chain(
     discovery: &ConfigDiscovery,
     user_candidates: &[PathBuf],
     identity: ProjectIdentity<'_>,
-) -> OrthoResult<(Vec<MergeLayer<'static>>, bool)> {
+) -> OrthoResult<AutomaticChain> {
     let mut optional_errors: Vec<Arc<OrthoError>> = Vec::new();
     for candidate in discovery.candidates() {
         if is_refused_user_candidate(identity, user_candidates, &candidate) {
@@ -105,33 +109,45 @@ pub(super) fn first_automatic_chain(
         }
         match load_config_file_as_chain(&candidate) {
             Ok(Some(chain)) => {
-                log_discarded_candidate_errors(&optional_errors);
-                let is_trusted = identity.candidate_is_trusted(&candidate);
-                return Ok((chain_layers(chain), is_trusted));
+                let is_trusted_root = identity.candidate_is_trusted(&candidate);
+                let discarded_categories = optional_errors
+                    .iter()
+                    .map(|error| super::telemetry::error_category(error.as_ref()))
+                    .collect();
+                return Ok(AutomaticChain {
+                    layers: chain_layers(chain),
+                    is_trusted_root,
+                    discarded_categories,
+                });
             }
             Ok(None) => {}
             Err(error) => optional_errors.push(error),
         }
     }
-    optional_errors
-        .into_iter()
-        .next()
-        .map_or_else(|| Ok((Vec::new(), true)), Err)
+    optional_errors.into_iter().next().map_or_else(
+        || {
+            Ok(AutomaticChain {
+                layers: Vec::new(),
+                is_trusted_root: true,
+                discarded_categories: Vec::new(),
+            })
+        },
+        Err,
+    )
 }
 
-/// Report each candidate load error a later successful candidate supersedes.
-///
-/// The event is bounded: it names only the closed error category and the
-/// automatic walk's authority, never a path or error text. Keeping the loop
-/// here also keeps the walk itself flat.
-fn log_discarded_candidate_errors(errors: &[Arc<OrthoError>]) {
-    for error in errors {
-        tracing::debug!(
-            error_category = super::telemetry::error_category(error.as_ref()),
-            authority = "automatic_chain",
-            "discarded a candidate load error because a later candidate loaded"
-        );
-    }
+/// Outcome of the restricted automatic walk.
+pub(super) struct AutomaticChain {
+    /// Layers from the first chain that loaded.
+    pub(super) layers: Vec<MergeLayer<'static>>,
+    /// Whether the root that supplied the chain may donate operator authority.
+    pub(super) is_trusted_root: bool,
+    /// Closed categories of the load errors a later chain superseded.
+    ///
+    /// The walk records the bounded category rather than the error so the
+    /// deferred trace can replay one event per discarded error without keeping
+    /// paths or error text alive.
+    pub(super) discarded_categories: Vec<&'static str>,
 }
 
 /// Report whether the scan must skip a candidate the user pass already refused.
@@ -203,6 +219,7 @@ pub(super) fn collect_file_layers_with_normalizer_and_trace(
         layers: file_layers,
         is_trusted_root,
         user_scope,
+        discarded_categories,
     } = match automatic_base_layers(directory, env_source, identity) {
         Ok(found) => found,
         // The pass failed before it reached a decision, so there is no
@@ -222,6 +239,7 @@ pub(super) fn collect_file_layers_with_normalizer_and_trace(
             AutomaticTrace::new(
                 Some(user_scope),
                 Some(ProjectScopeTrace::Included(project_trace_path)),
+                discarded_categories,
             ),
             Ok(scope_project_chain(file_layers, index)),
         );
@@ -238,7 +256,10 @@ pub(super) fn collect_file_layers_with_normalizer_and_trace(
             },
         },
     );
-    (AutomaticTrace::new(Some(user_scope), project_scope), result)
+    (
+        AutomaticTrace::new(Some(user_scope), project_scope, discarded_categories),
+        result,
+    )
 }
 
 /// Load project layers and preserve authority when operator and project paths overlap.

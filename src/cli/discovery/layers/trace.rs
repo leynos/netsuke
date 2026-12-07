@@ -76,6 +76,8 @@ pub(in crate::cli::discovery) struct AutomaticTrace {
     user_scope: Option<UserScopeTrace>,
     /// Trail of the project-scope second pass, when one ran.
     project_scope: Option<ProjectScopeTrace>,
+    /// Closed categories of load errors a later automatic candidate superseded.
+    discarded_categories: Vec<&'static str>,
 }
 
 impl AutomaticTrace {
@@ -83,20 +85,29 @@ impl AutomaticTrace {
     pub(in crate::cli::discovery) const fn new(
         user_scope: Option<UserScopeTrace>,
         project_scope: Option<ProjectScopeTrace>,
+        discarded_categories: Vec<&'static str>,
     ) -> Self {
         Self {
             user_scope,
             project_scope,
+            discarded_categories,
         }
     }
 
-    /// Emit both retained decisions without repeating discovery.
+    /// Emit every retained decision without repeating discovery.
     pub(in crate::cli::discovery) fn emit(&self) {
         if let Some(user_scope) = &self.user_scope {
             user_scope.emit();
         }
         if let Some(project_scope) = &self.project_scope {
             project_scope.emit();
+        }
+        for category in &self.discarded_categories {
+            tracing::debug!(
+                error_category = category,
+                authority = "automatic_chain",
+                "discarded a candidate load error because a later candidate loaded"
+            );
         }
     }
 }
