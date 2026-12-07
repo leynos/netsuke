@@ -41,6 +41,14 @@ pub enum NinjaGenError {
         /// Localized error message.
         message: LocalizedMessage,
     },
+    /// A translated depfile is also declared as an output of its edge.
+    #[error("action {action_id} binds a depfile that is also one of its outputs: {depfile}")]
+    DepfileDeclaredAsOutput {
+        /// Identifier of the action whose depfile translation applies.
+        action_id: String,
+        /// Depfile path the action binds.
+        depfile: String,
+    },
     /// An action built outside manifest deserialization has no command entries.
     #[error("command-list action {action_index} has no command entries")]
     EmptyCommandRecipe {

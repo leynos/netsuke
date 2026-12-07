@@ -38,6 +38,8 @@ from workflow_loading import (
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 DIRECT_RUNNER_SOURCES = (
     ("ci.build-test", "ci.yml", "build-test"),
+    ("ci.python-contracts", "ci.yml", "python-contracts"),
+    ("ci.release-admission", "ci.yml", "release-admission"),
     ("ci-windows.lint-windows", "ci-windows.yml", "lint-windows"),
     ("ci-windows.build-test-windows", "ci-windows.yml", "build-test-windows"),
     # The MSI gate selects its runner from a matrix and is expanded by
@@ -74,6 +76,8 @@ DIRECT_RUNNER_SOURCES = (
     ("workflow_name", "job_name", "expected_runner"),
     [
         ("ci.yml", "build-test", UBICLOUD_LARGE_LABEL),
+        ("ci.yml", "python-contracts", UBICLOUD_LARGE_LABEL),
+        ("ci.yml", "release-admission", UBICLOUD_LARGE_LABEL),
         ("ci-windows.yml", "lint-windows", "windows-latest"),
         ("ci-windows.yml", "build-test-windows", "windows-latest"),
         ("ci.yml", "kani-smoke", UBICLOUD_DEFAULT_LABEL),
