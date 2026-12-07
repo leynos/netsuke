@@ -743,8 +743,9 @@ lint: lint-clippy lint-whitaker lint-python github-actions-lint ## Run the Rust,
 
 lint-python: lint-workflow-scripts interrogate ## Run Ruff, Pylint, Interrogate, the df12 house lints, and ambrleaks over the Python sources
 	$(RUFF) check $(PYTHON_SOURCES)
-	# Plain Pylint runs on every core. The df12 plugin stays serial: under
-	# `--jobs` it repeats every message once per worker (df12-python-lints#24).
+	# Both Pylint passes run on every core. The df12 plugin is pinned to a
+	# revision that registers its checkers once, so `--jobs` no longer repeats
+	# a message per worker (df12-python-lints#24).
 	$(PYLINT) -j 0 $(PYLINT_TARGETS)
 	$(DF12_PYLINT) -j 0 $(PYLINT_TARGETS)
 	$(AMBRLEAKS) $(PYTHON_SOURCES)
