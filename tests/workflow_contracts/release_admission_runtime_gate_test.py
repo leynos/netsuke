@@ -166,25 +166,10 @@ def test_make_target_dry_run_has_a_valid_runtime_command() -> None:
         )
 
 
-def test_pull_request_ci_runs_runtime_tests_separately_from_workflow_contracts() -> (
-    None
-):
-    """Require CI to separate runtime and workflow-contract validation.
-
-    Notes
-    -----
-    The workflow-contract target remains an independent gate and precedes the
-    dedicated release-admission runtime target.
-    """
-    steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "build-test")
-    workflow_contracts = named_step(steps, "Workflow contract tests")
+def test_pull_request_ci_runs_the_runtime_target_in_its_own_job() -> None:
+    """Require CI to invoke the dedicated target, beside the workflow contracts."""
+    steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "release-admission")
     runtime = named_step(steps, "Release-admission runtime tests")
-    assert workflow_contracts.get("run") == "make test-workflow-contracts", (
-        "CI must retain the separate workflow-contract target"
-    )
     assert runtime.get("run") == f"make {TARGET}", (
         "CI must invoke the dedicated release-admission runtime target"
-    )
-    assert steps.index(workflow_contracts) < steps.index(runtime), (
-        "CI must run the runtime tests as their own gate after workflow contracts"
     )

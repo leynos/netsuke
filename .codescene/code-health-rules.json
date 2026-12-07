@@ -90,6 +90,36 @@
           "weight": 0.0
         }
       ]
+    },
+    {
+      "matching_content_path": "tests/recipe_characterization_tests/rows/mod.rs",
+      "matching_content_path_doc": "The typed ledger's table and its literal fact builders, used only by `tests/recipe_characterization_tests`. Every helper takes name lists as `&[&str]` because the strings are the subject matter: a row states the outputs a manifest declares, the deps it lists, and the exact command text it runs, and those literals are what the suite compares against lowering. A newtype over a name list or a command would enforce nothing \u2014 the corpus deliberately contains empty names, blank commands, and duplicated names \u2014 and would add a conversion at every one of the 88 rows. Measured rather than assumed: the module's 17 functions carry 23 parameters, 10 of them strings (43.5%); moving the builders into a submodule leaves the four lookups at 4 of 6 (67%), and typing the two name-list builders still leaves the command, description, and dep literals, so no split or wrapper reaches the 39.0% threshold. The helpers are private to the crate and reached through `ROWS`, `lookup`, and `lookup_by_path`. Reassess if the module gains production callers or a helper that takes strings for any reason other than naming test data.",
+      "rules": [
+        {
+          "name": "String Heavy Function Arguments",
+          "weight": 0.0
+        }
+      ]
+    },
+    {
+      "matching_content_path": "test_support/src/ninja_edge.rs",
+      "matching_content_path_doc": "Ninja-text lookup helpers for tests. Every function takes the generated Ninja document and the name of the edge to inspect, and the private helpers take one statement line or a token list: the text is the subject under test, because the module exists to find statements inside output a generator produced. The edge name is a manifest spelling rather than a validated identifier, so a newtype would wrap a borrowed &str without enforcing a grammar, and would add a conversion at every call site. The crate is test-only support with no production caller. Reassess if these helpers gain a non-test caller or begin validating edge names.",
+      "rules": [
+        {
+          "name": "String Heavy Function Arguments",
+          "weight": 0.0
+        }
+      ]
+    },
+    {
+      "matching_content_path": "tests/bdd/steps/ninja.rs",
+      "matching_content_path_doc": "BDD step definitions for generated Ninja output. Each #[then] step receives its Gherkin captures as &str and appends the shared TestWorld, so the string share follows the step text rather than a missing domain type: a capture is the literal output name or fragment the scenario spells, and wrapping it would put a newtype between the step's pattern and its assertion while constraining nothing. The steps only read the world's Ninja text; none performs a domain operation that a parameter object could name. Reassess if a step begins validating a captured value rather than comparing it.",
+      "rules": [
+        {
+          "name": "String Heavy Function Arguments",
+          "weight": 0.0
+        }
+      ]
     }
   ]
 }

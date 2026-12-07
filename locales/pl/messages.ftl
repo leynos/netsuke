@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Nie udało się zastosować zasad retencji wygenerowanego pliku dyndep (ścieżka: { $path }).
 runner.io.dyndep.alias = Wygenerowana ścieżka dyndep { $path } jest dowiązaniem symbolicznym, połączeniem lub nie jest katalogiem; zastąp ją prawdziwym katalogiem.
 runner.io.dyndep.open = Nie udało się otworzyć wygenerowanego katalogu dyndep { $path }.
+runner.io.phony.inspect = Nie udało się sprawdzić zarezerwowanego stanu phony (ścieżka: { $path }).
+runner.io.phony.reset = Nie udało się wyczyścić zarezerwowanego stanu phony (ścieżka: { $path }).
 cli.about = Netsuke kompiluje manifesty YAML + Jinja do planów budowania Ninja.
 cli.long_about = Netsuke przekształca manifesty YAML + Jinja w powtarzalne grafy Ninja i uruchamia Ninję z bezpiecznymi ustawieniami domyślnymi.
 cli.usage = { $usage }
@@ -239,6 +241,7 @@ ir.recipe_expansion_budget_exceeded = Rozwinięcie receptury przekroczyło budż
 
 # Błędy generowania plików Ninja.
 ninja_gen.missing_action = Brakuje działania „{ $id }”, do którego odwołuje się krawędź budowania.
+ninja_gen.invalid_action_id = Identyfikator akcji '{ $id }' nie jest prawidłową nazwą reguły Ninja; identyfikatory muszą być niepuste i mogą zawierać wyłącznie litery ASCII, cyfry oraz '_', '.' i '-'.
 ninja_gen.console_dependency_only = Krawędź budowania „{ $output }” nie może wybrać puli konsoli, ponieważ jej działanie zawiera tylko zależności.
 ninja_gen.console_pool_conflict = Krawędź budowania „{ $output }” wybiera pulę konsoli, ale jej działanie żąda niestandardowej puli „{ $pool }”.
 ninja_gen.format = Nie udało się sformatować wyjścia manifestu Ninja.

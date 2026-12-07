@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Não foi possível aplicar a retenção do ficheiro dyndep gerado em { $path }.
 runner.io.dyndep.alias = O caminho dyndep gerado { $path } é uma ligação simbólica, uma junção ou não é um diretório; substitua-o por um diretório real.
 runner.io.dyndep.open = Falha ao abrir o diretório dyndep gerado { $path }.
+runner.io.phony.inspect = Não foi possível inspecionar o estado phony reservado em { $path }.
+runner.io.phony.reset = Não foi possível limpar o estado phony reservado em { $path }.
 cli.about = O Netsuke compila manifestos YAML + Jinja em planos de compilação Ninja.
 cli.long_about = O Netsuke transforma manifestos YAML + Jinja em grafos Ninja reprodutíveis e executa o Ninja com predefinições seguras.
 cli.usage = { $usage }
@@ -238,6 +240,7 @@ ir.recipe_expansion_budget_exceeded = A expansão da receita excedeu o orçament
 
 # Erros de geração do Ninja.
 ninja_gen.missing_action = Falta a ação «{ $id }» referenciada por uma aresta de compilação.
+ninja_gen.invalid_action_id = O identificador de ação '{ $id }' não é um nome de regra Ninja válido; os identificadores devem ser não vazios e utilizar apenas letras ASCII, dígitos e '_', '.' e '-'.
 ninja_gen.console_dependency_only = A aresta de compilação «{ $output }» não pode selecionar o pool da consola porque a sua ação só declara dependências.
 ninja_gen.console_pool_conflict = A aresta de compilação «{ $output }» seleciona o pool da consola, mas a sua ação pede o pool personalizado «{ $pool }».
 ninja_gen.format = Não foi possível formatar a saída do manifesto Ninja.

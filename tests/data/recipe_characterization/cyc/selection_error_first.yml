@@ -1,0 +1,11 @@
+# A selection error precedes a cycle.
+netsuke_version: "1.0.0"
+targets:
+  - name: a
+    command: echo a
+    deps: b
+  - name: b
+    command: echo b
+    deps: a
+  - name: c
+    rule: nope

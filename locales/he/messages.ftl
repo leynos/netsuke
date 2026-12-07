@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = ‏לא ניתן להחיל את שמירת קובץ dyndep שנוצר מתחת ל־‏{ $path }.
 runner.io.dyndep.alias = הנתיב dyndep שנוצר { $path } הוא קישור סמלי, צומת או שאינו תיקייה; החלף אותו בתיקייה אמיתית.
 runner.io.dyndep.open = פתיחת תיקיית ה-dyndep שנוצרה { $path } נכשלה.
+runner.io.phony.inspect = ‏לא ניתן היה לבדוק את מצב phony השמור ב־‏{ $path }.
+runner.io.phony.reset = ‏לא ניתן היה לנקות את מצב phony השמור ב־‏{ $path }.
 cli.about = ‏Netsuke מהדר מניפסטים של YAML + Jinja לתוכניות בנייה של Ninja.
 cli.long_about = ‏Netsuke ממיר מניפסטים של YAML + Jinja לגרפים ברי‑שחזור של Ninja ומריץ את Ninja עם ברירות מחדל בטוחות.
 cli.usage = { $usage }
@@ -239,6 +241,7 @@ ir.recipe_expansion_budget_exceeded = ‏חריגת הרחבת המתכון מת
 
 # שגיאות ביצירת קובצי Ninja.
 ninja_gen.missing_action = הפעולה „{ $id }” שאליה מפנה קשת בנייה חסרה.
+ninja_gen.invalid_action_id = מזהה הפעולה '{ $id }' אינו שם כלל Ninja חוקי; מזהים חייבים להיות לא ריקים ולהשתמש רק באותיות ASCII, ספרות ו-'_', '.' ו-'-'.
 ninja_gen.console_dependency_only = ‏קשת הבנייה „{ $output }” אינה יכולה לבחור במאגר המסוף, כי הפעולה שלה כוללת תלויות בלבד.
 ninja_gen.console_pool_conflict = ‏קשת הבנייה „{ $output }” בוחרת במאגר המסוף, אך הפעולה שלה מבקשת את המאגר המותאם אישית „{ $pool }”.
 ninja_gen.format = לא ניתן היה לעצב את פלט מניפסט Ninja.

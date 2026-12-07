@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Det gick inte att behålla den genererade dyndep-filen (sökväg: { $path }).
 runner.io.dyndep.alias = Den genererade dyndep-sökvägen { $path } är en symbolisk länk, en kopplingspunkt eller inte en katalog; ersätt den med en riktig katalog.
 runner.io.dyndep.open = Det gick inte att öppna den genererade dyndep-katalogen { $path }.
+runner.io.phony.inspect = Det gick inte att inspektera det reserverade phony-tillståndet på { $path }.
+runner.io.phony.reset = Det gick inte att rensa det reserverade phony-tillståndet på { $path }.
 cli.about = Netsuke kompilerar YAML- + Jinja-manifest till Ninja-byggplaner.
 cli.long_about = Netsuke omvandlar YAML- + Jinja-manifest till reproducerbara Ninja-grafer och kör Ninja med säkra standardvärden.
 cli.usage = { $usage }
@@ -237,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = Receptutvidgningen överskred manifestets 
 
 # Fel vid generering av Ninja.
 ninja_gen.missing_action = Åtgärden ”{ $id }” som en byggkant hänvisar till saknas.
+ninja_gen.invalid_action_id = Åtgärdsidentifieraren '{ $id }' är inte ett giltigt Ninja-regelnamn; identifierare måste vara icke-tomma och får endast använda ASCII-bokstäver, siffror samt '_', '.' och '-'.
 ninja_gen.console_dependency_only = Byggkanten ”{ $output }” kan inte välja konsolpoolen eftersom åtgärden bara innehåller beroenden.
 ninja_gen.console_pool_conflict = Byggkanten ”{ $output }” väljer konsolpoolen, men åtgärden begär den anpassade poolen ”{ $pool }”.
 ninja_gen.format = Ninja-manifestets utdata kunde inte formateras.

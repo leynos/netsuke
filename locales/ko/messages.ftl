@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = { $path } 아래에 생성된 dyndep 보존을 적용하지 못했습니다.
 runner.io.dyndep.alias = 생성된 dyndep 경로 { $path }은(는) 심볼릭 링크 또는 정션이거나 디렉터리가 아닙니다. 실제 디렉터리로 바꾸세요.
 runner.io.dyndep.open = 생성된 dyndep 디렉터리 { $path }을(를) 열지 못했습니다.
+runner.io.phony.inspect = { $path }의 예약된 phony 상태를 검사하지 못했습니다.
+runner.io.phony.reset = { $path }의 예약된 phony 상태를 지우지 못했습니다.
 cli.about = Netsuke는 YAML + Jinja 매니페스트를 Ninja 빌드 계획으로 컴파일합니다.
 cli.long_about = Netsuke는 YAML + Jinja 매니페스트를 재현 가능한 Ninja 그래프로 변환한 뒤 안전한 기본값으로 Ninja를 실행합니다.
 cli.usage = { $usage }
@@ -236,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = 레시피 확장이 매니페스트 바이
 
 # Ninja 생성 오류.
 ninja_gen.missing_action = 빌드 간선이 참조하는 작업 '{ $id }'이(가) 없습니다.
+ninja_gen.invalid_action_id = 작업 식별자 '{ $id }'은(는) 유효한 Ninja 규칙 이름이 아닙니다. 식별자는 비어 있지 않아야 하며 ASCII 영문자, 숫자, '_', '.', '-'만 사용해야 합니다.
 ninja_gen.console_dependency_only = 빌드 간선 ‘{ $output }’은(는) 콘솔 풀을 선택할 수 없습니다. 작업이 종속성만으로 이루어져 있기 때문입니다.
 ninja_gen.console_pool_conflict = 빌드 간선 ‘{ $output }’은(는) 콘솔 풀을 선택하지만 작업은 사용자 지정 풀 ‘{ $pool }’을(를) 요청합니다.
 ninja_gen.format = Ninja 매니페스트 출력의 서식을 지정하지 못했습니다.

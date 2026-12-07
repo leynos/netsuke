@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = ไม่สามารถใช้การเก็บรักษา dyndep ที่สร้างขึ้นใต้ { $path } ได้
 runner.io.dyndep.alias = พาธ dyndep ที่สร้างขึ้น { $path } เป็นลิงก์สัญลักษณ์ จุดเชื่อมต่อ หรือไม่ใช่ไดเรกทอรี โปรดแทนที่ด้วยไดเรกทอรีจริง
 runner.io.dyndep.open = ไม่สามารถเปิดไดเรกทอรี dyndep ที่สร้างขึ้น { $path } ได้
+runner.io.phony.inspect = ไม่สามารถตรวจสอบสถานะ phony ที่สงวนไว้ที่ { $path } ได้
+runner.io.phony.reset = ไม่สามารถล้างสถานะ phony ที่สงวนไว้ที่ { $path } ได้
 cli.about = Netsuke คอมไพล์ไฟล์รายการ YAML + Jinja ให้เป็นแผนการสร้างของ Ninja
 cli.long_about = Netsuke แปลงไฟล์รายการ YAML + Jinja ให้เป็นกราฟ Ninja ที่สร้างซ้ำได้ แล้วเรียกใช้ Ninja ด้วยค่าเริ่มต้นที่ปลอดภัย
 cli.usage = { $usage }
@@ -236,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = การขยายสูตรเกิ
 
 # ข้อผิดพลาดในการสร้างไฟล์ Ninja
 ninja_gen.missing_action = ไม่มีการกระทำ “{ $id }” ที่เส้นเชื่อมของการสร้างอ้างถึง
+ninja_gen.invalid_action_id = ตัวระบุการกระทำ '{ $id }' ไม่ใช่ชื่อกฎ Ninja ที่ถูกต้อง ตัวระบุต้องไม่ว่างและใช้เฉพาะตัวอักษร ASCII ตัวเลข และ '_', '.' และ '-' เท่านั้น
 ninja_gen.console_dependency_only = เส้นเชื่อมของการสร้าง “{ $output }” เลือกพูลคอนโซลไม่ได้ เพราะการกระทำมีเฉพาะการพึ่งพาเท่านั้น
 ninja_gen.console_pool_conflict = เส้นเชื่อมของการสร้าง “{ $output }” เลือกพูลคอนโซล แต่การกระทำร้องขอพูลที่กำหนดเอง “{ $pool }”
 ninja_gen.format = จัดรูปแบบผลลัพธ์ของไฟล์รายการ Ninja ไม่สำเร็จ

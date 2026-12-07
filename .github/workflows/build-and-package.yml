@@ -11,8 +11,9 @@ name: Build and Package
       runner:
         description: >-
           Runner label that should execute the job. Linux callers pass a
-          Ubicloud label; Windows and macOS callers pass a GitHub-hosted one,
-          because Ubicloud offers Linux runners only.
+          Ubicloud label for a real release and a GitHub-hosted one for the
+          pull-request dry run; Windows and macOS callers pass a GitHub-hosted
+          one, because Ubicloud offers Linux runners only.
         required: true
         type: string
       target:

@@ -35,3 +35,22 @@ def test_the_loader_keeps_distinct_keys() -> None:
     assert parsed == {"on": "push", "true": 1, "jobs": {}}, (
         f"distinct keys must survive the strict loader, got {parsed!r}"
     )
+
+
+def test_a_caller_cannot_change_what_another_caller_loads() -> None:
+    """Hand each caller a private copy of a cached parse.
+
+    The parse is cached by text, so a shared result would let one contract's
+    edit change the workflow every later contract reads.
+    """
+    text = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
+    first = parse_workflow_text(text, "workflow")
+    assert isinstance(first, dict), (
+        f"the workflow must parse to a mapping, got {first!r}"
+    )
+    first["jobs"]["build"]["runs-on"] = "ubicloud-standard-4"
+    second = parse_workflow_text(text, "workflow")
+    assert second == {
+        "on": "push",
+        "jobs": {"build": {"runs-on": "ubuntu-latest"}},
+    }, f"a later load must not see an earlier caller's edit, got {second!r}"

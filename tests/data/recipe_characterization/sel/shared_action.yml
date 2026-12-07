@@ -1,0 +1,10 @@
+# Two targets select one rule and share one action.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: echo r
+targets:
+  - name: o1
+    rule: r
+  - name: o2
+    rule: r

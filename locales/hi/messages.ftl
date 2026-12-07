@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = बनाई गई dyndep को { $path } के नीचे बनाए रखने की प्रक्रिया लागू नहीं की जा सकी।
 runner.io.dyndep.alias = उत्पन्न dyndep पथ { $path } एक सांकेतिक लिंक, जंक्शन है, या निर्देशिका नहीं है; इसे वास्तविक निर्देशिका से बदलें।
 runner.io.dyndep.open = उत्पन्न dyndep निर्देशिका { $path } खोलने में विफल।
+runner.io.phony.inspect = आरक्षित phony स्थिति { $path } पर जाँची नहीं जा सकी।
+runner.io.phony.reset = आरक्षित phony स्थिति { $path } पर साफ़ नहीं की जा सकी।
 cli.about = Netsuke YAML + Jinja मैनिफ़ेस्ट को Ninja की बिल्ड योजनाओं में संकलित करता है।
 cli.long_about = Netsuke YAML + Jinja मैनिफ़ेस्ट को पुनरुत्पादनीय Ninja ग्राफ़ में बदलता है और सुरक्षित डिफ़ॉल्ट मानों के साथ Ninja चलाता है।
 cli.usage = { $usage }
@@ -237,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = रेसिपी विस्तार �
 
 # Ninja निर्माण की त्रुटियाँ।
 ninja_gen.missing_action = किसी बिल्ड किनारे द्वारा संदर्भित क्रिया “{ $id }” अनुपस्थित है।
+ninja_gen.invalid_action_id = क्रिया पहचानकर्ता '{ $id }' मान्य Ninja नियम नाम नहीं है; पहचानकर्ता रिक्त नहीं होने चाहिए और केवल ASCII अक्षर, अंक तथा '_', '.' और '-' का उपयोग करने चाहिए।
 ninja_gen.console_dependency_only = बिल्ड किनारा ‘{ $output }’ कंसोल पूल नहीं चुन सकता, क्योंकि इसकी क्रिया केवल निर्भरताएँ बताती है।
 ninja_gen.console_pool_conflict = बिल्ड किनारा ‘{ $output }’ कंसोल पूल चुनता है, लेकिन इसकी क्रिया कस्टम पूल ‘{ $pool }’ का अनुरोध करती है।
 ninja_gen.format = Ninja मैनिफ़ेस्ट का निर्गम स्वरूपित नहीं किया जा सका।

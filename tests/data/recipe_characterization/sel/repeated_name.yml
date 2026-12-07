@@ -1,0 +1,8 @@
+# A selector repeats one name; duplicates are retained.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: echo r
+targets:
+  - name: out
+    rule: [r, r]

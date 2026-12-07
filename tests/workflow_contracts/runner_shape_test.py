@@ -126,7 +126,7 @@ def test_release_linux_package_job_declares_a_timeout() -> None:
     release_workflow = load_workflow(WORKFLOW_DIR / "release.yml")
     release_job = workflow_job(release_workflow, "build-linux")
     inputs = require_mapping(release_job.get("with"), "build-linux with")
-    assert inputs.get("runner") == UBICLOUD_DEFAULT_LABEL, (
+    assert owned_runner(inputs.get("runner")) == UBICLOUD_DEFAULT_LABEL, (
         "release.yml build-linux must pass the default Ubicloud label to "
         f"build-and-package.yml, got {inputs.get('runner')!r}"
     )

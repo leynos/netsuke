@@ -1,0 +1,7 @@
+# An interior dot is ignored when comparing outputs.
+netsuke_version: "1.0.0"
+targets:
+  - name: x/out
+    command: echo 1
+  - name: x/./out
+    command: echo 2

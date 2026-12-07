@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = ‏ تعذّر تطبيق الاحتفاظ بـ dyndep المُنشأ أسفل ‏{ $path }.
 runner.io.dyndep.alias = مسار dyndep المُنشأ { $path } هو رابط رمزي أو نقطة وصل أو ليس دليلاً؛ استبدله بدليل حقيقي.
 runner.io.dyndep.open = تعذّر فتح دليل dyndep المُنشأ { $path }.
+runner.io.phony.inspect = ‏ تعذّر فحص حالة phony المحجوزة في ‏{ $path }.
+runner.io.phony.reset = ‏ تعذّر مسح حالة phony المحجوزة في ‏{ $path }.
 cli.about = يصرّف Netsuke بيانات YAML + Jinja إلى خطط بناء بصيغة Ninja.
 cli.long_about = يحوّل Netsuke بيانات YAML + Jinja إلى رسوم Ninja قابلة لإعادة الإنتاج، ثم ينفّذ Ninja بإعدادات افتراضية آمنة.
 cli.usage = { $usage }
@@ -241,6 +243,7 @@ ir.recipe_expansion_budget_exceeded = ‏تجاوز توسيع الوصفة مي
 
 # أخطاء توليد ملفات Ninja.
 ninja_gen.missing_action = الإجراء «{ $id }» الذي تشير إليه حافة بناء مفقود.
+ninja_gen.invalid_action_id = معرّف الإجراء «{ $id }» ليس اسم قاعدة ‏Ninja صالحًا؛ يجب أن تكون المعرّفات غير فارغة وأن تستخدم فقط أحرف وأرقام ‏ASCII و‏'_' و‏'.' و‏'-'.
 ninja_gen.console_dependency_only = ‏لا يمكن لحافة البناء «{ $output }» اختيار مجموعة وحدة التحكم لأن إجراءها يقتصر على التبعيات.
 ninja_gen.console_pool_conflict = ‏تختار حافة البناء «{ $output }» مجموعة وحدة التحكم، لكن إجراءها يطلب مجموعة مخصصة «{ $pool }».
 ninja_gen.format = تعذّر تنسيق مخرجات ملف بيانات Ninja.

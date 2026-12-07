@@ -1,0 +1,7 @@
+# A dependency-only entry produces several outputs.
+netsuke_version: "1.0.0"
+targets:
+  - name: [agg, agg2]
+    deps: x
+  - name: x
+    command: echo x

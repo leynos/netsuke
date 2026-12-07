@@ -121,6 +121,8 @@ define_keys! {
     RUNNER_IO_DYNDEP_RETENTION => "runner.io.dyndep.retention",
     RUNNER_IO_DYNDEP_ALIAS => "runner.io.dyndep.alias",
     RUNNER_IO_DYNDEP_OPEN => "runner.io.dyndep.open",
+    RUNNER_IO_PHONY_INSPECT => "runner.io.phony.inspect",
+    RUNNER_IO_PHONY_RESET => "runner.io.phony.reset",
     IR_RULE_NOT_FOUND => "ir.rule_not_found",
     IR_MULTIPLE_RULES => "ir.multiple_rules",
     IR_MULTIPLE_RULES_TRUNCATED => "ir.multiple_rules_truncated",
@@ -153,6 +155,7 @@ define_keys! {
     IR_AMBIGUOUS_SUBSTITUTION_BOUNDARY => "ir.ambiguous_substitution_boundary",
     IR_UNFINISHED_POWER_SHELL_REGION => "ir.unfinished_power_shell_region",
     NINJA_GEN_MISSING_ACTION => "ninja_gen.missing_action",
+    NINJA_GEN_INVALID_ACTION_ID => "ninja_gen.invalid_action_id",
     NINJA_GEN_CONSOLE_DEPENDENCY_ONLY => "ninja_gen.console_dependency_only",
     NINJA_GEN_CONSOLE_POOL_CONFLICT => "ninja_gen.console_pool_conflict",
     NINJA_GEN_FORMAT => "ninja_gen.format",
@@ -378,3 +381,4 @@ define_keys! {
     CONFIG_DISCOVERY_PRESENT_WITHOUT_LAYER => "config.discovery.present_without_layer",
     CONFIG_DISCOVERY_INSPECTION_FAILED => "config.discovery.inspection_failed",
 }
+// weave: run 'weave explain src/localization/keys.rs' for per-hunk detail, 'weave check' to verify your resolution

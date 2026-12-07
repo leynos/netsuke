@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = Luodun dyndep-tiedoston säilytystä sijainnissa { $path } ei voitu ottaa käyttöön.
 runner.io.dyndep.alias = Luotu dyndep-polku { $path } on symbolinen linkki, liitoskohta tai ei hakemisto; korvaa se oikealla hakemistolla.
 runner.io.dyndep.open = Luodun dyndep-hakemiston { $path } avaaminen epäonnistui.
+runner.io.phony.inspect = Varatun phony-tilan tarkistaminen polussa { $path } epäonnistui.
+runner.io.phony.reset = Varatun phony-tilan tyhjentäminen polussa { $path } epäonnistui.
 cli.about = Netsuke kääntää YAML- ja Jinja-manifestit Ninja-koontisuunnitelmiksi.
 cli.long_about = Netsuke muuntaa YAML- ja Jinja-manifestit toistettaviksi Ninja-graafeiksi ja suorittaa Ninjan turvallisin oletusasetuksin.
 cli.usage = { $usage }
@@ -237,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = Reseptin laajennus ylitti manifestin tavub
 
 # Ninja-generoinnin virheet.
 ninja_gen.missing_action = Toiminto ”{ $id }”, johon koontikaari viittaa, puuttuu.
+ninja_gen.invalid_action_id = Toiminnon tunniste '{ $id }' ei ole kelvollinen Ninja-säännön nimi; tunnisteiden on oltava ei-tyhjiä ja käytettävä vain ASCII-kirjaimia, numeroita sekä merkkejä '_', '.' ja '-'.
 ninja_gen.console_dependency_only = Koontikaari ”{ $output }” ei voi valita konsolipoolia, koska sen toiminto sisältää vain riippuvuuksia.
 ninja_gen.console_pool_conflict = Koontikaari ”{ $output }” valitsee konsolipoolin, mutta sen toiminto pyytää mukautettua poolia ”{ $pool }”.
 ninja_gen.format = Ninja-manifestin tulostetta ei voitu muotoilla.

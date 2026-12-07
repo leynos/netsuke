@@ -269,7 +269,7 @@ def test_python_quality_targets_run_the_pinned_local_commands() -> None:
     expected_commands = {
         "lint-python": (
             "$(RUFF) check $(PYTHON_SOURCES)",
-            "$(PYLINT) $(PYLINT_TARGETS)",
+            "$(PYLINT) -j 0 $(PYLINT_TARGETS)",
             "$(DF12_PYLINT) $(PYLINT_TARGETS)",
             "$(AMBRLEAKS) $(PYTHON_SOURCES)",
         ),

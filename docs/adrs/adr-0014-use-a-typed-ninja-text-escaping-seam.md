@@ -51,6 +51,13 @@ Netsuke uses a private typed conversion at the Ninja writer boundary:
   because Ninja's path grammar cannot represent it. A dollar or colon is also
   rejected, even though Ninja can escape both; Netsuke has not adopted that
   part of the path grammar, and supporting it is separate work.
+- Action identifiers are validated rather than escaped. Ninja parses a rule
+  name with its `ReadIdent` grammar `[a-zA-Z0-9_.-]+` and defines no escape
+  syntax inside a rule name, so every `BuildGraph.actions` key and every
+  `BuildEdge.action_id` is checked before any output is written. A
+  non-conforming identifier is rejected with `NinjaGenError::InvalidActionId`
+  rather than rewritten to a generated name, which keeps rule names, snapshots,
+  and determinism unchanged for supported graphs.
 - A script uses substitution-only lowering, preserving script syntax such as
   heredocs. A Netsuke placeholder found inside backticks is rejected with a
   typed IR diagnostic rather than silently reaching the shell unlowered.
@@ -62,8 +69,12 @@ Netsuke uses a private typed conversion at the Ninja writer boundary:
 - **Ordering by construction:** the conversion accepts only completed shell
   text from the action writer, leaving no API that accepts pre-lowered manifest
   text or a `NinjaValue` for a second conversion.
-- **Safe failure:** an unsupported path or control character is reported
-  before an ambiguous or injectable `build.ninja` file is produced.
+- **No rule-name escaping:** Ninja offers no escape syntax inside a rule name,
+  unlike a path or binding value, so validation is the only safe representation
+  choice at that seam.
+- **Safe failure:** an unsupported path, action identifier, or control
+  character is reported before an ambiguous or injectable `build.ninja` file is
+  produced.
 - **Author ergonomics:** manifest authors use ordinary shell syntax without
   learning Ninja's escaping rules.
 
@@ -79,6 +90,10 @@ Netsuke uses a private typed conversion at the Ninja writer boundary:
   escape for it. Other Ninja-special characters are rejected rather than
   supported by partial escaping; expanding the accepted path grammar is
   separate work.
+- A programmatic `BuildGraph` caller must supply action identifiers matching
+  `[a-zA-Z0-9_.-]+`. Manifest lowering already generates conforming lowercase
+  SHA-256 hashes. Identifier rejection runs before any output, so a caller
+  cannot receive a partially written plan from that check.
 - A manifest description that contained a Ninja variable reference no longer
   expands. `description: CC $out` now emits `CC $$out`, so Ninja prints the
   literal text `CC $out` instead of the output path. The metadata decision
@@ -143,3 +158,11 @@ also reversed: after the `ShellText` to `NinjaValue` conversion doubles their
 dollars, those names correctly reach the shell as variables. The `ShellText` /
 `NinjaValue` seam and the `{{ ins }}` / `{{ outs }}` marker contract remain
 unchanged.
+
+2026-12-04 — Action identifiers joined the seam's scope. The writer treated
+caller-selected `BuildGraph.actions` keys and `BuildEdge.action_id` values as
+Ninja syntax, so a statement delimiter could change the generated plan. Ninja
+has no escape syntax for rule names, so the generator now validates every
+identifier against `ReadIdent`'s `[a-zA-Z0-9_.-]+` before writing anything and
+rejects non-conforming input with `NinjaGenError::InvalidActionId`. Manifest
+hash identifiers already conform, so supported output is unchanged.

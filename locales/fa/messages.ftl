@@ -3,6 +3,8 @@
 runner.io.dyndep.retention = ‏ اعمال نگه‌داری dyndep تولیدشده در زیر ‏{ $path } ممکن نبود.
 runner.io.dyndep.alias = مسیر dyndep تولیدشده { $path } یک پیوند نمادین یا نقطه اتصال است، یا پوشه نیست؛ آن را با یک پوشه واقعی جایگزین کنید.
 runner.io.dyndep.open = باز کردن پوشه dyndep تولیدشده { $path } ناموفق بود.
+runner.io.phony.inspect = ‏ بررسی وضعیت phony رزروشده در ‏{ $path } ممکن نبود.
+runner.io.phony.reset = ‏ پاک‌کردن وضعیت phony رزروشده در ‏{ $path } ممکن نبود.
 cli.about = ‏Netsuke مانیفست‌های YAML + Jinja را به طرح‌های ساخت Ninja ترجمه می‌کند.
 cli.long_about = ‏Netsuke مانیفست‌های YAML + Jinja را به گراف‌های تکرارپذیر Ninja تبدیل می‌کند و Ninja را با پیش‌فرض‌های ایمن اجرا می‌کند.
 cli.usage = { $usage }
@@ -237,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = ‏گسترش دستور از بودجهٔ
 
 # خطاهای تولید پرونده‌های Ninja.
 ninja_gen.missing_action = کنش «{ $id }» که یک یال ساخت به آن ارجاع می‌دهد وجود ندارد.
+ninja_gen.invalid_action_id = شناسه کنش '{ $id }' نام قاعده معتبر Ninja نیست؛ شناسه‌ها باید غیرخالی باشند و فقط از حروف و ارقام ASCII و '_'، '.' و '-' استفاده کنند.
 ninja_gen.console_dependency_only = ‏یال ساخت «{ $output }» نمی‌تواند مخزن کنسول را انتخاب کند، زیرا کنش آن فقط شامل وابستگی‌هاست.
 ninja_gen.console_pool_conflict = ‏یال ساخت «{ $output }» مخزن کنسول را انتخاب می‌کند، اما کنش آن مخزن سفارشی «{ $pool }» را درخواست می‌کند.
 ninja_gen.format = قالب‌بندی خروجی مانیفست Ninja ممکن نشد.

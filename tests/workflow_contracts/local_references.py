@@ -9,6 +9,7 @@ Run via ``make test-workflow-contracts``.
 """
 
 import dataclasses
+import functools
 import re
 import typing as typ
 from pathlib import Path
@@ -267,6 +268,12 @@ def _action_is_referenced(text: str, action_path: str) -> bool:
     return re.search(rf"(?<![\w.-]){reference}(?![\w./\\-])", text) is not None
 
 
+@functools.cache
+def _stem(script_path: str) -> str:
+    """Return a script's file stem; cached because the scan asks it ~600k times."""
+    return Path(script_path).stem
+
+
 def _script_is_referenced(source: ReferenceSource, script_path: str) -> bool:
     """Match a filename, path or heuristic Python import form.
 
@@ -278,6 +285,12 @@ def _script_is_referenced(source: ReferenceSource, script_path: str) -> bool:
     bool
         Whether the source references the inventoried script.
     """
+    # Every form below, a path, a file name or an import, contains the script's
+    # stem, so a source without it cannot reference the script. Checking that
+    # first spares the regex scan of every source for every script, which
+    # otherwise took minutes under the whole inventory.
+    if _stem(script_path) not in source.text:
+        return False
     if source.working_directory is not None and relative_script_is_referenced(
         source, script_path
     ):

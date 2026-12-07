@@ -1,0 +1,10 @@
+# A plural selector precedes a later delegating selection.
+netsuke_version: "1.0.0"
+rules:
+  - name: a
+    rule: b
+  - name: b
+    command: echo b
+targets:
+  - name: out
+    rule: [a, b]

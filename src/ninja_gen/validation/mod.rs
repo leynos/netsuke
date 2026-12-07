@@ -1,4 +1,8 @@
-//! Validate recipes and metadata before Ninja rendering.
+//! Validate action identifiers, recipes, and metadata before Ninja rendering.
+
+mod action_id;
+
+pub(super) use action_id::validate_action_ids;
 
 use super::command_list::{CommandListEntry, CommandListEntryError, command_list_entry_error};
 use super::{CONSOLE_POOL, NinjaGenError, RecipeShell, escape::validate_ninja_value};

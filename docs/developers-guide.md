@@ -1501,6 +1501,23 @@ rendering, current-shell state sharing, and failure attribution. The focused
 rendering, lowering, Ninja-generation, and real-Ninja integration tests are the
 behavioural contract for these boundaries.
 
+### Ninja action identifiers
+
+`src/ninja_gen/validation/action_id.rs` owns `validate_action_ids`, the
+graph-wide check that every `BuildGraph.actions` key and every
+`BuildEdge.action_id` matches Ninja's `ReadIdent` grammar `[a-zA-Z0-9_.-]+`.
+Both generation entry points call it before writing headers, rules, edges, or
+dyndep sidecars; a non-conforming identifier returns
+`NinjaGenError::InvalidActionId`. Manifest lowering emits conforming lowercase
+SHA-256 keys, so only a programmatic `BuildGraph` caller can encounter the
+rejection. The identifier also forms the PowerShell response-file suffix
+`$out.netsuke-{id}.ps1`, and the grammar keeps that suffix path-safe. An
+executable action keyed `phony` passes the grammar but emits a rule Ninja
+rejects as a duplicate of its built-in rule; that pre-existing collision is
+tracked in #1252. Dependency-only `phony` actions emit no rule and use the
+built-in rule. Update the design contract in `docs/netsuke-design.md` §5.4 and
+ADR-0014 when the accepted grammar changes.
+
 ### Ninja text-escaping seam
 
 The seam is owned by `src/ninja_gen_escape.rs`. The Ninja action writer may
@@ -1607,12 +1624,216 @@ edge-level `description`. Named-rule metadata remains on the rule, where its
 description continues to control progress.
 
 `src/ninja_gen/edge_metadata.rs` owns the shared action lookup, rule-name
-selection, `restat` value and escaped progress description for generated edges.
-Its only callers are `generate_into_with_shell` and
-`EdgeRenderer::render_edge`; each passes the graph edge and the localizer
-resolved once for generation, then forwards the returned metadata to
-`DisplayEdge`. Keep action identity, command text, named-rule metadata and
-Ninja text emission outside this helper.
+selection, `restat` value, escaped progress description, and the phony/always
+classification for generated edges. Its only callers are
+`generate_into_with_shell` and `EdgeRenderer::render_edge`; each passes the
+graph edge and the localizer resolved once for generation, then forwards the
+returned metadata to `DisplayEdge`. Keep action identity, command text,
+named-rule metadata and Ninja text emission outside this helper.
+
+`EdgeClass` and `classify` are the classification itself: `DependencyOnly`,
+`Executable`, and `ExecutablePhony`, chosen from the edge and whether its
+recipe is empty. `classify` gives the dependency-only answer precedence over the
+`phony` flag, so an aggregate that declares `phony: true` without a recipe
+stays a plain phony line rather than acquiring a hidden output.
+`is_executable_phony` is the same question exposed to its own module, and is
+what `output_dirs` and the dyndep staging consult; do not re-derive the
+classification at a call site.
+
+Identity derivation has one owner. `content_digest(schema, content)` in
+`src/ninja_gen/dyndep/staging.rs` is the crate-visible, schema-tagged SHA-256
+helper. Its callers are `force_run.rs` (tag `netsuke-phony-v1`),
+`output_dirs/mod.rs` (tag `netsuke-phony-dir-v1`, used for both the node and
+the rule name), and `sidecar_digest` in the same file (tag `DYNDEP_SCHEMA`). A
+new digest must use a new schema tag: the tag is what keeps two identities that
+happen to hash the same content apart, so reusing one silently couples two
+unrelated names. `serial_gate_paths(edge)` in the same module returns one gate
+path per implicit dependency, in index order; only `output_dirs` calls it, and
+only for a staged serial edge, so the preparation edge names the gates the
+recipe statement names instead of the raw list the dyndep sidecars reveal late.
+
+`.codescene/code-health-rules.json` carries two exemptions, for
+`test_support/src/ninja_edge.rs` and `tests/bdd/steps/ninja.rs`. Both waive the
+String Heavy Function Arguments rule, and each entry's
+`matching_content_path_doc` records the reason and the condition that would
+retire it. Read the exemption before adding a third: it exists because the
+subject is Ninja text a test inspects, not because the rule is inconvenient.
+
+### Phony and always lowering
+
+`src/ninja_gen/force_run.rs` owns the reserved force node, the hidden-output
+identity, the graph-level predicate that decides whether the force statement is
+needed, and the statement itself. Three shapes come out of the classification,
+and each is deliberate:
+
+- A **dependency-only** edge is unchanged: a rule-less `build all: phony | dep`
+  line, whatever the edge's own `phony` flag says.
+- An **executable phony** edge moves its recipe onto
+  `.netsuke/phony/edge-<digest>` and republishes its declared names as
+  `build <name>: phony <hidden>`. The alias carries the implicit outputs; the
+  hidden statement carries the recipe, its `description` and `pool`, and no
+  `restat`, because the hidden path is never written.
+- An **always, non-phony** edge keeps its declared output and gains
+  `.netsuke/phony/force` as a render-time implicit dependency, retaining the
+  edge-level `restat` so an unchanged output still prunes dependants.
+
+`write_force_statement` emits `build .netsuke/phony/force: phony` once, after
+the rules and before the first edge, and only when some rendered edge consumes
+it. Both emission paths call it, so the bundle and the string generator agree
+byte for byte; a test asserts that agreement, and another asserts that a graph
+using neither flag keeps its previous bytes. The hidden identity hashes the
+explicit then implicit outputs under the schema tag `netsuke-phony-v1`, with
+NUL-separated paths and a `U+0001` group separator; path validation already
+rejects those characters, so the encoding cannot be forged. Never add the force
+node or a hidden output to the default targets, and never reuse the namespace
+for a user-visible path. See
+[ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md).
+
+A fixed case is the readable example of each shape;
+`tests/ninja_phony_lowering_property_tests.rs` carries the combinatorial claim.
+It generates graphs whose action names, output names, commands, `restat` flags,
+`phony` and `always` flags, input lists and edge counts all vary, then requires
+that every rotation and the reversal of the edge set render identically, that
+hidden identities stay distinct, that exactly the forced edges name the force
+node, and that `restat` is cleared on a hidden statement and retained on an
+`always` edge unless its rule already declares it. Extend the properties when a
+new flag feeds the classification; keep the fixed cases for the statement
+shapes a reader can check by eye.
+
+`tests/phony_always_runtime_tests.rs` drives those shapes through the `netsuke`
+CLI against a real Ninja, with `tests/phony_runtime/mod.rs` supplying the
+shared workspace, manifest fixtures, and child environment. Scenarios assert
+observable effects rather than generated text. The child gets a cleared
+environment with `PATH`, `NETSUKE_NINJA`, and an English locale pinned, so a
+host locale cannot change a diagnostic a scenario asserts on.
+
+Clearing the force node belongs to the command layer, not to generation.
+`src/runner/phony_state/reset.rs` opens the working directory, verifies that
+`.netsuke` and `.netsuke/phony` are real directories without following a link,
+and removes whatever occupies `force`, returning a `ResetOutcome` rather than
+logging; the caller reports a removal. `netsuke generate` leaves the path
+alone: writing the plan never removes the node, though the command does
+materialize dyndep sidecars. The reservation check in
+`src/ninja_gen/reserved_paths/mod.rs` is pure for the same reason: it folds the
+graph's own spelling and reads nothing from disk. It also folds ASCII case,
+because a case-insensitive volume treats `.NETSUKE/PHONY` as the reserved tree;
+refusing a case variant on a case-sensitive volume is the fail-closed side of
+that trade. Namespace constants live there alone, and `force_run.rs` and
+`dyndep/staging.rs` import them.
+
+A spelling that needs the working directory cannot be judged by generation, so
+the build command judges it before it publishes a dyndep sidecar, prunes an
+obsolete one, or writes anything else. The refusal covers all three reserved
+namespaces, because the rule is the one reservation, not a phony-only check.
+`GeneratedNinjaWithTargets` carries `BuildParts`, whose `declared_paths` field
+collects every path the graph named, and
+`phony_state::refuse_reserved_declarations` resolves each against the canonical
+working directory: the longest existing ancestor is canonicalized and the
+components that do not exist yet are folded onto it. The selected `--file`
+manifest is checked with them, because it is a path the build owns even though
+the manifest does not declare it. That catches an absolute path, a `..` path
+that leaves the workspace and returns, and a symbolic-link alias, each of which
+names a declared output that a reset or a generated node would otherwise
+occupy. A dangling link is resolved to the path a write through it would
+create, with link traversal bounded; a chain past the bound fails closed. The
+check runs unconditionally, before the force-node reset and before Ninja reads
+the build file, because a first build must refuse as firmly as a later one; a
+check that ran only once `.netsuke` existed would accept a reserved spelling on
+a clean workspace and fail every build after it. Its success value,
+`ReservedStateChecked`, is the only proof `reset_force_node`,
+`materialize_dyndep_bundle`, and `prune_dyndep_bundle` accept, so neither the
+destructive half nor a publication step can run without the refusal; the proof
+records the workspace it judged and the paths it checked, and each step
+re-verifies that workspace and re-checks those paths, so a proof from another
+workspace cannot authorize a write or a removal.
+`tests/reserved_state_proof_ui_tests.rs` pins the proof by compiling fixtures:
+the proof's fields are private, and the reset and publication each take the
+proof argument.
+
+`src/runner/phony_state/` splits the work by question. `workspace.rs` resolves
+the working directory once, into a canonical `Utf8Path` and a `Dir` handle, and
+`execute_build` passes that one value to the refusal, the reset, and the child
+process: `ninja_process_options_in` writes the resolved path into
+`NinjaProcessOptions.working_dir`, so Ninja starts in the directory the refusal
+judged even when the `-C` spelling is a link retargeted after resolution. The
+Ninja tool path opens its own verified directory and binds it the same way.
+`policy.rs` owns the refusal, its proof, and the verification the reset runs.
+`resolve.rs::resolves_into_reserved_state` answers whether one spelling reaches
+reserved state. It judges the spelling as written first: the filesystem reading
+follows a link before applying `..`, the folded reading answers for components
+that do not exist yet, and every existing ancestor is checked so a path that
+passes through the namespace and leaves it again is still refused. It then
+cancels `.` and `..` lexically, the way Ninja does, because Ninja removes a
+`..` against a component that need not exist, and judges that spelling the same
+way. It reports every canonicalization failure other than an absent component
+rather than folding the failure into "not reserved": a permission or
+symbolic-link error must stop the build, because a guard that failed open would
+delete the output it exists to protect. Resolution only reads; the removal
+always goes through the verified namespace handles. A refused build reports the
+same reservation diagnostic generation uses, because it is the same rule.
+Publication, pruning, and the reset are sequenced by
+`refuse_publish_prune_and_reset` in `src/runner/generated_state.rs`, which
+`execute_build` in `src/runner/mod.rs` calls once, so the order is a named
+function rather than a set of comments; the publication lease it returns stays
+alive until Ninja exits.
+
+Preparing the declared outputs' directories is generated work, not
+command-layer work. Ninja creates the parent directories of the outputs on an
+edge it is about to run, and the hidden statement names only
+`.netsuke/phony/edge-*`, so a phony recipe writing `build/report` would find no
+`build/` on a clean workspace. `src/ninja_gen/output_dirs/mod.rs` therefore
+emits one preparation edge per distinct declared-output parent, and the recipe
+statement lists those nodes after `||` as order-only dependencies. Order-only
+is deliberate: the directory must exist before the recipe runs without the
+directory's absence making the recipe permanently dirty on its own. Three
+properties of the emission matter when changing it. The preparation edge takes
+the recipe's own `inputs`, `implicit_deps` and `order_only_deps` as its normal
+inputs, because Ninja does not order an order-only dependency after the edge's
+other prerequisites; a prerequisite that creates the same directory with a
+non-idempotent `mkdir` therefore still runs first. In the `implicit_deps` role,
+a staged serial edge contributes the same gates the recipe statement names
+rather than the raw dependency list: the raw list is revealed late through the
+dyndep sidecars, so naming it here would expose it immediately and let a later
+stage start while an earlier one still runs.
+`tests/phony_always_runtime_tests/serial_output.rs` proves the ordering with a
+real Ninja. The node's identity is content-addressed over the edge's hidden
+output and the directory, so two recipes sharing a directory share one rule but
+keep distinct nodes. The node is never created, which Ninja reads as
+permanently out of date, so the idempotent command reruns on every build that
+reaches it and a directory deleted since the last build returns; Ninja neither
+warns about the missing output nor cleans it. An edge that is not executable
+`phony`, and an output whose parent is the working directory itself, emit
+nothing, so graphs without a nested phony output keep their previous bytes.
+`ninja_gen::edge_metadata::is_executable_phony` answers the classification
+question, because that module owns which edges are lowered. The generated
+`mkdir` runs in the same shell and interpreter transport as a manifest recipe,
+so quoting and PowerShell encoding have one owner rather than a second, weaker
+encoder in the runner.
+
+A `depfile` on an executable phony edge is a rule binding, so the hidden
+statement inherits it. Makefile-style loading accepts a depfile only when its
+first target equals the edge's first output, now the hidden path, and no recipe
+can name that path: `{{ outs }}` is lowered from the declared names and `$out`
+is a literal shell variable. `edge_metadata::for_edge` therefore sets
+`translated_deps = Some("gcc")` for an executable phony edge whose action binds
+a `depfile` and no `deps_format`, and `DisplayEdge` writes that as a
+statement-level `deps = gcc` on the hidden statement. Ninja then records the
+depfile's inputs in its dependency log against the hidden output and orders
+them on later builds. An action that binds `deps` itself keeps that rule
+binding and receives no statement-level override, and a plain edge needs no
+translation because its statement still names the declared output. The
+`recipe_written` suite in `tests/ninja_phony_depfile_tests/` pins both routes
+with a real Ninja: a recipe-written depfile with `deps = gcc`, and the same
+recipe with no binding, each records its input against the hidden output and
+orders the producer on the next build. The crate-root suite pins the
+consequence: a depfile that exists before the recipe runs is not consulted at
+scan time, so it cannot order the producer until a successful run records it.
+First-build discovery from a pre-seeded depfile, and a hidden-output API for
+recipes that want to write one, are deferred to #1179 and #1226.
+`tests/ninja_phony_lowering_tests.rs` pins the emitted binding and that a plain
+edge does not gain one. The manifest loader never sets `Action.depfile` or
+`Action.deps_format` in beta4, so only programmatic IR construction reaches the
+binding.
 
 ## Adding a lint rule
 
@@ -2516,31 +2737,34 @@ one writer, and pull requests restore without publishing.
 
 Lanes do not share one shape. Each declares its vCPU count once and derives
 every worker bound from that single number, and
-`tests/workflow_contracts/runner_placement_test.py` holds the flags equal to
-the declared count, so a shape change cannot leave an oversubscribed job behind.
+`tests/workflow_contracts/runner_shape_test.py` holds the flags equal to the
+declared count, so a shape change cannot leave an oversubscribed job behind.
 
 Table: CI lane runner shapes and concurrency settings.
 
-| Lane                                  | Runner                            | Concurrency configuration                                                        |
-| ------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
-| `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                |
-| `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                   |
-| `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                             |
-| `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204` | `BUILD_JOBS=-j 2`                                                                |
-| `release.yml` `build-linux`           | `ubicloud-standard-2-ubuntu-2404` | caller-selected packaging runner; no sccache                                     |
-| `ci-windows.yml` `lint-windows`       | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4` |
-| `ci-windows.yml` `build-test-windows` | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4` |
+| Lane                                  | Runner                            | Concurrency configuration                                                                |
+| ------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
+| `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                        |
+| `ci.yml` `python-contracts`           | `ubicloud-standard-4-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                                   |
+| `ci.yml` `release-admission`          | `ubicloud-standard-4-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                                   |
+| `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                           |
+| `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                                     |
+| `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204` | `BUILD_JOBS=-j 2`                                                                        |
+| `release.yml` `build-linux`           | `ubicloud-standard-2-ubuntu-2404` | caller-selected packaging runner, `ubuntu-24.04` on the pull-request dry run; no sccache |
+| `ci-windows.yml` `lint-windows`       | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4`         |
+| `ci-windows.yml` `build-test-windows` | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4`         |
 
 #### The fork arm on the pull-request lanes
 
-A pull request from a fork cannot obtain a Ubicloud runner, so the three lanes
-that serve pull requests, `build-test`, `kani-smoke`, and `netsukefile`, name
-their runner through an expression rather than a label. A pull request
-Dependabot opened takes the same hosted arm: hosted minutes cost nothing on a
-public repository, and Dependabot opens many pull requests, which therefore
-build cold. The expression tests the pull request's author, not `github.actor`,
-because the actor is whoever triggered the run, so a person pushing to a
-Dependabot branch would flip the runner:
+A pull request from a fork cannot obtain a Ubicloud runner, so the five lanes
+that serve pull requests on Ubicloud, `build-test`, `python-contracts`,
+`release-admission`, `kani-smoke`, and `netsukefile`, name their runner through
+an expression rather than a label. A pull request Dependabot opened takes the
+same hosted arm: hosted minutes cost nothing on a public repository, and
+Dependabot opens many pull requests, which therefore build cold. The expression
+tests the pull request's author, not `github.actor`, because the actor is
+whoever triggered the run, so a person pushing to a Dependabot branch would
+flip the runner:
 
 ```yaml
 runs-on: >-
@@ -2557,11 +2781,15 @@ Two of those lanes also serve `push`. No second condition is needed: on a push
 the pull-request properties are empty strings (falsy), so the expression takes
 the Ubicloud arm.
 
+The `default-features` lane is not a required check and nothing needs it, so it
+runs on `ubuntu-latest` outright and has no arm to pin.
+
 The fork arm is pinned per lane rather than shared, and `FORK_FALLBACK_RUNNERS`
 in `tests/workflow_contracts/fork_fallback.py` records which label each takes.
-`build-test` and `kani-smoke` fall back to `ubuntu-latest`; `netsukefile` falls
-back to `ubuntu-22.04`, because that lane exists for Ubuntu 22.04's older glibc
-and keeps `NETSUKE_RUNNER_IMAGE: ubuntu2204`. A fork's pull request sent to
+`build-test`, `python-contracts`, `release-admission` and `kani-smoke` fall
+back to `ubuntu-latest`; `netsukefile` falls back to `ubuntu-22.04`, because
+that lane exists for Ubuntu 22.04's older glibc and keeps
+`NETSUKE_RUNNER_IMAGE: ubuntu2204`. A fork's pull request sent to
 `ubuntu-latest` would run on a newer image, so the one regression the lane
 exists to catch would pass the required check and appear only after merge. The
 mapping is proved by a mutation that sends `netsukefile` to `ubuntu-latest`:
@@ -2594,16 +2822,24 @@ earlier step failed: a fallback skips the report in both states, and every
 other case runs it.
 
 Every other Ubicloud lane keeps its plain label, and the contract asserts that
-too, so the expression does not spread by imitation. `coverage-upload` is push
-and dispatch only. Both jobs in `coverage-pr-submit.yml` trigger on
-`workflow_run`, which runs in this repository's context whatever the
-originating pull request was, so no fork ever selects their runner.
-`release.yml` `build-linux` is called rather than triggered.
+too, so the expression does not spread by imitation. The one exception is
+`release.yml` `build-linux`, whose `runner` input is a second expression-based
+choice: `needs.metadata.outputs.dry_run == 'true'` selects `ubuntu-24.04` for
+the pull-request dry run and `ubicloud-standard-2-ubuntu-2404` for a real
+release. `coverage-upload` is push and dispatch only. Both jobs in
+`coverage-pr-submit.yml` trigger on `workflow_run`, which runs in this
+repository's context whatever the originating pull request was, so no fork ever
+selects their runner. `release.yml` `build-linux` is called rather than
+triggered.
 
 The table above records the runner this repository's own branches get. Every
 rule that sizes a lane reads that arm, through `owned_runner` in
 `tests/workflow_contracts/fork_fallback.py`: a fork's run is a GitHub-hosted
-fallback whose shape the worker bounds deliberately do not govern.
+fallback whose shape the worker bounds deliberately do not govern. For
+`build-linux`, `owned_runner` also resolves the dry-run arm through
+`dry_run_runner_arms` in `tests/workflow_contracts/actions_expressions.py`, and
+`tests/workflow_contracts/release_dry_run_runner_test.py` holds the dry-run
+runner contract.
 
 Keep the continuation at the same indent as the first line. A more-indented
 line inside a folded scalar keeps its break, so the expression arrives with a
@@ -5551,10 +5787,11 @@ the suites import their modules by bare name.
 suite, the workflow contracts under `tests/workflow_contracts`, and a selected
 set of `scripts/tests` modules including the release helpers. Among those
 contracts, `release_publication_test` pins the target's command line, the CI
-step that invokes it, that step's position after the workflow-contract gate,
-and — the check that closes the real hazard — that no `scripts/tests` module is
-left uncollected by any recipe. A suite nothing collects passes `make test`,
-passes review, and reports nothing.
+step that invokes it in `build-test` (the workflow-contract gate it once
+followed now runs in `python-contracts`, so no order is pinned), and — the
+check that closes the real hazard — that no `scripts/tests` module is left
+uncollected by any recipe. A suite nothing collects passes `make test`, passes
+review, and reports nothing.
 
 ## GitHub Actions runner placement
 
@@ -5566,22 +5803,24 @@ shape would buy nothing and Ubicloud has no single-vCPU option to buy it with.
 
 Table: runner placement for every repository-owned job.
 
-| Workflow and job                             | Runner                            | Reason                                  |
-| -------------------------------------------- | --------------------------------- | --------------------------------------- |
-| `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404` | Linux merge gate, escalated on evidence |
-| `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404` | Linux merge gate                        |
-| `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404` | Same instrumented workload as the gate  |
-| `netsukefile-test.yml` `netsukefile`         | `ubicloud-standard-2-ubuntu-2204` | Deliberate Ubuntu 22.04 compatibility   |
-| `release.yml` `build-linux`                  | `ubicloud-standard-2-ubuntu-2404` | Linux packaging and the dry-run gate    |
-| `ci-windows.yml` `lint-windows`              | `windows-latest`                  | No Ubicloud Windows image               |
-| `ci-windows.yml` `build-test-windows`        | `windows-latest`                  | No Ubicloud Windows image               |
-| `release.yml` `build-windows`                | `windows-latest`                  | No Ubicloud Windows image               |
-| `release.yml` `windows-native-recipe-smoke`  | `windows-latest`                  | No Ubicloud Windows image               |
-| `release.yml` `build-macos` (x86_64)         | `macos-15-intel`                  | No Ubicloud macOS image                 |
-| `release.yml` `build-macos` (aarch64)        | `macos-15`                        | No Ubicloud macOS image                 |
-| `release.yml` `metadata`                     | `ubuntu-latest`                   | API-bound administrative job            |
-| `release.yml` `release`                      | `ubuntu-latest`                   | API-bound publication job               |
-| `delayed-pr-comment.yml` `delay_and_comment` | `ubuntu-latest`                   | Not developer-blocking                  |
+| Workflow and job                             | Runner                            | Reason                                           |
+| -------------------------------------------- | --------------------------------- | ------------------------------------------------ |
+| `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404` | Linux merge gate, escalated on evidence          |
+| `ci.yml` `python-contracts`                  | `ubicloud-standard-4-ubuntu-2404` | Pure Python suites, no compile                   |
+| `ci.yml` `release-admission`                 | `ubicloud-standard-4-ubuntu-2404` | Pure Python suites, no compile                   |
+| `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404` | Linux merge gate                                 |
+| `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404` | Same instrumented workload as the gate           |
+| `netsukefile-test.yml` `netsukefile`         | `ubicloud-standard-2-ubuntu-2204` | Deliberate Ubuntu 22.04 compatibility            |
+| `release.yml` `build-linux`                  | `ubicloud-standard-2-ubuntu-2404` | Linux packaging; the dry run uses `ubuntu-24.04` |
+| `ci-windows.yml` `lint-windows`              | `windows-latest`                  | No Ubicloud Windows image                        |
+| `ci-windows.yml` `build-test-windows`        | `windows-latest`                  | No Ubicloud Windows image                        |
+| `release.yml` `build-windows`                | `windows-latest`                  | No Ubicloud Windows image                        |
+| `release.yml` `windows-native-recipe-smoke`  | `windows-latest`                  | No Ubicloud Windows image                        |
+| `release.yml` `build-macos` (x86_64)         | `macos-15-intel`                  | No Ubicloud macOS image                          |
+| `release.yml` `build-macos` (aarch64)        | `macos-15`                        | No Ubicloud macOS image                          |
+| `release.yml` `metadata`                     | `ubuntu-latest`                   | API-bound administrative job                     |
+| `release.yml` `release`                      | `ubuntu-latest`                   | API-bound publication job                        |
+| `delayed-pr-comment.yml` `delay_and_comment` | `ubuntu-latest`                   | Not developer-blocking                           |
 
 `ubicloud-standard-2` alone would also select Ubuntu 24.04 today, but naming
 the image keeps a change to Ubicloud's default from silently moving compiled
@@ -5691,8 +5930,13 @@ The workflow contract tests in `tests/workflow_contracts/` hold these
 placement, ownership, and setup-order boundaries. Test-only pure validators
 live in `runner_placement_invariants.py`; checked-in workflow tests and bounded
 Hypothesis properties share them, and production code must not import them.
-Placement lives in `runner_placement_test.py` and the shapes jobs are sized to
-in `runner_shape_test.py`, which also holds the memory measurement that lets an
+Runner labels are not pinned by a test, including the `runner` input that
+`release.yml` passes to `build-linux` and `build-windows`: a table of per-job
+labels only restated the workflows and failed on every deliberate change. What
+stays checked is behaviour: the setup order in `runner_placement_test.py`, the
+fork arm in `fork_fallback_test.py`, the actionlint registry in
+`runner_registry_test.py`, and the shapes jobs are sized to in
+`runner_shape_test.py`, which also holds the memory measurement that lets an
 escalation be reviewed.
 
 ### Cancelling superseded pull-request runs
@@ -6039,12 +6283,15 @@ not need. `release-dry-run.yml` calls `release.yml` and forwards none, because
 `release.yml` reads only `secrets.GITHUB_TOKEN`, which a called workflow has
 without being forwarded it.
 
-Every contract reads workflows through `_WorkflowLoader` in
-`tests/workflow_contracts/workflow_loading.py`. It refuses a mapping that
-repeats a key, rather than keeping the last value as PyYAML does. A job that
-declared `runs-on` twice would otherwise read as whichever label came second,
-and a paid label in the first half would escape every placement contract.
-GitHub rejects such a workflow anyway, so the refusal costs nothing.
+Every contract reads workflows through `WorkflowLoader` in
+`tests/workflow_contracts/workflow_yaml_loader.py`, driven by
+`tests/workflow_contracts/workflow_loading.py`, which also caches each parse by
+text and hands every caller its own deep copy, so one test's edits never reach
+another. The loader refuses a mapping that repeats a key, rather than keeping
+the last value as PyYAML does. A job that declared `runs-on` twice would
+otherwise read as whichever label came second, and a paid label in the first
+half would escape every placement contract. GitHub rejects such a workflow
+anyway, so the refusal costs nothing.
 
 `make test` runs the non-doctest suite through
 [cargo-nextest](https://nexte.st/) and the doctests separately. CI pins the
@@ -6622,6 +6869,13 @@ semantics. The CI evidence JSONL snapshot test follows this boundary for saved
 inputs and its schema projection; these helpers are not a collector API.
 
 ### Release-admission runtime tests
+
+Pull-request CI runs this target in its own `release-admission` job, and
+`make test-workflow-contracts` in `python-contracts`, rather than in
+`build-test`. Both are pure Python and read the repository's files, so each job
+needs only `make`, `uv` and `git`. They run beside the Rust lane and each other
+on the four-vCPU x64 shape, because xdist scales with cores and each takes
+about a minute there.
 
 `make test-release-admission` is the runtime gate for the release-admission
 Python gate. It uses the repository's Python 3.14 baseline and provisions
@@ -9388,7 +9642,9 @@ checks that `Cargo.toml` still declares `[package.metadata.kani.flags]`,
 `unexpected_cfgs`, and `check-cfg = ["cfg(kani)"]`, and that the Makefile still
 provides the `kani-ir` alias.
 
-The same test module invokes `rustc` directly for two small UI snippets:
+The same test module compiles its fixtures through
+`test_support::ui_fixture::compile_fixture` with the shared Kani check-cfg
+arguments, rather than invoking `rustc` itself:
 
 - `tests/ui/cfg_kani_compile_pass.rs` must compile with
   `--check-cfg=cfg(kani) -Dunexpected-cfgs`.
@@ -10187,6 +10443,62 @@ provisions `pytest`, `pyyaml`, `hypothesis`, and `cmd-mox==0.2.0` through
 `uv run --with`, so `uv` is the only prerequisite and no virtual environment
 needs creating by hand.
 
+### Recipe and declaration characterization
+
+`tests/recipe_characterization_tests.rs` records what lowering does with every
+shape of recipe and declaration, and separately what phases 26 and 27 must do
+with it. Roadmap task 26.1.2 added it so that the representation change in 26.2
+can tell a preserved behaviour from an accident.
+
+The corpus is `tests/data/recipe_characterization/`, one manifest per case in
+seven family directories: `sel` (rule selection), `miss` (missing references),
+`del` (delegation), `cyc` (prerequisite cycles), `dup` (duplicate outputs and
+rule names), `dep` (dependency-only entries), and `var` (command, script, and
+selector forms). A manifest is a case by construction: the runner is driven by
+`#[files]`, so adding a file adds a test, and `corpus_files_match_ledger_rows`
+requires the ledger to keep up.
+
+The ledger in `tests/recipe_characterization_tests/rows/` states two things per
+row and keeps them apart. `observed` is what lowering does today. `intent` is
+one of:
+
+- `Preserve`: the observed outcome is the contract.
+- `Replace`: a named roadmap task must change it to a stated outcome; every
+  such row names task 26.2.2 and the error ADR-0089 specifies.
+- `Hold`: phases 26 and 27 must not change it, it is not endorsed, and a named
+  issue decides it. Each `Hold` names issue #1231, #1232, #1233, or #1234 and
+  task 26.3.2 as its forced review.
+
+`tests/recipe_characterization_tests/selection_model.rs` is an independent
+model of selection and error order, written from the ExecPlan's specification
+and sharing no import with `netsuke::ir`. It finds the winning rule by reverse
+linear search where production uses a map, duplicates by pairwise comparison
+where production uses an index, and cycles by removing unblocked entries where
+production uses a depth-first search. Agreement is therefore corroboration. Do
+not rebuild it on production's data structures, and do not add a second
+classifier or selection model: extend these.
+
+Re-use policy: the corpus manifests are shared test data and any suite may read
+them. The ledger, observation, and model are private to the crate. If a later
+task needs `observe` from another crate, move it to `test_support` in that task
+with its own review.
+
+Retirement rule: a `Replace` row may change only to `Preserve` of its recorded
+replacement, and any other outcome needs an ADR amendment first. A `Hold` row
+changes only when its issue closes with a decision. In the commit that
+implements `RuleDelegationUnsupported`, task 26.2.2 retires every `Replace`
+row, points `lowering_agrees_with_the_selection_model` at the intended outcome,
+retires the observed-outcome model and `L-ERASE`, and replaces the delegation
+scenario in `tests/features/recipe_characterization.feature`.
+
+`Action.recipe` is read at three places, and retyping it means editing all
+three and no ledger row: `observation::recipe_fact`, which records what an edge
+runs; `observation::has_unresolved_recipe`, which recognizes the delegation
+state for the emission probe; and `tests/bdd/steps/recipe_characterization.rs`'s
+`recipe_for`, the behavioural suite's one reader. `relation_property_tests`
+compares recipes only through `Debug`, so it needs no edit beyond the type
+deriving `Debug`. Task 26.2.1 should expect exactly that surface.
+
 ### RFC 0006 standard-library coverage contract
 
 `tests/rfc_stdlib_coverage_tests.rs` runs seven repository checks:
@@ -10555,11 +10867,12 @@ whole-manifest scope are recorded in
 with more than one dependency. It produces a `GeneratedNinja` bundle: the main
 build-file text plus immutable, content-addressed `GeneratedDyndep` sidecars.
 The generated phony gates live under `.netsuke/serial`; sidecars live under
-`.netsuke/dyndep`. Those are reserved graph namespaces, validated before
-generation. User graph paths in outputs, inputs, implicit dependencies, and
-order-only dependencies cannot use either namespace. A string-only generator
-must return `DyndepFilesRequired` for a graph that needs sidecars rather than
-returning an incomplete build file.
+`.netsuke/dyndep`; the hidden outputs and force node of `phony` and `always`
+lowering live under `.netsuke/phony`. Those are reserved graph namespaces,
+validated before generation. User graph paths in outputs, inputs, implicit
+dependencies, and order-only dependencies cannot use any of them. A string-only
+generator must return `DyndepFilesRequired` for a graph that needs sidecars
+rather than returning an incomplete build file.
 
 Generated bundles need Ninja 1.10 or newer only when a serial direct-dependency
 list has at least two items and therefore needs staged ordering; parallel lists
@@ -10590,10 +10903,15 @@ pins the crashing shape end to end. See
 
 `GeneratedNinja` is the query-command boundary: generation may construct and
 return it, but it must not publish any filesystem state.
-`src/runner/dyndep/publication.rs` owns the `materialize_dyndep_bundle`
-command, which every `build`, `clean`, and `generate` boundary must call before
-writing or invoking the main file. That command opens the effective
-working-directory capability and injects it into
+`src/runner/dyndep/publication.rs` owns the `materialize_dyndep_bundle` and
+`prune_dyndep_bundle` commands, which every `build`, `clean`, and `generate`
+boundary must call before writing or invoking the main file. Both take the
+caller's resolved `Workspace` and the reservation refusal's
+`ReservedStateChecked` proof, and both re-verify the proof before touching
+generated state, so a publishing command cannot write into a workspace the
+refusal did not judge. Every command path runs the refusal first: `build`
+through `refuse_publish_prune_and_reset`, and `generate` and the Ninja tool
+path before they publish. Each injects the directory handle into
 `src/runner/process/dyndep/files/mod.rs`, which owns atomic sidecar writes and
 content verification. The materializer may only use that injected `Dir`; it
 must not inspect CLI state or reopen ambient authority. It verifies existing
@@ -11902,6 +12220,21 @@ claim to model arbitrary scheduler or filesystem interleavings. The fallible
 `test_support::fs::inspect_path` probe treats `NotFound` as absence and
 propagates every other metadata error.
 
+### `test_support::ninja`
+
+`test_support::ninja::resolve_ninja_program` (`test_support/src/ninja.rs`)
+returns the absolute path of the first executable `ninja` on the ambient
+`PATH`, or `None` when none is found. It is the test-side resolver, distinct
+from the production `src/runner/process/ninja/program.rs` seam. Tests use the
+resolved path so that the probe which decides whether a Ninja-backed test can
+run and the child process that test launches normally select the same
+executable: both walk `PATH` with the same directory rule. On Windows the join
+adds no platform suffix, so a `PATH` holding only `ninja.exe` resolves to
+`None`; the probe then falls back to the bare name and can succeed where a
+caller that requires the resolved path reports an error. Invoke it only from
+tests and test-support code; production code must resolve Ninja through its own
+injected seam.
+
 ### `test_support::ninja_script`
 
 `test_support::ninja_script::write_fake_ninja_script` writes a small fake Ninja
@@ -12018,9 +12351,71 @@ for an ordinary edge. The property test in
 and synthetic-gate assertions. Keep this helper within test-support and test
 code; it does not parse general Ninja syntax.
 
+`test_support::ninja_edge::edge_build_line` returns the generated `build`
+statement that carries an output's dependencies after following one `phony`
+alias hop. An executable `phony` edge renders as an alias over a hidden output,
+so a test written against the manifest name must assert on the hidden
+statement; this helper performs that lookup once so callers do not each
+re-implement it. It returns borrowed text from the generated file, so a failure
+message can quote the exact statement. Permitted call sites are test-support
+and test code only, and it does not parse general Ninja syntax.
+
 The local `edge_factory` fixture in `src/ninja_gen/tests/console.rs` constructs
 parallel, single-output edges for console generator tests. Keep it within that
 module; other graph shapes use their own fixtures.
+
+### `test_support::ui_fixture`
+
+`test_support::ui_fixture::compile_fixture` (`test_support/src/ui_fixture.rs`)
+compiles one checked-in `tests/ui` fixture with the workspace compiler, and
+`test_support::ui_fixture::stderr` decodes its diagnostics for an assertion
+message. The Rust compiler is the `RUSTC` value read through the injected
+`mockable::Env` seam, defaulting to `rustc` on `PATH`, so the helper follows
+the repository's environment policy rather than reading the process
+environment. Each compilation is bounded by `COMPILE_DEADLINE` from
+`test_support::bounded_process`.
+
+A suite supplies only its fixture, the output path, and any extra compiler
+arguments; it does not construct a `Command`, choose a deadline, or decode
+stderr itself. `tests/kani_cfg_ui_tests.rs`,
+`tests/ninja_gen_escape_ui_tests.rs`, and
+`tests/reserved_state_proof_ui_tests.rs` are the current callers. Fixtures are
+compiled as standalone binaries with no dependencies on this workspace, so a
+compile-time contract can be checked without building the crate it describes.
+
+Because a fixture is standalone, it pins the diagnostic shape it declares, not
+the production API it describes: a fixture that mirrors a crate-private type
+still compiles after that type changes. Production API contracts need an
+in-crate assertion. `tests/reserved_state_proof_ui_tests.rs` covers the
+diagnostic shape of the reservation proof, and the real signature is pinned by
+`the_reset_signature_requires_the_proof` in
+`src/runner/phony_state/tests/mod.rs`, which is the check to extend when the
+reset's inputs change.
+
+### `runner::path_helpers`
+
+`src/runner/path_helpers.rs` owns how a command turns the selected working
+directory into a path or a handle. `selected_directory` is the single reading of
+`-C`/`--directory`: it returns the configured directory or `.`, and no other
+module re-derives it.
+
+`open_directory` canonicalizes one directory and opens it through a capability
+handle, returning both. `Workspace::open` in `src/runner/phony_state/` wraps
+it, and `Workspace::resolve` applies it to the selected directory.
+
+Every command resolves one `Workspace` and hands it to every step that touches
+generated state: the reservation refusal, dyndep publication and pruning, and
+the force-node reset all use that value's handle, so a `-C` symlink retargeted
+mid-command cannot move one step to a directory another never judged. Ninja
+itself is launched with that workspace's canonical path, because the process
+API takes a path rather than a capability handle; a link retargeted after the
+refusal therefore cannot move the child process either. The handle bounds
+Netsuke's own generated-state work, and the bound path keeps Ninja in the
+directory the refusal judged.
+
+Keep manifest resolution (`resolve_manifest_path`), output-path resolution
+(`resolve_output_path`), and the manifest-existence check in this module too,
+so the runner's path arithmetic has one home.
 
 ### Temporary Ninja build files
 

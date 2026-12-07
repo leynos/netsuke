@@ -166,6 +166,10 @@ PUBLIC_GIT_SOURCE_ENV = env -u GIT_EXEC_PATH GIT_CONFIG_COUNT=0
 # build-and-package.yml; the workflow contract tests hold the Makefile and CI
 # in sync.
 PYTHON_BASELINE ?= 3.14
+# Every pytest suite here runs under pytest-xdist: serial pytest leaves most of
+# a paid runner's cores idle. `-n auto` sizes the pool to the runner.
+PYTEST_XDIST_WITH ?= --with pytest-xdist==3.8.0
+PYTEST_XDIST_ARGS ?= -n auto
 COVERAGE_ARTIFACT_DIR ?= coverage-artifact
 # Pin Ruff so `make` invokes the same version everywhere; floating the version
 # causes version-skew lint failures because rule sets differ between releases.
@@ -416,13 +420,13 @@ test-mutation-selection: check-build-tools | fetch ## Verify the ordinary lane's
 test-workflow-contracts: ## Validate the CV-005 contracts and the GitHub Actions workflow contracts
 	$(CV005_CONTRACTS) check --repository .
 	$(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with 'pytest>=8' --with 'pyyaml>=6' --with 'hypothesis>=6' \
+		--with 'pytest>=8' $(PYTEST_XDIST_WITH) --with 'pyyaml>=6' --with 'hypothesis>=6' \
 		--with 'cmd-mox==0.2.0' --with 'cuprum==0.1.0' \
-		--with 'cyclopts==4.25.3' pytest tests/workflow_contracts -q --doctest-modules
+		--with 'cyclopts==4.25.3' pytest $(PYTEST_XDIST_ARGS) tests/workflow_contracts -q --doctest-modules
 	PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with 'pytest>=8' --with 'hypothesis>=6' --with 'cmd-mox==0.2.0' \
+		--with 'pytest>=8' $(PYTEST_XDIST_WITH) --with 'hypothesis>=6' --with 'cmd-mox==0.2.0' \
 		--with 'cyclopts>=4.25.3,<5' --with 'cuprum>=0.1.0,<0.2.0' \
-		pytest scripts/tests/test_authorize_release_writes.py \
+		pytest $(PYTEST_XDIST_ARGS) scripts/tests/test_authorize_release_writes.py \
 			scripts/tests/test_ensure_draft_release.py \
 			scripts/tests/test_install_orthohelp.py \
 			scripts/tests/test_release_write_policy.py \
@@ -437,14 +441,14 @@ test-workflow-contracts: ## Validate the CV-005 contracts and the GitHub Actions
 
 test-windows-msi-release-rank: ## Validate Windows MSI release-rank parsing
 	@PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with pytest==9.0.2 --with hypothesis==6.151.9 \
-		python -m pytest scripts/tests/test_windows_msi_release_rank.py
+		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with hypothesis==6.151.9 \
+		python -m pytest $(PYTEST_XDIST_ARGS) scripts/tests/test_windows_msi_release_rank.py
 
 test-release-admission: ## Validate the release-admission runtime contract
 	@PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with pytest==9.0.2 --with hypothesis==6.151.9 \
+		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with hypothesis==6.151.9 \
 		--with 'cmd-mox==0.2.0' --with 'cuprum==0.1.0' --with 'cyclopts==4.25.3' \
-		python -m pytest scripts/tests/test_release_admission_metrics.py \
+		python -m pytest $(PYTEST_XDIST_ARGS) scripts/tests/test_release_admission_metrics.py \
 		scripts/tests/test_release_admission_attribution_properties.py \
 		scripts/tests/test_release_admission_run_head_properties.py \
 		scripts/tests/test_release_admission_metric_failures.py \
@@ -476,8 +480,8 @@ test-release-admission: ## Validate the release-admission runtime contract
 
 test-downstream-canary: ## Validate the downstream migration-canary tooling
 	@PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with pytest==9.0.2 --with hypothesis==6.151.9 --with 'cuprum==0.1.0' \
-		python -m pytest \
+		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with hypothesis==6.151.9 --with 'cuprum==0.1.0' \
+		python -m pytest $(PYTEST_XDIST_ARGS) \
 		scripts/tests/test_resolve_release_candidate.py \
 		scripts/tests/test_release_candidate_properties.py \
 		scripts/tests/test_downstream_canary_properties.py \
@@ -495,22 +499,22 @@ test-downstream-canary: ## Validate the downstream migration-canary tooling
 
 test-coverage-artifact: ## Test hostile LCOV artefact validation
 	@PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with pytest==9.0.2 python -m pytest scripts/tests/test_validate_coverage_artifact.py \
+		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) python -m pytest $(PYTEST_XDIST_ARGS) scripts/tests/test_validate_coverage_artifact.py \
 		scripts/tests/test_validate_coverage_archive.py -c /dev/null --rootdir=. \
 		-p no:cacheprovider
 
 test-linux-package-metadata: ## Test Linux package metadata reading and validation
 	@PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with pytest==9.0.2 --with hypothesis==6.151.9 python -m pytest \
+		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with hypothesis==6.151.9 python -m pytest $(PYTEST_XDIST_ARGS) \
 		scripts/tests/test_cargo_package_metadata.py \
 		scripts/tests/test_validate_linux_package_metadata.py -c /dev/null --rootdir=. \
 		-p no:cacheprovider
 
 test-ci-scripts: ## Test the CI helper scripts under scripts/ci with pytest and cmd-mox
 	@PYTHONPATH=scripts/ci:scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with pytest==9.0.2 --with cmd-mox==0.2.0 --with hypothesis==6.151.9 \
+		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with cmd-mox==0.2.0 --with hypothesis==6.151.9 \
 		$(CI_SCRIPT_DEPS) \
-		python -m pytest -p cmd_mox.pytest_plugin \
+		python -m pytest $(PYTEST_XDIST_ARGS) -p cmd_mox.pytest_plugin \
 		scripts/tests/test_ci_archive.py \
 		scripts/tests/test_ci_containment.py \
 		scripts/tests/test_ci_discard_instrumented_tree.py \
@@ -524,8 +528,8 @@ test-ci-scripts: ## Test the CI helper scripts under scripts/ci with pytest and 
 
 test-prover-tools-integration: ## Exercise the pinned prover-tools Verus CLI with a fake verifier
 	@PROVER_TOOLS="$(PROVER_TOOLS)" $(UV_ENV) $(UV) run --no-project \
-		--python $(PYTHON_BASELINE) --with pytest==9.0.2 --with hypothesis==6.151.9 \
-		python -m pytest scripts/tests/test_prover_tools_integration.py -q \
+		--python $(PYTHON_BASELINE) --with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with hypothesis==6.151.9 \
+		python -m pytest $(PYTEST_XDIST_ARGS) scripts/tests/test_prover_tools_integration.py -q \
 		-c /dev/null --rootdir=. -p no:cacheprovider
 
 # Release-policy modules receive names, digests, mappings, or typed transport
@@ -544,10 +548,10 @@ test-prover-tools-integration: ## Exercise the pinned prover-tools Verus CLI wit
 # adapter runs on, not whichever release a range resolves to next.
 test-release-publication: ## Test release-candidate identity and staged inventory exactness
 	@PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with pytest==9.0.2 --with hypothesis==6.151.9 \
+		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with hypothesis==6.151.9 \
 		--with cmd-mox==0.2.0 --with 'cuprum==0.1.0' \
 		--with 'cyclopts==4.25.3' \
-		--with 'pyyaml>=6' python -m pytest \
+		--with 'pyyaml>=6' python -m pytest $(PYTEST_XDIST_ARGS) \
 		scripts/tests/test_crates_io_candidate_action.py \
 		scripts/tests/test_crates_io_candidate_archive_properties.py \
 		scripts/tests/test_crates_io_candidate_cli.py \
@@ -739,7 +743,9 @@ lint: lint-clippy lint-whitaker lint-python github-actions-lint ## Run the Rust,
 
 lint-python: lint-workflow-scripts interrogate ## Run Ruff, Pylint, Interrogate, the df12 house lints, and ambrleaks over the Python sources
 	$(RUFF) check $(PYTHON_SOURCES)
-	$(PYLINT) $(PYLINT_TARGETS)
+	# Plain Pylint runs on every core. The df12 plugin stays serial: under
+	# `--jobs` it repeats every message once per worker (df12-python-lints#24).
+	$(PYLINT) -j 0 $(PYLINT_TARGETS)
 	$(DF12_PYLINT) $(PYLINT_TARGETS)
 	$(AMBRLEAKS) $(PYTHON_SOURCES)
 
@@ -821,8 +827,8 @@ doc-coverage: doc-coverage-test ## Verify aggregate Rustdoc doc-comment coverage
 
 doc-coverage-test: ## Run documentation-coverage pytest modules
 	@PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		--with pytest==9.0.2 --with pytest-cov==7.0.0 --with 'hypothesis>=6' \
-		python -m pytest scripts/tests/test_doc_coverage_model.py \
+		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with pytest-cov==7.0.0 --with 'hypothesis>=6' \
+		python -m pytest $(PYTEST_XDIST_ARGS) scripts/tests/test_doc_coverage_model.py \
 		scripts/tests/test_doc_coverage_cargo.py \
 		scripts/tests/test_doc_coverage_cargo_payload.py \
 		scripts/tests/test_doc_coverage_runner.py \

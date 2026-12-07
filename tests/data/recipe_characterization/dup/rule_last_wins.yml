@@ -1,0 +1,10 @@
+# Two rules share a name; the last declaration is the rule.
+netsuke_version: "1.0.0"
+rules:
+  - name: r
+    command: echo first
+  - name: r
+    command: echo second
+targets:
+  - name: out
+    rule: r
