@@ -7,7 +7,7 @@
 //! pin the generated text without creating such a directory on disk.
 
 use super::super::write_rule;
-use crate::ninja_gen::{InterpreterBinding, RecipeShell};
+use crate::ninja_gen::{InterpreterBinding, RecipeInterpreter, RecipeShell};
 use camino::{Utf8Path, Utf8PathBuf};
 
 /// Long enough that the encoded script passes any Windows command-line limit.
@@ -18,8 +18,7 @@ fn rendered_rule(directory: &Utf8Path) -> String {
     let mut out = String::new();
     write_rule(
         &mut out,
-        RecipeShell::PowerShell,
-        InterpreterBinding::InspectionOnly,
+        RecipeInterpreter::new(RecipeShell::PowerShell, InterpreterBinding::InspectionOnly),
         directory,
     )
     .expect("the fixture rule should render");

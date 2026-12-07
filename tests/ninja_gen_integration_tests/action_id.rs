@@ -53,6 +53,7 @@ fn action_id_graph(action_id: ActionId<'_>, command: RecipeCommand<'_>) -> Resul
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     graph.insert_edge(BuildEdge {

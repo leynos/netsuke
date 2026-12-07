@@ -213,15 +213,19 @@ pub(super) fn action_strategy() -> impl Strategy<Value = Action> {
         prop::option::of("[a-z]{0,8}"),
         prop::option::of("[a-z]{0,8}"),
         any::<bool>(),
+        any::<bool>(),
     )
         .prop_map(
-            |(recipe, description, depfile, deps_format, pool, restat)| Action {
-                recipe,
-                description,
-                depfile,
-                deps_format,
-                pool,
-                restat,
+            |(recipe, description, depfile, deps_format, pool, restat, names_hidden_output)| {
+                Action {
+                    recipe,
+                    description,
+                    depfile,
+                    deps_format,
+                    pool,
+                    restat,
+                    names_hidden_output,
+                }
             },
         )
 }

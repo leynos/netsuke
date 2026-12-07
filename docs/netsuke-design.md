@@ -3234,8 +3234,14 @@ structures to the Ninja file syntax.
      because the hidden path is never written. A recipe-written depfile can
      only name the declared output, so when the action binds no `deps` of its
      own the hidden statement gains `deps = gcc`, which records the depfile's
-     inputs against the hidden output in Ninja's dependency log. See
-     [ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md).
+     inputs against the hidden output in Ninja's dependency log. An action that
+     sets `ir::Action.names_hidden_output` adds one edge-level `command` to that
+     hidden statement: the recipe with a prelude that exports the hidden path as
+     `NETSUKE_PHONY_OUT`, so the recipe can name the path Ninja compares
+     against. The rule itself keeps the plain recipe, so it stays shared. See
+     [ADR-0084](adrs/adr-0084-declare-phony-and-always-work-permanently-dirty.md)
+     and
+     [ADR-0088](adrs/adr-0088-name-an-executable-phony-hidden-output-from-its-recipe.md).
    - A non-phony edge whose `always` flag is set keeps its declared output and
      gains the shared `.netsuke/phony/force` node as an implicit dependency, so
      the recipe runs whenever execution reaches the edge while the retained
@@ -3258,6 +3264,20 @@ structures to the Ninja file syntax.
 
    build .netsuke/phony/edge-<digest>: check | .netsuke/phony/force
    build test: phony .netsuke/phony/edge-<digest>
+   ```
+
+   An edge whose action opts in adds the override to the hidden statement. The
+   prelude is shell text inside the payload, not Ninja syntax, because Ninja
+   evaluates edge bindings in file scope and because the encoded PowerShell
+   payload never reaches Ninja's parser. The recipe's own dollar is still
+   doubled: it must reach the shell as a variable reference, not expand as
+   Ninja syntax, so a recipe naming the variable appears here as
+   `$$NETSUKE_PHONY_OUT`.
+
+   ```ninja
+   build .netsuke/phony/edge-<digest>: check | .netsuke/phony/force
+     command = NETSUKE_PHONY_OUT='.netsuke/phony/edge-<digest>'; export NETSUKE_PHONY_OUT; check --write-depfile "$$NETSUKE_PHONY_OUT"
+     description = Building <test>
    ```
 
 #### POSIX script transport encoding

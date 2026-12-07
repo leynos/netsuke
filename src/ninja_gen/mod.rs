@@ -31,12 +31,33 @@ mod explicit_shell;
 mod escape;
 mod recipe_shell;
 mod validation;
-use validation::{validate_action_ids, validate_console_scheduling};
+use validation::{
+    validate_action_ids, validate_console_scheduling, validate_hidden_output_bindings,
+};
 
 pub use crate::recipe_shell::{InterpreterExecutable, InterpreterExecutableError, RecipeShell};
 pub use error::NinjaGenError;
 pub use explicit_shell::{generate_with_interpreter, generate_with_shell};
 pub(crate) use recipe_shell::InterpreterBinding;
+/// The interpreter one generation renders every recipe with.
+///
+/// The shell selection and the trusted executable binding are fixed for a whole
+/// generation, so they travel together rather than as a pair of parameters on
+/// every rendering call.
+#[derive(Clone, Copy)]
+pub(crate) struct RecipeInterpreter<'a> {
+    /// Recipe shell selected for this generation.
+    pub(crate) shell: RecipeShell,
+    /// Trusted executable binding, or the unbound placeholder POSIX ignores.
+    pub(crate) binding: InterpreterBinding<'a>,
+}
+
+impl<'a> RecipeInterpreter<'a> {
+    /// Bundle one shell selection with its interpreter binding.
+    pub(crate) const fn new(shell: RecipeShell, binding: InterpreterBinding<'a>) -> Self {
+        Self { shell, binding }
+    }
+}
 /// Write `key = value` to a Ninja file when `opt` holds a value.
 ///
 /// The indented assignment is emitted only for present values, so optional
@@ -67,6 +88,8 @@ mod display_edge;
 pub(crate) use display_edge::DisplayEdge;
 mod edge_metadata;
 mod force_run;
+mod hidden_output;
+pub use hidden_output::HIDDEN_OUTPUT_VARIABLE;
 // Only in-crate tests compare the force node's component spelling against this
 // constant; production code reaches it through `force_run` itself.
 #[cfg(test)]
@@ -92,7 +115,7 @@ use order::{ordered_default_targets, ordered_edges};
 ///         isolation: CommandIsolation::Shared,
 ///     },
 ///     description: None, depfile: None, deps_format: None,
-///     pool: None, restat: false
+///     pool: None, restat: false, names_hidden_output: false
 /// });
 /// graph.insert_edge(BuildEdge {
 ///     action_id: "a".into(), inputs: Vec::new(),
@@ -144,7 +167,7 @@ pub fn generate(graph: &BuildGraph) -> Result<String, NinjaGenError> {
 ///         isolation: CommandIsolation::Shared,
 ///     },
 ///     description: None, depfile: None, deps_format: None,
-///     pool: None, restat: false
+///     pool: None, restat: false, names_hidden_output: false
 /// });
 /// graph.insert_edge(BuildEdge {
 ///     action_id: "a".into(), inputs: Vec::new(),
@@ -296,10 +319,12 @@ pub(crate) fn generate_into_with_binding<W: Write>(
     binding: InterpreterBinding<'_>,
 ) -> Result<(), NinjaGenError> {
     let localizer = localization::localizer();
+    let interpreter = RecipeInterpreter::new(shell, binding);
     // Both entry points reach the writer through this function, so validating
     // here keeps console scheduling checked on the trusted-interpreter path as
     // well as the legacy shell path.
     validate_action_ids(graph)?;
+    validate_hidden_output_bindings(graph)?;
     validate_console_scheduling(graph)?;
     reject_unsupported_path_characters(graph)?;
     reject_reserved_paths(graph)?;
@@ -308,11 +333,11 @@ pub(crate) fn generate_into_with_binding<W: Write>(
             message: localization::message(keys::NINJA_GEN_DYNDEP_FILES_REQUIRED),
         });
     }
-    write_action_rules(graph, out, shell, binding)?;
+    write_action_rules(graph, out, interpreter)?;
     force_run::write_force_statement(graph, out)?;
-    output_dirs::write_statements(graph, out, shell, binding)?;
+    output_dirs::write_statements(graph, out, interpreter)?;
     for edge in ordered_edges(graph.edges()) {
-        let metadata = edge_metadata::for_edge(graph, edge, localizer.as_ref())?;
+        let metadata = edge_metadata::for_edge(graph, edge, localizer.as_ref(), interpreter)?;
         let directory_nodes = output_dirs::nodes(graph, edge);
         write!(
             out,
@@ -326,6 +351,7 @@ pub(crate) fn generate_into_with_binding<W: Write>(
                 description: metadata.description.as_ref(),
                 hidden_output: metadata.hidden_output.as_ref(),
                 translated_deps: metadata.translated_deps,
+                hidden_command: metadata.hidden_command.as_ref(),
                 needs_force: metadata.needs_force,
                 directory_nodes: &directory_nodes,
             }

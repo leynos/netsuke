@@ -37,6 +37,7 @@
 //!     deps_format: None,
 //!     pool: None,
 //!     restat: false,
+//!     names_hidden_output: false,
 //! };
 //! let mut graph = BuildGraph::default();
 //! graph.actions.insert("a".into(), action);
@@ -74,9 +75,9 @@ use crate::ir::BuildGraph;
 use crate::localization::{self, keys};
 use crate::ninja_gen::reserved_paths::is_reserved_path;
 use crate::ninja_gen::{
-    InterpreterBinding, NinjaGenError, RecipeShell, force_run, graph_requires_dyndep, join,
-    ordered_default_targets, output_dirs, reject_unsupported_path_characters,
-    resolve_default_interpreter, write_action_rules,
+    InterpreterBinding, NinjaGenError, RecipeInterpreter, RecipeShell, force_run,
+    graph_requires_dyndep, join, ordered_default_targets, output_dirs,
+    reject_unsupported_path_characters, resolve_default_interpreter, write_action_rules,
 };
 use crate::recipe_shell::InterpreterExecutable;
 use std::fmt::Write as _;
@@ -149,6 +150,7 @@ pub(crate) fn generate_bundle_for_shell(
 ///     deps_format: None,
 ///     pool: None,
 ///     restat: false,
+///     names_hidden_output: false,
 /// });
 /// graph.insert_edge(BuildEdge {
 ///     action_id: "a".into(),
@@ -232,6 +234,7 @@ fn generate_bundle_inner(
     super::validation::validate_action_ids(graph)?;
     reject_unsupported_path_characters(graph)?;
     reject_reserved_paths(graph)?;
+    super::validation::validate_hidden_output_bindings(graph)?;
     super::validation::validate_console_scheduling(graph)?;
 
     let mut out = String::new();
@@ -239,12 +242,13 @@ fn generate_bundle_inner(
         writeln!(out, "ninja_required_version = 1.10\n")?;
     }
 
-    write_action_rules(graph, &mut out, shell, binding)?;
+    let interpreter = RecipeInterpreter::new(shell, binding);
+    write_action_rules(graph, &mut out, interpreter)?;
     force_run::write_force_statement(graph, &mut out)?;
-    output_dirs::write_statements(graph, &mut out, shell, binding)?;
+    output_dirs::write_statements(graph, &mut out, interpreter)?;
 
     let localizer = localization::localizer();
-    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref())?;
+    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref(), interpreter)?;
 
     let defaults = ordered_default_targets(graph);
     if !defaults.is_empty() {

@@ -1531,6 +1531,27 @@ are doubled and newline, carriage-return, and NUL characters are rejected. Add
 a separate, explicitly documented conversion for any new Ninja grammar position
 rather than reusing command escaping.
 
+The hidden-output reference is the one runtime value that enters a recipe from
+the generator. `src/ninja_gen/recipe_shell/prelude.rs` prepends a
+dialect-specific assignment to the completed `ShellText` — a single-quoted
+`NETSUKE_PHONY_OUT` assignment plus `export` for POSIX and Bash, a single-quoted
+`$env:` assignment for PowerShell — and only then does the transport encode
+the text. `src/ninja_gen/hidden_output.rs` renders that decorated recipe
+through the same dispatch the rule uses and hands it to `DisplayEdge` as an
+edge-level `command`. Nothing here reuses `NinjaValue::from_encoded`: the
+hidden path is shell-quoted inside the payload, so the Ninja escaping boundary
+is unchanged.
+
+Two Ninja facts decide that shape, and both are pinned by
+`src/ninja_gen/tests/hidden_output/`. Edge-level bindings are evaluated eagerly
+against the file scope, so an edge-level `command` cannot reference `$out`,
+`$in`, `$rspfile`, or a variable declared on the same edge; the override must
+therefore carry literal text, and an oversized PowerShell recipe spells its
+response-file path in both the command and the `rspfile` binding. A rule-level
+`depfile`, by contrast, stays visible on an edge that overrides `command`,
+which is what lets the recipe's depfile be compared against the hidden output
+at all.
+
 ### POSIX script transport
 
 `src/ninja_gen/recipe_shell/transport.rs` owns the encoder that turns a
@@ -1831,9 +1852,17 @@ scan time, so it cannot order the producer until a successful run records it.
 First-build discovery from a pre-seeded depfile, and a hidden-output API for
 recipes that want to write one, are deferred to #1179 and #1226.
 `tests/ninja_phony_lowering_tests.rs` pins the emitted binding and that a plain
-edge does not gain one. The manifest loader never sets `Action.depfile` or
-`Action.deps_format` in beta4, so only programmatic IR construction reaches the
-binding.
+edge does not gain one.
+
+An action that also sets `Action::names_hidden_output` receives the hidden path
+in `NETSUKE_PHONY_OUT`, so its recipe can write a depfile whose primary target
+is the path Ninja compares against; the translation above records it either
+way, and the reference is what makes the recorded target correct.
+`tests/ninja_phony_depfile_tests/named_output.rs` pins the reference through
+both writers and through a staged serial bundle.
+
+The manifest loader never sets `Action.depfile` or `Action.deps_format` in
+beta4, so only programmatic IR construction reaches the binding.
 
 ## Adding a lint rule
 
@@ -10958,16 +10987,48 @@ whole-manifest scope are recorded in
 
 ### Serial dependency bundles
 
-`src/ninja_gen/dyndep.rs` owns the Ninja-specific lowering for a serial list
-with more than one dependency. It produces a `GeneratedNinja` bundle: the main
-build-file text plus immutable, content-addressed `GeneratedDyndep` sidecars.
-The generated phony gates live under `.netsuke/serial`; sidecars live under
-`.netsuke/dyndep`; the hidden outputs and force node of `phony` and `always`
-lowering live under `.netsuke/phony`. Those are reserved graph namespaces,
-validated before generation. User graph paths in outputs, inputs, implicit
-dependencies, and order-only dependencies cannot use any of them. A string-only
-generator must return `DyndepFilesRequired` for a graph that needs sidecars
-rather than returning an incomplete build file.
+`src/ninja_gen/dyndep/mod.rs` owns the Ninja-specific lowering for a serial
+list with more than one dependency. It produces a `GeneratedNinja` bundle: the
+main build-file text plus immutable, content-addressed `GeneratedDyndep`
+sidecars. The generated phony gates live under `.netsuke/serial`; sidecars live
+under `.netsuke/dyndep`; the hidden outputs and force node of `phony` and
+`always` lowering live under `.netsuke/phony`. Those are reserved graph
+namespaces, validated before generation. User graph paths in outputs, inputs,
+implicit dependencies, and order-only dependencies cannot use any of them. A
+string-only generator must return `DyndepFilesRequired` for a graph that needs
+sidecars rather than returning an incomplete build file.
+
+Four internal abstractions carry that lowering. `RecipeInterpreter`
+(`src/ninja_gen/mod.rs`) bundles the generation's `RecipeShell` with its
+`InterpreterBinding`; `write_action_rules`, `output_dirs::write_statements`, and
+`edge_metadata::for_edge` all take it, so one shell selection reaches every
+renderer without a second parameter per call.
+`src/ninja_gen/recipe_shell/policy.rs` holds `RenderPolicy` and the private
+`PowerShellErrorAction`: the policy selects fail-fast or native-stderr error
+handling and, for an edge-level override, the literal response-file path that
+replaces Ninja's `$rspfile` reference. `src/ninja_gen/recipe_shell/isolated.rs`
+owns isolated PowerShell command-list rendering — its child executable,
+argument prefix, per-entry length guards, and child wrapper — leaving
+`recipe_shell/mod.rs` with the public entry points and their dispatch.
+`src/ninja_gen/named_action.rs` exposes `recipe_shell_text`,
+`rendered_recipe_command`, and `ResponseFileNaming`, which the rule writer and
+the hidden-output override share so the two renderings of one recipe cannot
+diverge.
+
+`dyndep/render.rs::render_edges` threads the generation's shell and interpreter
+binding into `edge_metadata::for_edge` so a staged serial edge renders the same
+hidden-output override as an ordinary one; the override goes on the hidden
+statement, and the gates stay in its implicit-dependency slot. The eligibility
+preflight lives in `src/ninja_gen/validation/hidden_output.rs`. Both writers
+run the action-identifier check first and the console-scheduling check after
+the preflight, so eligibility always precedes console validation. They differ
+in where path validation sits: `generate_into_with_binding` runs the preflight
+first and validates paths and reserved names afterwards, while
+`generate_bundle_inner` validates paths and reserved names before the
+preflight, because the bundle writer must reject a path Ninja could not
+represent before it renders any statement. A reserved path on an opted-in
+bundle edge therefore reports `ReservedOutputPath`, not
+`HiddenOutputUnavailable`.
 
 Generated bundles need Ninja 1.10 or newer only when a serial direct-dependency
 list has at least two items and therefore needs staged ordering; parallel lists

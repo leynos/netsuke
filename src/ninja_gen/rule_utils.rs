@@ -12,8 +12,7 @@ use itertools::Itertools;
 use crate::ir::{BuildEdge, BuildGraph};
 
 use super::order::ordered_actions;
-use super::recipe_shell::InterpreterBinding;
-use super::{NamedAction, NinjaGenError, RecipeShell, path_syntax, validation};
+use super::{NamedAction, NinjaGenError, RecipeInterpreter, path_syntax, validation};
 
 /// Write executable rules in stable action-ID order, omitting dependency-only `phony` nodes.
 ///
@@ -24,8 +23,7 @@ use super::{NamedAction, NinjaGenError, RecipeShell, path_syntax, validation};
 pub(crate) fn write_action_rules<W: Write>(
     graph: &BuildGraph,
     out: &mut W,
-    shell: RecipeShell,
-    binding: InterpreterBinding<'_>,
+    interpreter: RecipeInterpreter<'_>,
 ) -> Result<(), NinjaGenError> {
     for (zero_based_action_index, (id, action)) in ordered_actions(
         graph
@@ -39,10 +37,14 @@ pub(crate) fn write_action_rules<W: Write>(
         if action.recipe.is_dependency_only() {
             continue;
         }
-        validation::validate_action_recipe(action, zero_based_action_index + 1, shell)?;
+        validation::validate_action_recipe(action, zero_based_action_index + 1, interpreter.shell)?;
         validation::validate_action_metadata(action)?;
-        let named_action = NamedAction { id, action, shell };
-        named_action.write_into_with_interpreter(out, binding)?;
+        let named_action = NamedAction {
+            id,
+            action,
+            shell: interpreter.shell,
+        };
+        named_action.write_into_with_interpreter(out, interpreter.binding)?;
     }
     Ok(())
 }

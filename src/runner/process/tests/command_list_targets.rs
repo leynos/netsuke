@@ -294,6 +294,7 @@ fn phony_and_dependency_only_edges_are_excluded(graph_with_identity_action: Buil
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     insert_edge(&mut graph, "identity", &["aggregate"], true);

@@ -59,6 +59,7 @@ fn assert_large_recipe_uses_ninja_response_file(
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let mut rendered = String::new();
     NamedAction {
@@ -143,6 +144,7 @@ fn large_power_shell_rules_use_distinct_response_files() -> Result<()> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let mut first = String::new();
     NamedAction {
@@ -292,6 +294,7 @@ fn power_shell_scripts_do_not_use_the_posix_script_wrapper() -> Result<()> {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     };
     let mut rendered = String::new();
     NamedAction {

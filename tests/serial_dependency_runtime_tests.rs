@@ -31,6 +31,7 @@ fn action(command: impl Into<StringOrList>) -> Action {
         deps_format: None,
         pool: None,
         restat: false,
+        names_hidden_output: false,
     }
 }
 fn edge(

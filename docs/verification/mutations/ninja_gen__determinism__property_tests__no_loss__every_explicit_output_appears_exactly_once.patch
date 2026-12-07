@@ -1,8 +1,8 @@
 diff --git a/src/ninja_gen/dyndep/render.rs b/src/ninja_gen/dyndep/render.rs
 --- a/src/ninja_gen/dyndep/render.rs
 +++ b/src/ninja_gen/dyndep/render.rs
-@@ -31,6 +31,9 @@
-         localizer,
+@@ -36,6 +36,9 @@ pub(super) fn render_edges(
+         interpreter,
      };
      for edge in ordered_edges(graph.edges()) {
 +        if !edge.explicit_outputs.is_empty() {

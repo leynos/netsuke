@@ -1,12 +1,12 @@
 diff --git a/src/ninja_gen/dyndep/mod.rs b/src/ninja_gen/dyndep/mod.rs
 --- a/src/ninja_gen/dyndep/mod.rs
 +++ b/src/ninja_gen/dyndep/mod.rs
-@@ -235,14 +235,14 @@
+@@ -238,14 +238,14 @@ fn generate_bundle_inner(
      force_run::write_force_statement(graph, &mut out)?;
-     output_dirs::write_statements(graph, &mut out, shell, binding)?;
+     output_dirs::write_statements(graph, &mut out, interpreter)?;
  
 -    let localizer = localization::localizer();
--    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref())?;
+-    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref(), interpreter)?;
 -
      let defaults = ordered_default_targets(graph);
      if !defaults.is_empty() {
@@ -14,7 +14,7 @@ diff --git a/src/ninja_gen/dyndep/mod.rs b/src/ninja_gen/dyndep/mod.rs
      }
  
 +    let localizer = localization::localizer();
-+    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref())?;
++    let dyndep_files = render_edges(graph, &mut out, localizer.as_ref(), interpreter)?;
 +
      Ok(GeneratedNinja {
          build_file: out,
@@ -22,10 +22,10 @@ diff --git a/src/ninja_gen/dyndep/mod.rs b/src/ninja_gen/dyndep/mod.rs
 diff --git a/src/ninja_gen/mod.rs b/src/ninja_gen/mod.rs
 --- a/src/ninja_gen/mod.rs
 +++ b/src/ninja_gen/mod.rs
-@@ -303,6 +303,12 @@
+@@ -325,6 +325,12 @@ pub(crate) fn generate_into_with_binding<W: Write>(
          });
      }
-     write_action_rules(graph, out, shell, binding)?;
+     write_action_rules(graph, out, interpreter)?;
 +
 +    let defaults = ordered_default_targets(graph);
 +    if !defaults.is_empty() {
@@ -33,9 +33,9 @@ diff --git a/src/ninja_gen/mod.rs b/src/ninja_gen/mod.rs
 +    }
 +
      force_run::write_force_statement(graph, out)?;
-     output_dirs::write_statements(graph, out, shell, binding)?;
+     output_dirs::write_statements(graph, out, interpreter)?;
      for edge in ordered_edges(graph.edges()) {
-@@ -325,11 +331,6 @@
+@@ -348,11 +354,6 @@ pub(crate) fn generate_into_with_binding<W: Write>(
          )?;
      }
  

@@ -99,6 +99,7 @@ impl Blueprint {
                         deps_format: None,
                         pool: None,
                         restat,
+                        names_hidden_output: false,
                     },
                 )
             })

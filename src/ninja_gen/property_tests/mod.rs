@@ -41,6 +41,7 @@ fn format_edge(edge: &BuildEdge) -> String {
         description: None,
         hidden_output: None,
         translated_deps: None,
+        hidden_command: None,
         needs_force: false,
         directory_nodes: &[],
     }
@@ -84,6 +85,7 @@ fn serial_graph(dependencies: Vec<Utf8PathBuf>) -> BuildGraph {
             deps_format: None,
             pool: None,
             restat: false,
+            names_hidden_output: false,
         },
     );
     assert!(

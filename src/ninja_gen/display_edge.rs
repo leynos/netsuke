@@ -10,8 +10,9 @@
 //! recipe's product.
 //!
 //! Several inputs come from other generated-state owners. `edge_metadata`
-//! decides the edge class and selects the hidden output; `force_run` owns the
-//! shared force node, which [`FORCE_PATH`] names as a render-time implicit
+//! decides the edge class, selects the hidden output and renders the optional
+//! edge-level `command` override that names it; `force_run` owns the shared
+//! force node, which [`FORCE_PATH`] names as a render-time implicit
 //! dependency when [`DisplayEdge::needs_force`] is set; and the dyndep render
 //! path supplies lowered serial gates in place of the raw implicit list. The
 //! hidden statement is also the only one that carries the directory-preparation
@@ -22,6 +23,7 @@
 use super::CONSOLE_POOL;
 use super::escape::NinjaValue;
 use super::force_run::FORCE_PATH;
+use super::hidden_output::HiddenOutputCommand;
 use super::join;
 use crate::ir::BuildEdge;
 use camino::Utf8PathBuf;
@@ -54,6 +56,9 @@ pub(crate) struct DisplayEdge<'a> {
     /// would refuse the depfile on the hidden statement. `deps = gcc` records
     /// the depfile's inputs against the hidden output instead.
     pub(crate) translated_deps: Option<&'static str>,
+    /// Edge-level recipe override that names the hidden output, when the
+    /// action opts in.
+    pub(in crate::ninja_gen) hidden_command: Option<&'a HiddenOutputCommand>,
     /// Whether the executable statement depends on the shared no-input force
     /// node, so the recipe runs on every invocation.
     pub(crate) needs_force: bool,
@@ -97,6 +102,7 @@ impl DisplayEdge<'_> {
     /// materialized, so re-statting it cannot prune any downstream edge.
     fn write_hidden(&self, output: &mut Formatter<'_>, hidden: &Utf8PathBuf) -> fmt::Result {
         self.write_build_line(output, std::slice::from_ref(hidden), false)?;
+        self.write_hidden_command(output)?;
         if self.action_restat {
             // The action's rule declares `restat = 1`, and Ninja lets an edge
             // inherit it. Leaving it in force here would let a never-created
@@ -110,6 +116,32 @@ impl DisplayEdge<'_> {
         self.write_description(output)?;
         self.write_pool(output)?;
         writeln!(output)
+    }
+
+    /// Write the edge-level recipe override that names the hidden output.
+    ///
+    /// Only an opted-in action emits one, and only on the hidden statement: the
+    /// public alias runs nothing. Edge bindings are evaluated in file scope by
+    /// Ninja, so the override carries literal text and names any response file
+    /// by path rather than through `$rspfile`. The binding order is fixed, so
+    /// the generated text depends only on the edge and its action.
+    fn write_hidden_command(&self, output: &mut Formatter<'_>) -> fmt::Result {
+        let Some(command) = self.hidden_command else {
+            return Ok(());
+        };
+        writeln!(output, "  command = {}", command.command())?;
+        match command.response_file() {
+            Some((path, content)) => {
+                writeln!(output, "  rspfile = {path}")?;
+                writeln!(output, "  rspfile_content = {content}")?;
+            }
+            None if command.clears_response_file() => {
+                writeln!(output, "  rspfile =")?;
+                writeln!(output, "  rspfile_content =")?;
+            }
+            None => {}
+        }
+        Ok(())
     }
 
     /// Write the native `phony` alias that gives a hidden edge its public names.
