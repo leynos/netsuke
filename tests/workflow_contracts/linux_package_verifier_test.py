@@ -223,6 +223,23 @@ def test_verification_script_reads_rpm_requirements(
     )
 
 
+def test_verifier_names_the_package_it_checks(tmp_path: Path) -> None:
+    """Lead with the package name so each PASS line is attributable.
+
+    The emulation step runs the verifier once per package in one step, so a
+    header keeps the release log unambiguous even though both formats produce
+    the same three PASS lines.
+    """
+    result = _run_verifier(tmp_path, PASSING_STUBS)
+    assert result.returncode == 0, (
+        f"the verifier must pass for a valid package, got {result.returncode}: "
+        f"{result.stdout}{result.stderr}"
+    )
+    assert "Verifying installed package: netsuke" in result.stdout, (
+        f"the verifier must name the package it checks, got {result.stdout!r}"
+    )
+
+
 def test_verification_script_fails_without_a_dependency_tool(tmp_path: Path) -> None:
     """Fail clearly when neither package tool can inspect the dependency.
 

@@ -5018,7 +5018,10 @@ exactly the `arm64` lane on an `x64` runner, so the job registers QEMU binfmt
 handlers and then runs `.github/package-validation/install-emulated-package.sh`
 under `podman run --arch` for each format. That step is the only install those
 packages get, so it fails the lane when either format is missing rather than
-publishing the other having never run. Validation therefore precedes upload in
+publishing the other having never run. The driver names the package file,
+format, image, and target architecture before each install, and the step
+reports how many packages of each format it verified, so the log attributes
+every verifier result to one package. Validation therefore precedes upload in
 both the native and emulated cases.
 
 Windows and macOS builds use the same staging composite from

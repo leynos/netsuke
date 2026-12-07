@@ -2618,7 +2618,10 @@ other having never run. It then runs
 the architecture-tagged image under the QEMU binfmt handlers the sandbox step
 registered. The script installs with `dpkg -i` or
 `rpm -i --nodeps --nosignature` and then runs the same verifier, so the arm64
-lane cannot pass without executing the package.
+lane cannot pass without executing the package. It prints the package file,
+format, image, and target architecture before each install, and the step closes
+with a count of the `.deb` and `.rpm` files it verified, so every verifier
+`PASS:` line is attributable to one format in the release log.
 
 For screen readers: the following sequence shows how the workflow builds a
 validation image, hands the package to the shared action, installs it in the

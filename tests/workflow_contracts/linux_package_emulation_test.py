@@ -109,14 +109,14 @@ def _run_script(
 
 
 @pytest.mark.parametrize(
-    ("suffix", "install"),
+    ("suffix", "install", "format_name"),
     [
-        (".deb", "dpkg -i"),
-        (".rpm", "rpm -i --nodeps --nosignature"),
+        (".deb", "dpkg -i", "Debian"),
+        (".rpm", "rpm -i --nodeps --nosignature", "RPM"),
     ],
 )
 def test_installs_each_format_in_the_architecture_image(
-    tmp_path: Path, suffix: str, install: str
+    tmp_path: Path, suffix: str, install: str, format_name: str
 ) -> None:
     """Install the package with the format's tool, then run the verifier.
 
@@ -124,7 +124,9 @@ def test_installs_each_format_in_the_architecture_image(
     image would run under an arm64 tag and quietly test the wrong thing. The
     RPM install skips dependency resolution because its image deliberately
     withholds `ninja-build`; the verifier reads the declared requirements
-    instead.
+    instead. The driver must also name the package, image, and architecture it
+    is about to use, because the release log otherwise shows two installs and
+    six identical PASS lines with no way to tell which format produced them.
     """
     package = tmp_path / f"netsuke_0.1.0-1_arm64{suffix}"
     package.write_bytes(b"")
@@ -134,6 +136,14 @@ def test_installs_each_format_in_the_architecture_image(
         f"installing {suffix} must succeed, got {result.returncode}: "
         f"{result.stdout}{result.stderr}"
     )
+    for line in (
+        f"Installing {format_name} package: {package.name}",
+        f"  image: {image}",
+        "  architecture: arm64",
+    ):
+        assert line in result.stdout, (
+            f"the driver must print {line!r} before installing, got {result.stdout!r}"
+        )
     assert len(calls) == 1, f"the script must run Podman once, got {calls!r}"
     call = calls[0]
     fragments = (
@@ -350,6 +360,10 @@ def test_workflow_step_installs_each_format_in_its_own_image(
             assert fragment in matches[0], (
                 f"installing {package.name} must pass {fragment!r}, got {matches[0]!r}"
             )
+    assert "Verified 1 .deb and 1 .rpm package(s) under emulation" in result.stdout, (
+        "the step must close with a count of the packages it verified, got "
+        f"{result.stdout!r}"
+    )
 
 
 def test_fails_when_the_package_is_absent(tmp_path: Path) -> None:
