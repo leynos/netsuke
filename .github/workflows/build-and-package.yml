@@ -180,6 +180,16 @@ jobs:
             exit 1
           fi
 
+      - name: Resolve the pinned toolchain
+        # Reads the candidate's own rust-toolchain.toml, after the HEAD
+        # verification has established that the checkout is the commit the
+        # release declaration names. The resolved channel is passed to
+        # `rust-build-release` as an explicit input, so the nested `setup-rust`
+        # takes its explicit-toolchain arm (`override: true`) and the value the
+        # workflow read is the one provisioned, rather than a second reading of
+        # the file inside the action.
+        uses: ./.github/actions/resolve-toolchain
+
       - name: Install uv
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
         with:
@@ -188,6 +198,12 @@ jobs:
       - name: Build release binary
         uses: leynos/shared-actions/.github/actions/rust-build-release@6cec89bac47a21cf756d68d638a9a510998e57f8
         with:
+          # The channel the resolver read from the candidate's
+          # rust-toolchain.toml. `rust-build-release` forwards this to its
+          # nested `setup-rust` as an explicit toolchain with `override: true`,
+          # so it takes precedence over a fresh read of the file and installs
+          # the same channel the workflow resolved.
+          toolchain: ${{ env.NETSUKE_RUST_TOOLCHAIN }}
           target: ${{ inputs.target }}
           bin-name: ${{ env.BIN_NAME }}
           project-dir: .

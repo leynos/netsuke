@@ -1109,9 +1109,17 @@ jobs:
               "$actual_commit" "$CANDIDATE_COMMIT" >&2
             exit 1
           fi
+      - name: Resolve the pinned toolchain
+        # The candidate's own rust-toolchain.toml, read after the HEAD
+        # verification. Passing the resolved channel explicitly keeps
+        # `setup-rust` on its explicit-toolchain arm, which installs the value
+        # this job read rather than re-reading the file inside the action.
+        uses: ./.github/actions/resolve-toolchain
       - name: Install Rust
         uses: >-
           leynos/shared-actions/.github/actions/setup-rust@6cec89bac47a21cf756d68d638a9a510998e57f8
+        with:
+          toolchain: ${{ env.NETSUKE_RUST_TOOLCHAIN }}
       - name: Install uv
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
         with:

@@ -50,11 +50,19 @@ check_mold() {
   note "mold $installed at $resolved"
 }
 
-# Report on the toolchain half of the prerequisites: rustup itself and the
-# pinned nightly. Any absence is fatal: the standard's parallel frontend is a
-# nightly-only flag, and the tree borrow-checks only under that pin's Polonius.
+# Report on the toolchain half of the prerequisites: rustup itself, the pinned
+# nightly, and the active selection. Any absence or mismatch is fatal: the
+# standard's parallel frontend is a nightly-only flag, and the tree
+# borrow-checks only under that pin's Polonius.
+#
+# "Installed" is not enough. A stale directory override, an inherited
+# `RUSTUP_TOOLCHAIN`, or a restored `RUSTUP_HOME` can leave a different
+# compiler active while the pin sits installed beside it; the gate then reports
+# success one line before Cargo rejects the nightly-only flags. Ask rustup what
+# it will actually select, from the repository root so the file it discovers is
+# this repository's.
 check_toolchain() {
-  local toolchain=$1
+  local toolchain=$1 active
   if ! command -v rustup >/dev/null 2>&1; then
     note 'rustup not found on PATH; it is required to select the pinned nightly'
     note 'install it from https://rustup.rs'
@@ -65,7 +73,32 @@ check_toolchain() {
     note 'install it with: make install-build-tools'
     return 1
   fi
-  note "toolchain $toolchain available"
+  # `RUSTUP_AUTO_INSTALL=0` stops the query from installing a missing channel,
+  # which would turn this check into the very side effect it audits.
+  if ! active=$(
+    cd -- "$BUILD_TOOLS_REPO_ROOT" &&
+      RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain
+  ); then
+    note "rustup could not report the active toolchain for $toolchain"
+    note 'check for a stale override with: rustup override list'
+    note 'and for an inherited RUSTUP_TOOLCHAIN environment variable'
+    return 1
+  fi
+  # The first line is the selection: `nightly-<date>-<host-triple>` followed by
+  # the reason, such as `(directory override for '/repo')`. Keep the whole line
+  # in the diagnostic so the override source travels with the mismatch.
+  active=${active%%$'\n'*}
+  local active_channel=${active%% *}
+  case $active_channel in
+    "$toolchain" | "$toolchain"-*) ;;
+    *)
+      note "active toolchain does not match the pin: expected $toolchain, found $active"
+      note 'check for a stale override with: rustup override list'
+      note 'and for an inherited RUSTUP_TOOLCHAIN environment variable'
+      return 1
+      ;;
+  esac
+  note "toolchain $toolchain active"
 }
 
 # Run both checks unconditionally so a developer sees every missing piece in one

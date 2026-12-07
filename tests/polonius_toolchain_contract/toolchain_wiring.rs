@@ -1,8 +1,9 @@
 //! Assertions describing how one workflow job obtains its Rust channel.
 //!
-//! A job can take the pin from `rust-toolchain.toml` through the resolve step,
-//! or not at all, and each shape has its own failure mode. These helpers read one already-parsed job and assert the shape its
-//! [`ToolchainPin`] arm names.
+//! Every application-toolchain consumer takes the pin from
+//! `rust-toolchain.toml` through the resolve step. These helpers read one
+//! already-parsed job and assert that shape, including the ordering that makes
+//! it work: the export must precede the shared action that reads it.
 
 use anyhow::{Context, Result, ensure};
 use serde_yaml::Value as YamlValue;
@@ -63,49 +64,33 @@ pub fn ensure_toolchain_pin(wiring: &ToolchainWiring<'_>, pin: ToolchainPin) -> 
         steps,
         shared_action,
     } = *wiring;
-    match pin {
-        ToolchainPin::FromFile => {
-            // The channel is a property of `rust-toolchain.toml` alone: a job
-            // that declares its own copy restates the date Dependabot moves.
-            ensure!(
-                toolchain_env.is_none(),
-                "{named} declares NETSUKE_RUST_TOOLCHAIN {toolchain_env:?}; the \
-                 resolve step must export it from rust-toolchain.toml instead"
-            );
-            // `env` resolves per job, so a job that reads the variable without
-            // exporting it itself gets the empty string, and the shared action
-            // would then take its rust-toolchain-file arm. The export has to
-            // come before the step that reads it.
-            let resolve = steps
-                .iter()
-                .position(|step| yaml_str(step, &["uses"]) == Some(RESOLVE_TOOLCHAIN_ACTION))
-                .with_context(|| format!("{named} should run {RESOLVE_TOOLCHAIN_ACTION}"))?;
-            let setup = steps
-                .iter()
-                .position(|step| std::ptr::eq(step, shared_action))
-                .with_context(|| format!("{named} should contain its shared-action step"))?;
-            ensure!(
-                resolve < setup,
-                "{named} runs {RESOLVE_TOOLCHAIN_ACTION} after the step that reads the pin"
-            );
-            ensure_pin_is_read(named, toolchain_input)
-        }
-        ToolchainPin::Absent => {
-            ensure!(
-                toolchain_env.is_none(),
-                "{named} should not override NETSUKE_RUST_TOOLCHAIN, found {toolchain_env:?}"
-            );
-            ensure!(
-                toolchain_input != Some(ENV_TOOLCHAIN_INPUT),
-                "{named} reads {ENV_TOOLCHAIN_INPUT} without pinning NETSUKE_RUST_TOOLCHAIN, \
-                 so the expression resolves to the empty string"
-            );
-            // This arm makes two assertions rather than returning a helper's
-            // result, so it supplies the arm's value itself; `ensure!` expands
-            // to an `if` without an `else` and is worth `()` on success.
-            Ok(())
-        }
-    }
+    // One arm, stated rather than ignored, so adding a second shape cannot
+    // compile without deciding what it means.
+    let ToolchainPin::FromFile = pin;
+    // The channel is a property of `rust-toolchain.toml` alone: a job that
+    // declares its own copy restates the date Dependabot moves.
+    ensure!(
+        toolchain_env.is_none(),
+        "{named} declares NETSUKE_RUST_TOOLCHAIN {toolchain_env:?}; the \
+         resolve step must export it from rust-toolchain.toml instead"
+    );
+    // `env` resolves per job, so a job that reads the variable without
+    // exporting it itself gets the empty string, and the shared action would
+    // then take its rust-toolchain-file arm. The export has to come before the
+    // step that reads it.
+    let resolve = steps
+        .iter()
+        .position(|step| yaml_str(step, &["uses"]) == Some(RESOLVE_TOOLCHAIN_ACTION))
+        .with_context(|| format!("{named} should run {RESOLVE_TOOLCHAIN_ACTION}"))?;
+    let setup = steps
+        .iter()
+        .position(|step| std::ptr::eq(step, shared_action))
+        .with_context(|| format!("{named} should contain its shared-action step"))?;
+    ensure!(
+        resolve < setup,
+        "{named} runs {RESOLVE_TOOLCHAIN_ACTION} after the step that reads the pin"
+    );
+    ensure_pin_is_read(named, toolchain_input)
 }
 
 /// Assert the shared action is told to use the pinned channel: an empty

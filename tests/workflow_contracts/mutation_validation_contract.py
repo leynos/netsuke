@@ -1,0 +1,188 @@
+"""Check the mutation caller's pre-provisioning toolchain gate.
+
+The shared mutation workflow takes no toolchain input and reads
+``rust-toolchain.toml`` itself, falling back to ``stable`` when the file is
+missing. This repository therefore gates the caller with a local
+``validate-toolchain`` job that checks out ``github.sha``, proves the checkout
+is that commit, refuses the legacy ``rust-toolchain`` file, and runs the strict
+reader before the external workflow may provision anything.
+
+The checks return stable kebab-case names so the mutation tests can require a
+specific violation rather than merely a non-empty list.
+
+Run via ``make test-workflow-contracts``.
+"""
+
+import typing as typ
+
+from toolchain_contract_types import DefinitionShapeError
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+VALIDATION_JOB = "validate-toolchain"
+MUTATION_JOB = "mutation"
+HEAD_STEP = "Verify the checkout is the requested commit"
+LEGACY_STEP = "Reject the legacy rust-toolchain file"
+READER_STEP = "Read the pinned toolchain channel"
+READER_SCRIPT = "scripts/read-toolchain-channel.sh"
+
+#: Fragments that would mean the validation job installed a tool it does not
+#: need. The job exists to read one file with Bash and Git.
+_RUST_INSTALLERS = ("setup-rust", "rust-toolchain@", "actions-rs", "dtolnay/")
+_RUST_COMMANDS = ("rustup ", "cargo ", "uv run", "python ")
+
+
+def _mapping(value: object, detail: str) -> dict[str, object]:
+    """Return a mapping value or fail with the expected shape."""
+    if not isinstance(value, dict):
+        raise DefinitionShapeError(detail)
+    return value
+
+
+def _steps(job: dict[str, object]) -> list[dict[str, object]]:
+    """Return a job's step mappings."""
+    steps = job.get("steps")
+    return (
+        [step for step in steps if isinstance(step, dict)]
+        if isinstance(steps, list)
+        else []
+    )
+
+
+def _named(
+    steps: cabc.Iterable[dict[str, object]], name: str
+) -> dict[str, object] | None:
+    """Return the step with ``name``, or ``None``."""
+    return next((step for step in steps if step.get("name") == name), None)
+
+
+def _graph_violations(
+    jobs: dict[str, object],
+) -> tuple[list[str], dict[str, object] | None, dict[str, object] | None]:
+    """Check the job set, the ``needs`` edge and each job's permissions."""
+    found: list[str] = []
+    if set(jobs) != {VALIDATION_JOB, MUTATION_JOB}:
+        found.append("unexpected-job-graph")
+    validation = jobs.get(VALIDATION_JOB)
+    mutation = jobs.get(MUTATION_JOB)
+    if not isinstance(validation, dict):
+        found.append("missing-validation-job")
+    if not isinstance(mutation, dict):
+        found.append("missing-mutation-job")
+    if isinstance(mutation, dict):
+        if mutation.get("needs") != [VALIDATION_JOB]:
+            found.append("missing-needs-edge")
+        if "if" in mutation:
+            found.append("mutation-if-bypasses-validation")
+    if isinstance(validation, dict) and validation.get("permissions") != {
+        "contents": "read"
+    }:
+        found.append("validation-permissions")
+    validation_job: dict[str, object] | None = (
+        validation if isinstance(validation, dict) else None
+    )
+    mutation_job: dict[str, object] | None = (
+        mutation if isinstance(mutation, dict) else None
+    )
+    return found, validation_job, mutation_job
+
+
+def _checkout_violations(
+    steps: list[dict[str, object]],
+) -> tuple[list[str], int]:
+    """Check the checkout pins the event's commit and keeps its credentials."""
+    checkout = next(
+        (
+            step
+            for step in steps
+            if str(step.get("uses", "")).startswith("actions/checkout@")
+        ),
+        None,
+    )
+    if checkout is None:
+        return ["missing-checkout"], -1
+    with_block = checkout.get("with")
+    inputs = with_block if isinstance(with_block, dict) else {}
+    found: list[str] = []
+    if inputs.get("ref") != "${{ github.sha }}":
+        found.append("checkout-ref")
+    if inputs.get("persist-credentials") is not False:
+        found.append("checkout-credentials")
+    return found, steps.index(checkout)
+
+
+def _head_violations(steps: list[dict[str, object]], checkout_index: int) -> list[str]:
+    """Check the checkout's own HEAD is compared against the request."""
+    head = _named(steps, HEAD_STEP)
+    if head is None:
+        return ["missing-head-comparison"]
+    found: list[str] = []
+    if steps.index(head) != checkout_index + 1:
+        found.append("head-comparison-not-immediate")
+    script = str(head.get("run", ""))
+    if "git rev-parse HEAD" not in script or "!=" not in script:
+        found.append("missing-head-comparison")
+    return found
+
+
+def _gate_step_violations(steps: list[dict[str, object]]) -> list[str]:
+    """Check the legacy-file rejection and the strict reader are present."""
+    found: list[str] = []
+    legacy = _named(steps, LEGACY_STEP)
+    reader = _named(steps, READER_STEP)
+    if legacy is None or "-e rust-toolchain" not in str(legacy.get("run", "")):
+        found.append("missing-legacy-rejection")
+    if reader is None or READER_SCRIPT not in str(reader.get("run", "")):
+        found.append("missing-reader-step")
+    if _legacy_precedes_reader(steps, legacy, reader):
+        found.append("reader-before-legacy-rejection")
+    return found
+
+
+def _legacy_precedes_reader(
+    steps: list[dict[str, object]],
+    legacy: dict[str, object] | None,
+    reader: dict[str, object] | None,
+) -> bool:
+    """Return whether both steps exist and the reader runs first."""
+    if legacy is None or reader is None:
+        return False
+    return steps.index(legacy) > steps.index(reader)
+
+
+def _tooling_violations(steps: list[dict[str, object]]) -> list[str]:
+    """Check the job neither hides a failure nor installs a toolchain."""
+    found: list[str] = []
+    for step in steps:
+        if "continue-on-error" in step:
+            found.append("non-fatal-step")
+        if _installs_toolchain(step):
+            found.append("installs-toolchain")
+    return found
+
+
+def _installs_toolchain(step: dict[str, object]) -> bool:
+    """Return whether a step would provision Rust, Python or uv."""
+    uses = str(step.get("uses", "")).lower()
+    script = str(step.get("run", "")).lower()
+    return any(fragment in uses for fragment in _RUST_INSTALLERS) or any(
+        fragment in script for fragment in _RUST_COMMANDS
+    )
+
+
+def validation_violations(workflow: dict[str, object]) -> list[str]:
+    """Return the named defects in the validation gate and its edge."""
+    jobs = _mapping(workflow.get("jobs"), "the workflow jobs")
+    found, validation, _ = _graph_violations(jobs)
+    if validation is None:
+        return found
+    steps = _steps(validation)
+    checkout_found, checkout_index = _checkout_violations(steps)
+    return [
+        *found,
+        *checkout_found,
+        *_head_violations(steps, checkout_index),
+        *_gate_step_violations(steps),
+        *_tooling_violations(steps),
+    ]

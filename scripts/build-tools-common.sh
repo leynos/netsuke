@@ -76,12 +76,13 @@ mold_version() { read_pin "$MOLD_VERSION_FILE"; }
 # tree borrow-checks only under Polonius, which that dated nightly enables by
 # default (ADR-0006), and the parallel frontend the standard uses is nightly-only
 # besides.
+#
+# One strict reader serves this helper, `.github/actions/resolve-toolchain` and
+# the doc-coverage recipe, so all three accept or reject the same document.
+# The reader prints a `toolchain:` diagnostic and exits non-zero on a missing,
+# unreadable or malformed file; nothing here substitutes a fallback channel.
 pinned_toolchain() {
-  local file=$RUST_TOOLCHAIN_FILE value
-  [ -f "$file" ] || fail "missing version pin: $file"
-  value=$(awk -F'"' '/^[[:space:]]*channel[[:space:]]*=/ { print $2; exit }' "$file")
-  [ -n "$value" ] || fail "no channel found in: $file"
-  printf '%s' "$value"
+  bash "$BUILD_TOOLS_HELPER_DIR/read-toolchain-channel.sh" "$RUST_TOOLCHAIN_FILE"
 }
 
 # Whether the host can use mold at all; it ships for Linux only.

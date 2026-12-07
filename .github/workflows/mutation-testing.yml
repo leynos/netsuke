@@ -7,6 +7,24 @@ name: Mutation testing
 # manual dispatch runs mutate everything, fanned out across shards. To
 # test a branch, select it in the Actions "Run workflow" control.
 #
+# The shared workflow takes no toolchain input and exposes no hook that runs
+# before it provisions Rust. Its `setup-rust` step reads
+# `rust-toolchain.toml` from the checkout directly, with `override: false`,
+# and falls back to `stable` when the file is missing. That fallback is silent
+# from this caller's point of view, so a bad file would mutate and compile on
+# a compiler the repository never selected. `validate-toolchain` below is the
+# gate: it checks out `github.sha`, verifies the checkout is that commit,
+# refuses the legacy `rust-toolchain` file that would outrank the TOML, and
+# runs the repository's strict reader before the mutation job may start.
+#
+# The mutation job also re-runs `make check-build-tools` in its
+# `setup-commands`. That is a second check, not a substitute: it runs after
+# the shared workflow has provisioned Rust, so it verifies the *active*
+# toolchain the worker will actually compile with. A same-job guarantee would
+# need an upstream `toolchain` input or a pre-setup hook in the shared
+# workflow; until one exists, the two checks share the same `github.sha` and
+# the external worker's own file read is the remaining uncertainty.
+#
 # The `with:` block provisions the worker's toolchain as well as
 # configuring the run. This worker is not the CI merge gate: it gets its
 # own runner, so a tool installed for `ci.yml` is absent here. The
@@ -30,7 +48,61 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-toolchain:
+    name: Validate the pinned toolchain
+    # A lightweight locally owned runner: this job reads one file and runs
+    # Git. It installs no Rust, uv or Python, so it needs no build shape.
+    runs-on: ubicloud-standard-2-ubuntu-2404
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # The immutable commit shared with the mutation job, never a branch
+          # name that could move between validation and provisioning.
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the checkout is the requested commit
+        shell: bash
+        env:
+          REQUESTED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            printf '::error title=Invalid commit::%s is not a full lowercase commit SHA\n' \
+              "$REQUESTED_COMMIT" >&2
+            exit 1
+          fi
+          actual_commit="$(git rev-parse HEAD)"
+          if [[ "$actual_commit" != "$REQUESTED_COMMIT" ]]; then
+            printf 'checkout is %s but the requested commit is %s\n' \
+              "$actual_commit" "$REQUESTED_COMMIT" >&2
+            exit 1
+          fi
+      - name: Reject the legacy rust-toolchain file
+        shell: bash
+        # Rustup prefers a root-level `rust-toolchain` over
+        # `rust-toolchain.toml`, so its presence would make the file this job
+        # validates irrelevant to the worker that follows.
+        run: |
+          set -euo pipefail
+          if [[ -e rust-toolchain ]]; then
+            printf '%s\n' \
+              '::error title=Legacy toolchain file::a root-level rust-toolchain overrides rust-toolchain.toml' >&2
+            exit 1
+          fi
+      - name: Read the pinned toolchain channel
+        shell: bash
+        # The repository's one strict reader: a missing, malformed, empty or
+        # non-nightly channel fails here with a `toolchain:` diagnostic naming
+        # the file, before the external workflow provisions anything.
+        run: |
+          set -euo pipefail
+          bash scripts/read-toolchain-channel.sh rust-toolchain.toml
+
   mutation:
+    needs: [validate-toolchain]
     permissions:
       contents: read
       id-token: write  # OIDC workflow-source resolution

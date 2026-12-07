@@ -1,0 +1,106 @@
+"""Negative controls for the mutation caller's validation gate.
+
+Each case rewrites a copy of the real workflow with ``replace_once`` and
+requires the checker to name the defect that rewrite introduces. Without these
+controls a checker that silently stopped inspecting the gate would keep
+passing the positive test over the unchanged workflow.
+
+Run via ``make test-workflow-contracts``.
+"""
+
+import re
+import typing as typ
+
+import pytest
+import yaml
+from mutation_validation_contract import validation_violations
+from release_mutation_support import replace_once
+from workflow_loading import MUTATION_TESTING_WORKFLOW_PATH
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+NEEDS = "    needs: [validate-toolchain]\n"
+READER_HEADER = "      - name: Read the pinned toolchain channel\n        shell: bash\n"
+CHECKOUT_REF = "          ref: ${{ github.sha }}\n"
+HEAD_READ = '          actual_commit="$(git rev-parse HEAD)"\n'
+
+
+def _remove_needs(text: str) -> str:
+    """Remove the edge that serializes validation before mutation."""
+    return replace_once(text, re.escape(NEEDS), "")
+
+
+def _bypass_with_if(text: str) -> str:
+    """Run the mutation job even when validation fails."""
+    return replace_once(text, re.escape(NEEDS), NEEDS + "    if: always()\n")
+
+
+def _rename_reader(text: str) -> str:
+    """Drop the reader step's identity, leaving an unverified job."""
+    return replace_once(
+        text,
+        "      - name: Read the pinned toolchain channel",
+        "      - name: Read nothing",
+    )
+
+
+def _make_reader_non_fatal(text: str) -> str:
+    """Keep the reader but let its failure pass the job."""
+    return replace_once(
+        text,
+        READER_HEADER,
+        READER_HEADER + "        continue-on-error: true\n",
+    )
+
+
+def _checkout_a_branch(text: str) -> str:
+    """Check out a moving branch instead of the event's commit."""
+    return replace_once(text, re.escape(CHECKOUT_REF), "          ref: main\n")
+
+
+def _drop_head_comparison(text: str) -> str:
+    """Stop reading the checkout's own HEAD."""
+    return replace_once(
+        text,
+        re.escape(HEAD_READ),
+        '          actual_commit="$REQUESTED_COMMIT"\n',
+    )
+
+
+def _rename_legacy_rejection(text: str) -> str:
+    """Stop rejecting the legacy rust-toolchain file."""
+    return replace_once(
+        text,
+        "      - name: Reject the legacy rust-toolchain file",
+        "      - name: Skip the legacy rust-toolchain file",
+    )
+
+
+#: Mutation name to its rewrite and the violation the checker must report.
+MUTATIONS: typ.Final[tuple[tuple[str, cabc.Callable[[str], str], str], ...]] = (
+    ("remove-needs", _remove_needs, "missing-needs-edge"),
+    ("bypass-if", _bypass_with_if, "mutation-if-bypasses-validation"),
+    ("rename-reader", _rename_reader, "missing-reader-step"),
+    ("non-fatal-reader", _make_reader_non_fatal, "non-fatal-step"),
+    ("checkout-branch", _checkout_a_branch, "checkout-ref"),
+    ("drop-head-comparison", _drop_head_comparison, "missing-head-comparison"),
+    ("rename-legacy-rejection", _rename_legacy_rejection, "missing-legacy-rejection"),
+)
+
+
+@pytest.mark.parametrize(
+    ("name", "rewrite", "expected"),
+    MUTATIONS,
+    ids=[name for name, _, _ in MUTATIONS],
+)
+def test_each_validation_regression_is_named(
+    name: str, rewrite: cabc.Callable[[str], str], expected: str
+) -> None:
+    """The checker reports the specific defect each rewrite introduces."""
+    text = MUTATION_TESTING_WORKFLOW_PATH.read_text(encoding="utf-8")
+    mutated = rewrite(text)
+    found = validation_violations(yaml.safe_load(mutated))
+    assert expected in found, (
+        f"the {name} control must report {expected!r}, reported {found!r}"
+    )

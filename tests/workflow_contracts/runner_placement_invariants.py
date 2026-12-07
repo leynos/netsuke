@@ -105,6 +105,10 @@ REQUIRED_RUNNER_ASSIGNMENTS = {
     "release.downstream-canaries-windows": "windows-latest",
     "release.release": "ubuntu-latest",
     "build-and-package.build": CALLER_SELECTED_RUNNER,
+    # The validation gate reads one file and runs Git, so it takes the
+    # lightweight locally owned shape. The mutation job delegates its runner
+    # to the shared reusable workflow.
+    "mutation-testing.validate-toolchain": UBICLOUD_DEFAULT_LABEL,
     "mutation-testing.mutation": CALLEE_SELECTED_RUNNER,
     "dependabot-automerge.automerge": CALLEE_SELECTED_RUNNER,
 }

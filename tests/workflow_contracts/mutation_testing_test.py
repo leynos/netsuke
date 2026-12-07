@@ -59,6 +59,7 @@ Run via ``make test-workflow-contracts``.
 
 from mutation_caller_support import mutation_with_block, require_str
 from mutation_caller_variables import REPORTED_VARIABLES
+from mutation_validation_contract import validation_violations
 from workflow_loading import (
     MUTATION_TESTING_WORKFLOW_PATH,
     load_workflow,
@@ -119,13 +120,26 @@ def _triggers(workflow: dict[str, object]) -> dict[str, object]:
 
 
 def _mutation_job(workflow: dict[str, object]) -> dict[str, object]:
-    """Return the single calling job."""
+    """Return the calling job, which the validation gate must precede."""
     jobs = require_mapping(workflow.get("jobs"), "the workflow jobs mapping")
     assert jobs, "the workflow must declare at least one job"
-    assert list(jobs) == ["mutation"], (
-        f"expected a single job named 'mutation', found {sorted(jobs)}"
-    )
     return require_mapping(jobs["mutation"], "jobs.mutation")
+
+
+def test_validation_gate_precedes_the_mutation_caller() -> None:
+    """The caller validates the file at ``github.sha`` before provisioning.
+
+    The shared workflow reads ``rust-toolchain.toml`` itself and silently
+    falls back to ``stable`` when it is missing, so this repository gates it
+    with a local job that checks out the same commit, proves the checkout is
+    that commit, rejects the legacy file, and runs the strict reader. The
+    checker names each defect a mutation would introduce.
+    """
+    found = validation_violations(load_workflow(MUTATION_TESTING_WORKFLOW_PATH))
+    assert not found, (
+        "the validation gate must precede the mutation caller with the "
+        f"documented checks; found {found}"
+    )
 
 
 def test_uses_reference_is_pinned_to_a_commit_sha() -> None:

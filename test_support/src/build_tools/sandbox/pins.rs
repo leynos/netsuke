@@ -12,7 +12,8 @@
 //! with the repository: a hard-coded flag would keep asserting the value it
 //! was written against on the day the file changed.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
+use std::process::Command;
 
 use crate::fs;
 
@@ -94,17 +95,29 @@ pub fn pinned_mold_version() -> Result<String> {
 /// nightly, so the accelerated loop and the gates borrow-check identically;
 /// the pinned nightly is what enables Polonius.
 ///
+/// The value comes from `scripts/read-toolchain-channel.sh`, the same strict
+/// reader every production consumer uses. A second extractor here could accept
+/// a document the resolver rejects, so tests would agree with a pin the
+/// workflows cannot provision.
+///
 /// # Errors
 ///
-/// Returns an error if the pinned Rust toolchain cannot be read.
+/// Returns an error if the reader fails or the pinned Rust toolchain cannot be
+/// read.
 pub fn pinned_toolchain() -> Result<String> {
-    let contents = read_pin("rust-toolchain.toml")?;
-    contents
-        .lines()
-        .find_map(|line| {
-            let rest = line.trim().strip_prefix("channel")?;
-            let value = rest.trim_start().strip_prefix('=')?;
-            Some(value.trim().trim_matches('"').to_owned())
-        })
-        .context("rust-toolchain.toml should declare a channel")
+    let output = Command::new("bash")
+        .arg("scripts/read-toolchain-channel.sh")
+        .arg("rust-toolchain.toml")
+        .output()
+        .context("run scripts/read-toolchain-channel.sh")?;
+    if !output.status.success() {
+        bail!(
+            "read rust-toolchain.toml: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8(output.stdout)
+        .context("the toolchain reader should print UTF-8")?
+        .trim()
+        .to_owned())
 }

@@ -159,26 +159,50 @@ impl Sandbox {
         )
     }
 
-    /// A `rustup` reporting the given toolchain as installed.
+    /// A `rustup` reporting the given toolchain as installed and active.
     ///
-    /// Every invocation is appended to [`rustup_log`](Self::rustup_log), so a
-    /// test can assert which toolchain commands the installer actually issued
-    /// rather than inferring them from its diagnostics.
+    /// The active selection defaults to the same channel with a host-triple
+    /// suffix, which is what a healthy checkout reports. Every invocation is
+    /// appended to [`rustup_log`](Self::rustup_log), so a test can assert which
+    /// toolchain commands the installer actually issued rather than inferring
+    /// them from its diagnostics.
     ///
     /// # Errors
     ///
     /// Returns an error if the fake rustup executable cannot be written.
     pub fn write_rustup(&self, toolchain: &str) -> Result<Utf8PathBuf> {
+        self.write_rustup_active(toolchain, &format!("{toolchain}-x86_64-unknown-linux-gnu"))
+    }
+
+    /// A `rustup` whose active selection differs from an installed channel.
+    ///
+    /// `active` is the first line `rustup show active-toolchain` prints,
+    /// including any host triple and override reason. The fake also honours an
+    /// inherited `RUSTUP_TOOLCHAIN`, as the real tool does, so a test can prove
+    /// the preflight notices an environment override rather than only a
+    /// mismatched fake.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the fake rustup executable cannot be written.
+    pub fn write_rustup_active(&self, installed: &str, active: &str) -> Result<Utf8PathBuf> {
         let body = format!(
             concat!(
                 "printf '%s\\n' \"$*\" >> '{log}'\n",
                 "case \"$1 $2\" in\n",
-                "  'toolchain list') echo '{toolchain}-x86_64-unknown-linux-gnu' ;;\n",
+                "  'toolchain list') echo '{installed}-x86_64-unknown-linux-gnu' ;;\n",
+                "  'show active-toolchain')\n",
+                "    if [ -n \"${{RUSTUP_TOOLCHAIN-}}\" ]; then\n",
+                "      printf '%s-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)\\n' \"$RUSTUP_TOOLCHAIN\"\n",
+                "    else\n",
+                "      echo '{active}'\n",
+                "    fi ;;\n",
                 "  *) exit 0 ;;\n",
                 "esac"
             ),
             log = self.rustup_log(),
-            toolchain = toolchain,
+            installed = installed,
+            active = active,
         );
         self.write_fake(&self.bin(), "rustup", &body)
     }
