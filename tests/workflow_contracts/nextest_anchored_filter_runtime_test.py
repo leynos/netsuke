@@ -25,7 +25,7 @@ Run via ``make test-workflow-contracts``.
 import re
 
 from cache_contract_data import WORKFLOW_DIR
-from workflow_loading import job_steps, load_workflow, named_step
+from workflow_loading import job_steps, load_workflow, named_step, workflow_job
 
 #: The runtime check that holds the filters to the instances Nextest selects.
 ANCHORED_FILTER_STEP = "Verify the anchored Nextest filters select their instances"
@@ -34,7 +34,7 @@ COVERAGE_STEP = "Test and Measure Coverage"
 DISCARD_STEP = "Discard the instrumented build tree"
 #: The lane that must not acquire this check. It runs before the first Rust
 #: build in the job and is documented as staying static.
-STATIC_LANE_STEP = "Workflow contract tests"
+STATIC_LANE_JOB = "python-contracts"
 
 #: Linux jobs allowed to execute Rust tests outside the instrumented run.
 #: `netsukefile` builds a manifest and drives Ninja on Ubuntu 22.04, and
@@ -88,20 +88,19 @@ def test_the_anchored_filter_check_reuses_the_instrumented_run() -> None:
 def test_the_anchored_filter_check_stays_off_the_static_lane() -> None:
     """Keep the check out of the lane that runs before the first Rust build.
 
-    `Workflow contract tests` is static by design: it reads workflow files
+    The `python-contracts` job is static by design: it reads workflow files
     rather than executing anything, so it is cheap and it runs before any Rust
     build. A listing check there would make that lane build the workspace, and
     would then build it a second time when the coverage step ran.
     """
-    steps = job_steps(load_workflow(WORKFLOW_DIR / "ci.yml"), "build-test")
-    static = named_step(steps, STATIC_LANE_STEP)
-    check = named_step(steps, ANCHORED_FILTER_STEP)
-    assert steps.index(static) < steps.index(check), (
-        f"{ANCHORED_FILTER_STEP} must not be folded into {STATIC_LANE_STEP}; it "
-        "belongs after the coverage step, not before it"
-    )
-    assert ANCHORED_FILTER_MODULE not in str(static.get("run", "")), (
-        f"{STATIC_LANE_STEP} must stay static: it must not run the listing check"
+    workflow = load_workflow(WORKFLOW_DIR / "ci.yml")
+    named_step(job_steps(workflow, "build-test"), ANCHORED_FILTER_STEP)
+    static = [
+        workflow_job(workflow, STATIC_LANE_JOB),
+        workflow_job(workflow, "release-admission"),
+    ]
+    assert ANCHORED_FILTER_MODULE not in str(static), (
+        f"{STATIC_LANE_JOB} must stay static: it must not run the listing check"
     )
 
 

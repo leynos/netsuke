@@ -2745,6 +2745,8 @@ Table: CI lane runner shapes and concurrency settings.
 | Lane                                  | Runner                            | Concurrency configuration                                                                |
 | ------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
 | `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                        |
+| `ci.yml` `python-contracts`           | `ubicloud-standard-4-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                                   |
+| `ci.yml` `release-admission`          | `ubicloud-standard-4-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                                   |
 | `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                           |
 | `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                                     |
 | `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204` | `BUILD_JOBS=-j 2`                                                                        |
@@ -5780,10 +5782,11 @@ the suites import their modules by bare name.
 suite, the workflow contracts under `tests/workflow_contracts`, and a selected
 set of `scripts/tests` modules including the release helpers. Among those
 contracts, `release_publication_test` pins the target's command line, the CI
-step that invokes it, that step's position after the workflow-contract gate,
-and — the check that closes the real hazard — that no `scripts/tests` module is
-left uncollected by any recipe. A suite nothing collects passes `make test`,
-passes review, and reports nothing.
+step that invokes it in `build-test` (the workflow-contract gate it once
+followed now runs in `python-contracts`, so no order is pinned), and — the
+check that closes the real hazard — that no `scripts/tests` module is left
+uncollected by any recipe. A suite nothing collects passes `make test`, passes
+review, and reports nothing.
 
 ## GitHub Actions runner placement
 
@@ -5798,6 +5801,8 @@ Table: runner placement for every repository-owned job.
 | Workflow and job                             | Runner                            | Reason                                           |
 | -------------------------------------------- | --------------------------------- | ------------------------------------------------ |
 | `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404` | Linux merge gate, escalated on evidence          |
+| `ci.yml` `python-contracts`                  | `ubicloud-standard-4-ubuntu-2404` | Pure Python suites, no compile                   |
+| `ci.yml` `release-admission`                 | `ubicloud-standard-4-ubuntu-2404` | Pure Python suites, no compile                   |
 | `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404` | Linux merge gate                                 |
 | `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404` | Same instrumented workload as the gate           |
 | `netsukefile-test.yml` `netsukefile`         | `ubicloud-standard-2-ubuntu-2204` | Deliberate Ubuntu 22.04 compatibility            |
@@ -6268,12 +6273,15 @@ not need. `release-dry-run.yml` calls `release.yml` and forwards none, because
 `release.yml` reads only `secrets.GITHUB_TOKEN`, which a called workflow has
 without being forwarded it.
 
-Every contract reads workflows through `_WorkflowLoader` in
-`tests/workflow_contracts/workflow_loading.py`. It refuses a mapping that
-repeats a key, rather than keeping the last value as PyYAML does. A job that
-declared `runs-on` twice would otherwise read as whichever label came second,
-and a paid label in the first half would escape every placement contract.
-GitHub rejects such a workflow anyway, so the refusal costs nothing.
+Every contract reads workflows through `WorkflowLoader` in
+`tests/workflow_contracts/workflow_yaml_loader.py`, driven by
+`tests/workflow_contracts/workflow_loading.py`, which also caches each parse by
+text and hands every caller its own deep copy, so one test's edits never reach
+another. The loader refuses a mapping that repeats a key, rather than keeping
+the last value as PyYAML does. A job that declared `runs-on` twice would
+otherwise read as whichever label came second, and a paid label in the first
+half would escape every placement contract. GitHub rejects such a workflow
+anyway, so the refusal costs nothing.
 
 `make test` runs the non-doctest suite through
 [cargo-nextest](https://nexte.st/) and the doctests separately. CI pins the
@@ -6851,6 +6859,13 @@ semantics. The CI evidence JSONL snapshot test follows this boundary for saved
 inputs and its schema projection; these helpers are not a collector API.
 
 ### Release-admission runtime tests
+
+Pull-request CI runs this target in its own `release-admission` job, and
+`make test-workflow-contracts` in `python-contracts`, rather than in
+`build-test`. Both are pure Python and read the repository's files, so each job
+needs only `make`, `uv` and `git`. They run beside the Rust lane and each other
+on the four-vCPU x64 shape, because xdist scales with cores and each takes
+about a minute there.
 
 `make test-release-admission` is the runtime gate for the release-admission
 Python gate. It uses the repository's Python 3.14 baseline and provisions

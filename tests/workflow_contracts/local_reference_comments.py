@@ -5,6 +5,7 @@ item contract. The maskers are deliberately limited to the source languages
 the contract scans, so comment-looking text inside strings remains visible.
 """
 
+import functools
 import io
 import re
 import tokenize
@@ -26,6 +27,7 @@ _RUST_CHAR_LITERAL = re.compile(
 )
 
 
+@functools.lru_cache(maxsize=4096)
 def strip_reference_comments(text: str, suffix: str | None) -> str:
     r"""Mask source-language comments while preserving text in strings.
 
