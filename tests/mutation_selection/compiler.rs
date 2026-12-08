@@ -292,26 +292,16 @@ mod tests {
 
     // `/scratch` has no root on Windows, so the absolute case needs the
     // platform's own path syntax; the normalization to slashes is the same.
-    #[cfg(unix)]
     #[test]
-    fn an_absolute_posix_path_is_made_repository_relative() {
+    fn absolute_paths_are_made_repository_relative() {
+        #[cfg(unix)]
+        let (root, path) = ("/scratch", "/scratch/src/example.rs");
+        #[cfg(windows)]
+        let (root, path) = (r"C:\scratch", r"C:\scratch\src\example.rs");
         assert_eq!(
-            normalize(std::path::Path::new("/scratch"), "/scratch/src/example.rs"),
+            normalize(std::path::Path::new(root), path),
             "src/example.rs",
             "a path under the scratch root must lose its prefix"
-        );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn an_absolute_windows_path_is_made_repository_relative() {
-        assert_eq!(
-            normalize(
-                std::path::Path::new(r"C:\scratch"),
-                r"C:\scratch\src\example.rs"
-            ),
-            "src/example.rs",
-            "a path under the scratch root must lose its prefix and use slashes"
         );
     }
 }

@@ -13,7 +13,7 @@
 //! `mutants::skip` is not an edit site, and no Rust semantics are interpreted.
 
 use anyhow::{Context, Result, ensure};
-use proc_macro2::{Span, TokenStream, TokenTree};
+use proc_macro2::{Group, Span, TokenStream, TokenTree};
 
 use super::source;
 
@@ -88,17 +88,29 @@ pub fn neutralize(original: &str) -> Result<Option<Neutralized>> {
 
 /// Push the span of every `skip` token in a `mutants::skip` path token tree.
 fn collect_skip_spans(stream: &TokenStream, found: &mut Vec<Span>) {
-    let tokens: Vec<TokenTree> = stream.clone().into_iter().collect();
-    for window in tokens.windows(4) {
-        if let Some(span) = skip_path_span(window) {
-            found.push(span);
-        }
+    let tokens = tokens_of(stream);
+    found.extend(skip_spans_in(&tokens));
+    for group in groups_in(&tokens) {
+        collect_skip_spans(&group.stream(), found);
     }
-    for token in &tokens {
-        if let TokenTree::Group(group) = token {
-            collect_skip_spans(&group.stream(), found);
-        }
-    }
+}
+
+/// The stream's tokens, so overlapping windows can be read.
+fn tokens_of(stream: &TokenStream) -> Vec<TokenTree> {
+    stream.clone().into_iter().collect()
+}
+
+/// The span of every `mutants::skip` path in one token sequence.
+fn skip_spans_in(tokens: &[TokenTree]) -> Vec<Span> {
+    tokens.windows(4).filter_map(skip_path_span).collect()
+}
+
+/// Every delimiter group in `tokens`, for the recursive descent.
+fn groups_in(tokens: &[TokenTree]) -> impl Iterator<Item = &Group> + '_ {
+    tokens.iter().filter_map(|token| match token {
+        TokenTree::Group(group) => Some(group),
+        _ => None,
+    })
 }
 
 /// The span of `skip` when `window` is exactly the path `mutants::skip`.

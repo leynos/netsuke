@@ -27,36 +27,51 @@ use crate::mutation_selection::{files, source};
 /// run in a body is large enough for a poison name, or when an edit would move
 /// a source coordinate.
 pub fn poison(root: &Path, located: &[LocatedScope]) -> Result<Vec<Marker>> {
-    let mut files_seen: Vec<&str> = Vec::new();
-    for item in located {
-        if !files_seen.contains(&item.scope.file.as_str()) {
-            files_seen.push(&item.scope.file);
-        }
-    }
     let mut markers = Vec::new();
-    for file in files_seen {
+    for file in files_in_order(located) {
         let scopes: Vec<&LocatedScope> = located
             .iter()
             .filter(|item| item.scope.file == file)
             .collect();
-        let source_text = files::read(root, file)?;
-        let mentioned = identifiers(&source_text)?;
-        let mut replacements = Vec::with_capacity(scopes.len());
-        for (index, item) in scopes.iter().enumerate() {
-            let replacement = poisoned_body(&source_text, &item.scope, &mentioned, index)?;
-            markers.push(Marker {
-                file: file.to_owned(),
-                body_start_line: item.scope.body_start_line,
-                body_end_line: item.scope.body_end_line,
-            });
-            replacements.push((item.scope.body.clone(), replacement));
-        }
-        replacements.sort_by_key(|(range, _)| range.start);
-        let edited = apply(&source_text, &replacements)?;
-        source::ensure_coordinates_preserved(&source_text, &edited)?;
-        files::write(root, file, &edited)?;
+        poison_file(root, file, &scopes, &mut markers)?;
     }
     Ok(markers)
+}
+
+/// Each distinct file, in the order its first scope appears.
+fn files_in_order(located: &[LocatedScope]) -> Vec<&str> {
+    let mut files = Vec::new();
+    for item in located {
+        if !files.contains(&item.scope.file.as_str()) {
+            files.push(item.scope.file.as_str());
+        }
+    }
+    files
+}
+
+/// Replace every scope's body in one file and record where each was written.
+fn poison_file(
+    root: &Path,
+    file: &str,
+    scopes: &[&LocatedScope],
+    markers: &mut Vec<Marker>,
+) -> Result<()> {
+    let source_text = files::read(root, file)?;
+    let mentioned = identifiers(&source_text)?;
+    let mut replacements = Vec::with_capacity(scopes.len());
+    for (index, item) in scopes.iter().enumerate() {
+        let replacement = poisoned_body(&source_text, &item.scope, &mentioned, index)?;
+        markers.push(Marker {
+            file: file.to_owned(),
+            body_start_line: item.scope.body_start_line,
+            body_end_line: item.scope.body_end_line,
+        });
+        replacements.push((item.scope.body.clone(), replacement));
+    }
+    replacements.sort_by_key(|(range, _)| range.start);
+    let edited = apply(&source_text, &replacements)?;
+    source::ensure_coordinates_preserved(&source_text, &edited)?;
+    files::write(root, file, &edited)
 }
 
 /// Build one body replacement.
@@ -69,26 +84,8 @@ fn poisoned_body(
     let interior = source_text
         .get(scope.body.clone())
         .context("a scope body does not lie on the source")?;
-    let mut bytes = interior.as_bytes().to_vec();
-    let mut names = Vec::new();
-    for suffix in [
-        format!("zzq_scope_{index}"),
-        "zzq".to_owned(),
-        "zq".to_owned(),
-        "q".to_owned(),
-    ] {
-        if !identifiers.contains(&suffix) {
-            names.push(suffix);
-        }
-    }
-    let mut chosen = None;
-    for name in &names {
-        if let Some((run, with_call)) = find_run(&bytes, name.len()) {
-            chosen = Some((name.clone(), run, with_call));
-            break;
-        }
-    }
-    let Some((name, run, with_call)) = chosen else {
+    let bytes = blank_non_newlines(interior.as_bytes());
+    let Some((name, run, with_call)) = choose_poison(&bytes, identifiers, index) else {
         bail!(
             "{}: the body of `{}` has no newline-free run large enough for a \
              poison name, so its exclusion cannot be classified",
@@ -96,15 +93,45 @@ fn poisoned_body(
             scope.label
         );
     };
-    let mut text = name;
-    if with_call {
-        text.push_str("()");
-    }
-    for byte in &mut bytes {
-        if *byte != b'\n' && *byte != b'\r' {
-            *byte = b' ';
-        }
-    }
+    let text = if with_call { format!("{name}()") } else { name };
+    write_poison(bytes, run, &text)
+}
+
+/// Replace every byte that is not a newline with a space.
+fn blank_non_newlines(source: &[u8]) -> Vec<u8> {
+    source
+        .iter()
+        .map(|byte| match *byte {
+            b'\n' | b'\r' => *byte,
+            _ => b' ',
+        })
+        .collect()
+}
+
+/// Pick the first poison name that fits a newline-free run.
+///
+/// Names are tried in order of preference, and each is skipped if the file
+/// already mentions it.
+fn choose_poison(
+    bytes: &[u8],
+    identifiers: &BTreeSet<String>,
+    index: usize,
+) -> Option<(String, Range<usize>, bool)> {
+    candidate_names(identifiers, index)
+        .into_iter()
+        .find_map(|name| find_run(bytes, name.len()).map(|(run, with_call)| (name, run, with_call)))
+}
+
+/// The poison names the file does not already mention, most specific first.
+fn candidate_names(identifiers: &BTreeSet<String>, index: usize) -> Vec<String> {
+    let mut names = vec![format!("zzq_scope_{index}")];
+    names.extend(["zzq", "zq", "q"].map(str::to_owned));
+    names.retain(|name| !identifiers.contains(name));
+    names
+}
+
+/// Write `text` into `run`, which must lie in `bytes` and be large enough.
+fn write_poison(mut bytes: Vec<u8>, run: Range<usize>, text: &str) -> Result<Vec<u8>> {
     let written = text.as_bytes();
     let target = bytes
         .get_mut(run)
@@ -123,28 +150,30 @@ fn poisoned_body(
 /// unresolved function call rather than a path that might name a value.
 pub(super) fn find_run(bytes: &[u8], width: usize) -> Option<(Range<usize>, bool)> {
     let mut fallback = None;
-    let mut start = 0_usize;
-    for (index, byte) in bytes.iter().enumerate() {
-        if *byte != b'\n' && *byte != b'\r' {
-            continue;
-        }
-        let length = index.saturating_sub(start);
+    for run in newline_free_runs(bytes) {
+        let length = run.end.saturating_sub(run.start);
         if length >= width.saturating_add(2) {
-            return Some((start..index, true));
+            return Some((run, true));
         }
         if length >= width && fallback.is_none() {
-            fallback = Some((start..index, false));
+            fallback = Some((run, false));
         }
-        start = index.saturating_add(1);
-    }
-    let length = bytes.len().saturating_sub(start);
-    if length >= width.saturating_add(2) {
-        return Some((start..bytes.len(), true));
-    }
-    if length >= width && fallback.is_none() {
-        fallback = Some((start..bytes.len(), false));
     }
     fallback
+}
+
+/// Every run of bytes between newline characters, in order.
+fn newline_free_runs(bytes: &[u8]) -> Vec<Range<usize>> {
+    let mut runs = Vec::new();
+    let mut start = 0_usize;
+    for (index, byte) in bytes.iter().enumerate() {
+        if *byte == b'\n' || *byte == b'\r' {
+            runs.push(start..index);
+            start = index.saturating_add(1);
+        }
+    }
+    runs.push(start..bytes.len());
+    runs
 }
 
 /// Replace `replacements` in `source_text`.
