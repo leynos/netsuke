@@ -78,39 +78,54 @@ def test_workflow_step_requires_both_package_formats(
     )
 
 
-def test_workflow_step_installs_each_format_in_its_own_image(
-    tmp_path: Path,
-) -> None:
-    """Hand each package the image, architecture, and name it needs.
+def _fixture_packages(
+    dist: Path, deb_count: int, rpm_count: int
+) -> tuple[tuple[Path, str], ...]:
+    """Return the packages a cross-architecture dist would hold.
 
-    The step picks the image from the package's extension, so a mapping that
-    swapped them would install a ``.deb`` in the RPM image and surface only on
-    the release runner. Running the step against a recording ``sh`` proves the
-    choice per package, where matching the step's source text would break on a
-    rename while the behaviour stayed correct.
+    Asymmetric counts let the summary and group assertions prove each format's
+    own length is used; a shared constant or a swapped pair would fail.
+
+    Returns
+    -------
+    tuple[tuple[Path, str], ...]
+        One ``(path, image)`` pair per package, Debian packages first.
     """
-    dist = tmp_path / "dist"
-    dist.mkdir()
-    packages = (
-        (dist / "netsuke_0.1.0-1_arm64.deb", DEB_IMAGE),
-        (dist / "netsuke-0.1.0-1.aarch64.rpm", RPM_IMAGE),
+    debs = tuple(
+        (dist / f"netsuke_0.1.0-{index}_arm64.deb", DEB_IMAGE)
+        for index in range(1, deb_count + 1)
     )
+    rpms = tuple(
+        (dist / f"netsuke-0.1.0-{index}.aarch64.rpm", RPM_IMAGE)
+        for index in range(1, rpm_count + 1)
+    )
+    packages = debs + rpms
     for package, _ in packages:
         package.write_bytes(b"")
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    log = tmp_path / "sh.log"
+    return packages
+
+
+def _write_recording_sh(bin_dir: Path, log: Path) -> None:
+    """Write a recording ``sh`` that also echoes each call to stdout.
+
+    The argument list is written tab-separated so the test can compare it as a
+    list. The stdout marker lets the test prove the workflow's log group opens
+    before the first install and closes after the last.
+    """
     stub = bin_dir / "sh"
-    # Record each argument separately so the assertions can compare complete
-    # argument lists; a joined line cannot prove the architecture and binary
-    # name were passed, because both already occur in the image and package
-    # names.
     stub.write_text(
-        f'#!/bin/sh\nprintf "%s\\t" "$@" >> "{log}"\nprintf "\\n" >> "{log}"\n',
+        "#!/bin/sh\n"
+        'printf "install-call %s\\n" "$4"\n'
+        f'printf "%s\\t" "$@" >> "{log}"\n'
+        f'printf "\\n" >> "{log}"\n',
         encoding="utf-8",
     )
     stub.chmod(0o755)
-    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the step's own script is under test.
+
+
+def _run_step(tmp_path: Path, bin_dir: Path) -> subprocess.CompletedProcess[str]:
+    """Run the emulation step with the recording stub first on ``PATH``."""
+    return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the step's own script is under test.
         ["/bin/bash", "-c", _step_script()],
         cwd=tmp_path,
         check=False,
@@ -124,11 +139,12 @@ def test_workflow_step_installs_each_format_in_its_own_image(
             "BIN_NAME": "netsuke",
         },
     )
-    assert result.returncode == 0, (
-        f"a dist holding both formats must pass the step, got "
-        f"{result.returncode}: {result.stdout}{result.stderr}"
-    )
-    calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+def _assert_complete_argument_lists(
+    calls: list[str], packages: tuple[tuple[Path, str], ...]
+) -> None:
+    """Require each recorded call to name its own image, package, and arch."""
     expected = [
         [INSTALL_SCRIPT, image, "arm64", f"dist/{package.name}", "netsuke"]
         for package, image in packages
@@ -138,8 +154,74 @@ def test_workflow_step_installs_each_format_in_its_own_image(
         "the step must hand each package its image, architecture, package file, "
         f"and binary name, got {calls!r}"
     )
-    summary = "Verified 1 .deb and 1 .rpm package(s) under emulation"
-    assert summary in result.stdout, (
-        "the step must close with a count of the packages it verified, got "
-        f"{result.stdout!r}"
+
+
+def _assert_grouped_summary(
+    result: subprocess.CompletedProcess[str],
+    packages: tuple[tuple[Path, str], ...],
+    deb_count: int,
+    rpm_count: int,
+) -> None:
+    """Require exact counts around a group that wraps every install."""
+    group_line = (
+        f"::group::Install {deb_count} .deb and {rpm_count} .rpm "
+        "package(s) under emulation"
     )
+    summary = (
+        f"Verified {deb_count} .deb and {rpm_count} .rpm package(s) under emulation"
+    )
+    assert group_line in result.stdout, (
+        f"the step must open a group with the per-format counts, got {result.stdout!r}"
+    )
+    assert "::endgroup::" in result.stdout, (
+        f"the step must close the install group, got {result.stdout!r}"
+    )
+    assert summary in result.stdout, (
+        f"the step must report the exact per-format counts, got {result.stdout!r}"
+    )
+    install_positions = [
+        result.stdout.index(f"install-call dist/{package.name}")
+        for package, _ in packages
+    ]
+    assert result.stdout.index(group_line) < min(install_positions), (
+        f"the group must open before the first install, got {result.stdout!r}"
+    )
+    assert max(install_positions) < result.stdout.index("::endgroup::"), (
+        f"the group must close after the last install, got {result.stdout!r}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("deb_count", "rpm_count"),
+    [(2, 1), (1, 2)],
+    ids=["more-debs", "more-rpms"],
+)
+def test_workflow_step_installs_each_format_in_its_own_image(
+    tmp_path: Path, deb_count: int, rpm_count: int
+) -> None:
+    """Hand each package the image, architecture, and name it needs.
+
+    The step picks the image from the package's extension, so a mapping that
+    swapped them would install a ``.deb`` in the RPM image and surface only on
+    the release runner. Running the step against a recording ``sh`` proves the
+    choice per package, where matching the step's source text would break on a
+    rename while the behaviour stayed correct. Asymmetric counts prove the
+    group and summary lines use each format's own length rather than a
+    constant, and the recorded stdout positions prove the group wraps the
+    installs.
+    """
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    packages = _fixture_packages(dist, deb_count, rpm_count)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "sh.log"
+    _write_recording_sh(bin_dir, log)
+    result = _run_step(tmp_path, bin_dir)
+    assert result.returncode == 0, (
+        f"a dist holding {deb_count} .deb and {rpm_count} .rpm must pass the "
+        f"step, got {result.returncode}: {result.stdout}{result.stderr}"
+    )
+    calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    _assert_complete_argument_lists(calls, packages)
+    _assert_grouped_summary(result, packages, deb_count, rpm_count)

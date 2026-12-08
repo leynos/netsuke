@@ -78,7 +78,7 @@ def _run_script(
     log = tmp_path / "podman.log"
     _write_stub(
         bin_dir / "podman",
-        f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n',
+        f'#!/bin/sh\nprintf "podman-run\\n"\nprintf "%s\\n" "$*" >> "{log}"\n',
     )
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the script under test is checked in.
         ["/bin/sh", str(SCRIPT), *args],
@@ -119,14 +119,23 @@ def test_installs_each_format_in_the_architecture_image(
         f"installing {suffix} must succeed, got {result.returncode}: "
         f"{result.stdout}{result.stderr}"
     )
-    for line in (
+    header_lines = (
         f"Installing {format_name} package: {package.name}",
         f"  image: {image}",
         "  architecture: arm64",
-    ):
-        assert line in result.stdout, (
-            f"the driver must print {line!r} before installing, got {result.stdout!r}"
-        )
+    )
+    header_positions = [result.stdout.find(line) for line in header_lines]
+    install_position = result.stdout.find("podman-run")
+    assert -1 not in header_positions, (
+        f"the driver must print the package header, got {result.stdout!r}"
+    )
+    assert install_position >= 0, (
+        f"the driver must invoke Podman, got {result.stdout!r}"
+    )
+    assert max(header_positions) < install_position, (
+        "the driver must print the package, image, and architecture header "
+        f"before installing, got {result.stdout!r}"
+    )
     assert len(calls) == 1, f"the script must run Podman once, got {calls!r}"
     call = calls[0]
     fragments = (
