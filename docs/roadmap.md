@@ -1564,6 +1564,19 @@ Objective: deliver the `netsuke test` command and YAML test dialect specified in
     manifests.
   - [ ] Record the evidence in the RFC before starting 7.2.
 
+- [ ] 7.1.5. Make macro-to-macro call-block binding independent of definition
+  order. Requires: 7.1.3. See
+  [ADR-0092](adrs/adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md).
+  - [ ] Evaluate a dependency-ordered prelude or an equivalent mechanism;
+    expression-form `when` has no prelude and needs its own answer.
+  - [ ] Require both definition orders to pass the characterization matrix in
+    `src/manifest/tests/macros/binding_order.rs` and
+    `tests/manifest_jinja_tests.rs`.
+  - [ ] Preserve duplicate-name precedence and specify mutual-recursion
+    behaviour.
+  - [ ] Keep the fuel, rendered-output, and macro-invocation telemetry tests
+    passing.
+
 ### 7.2. Test dialect parsing and discovery
 
 - [ ] 7.2.1. Add the optional `tests` block to the manifest schema. See

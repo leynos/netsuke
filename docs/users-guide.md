@@ -1578,6 +1578,48 @@ defaults:
   - greeting.txt
 ```
 
+#### Call another macro from a macro
+
+A macro body can call another manifest macro. Pass a call block when the callee
+needs the caller's rendered body:
+
+<!-- tested-example: guide-macro-call-block-manifest -->
+
+```yaml
+netsuke_version: "1.0.0"
+
+macros:
+  - signature: "decorate()"
+    body: "[{{ caller() }}]"
+  - signature: "shout()"
+    body: "{% call decorate() %}X{% endcall %}"
+
+targets:
+  - name: greeting.txt
+    command: "echo '{{ shout() }}' > {{ outs }}"
+
+defaults:
+  - greeting.txt
+```
+
+A call block reaches the callee only when the callee is defined **before** the
+macro that calls it. Imports run in manifest order, and `MiniJinja` captures a
+macro's free names when it builds the caller. An earlier callee is captured in
+the caller's render state, so the call block works. A later callee resolves to
+the global fallback instead. The fallback starts a fresh render state, which
+cannot carry the call block, so loading the manifest fails with
+`invalid operation: cannot call this macro. template state went away.`
+
+Netsuke adds a hint naming the remedy. To fix the manifest, move the callee's
+entry above the caller's entry. A plain call without a call block works in
+either order. A macro that calls itself keeps its own name bound, so recursion
+works and is bounded by the engine's recursion limit and the manifest resource
+budget.
+
+Expression-form `when` clauses are evaluated without the import prelude, so a
+macro invoked from `when` always uses the global fallback. Avoid a call block
+in a macro that is reached that way, whichever order the definitions use.
+
 ### Select optional tools
 
 `which(name, **kwargs)` returns an executable path and fails when the command
@@ -3343,6 +3385,10 @@ Human diagnostics include remediation hints where one is available. JSON mode
 exposes the same information as fields. Neither Ninja diagnostic names the
 temporary build file Netsuke generated, because that file is an implementation
 detail that says nothing about the fault.
+
+A macro-to-macro `{% call %}` failure names its definition-order remedy. See
+[Call another macro from a macro](#call-another-macro-from-a-macro) for the
+reorder that fixes it.
 
 ### Read a manifest failure in human mode
 

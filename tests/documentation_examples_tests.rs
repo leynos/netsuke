@@ -64,6 +64,7 @@ const EXPECTED_EXAMPLE_IDS: &[&str] = &[
     "guide-order-only-cycle-manifest",
     "guide-json-command",
     "guide-json-output",
+    "guide-macro-call-block-manifest",
     "guide-macro-manifest",
     "guide-manifest-environment-policy",
     "guide-manifest-environment-policy-cli",
@@ -246,6 +247,7 @@ fn every_documented_fence_has_a_known_unique_identifier() -> Result<()> {
 #[case("guide-complete-manifest")]
 #[case("guide-foreach-manifest")]
 #[case("guide-macro-manifest")]
+#[case("guide-macro-call-block-manifest")]
 #[case("guide-command-list")]
 #[case("guide-direct-command-list")]
 #[case("guide-command-available-manifest")]
