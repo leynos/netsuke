@@ -4944,7 +4944,7 @@ The migration to `ortho_config` 0.12.0 accepts the upstream bound on one
 `extends` chain, recorded as `D10` in the migration ExecPlan. The upstream
 source is `ortho_config::MAX_EXTENDS_DEPTH` and
 `OrthoError::ExtendsDepthExceeded`, introduced in the release documented by
-`docs/ortho-config-v0-12-0-migration-guide.md`. A chain may name at most 64
+`docs/ortho-config/v0-12-0-migration-guide.md`. A chain may name at most 64
 files, counting the file that starts it, and the loader stops before reading
 the file that would exceed the limit, so a chain that 0.10.0 loaded can now
 fail. The acceptance is recorded because evading the bound would mean
