@@ -29,7 +29,14 @@ use crate::mutation_selection::scratch::Scratch;
 /// cleanup all share this one deadline. It is below nextest's terminate-after
 /// allowance for the test, so a missed deadline is reported as this contract's
 /// own failure.
-pub const BUDGET: Duration = Duration::from_secs(240);
+///
+/// The compiler observation dominates the cost: on the two-vCPU CI runner the
+/// first cold probe over the package's ordinary build exceeded the former
+/// 240-second allowance (run 48131449797), while the inventories and scratch
+/// copies took about five seconds. The allowance is sized from that measurement
+/// with headroom for the seeded probe, and stays inside the worker's job
+/// timeout.
+pub const BUDGET: Duration = Duration::from_secs(900);
 
 /// The ordinary library module seeded as an over-broad exclusion.
 ///

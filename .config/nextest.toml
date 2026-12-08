@@ -57,12 +57,16 @@ test-group = "nested-cargo-builds"
 success-output = "immediate"
 
 [[profile.default.overrides]]
-# Runs the ordinary compiler over a poisoned scratch tree, so it belongs in
-# the serialized child-Cargo group. Its own 240s elapsed budget fails the test
-# before the profile's 300s terminate-after allowance does.
+# Runs the ordinary compiler over poisoned scratch trees, so it belongs in
+# the serialized child-Cargo group. Its own 900s elapsed budget fails the test
+# before the 16-period (960s) terminate-after allowance below does. Sixteen
+# periods are sized from the CI measurement recorded in
+# `docs/developers-guide.md`: a cold probe of this package's ordinary build
+# exceeded the former 240s allowance on a two-vCPU runner.
 filter = 'test(/^the_wider_exclusion_guarantee_holds($|::)/)'
 test-group = "nested-cargo-builds"
 success-output = "immediate"
+slow-timeout = { period = "60s", terminate-after = 16 }
 
 [[profile.default.overrides]]
 # The RFC 0006 coverage contract (obligation COV-4 in

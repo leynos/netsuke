@@ -146,7 +146,6 @@ fn terminate(child: &mut Child, identifier: u32) -> io::Result<()> {
 #[cfg(unix)]
 fn signal_group(identifier: u32) {
     use nix::{
-        errno::Errno,
         sys::signal::{Signal, killpg},
         unistd::Pid,
     };
@@ -155,9 +154,9 @@ fn signal_group(identifier: u32) {
         return;
     };
     match killpg(Pid::from_raw(process), Signal::SIGKILL) {
-        Ok(()) | Err(Errno::ESRCH) => {}
-        // A group that cannot be signalled is still covered by the direct
-        // `Child::kill` in `terminate`.
+        Ok(()) => {}
+        // `ESRCH` means the group is already gone. Any other failure is still
+        // covered by the direct `Child::kill` in `terminate`.
         Err(_) => {}
     }
 }
@@ -170,10 +169,10 @@ fn drain_capped<R: Read + Send + 'static>(
 ) -> Receiver<io::Result<Vec<u8>>> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
-        let outcome = match pipe {
-            Some(mut reader) => read_capped(&mut reader, limit, &overflow),
-            None => Ok(Vec::new()),
-        };
+        let outcome = pipe.map_or_else(
+            || Ok(Vec::new()),
+            |mut reader| read_capped(&mut reader, limit, &overflow),
+        );
         sender.send(outcome).ok();
     });
     receiver
@@ -186,7 +185,9 @@ fn read_capped<R: Read>(
     overflow: &AtomicBool,
 ) -> io::Result<Vec<u8>> {
     let mut collected = Vec::new();
-    let mut buffer = [0_u8; CHUNK];
+    // Heap-allocated because a 64 KiB stack array trips
+    // `clippy::large_stack_arrays`; one buffer per reader thread.
+    let mut buffer = vec![0_u8; CHUNK];
     loop {
         let read = reader.read(&mut buffer)?;
         if read == 0 {

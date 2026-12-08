@@ -100,7 +100,7 @@ pub fn check(root: &Path, target: &Path, deadline: Duration, targets: Targets) -
         .env("CARGO_TERM_COLOR", "never")
         .current_dir(root);
     let output = output_within_limited(&mut command, deadline, STREAM_LIMIT)
-        .with_context(|| format!("run the ordinary compiler over {}", root.display()))?;
+        .with_context(|| format!("run the {targets:?} compiler probe over {}", root.display()))?;
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     Ok(Build {
@@ -282,16 +282,36 @@ mod tests {
     }
 
     #[test]
-    fn absolute_paths_are_made_repository_relative() {
+    fn relative_paths_are_unchanged() {
+        assert_eq!(
+            normalize(std::path::Path::new("/scratch"), "src/example.rs"),
+            "src/example.rs",
+            "a relative path must be unchanged"
+        );
+    }
+
+    // `/scratch` has no root on Windows, so the absolute case needs the
+    // platform's own path syntax; the normalization to slashes is the same.
+    #[cfg(unix)]
+    #[test]
+    fn an_absolute_posix_path_is_made_repository_relative() {
         assert_eq!(
             normalize(std::path::Path::new("/scratch"), "/scratch/src/example.rs"),
             "src/example.rs",
             "a path under the scratch root must lose its prefix"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_absolute_windows_path_is_made_repository_relative() {
         assert_eq!(
-            normalize(std::path::Path::new("/scratch"), "src/example.rs"),
+            normalize(
+                std::path::Path::new(r"C:\scratch"),
+                r"C:\scratch\src\example.rs"
+            ),
             "src/example.rs",
-            "a relative path must be unchanged"
+            "a path under the scratch root must lose its prefix and use slashes"
         );
     }
 }

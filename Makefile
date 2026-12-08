@@ -405,7 +405,7 @@ test-kani-mutations: check-build-tools | fetch ## Warm Kani's build tree and che
 #
 # The wider exclusion probe reuses this target directory. Cargo does not reuse
 # `cargo build` metadata for check-mode units, so a cold dependency check would
-# spend the probe's whole 240-second budget before reaching the package's own
+# spend the probe's whole 900-second budget before reaching the package's own
 # sources. Prewarming the same target set with the same flags first leaves the
 # probe, which runs from a disposable copy, rebuilding only the package's own
 # units. The probe checks the identical set: library, binaries, examples, and
