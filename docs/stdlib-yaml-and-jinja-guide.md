@@ -507,11 +507,12 @@ defaults:
 `fetch(url[, cache=false])` is host-observing and retrieves a URL, returning
 text for UTF-8 responses and bytes otherwise. HTTPS is the only allowed scheme
 by default. `cache=true` enables the on-disk response cache. The response limit
-counts bytes and is inclusive: a body exactly at the limit is accepted, one
-byte more is refused, and every positive `u64` including `u64::MAX` is valid. A
-refused cache read returns no content, and an entry that grows after its
-metadata check is still refused. Network policy can be narrowed or extended
-with Netsuke's `--fetch-*` options; see
+counts bytes and is inclusive: an empty body and a body exactly at the limit
+are accepted, one byte more is refused, and every positive `u64` including
+`u64::MAX` is valid. A refused live response returns no content rather than a
+truncated prefix; a refused cache read returns no content, and an entry that
+grows after its metadata check is still refused. Network policy can be narrowed
+or extended with Netsuke's `--fetch-*` options; see
 [Configure network access](users-guide.md#configure-network-access).
 
 The expression below is registry-tested for documentation drift but

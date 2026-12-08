@@ -132,24 +132,25 @@ fn empty_response_is_accepted_and_writes_nothing() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn body_exactly_at_the_limit_across_a_chunk_boundary_is_accepted() -> Result<()> {
-    const LIMIT: u64 = 8192;
-    let body = vec![b'x'; usize::try_from(LIMIT)?];
+#[rstest::rstest]
+#[case::at_the_boundary(8192)]
+#[case::past_the_boundary(8193)]
+fn body_exactly_at_the_limit_across_a_chunk_boundary_is_accepted(#[case] limit: u64) -> Result<()> {
+    let body = vec![b'x'; usize::try_from(limit)?];
     let (reader, _reads) = ScriptedReader::new([
         Script::Bytes(body.get(..8000).unwrap_or_default().to_vec()),
         Script::Bytes(body.get(8000..).unwrap_or_default().to_vec()),
     ]);
     let mut sink = RecordingSink::default();
     let url = fixture_url()?;
-    let bytes = read_response(&url, reader, LIMIT, Some(&mut sink))?;
+    let bytes = read_response(&url, reader, limit, Some(&mut sink))?;
     ensure!(
         bytes == body,
-        "a body exactly at the limit must be accepted unchanged"
+        "a body exactly at a limit of {limit} must be accepted unchanged"
     );
     ensure!(
         sink.bytes == body,
-        "the sink must receive every accepted byte"
+        "the sink must receive every accepted byte for a limit of {limit}"
     );
     Ok(())
 }

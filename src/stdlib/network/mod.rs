@@ -262,6 +262,10 @@ fn read_response(
 
 /// Read one chunk from the response body, localizing read failures.
 ///
+/// An [`io::ErrorKind::Interrupted`] result is reported as a read error rather
+/// than retried, preserving the existing live-response contract; the cache
+/// probe retries its own interrupted read.
+///
 /// # Errors
 ///
 /// Returns an error when `reader` fails while reading the next response chunk.

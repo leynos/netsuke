@@ -142,7 +142,52 @@ pub(super) fn read_cached(dir: &Dir, name: &str, limit: u64) -> Result<Option<Ve
 /// capped read and one-byte probe in [`read_cached_contents`].
 fn read_cached_file(name: &str, file: File, limit: u64) -> Result<Vec<u8>, Error> {
     inspect_cached_metadata(name, &file, limit)?;
+    #[cfg(test)]
+    run_after_metadata_hook();
     read_cached_contents(name, file, limit)
+}
+
+/// Test-only observation point between metadata inspection and the read.
+///
+/// The growth test must append to the entry after the metadata check but
+/// before the bounded read. A one-shot hook keeps that interleaving
+/// deterministic without changing the production call order.
+#[cfg(test)]
+type AfterMetadataHook = Box<dyn FnOnce() + Send>;
+
+/// The single installed after-metadata hook.
+#[cfg(test)]
+static AFTER_METADATA_HOOK: std::sync::Mutex<Option<AfterMetadataHook>> =
+    std::sync::Mutex::new(None);
+
+/// Return the hook lock, recovering it if a previous test panicked.
+#[cfg(test)]
+fn hook_guard() -> std::sync::MutexGuard<'static, Option<AfterMetadataHook>> {
+    AFTER_METADATA_HOOK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Install a hook that runs once between metadata inspection and reading.
+#[cfg(test)]
+pub(super) fn set_after_metadata_hook(hook: impl FnOnce() + Send + 'static) {
+    *hook_guard() = Some(Box::new(hook));
+}
+
+/// Remove any installed after-metadata hook.
+#[cfg(test)]
+pub(super) fn clear_after_metadata_hook() {
+    *hook_guard() = None;
+}
+
+/// Run and consume the installed after-metadata hook, if any.
+#[cfg(test)]
+fn run_after_metadata_hook() {
+    // Take the hook out before running it so it cannot deadlock on the lock.
+    let hook = hook_guard().take();
+    if let Some(hook) = hook {
+        hook();
+    }
 }
 
 /// Refuse an opened cache entry whose metadata length exceeds `limit`.
