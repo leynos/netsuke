@@ -262,7 +262,7 @@ impl<'a> Needles<'a> {
     /// count is in text bytes examined: one pass builds the mask, one walks the
     /// active word runs, and each special needle searches the text once more.
     #[must_use]
-    pub fn cost(&self, text: &str) -> usize {
+    pub const fn cost(&self, text: &str) -> usize {
         text.len()
             .saturating_mul(2usize.saturating_add(self.special.len()))
     }

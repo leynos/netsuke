@@ -48,7 +48,7 @@ impl Budget {
     /// The state is sticky: once a request is refused, the rule stops doing
     /// further scans. That keeps the result independent of which small
     /// analyses happened to follow a large one.
-    fn charge(&mut self, cost: usize) -> bool {
+    const fn charge(&mut self, cost: usize) -> bool {
         if self.exhausted || cost > self.remaining {
             self.exhausted = true;
             return false;
