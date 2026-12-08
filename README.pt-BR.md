@@ -163,9 +163,9 @@ migração deliberadas e sua relação com a admissão de release
 
 Em pull requests, os mesmos canários são executados apenas quando o pull
 request é marcado como pronto para revisão ou reaberto. Eles são verificações
-orientativas que nunca bloqueiam um merge, então uma execução de teste pode
-falhar independentemente do seu fluxo de trabalho agregado. A publicação é
-fail-closed: uma release só é admitida quando todos os canários passaram no
+orientativas que nunca bloqueiam um merge, então um job de canário individual
+pode falhar enquanto o fluxo de trabalho agregado relata sucesso. A publicação
+é fail-closed: uma release só é admitida quando todos os canários passaram no
 commit da release. Esses manifestos são ilustrações mantidas de orquestração
 real, não evidência de que uma execução específica esteja verde; o
 comportamento das verificações orientativas é descrito na

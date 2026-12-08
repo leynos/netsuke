@@ -166,10 +166,10 @@ migration délibérées et leur relation avec l'admission de version
 
 Sur les demandes de tirage, les mêmes canaris ne s'exécutent que lorsque la
 demande est marquée comme prête pour révision ou rouverte. Ce sont des
-contrôles indicatifs qui ne bloquent jamais une fusion, de sorte qu'une
-exécution à blanc peut échouer indépendamment de son flux de travail agrégé. La
-publication est fail-closed : une version n'est admise que lorsque tous les
-canaris ont réussi sur le commit de version. Ces manifestes sont des
+contrôles indicatifs qui ne bloquent jamais une fusion, de sorte qu'un job de
+canari individuel peut échouer alors que le flux de travail agrégé signale un
+succès. La publication est fail-closed : une version n'est admise que lorsque
+tous les canaris ont réussi sur le commit de version. Ces manifestes sont des
 illustrations maintenues d'une orchestration réelle, et non la preuve qu'une
 exécution particulière est au vert ; le comportement des contrôles indicatifs
 est décrit dans [l'enquête CI](https://github.com/leynos/netsuke/issues/1248).

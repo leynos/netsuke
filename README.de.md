@@ -163,12 +163,12 @@ Migrationsgrenzen und ihre Beziehung zur Release-Zulassung
 
 Dieselben Canaries laufen bei Pull Requests nur, wenn der Pull Request zur
 Überprüfung freigegeben oder erneut geöffnet wird. Sie sind unverbindliche
-Prüfungen, die einen Merge nie blockieren; ein Probelauf kann daher unabhängig
-von seinem aggregierten Workflow fehlschlagen. Die Veröffentlichung ist
-fail-closed: Eine Release wird nur zugelassen, wenn jeder Canary auf dem
-Release-Commit bestanden hat. Diese Manifeste sind gepflegte Beispiele echter
-Orchestrierung und kein Beleg dafür, dass ein bestimmter Lauf grün ist; das
-Verhalten der unverbindlichen Prüfungen beschreibt die
+Prüfungen, die einen Merge nie blockieren; ein einzelner Canary-Job kann daher
+fehlschlagen, während der aggregierte Workflow Erfolg meldet. Die
+Veröffentlichung ist fail-closed: Eine Release wird nur zugelassen, wenn jeder
+Canary auf dem Release-Commit bestanden hat. Diese Manifeste sind gepflegte
+Beispiele echter Orchestrierung und kein Beleg dafür, dass ein bestimmter Lauf
+grün ist; das Verhalten der unverbindlichen Prüfungen beschreibt die
 [CI-Untersuchung](https://github.com/leynos/netsuke/issues/1248).
 
 ______________________________________________________________________

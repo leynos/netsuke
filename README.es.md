@@ -166,12 +166,13 @@ migración deliberados y su relación con la admisión de versiones
 
 En las solicitudes de extracción, los mismos canarios solo se ejecutan cuando
 la solicitud se marca como lista para revisión o se reabre. Son comprobaciones
-orientativas que nunca bloquean una fusión, por lo que una ejecución de prueba
-puede fallar independientemente de su flujo de trabajo agregado. La publicación
-es fail-closed: una versión solo se admite cuando todos los canarios pasaron en
-el commit de la versión. Estos manifiestos son ilustraciones mantenidas de
-orquestación real, no evidencia de que una ejecución concreta esté en verde; el
-comportamiento de las comprobaciones orientativas se describe en la
+orientativas que nunca bloquean una fusión, por lo que un trabajo de canario
+individual puede fallar mientras el flujo de trabajo agregado informa éxito. La
+publicación es fail-closed: una versión solo se admite cuando todos los
+canarios pasaron en el commit de la versión. Estos manifiestos son
+ilustraciones mantenidas de orquestación real, no evidencia de que una
+ejecución concreta esté en verde; el comportamiento de las comprobaciones
+orientativas se describe en la
 [investigación de CI](https://github.com/leynos/netsuke/issues/1248).
 
 ______________________________________________________________________

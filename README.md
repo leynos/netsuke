@@ -182,10 +182,11 @@ deliberate migration boundaries, and their relationship to release admission
 
 On pull requests the same canaries run only when the pull request is marked
 ready for review or reopened. They are advisory checks that never block a
-merge, so a dry run can fail independently of its aggregate workflow.
-Publication is fail-closed: a release is admitted only when every canary passed
-on the release commit. Treat these manifests as maintained illustrations of
-real orchestration rather than as evidence that a particular run is green; the
+merge, so an individual canary job can fail while the aggregate workflow
+reports success. Publication is fail-closed: a release is admitted only when
+every canary passed on the release commit. Treat these manifests as maintained
+illustrations of real orchestration rather than as evidence that a particular
+run is green; the
 [CI investigation](https://github.com/leynos/netsuke/issues/1248) covers the
 advisory-check behaviour.
 
