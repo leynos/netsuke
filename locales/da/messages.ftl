@@ -189,7 +189,7 @@ manifest.macro.caller_invalid = Makroens kalder skal være en streng.
 manifest.macro.template_load_failed = Makroskabelonen kunne ikke indlæses.
 manifest.macro.init_failed = Makromiljøet kunne ikke klargøres.
 manifest.macro.missing = Makroen { $name } mangler.
-manifest.macro.call_block_order_hint = Et kaldblok nåede den globale makrofallback. Definer den kaldte makro før den makro, der bruger kaldblokken.
+manifest.macro.call_block_order_hint = En kaldblok nåede den globale makrofallback. Flyt en kaldt makro, der er defineret senere, foran den, der kalder den. Omarrangering kan ikke rette en kaldblok, der nås fra et `when`-udtryk; undgå den ad den vej.
 
 # Glob-fejl i manifestet.
 manifest.glob.unmatched_brace = Ugyldigt glob-mønster "{ $pattern }": "{ $character }" uden modstykke på position { $position }.

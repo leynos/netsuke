@@ -189,7 +189,7 @@ manifest.macro.caller_invalid = Rhaid i alwr y macro fod yn llinyn.
 manifest.macro.template_load_failed = Methwyd â llwytho templed y macro.
 manifest.macro.init_failed = Methwyd â pharatoi amgylchedd y macros.
 manifest.macro.missing = Mae'r macro { $name } ar goll.
-manifest.macro.call_block_order_hint = Cyrhaeddodd bloc galwad y cwymp-bacio macro byd-eang. Diffiniwch y macro a alwyd cyn y macro sy'n defnyddio'r bloc galwad.
+manifest.macro.call_block_order_hint = Cyrhaeddodd bloc galwad y cwymp-bacio macro byd-eang. Symudwch macro a alwyd ac a ddiffinnir yn hwyrach o flaen y galwr. Ni all aildrefnu drwsio bloc galwad a gyrhaeddir o fynegiad `when`; osgowch ef ar y llwybr hwnnw.
 
 # Gwallau patrymau glob y maniffest.
 manifest.glob.unmatched_brace = Patrwm glob annilys ‘{ $pattern }’: nid oes pâr i ‘{ $character }’ yn safle { $position }.

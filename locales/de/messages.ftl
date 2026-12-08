@@ -189,7 +189,7 @@ manifest.macro.caller_invalid = Der Makro-Aufrufer muss eine Zeichenkette sein.
 manifest.macro.template_load_failed = Die Makro-Vorlage konnte nicht geladen werden.
 manifest.macro.init_failed = Die Makro-Umgebung konnte nicht initialisiert werden.
 manifest.macro.missing = Das Makro { $name } fehlt.
-manifest.macro.call_block_order_hint = Ein Aufrufblock hat den globalen Makro-Fallback erreicht. Definieren Sie das aufgerufene Makro vor dem Makro, das den Aufrufblock verwendet.
+manifest.macro.call_block_order_hint = Ein Aufrufblock hat den globalen Makro-Fallback erreicht. Verschieben Sie ein später definiertes aufgerufenes Makro vor das aufrufende Makro. Eine Umordnung kann einen Aufrufblock, der aus einem `when`-Ausdruck erreicht wird, nicht beheben; vermeiden Sie ihn auf diesem Pfad.
 
 # Glob-Fehler im Manifest.
 manifest.glob.unmatched_brace = Ungültiges Glob-Muster „{ $pattern }“: „{ $character }“ ohne Gegenstück an Position { $position }.

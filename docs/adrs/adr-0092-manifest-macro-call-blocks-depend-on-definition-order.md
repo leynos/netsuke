@@ -39,8 +39,10 @@ paths are not equivalent for a `{% call %}` block:
 A macro whose free reference matches its own name binds itself while it is
 built, so self-recursion stays in-state and terminates at its base case.
 Expression-form `when` clauses evaluate without the import prelude, so a macro
-invoked from an expression always takes the global path; a call block inside
-that macro fails in either definition order.
+invoked from an expression always takes the global path. A call block that
+crosses into another macro's fallback fails in either definition order, while a
+call block a macro makes to itself stays inside the fallback's captured state
+and still renders.
 
 The characterization suite confirms every statement in this record. The earlier
 callee renders the block with no macro-invocation metric, the later callee
@@ -134,11 +136,12 @@ Option A is chosen for this release.
   reaches the global; self-recursion still binds itself.
 - **Add a narrow hint.** `make_macro_fn` wraps an invocation failure with
   `manifest.macro.call_block_order_hint` only when the keyword arguments include
-  `caller` and the engine reports `InvalidOperation`. The hint states that the
-  call block reached the global fallback and that the called macro must be
-  defined before the macro that uses the call block. The original engine error
-  stays attached as the source, so the error kind, the cause chain, and the
-  state-hop explanation are preserved.
+  `caller` and the engine reports `InvalidOperation` with its
+  `template state went away` detail. The hint states that the call block
+  reached the global fallback, how to reorder a later-defined callee, and that
+  reordering cannot fix a block reached from an expression-form `when`. The
+  original engine error stays attached as the source, so the error kind, the
+  cause chain, and the state-hop explanation are preserved.
 - **Leave everything else alone.** Budget exhaustion, invocation telemetry,
   span fields, existing snapshots, duplicate-name precedence, and the manual
   and generated macro-registration paths are unchanged.
@@ -166,19 +169,19 @@ Option A is chosen for this release.
 
 ## Known risks and limitations
 
-- The hint keys off the implicit `caller` keyword argument. A user who passes
-  `caller` explicitly and then hits an unrelated `InvalidOperation` could see
-  the hint; the condition is deliberately narrow because the alternative is
-  guessing from the error text.
-- Expression-form `when` clauses cannot use a macro call block in either
-  definition order. The users' guide states this as part of the same limitation
-  rather than implying that reordering fixes every context.
+- The hint keys off the engine's `template state went away` detail, which is
+  upstream text. If a future MiniJinja release rewords it, the hint stops
+  firing while the engine diagnostic still appears; the tests pin the phrase.
+  Checking the detail is also what keeps query-refusal errors recognizable to
+  `is_manifest_query_disabled_error` and leaves unrelated `InvalidOperation`
+  failures, such as an invalid range step, unannotated.
+- An expression-form `when` cannot carry a call block that crosses into
+  another macro's fallback, in either definition order. A self-recursive call
+  block stays in one fallback state and still renders. The users' guide states
+  both cases rather than implying that reordering fixes every context.
 - Reordering the callee above the caller fixes the template path but not an
   expression path. A manifest that needs both must avoid the call block or move
   the logic into a rendered field.
-- The engine's `template state went away` text is upstream and may change; the
-  tests pin the error kind and the presence of the phrase, and the hint remains
-  the stable remedy.
 
 ## Outstanding decisions
 

@@ -192,7 +192,7 @@ manifest.macro.caller_invalid = Macro caller must be a string.
 manifest.macro.template_load_failed = Failed to load macro template.
 manifest.macro.init_failed = Failed to initialize macro environment.
 manifest.macro.missing = Macro { $name } is missing.
-manifest.macro.call_block_order_hint = A call block reached the global macro fallback. Define the called macro before the macro that uses the call block.
+manifest.macro.call_block_order_hint = A call block reached the global macro fallback. Move a called macro that is defined later before the caller. Reordering cannot fix a call block reached from an expression-form `when`; avoid it on that path.
 
 # Manifest glob errors.
 manifest.glob.unmatched_brace = Invalid glob pattern '{ $pattern }': unmatched '{ $character }' at position { $position }.

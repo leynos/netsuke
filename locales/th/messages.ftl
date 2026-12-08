@@ -189,7 +189,7 @@ manifest.macro.caller_invalid = ผู้เรียกแมโครต้อ
 manifest.macro.template_load_failed = โหลดแม่แบบของแมโครไม่สำเร็จ
 manifest.macro.init_failed = เตรียมสภาพแวดล้อมของแมโครไม่สำเร็จ
 manifest.macro.missing = ไม่มีแมโคร { $name }
-manifest.macro.call_block_order_hint = บล็อกการเรียกไปถึงแมโครสำรองส่วนกลาง กำหนดแมโครที่ถูกเรียกก่อนแมโครที่ใช้บล็อกการเรียก
+manifest.macro.call_block_order_hint = บล็อกการเรียกไปถึงแมโครสำรองส่วนกลาง ย้ายแมโครที่ถูกเรียกซึ่งกำหนดภายหลังไปไว้ก่อนแมโครที่เรียกมัน การจัดลำดับใหม่ไม่สามารถแก้ไขบล็อกการเรียกที่เข้าถึงจากนิพจน์ `when` ได้ โปรดหลีกเลี่ยงบนเส้นทางนั้น
 
 # ข้อผิดพลาดของรูปแบบ glob ในไฟล์รายการ
 manifest.glob.unmatched_brace = รูปแบบ glob ไม่ถูกต้อง “{ $pattern }”: “{ $character }” ที่ตำแหน่ง { $position } ไม่มีคู่

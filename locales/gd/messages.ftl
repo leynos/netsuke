@@ -189,7 +189,7 @@ manifest.macro.caller_invalid = Feumaidh gairmear a' mhacro a bhith na shreang.
 manifest.macro.template_load_failed = Cha b' urrainnear teamplaid a' mhacro a luchdachadh.
 manifest.macro.init_failed = Cha b' urrainnear àrainneachd nam macros a thòiseachadh.
 manifest.macro.missing = Tha am macro { $name } a dhìth.
-manifest.macro.call_block_order_hint = Ràinig bloc gairm fallback macro cruinneil. Mìnich am macro a ghairm roimh a' mhacro a chleachdas am bloc gairm.
+manifest.macro.call_block_order_hint = Ràinig bloc gairm fallback macro cruinneil. Gluais macro a ghairm a mhìnichear nas fhaide air adhart roimhe a' ghairmeach. Chan urrainn do ath-eagrachadh bloc gairm a ruigear bho abairt `when` a chàradh; seachain e air an t-slighe sin.
 
 # Mearachdan phàtranan glob san fhoirm-liosta.
 manifest.glob.unmatched_brace = Pàtran glob mì-dhligheach “{ $pattern }”: chan eil paidhir aig “{ $character }” aig ionad { $position }.

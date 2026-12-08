@@ -190,7 +190,7 @@ manifest.macro.caller_invalid = O invocador da macro tem de ser uma cadeia de ca
 manifest.macro.template_load_failed = Não foi possível carregar o modelo da macro.
 manifest.macro.init_failed = Não foi possível inicializar o ambiente de macros.
 manifest.macro.missing = Falta a macro { $name }.
-manifest.macro.call_block_order_hint = Um bloco de chamada alcançou o fallback global de macros. Defina a macro chamada antes da macro que utiliza o bloco de chamada.
+manifest.macro.call_block_order_hint = Um bloco de chamada alcançou o fallback global de macros. Mova uma macro chamada definida mais tarde para antes da macro que a invoca. Reordenar não corrige um bloco de chamada alcançado a partir de uma expressão `when`; evite-o nesse percurso.
 
 # Erros de glob do manifesto.
 manifest.glob.unmatched_brace = Padrão glob inválido «{ $pattern }»: «{ $character }» sem correspondência na posição { $position }.

@@ -189,7 +189,7 @@ manifest.macro.caller_invalid = Volající makra musí být řetězec.
 manifest.macro.template_load_failed = Šablonu makra se nepodařilo načíst.
 manifest.macro.init_failed = Prostředí maker se nepodařilo inicializovat.
 manifest.macro.missing = Makro { $name } chybí.
-manifest.macro.call_block_order_hint = Blok volání dosáhl globálního záložního makra. Definujte volané makro před makrem, které blok volání používá.
+manifest.macro.call_block_order_hint = Blok volání dosáhl globálního záložního makra. Přesuňte později definované volané makro před volající makro. Změna pořadí neopraví blok volání dosažený z výrazu `when`; na této cestě se mu vyhněte.
 
 # Chyby vzorů glob v manifestu.
 manifest.glob.unmatched_brace = Neplatný vzor glob „{ $pattern }“: „{ $character }“ bez protějšku na pozici { $position }.

@@ -189,7 +189,7 @@ manifest.macro.caller_invalid = Makron kutsujan on oltava merkkijono.
 manifest.macro.template_load_failed = Makron mallipohjaa ei voitu ladata.
 manifest.macro.init_failed = Makroympäristöä ei voitu alustaa.
 manifest.macro.missing = Makro { $name } puuttuu.
-manifest.macro.call_block_order_hint = Kutsulohko saavutti globaalin makrovaramenetelmän. Määritä kutsuttu makro ennen makroa, joka käyttää kutsulohkoa.
+manifest.macro.call_block_order_hint = Kutsulohko saavutti globaalin makrovaramenetelmän. Siirrä myöhemmin määriteltävä kutsuttu makro kutsujan eteen. Uudelleenjärjestäminen ei korjaa `when`-lausekkeesta saavutettua kutsulohkoa; vältä sitä tällä polulla.
 
 # Manifestin glob-virheet.
 manifest.glob.unmatched_brace = Virheellinen glob-hahmo ”{ $pattern }”: merkillä ”{ $character }” ei ole paria kohdassa { $position }.

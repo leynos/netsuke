@@ -107,6 +107,33 @@ fn recursive_manifest_macro_renders_until_its_base_case() -> Result<()> {
     Ok(())
 }
 
+/// A self-recursive call block keeps its `caller` inside one fallback state.
+///
+/// The global fallback builds a fresh state that binds the macro's own name,
+/// so a recursive callee is the same macro value and the block does not cross
+/// states. The expression-form `when` path can therefore carry a self-call
+/// block even though it cannot carry a call block to a different macro.
+#[rstest]
+fn a_self_recursive_call_block_renders_from_an_expression_form_when() -> Result<()> {
+    let yaml = manifest_yaml(concat!(
+        "macros:\n",
+        "  - signature: \"wrap(n)\"\n",
+        "    body: \"{% if n > 0 %}{% call wrap(n - 1) %}a{% endcall %}{% else %}[{{ caller() }}]{% endif %}\"\n",
+        "targets:\n",
+        "  - name: greeting\n",
+        "    command: echo hi\n",
+        "    when: \"wrap(2) == '[a]'\"\n",
+    ));
+
+    let manifest = manifest::from_str(&yaml)?;
+    ensure!(
+        manifest.targets.len() == 1,
+        "the recursive call block should render and keep the target, got {} targets",
+        manifest.targets.len()
+    );
+    Ok(())
+}
+
 /// An expression-form `when` has no macro-import prelude, so a macro that uses
 /// a call block reaches the global fallback in either definition order.
 #[rstest]

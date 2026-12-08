@@ -1610,15 +1610,17 @@ the global fallback instead. The fallback starts a fresh render state, which
 cannot carry the call block, so loading the manifest fails with
 `invalid operation: cannot call this macro. template state went away.`
 
-Netsuke adds a hint naming the remedy. To fix the manifest, move the callee's
-entry above the caller's entry. A plain call without a call block works in
-either order. A macro that calls itself keeps its own name bound, so recursion
-works and is bounded by the engine's recursion limit and the manifest resource
-budget.
+Netsuke adds a hint naming the remedy. When the failure is a definition-order
+fallback, move the callee's entry above the caller's entry. A plain call
+without a call block works in either order. A macro that calls itself keeps its
+own name bound, so recursion works and is bounded by the engine's recursion
+limit and the manifest resource budget.
 
 Expression-form `when` clauses are evaluated without the import prelude, so a
-macro invoked from `when` always uses the global fallback. Avoid a call block
-in a macro that is reached that way, whichever order the definitions use.
+macro invoked from `when` always uses the global fallback. Reordering does not
+help there: avoid a call block in a macro reached that way, whichever order the
+definitions use. A call block a macro makes to itself stays inside one fallback
+state and still renders.
 
 ### Select optional tools
 
@@ -3388,7 +3390,8 @@ detail that says nothing about the fault.
 
 A macro-to-macro `{% call %}` failure names its definition-order remedy. See
 [Call another macro from a macro](#call-another-macro-from-a-macro) for the
-reorder that fixes it.
+reorder that fixes a definition-order fallback, and for the expression-form
+`when` path that reordering cannot fix.
 
 ### Read a manifest failure in human mode
 
