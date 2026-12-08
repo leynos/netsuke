@@ -15,6 +15,18 @@ use super::{
     render_case, render_with_file_read_limit, write_fixture,
 };
 
+/// Render `case` against `target` and return the rejection kind and normalized
+/// message.
+fn rejection_parts(
+    case: FilterCase,
+    suffix: &str,
+    target: ReadTarget<'_>,
+    template: &str,
+) -> Result<(ErrorKind, String)> {
+    let err = rejection(case, render_case(case, suffix, target, template)?)?;
+    Ok((err.kind(), normalize_fluent_isolates(&err.to_string())))
+}
+
 #[rstest]
 fn contents_within_limit_renders_unchanged() -> Result<()> {
     let (_temp, root) = fallible::filter_workspace()?;
@@ -81,22 +93,17 @@ fn filters_obey_the_inclusive_limit(#[case] case: FilterCase) -> Result<()> {
 fn filters_reject_a_file_one_byte_over_the_limit(#[case] case: FilterCase) -> Result<()> {
     let (_temp, root) = fallible::filter_workspace()?;
     let file = write_fixture(&root, "over.bin", b"123456")?;
-    let err = rejection(
+    let (kind, message) = rejection_parts(
         case,
-        render_case(
-            case,
-            "over",
-            ReadTarget::new(&root, &file, 5),
-            &case.template(),
-        )?,
+        "over",
+        ReadTarget::new(&root, &file, 5),
+        &case.template(),
     )?;
     ensure!(
-        err.kind() == ErrorKind::InvalidOperation,
-        "{}: over-limit reads should report InvalidOperation but was {:?}",
-        case.name,
-        err.kind()
+        kind == ErrorKind::InvalidOperation,
+        "{}: over-limit reads should report InvalidOperation but was {kind:?}",
+        case.name
     );
-    let message = normalize_fluent_isolates(&err.to_string());
     ensure!(
         message.contains("5 bytes"),
         "{}: error should interpolate the limit: {message}",
@@ -164,22 +171,17 @@ fn linecount_rejects_a_line_longer_than_the_budget() -> Result<()> {
 fn text_filters_reject_invalid_utf8(#[case] case: FilterCase) -> Result<()> {
     let (_temp, root) = fallible::filter_workspace()?;
     let file = write_fixture(&root, "binary.bin", b"one\n\xff\xfe\ntwo\n")?;
-    let err = rejection(
+    let (kind, message) = rejection_parts(
         case,
-        render_case(
-            case,
-            "utf8",
-            ReadTarget::new(&root, &file, 1024),
-            &case.template(),
-        )?,
+        "utf8",
+        ReadTarget::new(&root, &file, 1024),
+        &case.template(),
     )?;
     ensure!(
-        err.kind() == ErrorKind::InvalidOperation,
-        "{}: undecodable bytes should report InvalidOperation but was {:?}",
-        case.name,
-        err.kind()
+        kind == ErrorKind::InvalidOperation,
+        "{}: undecodable bytes should report InvalidOperation but was {kind:?}",
+        case.name
     );
-    let message = normalize_fluent_isolates(&err.to_string());
     ensure!(
         message.contains("invalid"),
         "{}: error should report invalid data: {message}",
@@ -222,51 +224,31 @@ fn hash_and_digest_enforce_the_budget() -> Result<()> {
 }
 
 #[rstest]
-#[case::contents(CONTENTS)]
-#[case::linecount(LINECOUNT)]
-#[case::hash(HASH)]
-#[case::digest(DIGEST)]
-fn per_call_max_bytes_narrows_the_budget(#[case] case: FilterCase) -> Result<()> {
-    let (_temp, root) = fallible::filter_workspace()?;
-    let err = rejection(
-        case,
-        render_case(
-            case,
-            "narrow",
-            ReadTarget::new(&root, &root.join("file"), 1024),
-            &case.template_with("max_bytes=2"),
-        )?,
-    )?;
-    let message = normalize_fluent_isolates(&err.to_string());
-    ensure!(
-        message.contains("2 bytes"),
-        "{}: narrowed limit should be quoted: {message}",
-        case.name
-    );
-    Ok(())
-}
-
-#[rstest]
-#[case::contents(CONTENTS)]
-#[case::linecount(LINECOUNT)]
-#[case::hash(HASH)]
-#[case::digest(DIGEST)]
-fn per_call_max_bytes_cannot_raise_the_budget(#[case] case: FilterCase) -> Result<()> {
+#[case::contents_narrow(CONTENTS, 1024, "max_bytes=2", "2 bytes")]
+#[case::linecount_narrow(LINECOUNT, 1024, "max_bytes=2", "2 bytes")]
+#[case::hash_narrow(HASH, 1024, "max_bytes=2", "2 bytes")]
+#[case::digest_narrow(DIGEST, 1024, "max_bytes=2", "2 bytes")]
+#[case::contents_cannot_raise(CONTENTS, 4, "max_bytes=4096", "4 bytes")]
+#[case::linecount_cannot_raise(LINECOUNT, 4, "max_bytes=4096", "4 bytes")]
+#[case::hash_cannot_raise(HASH, 4, "max_bytes=4096", "4 bytes")]
+#[case::digest_cannot_raise(DIGEST, 4, "max_bytes=4096", "4 bytes")]
+fn per_call_max_bytes_obeys_the_ceiling(
+    #[case] case: FilterCase,
+    #[case] configured_limit: u64,
+    #[case] kwargs: &str,
+    #[case] expected: &str,
+) -> Result<()> {
     let (_temp, root) = fallible::filter_workspace()?;
     let file = write_fixture(&root, "big.bin", &[b'x'; 16])?;
-    let err = rejection(
+    let (_, message) = rejection_parts(
         case,
-        render_case(
-            case,
-            "raise",
-            ReadTarget::new(&root, &file, 4),
-            &case.template_with("max_bytes=4096"),
-        )?,
+        "narrow_or_raise",
+        ReadTarget::new(&root, &file, configured_limit),
+        &case.template_with(kwargs),
     )?;
-    let message = normalize_fluent_isolates(&err.to_string());
     ensure!(
-        message.contains("4 bytes"),
-        "{}: the configured ceiling should still apply: {message}",
+        message.contains(expected),
+        "{}: effective limit should be quoted as {expected}: {message}",
         case.name
     );
     Ok(())
