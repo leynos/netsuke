@@ -267,28 +267,17 @@ fn record_paths_are_read_from_the_injected_environment() {
     );
 }
 
-#[test]
-fn an_absent_record_path_is_optional() {
+#[rstest]
+#[case::absent(Err(std::env::VarError::NotPresent))]
+#[case::empty(Ok(String::new()))]
+fn an_absent_or_empty_record_path_is_optional(#[case] value: Result<String, std::env::VarError>) {
     let mut env = MockEnv::new();
-    env.expect_raw()
-        .return_once(|_| Err(std::env::VarError::NotPresent));
+    env.expect_raw().return_once(move |_| value);
 
     assert_eq!(
         record_path_from_env(&env),
         None,
-        "an unset record path must not fail the prewarm"
-    );
-}
-
-#[test]
-fn an_empty_record_path_is_optional() {
-    let mut env = MockEnv::new();
-    env.expect_raw().return_once(|_| Ok(String::new()));
-
-    assert_eq!(
-        record_path_from_env(&env),
-        None,
-        "an empty record path must not name a file"
+        "an absent or empty record path must not publish"
     );
 }
 

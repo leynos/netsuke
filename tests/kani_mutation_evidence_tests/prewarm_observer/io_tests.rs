@@ -23,7 +23,7 @@ use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordCont
 use super::{ObserverConfig, run_observed};
 
 /// Render one captured line for a compact assertion message.
-fn describe(line: CapturedLine<'_>) -> String {
+fn describe(line: &CapturedLine<'_>) -> String {
     match line {
         CapturedLine::Line(text) => format!("line:{text}"),
         CapturedLine::Oversized => "oversized".to_owned(),
@@ -68,9 +68,15 @@ fn oversized_lines_are_discarded_and_counted() {
     let mut lines = Vec::new();
     let oversized = vec![b'x'; MAX_LINE_BYTES.saturating_add(32)];
 
-    capture.absorb(&oversized, |line| lines.push(describe(line)));
-    capture.absorb(b"\nCompiling ok\n", |line| lines.push(describe(line)));
-    capture.finish(|line| lines.push(describe(line)));
+    capture.absorb(&oversized, |line| {
+        lines.push(describe(&line));
+    });
+    capture.absorb(b"\nCompiling ok\n", |line| {
+        lines.push(describe(&line));
+    });
+    capture.finish(|line| {
+        lines.push(describe(&line));
+    });
 
     assert_eq!(
         lines,
@@ -88,11 +94,15 @@ fn split_and_unterminated_lines_are_assembled() {
     let mut capture = StreamCapture::new();
     let mut lines = Vec::new();
 
-    capture.absorb(b"Compil", |line| lines.push(describe(line)));
-    capture.absorb(b"ing foo\n[build-limits] x: waiting", |line| {
-        lines.push(describe(line))
+    capture.absorb(b"Compil", |line| {
+        lines.push(describe(&line));
     });
-    capture.finish(|line| lines.push(describe(line)));
+    capture.absorb(b"ing foo\n[build-limits] x: waiting", |line| {
+        lines.push(describe(&line));
+    });
+    capture.finish(|line| {
+        lines.push(describe(&line));
+    });
 
     assert_eq!(
         lines,

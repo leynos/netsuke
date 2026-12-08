@@ -63,19 +63,17 @@ pub(super) fn spawn_publisher(
     let heartbeat_interval = config.heartbeat_interval;
     let (stop, stop_rx) = mpsc::channel();
     let handle = thread::spawn(move || {
-        publish_loop(
-            PublishState {
-                record_path,
-                target_dir,
-                artefact_limits,
-                counters,
-                baseline,
-                identity,
-                publish_interval,
-                heartbeat_interval,
-            },
-            stop_rx,
-        );
+        let state = PublishState {
+            record_path,
+            target_dir,
+            artefact_limits,
+            counters,
+            baseline,
+            identity,
+            publish_interval,
+            heartbeat_interval,
+        };
+        publish_loop(&state, &stop_rx);
     });
     Publisher { stop, handle }
 }
@@ -147,7 +145,7 @@ impl PublishState {
 }
 
 /// Publish running records until the observer stops the loop.
-fn publish_loop(state: PublishState, stop: Receiver<()>) {
+fn publish_loop(state: &PublishState, stop: &Receiver<()>) {
     let mut last_heartbeat = Instant::now();
     loop {
         match stop.recv_timeout(state.publish_interval) {
@@ -236,8 +234,8 @@ pub(super) const fn evidence(
 
 /// Publish the finished record, best-effort.
 pub(super) fn publish_final(path: Option<&Utf8Path>, record: &Record) {
-    if let Some(path) = path
-        && publish_record(path, record).is_err()
+    if let Some(record_path) = path
+        && publish_record(record_path, record).is_err()
     {
         tracing::warn!(
             failure_kind = "record_publication",

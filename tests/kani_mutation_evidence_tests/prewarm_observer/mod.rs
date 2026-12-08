@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use self::artefacts::{ArtefactSample, sample};
+use self::artefacts::sample;
 use self::capture::{Counters, StreamCapture, StreamOutcome, drain_stream};
 use self::config::{RunIdentity, unix_seconds};
 use self::report::{
@@ -162,7 +162,6 @@ impl Readers {
 }
 
 /// Spawn both stream readers over the child's piped output.
-#[must_use]
 fn spawn_readers(
     child: &mut Child,
     counters: &Arc<Mutex<Counters>>,

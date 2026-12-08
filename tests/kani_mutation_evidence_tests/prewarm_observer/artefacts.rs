@@ -112,12 +112,9 @@ impl Walk {
 
     /// Visit one directory, counting files in any `deps` directory it reaches.
     fn visit(&mut self, directory: &Dir, depth: u64, in_deps: bool) {
-        let entries = match directory.entries() {
-            Ok(entries) => entries,
-            Err(_) => {
-                self.state.complete = false;
-                return;
-            }
+        let Ok(entries) = directory.entries() else {
+            self.state.complete = false;
+            return;
         };
         for entry_result in entries {
             if !self.take_entry() {

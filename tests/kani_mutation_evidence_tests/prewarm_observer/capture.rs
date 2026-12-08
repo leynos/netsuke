@@ -146,16 +146,26 @@ impl StreamCapture {
     pub(super) fn absorb(&mut self, chunk: &[u8], mut emit: impl FnMut(CapturedLine<'_>)) {
         self.retain(chunk);
         for &byte in chunk {
-            if byte == b'\n' {
-                self.flush_line(false, &mut emit);
-            } else if self.discarding {
-                continue;
-            } else if self.partial.len() >= MAX_LINE_BYTES {
-                self.discarding = true;
-                self.partial.clear();
-            } else {
-                self.partial.push(byte);
-            }
+            self.absorb_byte(byte, &mut emit);
+        }
+    }
+
+    /// Feed one byte: complete a line, or extend/discard the current one.
+    fn absorb_byte(&mut self, byte: u8, emit: &mut impl FnMut(CapturedLine<'_>)) {
+        if byte == b'\n' {
+            self.flush_line(false, emit);
+        } else if !self.discarding {
+            self.push_byte(byte);
+        }
+    }
+
+    /// Append one byte, or start discarding an overlong line.
+    fn push_byte(&mut self, byte: u8) {
+        if self.partial.len() >= MAX_LINE_BYTES {
+            self.discarding = true;
+            self.partial.clear();
+        } else {
+            self.partial.push(byte);
         }
     }
 
@@ -251,9 +261,9 @@ pub(super) fn drain_stream(
                     break;
                 };
                 let mut capture_guard = lock(capture);
-                capture_guard.absorb(bytes, |line| observe_line(counters, line));
+                capture_guard.absorb(bytes, |line| observe_line(counters, &line));
             }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(_) => {
                 outcome = StreamOutcome::ReadError;
                 break;
@@ -261,16 +271,20 @@ pub(super) fn drain_stream(
         }
     }
     let mut capture_guard = lock(capture);
-    capture_guard.finish(|line| observe_line(counters, line));
+    capture_guard.finish(|line| observe_line(counters, &line));
     drop(capture_guard);
-    // A failed send means the observer stopped waiting, which happens only
-    // when it decided the EOF wait had expired. The counts already published
-    // are unaffected.
-    drop(done.send(outcome));
+    if done.send(outcome).is_err() {
+        // The observer stopped waiting, which happens only when it decided the
+        // EOF wait had expired. The counts already published are unaffected.
+        tracing::debug!(
+            failure_kind = "observer_stopped_waiting",
+            "the observer stopped waiting before a stream reader finished"
+        );
+    }
 }
 
 /// Apply one captured line to the shared counters.
-fn observe_line(counters: &Mutex<Counters>, line: CapturedLine<'_>) {
+fn observe_line(counters: &Mutex<Counters>, line: &CapturedLine<'_>) {
     let mut guard = lock(counters);
     match line {
         CapturedLine::Line(text) => guard.observe(text),

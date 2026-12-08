@@ -278,6 +278,9 @@ that names starvation.
 - [x] (2026-12-08) `coderabbit review --agent` completed with ten findings,
       including a real retained-output bug and the re-export error CI caught.
       All ten were addressed in a follow-up commit and pushed.
+- [x] (2026-12-08) CodeScene required a `Walk` state machine for the artefact
+      sampler, one shared line-flush function, and deduplicated classification
+      tests. `cs check` now reports 10.00 for every new observer file.
 - [ ] Milestone 1: observed prewarm with a durable record. Implementation is
       written; the focused `kani_mutation_evidence_tests` run is still queued
       behind rust-analyzer's build lock, so the PR's CI is the compile check.
