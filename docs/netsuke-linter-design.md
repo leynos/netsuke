@@ -376,13 +376,13 @@ remains, the answer could still flip. Cycles need no special case because the
 result set is also the visited set, and the reverse search uses an explicit
 queue rather than recursion, so delegation depth does not consume the stack.
 
-The pass spends a fixed work budget measured in inspected items: one per named
-rule, one per delegation entry, and one per reverse edge propagated. A manifest
-that exhausts the budget is classified conservatively — rules not yet reached
-are treated as non-directories — which can suppress findings but cannot invent
-them. The budget is a defence against a future traversal regression, not a
-limit on supported manifests: a correct pass spends at most one unit per rule
-and two per delegation entry.
+The pass spends a work budget derived from the rule section: two units per
+declaration and two per delegation entry. A correct pass therefore always
+completes; only a traversal that repeats work can exhaust the budget, and an
+exhausted pass classifies conservatively — rules not yet reached are treated as
+non-directories — which can suppress findings but cannot invent them. The
+budget is a defence against a future traversal regression, not a limit on
+supported manifests.
 
 ## 6. Suppression
 

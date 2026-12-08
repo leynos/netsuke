@@ -200,7 +200,8 @@
   iterative pass, so a compact acyclic manifest whose rule branches share a
   subgraph no longer costs time exponential in its delegation depth. Completed
   rule classifications are reused, cycles terminate without recursion, and a
-  bounded work budget keeps an exhausted pass conservative rather than unbounded
+  work budget derived from the rule section keeps an exhausted pass
+  conservative rather than unbounded
   ([#1023](https://github.com/leynos/netsuke/issues/1023))
 - Run every action, and every target declaring `phony: true`, every time it is
   reached, even when a file or directory of the same name exists, and stop
