@@ -147,7 +147,7 @@ impl StreamCapture {
         self.retain(chunk);
         for &byte in chunk {
             if byte == b'\n' {
-                self.end_line(&mut emit);
+                self.flush_line(false, &mut emit);
             } else if self.discarding {
                 continue;
             } else if self.partial.len() >= MAX_LINE_BYTES {
@@ -161,15 +161,7 @@ impl StreamCapture {
 
     /// Emit the final unterminated line, if any, at end of stream.
     pub(super) fn finish(&mut self, mut emit: impl FnMut(CapturedLine<'_>)) {
-        if self.discarding {
-            self.discarding = false;
-            self.partial.clear();
-            emit(CapturedLine::Oversized);
-        } else if !self.partial.is_empty() {
-            let line = decode(&self.partial).into_owned();
-            self.partial.clear();
-            emit(CapturedLine::Line(&line));
-        }
+        self.flush_line(true, &mut emit);
     }
 
     /// The retained prefix of the stream.
@@ -184,17 +176,24 @@ impl StreamCapture {
         self.retained_truncated
     }
 
-    /// Emit one complete line, or its oversized marker.
-    fn end_line(&mut self, emit: &mut impl FnMut(CapturedLine<'_>)) {
+    /// Emit the buffered line, or its oversized marker.
+    ///
+    /// At end of stream an empty buffer emits nothing; a newline with an empty
+    /// buffer is a real empty line. Keeping both cases here avoids a second
+    /// copy of the discarding logic.
+    fn flush_line(&mut self, is_eof: bool, emit: &mut impl FnMut(CapturedLine<'_>)) {
         if self.discarding {
             self.discarding = false;
             self.partial.clear();
             emit(CapturedLine::Oversized);
-        } else {
-            let line = decode(&self.partial).into_owned();
-            self.partial.clear();
-            emit(CapturedLine::Line(&line));
+            return;
         }
+        if self.partial.is_empty() && is_eof {
+            return;
+        }
+        let line = decode(&self.partial).into_owned();
+        self.partial.clear();
+        emit(CapturedLine::Line(&line));
     }
 
     /// Append `chunk` to the retained prefix, up to the cap.

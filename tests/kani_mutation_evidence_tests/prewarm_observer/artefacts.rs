@@ -16,7 +16,10 @@
 use std::io;
 
 use camino::Utf8Path;
-use cap_std::{ambient_authority, fs_utf8::Dir};
+use cap_std::{
+    ambient_authority,
+    fs_utf8::{Dir, DirEntry},
+};
 
 /// Limits that keep one sample bounded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,20 +58,13 @@ pub(super) struct ArtefactSample {
 /// because a permission or I/O error must not read as "no artefacts".
 #[must_use]
 pub(super) fn sample(target: &Utf8Path, limits: ArtefactLimits) -> ArtefactSample {
-    let mut state = WalkState {
-        files: 0,
-        entries: 0,
-        complete: true,
-    };
+    let mut walk = Walk::new(limits);
     match Dir::open_ambient_dir(target, ambient_authority()) {
-        Ok(directory) => walk(&directory, 0, false, limits, &mut state),
+        Ok(directory) => walk.visit(&directory, 0, false),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(_) => state.complete = false,
+        Err(_) => walk.state.complete = false,
     }
-    ArtefactSample {
-        files: state.files,
-        complete: state.complete,
-    }
+    walk.state.into_sample()
 }
 
 /// Mutable counters for one bounded walk.
@@ -81,51 +77,97 @@ struct WalkState {
     complete: bool,
 }
 
-/// Walk `directory`, counting files in any `deps` directory it reaches.
-fn walk(directory: &Dir, depth: u64, in_deps: bool, limits: ArtefactLimits, state: &mut WalkState) {
-    let entries = match directory.entries() {
-        Ok(entries) => entries,
-        Err(_) => {
-            state.complete = false;
-            return;
+impl WalkState {
+    /// Render the counters as the public sample.
+    #[must_use]
+    const fn into_sample(self) -> ArtefactSample {
+        ArtefactSample {
+            files: self.files,
+            complete: self.complete,
         }
-    };
-    for entry_result in entries {
-        if state.entries >= limits.max_entries {
-            state.complete = false;
-            return;
+    }
+}
+
+/// One bounded walk's limits and running state.
+struct Walk {
+    /// Limits for the walk.
+    limits: ArtefactLimits,
+    /// Counters for the walk.
+    state: WalkState,
+}
+
+impl Walk {
+    /// Start a walk with no entries visited.
+    #[must_use]
+    const fn new(limits: ArtefactLimits) -> Self {
+        Self {
+            limits,
+            state: WalkState {
+                files: 0,
+                entries: 0,
+                complete: true,
+            },
         }
-        state.entries = state.entries.saturating_add(1);
-        let Ok(entry) = entry_result else {
-            state.complete = false;
-            continue;
+    }
+
+    /// Visit one directory, counting files in any `deps` directory it reaches.
+    fn visit(&mut self, directory: &Dir, depth: u64, in_deps: bool) {
+        let entries = match directory.entries() {
+            Ok(entries) => entries,
+            Err(_) => {
+                self.state.complete = false;
+                return;
+            }
         };
+        for entry_result in entries {
+            if !self.take_entry() {
+                return;
+            }
+            let Ok(entry) = entry_result else {
+                self.state.complete = false;
+                continue;
+            };
+            self.visit_entry(&entry, depth, in_deps);
+        }
+    }
+
+    /// Visit one entry: count it, or descend into a directory.
+    fn visit_entry(&mut self, entry: &DirEntry, depth: u64, in_deps: bool) {
         let Ok(file_type) = entry.file_type() else {
-            state.complete = false;
-            continue;
+            self.state.complete = false;
+            return;
         };
         if file_type.is_dir() {
-            if depth >= limits.max_depth {
-                state.complete = false;
-                continue;
-            }
-            let Ok(name) = entry.file_name() else {
-                state.complete = false;
-                continue;
-            };
-            let Ok(subdirectory) = entry.open_dir() else {
-                state.complete = false;
-                continue;
-            };
-            walk(
-                &subdirectory,
-                depth.saturating_add(1),
-                name == "deps",
-                limits,
-                state,
-            );
+            self.visit_directory(entry, depth);
         } else if file_type.is_file() && in_deps {
-            state.files = state.files.saturating_add(1);
+            self.state.files = self.state.files.saturating_add(1);
         }
+    }
+
+    /// Descend into a directory unless the depth limit is reached.
+    fn visit_directory(&mut self, entry: &DirEntry, depth: u64) {
+        if depth >= self.limits.max_depth {
+            self.state.complete = false;
+            return;
+        }
+        let Ok(name) = entry.file_name() else {
+            self.state.complete = false;
+            return;
+        };
+        let Ok(subdirectory) = entry.open_dir() else {
+            self.state.complete = false;
+            return;
+        };
+        self.visit(&subdirectory, depth.saturating_add(1), name == "deps");
+    }
+
+    /// Take one entry from the budget, or mark the sample incomplete.
+    const fn take_entry(&mut self) -> bool {
+        if self.state.entries >= self.limits.max_entries {
+            self.state.complete = false;
+            return false;
+        }
+        self.state.entries = self.state.entries.saturating_add(1);
+        true
     }
 }

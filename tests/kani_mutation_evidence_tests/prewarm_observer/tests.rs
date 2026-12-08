@@ -16,42 +16,25 @@ use super::record::{
 };
 use super::record_path_from_env;
 
-/// One row of the classification table.
-struct Scenario {
-    /// Phase at classification time.
-    phase: Phase,
-    /// Exit outcome, absent while running.
-    outcome: Option<Outcome>,
-    /// Admission waits observed.
-    admission_waits: u64,
-    /// Cargo `Compiling` lines observed.
-    compiling_lines: u64,
-    /// Files in `deps` directories before the run.
-    baseline: u64,
-    /// Files in `deps` directories at the sample instant.
-    observed: u64,
-    /// Whether the artefact sample covered the tree.
-    complete: bool,
-    /// The classification the observation must produce.
-    expected: Classification,
-}
-
-impl Scenario {
-    /// Build the evidence this row describes.
-    fn evidence(&self) -> Evidence {
-        Evidence {
-            counters: Counters {
-                admission_wait_events: self.admission_waits,
-                compiling_lines: self.compiling_lines,
-                ..Counters::default()
-            },
-            artefacts: ArtefactCounts {
-                baseline: self.baseline,
-                observed: self.observed,
-                complete: self.complete,
-            },
-            output_complete: true,
-        }
+/// Build evidence from a compact row.
+///
+/// The row is `(admission waits, compiling lines, baseline, observed,
+/// complete)`. Output is complete; the stream-incompleteness cases construct
+/// their own evidence.
+fn evidence(row: (u64, u64, u64, u64, bool)) -> Evidence {
+    let (admission_waits, compiling_lines, baseline, observed, complete) = row;
+    Evidence {
+        counters: Counters {
+            admission_wait_events: admission_waits,
+            compiling_lines,
+            ..Counters::default()
+        },
+        artefacts: ArtefactCounts {
+            baseline,
+            observed,
+            complete,
+        },
+        output_complete: true,
     }
 }
 
@@ -192,96 +175,79 @@ fn the_first_reported_run_is_classified_as_compiling() {
     );
 }
 
-#[rstest]
-#[case::already_warm(Scenario {
-    phase: Phase::Finished,
-    outcome: Some(Outcome::Success),
-    admission_waits: 0,
-    compiling_lines: 0,
-    baseline: 100,
-    observed: 100,
-    complete: true,
-    expected: Classification::AlreadyWarm,
-})]
-#[case::success_with_progress(Scenario {
-    phase: Phase::Finished,
-    outcome: Some(Outcome::Success),
-    admission_waits: 0,
-    compiling_lines: 0,
-    baseline: 100,
-    observed: 101,
-    complete: true,
-    expected: Classification::Compiling,
-})]
-#[case::starved(Scenario {
-    phase: Phase::Finished,
-    outcome: Some(Outcome::Failure),
-    admission_waits: 3,
-    compiling_lines: 0,
-    baseline: 100,
-    observed: 100,
-    complete: true,
-    expected: Classification::AdmissionStarved,
-})]
-#[case::no_progress_without_admission(Scenario {
-    phase: Phase::Finished,
-    outcome: Some(Outcome::Failure),
-    admission_waits: 0,
-    compiling_lines: 0,
-    baseline: 100,
-    observed: 100,
-    complete: true,
-    expected: Classification::NoProgressObserved,
-})]
-#[case::incomplete_is_unknown(Scenario {
-    phase: Phase::Finished,
-    outcome: Some(Outcome::Failure),
-    admission_waits: 3,
-    compiling_lines: 0,
-    baseline: 100,
-    observed: 100,
-    complete: false,
-    expected: Classification::Unknown,
-})]
-#[case::progress_trumps_incomplete_sampling(Scenario {
-    phase: Phase::Finished,
-    outcome: Some(Outcome::Failure),
-    admission_waits: 0,
-    compiling_lines: 2,
-    baseline: 100,
-    observed: 100,
-    complete: false,
-    expected: Classification::Compiling,
-})]
-#[case::running_starved(Scenario {
-    phase: Phase::Running,
-    outcome: None,
-    admission_waits: 3,
-    compiling_lines: 0,
-    baseline: 100,
-    observed: 100,
-    complete: true,
-    expected: Classification::AdmissionStarved,
-})]
-#[case::finished_without_outcome(Scenario {
-    phase: Phase::Finished,
-    outcome: None,
-    admission_waits: 0,
-    compiling_lines: 0,
-    baseline: 0,
-    observed: 0,
-    complete: true,
-    expected: Classification::Unknown,
-})]
-fn classification_follows_the_observation(#[case] scenario: Scenario) {
-    let evidence = scenario.evidence();
+#[test]
+fn successful_classification_distinguishes_warm_from_compiled() {
     assert_eq!(
-        classify(scenario.phase, scenario.outcome, &evidence),
-        scenario.expected,
-        "classification with {} waits, {} compiling lines, and complete={}",
-        scenario.admission_waits,
-        scenario.compiling_lines,
-        scenario.complete
+        classify(
+            Phase::Finished,
+            Some(Outcome::Success),
+            &evidence((0, 0, 100, 100, true))
+        ),
+        Classification::AlreadyWarm,
+        "a successful run with no progress is already warm"
+    );
+    assert_eq!(
+        classify(
+            Phase::Finished,
+            Some(Outcome::Success),
+            &evidence((0, 0, 100, 101, true))
+        ),
+        Classification::Compiling,
+        "an artefact that appeared is progress"
+    );
+}
+
+#[test]
+fn failed_classification_requires_progress_evidence() {
+    assert_eq!(
+        classify(
+            Phase::Finished,
+            Some(Outcome::Failure),
+            &evidence((3, 0, 100, 100, true))
+        ),
+        Classification::AdmissionStarved,
+        "waits and no progress must name admission"
+    );
+    assert_eq!(
+        classify(
+            Phase::Finished,
+            Some(Outcome::Failure),
+            &evidence((0, 0, 100, 100, true))
+        ),
+        Classification::NoProgressObserved,
+        "no progress without an admission wait is inconclusive, not starvation"
+    );
+    assert_eq!(
+        classify(
+            Phase::Finished,
+            Some(Outcome::Failure),
+            &evidence((3, 0, 100, 100, false))
+        ),
+        Classification::Unknown,
+        "an incomplete artefact sample must not become starvation"
+    );
+    assert_eq!(
+        classify(
+            Phase::Finished,
+            Some(Outcome::Failure),
+            &evidence((0, 2, 100, 100, false))
+        ),
+        Classification::Compiling,
+        "a Compiling line remains progress evidence when sampling is incomplete"
+    );
+}
+
+#[test]
+fn provisional_and_contradictory_records_are_classified() {
+    assert_eq!(
+        classify(Phase::Running, None, &evidence((3, 0, 100, 100, true))),
+        Classification::AdmissionStarved,
+        "a running record uses the failure rules provisionally"
+    );
+    assert_eq!(
+        classify(Phase::Finished, None, &evidence((0, 0, 0, 0, true))),
+        Classification::Unknown,
+        "a finished record without an outcome is contradictory"
     );
 }
 

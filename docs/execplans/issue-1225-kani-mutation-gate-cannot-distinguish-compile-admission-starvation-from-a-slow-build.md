@@ -273,9 +273,14 @@ that names starvation.
       posted with the session link.
 - [x] (2026-12-08) Bounded nextest 0.9.133 provenance experiment outside the
       checkout; record survival and prompt stderr delivery confirmed.
+- [x] (2026-12-08) Three atomic commits pushed; draft PR #1277 opened with the
+      issue reference and Lody session link.
+- [x] (2026-12-08) `coderabbit review --agent` completed with ten findings,
+      including a real retained-output bug and the re-export error CI caught.
+      All ten were addressed in a follow-up commit and pushed.
 - [ ] Milestone 1: observed prewarm with a durable record. Implementation is
-      written; the focused `kani_mutation_evidence_tests` run is compiling on
-      2026-12-08 and its result is pending.
+      written; the focused `kani_mutation_evidence_tests` run is still queued
+      behind rust-analyzer's build lock, so the PR's CI is the compile check.
 - [ ] Milestone 2: parent-owned summary and Makefile wiring. The script, recipe,
       static contracts, and Make harness are written. A manual sandbox run of
       the real recipe on 2026-12-08 confirmed the success, admission-starved,
@@ -295,6 +300,12 @@ that names starvation.
 - The environment used to run gates injects `GIT_CONFIG_*` routing. Git and
   `gh` operations must be run in a scrubbed environment with
   `GIT_SSH_COMMAND=/usr/bin/ssh`.
+- The first pushed candidate failed CI to compile: the three observer items
+  re-exported from `prewarm_observer` were only `pub(super)` in their child
+  modules, narrower than the re-export. The local CodeRabbit review found the
+  same defect independently, alongside a retained-output bug where a short
+  chunk was dropped because `slice.get(..room)` fails when `room` exceeds the
+  chunk. Both were fixed before the next push.
 - The first focused build shared the worktree with another Cargo check, which
   held the target lock for several minutes before the test target began its own
   cold build. A later attempt found rust-analyzer's
@@ -328,6 +339,10 @@ that names starvation.
   line, so the POSIX shell can validate it with `awk` rather than embedding a
   JSON parser. A schema bump is required only when a key is removed or its
   meaning changes.
+- **Incomplete evidence cannot say "no progress".** Artefact growth counts as
+  progress only when both samples are complete. An output stream that failed or
+  did not reach EOF also forces `unknown` when no positive progress was seen; a
+  `Compiling` line remains positive evidence regardless.
 - **The code-size tolerance is exceeded deliberately.** The observer, its fast
   tests, the POSIX summary, the Make harness, and the static contracts total
   more than the 1,200-line code budget. The task packet requires a producer, a
