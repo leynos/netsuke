@@ -22,7 +22,9 @@ use test_support::{EnLocalizer, en_localizer};
 fn definitions_yaml(definitions: &[(&str, &str)]) -> String {
     let mut yaml = String::from("macros:\n");
     for (signature, body) in definitions {
-        yaml.push_str(&format!("  - signature: \"{signature}\"\n    body: |-\n"));
+        yaml.push_str("  - signature: \"");
+        yaml.push_str(signature);
+        yaml.push_str("\"\n    body: |-\n");
         for line in body.lines() {
             yaml.push_str("      ");
             yaml.push_str(line);
@@ -104,7 +106,7 @@ fn a_later_import_is_reached_through_the_global(
     ensure!(
         error
             .downcast_ref::<minijinja::Error>()
-            .is_some_and(|error| error.kind() == ErrorKind::InvalidOperation),
+            .is_some_and(|engine_error| engine_error.kind() == ErrorKind::InvalidOperation),
         "the state hop should be an invalid operation: {error:?}"
     );
     let hint = localization::message(keys::MANIFEST_MACRO_CALL_BLOCK_ORDER_HINT).to_string();
@@ -168,7 +170,7 @@ fn a_recursive_macro_binds_its_own_name(
     );
 
     let (base, _snapshot) = recorded(|| render_with(&strict_env, "{{ countdown(0) }}"));
-    ensure!(base? == "", "the zero base case should render nothing");
+    ensure!(base?.is_empty(), "the zero base case should render nothing");
     Ok(())
 }
 

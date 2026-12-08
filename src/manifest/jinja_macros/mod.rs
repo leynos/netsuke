@@ -15,9 +15,9 @@ use minijinja::{Environment, Error, ErrorKind, value::Value};
 use serde::Serialize;
 
 mod call;
-mod call_block_hint;
 mod expression;
 mod invocation;
+mod order_hint;
 mod query_classification;
 pub(crate) use expression::{ExpressionEvaluation, evaluate_with_state};
 pub(crate) use query_classification::QueryEvaluation;

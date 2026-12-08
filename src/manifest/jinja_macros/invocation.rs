@@ -1,7 +1,7 @@
 //! Safe invocation helpers for manifest-defined Jinja macros.
 
 use super::call::call_macro_value;
-use super::call_block_hint::annotate_call_block_fallback;
+use super::order_hint::annotate_call_block_fallback;
 use super::telemetry;
 use crate::localization::{self, keys};
 use crate::manifest::budget::adapter::{BudgetErrorExt, preserves_budget_exhaustion};

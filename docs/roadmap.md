@@ -1571,7 +1571,7 @@ Objective: deliver the `netsuke test` command and YAML test dialect specified in
     expression-form `when` has no prelude and needs its own answer.
   - [ ] Require both definition orders to pass the characterization matrix in
     `src/manifest/tests/macros/binding_order.rs` and
-    `tests/manifest_jinja_tests.rs`.
+    `tests/manifest_macro_binding_tests.rs`.
   - [ ] Preserve duplicate-name precedence and specify mutual-recursion
     behaviour.
   - [ ] Keep the fuel, rendered-output, and macro-invocation telemetry tests

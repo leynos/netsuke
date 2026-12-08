@@ -210,7 +210,7 @@ boundary, so observation stays redacted and the evaluation path remains a query.
   `Manifest macros: call blocks between macros depend on definition order`.
 - `src/manifest/tests/macros/binding_order.rs`, the unit characterization
   matrix.
-- `tests/manifest_jinja_tests.rs`, the public-loader and `when` probes.
+- `tests/manifest_macro_binding_tests.rs`, the public-loader and `when` probes.
 - `tests/features/manifest.feature`, the behaviour-driven scenarios.
 - ADR-0009, bounded redacted telemetry for manifest evaluation.
 - MiniJinja 2.24.0 syntax, [`{% macro %}` and
