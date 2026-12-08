@@ -241,7 +241,7 @@ fn undeclared_target_input_ignores_a_path_inside_a_shell_quote() -> anyhow::Resu
         crate::recipe_shell::RecipeShell::Posix,
     )
     .only("undeclared-target-input")?;
-    assert!(
+    anyhow::ensure!(
         findings.is_empty(),
         "quoted text is not a read, got {findings:?}"
     );
