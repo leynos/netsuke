@@ -223,6 +223,9 @@ PYLINT = $(UV_ENV) $(UV) tool run --managed-python --python $(PYLINT_PYTHON) \
 # `uv run` so the repository never needs a project virtual environment for a
 # Rust contributor's sake.
 DF12_PYTHON_LINTS_REF ?= 390ab091270cc3f70ac013deee8ed16f5180d802
+# Worker count for the df12 Pylint pass. A DF12_PYTHON_LINTS_REF older than the
+# pinned revision repeats each message per worker, so set this to 1 with one.
+DF12_PYLINT_JOBS ?= 0
 DF12_PYTHON_LINTS = git+https://github.com/leynos/df12-python-lints.git@$(DF12_PYTHON_LINTS_REF)
 DF12_PYLINT_MESSAGES = R9101,C9102,R9103,R9104,C9105,C9106,C9107,R9108,R9109,R9110,R9111,R9112,C9112
 DF12_PYLINT = $(PUBLIC_GIT_SOURCE_ENV) $(UV_ENV) $(UV) tool run \
@@ -747,7 +750,7 @@ lint-python: lint-workflow-scripts interrogate ## Run Ruff, Pylint, Interrogate,
 	# revision that registers its checkers once, so `--jobs` no longer repeats
 	# a message per worker (df12-python-lints#24).
 	$(PYLINT) -j 0 $(PYLINT_TARGETS)
-	$(DF12_PYLINT) -j 0 $(PYLINT_TARGETS)
+	$(DF12_PYLINT) -j $(DF12_PYLINT_JOBS) $(PYLINT_TARGETS)
 	$(AMBRLEAKS) $(PYTHON_SOURCES)
 
 # Interrogate rounds its percentage to one decimal, so `--fail-under 100` alone
