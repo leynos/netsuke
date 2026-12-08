@@ -257,8 +257,8 @@ configuration; prose and guides are documentation.
   `KeyBudget` invariant lacked a property suite and that the n+1 migration
   guide did not mention the new failure mode; the property suite and its
   test-only accessors add about 80 net code lines beyond D11's ceiling. The
-  file count is unchanged and remains within its limit.
-  Date/Author: 2026-12-08, pre-merge review and implementer.
+  file count is unchanged and remains within its limit. Date/Author:
+  2026-12-08, pre-merge review and implementer.
 
 ## Outcomes & retrospective
 

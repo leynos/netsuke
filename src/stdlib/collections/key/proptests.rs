@@ -42,8 +42,8 @@ proptest! {
         budget
             .admit(&value)
             .expect("a thousand items fit the production occurrence ceiling");
-        let count = u64::try_from(count).expect("the bounded count fits u64");
-        prop_assert_eq!(budget.occurrences(), 1 + 2 * count);
+        let item_count = u64::try_from(count).expect("the bounded count fits u64");
+        prop_assert_eq!(budget.occurrences(), 1 + 2 * item_count);
     }
 
     /// A string charges exactly its byte length and one occurrence.
