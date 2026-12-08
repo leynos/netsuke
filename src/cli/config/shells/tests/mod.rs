@@ -5,7 +5,8 @@
 //! with an independent quadratic oracle so a divergence between the two shows
 //! up as a test failure rather than as an accepted registry. The rendering
 //! suite pins the bounding and escaping applied to any text a diagnostic
-//! quotes.
+//! quotes, and its property companion compares the renderer with an
+//! independent oracle across generated Unicode and caps.
 
 use super::{ShellArguments, ShellDefinition, ShellExecutable};
 use crate::shell_selection::{HostFamily, ShellName};
@@ -14,7 +15,7 @@ mod composition;
 mod fields;
 mod oracle;
 mod preview;
-mod preview_property;
+mod property;
 
 /// Build a definition for `name`, using a fixed program and argument vector.
 ///
