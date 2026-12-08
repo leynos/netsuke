@@ -410,7 +410,7 @@ stdlib.path.contents.file_too_large = Het bestand ‘{ $path }’ overschreed de
 stdlib.path.contents.not_regular_file = Het bestand ‘{ $path }’ is geen gewoon bestand.
 stdlib.path.contents.outside_workspace = Het bestand ‘{ $path }’ ligt buiten de werkruimte; bestandsleesfilters lezen alleen binnen de geconfigureerde werkruimteroot.
 stdlib.path.contents.unsupported_encoding = De tekencodering ‘{ $encoding }’ wordt niet ondersteund.
-stdlib.path.contents.utf8_decoder_stalled = De tekencodering ‘{ $path }’ kan niet als UTF-8 worden gedecodeerd: de decoder liep vast.
+stdlib.path.contents.utf8_decoder_stalled = Het bestand ‘{ $path }’ kan niet als UTF-8 worden gedecodeerd: de decoder liep vast.
 stdlib.path.hash.unsupported_algorithm = Het hash-algoritme ‘{ $algorithm }’ wordt niet ondersteund.
 stdlib.path.hash.unsupported_algorithm_legacy = Het hash-algoritme ‘{ $algorithm }’ wordt niet ondersteund (schakel functie ‘{ $feature }’ in).
 
