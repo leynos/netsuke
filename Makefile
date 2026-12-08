@@ -863,9 +863,18 @@ fmt: ## Format Rust, Python, and Markdown sources
 	$(RUFF) check --select I --fix $(PYTHON_SOURCES)
 	$(MDTABLEFIX) --in-place $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
 	@unset FORCE_COLOR; $(MDLINT) --fix "**/*.md"
-	$(ORTHO_CONFIG_GUIDES) --check-pristine
+	# The Markdown behavioural harness runs this target against a synthetic
+	# workspace that has no vendored guides; verify the real tree only.
+	@if [ -f docs/ortho-config/provenance.json ]; then \
+	  $(ORTHO_CONFIG_GUIDES) --check-pristine; \
+	fi
 
-check-fmt: check-ortho-config-guides ## Verify formatting
+check-fmt: ## Verify formatting
+	# The Markdown behavioural harness runs this target against a synthetic
+	# workspace that has no vendored guides; verify the real tree only.
+	@if [ -f docs/ortho-config/provenance.json ]; then \
+	  $(ORTHO_CONFIG_GUIDES) --check; \
+	fi
 	$(CARGO) fmt --all -- --check
 	$(RUFF) format --check $(PYTHON_SOURCES)
 	$(MDTABLEFIX) --check $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
