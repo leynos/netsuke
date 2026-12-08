@@ -12,10 +12,12 @@ use std::process::Command;
 use std::time::Duration;
 
 #[cfg(unix)]
-use anyhow::ensure;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
+#[cfg(unix)]
 use camino::Utf8Path;
+#[cfg(unix)]
 use cap_std::{ambient_authority, fs_utf8::Dir};
+#[cfg(unix)]
 use serde_json::Value;
 
 #[cfg(unix)]
@@ -35,6 +37,7 @@ fn describe(line: &CapturedLine<'_>) -> String {
 }
 
 /// Read a published record as JSON through a capability-scoped handle.
+#[cfg(unix)]
 fn read_json(path: &Utf8Path) -> Result<Value> {
     let parent = path.parent().context("record path has a parent")?;
     let name = path.file_name().context("record path has a file name")?;

@@ -87,10 +87,9 @@ impl RecordPublisher {
     /// Returns an error when the atomic replacement fails. The previous
     /// record, if any, stays intact.
     pub(super) fn publish_final(&self, record: &Record) -> Result<()> {
-        match self.record_path.as_deref() {
-            Some(path) => publish_record(path, record),
-            None => Ok(()),
-        }
+        self.record_path
+            .as_deref()
+            .map_or_else(|| Ok(()), |path| publish_record(path, record))
     }
 }
 

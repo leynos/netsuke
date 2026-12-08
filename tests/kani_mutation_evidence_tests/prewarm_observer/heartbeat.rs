@@ -44,13 +44,13 @@ impl Heartbeat {
     /// Emit the counters and restart the cadence at `now`.
     pub(super) fn emit(&mut self, counters: &Mutex<Counters>, now: Instant) {
         self.last = now;
-        let counters = *lock(counters);
+        let observed = *lock(counters);
         tracing::info!(
-            admission_wait_events = counters.admission_wait_events,
-            peak_queue_depth = ?counters.peak_queue_depth,
-            package_cache_lock_waits = counters.package_cache_lock_waits,
-            compiling_lines = counters.compiling_lines,
-            oversized_lines = counters.oversized_lines,
+            admission_wait_events = observed.admission_wait_events,
+            peak_queue_depth = ?observed.peak_queue_depth,
+            package_cache_lock_waits = observed.package_cache_lock_waits,
+            compiling_lines = observed.compiling_lines,
+            oversized_lines = observed.oversized_lines,
             "kani prewarm observation heartbeat",
         );
     }
