@@ -127,7 +127,7 @@ Netsuke的发布准入金丝雀是三个持续维护的下游仓库，它们各�
 
 | 下游示例          | 固定清单                                                                                                               | 展示内容                                                                            |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Repovec Appliance | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | 串行`all`聚合；整个工作区的格式化、静态检查、测试和打包验证                         |
+| Repovec Appliance | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | 串行`all`聚合；整个工作区的格式化、静态检查、测试和打包创建                         |
 | MXD               | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | 由`MXD_BACKEND`选择的PostgreSQL、SQLite和`wireframe-only`通道，特性通道之间互不干扰 |
 | OrthoConfig       | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Rust、Python、Markdown和生成配置的混合门禁，包括原生Windows和PowerShell验证         |
 

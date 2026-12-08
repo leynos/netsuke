@@ -169,7 +169,7 @@ cross-platform workflows, not just small synthetic manifests.
 
 | Downstream example | Pinned manifest                                                                                                        | What it demonstrates                                                                                           |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Repovec Appliance  | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Serial `all` aggregate; full-workspace formatting, linting, tests and package verification                     |
+| Repovec Appliance  | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Serial `all` aggregate; full-workspace formatting, linting, tests and package creation                         |
 | MXD                | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | `MXD_BACKEND`-selected PostgreSQL, SQLite and wireframe-only lanes, without feature-lane interference          |
 | OrthoConfig        | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Mixed Rust, Python, Markdown and generated configuration gates, including native Windows/PowerShell validation |
 

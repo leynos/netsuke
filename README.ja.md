@@ -134,7 +134,7 @@ Netsukeのリリース受け入れカナリアは、独自の`Netsukefile`マニ
 
 | ダウンストリームの例 | 固定されたマニフェスト                                                                                                 | 示される内容                                                                                      |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Repovec Appliance    | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | 直列の`all`集約。ワークスペース全体のフォーマット、リント、テスト、パッケージ検証                 |
+| Repovec Appliance    | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | 直列の`all`集約。ワークスペース全体のフォーマット、リント、テスト、パッケージ作成                 |
 | MXD                  | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | `MXD_BACKEND`で選択されるPostgreSQL、SQLite、`wireframe-only`のレーン。機能レーン間の干渉なし     |
 | OrthoConfig          | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Rust、Python、Markdown、生成設定を組み合わせたゲート。ネイティブWindowsおよびPowerShell検証を含む |
 
