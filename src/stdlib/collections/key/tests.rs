@@ -277,11 +277,11 @@ fn cumulative_byte_charges_span_duplicate_candidates(
     );
 
     let distinct = byte_subject(filter, "abcd", "abcde");
-    let err = apply_filter(filter, &distinct, KeyLimits::for_test(100, 8, 8))
+    let distinct_err = apply_filter(filter, &distinct, KeyLimits::for_test(100, 8, 8))
         .expect_err("nine bytes must be refused");
     ensure!(
-        err.to_string().contains("bytes"),
-        "the distinct pair should be refused for its byte total: {err}"
+        distinct_err.to_string().contains("bytes"),
+        "the distinct pair should be refused for its byte total: {distinct_err}"
     );
     Ok(())
 }
