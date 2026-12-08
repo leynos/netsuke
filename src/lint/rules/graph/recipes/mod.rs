@@ -190,16 +190,17 @@ impl<'graph> RecipeScans<'graph> {
                 .map(|rule| (rule.name.as_str(), rule))
                 .collect()
         });
-        let resolved = recipe_texts(&source, rules);
-        // One pass to fingerprint and, on a hit, one to compare the texts; the
-        // entry count charges the walk that collected them, including entries
-        // dropped for being empty.
+        let resolved = recipe_texts(&source, rules, &mut self.budget);
+        if resolved.refused {
+            self.actions.insert(action_id, None);
+            return None;
+        }
+        // One pass to fingerprint and, on a hit, one to compare the texts.
         let lookup_cost = resolved
             .texts
             .iter()
             .fold(0usize, |total, text| total.saturating_add(text.len()))
-            .saturating_mul(2)
-            .saturating_add(resolved.entries);
+            .saturating_mul(2);
         if !self.budget.charge(lookup_cost) {
             self.actions.insert(action_id, None);
             return None;
@@ -287,5 +288,7 @@ fn recipe_fingerprint(texts: &[&str]) -> u64 {
     hasher.finish()
 }
 
+#[cfg(test)]
+mod stress_tests;
 #[cfg(test)]
 mod tests;

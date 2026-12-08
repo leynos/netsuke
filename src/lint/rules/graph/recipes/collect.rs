@@ -2,113 +2,150 @@
 //!
 //! Lowering resolves one hop of rule delegation, so an action can still hold
 //! `rule: <name>` when the referenced rule itself delegates. This walk resolves
-//! the names through a prebuilt index, counts its work for the scan budget, and
-//! stops a delegation cycle from re-entering a rule it has already read.
+//! the names through a prebuilt index, charges the budget before each lookup,
+//! and stops a delegation cycle from re-entering a rule it has already read.
 
 use std::collections::{BTreeSet, HashMap};
 
 use crate::ast::{Recipe, Rule, StringOrList};
 
-use super::RecipeSource;
+use super::{Budget, RecipeSource};
 
-/// Resolved shell texts and the collection work the walk performed.
+/// Resolved shell texts and whether collection stopped for the budget.
 pub(super) struct ResolvedTexts<'graph> {
     /// The recipe's non-empty shell texts.
     pub(super) texts: Vec<&'graph str>,
-    /// Command and script entries plus delegated-rule visits.
-    pub(super) entries: usize,
+    /// Whether a collection charge was refused before the walk finished.
+    pub(super) refused: bool,
 }
 
 /// Collect the shell text of the action an edge refers to.
+///
+/// Every command entry, script, and delegated-rule name is charged before its
+/// work runs, so a refusal stops the walk rather than completing it for free.
 pub(super) fn recipe_texts<'graph>(
     source: &RecipeSource<'graph>,
     rules: &HashMap<&'graph str, &'graph Rule>,
+    budget: &mut Budget,
 ) -> ResolvedTexts<'graph> {
     let Some(action) = source.graph.actions.get(source.action_id) else {
         return ResolvedTexts {
             texts: Vec::new(),
-            entries: 0,
+            refused: false,
         };
     };
-    let mut collector = Collector::new(rules);
+    let mut collector = Collector::new(rules, budget);
     collector.collect(&action.recipe);
-    // The work count is taken before empty command-list entries are dropped,
-    // because collecting and filtering them is work the budget must charge.
-    let entries = collector.work;
     let mut texts = collector.texts;
     texts.retain(|text| !text.is_empty());
-    ResolvedTexts { texts, entries }
+    ResolvedTexts {
+        texts,
+        refused: collector.refused,
+    }
 }
 
-/// Walker that resolves one recipe's shell texts and counts its work.
-///
-/// Lowering resolves one hop of rule delegation, so an action can still hold
-/// `rule: <name>` when the referenced rule itself delegates. The names are
-/// resolved through the prebuilt rule index, and `visited` stops a delegation
-/// cycle from re-entering a rule it has already read.
-struct Collector<'rules, 'graph> {
-    /// Rule definitions indexed by name for O(1) delegation lookups.
+/// Walker that resolves one recipe's shell texts before charging for them.
+struct Collector<'rules, 'graph, 'budget> {
+    /// Rule definitions indexed by name for constant-time delegation lookups.
     rules: &'rules HashMap<&'graph str, &'graph Rule>,
+    /// The cumulative budget the walk charges before each step.
+    budget: &'budget mut Budget,
     /// Delegated rule names already read, so a cycle terminates.
     visited: BTreeSet<&'graph str>,
     /// The recipe's shell texts in walk order.
-    pub(super) texts: Vec<&'graph str>,
-    /// Collection work: command and script entries plus delegated-rule visits.
-    work: usize,
+    texts: Vec<&'graph str>,
+    /// Whether a charge was refused, ending the walk.
+    refused: bool,
 }
 
-impl<'rules, 'graph> Collector<'rules, 'graph> {
-    /// Start a walk over `rules`.
-    fn new(rules: &'rules HashMap<&'graph str, &'graph Rule>) -> Self {
+impl<'rules, 'graph, 'budget> Collector<'rules, 'graph, 'budget> {
+    /// Start a walk over `rules`, charging `budget`.
+    const fn new(
+        rules: &'rules HashMap<&'graph str, &'graph Rule>,
+        budget: &'budget mut Budget,
+    ) -> Self {
         Self {
             rules,
+            budget,
             visited: BTreeSet::new(),
             texts: Vec::new(),
-            work: 0,
+            refused: false,
         }
     }
 
     /// Append `recipe`'s shell text, following delegated rules.
     fn collect(&mut self, recipe: &'graph Recipe) {
+        if self.refused {
+            return;
+        }
         match recipe {
-            Recipe::Command { command, .. } => {
-                let entries = collect_command_texts(command, &mut self.texts);
-                self.work = self.work.saturating_add(entries);
-            }
-            Recipe::Script { script } => {
-                self.texts.push(script);
-                self.work = self.work.saturating_add(1);
-            }
-            Recipe::Rule { rule } => {
-                for name in rule_names(rule) {
-                    self.work = self.work.saturating_add(1);
-                    let Some(referenced) = self.rules.get(name.as_str()) else {
-                        continue;
-                    };
-                    if self.visited.insert(referenced.name.as_str()) {
-                        self.collect(&referenced.recipe);
-                    }
-                }
+            Recipe::Command { command, .. } => self.collect_command(command),
+            Recipe::Script { script } => self.collect_script(script),
+            Recipe::Rule { rule } => self.collect_rule(rule),
+        }
+    }
+
+    /// Charge for a command's entries, then append them.
+    fn collect_command(&mut self, command: &'graph StringOrList) {
+        if !self.budget.charge(command_cost(command)) {
+            self.refused = true;
+            return;
+        }
+        collect_command_texts(command, &mut self.texts);
+    }
+
+    /// Charge for a script, then append it.
+    fn collect_script(&mut self, script: &'graph str) {
+        if !self.budget.charge(1) {
+            self.refused = true;
+            return;
+        }
+        self.texts.push(script);
+    }
+
+    /// Charge for and follow each rule name a delegation refers to.
+    fn collect_rule(&mut self, rule: &'graph StringOrList) {
+        for name in rule_names(rule) {
+            if !self.visit(name) {
+                return;
             }
         }
     }
+
+    /// Charge for `name`'s lookup, then follow the rule it names.
+    ///
+    /// The charge includes the name's bytes because the hash-map lookup hashes
+    /// them, so a long name cannot escape the budget through repetition.
+    fn visit(&mut self, name: &str) -> bool {
+        if !self.budget.charge(name.len().saturating_add(1)) {
+            self.refused = true;
+            return false;
+        }
+        let Some(referenced) = self.rules.get(name) else {
+            return true;
+        };
+        if self.visited.insert(referenced.name.as_str()) {
+            self.collect(&referenced.recipe);
+        }
+        !self.refused
+    }
 }
 
-/// Append a command's scalar or list entries to `texts`, reporting how many.
-fn collect_command_texts<'graph>(
-    command: &'graph StringOrList,
-    texts: &mut Vec<&'graph str>,
-) -> usize {
+/// Report the collection work a command's entries cost.
+const fn command_cost(command: &StringOrList) -> usize {
     match command {
         StringOrList::Empty => 0,
-        StringOrList::String(text) => {
-            texts.push(text);
-            1
-        }
-        StringOrList::List(items) => {
-            texts.extend(items.iter().map(String::as_str));
-            items.len()
-        }
+        StringOrList::String(_) => 1,
+        StringOrList::List(items) => items.as_slice().len(),
+    }
+}
+
+/// Append a command's scalar or list entries to `texts`.
+fn collect_command_texts<'graph>(command: &'graph StringOrList, texts: &mut Vec<&'graph str>) {
+    match command {
+        StringOrList::Empty => {}
+        StringOrList::String(text) => texts.push(text),
+        StringOrList::List(items) => texts.extend(items.iter().map(String::as_str)),
     }
 }
 
