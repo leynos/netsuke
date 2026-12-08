@@ -1,6 +1,140 @@
 //! Tests for the caching rules.
 
+use std::fmt::Write as _;
+
 use rstest::rstest;
+
+use super::classify::DirectoryRules;
+use super::scan_counter::{delegation_scans, rule_scans};
+
+/// Build a manifest whose named-rule delegation graph shares every subgraph.
+///
+/// Levels below `levels` each hold a `left` and a `right` rule, and both
+/// delegate to the next level's pair. The graph is acyclic and holds
+/// `2 * (levels + 1)` rules, but it has `2^levels` distinct paths from `left0`
+/// to the leaves. `leaf` is the command every leaf rule runs, so a directory
+/// leaf makes every rule positive and any other leaf makes every rule
+/// negative.
+fn shared_branch_manifest(levels: usize, leaf: &str) -> String {
+    let mut yaml = String::from("netsuke_version: \"1.0.0\"\nrules:\n");
+    for level in 0..levels {
+        let next = level + 1;
+        for side in ["left", "right"] {
+            writeln!(
+                yaml,
+                "  - name: {side}{level}\n    rule: [left{next}, right{next}]"
+            )
+            .expect("writing to a String cannot fail");
+        }
+    }
+    for side in ["left", "right"] {
+        writeln!(yaml, "  - name: {side}{levels}\n    command: \"{leaf}\"")
+            .expect("writing to a String cannot fail");
+    }
+    yaml.push_str(concat!(
+        "targets:\n",
+        "  - name: build\n",
+        "    rule: left0\n",
+        "  - name: build/report.txt\n",
+        "    deps: build\n",
+        "    command: \"report > {{ outs }}\"\n",
+    ));
+    yaml
+}
+
+/// A shared delegation graph is classified once, not once per path.
+///
+/// Four levels hold ten distinct rules and sixteen delegation entries, which
+/// the classifier inspects once each. A resolver that tracks only the rules on
+/// the current path inspects thirty-one rules and thirty-one entries to reach
+/// the same negative answer, and that difference doubles with every additional
+/// level.
+#[test]
+fn shared_delegation_branches_are_classified_once() {
+    let yaml = shared_branch_manifest(4, "echo plain");
+    crate::assert_lint_silent!(&yaml, "directory-dep-not-order-only");
+    assert_eq!(
+        rule_scans(),
+        10,
+        "each of the ten named rules should be classified once"
+    );
+    assert_eq!(
+        delegation_scans(),
+        16,
+        "each of the sixteen delegation entries should be inspected once"
+    );
+}
+
+/// A shared delegation graph that reaches `mkdir` still reports its dependents.
+#[test]
+fn shared_delegation_branches_still_find_directory_targets() {
+    let yaml = shared_branch_manifest(32, "mkdir -p build");
+    crate::assert_lint_fires!(&yaml, "directory-dep-not-order-only", 1);
+}
+
+/// A delegation cycle terminates, and only a seed reachable from it counts.
+#[rstest]
+#[case(
+    concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: a\n",
+        "    rule: b\n",
+        "  - name: b\n",
+        "    rule: a\n",
+        "targets:\n",
+        "  - name: build\n",
+        "    rule: a\n",
+        "  - name: build/report.txt\n",
+        "    deps: build\n",
+        "    command: \"report > {{ outs }}\"\n",
+    ),
+    0
+)]
+#[case(
+    concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: a\n",
+        "    rule: [b, maker]\n",
+        "  - name: b\n",
+        "    rule: a\n",
+        "  - name: maker\n",
+        "    command: \"mkdir -p build\"\n",
+        "targets:\n",
+        "  - name: build\n",
+        "    rule: a\n",
+        "  - name: build/report.txt\n",
+        "    deps: build\n",
+        "    command: \"report > {{ outs }}\"\n",
+    ),
+    1
+)]
+fn delegation_cycles_terminate_and_classify(#[case] yaml: &str, #[case] findings: usize) {
+    crate::assert_lint_fires!(yaml, "directory-dep-not-order-only", findings);
+}
+
+/// An exhausted budget classifies conservatively: it may miss a finding, but
+/// it never invents a directory.
+#[test]
+fn an_exhausted_budget_cannot_invent_a_directory() {
+    let yaml = shared_branch_manifest(2, "mkdir -p build");
+    let manifest = crate::manifest::from_str(&yaml).expect("fixture manifest should parse");
+    let target = manifest
+        .targets
+        .first()
+        .expect("fixture should declare the selected target");
+    let full = DirectoryRules::classify(&manifest.rules);
+    assert!(
+        full.creates_directory(&target.recipe),
+        "the full pass should classify the shared graph as a directory"
+    );
+    let truncated = DirectoryRules::classify_with_budget(&manifest.rules, 0);
+    assert!(
+        !truncated.creates_directory(&target.recipe),
+        "an exhausted budget must classify conservatively rather than guess"
+    );
+}
 
 #[rstest]
 #[case("    deps: schema\n")]
