@@ -1,4 +1,12 @@
 //! Resolve command-list marker fingerprints to bounded build-target names.
+//!
+//! Each quoted display name is a per-value preview: at most
+//! [`MAX_TARGET_NAME_BYTES`] emitted UTF-8 bytes including both quotes and any
+//! `…` marker. String-debug escaping keeps control characters visible, and a
+//! shortened name preserves complete escape sequences. This is a separate
+//! contract from the configured-shell previews in
+//! `cli::config::shells::preview`; the developers' guide owns the comparison
+//! under "Diagnostic preview size contracts".
 
 use crate::{
     ast::{Recipe, StringOrList},

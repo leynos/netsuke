@@ -5,6 +5,17 @@
 //! sanitization helper; only progress labels should apply the scalar bound.
 //! Callers must sanitize untrusted text before localization and let the output
 //! backend perform its own format-specific escaping afterwards.
+//!
+//! # Size contract
+//!
+//! [`bound_scalars`] counts Unicode scalar values in the already-sanitized
+//! text, including the `…` marker. That unit is deliberately different from
+//! the emitted-byte previews in `cli::config::shells::preview`: inline
+//! progress counts display scalars after [`terminal_safe`], so a bound may cut
+//! the ASCII spelling of one escape, such as `\u{1b}`, even though it never
+//! splits a UTF-8 scalar. The limit applies to one value, not to the whole
+//! progress line. The developers' guide owns the shared comparison under
+//! "Diagnostic preview size contracts".
 
 use std::borrow::Cow;
 
@@ -42,6 +53,9 @@ pub(crate) fn terminal_safe(input: &str) -> Cow<'_, str> {
 ///
 /// The ellipsis counts toward the limit, so a truncated value retains at most
 /// `limit - 1` original scalar values. A zero limit returns an empty string.
+/// Apply this after [`terminal_safe`]: it counts scalars in the sanitized
+/// text, so an escape spelling may be cut even though a UTF-8 scalar is never
+/// split. The limit covers one value, not the whole progress line.
 ///
 /// # Examples
 ///

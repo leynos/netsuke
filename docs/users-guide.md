@@ -2909,6 +2909,11 @@ property for an arbitrary program, so the choice remains the operator's. For
 A rejected definition reports the configuration key that failed, such as
 `shells[0].executable`, and a bounded explanation. Diagnostics never print an
 argument vector, an unbounded offending value, or an ambient environment value.
+Each previewed value, unknown field name, and declaring path is capped at 64
+emitted UTF-8 bytes after escaping, including any framing quotes and the `…`
+marker. Control characters appear as escape sequences, and a long value is cut
+only between complete characters and complete escape sequences. The cap applies
+to each previewed value, not to the whole diagnostic.
 
 Loading a definition never runs the program it names. Named-command execution
 is a later task; this release only validates and composes the definitions an
