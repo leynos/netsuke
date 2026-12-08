@@ -57,28 +57,45 @@ def _named(
     return next((step for step in steps if step.get("name") == name), None)
 
 
+def _job_set_violation(jobs: dict[str, object]) -> list[str]:
+    """Require exactly the validation job and the mutation caller."""
+    if set(jobs) == {VALIDATION_JOB, MUTATION_JOB}:
+        return []
+    return ["unexpected-job-graph"]
+
+
+def _validation_permissions(validation: object) -> list[str]:
+    """Require the validation job to hold only read access."""
+    if not isinstance(validation, dict):
+        return ["missing-validation-job"]
+    if validation.get("permissions") == {"contents": "read"}:
+        return []
+    return ["validation-permissions"]
+
+
+def _mutation_edges(mutation: object) -> list[str]:
+    """Require the caller to depend on validation and not bypass it."""
+    if not isinstance(mutation, dict):
+        return ["missing-mutation-job"]
+    found: list[str] = []
+    if mutation.get("needs") != [VALIDATION_JOB]:
+        found.append("missing-needs-edge")
+    if "if" in mutation:
+        found.append("mutation-if-bypasses-validation")
+    return found
+
+
 def _graph_violations(
     jobs: dict[str, object],
 ) -> tuple[list[str], dict[str, object] | None, dict[str, object] | None]:
     """Check the job set, the ``needs`` edge and each job's permissions."""
-    found: list[str] = []
-    if set(jobs) != {VALIDATION_JOB, MUTATION_JOB}:
-        found.append("unexpected-job-graph")
     validation = jobs.get(VALIDATION_JOB)
     mutation = jobs.get(MUTATION_JOB)
-    if not isinstance(validation, dict):
-        found.append("missing-validation-job")
-    if not isinstance(mutation, dict):
-        found.append("missing-mutation-job")
-    if isinstance(mutation, dict):
-        if mutation.get("needs") != [VALIDATION_JOB]:
-            found.append("missing-needs-edge")
-        if "if" in mutation:
-            found.append("mutation-if-bypasses-validation")
-    if isinstance(validation, dict) and validation.get("permissions") != {
-        "contents": "read"
-    }:
-        found.append("validation-permissions")
+    found = [
+        *_job_set_violation(jobs),
+        *_validation_permissions(validation),
+        *_mutation_edges(mutation),
+    ]
     validation_job: dict[str, object] | None = (
         validation if isinstance(validation, dict) else None
     )

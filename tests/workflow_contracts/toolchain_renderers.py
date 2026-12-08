@@ -108,27 +108,72 @@ def _run(
     return {**_parse_assignments(env_file), **_parse_assignments(output)}
 
 
+_PLACEHOLDER = 'echo "NETSUKE_RUST_TOOLCHAIN placeholder"'
+
+
+def _render(
+    root: pathlib.Path,
+    channel: str,
+    options: RenderOptions | None,
+    environment: dict[str, str],
+) -> dict[str, str]:
+    """Run one renderer body with the channel and lane environment."""
+    options = options or RenderOptions()
+    body = options.script or _PLACEHOLDER
+    return _run(
+        body,
+        root,
+        {"NETSUKE_RUST_TOOLCHAIN": channel, **environment},
+        options.extra,
+    )
+
+
+def _render_linux_like(
+    root: pathlib.Path,
+    channel: str,
+    options: RenderOptions | None,
+    image: str,
+) -> dict[str, str]:
+    """Run a Linux renderer for one runner image."""
+    return _render(
+        root,
+        channel,
+        options,
+        {
+            "RUNNER_OS": "Linux",
+            "RUNNER_ARCH": "X64",
+            "RUNNER_ENVIRONMENT": "github-hosted",
+            "NETSUKE_RUNNER_IMAGE": image,
+            "IS_TRUNK_PUSH": "true",
+        },
+    )
+
+
 def render_linux(
     root: pathlib.Path,
     channel: str,
     options: RenderOptions | None = None,
 ) -> dict[str, str]:
     """Render the Linux gate's cache keys for ``channel``."""
-    options = options or RenderOptions()
-    body = options.script or 'echo "NETSUKE_RUST_TOOLCHAIN placeholder"'
-    return _run(
-        body,
-        root,
-        {
-            "RUNNER_OS": "Linux",
-            "RUNNER_ARCH": "X64",
-            "RUNNER_ENVIRONMENT": "github-hosted",
-            "NETSUKE_RUNNER_IMAGE": "ubuntu2404",
-            "NETSUKE_RUST_TOOLCHAIN": channel,
-            "IS_TRUNK_PUSH": "true",
-        },
-        options.extra,
-    )
+    return _render_linux_like(root, channel, options, "ubuntu2404")
+
+
+def render_coverage(
+    root: pathlib.Path,
+    channel: str,
+    options: RenderOptions | None = None,
+) -> dict[str, str]:
+    """Render the coverage lane's Cargo download-store key."""
+    return _render_linux_like(root, channel, options, "ubuntu2404")
+
+
+def render_netsukefile(
+    root: pathlib.Path,
+    channel: str,
+    options: RenderOptions | None = None,
+) -> dict[str, str]:
+    """Render the Netsukefile compatibility lane's cache keys."""
+    return _render_linux_like(root, channel, options, "ubuntu2204")
 
 
 def render_windows(
@@ -138,65 +183,18 @@ def render_windows(
     options: RenderOptions | None = None,
 ) -> dict[str, str]:
     """Render one Windows cache profile's keys for ``channel``."""
-    options = options or RenderOptions()
-    body = options.script or 'echo "NETSUKE_RUST_TOOLCHAIN placeholder"'
-    return _run(
-        body,
+    return _render(
         root,
+        channel,
+        options,
         {
             "RUNNER_OS": "Windows",
             "RUNNER_ARCH": "X64",
             "RUNNER_ENVIRONMENT": "github-hosted",
             "PROFILE": profile,
-            "NETSUKE_RUST_TOOLCHAIN": channel,
             "IS_TRUNK_PUSH": "true",
             "GITHUB_SHA": "a" * 40,
         },
-        options.extra,
-    )
-
-
-def render_coverage(
-    root: pathlib.Path,
-    channel: str,
-    options: RenderOptions | None = None,
-) -> dict[str, str]:
-    """Render the coverage lane's Cargo download-store key."""
-    options = options or RenderOptions()
-    body = options.script or 'echo "NETSUKE_RUST_TOOLCHAIN placeholder"'
-    return _run(
-        body,
-        root,
-        {
-            "RUNNER_OS": "Linux",
-            "RUNNER_ARCH": "X64",
-            "RUNNER_ENVIRONMENT": "github-hosted",
-            "NETSUKE_RUNNER_IMAGE": "ubuntu2404",
-            "NETSUKE_RUST_TOOLCHAIN": channel,
-        },
-        options.extra,
-    )
-
-
-def render_netsukefile(
-    root: pathlib.Path,
-    channel: str,
-    options: RenderOptions | None = None,
-) -> dict[str, str]:
-    """Render the Netsukefile compatibility lane's cache keys."""
-    options = options or RenderOptions()
-    body = options.script or 'echo "NETSUKE_RUST_TOOLCHAIN placeholder"'
-    return _run(
-        body,
-        root,
-        {
-            "RUNNER_OS": "Linux",
-            "RUNNER_ARCH": "X64",
-            "RUNNER_ENVIRONMENT": "github-hosted",
-            "NETSUKE_RUNNER_IMAGE": "ubuntu2204",
-            "NETSUKE_RUST_TOOLCHAIN": channel,
-        },
-        options.extra,
     )
 
 

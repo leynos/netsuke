@@ -53,8 +53,9 @@ fn resolver_script() -> Result<String> {
 /// `rust-toolchain.toml` fixture.
 fn staged_scratch(document: Option<&str>) -> Result<tempfile::TempDir> {
     let scratch = tempfile::tempdir().context("create a scratch directory")?;
-    let dir = Dir::open_ambient_dir(scratch.path(), ambient_authority())
-        .context("open the scratch directory")?;
+    let root = Utf8Path::from_path(scratch.path()).context("scratch path should be UTF-8")?;
+    let dir =
+        Dir::open_ambient_dir(root, ambient_authority()).context("open the scratch directory")?;
     dir.create_dir("scripts")?;
     dir.write(
         "scripts/read-toolchain-channel.sh",
@@ -77,8 +78,9 @@ fn staged_scratch(document: Option<&str>) -> Result<tempfile::TempDir> {
 /// scratch directory here, so the fixture is the only file it can read.
 fn run_resolver(script: &str, document: Option<&str>) -> Result<(bool, String)> {
     let scratch = staged_scratch(document)?;
-    let dir = Dir::open_ambient_dir(scratch.path(), ambient_authority())
-        .context("open the scratch directory")?;
+    let root = Utf8Path::from_path(scratch.path()).context("scratch path should be UTF-8")?;
+    let dir =
+        Dir::open_ambient_dir(root, ambient_authority()).context("open the scratch directory")?;
     dir.write("github-env", "")?;
     let status = Command::new("bash")
         .arg("-c")

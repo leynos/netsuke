@@ -102,7 +102,7 @@ fn an_inactive_pin_stops_the_lint_before_whitaker() -> Result<()> {
     sandbox.write_fake(
         &sandbox.bin(),
         "whitaker",
-        &format!(": > '{}'", whitaker_marker),
+        &format!(": > '{whitaker_marker}'"),
     )?;
 
     let output = sandbox.make("lint-whitaker")?;
@@ -171,8 +171,8 @@ fn an_invalid_toolchain_file_fails_before_rustup(
     // case can prove the reader refused before rustup ran.
     sandbox.write_rustup("nightly-2030-01-02")?;
     let path = sandbox.home().join(name);
-    if let Some(contents) = contents {
-        sandbox.write_file(&path, contents)?;
+    if let Some(document) = contents {
+        sandbox.write_file(&path, document)?;
     }
 
     let invocation = MakeInvocation::new("check-build-tools")

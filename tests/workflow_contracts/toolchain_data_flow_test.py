@@ -269,37 +269,22 @@ def _hardcoded_scripts(definitions: dict[str, object], renderer: str) -> dict[st
     return scripts
 
 
-def test_a_hardcoded_linux_prefix_is_exposed_by_a_second_channel(
-    tmp_path: pathlib.Path,
+@pytest.mark.parametrize("renderer", ["linux", "coverage"])
+def test_a_hardcoded_prefix_is_exposed_by_a_second_channel(
+    tmp_path: pathlib.Path, renderer: str
 ) -> None:
     """A literal that matches channel A still fails for channel B."""
     definitions = load_definitions()
-    scripts = _hardcoded_scripts(definitions, "linux")
+    scripts = _hardcoded_scripts(definitions, renderer)
     matching = render_all(tmp_path, CHANNEL_A, scripts)
     assert not check_rendered(matching, CHANNEL_A), (
         "a literal equal to the supplied channel renders cleanly, which is the trap"
     )
-    found = check_rendered(
-        render_all(tmp_path, CHANNEL_B, scripts),
-        CHANNEL_B,
-    )
-    assert any(
-        v.name == "renderer-missing-channel" and v.detail.startswith("linux")
-        for v in found
-    ), f"the second channel must expose the hardcoded Linux prefix: {found}"
-
-
-def test_a_hardcoded_coverage_prefix_is_exposed_by_a_second_channel(
-    tmp_path: pathlib.Path,
-) -> None:
-    """The coverage renderer is held to the same two-channel control."""
-    definitions = load_definitions()
-    scripts = _hardcoded_scripts(definitions, "coverage")
     found = check_rendered(render_all(tmp_path, CHANNEL_B, scripts), CHANNEL_B)
     assert any(
-        v.name == "renderer-missing-channel" and v.detail.startswith("coverage")
+        v.name == "renderer-missing-channel" and v.detail.startswith(renderer)
         for v in found
-    ), f"the second channel must expose the hardcoded coverage prefix: {found}"
+    ), f"the second channel must expose the hardcoded {renderer} prefix: {found}"
 
 
 def test_the_renderer_wiring_check_names_a_hardcoded_script() -> None:
