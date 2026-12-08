@@ -15,7 +15,8 @@ use tracing::info;
 
 use crate::cli::{Cli, GraphArgs};
 use crate::graph_view::GraphView;
-use crate::graph_view::render::GraphRenderer;
+use crate::graph_view::budget::{DEFAULT_MAX_JSON_RESULT_BYTES, DEFAULT_MAX_RENDERED_BYTES};
+use crate::graph_view::render::{BoundedBuffer, GraphRenderer};
 use crate::graph_view::render_dot::DotRenderer;
 use crate::graph_view::render_html::HtmlRenderer;
 use crate::localization::{self, keys};
@@ -31,13 +32,16 @@ use super::{
 
 /// Render the build graph in-process and write the selected artefact.
 ///
-/// Loads and validates the manifest, projects it through the IR, renders DOT
-/// or HTML per the `--html` flag, and reports the rendering stage.
+/// Loads and validates the manifest, projects it through the bounded
+/// [`GraphView`] projection, renders DOT or HTML per the `--html` flag under
+/// the artefact byte ceiling, and reports the rendering stage. The `--json`
+/// envelope is buffered under its own ceiling before publication.
 ///
 /// # Errors
 ///
 /// Returns an error when the manifest cannot be resolved, loaded, or validated,
-/// when rendering fails, or when the artefact cannot be written.
+/// when the projection or rendered artefact exceeds its fixed budget, when
+/// rendering fails, or when the artefact cannot be written.
 pub(super) fn handle_graph(
     cli: &Cli,
     args: &GraphArgs,
@@ -57,7 +61,8 @@ pub(super) fn handle_graph(
     let manifest = load_manifest_with_stage_reporting(&manifest_path, &inputs, reporter)?;
     report_pipeline_stage(reporter, PipelineStage::IrGenerationValidation, None);
     let graph = build_generation::build_graph(&manifest, &inputs.budget_limits)?;
-    let view = GraphView::from_build_graph(&graph);
+    let view = GraphView::try_from_build_graph(&graph)
+        .context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
 
     let status_key: LocalizationKey = if args.html {
         keys::STATUS_TOOL_GRAPH_HTML.into()
@@ -66,18 +71,16 @@ pub(super) fn handle_graph(
     };
     report_pipeline_stage(reporter, PipelineStage::GraphRendering, Some(status_key));
 
-    let mut buffer: Vec<u8> = Vec::new();
-    if args.html {
-        HtmlRenderer::new(cli.locale.as_deref())
-            .render(&view, &mut buffer)
-            .context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    let mut buffer = BoundedBuffer::new(DEFAULT_MAX_RENDERED_BYTES);
+    let render_result = if args.html {
+        HtmlRenderer::new(cli.locale.as_deref()).render(&view, &mut buffer)
     } else {
-        DotRenderer::new()
-            .render(&view, &mut buffer)
-            .context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
-    }
-    let rendered = String::from_utf8(buffer)
+        DotRenderer::new().render(&view, &mut buffer)
+    };
+    let rendered = buffer
+        .into_string()
         .context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    render_result.context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
 
     write_graph_artefact(cli, args.output.as_deref(), &rendered)?;
     reporter.report_complete(status_key);
@@ -128,7 +131,11 @@ fn write_json_graph_artefact(cli: &Cli, output: Option<&Path>, content: &str) ->
 ///
 /// Returns an error when JSON serialization or the stdout write fails.
 fn write_json_result(content: Option<&str>) -> Result<()> {
-    let rendered = result_json::render_result_json("graph", content)
+    let mut buffer = BoundedBuffer::new(DEFAULT_MAX_JSON_RESULT_BYTES);
+    let json_result = result_json::write_result_json("graph", content, &mut buffer);
+    let rendered = buffer
+        .into_string()
         .context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    json_result.context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
     process::write_text_stdout(&rendered)
 }

@@ -501,6 +501,9 @@ graph.html.description = Netsuke tarafından işlenen derleme çizgesi
 graph.html.outline.summary = Hedefler ve bağımlılıklar (metin taslağı)
 graph.html.outline.no_inputs = Girdi yok
 graph.html.noscript.notice = JavaScript kapalı. Yukarıdaki metin taslağı çizgenin tamamıdır; DOT kaynağı aşağıda yer alır.
+graph.projection.edge_budget_exceeded = Graf projeksiyonu { $required } bağımlılık-çıktı kenarı gerektirir, ancak sınır { $limit }.
+graph.projection.byte_budget_exceeded = Graf projeksiyonu yaklaşık { $required } bayt gerektirir, ancak sınır { $limit }.
+graph.render.budget_exceeded = İşlenen graf yapıtı { $limit } baytlık sınırı aşıyor.
 
 # Erişilebilir çıktı için anlamsal önekler.
 semantic.prefix.error = Hata:

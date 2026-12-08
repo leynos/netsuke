@@ -509,6 +509,9 @@ graph.html.description = رسم بناء عرضه Netsuke
 graph.html.outline.summary = الأهداف والاعتماديات (مخطّط نصي)
 graph.html.outline.no_inputs = لا توجد مدخلات
 graph.html.noscript.notice = ‏JavaScript معطّلة. المخطّط النصي أعلاه هو الرسم كاملًا، ويليه مصدر DOT.
+graph.projection.edge_budget_exceeded = يتطلب إسقاط الرسم البياني { $required } من حواف التبعية إلى المخرجات، لكن الحد هو { $limit }.
+graph.projection.byte_budget_exceeded = يتطلب إسقاط الرسم البياني نحو { $required } بايت، لكن الحد هو { $limit }.
+graph.render.budget_exceeded = يتجاوز أثر الرسم البياني المُصيَّر حد { $limit } بايت.
 
 # البادئات الدلالية للإخراج الميسّر.
 semantic.prefix.error = خطأ:

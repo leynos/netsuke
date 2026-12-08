@@ -1,5 +1,7 @@
 //! Serialize successful command results into the shared JSON envelope.
 
+use std::io;
+
 use crate::json_envelope::{GeneratorInfo, SCHEMA_VERSION};
 use serde::Serialize;
 
@@ -15,11 +17,31 @@ pub(crate) fn render_result_json(
     command: &str,
     content: Option<&str>,
 ) -> serde_json::Result<String> {
-    serde_json::to_string_pretty(&ResultDocument {
+    serde_json::to_string_pretty(&result_document(command, content))
+}
+
+/// Serialize a successful result document into `sink` without an intermediate
+/// string, so a bounded sink can stop an oversized envelope.
+///
+/// # Errors
+///
+/// Returns an error if the document cannot be serialized or the sink write
+/// fails.
+pub(crate) fn write_result_json(
+    command: &str,
+    content: Option<&str>,
+    sink: &mut dyn io::Write,
+) -> serde_json::Result<()> {
+    serde_json::to_writer_pretty(sink, &result_document(command, content))
+}
+
+/// Build the versioned successful-result document for one command.
+const fn result_document<'a>(command: &'a str, content: Option<&'a str>) -> ResultDocument<'a> {
+    ResultDocument {
         schema_version: SCHEMA_VERSION,
         generator: GeneratorInfo::current(),
         result: CommandResult { command, content },
-    })
+    }
 }
 
 /// The versioned JSON document wrapping a successful command result.

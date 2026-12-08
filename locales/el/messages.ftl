@@ -502,6 +502,9 @@ graph.html.description = Γράφημα δόμησης που αποδόθηκε
 graph.html.outline.summary = Στόχοι και εξαρτήσεις (διάρθρωση σε κείμενο)
 graph.html.outline.no_inputs = Καμία είσοδος
 graph.html.noscript.notice = Η JavaScript είναι απενεργοποιημένη. Η παραπάνω διάρθρωση σε κείμενο περιέχει ολόκληρο το γράφημα· ακολουθεί ο πηγαίος κώδικας DOT.
+graph.projection.edge_budget_exceeded = Η προβολή γραφήματος απαιτεί { $required } ακμές εξάρτησης-εξόδου, αλλά το όριο είναι { $limit }.
+graph.projection.byte_budget_exceeded = Η προβολή γραφήματος απαιτεί περίπου { $required } byte, αλλά το όριο είναι { $limit }.
+graph.render.budget_exceeded = Το απεικονισμένο τεχνούργημα γραφήματος υπερβαίνει το όριο των { $limit } byte.
 
 # Σημασιολογικά προθέματα για την προσβάσιμη έξοδο.
 semantic.prefix.error = Σφάλμα:

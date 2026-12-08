@@ -499,6 +499,9 @@ graph.html.description = Graf build yang dirender oleh Netsuke
 graph.html.outline.summary = Target dan ketergantungan (kerangka teks)
 graph.html.outline.no_inputs = Tidak ada masukan
 graph.html.noscript.notice = JavaScript dinonaktifkan. Kerangka teks di atas memuat seluruh graf; sumber DOT menyusul di bawah.
+graph.projection.edge_budget_exceeded = Proyeksi graf membutuhkan { $required } sisi ketergantungan-ke-keluaran, tetapi batasnya { $limit }.
+graph.projection.byte_budget_exceeded = Proyeksi graf membutuhkan sekitar { $required } byte, tetapi batasnya { $limit }.
+graph.render.budget_exceeded = Artefak graf yang dirender melebihi batas { $limit } byte.
 
 # Awalan semantik untuk keluaran yang mudah diakses.
 semantic.prefix.error = Galat:

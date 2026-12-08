@@ -4,10 +4,9 @@
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 
-use crate::graph_view::GraphView;
 use crate::ir::BuildGraph;
 
-use super::support::{EdgeFixture, add_edge, make_action, render_dot, render_html};
+use super::support::{EdgeFixture, add_edge, make_action, project, render_dot, render_html};
 
 #[derive(Debug, Clone)]
 struct EdgeSpec {
@@ -158,8 +157,8 @@ proptest! {
         let g_forward = build_graph_from_edge_specs(&actions, &edges);
         let g_reversed = build_graph_from_edge_specs(&reversed_actions, &reversed_edges);
 
-        let view_a = GraphView::from_build_graph(&g_forward);
-        let view_b = GraphView::from_build_graph(&g_reversed);
+        let view_a = project(&g_forward);
+        let view_b = project(&g_reversed);
         prop_assert_eq!(&view_a, &view_b);
         let dot_a = render_dot(&view_a).map_err(|err| render_failure(&err))?;
         let dot_b = render_dot(&view_b).map_err(|err| render_failure(&err))?;

@@ -11,15 +11,16 @@ use crate::snapshot_test_support::snapshot_settings;
 
 use super::{EdgeClass, GraphView, NodeKind};
 
+mod budget;
 mod property;
 mod support;
 
-use support::{EdgeFixture, add_edge, make_action, p, render_dot, render_html};
+use support::{EdgeFixture, add_edge, make_action, p, project, render_dot, render_html};
 
 #[test]
 fn empty_graph_yields_empty_view() {
     let graph = BuildGraph::default();
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     assert_eq!(view.nodes, Vec::new());
     assert_eq!(view.edges, Vec::new());
     assert_eq!(view.default_targets, Vec::<camino::Utf8PathBuf>::new());
@@ -53,7 +54,7 @@ fn target_nodes_are_classified_as_targets(#[case] edges: &[(&str, &[&str], &[&st
             },
         );
     }
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     let mut outputs: Vec<_> = edges
         .iter()
         .flat_map(|(_, _, outs)| outs.iter().copied())
@@ -86,7 +87,7 @@ fn target_with_phony_flag_propagates_to_node_kind() {
             ..EdgeFixture::default()
         },
     );
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     let node = view
         .nodes
         .iter()
@@ -117,7 +118,7 @@ fn target_with_always_flag_propagates_to_node_kind() {
             ..EdgeFixture::default()
         },
     );
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     let node = view
         .nodes
         .iter()
@@ -147,7 +148,7 @@ fn target_with_no_flags_yields_plain_target_kind() {
             ..EdgeFixture::default()
         },
     );
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     let node = view
         .nodes
         .iter()
@@ -177,7 +178,7 @@ fn implicit_dep_yields_implicit_dep_edge() {
             ..EdgeFixture::default()
         },
     );
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     let edge = view
         .edges
         .iter()
@@ -207,7 +208,7 @@ fn implicit_dep_emits_edge_to_every_output() {
             ..EdgeFixture::default()
         },
     );
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     let dep = p("include/config.h");
     let mut dep_targets: Vec<_> = view
         .edges
@@ -233,7 +234,7 @@ fn order_only_dep_yields_order_only_edge() {
             ..EdgeFixture::default()
         },
     );
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     let edge = view
         .edges
         .iter()
@@ -262,7 +263,7 @@ fn implicit_output_yields_implicit_edge_class() {
             ..EdgeFixture::default()
         },
     );
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     let implicit = view
         .edges
         .iter()
@@ -290,7 +291,7 @@ fn edges_and_nodes_are_sorted_canonically() {
             ..EdgeFixture::default()
         },
     );
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     let paths: Vec<_> = view.nodes.iter().map(|n| n.path.clone()).collect();
     let mut sorted = paths.clone();
     sorted.sort();
@@ -311,7 +312,7 @@ fn default_targets_are_sorted_and_deduped() {
     graph
         .default_targets
         .extend([p("z"), p("a"), p("a"), p("m")]);
-    let view = GraphView::from_build_graph(&graph);
+    let view = project(&graph);
     assert_eq!(view.default_targets, vec![p("a"), p("m"), p("z")]);
 }
 
@@ -333,7 +334,7 @@ fn golden_graph_view() -> GraphView {
             ..EdgeFixture::default()
         },
     );
-    GraphView::from_build_graph(&graph)
+    project(&graph)
 }
 
 #[test]

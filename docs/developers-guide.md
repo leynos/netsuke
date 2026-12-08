@@ -1146,6 +1146,23 @@ the hexagonal port/adapter pattern:
   insertion order. The shuffled-insertion proptest in
   [`src/graph_view/tests/mod.rs`](../src/graph_view/tests/mod.rs) covers this
   invariant.
+- [`GraphView::try_from_build_graph`](../src/graph_view/mod.rs) measures the
+  full dependency/output cross product through
+  [`src/graph_view/budget.rs`](../src/graph_view/budget.rs) before any edge or
+  node is allocated. The fixed ceilings are 100,000 expanded edges and 64 MiB
+  of modelled edge and node data; the byte value charges path payloads,
+  structural overhead, and metadata, and charges duplicate paths before
+  deduplication. Target action identifiers and descriptions are shared across
+  one action's outputs with `Arc<str>`, so a large description is copied once.
+  The stdlib resource-bounds module is deliberately not reused because its
+  cardinality and byte ceilings model materializing template values rather than
+  expanding a graph.
+- `BoundedBuffer` in
+  [`src/graph_view/render/limit.rs`](../src/graph_view/render/limit.rs) retains
+  at most a fixed byte ceiling while a renderer writes and refuses the write
+  that would cross it. `handle_graph` applies the 64 MiB artefact ceiling to
+  DOT and HTML and the 128 MiB ceiling to the JSON envelope, so publication is
+  bounded even for a `GraphView` assembled outside the projection path.
 - `NodePathRegistry` owns graph-path deduplication. Its borrowed `entry_ref`
   lookup avoids cloning existing paths; conversion to `BTreeMap` at the
   projection boundary restores deterministic ordering. This registry is

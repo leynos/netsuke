@@ -501,6 +501,9 @@ graph.html.description = Bouwgraaf weergegeven door Netsuke
 graph.html.outline.summary = Doelen en afhankelijkheden (tekstoverzicht)
 graph.html.outline.no_inputs = Geen invoer
 graph.html.noscript.notice = JavaScript staat uit. Het tekstoverzicht hierboven is de volledige graaf; de DOT-broncode volgt hieronder.
+graph.projection.edge_budget_exceeded = Graafprojectie vereist { $required } afhankelijkheid-naar-uitvoer-randen, maar de limiet is { $limit }.
+graph.projection.byte_budget_exceeded = Graafprojectie vereist ongeveer { $required } bytes, maar de limiet is { $limit }.
+graph.render.budget_exceeded = Het gerenderde graafartefact overschrijdt de limiet van { $limit } bytes.
 
 # Semantische voorvoegsels voor toegankelijke uitvoer.
 semantic.prefix.error = Fout:

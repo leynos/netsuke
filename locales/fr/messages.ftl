@@ -502,6 +502,9 @@ graph.html.description = Graphe de compilation restitué par Netsuke
 graph.html.outline.summary = Cibles et dépendances (plan textuel)
 graph.html.outline.no_inputs = Aucune entrée
 graph.html.noscript.notice = JavaScript est désactivé. Le plan textuel ci-dessus contient le graphe complet ; la source DOT suit.
+graph.projection.edge_budget_exceeded = La projection du graphe nécessite { $required } arcs dépendance-sortie, mais la limite est de { $limit }.
+graph.projection.byte_budget_exceeded = La projection du graphe nécessite environ { $required } octets, mais la limite est de { $limit }.
+graph.render.budget_exceeded = L'artefact de graphe rendu dépasse la limite de { $limit } octets.
 
 # Préfixes sémantiques pour la sortie accessible.
 semantic.prefix.error = Erreur :

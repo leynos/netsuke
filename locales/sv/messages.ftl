@@ -501,6 +501,9 @@ graph.html.description = Bygggraf renderad av Netsuke
 graph.html.outline.summary = Mål och beroenden (textöversikt)
 graph.html.outline.no_inputs = Inga indata
 graph.html.noscript.notice = JavaScript är avstängt. Textöversikten ovan är hela grafen; DOT-källan följer nedan.
+graph.projection.edge_budget_exceeded = Grafprojektionen kräver { $required } beroende-till-utdata-kanter, men gränsen är { $limit }.
+graph.projection.byte_budget_exceeded = Grafprojektionen kräver ungefär { $required } byte, men gränsen är { $limit }.
+graph.render.budget_exceeded = Den renderade grafartefakten överskrider gränsen på { $limit } byte.
 
 # Semantiska prefix för tillgänglig utdata.
 semantic.prefix.error = Fel:

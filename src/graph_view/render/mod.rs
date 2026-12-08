@@ -6,6 +6,9 @@
 
 pub mod dot;
 pub mod html;
+mod limit;
+
+pub(crate) use limit::BoundedBuffer;
 
 use std::io;
 
