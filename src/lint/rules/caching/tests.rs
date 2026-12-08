@@ -102,13 +102,18 @@ fn shared_delegation_branches_still_find_directory_targets() {
         "  - name: maker\n",
         "    command: \"mkdir -p build\"\n",
         "targets:\n",
-        "  - name: build\n",
+        "  - name: first\n",
         "    rule: a\n",
-        "  - name: build/report.txt\n",
-        "    deps: build\n",
+        "  - name: first/report.txt\n",
+        "    deps: first\n",
+        "    command: \"report > {{ outs }}\"\n",
+        "  - name: second\n",
+        "    rule: b\n",
+        "  - name: second/report.txt\n",
+        "    deps: second\n",
         "    command: \"report > {{ outs }}\"\n",
     ),
-    1
+    2
 )]
 fn delegation_cycles_terminate_and_classify(#[case] yaml: &str, #[case] findings: usize) {
     crate::assert_lint_fires!(yaml, "directory-dep-not-order-only", findings);
@@ -133,6 +138,19 @@ fn an_exhausted_budget_cannot_invent_a_directory() {
     assert!(
         !truncated.creates_directory(&target.recipe),
         "an exhausted budget must classify conservatively rather than guess"
+    );
+}
+
+/// The derived budget covers indexing, scanning, collecting, and propagation.
+#[test]
+fn the_work_budget_covers_the_rule_section() {
+    let yaml = shared_branch_manifest(4, "echo plain");
+    let manifest = crate::manifest::from_str(&yaml).expect("fixture manifest should parse");
+    let entries = 16;
+    assert_eq!(
+        super::classify::budget_for(&manifest.rules),
+        manifest.rules.len() * 2 + entries * 2,
+        "the derived budget should be two units per rule and two per entry"
     );
 }
 
