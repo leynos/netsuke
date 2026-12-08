@@ -409,6 +409,7 @@ stdlib.path.contents.file_too_large = 文件“{ $path }”超过 { $limit } 字
 stdlib.path.contents.not_regular_file = 文件“{ $path }”不是普通文件。
 stdlib.path.contents.outside_workspace = 文件“{ $path }”位于工作区之外；文件读取过滤器仅在配置的工作区根目录内读取。
 stdlib.path.contents.unsupported_encoding = 不支持的编码“{ $encoding }”。
+stdlib.path.contents.utf8_decoder_stalled = 无法将“{ $path }”解码为 UTF-8：解码器停滞。
 stdlib.path.hash.unsupported_algorithm = 不支持的散列算法“{ $algorithm }”。
 stdlib.path.hash.unsupported_algorithm_legacy = 不支持的散列算法“{ $algorithm }”（请启用特性“{ $feature }”）。
 

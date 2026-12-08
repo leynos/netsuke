@@ -412,6 +412,7 @@ stdlib.path.contents.file_too_large = پرونده '{ $path }' از کران خ�
 stdlib.path.contents.not_regular_file = پرونده '{ $path }' یک پرونده معمولی نیست.
 stdlib.path.contents.outside_workspace = پرونده '{ $path }' خارج از فضای کاری است؛ فیلترهای خواندن پرونده فقط درون ریشهٔ فضای کاری پیکربندیشده می‌خوانند.
 stdlib.path.contents.unsupported_encoding = رمزگذاری پشتیبانی‌نشده: «{ $encoding }».
+stdlib.path.contents.utf8_decoder_stalled = رمزگشایی '{ $path }' به‌صورت UTF-8 ممکن نشد: رمزگشا متوقف شد.
 stdlib.path.hash.unsupported_algorithm = الگوریتم درهم‌سازی پشتیبانی‌نشده: «{ $algorithm }».
 stdlib.path.hash.unsupported_algorithm_legacy = الگوریتم درهم‌سازی پشتیبانی‌نشده: «{ $algorithm }» (ویژگی «{ $feature }» را فعال کنید).
 
