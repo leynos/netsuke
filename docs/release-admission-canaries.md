@@ -44,13 +44,14 @@ every canary:
    Linux linker, and that `linker` key survives the `RUSTFLAGS` the installer
    assigns. Without the `NETSUKE_PLATFORM_LINKER=1` opt-out, the wrapper appends
    `-fuse-ld=mold` after the `-fuse-ld=lld` argument rustc forwards, and the
-   hosted `ubuntu-latest` image ships no mold. The failed link then reports the
-   generic `collect2: fatal error: cannot find 'ld'`, which reads as missing
-   binutils even though the platform `ld` is present. The opt-out leaves
-   rustc's lld selection and its bundled `gcc-ld` lookup untouched, so the
-   build needs no linker installed on the runner. The Linux job also removes
-   unused Android, .NET, and GHC SDKs from its hosted image so the downstream
-   workspace has room for its own build.
+   hosted `ubuntu-latest` image (Ubuntu 26.04) ships no mold. The failed link
+   then reports the generic `collect2: fatal error: cannot find 'ld'`, which
+   reads as missing binutils even though the platform `ld` is present. The
+   opt-out leaves rustc's lld selection and its bundled `gcc-ld` lookup
+   untouched, so the candidate build needs no additional linker installation on
+   this hosted runner. The Linux job also removes unused Android, .NET, and GHC
+   SDKs from its hosted image so the downstream workspace has room for its own
+   build.
 3. Install only the tools that canary names, from a closed set.
 4. Run `netsuke --verbose generate --output build.ninja` in the checkout, then
    `ninja -f build.ninja <target>` for each selected target.
