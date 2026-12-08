@@ -142,7 +142,7 @@ fn summarise(request: &SummaryRequest<'_>) -> Result<String> {
 }
 
 /// The fixed-clock request helper used by the example tests.
-fn fixed(record: &Value, status: &str) -> SummaryRequest<'_> {
+fn fixed<'a>(record: &'a Value, status: &'a str) -> SummaryRequest<'a> {
     SummaryRequest {
         record,
         status,
@@ -265,7 +265,7 @@ fn a_failure_without_waits_observes_no_progress() -> Result<()> {
 
 /// Require the summary to reject `record` as malformed.
 fn assert_malformed(record: &Value) -> Result<()> {
-    let text = summarise(record, "100")?;
+    let text = summarise(&fixed(record, "100"))?;
     ensure!(
         text.contains("record=unavailable reason=malformed"),
         "a record with an invalid field must be malformed, got: {text}"
