@@ -161,7 +161,8 @@ explica as revisões fixadas, como executar os canários, suas fronteiras de
 migração deliberadas e sua relação com a admissão de release
 ([#598](https://github.com/leynos/netsuke/issues/598), [PR #780](https://github.com/leynos/netsuke/pull/780)).
 
-Os mesmos canários são executados em pull requests como verificações
+Em pull requests, os mesmos canários são executados apenas quando o pull
+request é marcado como pronto para revisão ou reaberto. Eles são verificações
 orientativas que nunca bloqueiam um merge, então uma execução de teste pode
 falhar independentemente do seu fluxo de trabalho agregado. A publicação é
 fail-closed: uma release só é admitida quando todos os canários passaram no

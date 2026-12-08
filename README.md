@@ -180,7 +180,8 @@ document explains the pinned revisions, how to run the canaries, their
 deliberate migration boundaries, and their relationship to release admission
 ([#598](https://github.com/leynos/netsuke/issues/598), [PR #780](https://github.com/leynos/netsuke/pull/780)).
 
-The same canaries run on pull requests as advisory checks that never block a
+On pull requests the same canaries run only when the pull request is marked
+ready for review or reopened. They are advisory checks that never block a
 merge, so a dry run can fail independently of its aggregate workflow.
 Publication is fail-closed: a release is admitted only when every canary passed
 on the release commit. Treat these manifests as maintained illustrations of

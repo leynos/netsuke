@@ -230,7 +230,8 @@ retained boundaries in more detail.
    `git push origin refs/tags/netsuke-canary/<commit>`. Keep the old pin's tag
    until no release or rehearsal names it.
 3. Update the commit in every matrix row for that repository in
-   `.github/workflows/release.yml`, and in the table above.
+   `.github/workflows/release.yml`, in the table above, and in the matching
+   `Netsukefile` link in `README.md` and its six translated editions.
 4. Open the pin change as a pull request and mark it ready for review: its
    dry run then runs every canary against it without publishing.
 

@@ -164,14 +164,15 @@ explique les révisions épinglées, l'exécution des canaris, leurs frontières
 migration délibérées et leur relation avec l'admission de version
 ([#598](https://github.com/leynos/netsuke/issues/598), [PR #780](https://github.com/leynos/netsuke/pull/780)).
 
-Les mêmes canaris s'exécutent sur les demandes de tirage comme des contrôles
-indicatifs qui ne bloquent jamais une fusion, de sorte qu'une exécution à blanc
-peut échouer indépendamment de son flux de travail agrégé. La publication est
-fail-closed : une version n'est admise que lorsque tous les canaris ont réussi
-sur le commit de version. Ces manifestes sont des illustrations maintenues
-d'une orchestration réelle, et non la preuve qu'une exécution particulière est
-au vert ; le comportement des contrôles indicatifs est décrit dans
-[l'enquête CI](https://github.com/leynos/netsuke/issues/1248).
+Sur les demandes de tirage, les mêmes canaris ne s'exécutent que lorsque la
+demande est marquée comme prête pour révision ou rouverte. Ce sont des
+contrôles indicatifs qui ne bloquent jamais une fusion, de sorte qu'une
+exécution à blanc peut échouer indépendamment de son flux de travail agrégé. La
+publication est fail-closed : une version n'est admise que lorsque tous les
+canaris ont réussi sur le commit de version. Ces manifestes sont des
+illustrations maintenues d'une orchestration réelle, et non la preuve qu'une
+exécution particulière est au vert ; le comportement des contrôles indicatifs
+est décrit dans [l'enquête CI](https://github.com/leynos/netsuke/issues/1248).
 
 ______________________________________________________________________
 
