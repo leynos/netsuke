@@ -113,11 +113,12 @@ proptest! {
         };
         let classification = classify(case.phase, case.outcome, &evidence);
         let can_classify_progress = case.phase == Phase::Running || case.outcome.is_some();
+        let artefact_progress = case.complete && case.observed > case.baseline;
 
         if can_classify_progress && case.compiling > 0 {
             prop_assert_eq!(classification, Classification::Compiling);
         }
-        if can_classify_progress && case.complete && case.observed > case.baseline {
+        if can_classify_progress && artefact_progress {
             prop_assert_eq!(classification, Classification::Compiling);
         }
         if matches!(
@@ -130,14 +131,13 @@ proptest! {
             prop_assert!(case.output_complete, "absence-based results require complete output");
             prop_assert_eq!(case.oversized, 0, "discarded lines make absence unreliable");
         }
-        if case.phase == Phase::Finished
-            && case.outcome == Some(Outcome::Success)
-            && case.compiling == 0
-            && case.complete
-            && case.observed <= case.baseline
-            && case.output_complete
-            && case.oversized == 0
-        {
+        let is_finished_success =
+            case.phase == Phase::Finished && case.outcome == Some(Outcome::Success);
+        let absence_is_reliable =
+            case.complete && case.output_complete && case.oversized == 0;
+        let made_no_progress = case.compiling == 0 && case.observed <= case.baseline;
+        let is_reliable_no_progress = absence_is_reliable && made_no_progress;
+        if is_finished_success && is_reliable_no_progress {
             prop_assert_eq!(classification, Classification::AlreadyWarm);
         }
     }
