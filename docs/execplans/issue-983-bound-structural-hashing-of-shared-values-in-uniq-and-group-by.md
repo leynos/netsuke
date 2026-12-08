@@ -162,8 +162,13 @@ configuration; prose and guides are documentation.
   Whitaker), typecheck, doc-coverage, spelling, Mermaid validation, and the
   all-target test-and-coverage run; the local Whitaker and full-test phases
   were capped by the agent harness, so that hosted job is the accepted
-  equivalent. Remaining: the final reassessment, readiness, formal review, and
-  merge.
+  equivalent. The final ExecPlan and original-issue assessments cleared at this
+  head with no remaining in-scope defect. The PR was marked ready and
+  CodeRabbit's incremental review raised one Developer Documentation warning:
+  the Addendum H bullet had been edited in place and this section said "Pending
+  implementation." Both are corrected here: Addendum H is restored verbatim and
+  the clarification lives in Addendum J. Remaining: the fresh review on the
+  next head and the merge.
 
 ## Surprises & discoveries
 
@@ -292,10 +297,14 @@ configuration; prose and guides are documentation.
 
 ## Outcomes & retrospective
 
-Pending implementation. The plan closes when the refusal is observable through
-both registered filters and a grouped lookup, the exact ceilings are pinned,
-the affected documentation states the limits and residual constraints, all
-repository gates pass, and the pull request is merged.
+Implementation and documentation are complete: the bounded walk, both filter
+integrations, the grouped-lookup guard, the user's guide, standard-library
+guide, developers' guide, design document, and ADR-0050 Addendum J are in
+place. EP-M4 remains open for the repository gates, review, and merge. The plan
+closes when the refusal is observable through both registered filters and a
+grouped lookup, the exact ceilings are pinned, the affected documentation
+states the limits and residual constraints, all repository gates pass, and the
+pull request is merged.
 
 ## Conformance basis
 

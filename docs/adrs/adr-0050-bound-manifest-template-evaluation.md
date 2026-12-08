@@ -366,10 +366,10 @@ enforce both.
 
 Remaining constraints, recorded so they are not read as covered:
 
-- Only `compact` charges this allowance. `uniq` and `group_by` collect without
-  a member bound under this allowance; their hash keys are bounded separately
-  by Addendum J below. `flatten` has its own visit, leaf, and depth allowance,
-  recorded in [ADR-0087](adr-0087-shared-resource-bounds-for-stdlib-helpers.md).
+- Only `compact` charges this allowance. `uniq` and `group_by` still collect
+  without a member bound; `flatten` has its own visit, leaf, and depth
+  allowance, recorded in
+  [ADR-0087](adr-0087-shared-resource-bounds-for-stdlib-helpers.md).
 - A charged call examines at most `limit + 1` members: the pull that discovers
   exhaustion is itself examined, and only then refused. The retained vector is
   bounded by `limit` because the charge precedes the append.
@@ -464,9 +464,11 @@ occurrences, depth 128, or 8 MiB of content in one call. A value the engine
 marks invalid is refused before hashing, because its error detail is not
 exposed through the public `Value` API for a byte charge. The limits are fixed
 and separate from `compact`'s member allowance and `flatten`'s traversal
-allowance. A `group_by` result validates a lookup key under the same limits and
-returns no match when the key is refused, because `Object::get_value` cannot
-report an error.
+allowance. Addendum H's statement that `uniq` and `group_by` collect without a
+member bound remains true: this addendum bounds their hash keys, not their
+member counts. A `group_by` result validates a lookup key under the same limits
+and returns no match when the key is refused, because `Object::get_value`
+cannot report an error.
 
 Admitted keys keep `MiniJinja` equality and hashing, so order, typed keys, and
 composite keys are unchanged. The walk assumes the host enumerates stably
