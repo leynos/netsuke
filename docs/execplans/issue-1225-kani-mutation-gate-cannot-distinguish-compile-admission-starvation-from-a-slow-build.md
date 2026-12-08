@@ -316,6 +316,13 @@ that names starvation.
       behavioural coverage of the summary's inconsistency and observation
       branches, a bounded-EOF test, and a property test for `StreamCapture`;
       all were added. The plan's own progress and status were reconciled.
+- [x] (2026-12-08) A further CodeRabbit pass required proof that a running
+      record is published while the child is alive, an injectable clock for
+      the summary's staleness check, and a property test for the classifier.
+      The observer test snapshots the record from the live child, the script
+      reads `KANI_PREWARM_NOW` and reports a failed clock read as
+      `record=unavailable reason=clock`, and the classifier and capture each
+      have a `proptest` property.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -373,6 +380,12 @@ that names starvation.
   progress only when both samples are complete. An output stream that failed or
   did not reach EOF also forces `unknown` when no positive progress was seen; a
   `Compiling` line remains positive evidence regardless.
+- **Inject the summary clock.** `KANI_PREWARM_NOW` is the staleness test seam;
+  production uses `date`. A failed clock read is `unavailable reason=clock` so
+  an abandoned record cannot be read as current evidence.
+- **Prove periodic publication, not just the final write.** A child copies the
+  record while it is alive; the test asserts the copy is `running` and the
+  final record is `finished`. Removing the publication loop makes the test fail.
 - **The code-size tolerance is exceeded deliberately.** The observer, its fast
   tests, the POSIX summary, the Make harness, and the static contracts total
   more than the 1,200-line code budget. The task packet requires a producer, a
@@ -424,3 +437,7 @@ evidence, the CodeRabbit review rounds, the direct summary-script and
 bounded-EOF tests, the `StreamCapture` property tests, and the reconciled
 progress checkboxes. The status returns to IN PROGRESS because the merge is the
 one remaining delivery action.
+
+Revision, 2026-12-08 (second). Adds the live running-publication test, the
+injected summary clock with an explicit clock-failure outcome, and the
+classifier property test requested by CodeRabbit's hosted pre-merge checks.

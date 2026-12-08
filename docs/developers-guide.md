@@ -9750,7 +9750,10 @@ Read the summary's `classification` as an observation, not a cause:
 When the record and Nextest's status disagree, the summary's printed
 `classification` is `unknown` and `recorded_classification` preserves the
 record's own value. `record=unavailable` means the record was missing, stale,
-or malformed; the summary does not invent a classification for it. The
+clock-less, or malformed; the summary does not invent a classification for it.
+The staleness check reads `KANI_PREWARM_NOW` when set (the test seam) and
+otherwise `date`; a failed clock read is reported as
+`record=unavailable reason=clock` rather than silently skipping the check. The
 `build-limits[summary-time]` lines describe the host after the run, not during
 it.
 

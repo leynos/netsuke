@@ -1,0 +1,199 @@
+//! Property tests for the classifier and the bounded line capture.
+//!
+//! The example tables pin the two reported runs and the named edge cases; these
+//! properties cover the spaces between them. They assert only invariants the
+//! classifier and capture promise for every input, not a restatement of one
+//! implementation.
+
+use proptest::prelude::*;
+use proptest::test_runner::FileFailurePersistence;
+
+use super::capture::{CapturedLine, Counters, MAX_LINE_BYTES, StreamCapture};
+use super::record::{ArtefactCounts, Classification, Evidence, Outcome, Phase, classify};
+
+/// One generated classifier input.
+#[derive(Debug, Clone)]
+struct ClassificationCase {
+    /// Whether the record is finished.
+    finished: bool,
+    /// Whether the record carries an outcome.
+    has_outcome: bool,
+    /// Whether the outcome is success when present.
+    success: bool,
+    /// Admission-wait events observed.
+    waits: u64,
+    /// Cargo `Compiling` lines observed.
+    compiling: u64,
+    /// Discarded overlong lines.
+    oversized: u64,
+    /// Files in `deps` directories before the run.
+    baseline: u64,
+    /// Files in `deps` directories at the sample instant.
+    observed: u64,
+    /// Whether the artefact sample covered the tree.
+    complete: bool,
+    /// Whether both output streams reached EOF.
+    output_complete: bool,
+}
+
+/// Generate a classifier input across the ranges the classifier reads.
+fn classification_case() -> impl Strategy<Value = ClassificationCase> {
+    (
+        any::<bool>(),
+        any::<bool>(),
+        any::<bool>(),
+        0_u64..500,
+        0_u64..10,
+        0_u64..10,
+        0_u64..1_000,
+        0_u64..1_000,
+        any::<bool>(),
+        any::<bool>(),
+    )
+        .prop_map(
+            |(
+                finished,
+                has_outcome,
+                success,
+                waits,
+                compiling,
+                oversized,
+                baseline,
+                observed,
+                complete,
+                output_complete,
+            )| ClassificationCase {
+                finished,
+                has_outcome,
+                success,
+                waits,
+                compiling,
+                oversized,
+                baseline,
+                observed,
+                complete,
+                output_complete,
+            },
+        )
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 128,
+        failure_persistence: Some(Box::new(FileFailurePersistence::Direct(
+            "tests/kani_mutation_evidence_tests/prewarm_observer/tests.proptest-regressions",
+        ))),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn classification_invariants_hold(case in classification_case()) {
+        let phase = if case.finished {
+            Phase::Finished
+        } else {
+            Phase::Running
+        };
+        let outcome = case
+            .has_outcome
+            .then_some(if case.success { Outcome::Success } else { Outcome::Failure });
+        let evidence = Evidence {
+            counters: Counters {
+                admission_wait_events: case.waits,
+                compiling_lines: case.compiling,
+                oversized_lines: case.oversized,
+                ..Counters::default()
+            },
+            artefacts: ArtefactCounts {
+                baseline: case.baseline,
+                observed: case.observed,
+                complete: case.complete,
+            },
+            output_complete: case.output_complete,
+        };
+        let classification = classify(phase, outcome, &evidence);
+        let can_classify_progress = phase == Phase::Running || outcome.is_some();
+
+        if can_classify_progress && case.compiling > 0 {
+            prop_assert_eq!(classification, Classification::Compiling);
+        }
+        if can_classify_progress && case.complete && case.observed > case.baseline {
+            prop_assert_eq!(classification, Classification::Compiling);
+        }
+        if matches!(
+            classification,
+            Classification::AdmissionStarved
+                | Classification::NoProgressObserved
+                | Classification::AlreadyWarm
+        ) {
+            prop_assert!(case.complete, "absence-based results require complete artefacts");
+            prop_assert!(case.output_complete, "absence-based results require complete output");
+            prop_assert_eq!(case.oversized, 0, "discarded lines make absence unreliable");
+        }
+        if phase == Phase::Finished
+            && outcome == Some(Outcome::Success)
+            && case.compiling == 0
+            && !(case.complete && case.observed > case.baseline)
+            && case.complete
+            && case.output_complete
+            && case.oversized == 0
+        {
+            prop_assert_eq!(classification, Classification::AlreadyWarm);
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 64,
+        // Name the file explicitly: this module is included by path from the
+        // test crate root, so proptest's default source-relative lookup finds
+        // no crate root beside it.
+        failure_persistence: Some(Box::new(FileFailurePersistence::Direct(
+            "tests/kani_mutation_evidence_tests/prewarm_observer/io_tests.proptest-regressions",
+        ))),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn captured_lines_round_trip(
+        input in proptest::collection::vec(any::<char>(), 0..128)
+            .prop_map(|chars| chars.into_iter().collect::<String>()),
+    ) {
+        let mut capture = StreamCapture::new();
+        let mut lines = Vec::new();
+        for chunk in input.as_bytes().chunks(7) {
+            capture.absorb(chunk, |line| {
+                if let CapturedLine::Line(text) = line {
+                    lines.push(text.to_owned());
+                }
+            });
+        }
+        capture.finish(|line| {
+            if let CapturedLine::Line(text) = line {
+                lines.push(text.to_owned());
+            }
+        });
+
+        let expected = input.strip_suffix('\n').unwrap_or(&input);
+        prop_assert_eq!(lines.join("\n"), expected);
+    }
+
+    #[test]
+    fn an_oversized_line_is_discarded_once(extra in 1_usize..4096) {
+        let mut capture = StreamCapture::new();
+        let mut lines = 0_usize;
+        let mut oversized = 0_usize;
+        let input = vec![b'x'; MAX_LINE_BYTES.saturating_add(extra)];
+        capture.absorb(&input, |line| match line {
+            CapturedLine::Line(_) => lines += 1,
+            CapturedLine::Oversized => oversized += 1,
+        });
+        capture.finish(|line| match line {
+            CapturedLine::Line(_) => lines += 1,
+            CapturedLine::Oversized => oversized += 1,
+        });
+
+        prop_assert_eq!(lines, 0);
+        prop_assert_eq!(oversized, 1);
+    }
+}

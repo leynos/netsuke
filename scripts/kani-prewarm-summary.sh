@@ -15,10 +15,24 @@
 # against the record's allowlisted schema, truncates the build-limits snapshot
 # to five lines of at most 200 characters, and never prints child output.
 #
+# Structure, with one boundary per function so each has one reason to change:
+#   parse_record       parse and schema/type-validate the flat record
+#   resolve_now        supply the staleness clock, or reject it
+#   classify_summary   apply the effective-classification policy
+#   render_summary     print the allowlisted summary line
+#   render_observation print the observation detail for the effective class
+#   print_notes        print the bounded notes for an unfinished/disagreeing run
+#   snapshot           print the bounded summary-time host snapshot
+#   unavailable        report an unusable record and exit zero
+#
+# Set KANI_PREWARM_NOW to a Unix second to override the clock. The Make harness
+# and the direct script tests do this so the 300 s staleness boundary is
+# deterministic; production leaves it unset and uses `date`.
+#
 # Outcomes:
 #   record=available   The record parsed; the observation line classifies it.
-#   record=unavailable The record is missing, stale, or malformed. No
-#                      classification is invented.
+#   record=unavailable The record is missing, stale, clock-less, or malformed.
+#                      No classification is invented.
 #
 # See docs/developers-guide.md and ADR-0073.
 
@@ -53,26 +67,15 @@ unavailable() {
     exit 0
 }
 
-record=${1:-}
-status=${2:-unknown}
-
-# A non-numeric status is not a Nextest exit code; treat it as unknown rather
-# than letting it compare equal to zero in a later test.
-case "$status" in
-    '' | *[!0-9]*) status=unknown ;;
-esac
-
-[ -n "$record" ] || unavailable no-record-path
-[ -f "$record" ] || unavailable missing
-
-# Parse and validate the flat record. The document must open with `{` and
-# close with `}`; only two-space-indented "key": value lines are read. Every
-# required key must be present, and each value must keep the type the producer
-# emits: strings quoted, numbers unquoted, `null` unquoted, and booleans
-# unquoted. Unknown keys are ignored so the schema may add fields. Any failure
-# is reported as `malformed`; a record that lost its braces must not read as
-# available.
-parsed=$(
+# Parse and validate the flat record.
+#
+# The document must open with `{` and close with `}`; only two-space-indented
+# "key": value lines are read. Every required key must be present, and each
+# value must keep the type the producer emits: strings quoted, numbers
+# unquoted, `null` unquoted, and booleans unquoted. Unknown keys are ignored so
+# the schema may add fields. Any failure is reported as `malformed`; a record
+# that lost its braces must not read as available.
+parse_record() {
     awk '
         function is_number(value) {
             return value ~ /^[0-9]+$/
@@ -211,8 +214,105 @@ parsed=$(
                 compiling, baseline, observed, completed, complete, elapsed,
                 exit_status, updated
         }
-    ' "$record"
-) || unavailable malformed
+    ' "$1"
+}
+
+# Supply the current Unix second, or fail when neither source is usable.
+#
+# KANI_PREWARM_NOW is the test seam; production leaves it unset and reads the
+# system clock. A failed clock read is reported rather than silently skipping
+# the staleness check, because a skipped check could read an abandoned record
+# as current evidence.
+resolve_now() {
+    if [ -n "${KANI_PREWARM_NOW:-}" ]; then
+        case "$KANI_PREWARM_NOW" in
+            *[!0-9]*) return 1 ;;
+        esac
+        printf '%s\n' "$KANI_PREWARM_NOW"
+        return 0
+    fi
+    date +%s 2>/dev/null || return 1
+}
+
+# Apply the effective-classification policy to the parsed record.
+#
+# A running record is only evidence when Nextest failed: success would mean
+# the observer died before it could publish the finished record. A finished
+# record whose outcome disagrees with Nextest's status is also unknown; the
+# recorded value is preserved separately by the caller.
+classify_summary() {
+    EFFECTIVE=$classification
+    INCONSISTENT=false
+    if [ "$phase" = running ]; then
+        case "$status" in
+            0 | unknown) EFFECTIVE=unknown ;;
+        esac
+        return
+    fi
+    if [ "$outcome" = success ] && [ "$status" != 0 ] && [ "$status" != unknown ]; then
+        INCONSISTENT=true
+    elif [ "$outcome" = failure ] && [ "$status" = 0 ]; then
+        INCONSISTENT=true
+    fi
+    if [ "$INCONSISTENT" = true ]; then
+        EFFECTIVE=unknown
+    fi
+}
+
+# Print the allowlisted summary line.
+render_summary() {
+    emit "record=available schema=$schema phase=$phase outcome=$outcome classification=$EFFECTIVE recorded_classification=$classification admission_waits=$admission peak_queue_depth=$peak lock_waits=$lock compiling_lines=$compiling artefacts_baseline=$baseline artefacts_observed=$observed artefacts_completed=$completed artefacts_complete=$complete elapsed_seconds=$elapsed exit_status=$exit_status nextest_status=$status"
+}
+
+# Print the observation detail for the effective classification.
+render_observation() {
+    case "$EFFECTIVE" in
+        already-warm)
+            emit "observation=already-warm detail=no new artefact and no compilation was observed"
+            ;;
+        compiling)
+            if [ "$status" = 0 ]; then
+                emit "observation=compiling detail=compilation completed"
+            else
+                emit "observation=compiling detail=compilation was observed before the run ended"
+            fi
+            ;;
+        admission-starved)
+            emit "observation=admission-starved detail=no compilation completed while admission waits were observed; the run produced no compile verdict"
+            ;;
+        no-progress-observed)
+            emit "observation=no-progress-observed detail=no compilation and no admission wait was observed; the result is inconclusive"
+            ;;
+        *)
+            emit "observation=unknown detail=the evidence is incomplete or ambiguous; the result is inconclusive"
+            ;;
+    esac
+}
+
+# Print the bounded notes for an unfinished or disagreeing run.
+print_notes() {
+    if [ "$phase" = running ]; then
+        emit "note=record-was-not-finalized"
+    fi
+    if [ "$INCONSISTENT" = true ]; then
+        emit "note=record-and-nextest-status-disagree"
+        emit "note=record-covers-the-prewarm-test-only"
+    fi
+}
+
+record=${1:-}
+status=${2:-unknown}
+
+# A non-numeric status is not a Nextest exit code; treat it as unknown rather
+# than letting it compare equal to zero in a later test.
+case "$status" in
+    '' | *[!0-9]*) status=unknown ;;
+esac
+
+[ -n "$record" ] || unavailable no-record-path
+[ -f "$record" ] || unavailable missing
+
+parsed=$(parse_record "$record") || unavailable malformed
 
 IFS='|' read -r schema phase outcome classification admission peak lock compiling \
     baseline observed completed complete elapsed exit_status updated <<EOF
@@ -222,68 +322,22 @@ EOF
 # A running record whose last update is old means publication stopped long
 # before this summary ran; the counts no longer describe the end of the run.
 if [ "$phase" = running ]; then
-    now=$(date +%s 2>/dev/null) || now=
-    if [ -n "$now" ]; then
-        if [ "$now" -lt "$updated" ]; then
-            unavailable stale
-        fi
-        age=$((now - updated))
-        if [ "$age" -gt "$STALE_SECONDS" ]; then
-            unavailable stale
-        fi
+    if ! now=$(resolve_now); then
+        unavailable clock
+    fi
+    if [ "$now" -lt "$updated" ]; then
+        unavailable stale
+    fi
+    age=$((now - updated))
+    if [ "$age" -gt "$STALE_SECONDS" ]; then
+        unavailable stale
     fi
 fi
 
-# A running record is only evidence when Nextest failed: success would mean the
-# observer died before it could publish the finished record.
-effective=$classification
-inconsistent=false
-if [ "$phase" = running ]; then
-    case "$status" in
-        0 | unknown) effective=unknown ;;
-    esac
-else
-    if [ "$outcome" = success ] && [ "$status" != 0 ] && [ "$status" != unknown ]; then
-        inconsistent=true
-    elif [ "$outcome" = failure ] && [ "$status" = 0 ]; then
-        inconsistent=true
-    fi
-    if [ "$inconsistent" = true ]; then
-        effective=unknown
-    fi
-fi
-
-emit "record=available schema=$schema phase=$phase outcome=$outcome classification=$effective recorded_classification=$classification admission_waits=$admission peak_queue_depth=$peak lock_waits=$lock compiling_lines=$compiling artefacts_baseline=$baseline artefacts_observed=$observed artefacts_completed=$completed artefacts_complete=$complete elapsed_seconds=$elapsed exit_status=$exit_status nextest_status=$status"
-
-case "$effective" in
-    already-warm)
-        emit "observation=already-warm detail=no new artefact and no compilation was observed"
-        ;;
-    compiling)
-        if [ "$status" = 0 ]; then
-            emit "observation=compiling detail=compilation completed"
-        else
-            emit "observation=compiling detail=compilation was observed before the run ended"
-        fi
-        ;;
-    admission-starved)
-        emit "observation=admission-starved detail=no compilation completed while admission waits were observed; the run produced no compile verdict"
-        ;;
-    no-progress-observed)
-        emit "observation=no-progress-observed detail=no compilation and no admission wait was observed; the result is inconclusive"
-        ;;
-    *)
-        emit "observation=unknown detail=the evidence is incomplete or ambiguous; the result is inconclusive"
-        ;;
-esac
-
-if [ "$phase" = running ]; then
-    emit "note=record-was-not-finalized"
-fi
-if [ "$inconsistent" = true ]; then
-    emit "note=record-and-nextest-status-disagree"
-    emit "note=record-covers-the-prewarm-test-only"
-fi
+classify_summary
+render_summary
+render_observation
+print_notes
 
 snapshot
 exit 0

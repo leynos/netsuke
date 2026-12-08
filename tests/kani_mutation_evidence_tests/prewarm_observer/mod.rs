@@ -27,6 +27,8 @@ mod report;
 #[cfg(test)]
 mod io_tests;
 #[cfg(test)]
+mod property_tests;
+#[cfg(test)]
 mod tests;
 
 pub(super) use self::config::{ObserverConfig, record_path_from_env};

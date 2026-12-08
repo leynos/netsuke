@@ -128,9 +128,14 @@ impl Prepared {
 
     /// Run the real `test-kani-mutations` recipe with this sandbox.
     fn run(&self, mode: RecordMode, sweep_status: Option<&str>) -> Result<std::process::Output> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .context("read the clock")?
+            .as_secs();
         let mut invocation = MakeInvocation::new("test-kani-mutations")
             .variable("CARGO", self.cargo.as_str())
             .variable("KANI_PREWARM_RECORD", self.record.as_str())
+            .environment("KANI_PREWARM_NOW", now)
             .environment("FAKE_KANI_PREWARM_MODE", mode.as_str())
             .environment("FAKE_RECORD_TEMPLATE", self.template.as_str());
         if let Some(status) = sweep_status {

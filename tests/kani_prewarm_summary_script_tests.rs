@@ -5,7 +5,9 @@
 //! cover the branches the recipe cannot cheaply produce: a record that
 //! disagrees with Nextest's status, a running record with a zero status, the
 //! `already-warm` and `no-progress-observed` observations, and the parser's
-//! schema and JSON-type rejection.
+//! schema and JSON-type rejection, the 300 s staleness boundary, and a
+//! failed clock read. The clock is injected with `KANI_PREWARM_NOW` so the
+//! staleness tests are deterministic.
 
 #![cfg(all(unix, target_os = "linux"))]
 
@@ -15,6 +17,11 @@ use cap_std::{ambient_authority, fs_utf8::Dir};
 use serde_json::{Value, json};
 use test_support::build_tools::Sandbox;
 
+/// The fixed clock used by the tests, in Unix seconds.
+const FIXED_NOW: u64 = 1_700_000_000;
+/// The `KANI_PREWARM_NOW` spelling of [`FIXED_NOW`].
+const FIXED_NOW_TEXT: &str = "1700000000";
+
 /// The repository root, which is the working directory the Make recipe uses.
 fn repository_root() -> Utf8PathBuf {
     Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -23,21 +30,16 @@ fn repository_root() -> Utf8PathBuf {
 /// A valid record with finished, successful, compiling fields.
 ///
 /// Tests clone this and replace only the fields whose branch they exercise.
-/// The timestamps are current so a running record does not trip the staleness
-/// check.
-fn base_record() -> Result<Value> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .context("read the clock")?
-        .as_secs();
-    Ok(json!({
+/// The timestamps are fixed so the staleness boundary is deterministic.
+fn base_record() -> Value {
+    json!({
         "schema": "netsuke.kani-prewarm/1",
         "phase": "finished",
         "outcome": "success",
         "classification": "compiling",
         "pid": 4242,
-        "started_unix_seconds": now.saturating_sub(12),
-        "updated_unix_seconds": now,
+        "started_unix_seconds": FIXED_NOW - 12,
+        "updated_unix_seconds": FIXED_NOW,
         "elapsed_seconds": 12,
         "exit_status": 0,
         "admission_wait_events": 0,
@@ -49,7 +51,7 @@ fn base_record() -> Result<Value> {
         "artefacts_observed": 300,
         "artefacts_completed": 300,
         "artefacts_complete": true,
-    }))
+    })
 }
 
 /// Replace one top-level field in a record.
@@ -72,16 +74,44 @@ fn sandbox_with_record(record: &str) -> Result<(Sandbox, Utf8PathBuf)> {
     Ok((sandbox, path))
 }
 
+/// A request to summarise one record.
+struct SummaryRequest<'a> {
+    /// The record value to render into the sandbox.
+    record: &'a Value,
+    /// Nextest's saved status.
+    status: &'a str,
+    /// The injected clock, or `None` for the system clock.
+    now: Option<&'a str>,
+}
+
+/// One script invocation's paths and status.
+struct Invocation<'a> {
+    /// The record path the script reads.
+    record: &'a Utf8Path,
+    /// Nextest's saved status.
+    status: &'a str,
+    /// The injected clock, or `None` for the system clock.
+    now: Option<&'a str>,
+}
+
 /// Run the summary script with the sandbox as its entire environment.
-fn run_summary(sandbox: &Sandbox, record: &Utf8Path, status: &str) -> Result<String> {
-    let output = std::process::Command::new(sandbox.bin().join("sh"))
+///
+/// `Invocation::now` sets `KANI_PREWARM_NOW`; `None` leaves the script to read
+/// the system clock, which the failed-clock test needs.
+fn run_summary(sandbox: &Sandbox, invocation: &Invocation<'_>) -> Result<String> {
+    let mut command = std::process::Command::new(sandbox.bin().join("sh"));
+    command
         .current_dir(repository_root())
         .env_clear()
         .env("PATH", sandbox.bin().as_std_path())
-        .env("HOME", sandbox.home().as_std_path())
+        .env("HOME", sandbox.home().as_std_path());
+    if let Some(now) = invocation.now {
+        command.env("KANI_PREWARM_NOW", now);
+    }
+    let output = command
         .arg("scripts/kani-prewarm-summary.sh")
-        .arg(record.as_str())
-        .arg(status)
+        .arg(invocation.record.as_str())
+        .arg(invocation.status)
         .output()
         .context("run the prewarm summary script")?;
     ensure!(
@@ -97,19 +127,35 @@ fn run_summary(sandbox: &Sandbox, record: &Utf8Path, status: &str) -> Result<Str
     ))
 }
 
-/// Run the summary against `record` and return its output.
-fn summarise(record: &Value, status: &str) -> Result<String> {
-    let text = serde_json::to_string_pretty(record).context("render the fixture record")?;
+/// Run the summary against `request` and return its output.
+fn summarise(request: &SummaryRequest<'_>) -> Result<String> {
+    let text = serde_json::to_string_pretty(request.record).context("render the fixture record")?;
     let (sandbox, path) = sandbox_with_record(&text)?;
-    run_summary(&sandbox, &path, status)
+    run_summary(
+        &sandbox,
+        &Invocation {
+            record: &path,
+            status: request.status,
+            now: request.now,
+        },
+    )
+}
+
+/// The fixed-clock request helper used by the example tests.
+fn fixed(record: &Value, status: &str) -> SummaryRequest<'_> {
+    SummaryRequest {
+        record,
+        status,
+        now: Some(FIXED_NOW_TEXT),
+    }
 }
 
 #[test]
 fn a_success_record_with_a_failing_status_is_unknown() -> Result<()> {
-    let mut record = base_record()?;
+    let mut record = base_record();
     set(&mut record, "outcome", json!("success"));
 
-    let text = summarise(&record, "100")?;
+    let text = summarise(&fixed(&record, "100"))?;
 
     ensure!(
         text.contains("classification=unknown recorded_classification=compiling"),
@@ -124,14 +170,14 @@ fn a_success_record_with_a_failing_status_is_unknown() -> Result<()> {
 
 #[test]
 fn a_failure_record_with_a_zero_status_is_unknown() -> Result<()> {
-    let mut record = base_record()?;
+    let mut record = base_record();
     set(&mut record, "outcome", json!("failure"));
     set(&mut record, "classification", json!("admission-starved"));
     set(&mut record, "compiling_lines", json!(0));
     set(&mut record, "artefacts_observed", json!(0));
     set(&mut record, "artefacts_completed", json!(0));
 
-    let text = summarise(&record, "0")?;
+    let text = summarise(&fixed(&record, "0"))?;
 
     ensure!(
         text.contains("classification=unknown recorded_classification=admission-starved"),
@@ -146,7 +192,7 @@ fn a_failure_record_with_a_zero_status_is_unknown() -> Result<()> {
 
 #[test]
 fn a_running_record_with_a_zero_status_is_unknown() -> Result<()> {
-    let mut record = base_record()?;
+    let mut record = base_record();
     set(&mut record, "phase", json!("running"));
     set(&mut record, "outcome", Value::Null);
     set(&mut record, "classification", json!("admission-starved"));
@@ -155,7 +201,7 @@ fn a_running_record_with_a_zero_status_is_unknown() -> Result<()> {
     set(&mut record, "artefacts_observed", json!(0));
     set(&mut record, "artefacts_completed", json!(0));
 
-    let text = summarise(&record, "0")?;
+    let text = summarise(&fixed(&record, "0"))?;
 
     ensure!(
         text.contains("classification=unknown recorded_classification=admission-starved"),
@@ -164,15 +210,36 @@ fn a_running_record_with_a_zero_status_is_unknown() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn a_warm_successful_record_observes_already_warm() -> Result<()> {
-    let mut record = base_record()?;
-    set(&mut record, "classification", json!("already-warm"));
+/// A finished record with no progress and one classification.
+struct ObservationCase<'a> {
+    /// The record's classification.
+    classification: &'a str,
+    /// The record's outcome when it differs from the base success.
+    outcome: Option<&'a str>,
+    /// Nextest's saved status.
+    status: &'a str,
+}
+
+/// Summarise a no-progress finished record built from `case`.
+fn observation_for(case: &ObservationCase<'_>) -> Result<String> {
+    let mut record = base_record();
+    if let Some(outcome) = case.outcome {
+        set(&mut record, "outcome", json!(outcome));
+    }
+    set(&mut record, "classification", json!(case.classification));
     set(&mut record, "compiling_lines", json!(0));
     set(&mut record, "artefacts_observed", json!(300));
     set(&mut record, "artefacts_completed", json!(0));
+    summarise(&fixed(&record, case.status))
+}
 
-    let text = summarise(&record, "0")?;
+#[test]
+fn a_warm_successful_record_observes_already_warm() -> Result<()> {
+    let text = observation_for(&ObservationCase {
+        classification: "already-warm",
+        outcome: None,
+        status: "0",
+    })?;
 
     ensure!(
         text.contains("observation=already-warm"),
@@ -183,14 +250,11 @@ fn a_warm_successful_record_observes_already_warm() -> Result<()> {
 
 #[test]
 fn a_failure_without_waits_observes_no_progress() -> Result<()> {
-    let mut record = base_record()?;
-    set(&mut record, "outcome", json!("failure"));
-    set(&mut record, "classification", json!("no-progress-observed"));
-    set(&mut record, "compiling_lines", json!(0));
-    set(&mut record, "artefacts_observed", json!(300));
-    set(&mut record, "artefacts_completed", json!(0));
-
-    let text = summarise(&record, "100")?;
+    let text = observation_for(&ObservationCase {
+        classification: "no-progress-observed",
+        outcome: Some("failure"),
+        status: "100",
+    })?;
 
     ensure!(
         text.contains("observation=no-progress-observed"),
@@ -211,14 +275,14 @@ fn assert_malformed(record: &Value) -> Result<()> {
 
 #[test]
 fn a_wrong_schema_is_malformed() -> Result<()> {
-    let mut record = base_record()?;
+    let mut record = base_record();
     set(&mut record, "schema", json!("netsuke.kani-prewarm/2"));
     assert_malformed(&record)
 }
 
 #[test]
 fn a_quoted_number_is_malformed() -> Result<()> {
-    let mut record = base_record()?;
+    let mut record = base_record();
     set(&mut record, "compiling_lines", json!("0"));
     assert_malformed(&record)
 }
@@ -228,11 +292,77 @@ fn a_missing_record_is_unavailable() -> Result<()> {
     let sandbox = Sandbox::new()?;
     let missing = sandbox.home().join("absent.json");
 
-    let text = run_summary(&sandbox, &missing, "100")?;
+    let text = run_summary(
+        &sandbox,
+        &Invocation {
+            record: &missing,
+            status: "100",
+            now: Some(FIXED_NOW_TEXT),
+        },
+    )?;
 
     ensure!(
         text.contains("record=unavailable reason=missing"),
         "a missing record must be unavailable, got: {text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_staleness_boundary_is_exclusive_at_three_hundred_seconds() -> Result<()> {
+    let mut record = base_record();
+    set(&mut record, "phase", json!("running"));
+    set(&mut record, "outcome", Value::Null);
+    set(&mut record, "classification", json!("no-progress-observed"));
+    set(&mut record, "exit_status", Value::Null);
+    set(&mut record, "compiling_lines", json!(0));
+    set(&mut record, "artefacts_observed", json!(0));
+    set(&mut record, "artefacts_completed", json!(0));
+    set(&mut record, "updated_unix_seconds", json!(FIXED_NOW - 300));
+
+    let fresh = summarise(&fixed(&record, "100"))?;
+    ensure!(
+        fresh.contains("record=available"),
+        "an age of exactly 300 s is inside the boundary, got: {fresh}"
+    );
+
+    let mut stale = record;
+    set(&mut stale, "updated_unix_seconds", json!(FIXED_NOW - 301));
+    let stale = summarise(&fixed(&stale, "100"))?;
+    ensure!(
+        stale.contains("record=unavailable reason=stale"),
+        "an age of 301 s is stale, got: {stale}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_failed_clock_read_is_reported() -> Result<()> {
+    let mut record = base_record();
+    set(&mut record, "phase", json!("running"));
+    set(&mut record, "outcome", Value::Null);
+    set(&mut record, "classification", json!("no-progress-observed"));
+    set(&mut record, "exit_status", Value::Null);
+    set(&mut record, "compiling_lines", json!(0));
+    set(&mut record, "artefacts_observed", json!(0));
+    set(&mut record, "artefacts_completed", json!(0));
+
+    let text = serde_json::to_string_pretty(&record).context("render the fixture record")?;
+    let (sandbox, path) = sandbox_with_record(&text)?;
+    sandbox.write_fake(&sandbox.bin(), "date", "exit 1")?;
+
+    let text = run_summary(
+        &sandbox,
+        &Invocation {
+            record: &path,
+            status: "100",
+            now: None,
+        },
+    )?;
+
+    ensure!(
+        text.contains("record=unavailable reason=clock"),
+        "a failed clock read must be reported, got: {text}"
     );
     Ok(())
 }
