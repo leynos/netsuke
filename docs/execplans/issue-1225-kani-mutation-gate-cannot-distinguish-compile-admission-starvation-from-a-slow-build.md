@@ -1,0 +1,318 @@
+# Make the Kani mutation prewarm report compile-admission starvation
+
+This ExecPlan is a living document. The sections `Progress`,
+`Surprises & discoveries`, `Decision log`, and `Outcomes & retrospective` must
+be kept up to date as work proceeds.
+
+## Purpose and big picture
+
+`make test-kani-mutations` currently times out as one undifferentiated
+`TIMEOUT`. On 25 November 2026 two consecutive runs ended at 900.08 s with
+opposite meanings: run 1 compiled 372 crates and still ran out of time; run 2
+printed no `Compiling` line at all because the shared compiler-admission pool
+never admitted a unit. A reviewer reading the required check cannot tell
+"genuinely slow" from "never admitted", and telling them apart requires reading
+the full captured log and counting `Compiling` lines against
+`[build-limits] ... waiting for a compile slot` lines.
+
+After this work, the Kani prewarm publishes a versioned evidence record while
+it runs, and the Make target prints an admission summary after the first
+Nextest invocation even when Nextest kills the test at its 900 s allowance. The
+summary classifies the observed run as `already-warm`, `compiling`,
+`admission-starved`, `no-progress-observed`, or `unknown`, and prints only
+observed counts. A starved run therefore names admission as the cause; a run
+that made progress names compilation. The 900 s allowance, the 2,400 s sweep
+allowance, the Nextest configuration, all 30 mutation patches, and the
+100-minute CI ceiling are unchanged.
+
+The gate's actual assertion - that every committed mutation patch compiles - is
+out of scope to change. The sweep keeps its current behaviour whenever
+admission is available. Bypassing admission is explicitly forbidden: queueing
+is the intended behaviour of the shared pool.
+
+## Conformance basis
+
+- Issue [#1225](https://github.com/leynos/netsuke/issues/1225), which states
+  the observed runs, the acceptance criteria, and the non-goals.
+- [ADR-0073](../adrs/adr-0073-split-the-kani-mutation-compile-gate.md), which
+  created the 900 s prewarm allowance and records its 762.60 s provenance at
+  about 149 queued `rustc` requests.
+- [ADR-0059](../adrs/adr-0059-keep-compile-time-contracts-out-of-timed-tests.md),
+  which keeps compile-time contracts out of ordinary timed tests.
+- `AGENTS.md`: environment access is injected, no in-process environment
+  mutation in tests, files at most 400 lines, module and item documentation,
+  capability-scoped filesystem access, and the commit gates.
+- `.config/nextest.toml` `[profile.kani]`, which is unchanged.
+- `docs/formal-verification-methods-in-netsuke.md`, the component document for
+  the formal-verification tooling, and `docs/developers-guide.md`, which owns
+  internal conventions.
+
+## Context and orientation
+
+The gate lives in `tests/kani_mutation_evidence_tests.rs`, an integration-test
+crate root. Its children are declared with `#[path]` and live in
+`tests/kani_mutation_evidence_tests/`:
+
+- `prewarm.rs` compiles the unpatched sandbox through
+  `compile_guard::compile_kani_tree` to warm `target/kani-mutation-compile`.
+- `negative.rs` compiles the unpatched tree and two seeded faults.
+- `compile_guard.rs` discovers mutation patches, applies each into a sandbox,
+  compiles it through
+  `cargo kani --no-codegen -Z unstable-options --lib --all-features` with
+  `RUSTFLAGS=-D warnings`, and reverts.
+- `sandbox.rs` exports the tracked revision with `git archive` into
+  `target/kani-mutation-sandbox/tree` and pins `GIT_CEILING_DIRECTORIES`.
+- `contracts.rs` holds the non-ignored applicability and lockstep contracts.
+
+The Make target is at `Makefile:390` and runs two Nextest invocations. The
+first selects the ignored prewarm and negative-check tests; the second selects
+the ignored sweep. The first invocation is the only one this change touches.
+
+The proven premise, measured on this host on 8 December 2026 with cargo-nextest
+0.9.133:
+
+```plaintext
+start=1796723302
+capacity 4, held 4, healthy, caching through sccache
+   Compiling prewarm-probe-harness v0.1.0 (/tmp/kani-prewarm-provenance/harness)
+[build-limits] probe: waiting for a compile slot (277 ahead, 45s)
+[build-limits] probe: waiting for a compile slot (197 ahead, 90s)
+[build-limits] probe: waiting for a compile slot (113 ahead, 135s)
+[build-limits] probe: waiting for a compile slot (85 ahead, 180s)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 35s
+        SLOW [>  5.000s] prewarm-probe-harness::probe
+ TERMINATING [> 10.000s] prewarm-probe-harness::probe
+     TIMEOUT [  10.007s] (1/1) prewarm-probe-harness::probe
+     Summary [  10.022s] 1 test run: 1 timed out
+error: test run failed
+end=1796723529
+nextest_status=100
+--- record ---
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+--- heartbeat ---
+9
+```
+
+The probe was a throwaway crate outside the checkout. Its test spawned a child
+`cargo build`, drained the child's stderr line by line, and appended matching
+lines to a record file. The record contained `Compiling` lines written **while
+the test ran**, and the file survived Nextest terminating the test at 10.007 s.
+Nextest exited 100. The probe's stdout showed `(test timed out)`; the record,
+not Nextest's output, carried the admission evidence. This proves the design
+premise: an observer inside the test can publish durable evidence before the
+allowance expires, and the parent shell must read that record because Nextest
+does not replay the test's stderr after a timeout.
+
+Host conditions during the probe: `build-limits-status` reported capacity 4,
+held 4, healthy, and roughly 200 s of waiting requests, including the probe's
+own harness build. The queue depth moved from 277 to 85 ahead during the 3 m 35
+s build.
+
+## Constraints
+
+- Keep the 900 s prewarm allowance, the 900 s negative-check allowance, the
+  2,400 s sweep allowance, the 42-minute Kani whole-run cap, and the 100-minute
+  `kani-smoke` ceiling unchanged.
+- Do not change `.config/nextest.toml`, the sweep command, the filters, the
+  worker variables, the CI entry point, or any mutation patch.
+- Do not bypass, disable, or work around compiler admission. Do not add an
+  internal deadline or signal the child process group.
+- Publish evidence while Kani runs, atomically, so a Nextest kill cannot lose
+  it.
+- Keep raw output, crate names, paths, and other unbounded strings out of the
+  published record. The record contains counts and bounded metadata only.
+- Classify observably. Missing or ambiguous evidence is `unknown` or
+  `unavailable`, never `admission-starved`.
+- Every Rust file stays at or below 400 lines, every module and item is
+  documented, and all workspace lints hold, including `unwrap_used`,
+  `expect_used` (outside `#[test]` code), `print_stdout`, `print_stderr`,
+  `indexing_slicing`, `string_slice`, and `integer_division`.
+- Filesystem access goes through `cap_std`/`camino`. Environment access goes
+  through `mockable::Env` with `DefaultEnv` in production and `MockEnv` in
+  tests. No test mutates the process environment.
+- The summary script is POSIX `sh`, exits zero on every path, prints only
+  allowlisted values with line and length caps, and is read-only.
+- The prewarm keeps its non-Git-worktree early return.
+
+## Tolerances (exception triggers)
+
+- Scope: if the change exceeds 1,200 net lines of code, 200 lines of
+  configuration, or 500 lines of documentation, stop and record why in the
+  decision log. ExecPlan files do not count.
+- Files: if more than 16 non-ExecPlan files change, stop.
+- Behaviour: if any existing gate assertion changes meaning, stop and record
+  the deviation before proceeding.
+- Budgets: if the work starts requiring a Nextest budget change, stop. The
+  evidence does not support one and ADR-0073 would need an amendment carrying a
+  new measurement.
+- Environment: if the host cannot admit any build for more than 90 minutes,
+  record the condition and continue with documentation and non-compiling work;
+  do not bypass admission.
+
+## Risks
+
+- **Nextest may not show the test's stderr on timeout.** Measured: it showed
+  only stdout in the timeout report. The record file is therefore the primary
+  channel; the Make summary is the user-visible one.
+- **The record path may be stale or malformed.** The Makefile deletes the old
+  record before the first invocation, and the summary rejects records older
+  than 300 s while still `running`, a malformed header, or unknown values. It
+  reports `unavailable` rather than guessing.
+- **Artefact sampling can hit its cap.** The walk is bounded at 50,000 entries
+  and depth 6. Hitting either makes the sample incomplete, and a classification
+  that needs "zero artefacts" becomes `unknown`.
+- **The pipe may stay open after the child exits** if a grandchild inherits it.
+  The observer bounds the wait for EOF at 5 s and then publishes the record it
+  has; it does not kill the grandchild.
+- **The Kani child may print non-UTF-8 bytes.** Line decoding is lossy, and
+  only ASCII markers are matched.
+- **The Make test harness can race other tests** if it writes a relative record
+  path. The harness overrides `KANI_PREWARM_RECORD` with an absolute path under
+  the sandbox.
+- **Concurrent worktrees** each have their own `target/`, so the fixed record
+  path is one gate per worktree. Running two `make test-kani-mutations` in the
+  same worktree at once is unsupported and will have them overwrite each
+  other's record; document that.
+
+## Verification plan
+
+The change introduces no proof obligations over untrusted input; it is an
+observability and reporting change in a test harness. The obligations are
+behavioural:
+
+1. **Parsing invariant.** Admission waits, optional queue depth, package-cache
+   lock waits, and Cargo compilation lines are recognised exactly once per
+   line; split lines, unterminated final lines, and oversized lines are handled
+   without unbounded buffering. Verified by `rstest` tables over synthetic
+   lines, chunk splits, and EOF.
+2. **Classification invariant.** Given a phase, outcome, counters, and an
+   artefact sample, the classification is one of the five observational values.
+   Success with zero completed artefacts is `already-warm`; failure with zero
+   completed artefacts and at least one admission wait is `admission-starved`;
+   failure with completed artefacts is `compiling`; failure with no admission
+   wait and no completion is `no-progress-observed`; incomplete artefact
+   evidence is `unknown`. Verified by a table plus the run-2 fixture (326
+   waits, 3 lock waits, 0 compilations).
+3. **Publication invariant.** Every publication replaces the record atomically;
+   readers never see a partial file and no temporary file is left behind.
+   Verified by publishing twice into a temporary directory and by checking the
+   file parses and contains the second snapshot.
+4. **Artefact sampling invariant.** The sample counts regular files in `deps`
+   directories, reports the difference from the baseline, and marks itself
+   incomplete when a cap or an I/O error is hit. Verified against a synthetic
+   tree and a one-entry cap.
+5. **Draining invariant.** Both child pipes are drained concurrently; retained
+   output is available for failure diagnostics; a non-zero exit returns the
+   failure text. Verified on Unix by spawning `sh` that writes to both streams,
+   including a final unterminated line, and by a non-zero-exit case.
+6. **Parent summary invariant.** The Make recipe prints a summary after the
+   first invocation, preserves that invocation's status, and runs the sweep
+   only on success. Verified through the real Makefile with a scripted fake
+   `cargo`, across success, admission-starved, missing, stale, malformed,
+   summary-failure, and sweep-failure cases.
+7. **Non-vacuity.** The run-2 fixture fails the classification test if the
+   parser stops counting admission waits or if the classifier confuses
+   starvation with progress. The Make harness fails if the summary disappears,
+   if the status is not preserved, or if the sweep runs after a failed prewarm.
+
+Applicable gates: `make check-fmt`, `make lint`, `make doc-coverage`,
+`make test`, `make test-workflow-contracts`, `make markdownlint`, and
+`make test-kani-mutations` on a host with admission available or with the new
+summary naming admission.
+
+## Milestones
+
+### Milestone 1: observed prewarm with a durable record
+
+End state: the prewarm spawns the unchanged Kani command with piped output,
+drains both streams concurrently, publishes a versioned record atomically every
+5 s and at completion, prints a final summary line, and returns the same
+success/failure result as before. The negative check and sweep still call
+`compile_kani_tree` unchanged. Fast, non-ignored tests cover parsing,
+classification, publication, artefact sampling, the run-2 fixture, and Unix
+child draining.
+
+Acceptance: `cargo nextest run --test kani_mutation_evidence_tests` passes the
+non-ignored tests; the new test module's tests are present and green; the
+ignored prewarm still compiles through the same command.
+
+### Milestone 2: parent-owned summary and Makefile wiring
+
+End state: `scripts/kani-prewarm-summary.sh` validates and prints the record
+with bounded allowlisted values and a summary-time `build-limits-status`
+snapshot when available. `test-kani-mutations` creates the record directory,
+deletes the old record, runs the first invocation with
+`NETSUKE_KANI_PREWARM_RECORD`, saves the status, prints the summary with
+`|| true`, exits with the saved status on the same shell line, and leaves the
+sweep line unchanged. Rust and Python static contracts assert the recipe shape,
+and a Make harness exercises the real recipe with a scripted fake `cargo`.
+
+Acceptance: `make test-workflow-contracts` and the Makefile contract tests
+pass; the harness cases produce the expected make status and phase log.
+
+### Milestone 3: documentation and full validation
+
+End state: ADR-0073 carries an addendum recording the starved-runner risk, the
+two 900 s timeouts at peak 216 queued requests, the 762.60 s measurement at
+about 149 queued requests, the observer and summary, the classification limits,
+and the unchanged budgets. The developers' guide explains how to read the
+summary and what to do after `admission-starved`. The formal-verification
+component document records the versioned record, its allowlisted keys, its
+producer, and its consumer.
+
+Acceptance: all applicable gates pass, and `make test-kani-mutations` either
+completes with `compiling`/`already-warm` or fails with an admission summary
+that names starvation.
+
+## Progress
+
+- [x] (2026-12-08) Branch renamed; Lody session titled; issue #1225 comment
+      posted with the session link.
+- [x] (2026-12-08) Bounded nextest 0.9.133 provenance experiment outside the
+      checkout; record survival and prompt stderr delivery confirmed.
+- [ ] Milestone 1: observed prewarm with a durable record.
+- [ ] Milestone 2: parent-owned summary and Makefile wiring.
+- [ ] Milestone 3: documentation and full validation.
+- [ ] Push, draft PR, CodeRabbit review, merge at equilibrium.
+
+## Surprises & discoveries
+
+- Nextest's timeout report showed the probe test's stdout but not its stderr.
+  This makes the record file essential rather than convenient.
+- The probe's own test-binary build waited 3 m 35 s for admission (277 to 85
+  ahead), independently confirming that a cold prewarm can spend its whole
+  allowance in the queue.
+- The environment used to run gates injects `GIT_CONFIG_*` routing. Git and
+  `gh` operations must be run in a scrubbed environment with
+  `GIT_SSH_COMMAND=/usr/bin/ssh`.
+
+## Decision log
+
+- **Keep the budget.** Two timeouts at a peak of 216 ahead do not establish a
+  new runtime; they establish that the premise of the 900 s figure (about 149
+  queued requests) was exceeded. Widening the budget would hide the queue.
+- **Publish from inside the test.** Nextest kills the process group at the
+  allowance, so a final-only write is lost on exactly the runs that matter.
+  Periodic atomic publication is the smallest mechanism that survives.
+- **Classify in Rust, print in sh.** The pure classifier lives beside the
+  counters and is tested directly; the shell validates and formats the
+  allowlisted record rather than reimplementing classification.
+- **Keep the negative check and sweep on `compile_kani_tree`.** Only the
+  prewarm needs observation. Reusing the builder for all three preserves the
+  compile path and avoids a second implementation.
+- **No internal deadline.** The 900 s allowance remains Nextest's. The
+  observer waits for the child; Nextest terminates the group.
+- **Reject Directions 2 and 3 for now.** Moving the cold build out of the timed
+  test is a larger change that would alter the prewarm/sweep split; re-deriving
+  the allowance needs a new uncontended measurement. Both remain documented
+  options, not this change.
+
+## Outcomes & retrospective
+
+To be completed.
+
+## Revision note
+
+Initial version, 2026-12-08. Records the provenance experiment and the design
+for the observer, the summary, and the documentation.
