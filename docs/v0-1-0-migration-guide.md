@@ -321,6 +321,7 @@ impact
 | Review if enabled  | `compact` collection limits  | `compact` now charges each member it examines against fixed ceilings of 100,000 per call and 1,000,000 per manifest; no call retains more than 100,000. When the per-call ceiling binds, a call that would need more fails with `Manifest resource budget exhausted during collection` after the 100,001st pull; when the manifest allowance runs out first, the call fails earlier at the `collection_aggregate` stage. Only the manifest-wide ceiling is shared by every `compact` call in one load; each call has its own 100,000 ceiling. Engine work that happens before a member exists, such as a repetition of an empty sequence or a slice with a very large start, is outside the per-member allowance.                                                                                                                                                                                                                                                                                       | [Resource budgets](users-guide.md#resource-budgets)                                                                                       |
 | Required if called | Script shell variables       | **Breaking:** `$in` and `$out` in `script:` recipes are shell variables, as they already were in `command:` recipes. Use `{{ ins }}` and `{{ outs }}` for Netsuke path substitution.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | [Script shell variables](#replace-script-in-and-out-path-substitution)                                                                    |
 | Required if called | Build graph                  | **Breaking for callers of the unstable Rust API:** each logical build edge is stored once and indexed by output through `EdgeId`; `BuildGraph::targets` is no longer public.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | [Graph accessors](#resolve-build-graph-outputs-through-the-accessors)                                                                     |
+| Required if called | Build graph (`phony`)        | **Breaking for callers of the unstable Rust API:** an executable `BuildGraph.actions` entry keyed `phony` now fails with `NinjaGenError::InvalidActionId`; rename the action key and every `BuildEdge.action_id` that references it. A dependency-only `phony` action remains valid.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | [Rename an executable action keyed `phony`](#rename-an-executable-action-keyed-phony)                                                     |
 | Required           | Cycle detection              | **Breaking:** cycles through `sources`, `deps`, or `order_only_deps` are rejected during IR validation, even when Ninja would not be asked to build the affected target. Remove latent prerequisite cycles; the whole manifest is checked before Ninja starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | [Dependency and build-graph semantics](users-guide.md#dependency-and-build-graph-semantics)                                               |
 | Optional           | Release packaging            | The release workflow validates the packaged candidate offline before upload: the identity, the archive digest, and the packaged manifest must agree, and a dry run must record no release tag.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | [Release packaging validation](#release-packaging-validates-its-candidate-offline)                                                        |
 | Optional           | Release upload               | The publishing lane uploads only the assets this run declared: producer records are bound to the candidate commit and the workflow run, and a stale, missing, doubled, or undeclared release-shaped artefact is refused before any release asset is transferred. The job may already have checked for or created the draft release, which touches the release API; selection and declaration come after that and before the upload. An attached asset with the recorded digest is skipped; one with different bytes stops the run and is never replaced.                                                                                                                                                                                                                                                                                                                                                                                                                                                | [Release uploads](#release-uploads-only-the-assets-this-run-declared)                                                                     |
@@ -616,6 +617,48 @@ callers that inspect it; its `Display` renders the localized message alone.
 Since issue #1178, the bounded cause inside that message follows the selected
 locale, while `reason` remains the static English description. The command is
 retained for Rust callers and is not rendered.
+
+### Rename an executable action keyed `phony`
+
+The next pre-release (`v0.1.0-beta5`) rejects an executable action keyed
+`phony` with `NinjaGenError::InvalidActionId`. Ninja registers its built-in
+`phony` rule before reading the manifest, so the generated `rule phony` was a
+duplicate declaration that Ninja refused. A dependency-only action keyed
+`phony` remains valid because it emits no rule and its edges use the built-in
+one.
+
+Before:
+
+```rust,no_run
+use netsuke::ast::{CommandIsolation, Recipe};
+use netsuke::ir::{Action, BuildGraph};
+
+let mut graph = BuildGraph::default();
+let action = Action {
+    recipe: Recipe::Command {
+        command: "touch out".into(),
+        isolation: CommandIsolation::Shared,
+    },
+    description: None,
+    depfile: None,
+    deps_format: None,
+    pool: None,
+    restat: false,
+    names_hidden_output: false,
+};
+
+graph.actions.insert("phony".into(), action);
+```
+
+After, rename both the action key and every referencing edge:
+
+```rust,no_run
+graph.actions.insert("build-phony".into(), action);
+// Every BuildEdge that used action_id "phony" now uses "build-phony".
+```
+
+Manifest lowering generates SHA-256 action keys, so manifests are unaffected.
+See [Build a graph directly](users-guide.md#build-a-graph-directly).
 
 ## Use UTF-8 manifest and working-directory paths
 

@@ -894,6 +894,8 @@ from failure; it does not promise to return the recipe's exact child value. A
 Ninja program that cannot be started is a separate fault, reported before any
 recipe runs; see [Interpret failures](#interpret-failures).
 
+### Build a graph directly
+
 Library callers that generate plans directly use the same contract. A bound
 interpreter is an `InterpreterExecutable`; passing one to
 `generate_with_interpreter` or `generate_bundle_with_interpreter` renders the
