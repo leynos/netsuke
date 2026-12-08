@@ -93,7 +93,7 @@ fn repeated_recipe_lookups_consume_the_budget() {
     let second = super::super::primary_edge(&graph, Some(&"two.txt".to_owned()))
         .expect("the second target should lower to an edge");
     // Two lookups and one scan fit exactly; the second lookup is refused.
-    let limit = command.len().saturating_mul(4);
+    let limit = command.len().saturating_mul(4).saturating_add(1);
     let mut scans = RecipeScans::with_limit(&outputs, limit);
     let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
     assert!(
@@ -115,6 +115,43 @@ fn repeated_recipe_lookups_consume_the_budget() {
         "the second lookup should exhaust the budget"
     );
     assert_eq!(scans.scan_count(), 1, "the refused lookup should not scan");
+}
+
+/// Empty command-list entries are charged even though they scan nothing.
+#[test]
+fn empty_command_entries_are_charged() {
+    let mut yaml =
+        String::from("netsuke_version: \"1.0.0\"\nrules:\n  - name: base\n    command:\n");
+    for _ in 0..64 {
+        yaml.push_str("      - \"\"\n");
+    }
+    yaml.push_str(concat!(
+        "      - \"true\"\n",
+        "  - name: first\n",
+        "    description: First\n",
+        "    rule: base\n",
+        "targets:\n",
+        "  - name: one.txt\n",
+        "    rule: first\n",
+    ));
+    let (manifest, graph) = lowered(&yaml);
+    let outputs = super::super::file_outputs(&graph);
+    let first = super::super::primary_edge(&graph, Some(&"one.txt".to_owned()))
+        .expect("the fixture target should lower to an edge");
+    // Four bytes of retained command cover the lookup and scan; the 65 visited
+    // entries do not fit, so the lookup is refused before any scan.
+    let limit = "true".len().saturating_mul(4);
+    let mut scans = RecipeScans::with_limit(&outputs, limit);
+    let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
+    assert!(
+        referenced.is_empty(),
+        "the refused lookup should return nothing, got {referenced:?}"
+    );
+    assert!(
+        scans.is_incomplete(),
+        "the entry charge should exhaust the budget"
+    );
+    assert_eq!(scans.scan_count(), 0, "the refused lookup should not scan");
 }
 
 /// The reported amplification trigger: three targets share one action, so the
@@ -225,9 +262,20 @@ fn undeclared_target_input_charges_replay_by_path_bytes() {
         _ => panic!("the fixture app action should hold a command"),
     };
     let scan_cost = crate::lint::rules::shellscan::Needles::new(outputs.iter().copied()).cost(text);
-    // One byte short of the replay charge, so the scan fits but the replay does
-    // not have enough budget to copy the path into a finding.
-    let limit = scan_cost.saturating_add("build/seed.txt".len());
+    // One command entry plus the two text passes.
+    let lookup_cost = text.len().saturating_mul(2).saturating_add(1);
+    // The command names both the app output and the seed path.
+    let replay_cost = ["app", "build/seed.txt"]
+        .iter()
+        .fold(0usize, |total, path| {
+            total.saturating_add(path.len()).saturating_add(1)
+        });
+    // One byte short of the replay charge: the lookup and scan fit, but the
+    // replay does not have enough budget to copy both paths into findings.
+    let limit = lookup_cost
+        .saturating_add(scan_cost)
+        .saturating_add(replay_cost)
+        .saturating_sub(1);
     let mut scans = RecipeScans::with_limit(&outputs, limit);
     let referenced = scans.referenced(&graph, &manifest, app.action_id.as_str());
     assert!(
@@ -237,6 +285,17 @@ fn undeclared_target_input_charges_replay_by_path_bytes() {
     assert!(
         scans.is_incomplete(),
         "the replay refusal should be recorded"
+    );
+    let mut control = RecipeScans::with_limit(&outputs, limit.saturating_add(1));
+    let admitted = control.referenced(&graph, &manifest, app.action_id.as_str());
+    assert_eq!(
+        admitted,
+        ["app", "build/seed.txt"].as_slice(),
+        "one more byte should admit the scan and replay"
+    );
+    assert!(
+        !control.is_incomplete(),
+        "the control should not exhaust the budget"
     );
 }
 
@@ -274,6 +333,7 @@ fn undeclared_target_input_stops_after_a_budget_refusal() {
     let limit = text
         .len()
         .saturating_mul(4)
+        .saturating_add(1)
         .saturating_add("build/main.o".len())
         .saturating_add(1);
     let mut scans = RecipeScans::with_limit(&outputs, limit);

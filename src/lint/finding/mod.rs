@@ -110,16 +110,19 @@ impl Finding {
 
     /// Order findings deterministically for output.
     ///
-    /// Spanned findings sort by position first so a reader walks the manifest
-    /// top to bottom; detached findings follow, ordered by the identifier they
+    /// A global finding comes first so a manifest-wide notice survives a
+    /// bounded report even when another finding shares its anchor. Spanned
+    /// findings then sort by position so a reader walks the manifest top to
+    /// bottom, and detached findings follow, ordered by the identifier they
     /// name. Rule name and message break remaining ties, so two runs over the
     /// same manifest emit findings in the same order regardless of the hash
     /// iteration order inside the build graph.
     #[must_use]
     pub const fn sort_key(&self) -> (usize, usize, &str, &str, &str) {
         let (rank, offset, symbol) = match &self.location {
-            Location::Span(span) | Location::Global(span) => (0, span.start, ""),
-            Location::Symbol(symbol) => (1, 0, symbol.as_str()),
+            Location::Global(span) => (0, span.start, ""),
+            Location::Span(span) => (1, span.start, ""),
+            Location::Symbol(symbol) => (2, 0, symbol.as_str()),
         };
         (rank, offset, symbol, self.meta.name, self.message.as_str())
     }

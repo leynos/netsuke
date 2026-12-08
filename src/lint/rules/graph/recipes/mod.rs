@@ -77,6 +77,14 @@ struct RecipeSource<'graph> {
     action_id: &'graph str,
 }
 
+/// Resolved shell texts and the number of entries the walk visited.
+struct ResolvedTexts<'graph> {
+    /// The recipe's non-empty shell texts.
+    texts: Vec<&'graph str>,
+    /// Entries visited before empty command-list entries were dropped.
+    entries: usize,
+}
+
 /// One distinct recipe text and the graph outputs it names.
 struct RecipeAnalysis<'graph> {
     /// The resolved shell texts, retained to reject fingerprint collisions.
@@ -179,20 +187,24 @@ impl<'graph> RecipeScans<'graph> {
             manifest,
             action_id,
         };
-        let texts = recipe_texts(&source);
-        // One pass to fingerprint and, on a hit, one to compare the texts.
-        let lookup_cost = texts
+        let resolved = recipe_texts(&source);
+        // One pass to fingerprint and, on a hit, one to compare the texts; the
+        // entry count charges the walk that collected them, including entries
+        // dropped for being empty.
+        let lookup_cost = resolved
+            .texts
             .iter()
             .fold(0usize, |total, text| total.saturating_add(text.len()))
-            .saturating_mul(2);
+            .saturating_mul(2)
+            .saturating_add(resolved.entries);
         if !self.budget.charge(lookup_cost) {
             self.actions.insert(action_id, None);
             return None;
         }
-        let fingerprint = recipe_fingerprint(&texts);
+        let fingerprint = recipe_fingerprint(&resolved.texts);
         let index = self
-            .cached(&texts, fingerprint)
-            .unwrap_or_else(|| self.analyse(texts, fingerprint));
+            .cached(&resolved.texts, fingerprint)
+            .unwrap_or_else(|| self.analyse(resolved.texts, fingerprint));
         self.actions.insert(action_id, Some(index));
         Some(index)
     }
@@ -273,9 +285,12 @@ fn recipe_fingerprint(texts: &[&str]) -> u64 {
 }
 
 /// Collect the shell text of the action an edge refers to.
-fn recipe_texts<'graph>(source: &RecipeSource<'graph>) -> Vec<&'graph str> {
+fn recipe_texts<'graph>(source: &RecipeSource<'graph>) -> ResolvedTexts<'graph> {
     let Some(action) = source.graph.actions.get(source.action_id) else {
-        return Vec::new();
+        return ResolvedTexts {
+            texts: Vec::new(),
+            entries: 0,
+        };
     };
     let mut texts = Vec::new();
     collect_recipe_texts(
@@ -284,10 +299,11 @@ fn recipe_texts<'graph>(source: &RecipeSource<'graph>) -> Vec<&'graph str> {
         &mut BTreeSet::new(),
         &mut texts,
     );
-    // Empty command-list entries carry no shell text and cost nothing to scan,
-    // so dropping them keeps the fingerprint tied to the effective recipe.
+    // The entry count is taken before empty command-list entries are dropped,
+    // because collecting and filtering them is work the budget must charge.
+    let entries = texts.len();
     texts.retain(|text| !text.is_empty());
-    texts
+    ResolvedTexts { texts, entries }
 }
 
 /// Append a recipe's shell text to `texts`, following delegated rules.

@@ -1972,15 +1972,15 @@ outputs in `src/lint/rules/graph/recipes/mod.rs`, tokenizes each distinct
 recipe text once through `shellscan::Needles`, and replays the resulting set
 for every action and target that resolves to the same text. `RecipeScans` owns
 a cumulative budget of `SCAN_WORK_LIMIT` bytes per rule invocation. It charges
-recipe scans, the cache lookup that deduplicates recipe text, the bytes of
-matched paths replayed into findings, and the target labels and message text
-stored with each finding; it stops visiting targets once a charge is refused. A
-refused scan or replay leaves the analysis incomplete, and the rule reports
-that through its normal finding sink at the severity the policy resolved. The
-notice is anchored at the document start so the report limit cannot drop it
-behind later findings, and it is a global finding: node-scoped suppression
-directives cannot hide it, while the file-scoped `netsuke-lint-file` directive
-still can.
+recipe scans, the recipe-entry walk and cache lookup that deduplicate recipe
+text, the bytes of matched paths replayed into findings, and the target labels
+and message text stored with each finding; it stops visiting targets once a
+charge is refused. A refused scan or replay leaves the analysis incomplete, and
+the rule reports that through its normal finding sink at the severity the
+policy resolved. The notice is anchored at the document start, is a global
+finding, and sorts ahead of every other finding, so neither the report limit
+nor a node-scoped suppression directive can hide it; only the file-scoped
+`netsuke-lint-file` directive can.
 
 The budget covers that rule's matching and replay only. Manifest expansion,
 graph lowering, dependency traversal, and every other rule keep their own costs.

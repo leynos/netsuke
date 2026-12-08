@@ -102,6 +102,16 @@ fn a_global_notice_survives_truncation() {
         "analysis stopped",
         Span::new(0, 0),
     ));
+    // A first-line directive can produce a finding at the same anchor whose
+    // rule name sorts earlier; the global notice must still come first.
+    let competing =
+        registry::meta_by_name("background-job").expect("the rule should be registered");
+    findings.push(Finding::spanned(
+        competing,
+        Severity::Warning,
+        "first-line directive without a reason",
+        Span::new(0, 1),
+    ));
     findings.sort_by(Finding::compare);
     let built = Report::new(
         Outcome {
@@ -124,8 +134,8 @@ fn a_global_notice_survives_truncation() {
     );
     assert_eq!(
         built.truncated(),
-        5,
-        "the detached findings should be omitted"
+        6,
+        "the competing findings should be omitted"
     );
 }
 
