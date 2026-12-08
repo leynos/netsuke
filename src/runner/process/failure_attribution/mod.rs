@@ -54,8 +54,8 @@ impl<W> NinjaFailureOutputTail<W> {
     /// Extract a bounded marker only after Ninja has reported a failure.
     pub(super) fn into_failure(self) -> Option<CommandListFailure> {
         let (retained, retained_len) = self.retained_bytes();
-        let (retained, _) = retained.split_at(retained_len);
-        retained
+        let (filled, _) = retained.split_at(retained_len);
+        filled
             .split(|byte| *byte == b'\n')
             .filter_map(parse_marker)
             .next_back()
