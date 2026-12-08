@@ -158,22 +158,24 @@ read. Relative paths are resolved from the workspace in which Netsuke runs.
 
 All four filters share one safety policy: the final path component is opened
 without following symlinks, the opened object must be a regular file, and each
-read stops at a shared byte budget (8 MiB by default). A read that exceeds the
-budget fails with a localized diagnostic quoting the path and the byte limit.
-An object that opens but is not a regular file (a FIFO or a device node) is
-refused with a diagnostic quoting the path alone; on Unix the open is
-non-blocking, so a FIFO cannot wedge the render worker first. A symlink final
-component is refused on both platforms, but not with the same diagnostic: on
-Unix the default open declines to follow it, so the failure comes from the open
-itself and names the path together with the platform's symbolic-link detail,
-while on Windows the open declines to traverse the reparse point, so the
-refusal comes from the opened handle and reuses the not-a-regular-file
-diagnostic. On Unix the refusal is stated to both the kernel flag and cap-std's
-logical resolver policy, so it also holds on macOS and on any host where
-`openat2` is unavailable and the path is resolved one component at a time. That
-Windows refusal covers every reparse tag, not only symlinks, and a
-relative-target link is the supported opt-in case. Two optional keyword
-arguments narrow a call:
+read stops at a shared byte budget (8 MiB by default). The budget counts bytes
+and is inclusive: empty input and input exactly at the limit are accepted, one
+byte more is refused, and every positive `u64` including `u64::MAX` is valid. A
+read that exceeds the budget fails with a localized diagnostic quoting the path
+and the byte limit, and returns no truncated content. An object that opens but
+is not a regular file (a FIFO or a device node) is refused with a diagnostic
+quoting the path alone; on Unix the open is non-blocking, so a FIFO cannot
+wedge the render worker first. A symlink final component is refused on both
+platforms, but not with the same diagnostic: on Unix the default open declines
+to follow it, so the failure comes from the open itself and names the path
+together with the platform's symbolic-link detail, while on Windows the open
+declines to traverse the reparse point, so the refusal comes from the opened
+handle and reuses the not-a-regular-file diagnostic. On Unix the refusal is
+stated to both the kernel flag and cap-std's logical resolver policy, so it
+also holds on macOS and on any host where `openat2` is unavailable and the path
+is resolved one component at a time. That Windows refusal covers every reparse
+tag, not only symlinks, and a relative-target link is the supported opt-in
+case. Two optional keyword arguments narrow a call:
 
 - `max_bytes` lowers the budget for one call (a value above the configured
   budget is clamped to it). Example:
@@ -504,8 +506,12 @@ defaults:
 
 `fetch(url[, cache=false])` is host-observing and retrieves a URL, returning
 text for UTF-8 responses and bytes otherwise. HTTPS is the only allowed scheme
-by default. `cache=true` enables the on-disk response cache. Network policy can
-be narrowed or extended with Netsuke's `--fetch-*` options; see
+by default. `cache=true` enables the on-disk response cache. The response limit
+counts bytes and is inclusive: a body exactly at the limit is accepted, one
+byte more is refused, and every positive `u64` including `u64::MAX` is valid. A
+refused cache read returns no content, and an entry that grows after its
+metadata check is still refused. Network policy can be narrowed or extended
+with Netsuke's `--fetch-*` options; see
 [Configure network access](users-guide.md#configure-network-access).
 
 The expression below is registry-tested for documentation drift but

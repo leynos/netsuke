@@ -15215,7 +15215,16 @@ share one open-and-read policy under `src/stdlib/path/`:
 - `bounded_read/mod.rs` owns the read boundary built on that open: `BoundedRead`
   tracks the running byte total, `read_bounded_chunk` reads through the budget,
   `read_utf8` reads `contents` as text, and `linecount` counts newlines in
-  fixed chunks while validating UTF-8 incrementally.
+  fixed chunks while validating UTF-8 incrementally. Every chunk is charged
+  through the crate-private `charge_bytes` helper in
+  `src/stdlib/resource_bounds/bytes.rs`, which is the required accounting
+  boundary for a new bounded reader: it refuses a sum above the inclusive limit
+  and a `u64` overflow alike, and never saturates. Do not reintroduce
+  `saturating_add` for a running byte total, and do not express a one-byte
+  sentinel as `take(limit + 1)`: that addition is unrepresentable at
+  `u64::MAX`. Use the read-window pattern in `read_bounded_chunk`, or a
+  `take(limit)` cap followed by a one-byte probe, so a cap reaching its limit
+  is never mistaken for EOF.
 - `hash_utils.rs` owns `hash_stream`, `compute_hash`, and `compute_digest`,
   which stream through the same `open_file_checked` and `BoundedRead` pair
   rather than reading the file whole.
@@ -15786,6 +15795,17 @@ above it; and `product`'s identity (`repeat == 0` yields one empty tuple,
 whatever the operands) is answered before its zero rule (a zero-length operand
 yields zero tuples when `repeat` is positive), and both before any comparison.
 
+The module also owns one crate-private arithmetic helper that introduces no
+ceiling of its own. `bytes::charge_bytes(total, chunk_len, limit)` returns the
+new total only when the chunk length converts to `u64`, the checked sum does
+not overflow, and the sum stays within the inclusive limit. `ByteChargeError`
+distinguishes an over-limit sum from an overflow so tests can name the
+arithmetic, while every caller maps both to its own localized limit diagnostic.
+The helper allocates nothing and leaves the caller's total unchanged on
+refusal. It is the required boundary for a bounded byte reader; the
+file-reading filter boundary above describes how `bounded_read` and the fetch
+response loop use it.
+
 **Re-use policy.** Every helper in `src/stdlib/` that parses untrusted input,
 enumerates a combinatorial space, scans text for matches, or materializes
 output is required to call this module, and the policy below is what a review
@@ -15818,9 +15838,12 @@ so a helper that predates those tasks is still bounded exactly as it was before.
   cardinality above `2^53` can print an approximation. The comparison is exact;
   only the rendering is at risk, and the consumer's message design owns it.
 
-I/O byte limits, redirect limits, and the ADR-018 manifest budget are out of
-scope: they have their own owners and different failure semantics, and routing
-them here would give one module two unrelated notions of "too large".
+Public I/O byte-limit policy, redirect limits, and the ADR-018 manifest budget
+are out of scope: they have their own owners and different failure semantics,
+and routing them through the public ceilings would give one module two
+unrelated notions of "too large". The crate-private `charge_bytes` helper is
+shared arithmetic only: it carries no ceiling, no diagnostic, and no public
+surface.
 
 **Depth definition and the `serde_json` difference.** `NestingDepth::root()` is
 level zero, and `descend` admits every level up to and including 128. The level
