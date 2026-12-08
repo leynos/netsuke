@@ -7471,15 +7471,14 @@ The whole observation shares one 900-second elapsed budget, including scratch
 copies, three inventory enumerations, two compiler probes, and cleanup. The
 budget is sized from measurement, not preference: on the two-vCPU CI runner the
 first cold compiler probe exceeded the former 240-second allowance (run
-48131449797), while the inventories and copies took about five seconds.
-Nine hundred seconds leaves room for the seeded probe and remains below the
-test's own nextest terminate-after allowance and the worker's job timeout.
-Every
-probe runs sequentially, each stream is capped at 64 MiB, and a timeout
-terminates the probe's process group on Unix, so compiler grandchildren cannot
-outlive it (elsewhere only the direct child is killed). The main probe uses the
-ordinary target set; the seeded probe uses the library target set alone. The
-compiler reuses the running test's absolute Cargo target directory and inherits
+48131449797), while the inventories and copies took about five seconds. Nine
+hundred seconds leaves room for the seeded probe and remains below the test's
+own nextest terminate-after allowance and the worker's job timeout. Every probe
+runs sequentially, each stream is capped at 64 MiB, and a timeout terminates
+the probe's process group on Unix, so compiler grandchildren cannot outlive it
+(elsewhere only the direct child is killed). The main probe uses the ordinary
+target set; the seeded probe uses the library target set alone. The compiler
+reuses the running test's absolute Cargo target directory and inherits
 `CARGO_HOME` and the compiler wrapper, so it does not create a second cache.
 `make test-mutation-selection` reuses Cargo's check artefacts only within check
 mode: Cargo does not reuse `cargo build` metadata for a `cargo check` unit. The
