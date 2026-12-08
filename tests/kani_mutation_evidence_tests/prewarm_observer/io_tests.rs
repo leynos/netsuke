@@ -14,6 +14,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, ensure};
 use camino::Utf8Path;
 use cap_std::{ambient_authority, fs_utf8::Dir};
+use proptest::prelude::*;
+use proptest::test_runner::FileFailurePersistence;
 use serde_json::Value;
 
 use super::artefacts::{ArtefactLimits, sample};
@@ -263,6 +265,40 @@ fn a_child_is_drained_on_both_streams() -> Result<()> {
 
 #[cfg(unix)]
 #[test]
+fn an_open_grandchild_pipe_makes_the_record_unknown() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
+    let record_path = directory.join("record.json");
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        "sleep 2 & printf '[build-limits] a: waiting for a compile slot (3 ahead, 1s)\\n'; exit 0",
+    ]);
+    let config = ObserverConfig {
+        record_path: Some(record_path.clone()),
+        target_dir: directory.join("target"),
+        publish_interval: Duration::from_millis(10),
+        heartbeat_interval: Duration::from_millis(20),
+        eof_wait: Duration::from_millis(100),
+        artefact_limits: ArtefactLimits::DEFAULT,
+    };
+
+    let failure = run_observed(&mut command, &config)?;
+
+    ensure!(
+        failure.is_none(),
+        "a zero exit must not be reported as a compile failure"
+    );
+    let value = read_json(&record_path)?;
+    ensure!(
+        value.get("classification").and_then(Value::as_str) == Some("unknown"),
+        "a pipe held open past the EOF budget must be unknown, got {value}"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
 fn a_nonzero_exit_returns_failure_text_and_starvation() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
@@ -291,4 +327,60 @@ fn a_nonzero_exit_returns_failure_text_and_starvation() -> Result<()> {
         "one wait, no progress, and a complete sample is starvation, got {value}"
     );
     Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 64,
+        // Name the file explicitly: this module is included by path from the
+        // test crate root, so proptest's default source-relative lookup finds
+        // no crate root beside it.
+        failure_persistence: Some(Box::new(FileFailurePersistence::Direct(
+            "tests/kani_mutation_evidence_tests/prewarm_observer/io_tests.proptest-regressions",
+        ))),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn captured_lines_round_trip(
+        input in proptest::collection::vec(any::<char>(), 0..128)
+            .prop_map(|chars| chars.into_iter().collect::<String>()),
+    ) {
+        let mut capture = StreamCapture::new();
+        let mut lines = Vec::new();
+        for chunk in input.as_bytes().chunks(7) {
+            capture.absorb(chunk, |line| {
+                if let CapturedLine::Line(text) = line {
+                    lines.push(text.to_owned());
+                }
+            });
+        }
+        capture.finish(|line| {
+            if let CapturedLine::Line(text) = line {
+                lines.push(text.to_owned());
+            }
+        });
+
+        let expected = input.strip_suffix('\n').unwrap_or(&input);
+        prop_assert_eq!(lines.join("\n"), expected);
+    }
+
+    #[test]
+    fn an_oversized_line_is_discarded_once(extra in 1_usize..4096) {
+        let mut capture = StreamCapture::new();
+        let mut lines = 0_usize;
+        let mut oversized = 0_usize;
+        let input = vec![b'x'; MAX_LINE_BYTES.saturating_add(extra)];
+        capture.absorb(&input, |line| match line {
+            CapturedLine::Line(_) => lines += 1,
+            CapturedLine::Oversized => oversized += 1,
+        });
+        capture.finish(|line| match line {
+            CapturedLine::Line(_) => lines += 1,
+            CapturedLine::Oversized => oversized += 1,
+        });
+
+        prop_assert_eq!(lines, 0);
+        prop_assert_eq!(oversized, 1);
+    }
 }

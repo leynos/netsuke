@@ -1,6 +1,6 @@
 # Make the Kani mutation prewarm report compile-admission starvation
 
-Status: COMPLETE
+Status: IN PROGRESS
 
 This ExecPlan is a living document. The sections `Progress`,
 `Surprises & discoveries`, `Decision log`, and `Outcomes & retrospective` must
@@ -281,9 +281,9 @@ that names starvation.
 - [x] (2026-12-08) CodeScene required a `Walk` state machine for the artefact
       sampler, one shared line-flush function, and deduplicated classification
       tests. `cs check` now reports 10.00 for every new observer file.
-- [ ] Milestone 1: observed prewarm with a durable record. Implementation is
-      written; the focused `kani_mutation_evidence_tests` run is still queued
-      behind rust-analyzer's build lock, so the PR's CI is the compile check.
+- [x] Milestone 1: observed prewarm with a durable record. The focused
+      `kani_mutation_evidence_tests` run passed 26 tests with the three ignored
+      gate tests skipped, and CI ran the ignored prewarm end to end.
 - [x] (2026-12-08) CI `Default features` passed, which runs the observer's
       fast tests, the Make harness, and the static recipe contracts.
 - [x] (2026-12-08) CI `CodeScene Code Health Review` passed; the local
@@ -294,12 +294,12 @@ that names starvation.
       publication, and the instrumented coverage suite.
 - [x] (2026-12-08) CI `Windows / build-test-windows` passed, so the
       cross-platform observer tests and the Linux-only harness gating behave.
-- [x] (2026-12-08) CI `kani-smoke` passed on `bb2c142cb`. The prewarm passed
-      in 78.779 s and its summary read `classification=compiling`,
+- [x] (2026-12-08) CI `kani-smoke` passed on the final head `3e6726ddc`. The
+      prewarm and negative check passed in 86.091 s, and the summary read
+      `classification=compiling recorded_classification=compiling`,
       `artefacts_baseline=0`, `artefacts_observed=1069`,
       `artefacts_completed=1069`, `artefacts_complete=true`,
-      `admission_waits=0`. The negative check passed, and the 30-patch sweep
-      passed in 294.593 s.
+      `admission_waits=0`. The 30-patch sweep passed in 251.862 s.
 - [x] (2026-12-08) A second CodeRabbit review found three edge cases: the
       summary printed the recorded rather than the effective classification,
       the document-start flag doubled as the timestamp, and an overlong
@@ -309,9 +309,16 @@ that names starvation.
 - [x] Milestone 2: parent-owned summary and Makefile wiring. The script, recipe,
       static contracts, and Make harness are written, and CI has exercised the
       real recipe end to end. The local focused build is supplementary to CI.
-- [ ] Milestone 3: documentation and full validation. The ADR addendum,
-      developers' guide, and component document are drafted; gates are pending.
-- [ ] Push, draft PR, CodeRabbit review, merge at equilibrium.
+- [x] Milestone 3: documentation and full validation. The ADR addendum,
+      developers' guide, and component document are written, and the CI gates
+      passed on `3e6726ddc`.
+- [x] (2026-12-08) CodeRabbit's hosted pre-merge checks required direct
+      behavioural coverage of the summary's inconsistency and observation
+      branches, a bounded-EOF test, and a property test for `StreamCapture`;
+      all were added. The plan's own progress and status were reconciled.
+- [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
+      findings addressed; the squash merge at equilibrium is the remaining
+      action.
 
 ## Surprises & discoveries
 
@@ -382,9 +389,10 @@ that names starvation.
 ## Outcomes & retrospective
 
 The gate now distinguishes a starved prewarm from a slow one. On CI the prewarm
-passed in 78.779 s with `classification=compiling`, `admission_waits=0`, and
-1,069 completed artefacts; the summary printed `compilation completed`. The
-negative check passed, and the 30-patch sweep passed in 294.593 s. The 900 s
+and negative check passed in 86.091 s with
+`classification=compiling recorded_classification=compiling`,
+`admission_waits=0`, and 1,069 completed artefacts; the summary printed
+`compilation completed`, and the 30-patch sweep passed in 251.862 s. The 900 s
 and 2,400 s allowances, the Nextest configuration, the CI ceiling, and every
 mutation patch are unchanged.
 
@@ -410,3 +418,9 @@ Lessons:
 
 Initial version, 2026-12-08. Records the provenance experiment and the design
 for the observer, the summary, and the documentation.
+
+Revision, 2026-12-08. Records the focused local run, the final-head CI
+evidence, the CodeRabbit review rounds, the direct summary-script and
+bounded-EOF tests, the `StreamCapture` property tests, and the reconciled
+progress checkboxes. The status returns to IN PROGRESS because the merge is the
+one remaining delivery action.

@@ -9720,14 +9720,15 @@ gate was asked to read.
 `make test-kani-mutations` is not meaningful as a pass/fail signal when the
 shared compiler-admission pool never admits the prewarm's build. The prewarm
 publishes a versioned record under `target/kani-mutation-prewarm/record.json`
-while it runs, and the Make recipe prints `scripts/kani-prewarm-summary.sh`'s
-report after the first Nextest invocation, before exiting with that
-invocation's status. The record is replaced every 10 s and a structured
-heartbeat is traced every 60 s, so the evidence survives the Nextest
-process-group kill and the report can be produced afterwards; a test that wrote
-only on completion would lose exactly the runs it is meant to explain. The
-summary reads the record's counts, not the tracing output, because a killed
-test's stderr is not replayed by Nextest.
+(named by the exported `KANI_PREWARM_RECORD` Make variable; override it only to
+keep a harness's record outside the checkout) while it runs, and the Make
+recipe prints `scripts/kani-prewarm-summary.sh`'s report after the first
+Nextest invocation, before exiting with that invocation's status. The record is
+replaced every 10 s and a structured heartbeat is traced every 60 s, so the
+evidence survives the Nextest process-group kill and the report can be produced
+afterwards; a test that wrote only on completion would lose exactly the runs it
+is meant to explain. The summary reads the record's counts, not the tracing
+output, because a killed test's stderr is not replayed by Nextest.
 
 Read the summary's `classification` as an observation, not a cause:
 
