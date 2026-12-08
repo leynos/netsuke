@@ -267,19 +267,25 @@ fn empty_cache_body_is_accepted_at_limit_one() -> Result<()> {
 }
 
 #[test]
-fn cache_body_at_the_exact_limit_followed_by_eof_is_accepted() -> Result<()> {
-    let (reader, reads) = ScriptedReader::new([Script::Bytes(vec![b'a'; 5])]);
-    let bytes = read_bounded_contents(reader, 5)?;
-    ensure!(
-        bytes.len() == 5,
-        "the exact limit must be accepted, got {} bytes",
-        bytes.len()
-    );
-    ensure!(
-        reads.load(Ordering::SeqCst) >= 2,
-        "the probe must observe EOF after the data read, saw {} inner reads",
-        reads.load(Ordering::SeqCst)
-    );
+fn a_full_cache_read_probes_until_eof_and_retries_interrupts() -> Result<()> {
+    for (trailing, minimum_reads) in [(None, 2_usize), (Some(Script::Interrupted), 3)] {
+        let mut scripts = vec![Script::Bytes(vec![b'a'; 5])];
+        scripts.extend(trailing);
+        let (reader, reads) = ScriptedReader::new(scripts);
+        let bytes = read_bounded_contents(reader, 5).with_context(|| {
+            format!("a full read must accept the exact limit after {minimum_reads} inner reads")
+        })?;
+        ensure!(
+            bytes.len() == 5,
+            "the exact limit must be accepted, got {} bytes",
+            bytes.len()
+        );
+        ensure!(
+            reads.load(Ordering::SeqCst) >= minimum_reads,
+            "the probe must reach EOF after at least {minimum_reads} inner reads, saw {}",
+            reads.load(Ordering::SeqCst)
+        );
+    }
     Ok(())
 }
 
@@ -295,23 +301,6 @@ fn cache_body_one_byte_over_the_limit_is_refused() -> Result<()> {
     ensure!(
         reads.load(Ordering::SeqCst) >= 2,
         "the probe must read the extra byte after the data read, saw {} inner reads",
-        reads.load(Ordering::SeqCst)
-    );
-    Ok(())
-}
-
-#[test]
-fn interrupted_probe_is_retried_before_eof_is_accepted() -> Result<()> {
-    let (reader, reads) = ScriptedReader::new([Script::Bytes(vec![b'a'; 5]), Script::Interrupted]);
-    let bytes = read_bounded_contents(reader, 5)?;
-    ensure!(
-        bytes.len() == 5,
-        "an interrupted probe must retry and accept EOF, got {} bytes",
-        bytes.len()
-    );
-    ensure!(
-        reads.load(Ordering::SeqCst) >= 3,
-        "the probe must retry once before EOF, saw {} inner reads",
         reads.load(Ordering::SeqCst)
     );
     Ok(())

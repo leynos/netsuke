@@ -53,6 +53,8 @@ pub(super) struct FilterCase {
     /// Expected render for the `exact.bin` fixture (`12345`) read at exactly
     /// its own length.
     pub(super) exact: &'static str,
+    /// Expected render for an empty file read at a one-byte limit.
+    pub(super) empty: &'static str,
     /// Expected render for the `sub/inner.txt` fixture (contents `inner`).
     pub(super) inner: &'static str,
     /// Expected render for the `sub/file` fixture (contents `linked\nparent`),
@@ -97,6 +99,7 @@ pub(super) const CONTENTS: FilterCase = FilterCase {
     positional: "",
     followed: "data",
     exact: "12345",
+    empty: "",
     inner: "inner",
     linked: "linked\nparent",
 };
@@ -107,6 +110,7 @@ pub(super) const LINECOUNT: FilterCase = FilterCase {
     positional: "",
     followed: "1",
     exact: "1",
+    empty: "0",
     inner: "1",
     linked: "2",
 };
@@ -117,6 +121,7 @@ pub(super) const HASH: FilterCase = FilterCase {
     positional: "'sha256'",
     followed: "3a6eb0790f39ac87c94f3856b2dd2c5d110e6811602261a9a923d3bb23adc8b7",
     exact: "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5",
+    empty: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     inner: "33bf6fbd7cd8379785a21e233d8e09f824e7bab459168a96312c1c882c1d7e1f",
     linked: "e6487c5f24c9b6c470cdefc1f7442b9b113de64d1ab559b31616332fb3772270",
 };
@@ -127,6 +132,7 @@ pub(super) const DIGEST: FilterCase = FilterCase {
     positional: "8, 'sha256'",
     followed: "3a6eb079",
     exact: "5994471a",
+    empty: "e3b0c442",
     inner: "33bf6fbd",
     linked: "e6487c5f",
 };

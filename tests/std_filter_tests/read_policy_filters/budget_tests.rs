@@ -35,54 +35,40 @@ fn contents_within_limit_renders_unchanged() -> Result<()> {
 }
 
 #[rstest]
-#[case::contents(CONTENTS, "")]
-#[case::linecount(LINECOUNT, "0")]
-#[case::hash(
-    HASH,
-    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-)]
-#[case::digest(DIGEST, "e3b0c442")]
-fn filters_accept_an_empty_file_at_a_one_byte_limit(
-    #[case] case: FilterCase,
-    #[case] expected: &str,
-) -> Result<()> {
-    let (_temp, root) = fallible::filter_workspace()?;
-    let file = write_fixture(&root, "empty.bin", b"")?;
-    let rendered = render_case(
-        case,
-        "empty",
-        ReadTarget::new(&root, &file, 1),
-        &case.template(),
-    )?
-    .with_context(|| format!("{}: render an empty file", case.name))?;
-    ensure!(
-        rendered == expected,
-        "{}: expected {expected:?} for an empty file but rendered {rendered:?}",
-        case.name
-    );
-    Ok(())
-}
-
-#[rstest]
 #[case::contents(CONTENTS)]
 #[case::linecount(LINECOUNT)]
 #[case::hash(HASH)]
 #[case::digest(DIGEST)]
-fn filters_render_a_file_exactly_at_the_limit(#[case] case: FilterCase) -> Result<()> {
+fn filters_obey_the_inclusive_limit(#[case] case: FilterCase) -> Result<()> {
     let (_temp, root) = fallible::filter_workspace()?;
-    let file = write_fixture(&root, "exact.bin", b"12345")?;
-    let rendered = render_case(
+    let exact_file = write_fixture(&root, "exact.bin", b"12345")?;
+    let exact = render_case(
         case,
         "exact",
-        ReadTarget::new(&root, &file, 5),
+        ReadTarget::new(&root, &exact_file, 5),
         &case.template(),
     )?
     .with_context(|| format!("{}: render at the limit", case.name))?;
     ensure!(
-        rendered == case.exact,
-        "{}: expected {} for a file exactly at the limit but rendered {rendered}",
+        exact == case.exact,
+        "{}: expected {} for a file exactly at the limit but rendered {exact}",
         case.name,
         case.exact
+    );
+
+    let empty_file = write_fixture(&root, "empty.bin", b"")?;
+    let empty = render_case(
+        case,
+        "empty",
+        ReadTarget::new(&root, &empty_file, 1),
+        &case.template(),
+    )?
+    .with_context(|| format!("{}: render an empty file", case.name))?;
+    ensure!(
+        empty == case.empty,
+        "{}: expected {:?} for an empty file but rendered {empty:?}",
+        case.name,
+        case.empty
     );
     Ok(())
 }
