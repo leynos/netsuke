@@ -151,11 +151,11 @@ contrôles de qualité. Ils montrent Netsuke orchestrant des flux de travail
 Rust, Python, documentaires et multiplateformes existants, et pas seulement de
 petits manifestes synthétiques.
 
-| Exemple en aval   | Manifeste épinglé                                                                                                      | Ce qu'il démontre                                                                                                                  |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Repovec Appliance | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Agrégat `all` séquentiel ; formatage, lint, tests et création des paquets sur tout l'espace de travail                             |
-| MXD               | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Voies PostgreSQL, SQLite et `wireframe-only` sélectionnées par `MXD_BACKEND`, sans interférence entre les voies de fonctionnalités |
-| OrthoConfig       | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Contrôles mixtes Rust, Python, Markdown et configuration générée, y compris la validation native Windows et PowerShell             |
+| Exemple en aval   | Manifeste épinglé                                                                                                      | Ce qu'il démontre                                                                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repovec Appliance | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Agrégat `all` séquentiel ; formatage, lint et tests sur tout l'espace de travail ; création du paquet `repovec-core` sans la compilation de vérification de Cargo |
+| MXD               | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Voies PostgreSQL, SQLite et `wireframe-only` sélectionnées par `MXD_BACKEND`, sans interférence entre les voies de fonctionnalités                                |
+| OrthoConfig       | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Contrôles mixtes Rust, Python, Markdown et configuration générée, y compris la validation native Windows et PowerShell                                            |
 
 Les liens épinglent chaque manifeste à la révision exécutée par son canari, et
 non à la branche par défaut actuelle du dépôt. Le document sur les

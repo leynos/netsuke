@@ -148,11 +148,11 @@ reais. Eles mostram o Netsuke orquestrando fluxos de trabalho existentes de
 Rust, Python, documentação e multiplataforma, não apenas manifestos sintéticos
 pequenos.
 
-| Exemplo downstream | Manifesto fixado                                                                                                       | O que demonstra                                                                                                         |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Repovec Appliance  | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Agregado `all` serial; formatação, lint, testes e criação de pacotes em todo o espaço de trabalho                       |
-| MXD                | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Faixas PostgreSQL, SQLite e `wireframe-only` selecionadas por `MXD_BACKEND`, sem interferência entre faixas de recursos |
-| OrthoConfig        | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Gates mistos de Rust, Python, Markdown e configuração gerada, incluindo validação nativa no Windows e no PowerShell     |
+| Exemplo downstream | Manifesto fixado                                                                                                       | O que demonstra                                                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repovec Appliance  | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Agregado `all` serial; formatação, lint e testes em todo o espaço de trabalho; criação do pacote `repovec-core` sem a compilação de verificação do Cargo |
+| MXD                | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Faixas PostgreSQL, SQLite e `wireframe-only` selecionadas por `MXD_BACKEND`, sem interferência entre faixas de recursos                                  |
+| OrthoConfig        | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Gates mistos de Rust, Python, Markdown e configuração gerada, incluindo validação nativa no Windows e no PowerShell                                      |
 
 Os links fixam cada manifesto na revisão executada pelo seu canário, não na
 branch padrão atual do repositório. O documento de

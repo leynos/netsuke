@@ -151,11 +151,11 @@ verdaderas puertas de calidad. Muestran a Netsuke orquestando flujos de trabajo
 existentes de Rust, Python, documentación y multiplataforma, no solo
 manifiestos sintéticos pequeños.
 
-| Ejemplo downstream | Manifiesto fijado                                                                                                      | Qué demuestra                                                                                                                       |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Repovec Appliance  | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Agregado `all` serial; formato, linting, pruebas y creación de paquetes en todo el espacio de trabajo                               |
-| MXD                | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Carriles PostgreSQL, SQLite y `wireframe-only` seleccionados por `MXD_BACKEND`, sin interferencia entre carriles de características |
-| OrthoConfig        | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Puertas combinadas de Rust, Python, Markdown y configuración generada, incluida la validación nativa en Windows y PowerShell        |
+| Ejemplo downstream | Manifiesto fijado                                                                                                      | Qué demuestra                                                                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repovec Appliance  | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Agregado `all` serial; formato, linting y pruebas en todo el espacio de trabajo; creación del paquete `repovec-core` sin la compilación de verificación de Cargo |
+| MXD                | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Carriles PostgreSQL, SQLite y `wireframe-only` seleccionados por `MXD_BACKEND`, sin interferencia entre carriles de características                              |
+| OrthoConfig        | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Puertas combinadas de Rust, Python, Markdown y configuración generada, incluida la validación nativa en Windows y PowerShell                                     |
 
 Los enlaces fijan cada manifiesto a la revisión que ejecuta su canario, no a la
 rama predeterminada actual del repositorio. El documento de

@@ -148,11 +148,11 @@ Qualitäts-Gates ausführen. Sie zeigen, wie Netsuke bestehende Rust-, Python-,
 Dokumentations- und plattformübergreifende Workflows orchestriert, nicht nur
 kleine synthetische Manifeste.
 
-| Downstream-Beispiel | Fixiertes Manifest                                                                                                     | Was es demonstriert                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Repovec Appliance   | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Serielles `all`-Aggregat; Formatierung, Linting, Tests und Paketerstellung für den gesamten Workspace                               |
-| MXD                 | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Von `MXD_BACKEND` ausgewählte Lanes für PostgreSQL, SQLite und `wireframe-only`, ohne Beeinflussung zwischen den Feature-Lanes      |
-| OrthoConfig         | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Gemischte Gates für Rust, Python, Markdown und generierte Konfiguration, einschließlich nativer Windows- und PowerShell-Validierung |
+| Downstream-Beispiel | Fixiertes Manifest                                                                                                     | Was es demonstriert                                                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repovec Appliance   | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Serielles `all`-Aggregat; Formatierung, Linting und Tests für den gesamten Workspace; Paketerstellung für `repovec-core` ohne Cargos Verifikationsbuild |
+| MXD                 | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Von `MXD_BACKEND` ausgewählte Lanes für PostgreSQL, SQLite und `wireframe-only`, ohne Beeinflussung zwischen den Feature-Lanes                          |
+| OrthoConfig         | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Gemischte Gates für Rust, Python, Markdown und generierte Konfiguration, einschließlich nativer Windows- und PowerShell-Validierung                     |
 
 Die Links fixieren jedes Manifest auf die Revision, die sein Canary ausführt,
 nicht auf den aktuellen Standardbranch des Repositories. Die
