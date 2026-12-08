@@ -427,7 +427,11 @@ stdlib.collections.compact.not_sequence = compact oczekiwał sekwencji; typ otrz
 stdlib.collections.group_by.empty_attribute = group_by wymaga niepustego atrybutu.
 stdlib.collections.group_by.unresolved = group_by nie zdołał odnaleźć „{ $attr }” w elemencie typu { $kind }.
 stdlib.collections.key.occurrence_limit = { $filter } odrzucił klucz, którego strukturalne haszowanie odwiedziłoby więcej niż { $limit } wystąpień wartości.
-stdlib.collections.key.depth_limit = { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomów.
+stdlib.collections.key.depth_limit = { $limit ->
+    [one] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziom.
+    [few] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomy.
+   *[other] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomów.
+}
 stdlib.collections.key.byte_limit = { $filter } odrzucił klucz, którego zawartość tekstowa i bajtowa przekracza { $limit } bajtów.
 
 # Diagnostyka pomocników czasu.

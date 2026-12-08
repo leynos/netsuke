@@ -188,12 +188,17 @@ impl KeyBudget {
     }
 
     /// Build a localized refusal naming the filter and the ceiling.
+    ///
+    /// The limit is attached as a count so Fluent treats it as a number and a
+    /// catalogue can select a plural form. A limit wider than `usize` is not
+    /// representable in the message but is still refused rather than admitted.
     fn refusal(&self, key: &'static str, limit: u64) -> Error {
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
         Error::new(
             ErrorKind::InvalidOperation,
             localization::message(key)
                 .with_arg("filter", self.filter.name())
-                .with_arg("limit", limit)
+                .with_count("limit", limit)
                 .to_string(),
         )
     }

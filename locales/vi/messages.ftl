@@ -420,9 +420,9 @@ stdlib.collections.flatten.visit_limit = flatten đã vượt quá giới hạn 
 stdlib.collections.compact.not_sequence = compact mong đợi một dãy nhưng lại gặp { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by cần một thuộc tính không rỗng.
 stdlib.collections.group_by.unresolved = group_by không tìm được “{ $attr }” trên phần tử kiểu { $kind }.
-stdlib.collections.key.occurrence_limit = { $filter } đã từ chối một khóa mà quá trình băm cấu trúc sẽ truy cập hơn { $limit } lần xuất hiện giá trị.
+stdlib.collections.key.occurrence_limit = { $filter } đã từ chối một khóa vì tổng số lần xuất hiện giá trị trong quá trình băm cấu trúc của các khóa ứng viên vượt quá { $limit }.
 stdlib.collections.key.depth_limit = { $filter } đã từ chối một khóa được lồng sâu hơn { $limit } cấp.
-stdlib.collections.key.byte_limit = { $filter } đã từ chối một khóa có nội dung chuỗi và byte vượt quá { $limit } byte.
+stdlib.collections.key.byte_limit = { $filter } đã từ chối một khóa vì tổng nội dung chuỗi và byte trong quá trình băm cấu trúc của các khóa ứng viên vượt quá { $limit } byte.
 
 # Chẩn đoán của các hàm trợ giúp thời gian.
 stdlib.time.offset.invalid = Độ lệch now “{ $offset }” không hợp lệ: cần “+HH:MM[:SS]” hoặc “Z”.
