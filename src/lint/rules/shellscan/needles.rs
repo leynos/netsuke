@@ -18,9 +18,9 @@ use super::{Mask, is_word_bounded, is_word_byte, matches_with_mask};
 /// shell-active word runs and probing a hash set; a needle containing any
 /// other byte falls back to an exact bounded search over the same mask.
 ///
-/// [`Needles::find`] preserves [`find_words`]' semantics exactly: a needle
-/// matches only when it occurs at a shell-active position and is delimited by
-/// non-word bytes.
+/// [`Needles::find`] preserves [`super::find_words`]' semantics exactly: a
+/// needle matches only when it occurs at a shell-active position and is
+/// delimited by non-word bytes.
 pub struct Needles<'a> {
     /// Needles whose bytes are all word bytes, matched by exact word token.
     plain: HashSet<&'a str>,
