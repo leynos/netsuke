@@ -1,4 +1,4 @@
-.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
+.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion ortho-config-guides check-ortho-config-guides check-ortho-config-guides-pristine
 
 RUST_TOOLCHAIN_FILE ?= rust-toolchain.toml
 # Export this path before shell probes expand it, so Make does not interpolate
@@ -206,6 +206,11 @@ CI_SCRIPT_DEPS = --with cyclopts==$(CYCLOPTS_VERSION) --with cuprum==$(CUPRUM_VE
 # configuration and exclusions from pyproject.toml, so these paths only bound
 # the walk.
 PYTHON_SOURCES = .github/scripts scripts tests/workflow_contracts
+# Reader-facing OrthoConfig guide copies are generated from the pristine
+# imports under docs/. Generation uses the pinned Markdown formatter so the
+# copies match `check-fmt` exactly; `fmt` verifies the imports afterwards.
+ORTHO_CONFIG_GUIDES = $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
+	scripts/ortho_config_guides.py
 # Every Python file the repository owns, for the docstring-presence gate: the lint
 # sources above plus the package-validation helper under .github.
 INTERROGATE_SOURCES = $(PYTHON_SOURCES) .github/package-validation
@@ -532,6 +537,8 @@ test-ci-scripts: ## Test the CI helper scripts under scripts/ci with pytest and 
 		scripts/tests/test_ci_scripts_metadata.py \
 		scripts/tests/test_ci_stage_test_shell.py \
 		scripts/tests/test_ci_support.py \
+		scripts/tests/test_ortho_config_guides.py \
+		scripts/tests/test_ortho_config_guides_links.py \
 		-c /dev/null --rootdir=. -p no:cacheprovider
 
 test-prover-tools-integration: ## Exercise the pinned prover-tools Verus CLI with a fake verifier
@@ -856,11 +863,21 @@ fmt: ## Format Rust, Python, and Markdown sources
 	$(RUFF) check --select I --fix $(PYTHON_SOURCES)
 	$(MDTABLEFIX) --in-place $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
 	@unset FORCE_COLOR; $(MDLINT) --fix "**/*.md"
+	$(ORTHO_CONFIG_GUIDES) --check-pristine
 
-check-fmt: ## Verify formatting
+check-fmt: check-ortho-config-guides ## Verify formatting
 	$(CARGO) fmt --all -- --check
 	$(RUFF) format --check $(PYTHON_SOURCES)
 	$(MDTABLEFIX) --check $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
+
+ortho-config-guides: ## Regenerate the reader-facing OrthoConfig guide copies
+	$(ORTHO_CONFIG_GUIDES) --write
+
+check-ortho-config-guides: ## Verify the generated OrthoConfig guides and pristine digests
+	$(ORTHO_CONFIG_GUIDES) --check
+
+check-ortho-config-guides-pristine: ## Verify the pristine OrthoConfig imports are unchanged
+	$(ORTHO_CONFIG_GUIDES) --check-pristine
 
 typecheck: check-build-tools typecheck-python ## Typecheck all targets and features
 	$(GATE_RUSTFLAGS) $(CARGO) check --workspace --all-targets --all-features $(BUILD_JOBS)

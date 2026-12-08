@@ -7655,7 +7655,7 @@ The adapter is also where generated metadata is reconciled with the parser
 Netsuke actually ships. It replaces every `help_id` with the corresponding key
 from `src/localization/keys.rs`, which is why the OrthoConfig v0.10.0
 identifier re-keying described in
-[the imported migration guide](ortho-config-v0-10-0-migration-guide.md) does
+[the imported migration guide](ortho-config/v0-10-0-migration-guide.md) does
 not reach Netsuke's catalogues: no generated identifier survives to be looked
 up.
 
