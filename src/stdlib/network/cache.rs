@@ -165,7 +165,7 @@ static AFTER_METADATA_HOOK: std::sync::Mutex<Option<AfterMetadataHook>> =
 fn hook_guard() -> std::sync::MutexGuard<'static, Option<AfterMetadataHook>> {
     AFTER_METADATA_HOOK
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Install a hook that runs once between metadata inspection and reading.
@@ -184,8 +184,8 @@ pub(super) fn clear_after_metadata_hook() {
 #[cfg(test)]
 fn run_after_metadata_hook() {
     // Take the hook out before running it so it cannot deadlock on the lock.
-    let hook = hook_guard().take();
-    if let Some(hook) = hook {
+    let pending = hook_guard().take();
+    if let Some(hook) = pending {
         hook();
     }
 }
