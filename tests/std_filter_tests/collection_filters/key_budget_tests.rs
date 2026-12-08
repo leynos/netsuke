@@ -213,6 +213,28 @@ fn filters_refuse_an_engine_invalid_value(#[case] filter: FilterCase) -> Result<
 }
 
 #[rstest]
+fn group_by_resolves_a_composite_key_and_preserves_group_order() -> Result<()> {
+    let env = fallible::stdlib_env()?;
+    let template = "{% set grouped = values | group_by('kind') %}{{ grouped[probe] | map(attribute='name') | join(',') }}";
+    let rendered = env.render_str(
+        template,
+        context! {
+            values => vec![
+                context!(kind => vec!["a", "b"], name => "first"),
+                context!(kind => vec!["a", "b"], name => "second"),
+                context!(kind => "other", name => "third"),
+            ],
+            probe => vec!["a", "b"],
+        },
+    )?;
+    ensure!(
+        rendered == "first,second",
+        "the composite key should resolve its group in input order, but rendered {rendered:?}"
+    );
+    Ok(())
+}
+
+#[rstest]
 fn group_by_lookup_resolves_an_admitted_probe() -> Result<()> {
     let env = fallible::stdlib_env()?;
     let rendered = env.render_str(

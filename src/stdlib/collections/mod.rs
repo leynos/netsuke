@@ -160,9 +160,11 @@ impl Object for GroupedValues {
 /// Deduplicate sequence items, preserving first-seen order.
 ///
 /// Every candidate is validated against `key_limits` before insertion, so the
-/// native hash and equality work that follows is bounded by the same
-/// allowance. A duplicate is validated too: the allowance covers the work the
-/// insertion attempt would perform, whether or not it adds a member.
+/// native hash work that follows is bounded by the same allowance. Equality
+/// comparisons between distinct keys that collide remain outside it, as the
+/// collision residual documents. A duplicate is validated too: the allowance
+/// covers the work the insertion attempt would perform, whether or not it adds
+/// a member.
 ///
 /// # Errors
 ///

@@ -62,7 +62,9 @@ filter and the ceiling instead of doing exponential work.
 - Do not modify `src/stdlib/resource_bounds/` to hold `MiniJinja` traversal
   code. The traversal stays under `src/stdlib/collections/`.
 - Every module begins with a `//!` comment; every function and method carries a
-  `///` comment. Keep every code file at or below 400 lines.
+  `///` comment, except `#[test]` and `#[rstest]` functions, which the
+  repository's doc-coverage policy exempts and marks as undocumented by design.
+  Keep every code file at or below 400 lines.
 - Localized diagnostics use new Fluent keys under `stdlib.collections.*`; every
   shipped catalogue must declare the same keys with the same `$filter` and
   `$limit` arguments. `typos.toml` is generated and must not be edited by hand.
@@ -148,13 +150,20 @@ configuration; prose and guides are documentation.
   and locale gates pass. The Kani proof-scope entry for the new module is in
   place.
 - [ ] EP-M4: Repository gates pass, CodeRabbit review clears, draft PR opened,
-  and the PR is merged at equilibrium. The first and second assessments'
-  invalid-value, duplicate, exact-boundary, multi-group, cumulative-byte, and
-  enumeration findings are addressed. The third assessment's corrections —
-  instrumenting the grouped lookup, refusing the duplicate pair under a
-  seven-byte limit, and documenting the equality-collision residual — are on
-  the current head. Remaining: the final reassessment, readiness, formal
-  review, and merge.
+  and the PR is merged at equilibrium. The earlier assessments' invalid-value,
+  duplicate, exact-boundary, multi-group, cumulative-byte, enumeration, and
+  equality-residual findings are addressed. The fourth assessment's equality
+  comment correction and registered composite-key/within-group-order coverage
+  are on the current head; obligations 5 and 10 now describe the instrumented
+  grouped lookup and the same-duplicate-pair byte counterfactual, and the
+  doc-comment constraint records the repository's test-function exemption. The
+  branch is rebased onto `main` at `679c23044`. Gate equivalence: the hosted
+  `build-test` job runs `check-fmt`, Markdown lint, `lint` (Clippy and
+  Whitaker), typecheck, doc-coverage, spelling, Mermaid validation, and the
+  all-target test-and-coverage run; the local Whitaker and full-test phases
+  were capped by the agent harness, so that hosted job is the accepted
+  equivalent. Remaining: the final reassessment, readiness, formal review, and
+  merge.
 
 ## Surprises & discoveries
 
@@ -333,10 +342,10 @@ Obligations:
 5. Hashing a grouped result does not re-hash its stored keys during
    enumeration. Method: use a grouped result as a `uniq` member and as a lookup
    subject; assert pair enumeration and deduplication without a refused stored
-   key, and hash a two-group result whose keys count `get_value` calls.
-   Non-vacuity: a result with several groups enumerates every pair, and the
-   instrumented keys would record lookups if enumeration went through
-   `get_value`.
+   key, and hash a two-group result while counting `GroupedValues::get_value`
+   calls. Non-vacuity: a result with several groups enumerates every pair, and
+   the instrumented lookup counter would record calls if enumeration went
+   through `get_value`.
 6. A grouped lookup with an over-budget key returns no match, while an admitted
    key still resolves. Method: unit test `GroupedValues::get_value` and
    integration test through `grouped[probe]`.
@@ -355,8 +364,10 @@ Obligations:
    against an independent formula rather than the walk's own implementation.
 10. The byte counter is cumulative across candidates, including duplicates.
     Method: both filters admit two four-byte strings at exactly eight bytes and
-    refuse a four-byte plus a five-byte key. Non-vacuity: the second admitted
-    key is a duplicate, so a per-key byte reset would render both cases.
+    refuse the same duplicate pair under a seven-byte limit, then refuse a
+    four-byte plus a five-byte pair at eight bytes. Non-vacuity: the same
+    duplicate pair is admitted at eight bytes and refused at seven, so an
+    implementation that skipped the charge for a duplicate would admit it.
 
 Axioms and residual gaps:
 
