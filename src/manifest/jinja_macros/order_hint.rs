@@ -139,16 +139,15 @@ mod tests {
         let template = env
             .get_template("refusal")
             .expect("refusal fixture template should be registered");
-        let refusal = match template.render_captured(()) {
-            Ok(_) => panic!("env() should refuse during a manifest query"),
-            Err(error) => error,
+        let Err(refusal) = template.render_captured(()) else {
+            panic!("env() should refuse during a manifest query");
         };
 
         let unchanged = annotate_call_block_fallback(refusal, &kwargs(true));
 
         assert!(
             crate::stdlib::is_manifest_query_disabled_error(&unchanged),
-            "a wrapped refusal must stay recognisable to the classifier: {unchanged:#?}"
+            "a wrapped refusal must stay recognizable to the classifier: {unchanged:#?}"
         );
         assert!(
             unchanged.source().is_none(),
