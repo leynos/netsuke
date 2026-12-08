@@ -39,7 +39,16 @@ every canary:
    from the repository the resolver read, builds it in the shipped release
    shape, and refuses a binary that reports a version other than the
    candidate's. The build selects the platform linker and releases its source
-   and build workspace once it copies the binary. The Linux job also removes
+   and build workspace once it copies the binary. Selection is explicit because
+   the candidate's `.cargo/config.toml` names `.cargo/mold-linker` as Cargo's
+   Linux linker, and that `linker` key survives the `RUSTFLAGS` the installer
+   assigns. Without the `NETSUKE_PLATFORM_LINKER=1` opt-out, the wrapper appends
+   `-fuse-ld=mold` after the `-fuse-ld=lld` argument rustc forwards, and the
+   hosted `ubuntu-latest` image ships no mold. The failed link then reports the
+   generic `collect2: fatal error: cannot find 'ld'`, which reads as missing
+   binutils even though the platform `ld` is present. The opt-out leaves
+   rustc's lld selection and its bundled `gcc-ld` lookup untouched, so the
+   build needs no linker installed on the runner. The Linux job also removes
    unused Android, .NET, and GHC SDKs from its hosted image so the downstream
    workspace has room for its own build.
 3. Install only the tools that canary names, from a closed set.
