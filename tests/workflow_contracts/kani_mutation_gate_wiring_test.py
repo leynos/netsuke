@@ -111,6 +111,35 @@ def test_the_gate_target_denies_warnings_through_the_kani_frontend() -> None:
         "compile_guard::every_patched_tree_compiles_under_denied_warnings"
         in commands[1]
     ), "the timed patch sweep must run after the target is warm"
+    # Both invocations must honour the caller's worker bounds. The first one
+    # now also carries a trailing summary command, so a contract that checked
+    # only the unextended form of the line would stop seeing it.
+    for command in commands:
+        assert "$(NEXTEST_BUILD_JOBS)" in command, (
+            f"every nextest run must forward NEXTEST_BUILD_JOBS: {command!r}"
+        )
+        assert "$(NEXTEST_TEST_JOBS)" in command, (
+            f"every nextest run must forward NEXTEST_TEST_JOBS: {command!r}"
+        )
+    # The first invocation owns the admission evidence: it names the record,
+    # prints the parent summary, and preserves Nextest's status across it.
+    assert "NETSUKE_KANI_PREWARM_RECORD='$(KANI_PREWARM_RECORD)'" in commands[0], (
+        f"the prewarm must publish to the fixed record path: {commands[0]!r}"
+    )
+    assert "NETSUKE_KANI_PREWARM_RECORD" not in commands[1], (
+        "the patch sweep observes nothing and must not inherit the record path: "
+        f"{commands[1]!r}"
+    )
+    for fragment in (
+        "scripts/kani-prewarm-summary.sh",
+        "status=$$?",
+        "|| true",
+        "exit $$status",
+    ):
+        assert fragment in recipe, (
+            f"the gate must print the summary and preserve the status: "
+            f"missing {fragment!r} in {recipe!r}"
+        )
 
 
 def test_the_kani_profile_covers_the_cold_compile_budget() -> None:
