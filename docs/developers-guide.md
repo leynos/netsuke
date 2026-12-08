@@ -2689,9 +2689,11 @@ holds the image contents, the Polythene pin, and the target-to-architecture
 mapping with its QEMU setup,
 `tests/workflow_contracts/linux_package_verifier_test.py`, which holds the
 installed-package verifier's pass and fail paths against stubbed package tools,
-and `tests/workflow_contracts/linux_package_emulation_test.py`, which holds the
-both-formats requirement and the emulated installation's per-format,
-image-selection, and failure paths. Run `make test-workflow-contracts`.
+`tests/workflow_contracts/linux_package_emulation_test.py`, which holds the
+emulated installation's per-format, image-selection, and failure paths, and
+`tests/workflow_contracts/linux_package_emulation_step_test.py`, which holds
+the workflow step's both-formats requirement and per-package image selection.
+Run `make test-workflow-contracts`.
 
 ### Windows MSI packaging and upgrade validation
 

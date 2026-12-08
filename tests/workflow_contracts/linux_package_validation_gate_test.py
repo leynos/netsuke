@@ -223,7 +223,8 @@ def test_cross_architecture_packages_are_installed_under_emulation() -> None:
     upload having never run, so it must take the architecture and both image
     tags from the steps that produced them rather than hard-coding either.
     What the step then does with them is covered behaviourally in
-    ``linux_package_emulation_test.py``.
+    ``linux_package_emulation_step_test.py``; the driver it reaches is covered
+    in ``linux_package_emulation_test.py``.
     """
     step = named_step(_linux_steps(), EMULATION_STEP)
     env = require_mapping(step.get("env"), f"the {EMULATION_STEP} environment")
