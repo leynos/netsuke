@@ -203,10 +203,10 @@ configuration; prose and guides are documentation.
   scope, so the new production child module becomes reachable and must be
   listed. Date/Author: 2026-12-07, implementer.
 - D7. Decision: stop the rust-analyzer-spawned `cargo check` that had held this
-  worktree's `target/debug/.cargo-lock` for 58 minutes, leaving the analyzer
+  worktree's `target/debug/.cargo-lock` for 58 minutes, leaving the analyser
   process itself running. Rationale: the build was blocked on the file lock,
   not on admission; the check had made no progress under host saturation, and
-  releasing the lock let the gate resume immediately. The analyzer may restart
+  releasing the lock let the gate resume immediately. The analyser may restart
   its own check later; the gate does not depend on it. Date/Author: 2026-12-08,
   implementer.
 - D8. Decision: after the first CodeRabbit pass, correct the Arabic verb
