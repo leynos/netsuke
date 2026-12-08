@@ -235,6 +235,11 @@ pub struct Needles<'a> {
     plain: HashSet<&'a str>,
     /// Needles containing a byte outside the word alphabet, matched exactly.
     special: BTreeSet<&'a str>,
+    /// Number of special needles, recorded so [`Self::cost`] stays `const`.
+    ///
+    /// Calling `BTreeSet::len` from a `const fn` needs a newer nightly than the
+    /// one Whitaker's Dylint driver pins.
+    special_count: usize,
 }
 
 impl<'a> Needles<'a> {
@@ -253,7 +258,12 @@ impl<'a> Needles<'a> {
                 special.insert(needle);
             }
         }
-        Self { plain, special }
+        let special_count = special.len();
+        Self {
+            plain,
+            special,
+            special_count,
+        }
     }
 
     /// Report the scanning work one [`find`](Self::find) over `text` performs.
@@ -264,7 +274,7 @@ impl<'a> Needles<'a> {
     #[must_use]
     pub const fn cost(&self, text: &str) -> usize {
         text.len()
-            .saturating_mul(2usize.saturating_add(self.special.len()))
+            .saturating_mul(2usize.saturating_add(self.special_count))
     }
 
     /// Add every indexed needle that occurs in `text` as a shell-active word.
