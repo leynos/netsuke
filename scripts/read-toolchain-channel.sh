@@ -128,6 +128,13 @@ while IFS= read -r line || [ -n "$line" ]; do
   content=${content%"${content##*[![:space:]]}"}
   [ -n "$content" ] || continue
 
+  # A multiline string can contain declarations and comment-looking text.
+  # The subset has no multiline strings, so refuse the delimiter rather than
+  # tracking string state across lines.
+  case $content in
+    *'"""'* | *"'''"*) fail "multiline strings are not supported in $file" ;;
+  esac
+
   if [[ $content == \[* ]]; then
     # A dotted table name such as `[toolchain.something]` is outside the
     # subset; so is a missing closing bracket. Both are refused rather than

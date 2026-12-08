@@ -137,7 +137,7 @@ def _checkout_violations(
             inputs = with_block
         case _:
             inputs = {}
-    found: list[str] = []
+    found: list[str] = _conditional(checkout)
     if inputs.get("ref") != "${{ github.sha }}":
         found.append("checkout-ref")
     if inputs.get("persist-credentials") is not False:
@@ -150,7 +150,7 @@ def _head_violations(steps: list[dict[str, object]], checkout_index: int) -> lis
     head = _named(steps, HEAD_STEP)
     if head is None:
         return ["missing-head-comparison"]
-    found: list[str] = []
+    found: list[str] = _conditional(head)
     if steps.index(head) != checkout_index + 1:
         found.append("head-comparison-not-immediate")
     script = str(head.get("run", ""))
@@ -164,6 +164,8 @@ def _gate_step_violations(steps: list[dict[str, object]]) -> list[str]:
     found: list[str] = []
     legacy = _named(steps, LEGACY_STEP)
     reader = _named(steps, READER_STEP)
+    found.extend(_conditional(legacy))
+    found.extend(_conditional(reader))
     if legacy is None or "-e rust-toolchain" not in str(legacy.get("run", "")):
         found.append("missing-legacy-rejection")
     if reader is None or READER_SCRIPT not in str(reader.get("run", "")):
@@ -171,6 +173,13 @@ def _gate_step_violations(steps: list[dict[str, object]]) -> list[str]:
     if _reader_runs_before_legacy(steps, legacy, reader):
         found.append("reader-before-legacy-rejection")
     return found
+
+
+def _conditional(step: dict[str, object] | None) -> list[str]:
+    """Reject a condition that could skip a required validation step."""
+    if step is not None and "if" in step:
+        return ["conditional-validation-step"]
+    return []
 
 
 def _reader_runs_before_legacy(
@@ -222,7 +231,8 @@ def validation_violations(workflow: dict[str, object]) -> list[str]:
         ``checkout-credentials``, ``missing-head-comparison``,
         ``head-comparison-not-immediate``, ``missing-legacy-rejection``,
         ``missing-reader-step``, ``reader-before-legacy-rejection``,
-        ``non-fatal-step`` and ``installs-toolchain``.
+        ``conditional-validation-step``, ``non-fatal-step`` and
+        ``installs-toolchain``.
     """
     jobs = _mapping(workflow.get("jobs"), "the workflow jobs")
     found, validation, _ = _graph_violations(jobs)

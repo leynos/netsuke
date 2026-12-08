@@ -128,6 +128,15 @@ def _reader_runs_before_legacy(text: str) -> str:
     )
 
 
+def _condition_the_reader(text: str) -> str:
+    """Make the reader step skippable."""
+    return replace_once(
+        text,
+        re.escape(READER_HEADER),
+        READER_HEADER + "        if: ${{ false }}\n",
+    )
+
+
 def _install_a_toolchain(text: str) -> str:
     """Add a Cargo invocation to the validation job."""
     return replace_once(
@@ -162,6 +171,7 @@ MUTATIONS: typ.Final[tuple[tuple[str, cabc.Callable[[str], str], str], ...]] = (
         "reader-before-legacy-rejection",
     ),
     ("install-toolchain", _install_a_toolchain, "installs-toolchain"),
+    ("conditional-reader", _condition_the_reader, "conditional-validation-step"),
 )
 
 

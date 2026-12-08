@@ -43,8 +43,22 @@ if typ.TYPE_CHECKING:
     import pathlib
 
 ACTION_DIR = REPO_ROOT / ".github" / "actions"
-WORKFLOWS = tuple(sorted(path.name for path in WORKFLOW_DIR.glob("*.yml")))
+WORKFLOW_SUFFIXES = {".yml", ".yaml"}
 ACTIONS = ("resolve-toolchain", "linux-gate-cache", "windows-gate-cache")
+
+
+def _workflow_names(directory: pathlib.Path) -> tuple[str, ...]:
+    """Return the workflow file names in ``directory``."""
+    return tuple(
+        sorted(
+            path.name
+            for path in directory.iterdir()
+            if path.suffix in WORKFLOW_SUFFIXES
+        )
+    )
+
+
+WORKFLOWS = _workflow_names(WORKFLOW_DIR)
 
 CHANNEL_A = "nightly-2030-01-02"
 CHANNEL_B = "nightly-2031-03-04"
@@ -60,10 +74,11 @@ SOURCE_KEY_PAIRS = (
 )
 
 
-def load_definitions() -> dict[str, object]:
+def load_definitions(workflow_dir: pathlib.Path | None = None) -> dict[str, object]:
     """Load every workflow and composite action the checks read."""
+    directory = workflow_dir or WORKFLOW_DIR
     definitions: dict[str, object] = {
-        name: load_workflow(WORKFLOW_DIR / name) for name in WORKFLOWS
+        name: load_workflow(directory / name) for name in _workflow_names(directory)
     }
     for name in ACTIONS:
         text = (ACTION_DIR / name / "action.yml").read_text(encoding="utf-8")
@@ -317,6 +332,26 @@ def test_an_unlisted_consumer_is_named() -> None:
     found = check_unlisted_consumers(definitions, set())
     assert [violation.name for violation in found] == ["unlisted-toolchain-consumer"], (
         f"an unlisted consumer must be named: {found}"
+    )
+
+
+def test_a_yaml_workflow_reaches_the_omission_scan(tmp_path: pathlib.Path) -> None:
+    """A `.yaml` workflow is discovered and its unlisted consumer rejected."""
+    (tmp_path / "ci.yml").write_text("jobs: {}\n", encoding="utf-8")
+    (tmp_path / "extra.yaml").write_text(
+        "jobs:\n  unlisted:\n    steps:\n      - uses: " + SETUP_RUST + "abc\n",
+        encoding="utf-8",
+    )
+    definitions = load_definitions(tmp_path)
+    assert "extra.yaml" in definitions, (
+        f"the inventory must include .yaml workflows: {sorted(definitions)}"
+    )
+    found = check_unlisted_consumers(definitions, set())
+    assert [violation.name for violation in found] == ["unlisted-toolchain-consumer"], (
+        f"the .yaml consumer must be rejected: {found}"
+    )
+    assert "extra.yaml" in found[0].detail, (
+        f"the violation must name the .yaml workflow: {found[0]}"
     )
 
 

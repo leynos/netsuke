@@ -114,6 +114,15 @@ pub const DUPLICATE_CHANNEL_ARRAY: Option<&str> = Some(concat!(
     "]\n",
 ));
 
+/// A multiline string that hides a toolchain table from the line reader.
+pub const MULTILINE_STRING: Option<&str> = Some(concat!(
+    "[other]\n",
+    "note = \"\"\"\n",
+    "[toolchain]\n",
+    "channel = \"nightly-2030-01-02\"\n",
+    "# \"\"\"\n",
+));
+
 /// A dotted key, which this reader does not model.
 pub const DOTTED_KEY: Option<&str> = Some("[toolchain]\nchannel.value = \"nightly-2030-01-02\"\n");
 
