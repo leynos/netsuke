@@ -8,8 +8,16 @@
 //! localized refusal rather than unbounded hashing work. The graph one level
 //! below the occurrence ceiling is the control: it must still be admitted.
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
 use anyhow::{Result, bail, ensure};
-use minijinja::{ErrorKind, context, value::Value};
+use minijinja::{
+    ErrorKind, context,
+    value::{Enumerator, Object, ObjectRepr, Value},
+};
 use rstest::rstest;
 
 use super::fallible;
@@ -42,6 +50,34 @@ fn ensure_occurrence_refusal(err: &minijinja::Error, filter: &str) -> Result<()>
         "the refusal should name the occurrence ceiling: {message}"
     );
     Ok(())
+}
+
+/// An iterable that records how many items every traversal yields.
+///
+/// A bounded lookup must stop after the occurrence ceiling, while an
+/// unbounded lookup hashes the whole probe. The counter is the observable that
+/// tells those implementations apart even though both return no match.
+#[derive(Debug)]
+struct CountingProbe {
+    /// Number of items yielded so far, shared with the test.
+    yielded: Arc<AtomicUsize>,
+    /// Number of items this iterable can yield.
+    items: usize,
+}
+
+impl Object for CountingProbe {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Iterable
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        let yielded = Arc::clone(&self.yielded);
+        let items = self.items;
+        Enumerator::Iter(Box::new((0..items).map(move |index| {
+            yielded.fetch_add(1, Ordering::Relaxed);
+            Value::from(index)
+        })))
+    }
 }
 
 #[rstest]
@@ -107,9 +143,13 @@ fn group_by_lookup_resolves_an_admitted_probe() -> Result<()> {
 }
 
 #[rstest]
-fn group_by_lookup_treats_an_over_budget_probe_as_missing() -> Result<()> {
+fn group_by_lookup_stops_an_over_budget_probe_as_missing() -> Result<()> {
     let env = fallible::stdlib_env()?;
-    let probe = shared_pair_graph(15);
+    let yielded = Arc::new(AtomicUsize::new(0));
+    let probe = Value::from_object(CountingProbe {
+        yielded: Arc::clone(&yielded),
+        items: 120_000,
+    });
     let rendered = env.render_str(
         "{{ (values | group_by('kind'))[probe] is undefined }}",
         context! {
@@ -120,6 +160,14 @@ fn group_by_lookup_treats_an_over_budget_probe_as_missing() -> Result<()> {
     ensure!(
         rendered == "true",
         "an over-budget lookup should read as missing, but rendered {rendered:?}"
+    );
+    // The probe root plus one index and one item per pair exceeds the
+    // 100,000-occurrence ceiling after 50,000 items. An unguarded lookup would
+    // hash the whole probe, so this counter is the counterfactual.
+    let traversed = yielded.load(Ordering::Relaxed);
+    ensure!(
+        traversed <= 50_000,
+        "a refused lookup must stop at the occurrence ceiling, but yielded {traversed} items"
     );
     Ok(())
 }
