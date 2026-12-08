@@ -20,6 +20,13 @@ mod recipes;
 
 use recipes::{RecipeScans, SCAN_WORK_LIMIT};
 
+#[cfg(test)]
+std::thread_local! {
+    /// Test-only scan-budget override, set by [`with_scan_limit`].
+    static SCAN_LIMIT_OVERRIDE: std::cell::Cell<Option<usize>> =
+        const { std::cell::Cell::new(None) };
+}
+
 /// Register this module's rules.
 #[must_use]
 pub fn rules() -> Vec<Registered> {
@@ -57,8 +64,23 @@ impl GraphRule for UndeclaredTargetInput {
     /// Only paths the graph itself declares as outputs are searched for, and
     /// only on word boundaries, so ordinary command text cannot match.
     fn check(&self, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>) {
-        check_with_limit(SCAN_WORK_LIMIT, ctx, sink);
+        #[cfg(test)]
+        let limit = SCAN_LIMIT_OVERRIDE
+            .with(std::cell::Cell::get)
+            .unwrap_or(SCAN_WORK_LIMIT);
+        #[cfg(not(test))]
+        let limit = SCAN_WORK_LIMIT;
+        check_with_limit(limit, ctx, sink);
     }
+}
+
+/// Run `action` with `limit` as the rule's scan budget.
+#[cfg(test)]
+pub(crate) fn with_scan_limit<T>(limit: usize, action: impl FnOnce() -> T) -> T {
+    SCAN_LIMIT_OVERRIDE.with(|cell| cell.set(Some(limit)));
+    let result = action();
+    SCAN_LIMIT_OVERRIDE.with(|cell| cell.set(None));
+    result
 }
 
 /// Run the rule's analysis under a cumulative scanning budget.

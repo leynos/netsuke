@@ -14,9 +14,13 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
-use crate::ast::{NetsukeManifest, Recipe, StringOrList};
+use crate::ast::{NetsukeManifest, Rule};
 use crate::ir::BuildGraph;
 use crate::lint::rules::shellscan::Needles;
+
+mod collect;
+
+use collect::recipe_texts;
 
 /// Cumulative scanning work one `netsuke check` may spend in this rule.
 ///
@@ -68,21 +72,11 @@ impl Budget {
 }
 
 /// The graph artefacts one action's recipe analysis reads.
-struct RecipeSource<'graph> {
+pub(super) struct RecipeSource<'graph> {
     /// The lowered graph that owns the action.
-    graph: &'graph BuildGraph,
-    /// The manifest whose rules a delegated recipe resolves through.
-    manifest: &'graph NetsukeManifest,
+    pub(super) graph: &'graph BuildGraph,
     /// The action whose recipe is analysed.
-    action_id: &'graph str,
-}
-
-/// Resolved shell texts and the number of entries the walk visited.
-struct ResolvedTexts<'graph> {
-    /// The recipe's non-empty shell texts.
-    texts: Vec<&'graph str>,
-    /// Entries visited before empty command-list entries were dropped.
-    entries: usize,
+    pub(super) action_id: &'graph str,
 }
 
 /// One distinct recipe text and the graph outputs it names.
@@ -108,6 +102,11 @@ pub(super) struct RecipeScans<'graph> {
     analyses: Vec<RecipeAnalysis<'graph>>,
     /// Analysis indices grouped by recipe-text fingerprint.
     index: HashMap<u64, Vec<usize>>,
+    /// Rule definitions indexed by name, built on the first delegation walk.
+    ///
+    /// Reusing one index keeps each delegated-rule visit O(1) rather than a
+    /// linear scan of the manifest's rule list per visit.
+    rules: Option<HashMap<&'graph str, &'graph Rule>>,
     /// How many distinct recipe texts had an analysis attempted.
     #[cfg(test)]
     scanned: usize,
@@ -126,6 +125,7 @@ impl<'graph> RecipeScans<'graph> {
             actions: HashMap::new(),
             analyses: Vec::new(),
             index: HashMap::new(),
+            rules: None,
             #[cfg(test)]
             scanned: 0,
         }
@@ -182,12 +182,15 @@ impl<'graph> RecipeScans<'graph> {
             self.actions.insert(action_id, None);
             return None;
         }
-        let source = RecipeSource {
-            graph,
-            manifest,
-            action_id,
-        };
-        let resolved = recipe_texts(&source);
+        let source = RecipeSource { graph, action_id };
+        let rules = self.rules.get_or_insert_with(|| {
+            manifest
+                .rules
+                .iter()
+                .map(|rule| (rule.name.as_str(), rule))
+                .collect()
+        });
+        let resolved = recipe_texts(&source, rules);
         // One pass to fingerprint and, on a hit, one to compare the texts; the
         // entry count charges the walk that collected them, including entries
         // dropped for being empty.
@@ -282,89 +285,6 @@ fn recipe_fingerprint(texts: &[&str]) -> u64 {
         text.hash(&mut hasher);
     }
     hasher.finish()
-}
-
-/// Collect the shell text of the action an edge refers to.
-fn recipe_texts<'graph>(source: &RecipeSource<'graph>) -> ResolvedTexts<'graph> {
-    let Some(action) = source.graph.actions.get(source.action_id) else {
-        return ResolvedTexts {
-            texts: Vec::new(),
-            entries: 0,
-        };
-    };
-    let mut texts = Vec::new();
-    collect_recipe_texts(
-        source.manifest,
-        &action.recipe,
-        &mut BTreeSet::new(),
-        &mut texts,
-    );
-    // The entry count is taken before empty command-list entries are dropped,
-    // because collecting and filtering them is work the budget must charge.
-    let entries = texts.len();
-    texts.retain(|text| !text.is_empty());
-    ResolvedTexts { texts, entries }
-}
-
-/// Append a recipe's shell text to `texts`, following delegated rules.
-///
-/// Lowering resolves one hop of rule delegation, so an action can still hold
-/// `rule: <name>` when the referenced rule itself delegates. The names are rule
-/// names, not shell text, so they are resolved through the manifest's rules.
-/// The parser accepts a delegation cycle, and `visited` stops the walk from
-/// re-entering a rule it has already read.
-fn collect_recipe_texts<'graph>(
-    manifest: &'graph NetsukeManifest,
-    recipe: &'graph Recipe,
-    visited: &mut BTreeSet<&'graph str>,
-    texts: &mut Vec<&'graph str>,
-) {
-    match recipe {
-        Recipe::Command { command, .. } => collect_command_texts(command, texts),
-        Recipe::Script { script } => texts.push(script),
-        Recipe::Rule { rule } => {
-            for name in rule_names(rule) {
-                collect_named_rule(manifest, name.as_str(), visited, texts);
-            }
-        }
-    }
-}
-
-/// Append a command's scalar or list entries to `texts`.
-fn collect_command_texts<'graph>(command: &'graph StringOrList, texts: &mut Vec<&'graph str>) {
-    match command {
-        StringOrList::Empty => {}
-        StringOrList::String(text) => texts.push(text),
-        StringOrList::List(items) => texts.extend(items.iter().map(String::as_str)),
-    }
-}
-
-/// Borrow the rule names a delegating recipe refers to.
-const fn rule_names(rule: &StringOrList) -> &[String] {
-    match rule {
-        StringOrList::Empty => &[],
-        StringOrList::String(name) => std::slice::from_ref(name),
-        StringOrList::List(items) => items.as_slice(),
-    }
-}
-
-/// Follow one delegated rule name, skipping unknown and already-read rules.
-fn collect_named_rule<'graph>(
-    manifest: &'graph NetsukeManifest,
-    name: &str,
-    visited: &mut BTreeSet<&'graph str>,
-    texts: &mut Vec<&'graph str>,
-) {
-    let Some(referenced) = manifest
-        .rules
-        .iter()
-        .find(|entry| entry.name.as_str() == name)
-    else {
-        return;
-    };
-    if visited.insert(referenced.name.as_str()) {
-        collect_recipe_texts(manifest, &referenced.recipe, visited, texts);
-    }
 }
 
 #[cfg(test)]

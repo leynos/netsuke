@@ -49,6 +49,12 @@ pub struct Mask {
     active: Vec<bool>,
 }
 
+#[cfg(test)]
+std::thread_local! {
+    /// Number of masks built on this test thread.
+    static MASK_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Mask {
     /// Build the mask for `text`.
     #[must_use]
@@ -61,6 +67,8 @@ impl Mask {
                 characters.next();
             }
         }
+        #[cfg(test)]
+        MASK_BUILDS.with(|count| count.set(count.get().saturating_add(1)));
         Self {
             active: state.active,
         }
@@ -71,6 +79,18 @@ impl Mask {
     pub fn is_active(&self, offset: usize) -> bool {
         self.active.get(offset).copied().unwrap_or_default()
     }
+}
+
+/// Report how many masks this test thread has built.
+#[cfg(test)]
+pub(super) fn mask_builds() -> usize {
+    MASK_BUILDS.with(std::cell::Cell::get)
+}
+
+/// Reset this test thread's mask-build count.
+#[cfg(test)]
+pub(super) fn reset_mask_builds() {
+    MASK_BUILDS.with(|count| count.set(0));
 }
 
 /// Mutable state of one mask-building pass.

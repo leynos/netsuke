@@ -319,3 +319,60 @@ fn findings_with_limit(yaml: &str, limit: usize) -> Vec<crate::lint::Finding> {
     super::check_with_limit(limit, &context, &mut sink);
     findings
 }
+/// A long delegation chain is charged per visited rule.
+#[test]
+fn delegated_rule_visits_are_charged() {
+    use std::fmt::Write as _;
+
+    let depth: usize = 8;
+    let mut yaml = String::from("netsuke_version: \"1.0.0\"\nrules:\n");
+    for index in 0..depth {
+        writeln!(yaml, "  - name: base-{index}").expect("writing to a String should succeed");
+        if index == 0 {
+            yaml.push_str("    command: \"true\"\n");
+        } else {
+            writeln!(yaml, "    rule: base-{}", index - 1)
+                .expect("writing to a String should succeed");
+        }
+    }
+    yaml.push_str(concat!(
+        "  - name: first\n",
+        "    description: First\n",
+        "    rule: base-7\n",
+        "  - name: second\n",
+        "    description: Second\n",
+        "    rule: base-7\n",
+        "targets:\n",
+        "  - name: one.txt\n",
+        "    rule: first\n",
+        "  - name: two.txt\n",
+        "    rule: second\n",
+    ));
+    let (manifest, graph) = lowered(&yaml);
+    let outputs = super::file_outputs(&graph);
+    let first = super::primary_edge(&graph, Some(&"one.txt".to_owned()))
+        .expect("the first target should lower to an edge");
+    let second = super::primary_edge(&graph, Some(&"two.txt".to_owned()))
+        .expect("the second target should lower to an edge");
+    // Eight delegated-rule visits plus one command entry; the retained command
+    // is four bytes, so the first lookup and scan fit exactly.
+    let entries = depth.saturating_add(1);
+    let limit = 4usize.saturating_mul(4).saturating_add(entries);
+    let mut scans = super::recipes::RecipeScans::with_limit(&outputs, limit);
+    let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
+    assert!(
+        referenced.is_empty(),
+        "the chain names no output, got {referenced:?}"
+    );
+    assert_eq!(scans.scan_count(), 1, "the first chain should be scanned");
+    assert!(!scans.is_incomplete(), "the first chain should fit");
+    let refused = scans.referenced(&graph, &manifest, second.action_id.as_str());
+    assert!(
+        refused.is_empty(),
+        "the refused lookup should return nothing, got {refused:?}"
+    );
+    assert!(
+        scans.is_incomplete(),
+        "the second chain lookup should exhaust the budget"
+    );
+}

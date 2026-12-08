@@ -5,6 +5,7 @@ use proptest::prelude::*;
 use crate::lint::finding::Finding;
 use crate::lint::policy::Policy;
 use crate::lint::severity::Severity;
+use crate::lint::{Bounds, FailOn, Report};
 
 /// A manifest that trips several rules at more than one severity.
 const NOISY: &str = concat!(
@@ -118,6 +119,41 @@ fn severity_counts_add_up() {
         .map(|severity| outcome.count_at(severity))
         .sum();
     assert_eq!(total, outcome.findings.len());
+}
+
+/// Exhaustion, a first-line node directive, and truncation compose: the
+/// manifest-wide notice survives both the directive and a one-finding report.
+#[test]
+fn an_exhausted_notice_survives_a_first_line_directive_and_truncation() {
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\" # netsuke-lint: allow undeclared-target-input\n",
+        "targets:\n",
+        "  - name: build/main.o\n",
+        "    command: \"cc -c src/main.c -o {{ outs }}\"\n",
+        "  - name: app\n",
+        "    command: \"cc build/main.o -o {{ outs }}\"\n",
+    );
+    let outcome = crate::lint::rules::graph::with_scan_limit(0, || crate::lint_fixture!(yaml));
+    assert!(
+        outcome.findings.iter().any(Finding::is_global),
+        "the exhausted notice should survive the node directive, got {:?}",
+        outcome
+            .findings
+            .iter()
+            .map(Finding::display_message)
+            .collect::<Vec<_>>()
+    );
+    let report = Report::new(
+        outcome,
+        Bounds {
+            limit: 1,
+            threshold: FailOn::Error,
+        },
+    );
+    assert!(
+        report.findings().first().is_some_and(Finding::is_global),
+        "the report limit should keep the global notice"
+    );
 }
 
 /// A manifest-wide finding is exempt from node-scoped directives, while the

@@ -4,7 +4,10 @@ use std::collections::BTreeSet;
 
 use rstest::rstest;
 
-use super::{Mask, Needles, find_all, find_words, is_word_bounded, leading_word, segments};
+use super::{
+    Mask, Needles, find_all, find_words, is_word_bounded, leading_word, mask_builds,
+    reset_mask_builds, segments,
+};
 
 /// An operator outside quotes is shell syntax and is reported.
 #[test]
@@ -214,5 +217,35 @@ fn the_indexed_cost_counts_one_pass_per_special_needle() {
         needles.cost("abcd"),
         12,
         "two base passes and one special search over four bytes"
+    );
+}
+
+/// One indexed pass builds one mask where the per-needle API builds one each.
+#[test]
+fn one_indexed_pass_builds_one_mask_for_many_needles() {
+    let text = "cc build/main.o -o app";
+    let needles = ["build/main.o", "app", "missing"];
+    reset_mask_builds();
+    let index = Needles::new(needles);
+    let mut found = BTreeSet::new();
+    index.find(text, &mut found);
+    assert_eq!(
+        mask_builds(),
+        1,
+        "the indexed matcher should build one mask"
+    );
+    reset_mask_builds();
+    let matches: usize = needles
+        .iter()
+        .map(|needle| find_words(text, needle).len())
+        .sum();
+    assert!(
+        matches >= 2,
+        "the per-needle scans should find the named paths"
+    );
+    assert_eq!(
+        mask_builds(),
+        3,
+        "one-needle-at-a-time should build one mask per needle"
     );
 }
