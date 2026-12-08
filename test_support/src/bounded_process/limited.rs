@@ -153,12 +153,10 @@ fn signal_group(identifier: u32) {
     let Ok(process) = i32::try_from(identifier) else {
         return;
     };
-    match killpg(Pid::from_raw(process), Signal::SIGKILL) {
-        Ok(()) => {}
-        // `ESRCH` means the group is already gone. Any other failure is still
-        // covered by the direct `Child::kill` in `terminate`.
-        Err(_) => {}
-    }
+    // A `killpg` failure is not an error here: `ESRCH` means the group has
+    // already exited, and any other failure is still covered by the direct
+    // `Child::kill` in `terminate`.
+    killpg(Pid::from_raw(process), Signal::SIGKILL).ok();
 }
 
 /// Read a child pipe to its end on a thread of its own, refusing an oversized stream.

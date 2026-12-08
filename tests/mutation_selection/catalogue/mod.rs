@@ -103,7 +103,7 @@ impl Mutant {
         }
     }
 
-    /// A short file:line:column description for a failure message.
+    /// A short `file:line:column` description for a failure message.
     #[must_use]
     pub fn coordinate(&self) -> String {
         format!(
@@ -244,19 +244,18 @@ impl Raw {
         let file = self.file.replace('\\', "/");
         ensure!(
             !file.is_empty() && Utf8Path::new(&file).extension() == Some("rs"),
-            "a mutation record names {:?}, which is not a Rust source file",
-            file
+            "a mutation record names {file:?}, which is not a Rust source file"
         );
         // An empty replacement is not malformed: cargo-mutants emits one for a
         // deletion, such as removing a unary `!`. The key still distinguishes
         // that mutation from any replacement at the same span.
-        let span = convert_span(self.span)?;
+        let span = convert_span(&self.span)?;
         let function = self
             .function
             .map(|function| -> Result<Function> {
                 Ok(Function {
                     name: function.function_name,
-                    span: convert_span(function.span)?,
+                    span: convert_span(&function.span)?,
                 })
             })
             .transpose()?;
@@ -270,7 +269,7 @@ impl Raw {
 }
 
 /// Convert a raw span, rejecting an inverted one.
-fn convert_span(raw: RawSpan) -> Result<Span> {
+fn convert_span(raw: &RawSpan) -> Result<Span> {
     let start = Position {
         line: raw.start.line,
         column: raw.start.column,

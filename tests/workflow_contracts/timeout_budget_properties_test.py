@@ -81,10 +81,12 @@ def document(*tables: str, profile: str = "default") -> str:
 
 
 def test_the_repository_s_own_per_test_budgets_are_the_documented_ones() -> None:
-    """Keep ordinary, coverage, and Kani profiles at their documented limits.
+    """Keep every nextest profile at its documented per-test limit.
 
     The long mutation compile allowance is confined to the profile that runs
-    the dedicated Kani gate; it does not enlarge local or coverage suites.
+    the dedicated Kani gate, and the wider exclusion probe's longer allowance
+    to the profile that runs the dedicated mutation-selection target; neither
+    enlarges local or coverage suites.
     """
     configured = NEXTEST_CONFIG.read_text(encoding="utf-8")
     ordinary_budget = largest_test_allowance(configured, profile="default")
@@ -98,6 +100,13 @@ def test_the_repository_s_own_per_test_budgets_are_the_documented_ones() -> None
     kani_budget = largest_test_allowance(configured, profile="kani")
     assert kani_budget == pytest.approx(2400.0), (
         f"the Kani mutation per-test budget changed: {kani_budget}"
+    )
+    mutation_selection_budget = largest_test_allowance(
+        configured, profile="mutation-selection"
+    )
+    assert mutation_selection_budget == pytest.approx(960.0), (
+        "the wider exclusion probe's per-test budget changed: "
+        f"{mutation_selection_budget}"
     )
 
     base_only = document('slow-timeout = { period = "60s", terminate-after = 5 }')

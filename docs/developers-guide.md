@@ -7469,27 +7469,29 @@ workflow contract test checks.
 
 The whole observation shares one 900-second elapsed budget, including scratch
 copies, three inventory enumerations, two compiler probes, and cleanup. The
-budget is sized from measurement, not preference: on the two-vCPU CI runner the
-first cold compiler probe exceeded the former 240-second allowance (run
-48131449797), while the inventories and copies took about five seconds. Nine
-hundred seconds leaves room for the seeded probe and remains below the test's
-own nextest terminate-after allowance and the worker's job timeout. Every probe
-runs sequentially, each stream is capped at 64 MiB, and a timeout terminates
-the probe's process group on Unix, so compiler grandchildren cannot outlive it
-(elsewhere only the direct child is killed). The main probe uses the ordinary
-target set; the seeded probe uses the library target set alone. The compiler
-reuses the running test's absolute Cargo target directory and inherits
-`CARGO_HOME` and the compiler wrapper, so it does not create a second cache.
-`make test-mutation-selection` reuses Cargo's check artefacts only within check
-mode: Cargo does not reuse `cargo build` metadata for a `cargo check` unit. The
-target therefore prewarms that directory with the same target set and flags
-before starting nextest. The probe's copy is a different package path, so it
-rebuilds the package's own units, but the dependency graph's check artefacts
-are already there. The check runs inside `make test-mutation-selection`, which
-the existing `mutation-selection` CI job already runs; no workflow resource
-limit or schedule changes. The compiler probes live in an `#[ignore]`d test
-selected only by that target, so the default suite still starts no child Cargo
-build, as ADR-0059 requires.
+budget is sized from measurement, not preference: the observation took its
+inventories and copies in about five seconds and then 466.20 s in the two
+compiler probes on the two-vCPU CI runner (run 48145020047). Nine hundred
+seconds leaves roughly 2× headroom. The test runs under the dedicated
+`mutation-selection` nextest profile, whose 960-second terminate-after
+allowance sits above the budget; no other profile selects it, so the ordinary,
+coverage, and Kani limits are unchanged. Every probe runs sequentially, each
+stream is capped at 64 MiB, and a timeout terminates the probe's process group
+on Unix, so compiler grandchildren cannot outlive it (elsewhere only the direct
+child is killed). The main probe uses the ordinary target set; the seeded probe
+uses the library target set alone. The compiler reuses the running test's
+absolute Cargo target directory and inherits `CARGO_HOME` and the compiler
+wrapper, so it does not create a second cache. `make test-mutation-selection`
+reuses Cargo's check artefacts only within check mode: Cargo does not reuse
+`cargo build` metadata for a `cargo check` unit. The target therefore prewarms
+that directory with the same target set and flags before starting nextest. The
+probe's copy is a different package path, so it rebuilds the package's own
+units, but the dependency graph's check artefacts are already there. The check
+runs inside `make test-mutation-selection`, which the existing
+`mutation-selection` CI job already runs; no workflow resource limit or
+schedule changes. The compiler probes live in an `#[ignore]`d test selected
+only by that target, so the default suite still starts no child Cargo build, as
+ADR-0059 requires.
 
 Two configurations are refused rather than guessed: a `.cargo/mutants.toml`,
 which could carry exclusions the observation does not neutralize, and an
@@ -9871,14 +9873,24 @@ and the failure names nextest's cap rather than the patch that was slow. The
 without a compiler diagnostic, and the prewarm alone was measured at 762.60 s
 on a local host carrying 149+ queued `rustc` requests at load 22 on 6 cores.
 That is evidence for allowing more time, not a stable runtime prediction. Every
-other test uses the 300 s default, because ADR-0059 moved the compiler work
-that once needed 900 s out of the suite.
+test that runs under the default or coverage profile uses the 300 s default,
+because ADR-0059 moved the compiler work that once needed 900 s out of the
+suite; the two dedicated profiles above are the exceptions.
 
 The Kani profile gives the sweep 2,400 s, the prewarm 900 s, and each
 invocation a whole-run cap of 2,520 s: the cap exceeds the largest per-test
 allowance by the default 70-second termination window plus a 50-second margin.
 The ordinary and coverage profiles retain their 300 s per-test allowance and
 the coverage CI run remains 960 s.
+
+The wider exclusion check's allowance lives in the dedicated
+`mutation-selection` profile, which only `make test-mutation-selection`
+selects. Two cold compiler probes over disposable copies of the ordinary build
+measured 466.20 s on the two-vCPU CI runner (run 48145020047), beyond the 300 s
+default, so the test gets sixteen 60-second periods (960 s) and its own 900 s
+elapsed budget. The profile declares no whole-run cap; the worker's 30-minute
+job timeout is the backstop. No other profile selects it, so the ordinary,
+coverage, and Kani limits are unchanged.
 
 The hosted run spent 824 s before nextest started the mutation test and 7 s
 finalizing. The gate runs two nextest invocations, so the ceiling has to

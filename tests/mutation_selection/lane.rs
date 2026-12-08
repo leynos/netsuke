@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
 /// The caller workflow, repository-relative.
@@ -90,12 +90,7 @@ impl Lane {
                 );
             }
             if takes_separate_exclusion_value(word) {
-                let value = words.next().with_context(|| {
-                    format!("the lane's extra-args exclusion `{word}` has no value")
-                })?;
-                if value.trim().is_empty() {
-                    anyhow::bail!("the lane's extra-args exclusion `{word}` has an empty value");
-                }
+                exclusion_value(word, &mut words)?;
                 continue;
             }
             if is_inline_exclusion(word) {
@@ -105,6 +100,22 @@ impl Lane {
         }
         Ok(args)
     }
+}
+
+/// Consume a separate-value exclusion flag's value and check it is usable.
+///
+/// # Errors
+///
+/// Returns an error when the flag is the last argument or its value is blank.
+fn exclusion_value<'a>(flag: &str, words: &mut std::slice::Iter<'a, String>) -> Result<&'a String> {
+    let value = words
+        .next()
+        .with_context(|| format!("the lane's extra-args exclusion `{flag}` has no value"))?;
+    ensure!(
+        !value.trim().is_empty(),
+        "the lane's extra-args exclusion `{flag}` has an empty value"
+    );
+    Ok(value)
 }
 
 /// True when `word` is an exclusion flag whose value is the next argument.

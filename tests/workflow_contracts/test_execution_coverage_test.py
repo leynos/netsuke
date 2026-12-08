@@ -200,11 +200,14 @@ def test_the_local_test_target_still_runs_both_passes() -> None:
         assert "-D warnings" in recipe, f"the local {label} pass must deny warnings"
 
 
-def test_only_the_kani_profile_has_an_extended_mutation_budget() -> None:
-    """Keep the long allowance scoped to the dedicated Kani profile.
+def test_only_dedicated_profiles_have_extended_budgets() -> None:
+    """Keep long allowances scoped to profiles a dedicated target selects.
 
-    Ordinary and coverage profiles retain the five-minute default. Only the
-    profile selected by the mutation gate grants the cold compile allowance.
+    Ordinary and coverage profiles retain the five-minute default. The Kani
+    profile owns the cold compile allowance, and the mutation-selection
+    profile owns the wider exclusion probe, which measured 466.20 s on the
+    two-vCPU CI runner. Neither profile is selected by `make test` or the
+    coverage lanes.
     """
     config = tomllib.loads(
         (REPO_ROOT / ".config" / "nextest.toml").read_text(encoding="utf-8")
@@ -250,6 +253,30 @@ def test_only_the_kani_profile_has_an_extended_mutation_budget() -> None:
     assert configured == expected, (
         "only the Kani prewarm, its negative control, and the patch sweep may "
         "carry extended allowances"
+    )
+
+    mutation_selection = profiles["mutation-selection"]
+    assert mutation_selection["inherits"] == "default"
+    assert "global-timeout" not in mutation_selection, (
+        "the mutation-selection profile is not a whole-run lane"
+    )
+    mutation_base = mutation_selection["slow-timeout"]
+    assert mutation_base == {"period": "60s", "terminate-after": 5}, (
+        f"the mutation-selection profile's base slow-timeout changed: {mutation_base}"
+    )
+    mutation_configured = {
+        override["filter"]: override["slow-timeout"]
+        for override in mutation_selection["overrides"]
+        if "slow-timeout" in override
+    }
+    mutation_expected = {
+        "test(/^the_wider_exclusion_guarantee_holds($|::)/)": {
+            "period": "60s",
+            "terminate-after": 16,
+        }
+    }
+    assert mutation_configured == mutation_expected, (
+        "only the wider exclusion probe may carry an extended allowance"
     )
 
 

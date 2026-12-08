@@ -113,8 +113,7 @@ pub fn require_seeded_rejected(outcome: &Outcome) -> Result<()> {
         );
         ensure!(
             violation.line >= 1 && violation.column >= 1,
-            "a seeded finding must carry a mutation coordinate, got {:?}",
-            violation
+            "a seeded finding must carry a mutation coordinate, got {violation:?}"
         );
     }
     Ok(())

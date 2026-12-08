@@ -421,7 +421,7 @@ test-mutation-selection: check-build-tools | fetch ## Verify the ordinary lane's
 	fi; \
 	printf 'mutation-selection: target=test-mutation-selection cargo-mutants=%s\n' "$$actual" >&2
 	$(GATE_RUSTFLAGS) $(CARGO) check --locked --all-features --lib --bins --examples --tests $(BUILD_JOBS)
-	$(GATE_RUSTFLAGS) $(CARGO) nextest run --test mutation_selection_tool_tests --all-features --run-ignored all $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
+	$(GATE_RUSTFLAGS) $(CARGO) nextest run --profile mutation-selection --test mutation_selection_tool_tests --all-features --run-ignored all $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
 
 # The first uv run mirrors the exact Cuprum/Cyclopts pins in
 # scripts/kani_proof_scope.py's PEP 723 metadata. The second uses compatible

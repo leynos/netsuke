@@ -36,7 +36,7 @@ use crate::mutation_selection::scratch::Scratch;
 /// copies took about five seconds. The allowance is sized from that measurement
 /// with headroom for the seeded probe, and stays inside the worker's job
 /// timeout.
-pub const BUDGET: Duration = Duration::from_secs(900);
+pub const BUDGET: Duration = Duration::from_mins(15);
 
 /// The ordinary library module seeded as an over-broad exclusion.
 ///
