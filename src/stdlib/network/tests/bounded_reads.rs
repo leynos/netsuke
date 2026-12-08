@@ -14,7 +14,7 @@ use std::{
     },
 };
 
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use minijinja::ErrorKind;
 use url::Url;
 
