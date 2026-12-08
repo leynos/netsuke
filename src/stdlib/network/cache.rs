@@ -150,41 +150,35 @@ fn read_cached_file(name: &str, file: File, limit: u64) -> Result<Vec<u8>, Error
 /// Test-only observation point between metadata inspection and the read.
 ///
 /// The growth test must append to the entry after the metadata check but
-/// before the bounded read. A one-shot hook keeps that interleaving
-/// deterministic without changing the production call order.
+/// before the bounded read. A one-shot thread-local hook keeps that
+/// interleaving deterministic, and thread-local storage keeps a parallel test
+/// thread from observing it.
 #[cfg(test)]
-type AfterMetadataHook = Box<dyn FnOnce() + Send>;
+type AfterMetadataHook = Box<dyn FnOnce()>;
 
-/// The single installed after-metadata hook.
 #[cfg(test)]
-static AFTER_METADATA_HOOK: std::sync::Mutex<Option<AfterMetadataHook>> =
-    std::sync::Mutex::new(None);
-
-/// Return the hook lock, recovering it if a previous test panicked.
-#[cfg(test)]
-fn hook_guard() -> std::sync::MutexGuard<'static, Option<AfterMetadataHook>> {
-    AFTER_METADATA_HOOK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+std::thread_local! {
+    static AFTER_METADATA_HOOK: std::cell::RefCell<Option<AfterMetadataHook>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// Install a hook that runs once between metadata inspection and reading.
 #[cfg(test)]
-pub(super) fn set_after_metadata_hook(hook: impl FnOnce() + Send + 'static) {
-    *hook_guard() = Some(Box::new(hook));
+pub(super) fn set_after_metadata_hook(hook: impl FnOnce() + 'static) {
+    AFTER_METADATA_HOOK.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
 }
 
 /// Remove any installed after-metadata hook.
 #[cfg(test)]
 pub(super) fn clear_after_metadata_hook() {
-    *hook_guard() = None;
+    AFTER_METADATA_HOOK.with(|slot| *slot.borrow_mut() = None);
 }
 
 /// Run and consume the installed after-metadata hook, if any.
 #[cfg(test)]
 fn run_after_metadata_hook() {
-    // Take the hook out before running it so it cannot deadlock on the lock.
-    let pending = hook_guard().take();
+    // Take the hook out before running it so it cannot observe the borrow.
+    let pending = AFTER_METADATA_HOOK.with(|slot| slot.borrow_mut().take());
     if let Some(hook) = pending {
         hook();
     }
