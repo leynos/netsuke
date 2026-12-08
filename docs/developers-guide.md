@@ -1968,12 +1968,15 @@ rules and policy must remain independent of those concerns.
 
 `undeclared-target-input` is the first rule whose cost grows with recipe text
 rather than with the manifest's declaration count. It indexes the graph's file
-outputs in `src/lint/rules/graph/recipes.rs`, tokenizes each distinct action's
-recipe once through `shellscan::Needles`, and replays the resulting set for
-every target sharing the action. `RecipeScans` owns a cumulative budget of
-`SCAN_WORK_LIMIT` bytes per rule invocation. A refused scan or replay leaves
-the analysis incomplete, and the rule reports that through its normal finding
-sink at the severity the policy resolved.
+outputs in `src/lint/rules/graph/recipes/mod.rs`, tokenizes each distinct
+recipe text once through `shellscan::Needles`, and replays the resulting set
+for every action and target that resolves to the same text. `RecipeScans` owns
+a cumulative budget of `SCAN_WORK_LIMIT` bytes per rule invocation. It charges
+recipe scans, the bytes of matched paths replayed into findings, and stops
+visiting targets once a charge is refused. A refused scan or replay leaves the
+analysis incomplete, and the rule reports that through its normal finding sink
+at the severity the policy resolved. The notice is anchored at the document
+start so the report limit cannot drop it behind later findings.
 
 The budget covers that rule's matching and replay only. Manifest expansion,
 graph lowering, dependency traversal, and every other rule keep their own costs.

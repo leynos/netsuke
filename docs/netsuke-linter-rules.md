@@ -130,12 +130,14 @@ targets:
 **Remediation:** Declare the path under `sources` if the recipe reads it, or
 under `deps` if it only needs it to exist.
 
-The rule analyses each distinct action's recipe once and reuses that analysis
-for every target sharing the action. A cumulative scanning budget bounds that
-work; when the budget is exhausted the rule reports that analysis stopped
-instead of continuing. The budget covers this rule's recipe matching and match
-replay only. Manifest expansion, graph lowering, dependency traversal, and
-every other rule have their own costs.
+The rule analyses each distinct recipe text once and reuses that analysis for
+every action and target that resolves to the same text. A cumulative scanning
+budget bounds the matching, the path bytes replayed into findings, and the
+targets visited; when the budget is exhausted the rule reports that analysis
+stopped instead of continuing. The notice is anchored at the document start so
+a bounded report keeps it. The budget covers this rule's recipe matching and
+match replay only. Manifest expansion, graph lowering, dependency traversal,
+and every other rule have their own costs.
 
 ## Caching
 

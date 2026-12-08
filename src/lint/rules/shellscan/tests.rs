@@ -192,6 +192,20 @@ fn an_indexed_match_ignores_an_empty_needle() {
     assert!(found.is_empty(), "an empty needle must not match");
 }
 
+/// Empty text costs no scanning work and cannot contain a word.
+#[test]
+fn an_empty_text_costs_nothing_and_matches_nothing() {
+    let needles = Needles::new(["C:\\build\\app.exe"]);
+    assert_eq!(
+        needles.cost(""),
+        0,
+        "an empty text should cost no scanning work"
+    );
+    let mut found = BTreeSet::new();
+    needles.find("", &mut found);
+    assert!(found.is_empty(), "an empty text cannot contain a word");
+}
+
 /// The reported cost is the mask and token passes plus one per special needle.
 #[test]
 fn the_indexed_cost_counts_one_pass_per_special_needle() {

@@ -69,7 +69,15 @@ impl<'a> Needles<'a> {
     }
 
     /// Add every indexed needle that occurs in `text` as a shell-active word.
+    ///
+    /// Empty text costs nothing to scan and can contain no word, so it is
+    /// rejected before the special-needle pass. Without that guard a recipe
+    /// with many empty command entries could visit every special needle for
+    /// free.
     pub fn find(&self, text: &str, found: &mut BTreeSet<&'a str>) {
+        if text.is_empty() {
+            return;
+        }
         let mask = Mask::new(text);
         found.extend(active_words(text, &mask).filter_map(|word| self.plain.get(word).copied()));
         found.extend(

@@ -3699,7 +3699,8 @@ the freeze.
   - Success: the rule reports exactly what it does now on the example
     manifests, and its cost grows with the manifest's size rather than with its
     square.
-  - Implemented in `src/lint/rules/graph/recipes.rs`, with the indexed matcher
+  - Implemented in `src/lint/rules/graph/recipes/mod.rs`, with the indexed
+    matcher
     in `src/lint/rules/shellscan`. A cumulative scan budget reports incomplete
     analysis rather than scanning without bound.
 

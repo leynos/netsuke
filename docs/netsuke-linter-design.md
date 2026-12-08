@@ -655,13 +655,14 @@ CLI, the output schema, or the localization catalogues, which is the property
 that keeps the growth cheap.
 
 **Recipe scanning is bounded.** `undeclared-target-input` indexes the graph's
-file outputs once, tokenizes each distinct action's recipe text once, and
-replays that answer for every target sharing the action. A cumulative budget
-bounds the bytes one check may scan and the matches it may replay; when the
-budget is exhausted, the rule reports that its analysis was incomplete rather
-than continuing. The budget covers that rule's matching and replay only:
-manifest expansion, graph lowering, dependency traversal, and every other rule
-have their own costs.
+file outputs once, tokenizes each distinct recipe text once, and replays that
+answer for every action and target that resolves to the same text. A cumulative
+budget bounds the bytes one check may scan and the bytes of matched paths it
+may replay into findings; a refusal stops further target visits. When the
+budget is exhausted, the rule anchors an incomplete-analysis notice at the
+document start, so a bounded report cannot drop it, rather than continuing. The
+budget covers that rule's matching and replay only: manifest expansion, graph
+lowering, dependency traversal, and every other rule have their own costs.
 
 ## 13. Rejected alternatives
 

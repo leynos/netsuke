@@ -1,6 +1,7 @@
-//! Tests for the recipe-scan budget.
+//! Tests for the recipe-scan budget and cache.
 
-use super::Budget;
+use super::super::tests::lowered;
+use super::{Budget, RecipeScans};
 
 /// The budget admits work that exactly consumes its remaining allowance.
 #[test]
@@ -41,4 +42,166 @@ fn charges_accumulate_against_one_allowance() {
         budget.is_exhausted(),
         "the cumulative refusal should be recorded"
     );
+}
+
+/// The reported amplification trigger: three targets share one action, so the
+/// recipe must be scanned once rather than once per target-and-output pair.
+#[test]
+fn undeclared_target_input_analyses_a_shared_action_once() {
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: package\n",
+        "    command: \"python tools/package.py --input build/seed.txt --format tar --verbose\"\n",
+        "targets:\n",
+        "  - name: build/seed.txt\n",
+        "    command: \"touch {{ outs }}\"\n",
+        "  - name: dist/one.tar\n",
+        "    rule: package\n",
+        "  - name: dist/two.tar\n",
+        "    rule: package\n",
+        "  - name: dist/three.tar\n",
+        "    rule: package\n",
+    );
+    let (manifest, graph) = lowered(yaml);
+    let outputs = super::super::file_outputs(&graph);
+    let mut scans = RecipeScans::with_limit(&outputs, usize::MAX);
+    for target in &manifest.targets {
+        let edge = super::super::primary_edge(&graph, target.name.to_string_vec().first())
+            .expect("fixture target should lower to an edge");
+        scans.referenced(&graph, &manifest, edge.action_id.as_str());
+    }
+    assert_eq!(
+        scans.scan_count(),
+        2,
+        "the producer and the one shared action should each be scanned once"
+    );
+    assert_eq!(
+        scans.analysed_actions(),
+        2,
+        "three targets sharing an action should add one cache entry"
+    );
+    assert!(!scans.is_incomplete(), "the budget should not be exhausted");
+}
+
+/// Two actions with the same resolved recipe text are scanned once.
+#[test]
+fn undeclared_target_input_reuses_identical_recipe_text_across_actions() {
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: first\n",
+        "    description: First package recipe\n",
+        "    command: \"python tools/package.py --input build/seed.txt\"\n",
+        "  - name: second\n",
+        "    description: Second package recipe\n",
+        "    command: \"python tools/package.py --input build/seed.txt\"\n",
+        "targets:\n",
+        "  - name: build/seed.txt\n",
+        "    command: \"touch {{ outs }}\"\n",
+        "  - name: dist/one.tar\n",
+        "    rule: first\n",
+        "  - name: dist/two.tar\n",
+        "    rule: second\n",
+    );
+    let (manifest, graph) = lowered(yaml);
+    let outputs = super::super::file_outputs(&graph);
+    let mut scans = RecipeScans::with_limit(&outputs, usize::MAX);
+    for target in &manifest.targets {
+        let edge = super::super::primary_edge(&graph, target.name.to_string_vec().first())
+            .expect("fixture target should lower to an edge");
+        scans.referenced(&graph, &manifest, edge.action_id.as_str());
+    }
+    assert_eq!(
+        scans.scan_count(),
+        2,
+        "the producer and the shared recipe text should each be scanned once"
+    );
+    assert_eq!(
+        scans.analysed_actions(),
+        3,
+        "all three distinct actions should resolve to a cached analysis"
+    );
+}
+
+/// Replay is charged by the bytes of the paths copied into findings.
+#[test]
+fn undeclared_target_input_charges_replay_by_path_bytes() {
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "targets:\n",
+        "  - name: build/seed.txt\n",
+        "    command: \"touch {{ outs }}\"\n",
+        "  - name: app\n",
+        "    command: \"cat build/seed.txt > {{ outs }}\"\n",
+    );
+    let (manifest, graph) = lowered(yaml);
+    let outputs = super::super::file_outputs(&graph);
+    let app = graph
+        .target_for_output(camino::Utf8Path::new("app"))
+        .map(|(_, edge)| edge)
+        .expect("the app target should lower to an edge");
+    let action = graph
+        .actions
+        .get(&app.action_id)
+        .expect("the app action should exist");
+    let text = match &action.recipe {
+        crate::ast::Recipe::Command { command, .. } => command
+            .as_single()
+            .expect("the fixture action should name one command"),
+        _ => panic!("the fixture app action should hold a command"),
+    };
+    let scan_cost = crate::lint::rules::shellscan::Needles::new(outputs.iter().copied()).cost(text);
+    // One byte short of the replay charge, so the scan fits but the replay does
+    // not have enough budget to copy the path into a finding.
+    let limit = scan_cost.saturating_add("build/seed.txt".len());
+    let mut scans = RecipeScans::with_limit(&outputs, limit);
+    let referenced = scans.referenced(&graph, &manifest, app.action_id.as_str());
+    assert!(
+        referenced.is_empty(),
+        "an over-budget replay should return nothing, got {referenced:?}"
+    );
+    assert!(
+        scans.is_incomplete(),
+        "the replay refusal should be recorded"
+    );
+}
+
+/// Once the budget refuses a scan, later targets are not visited.
+#[test]
+fn undeclared_target_input_stops_after_a_budget_refusal() {
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "targets:\n",
+        "  - name: build/main.o\n",
+        "    command: \"cc -c src/main.c -o {{ outs }}\"\n",
+        "  - name: app\n",
+        "    command: \"cc build/main.o -o {{ outs }}\"\n",
+        "  - name: report.txt\n",
+        "    command: \"cat build/main.o > {{ outs }}\"\n",
+    );
+    let (manifest, graph) = lowered(yaml);
+    let document = crate::lint::document::Document::parse(yaml.to_owned())
+        .expect("fixture source should index");
+    let outputs = super::super::file_outputs(&graph);
+    let mut scans = RecipeScans::with_limit(&outputs, 0);
+    let rule = super::super::UndeclaredTargetInput;
+    let mut findings = Vec::new();
+    let mut sink = crate::lint::rule::FindingSink::new(
+        crate::lint::rule::GraphRule::meta(&rule),
+        crate::lint::severity::Severity::Warning,
+        &mut findings,
+    );
+    let context = crate::lint::rule::GraphContext {
+        graph: &graph,
+        manifest: &manifest,
+        document: &document,
+    };
+    super::super::check_targets(&mut scans, &context, &mut sink);
+    assert_eq!(
+        scans.scan_count(),
+        1,
+        "only the first recipe should be attempted before the loop stops"
+    );
+    assert!(scans.is_incomplete(), "the refusal should be recorded");
 }

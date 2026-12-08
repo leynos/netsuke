@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use camino::{Utf8Path, Utf8PathBuf};
 
 use crate::ir::{BuildEdge, BuildGraph};
+use crate::lint::document::Span;
 use crate::lint::registry::Registered;
 use crate::lint::resolve::{self, Provenance};
 use crate::lint::rule::{Category, FindingSink, GraphContext, GraphRule, RuleMeta, Stage};
@@ -64,11 +65,25 @@ impl GraphRule for UndeclaredTargetInput {
 ///
 /// Production code passes [`SCAN_WORK_LIMIT`]; the parameter exists so tests
 /// can drive an exhausted budget without building a pathological manifest.
+/// Once the budget refuses work, later targets are not visited; findings from
+/// the targets already analysed are kept.
 fn check_with_limit(limit: usize, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>) {
     let outputs = file_outputs(ctx.graph);
     let mut scans = RecipeScans::with_limit(&outputs, limit);
+    check_targets(&mut scans, ctx, sink);
+}
+
+/// Visit targets until the scanning budget refuses further work.
+fn check_targets<'graph>(
+    scans: &mut RecipeScans<'graph>,
+    ctx: &GraphContext<'graph>,
+    sink: &mut FindingSink<'_>,
+) {
     let provenance = Provenance::new(ctx.document, ctx.manifest);
     for (index, target) in ctx.manifest.targets.iter().enumerate() {
+        if scans.is_incomplete() {
+            break;
+        }
         let Some(edge) = primary_edge(ctx.graph, target.name.to_string_vec().first()) else {
             continue;
         };
@@ -88,8 +103,10 @@ fn check_with_limit(limit: usize, ctx: &GraphContext<'_>, sink: &mut FindingSink
         }
     }
     if scans.is_incomplete() {
-        sink.detached(
-            "manifest",
+        // Anchor at the document start so the report limit cannot drop the
+        // notice behind later findings; a detached finding would sort last.
+        sink.at(
+            Span::new(0, 0),
             concat!(
                 "recipe analysis stopped at the lint scan budget; targets not ",
                 "yet analysed may hide undeclared inputs"

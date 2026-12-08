@@ -275,51 +275,23 @@ fn undeclared_target_input_reports_an_exhausted_scan_budget() {
             .any(|message| message.contains("scan budget")),
         "the report should name the budget, got {messages:?}"
     );
+    let span = findings.first().and_then(crate::lint::Finding::span);
+    assert_eq!(
+        span.map(|found| found.start),
+        Some(0),
+        "the incomplete notice should be anchored at the document start"
+    );
 }
 
-/// The reported amplification trigger: three targets share one action, so the
-/// recipe must be scanned once rather than once per target-and-output pair.
-#[test]
-fn undeclared_target_input_analyses_a_shared_action_once() {
-    let yaml = concat!(
-        "netsuke_version: \"1.0.0\"\n",
-        "rules:\n",
-        "  - name: package\n",
-        "    command: \"python tools/package.py --input build/seed.txt --format tar --verbose\"\n",
-        "targets:\n",
-        "  - name: build/seed.txt\n",
-        "    command: \"touch {{ outs }}\"\n",
-        "  - name: dist/one.tar\n",
-        "    rule: package\n",
-        "  - name: dist/two.tar\n",
-        "    rule: package\n",
-        "  - name: dist/three.tar\n",
-        "    rule: package\n",
-    );
+/// Lower `yaml` into the artefacts the graph rule reads.
+pub(super) fn lowered(yaml: &str) -> (crate::ast::NetsukeManifest, crate::ir::BuildGraph) {
     let manifest = crate::manifest::from_str(yaml).expect("fixture manifest should parse");
     let graph = crate::ir::BuildGraph::from_manifest_for_shell(
         &manifest,
         crate::recipe_shell::RecipeShell::Posix,
     )
     .expect("fixture manifest should lower");
-    let outputs = super::file_outputs(&graph);
-    let mut scans = super::recipes::RecipeScans::with_limit(&outputs, usize::MAX);
-    for target in &manifest.targets {
-        let edge = super::primary_edge(&graph, target.name.to_string_vec().first())
-            .expect("fixture target should lower to an edge");
-        scans.referenced(&graph, &manifest, edge.action_id.as_str());
-    }
-    assert_eq!(
-        scans.scan_count(),
-        2,
-        "the producer and the one shared action should each be scanned once"
-    );
-    assert_eq!(
-        scans.analysed_actions(),
-        2,
-        "three targets sharing an action should add one cache entry"
-    );
-    assert!(!scans.is_incomplete(), "the budget should not be exhausted");
+    (manifest, graph)
 }
 
 /// Run the rule over `yaml` with an explicit cumulative scanning budget.
@@ -328,12 +300,7 @@ fn findings_with_limit(yaml: &str, limit: usize) -> Vec<crate::lint::Finding> {
     use crate::lint::rule::{FindingSink, GraphContext, GraphRule};
     use crate::lint::severity::Severity;
 
-    let manifest = crate::manifest::from_str(yaml).expect("fixture manifest should parse");
-    let graph = crate::ir::BuildGraph::from_manifest_for_shell(
-        &manifest,
-        crate::recipe_shell::RecipeShell::Posix,
-    )
-    .expect("fixture manifest should lower");
+    let (manifest, graph) = lowered(yaml);
     let document = Document::parse(yaml.to_owned()).expect("fixture source should index");
     let rule = super::UndeclaredTargetInput;
     let mut findings = Vec::new();
