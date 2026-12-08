@@ -377,8 +377,8 @@ fn a_failed_clock_read_is_reported() -> Result<()> {
 
 #[test]
 fn an_injected_status_command_supplies_the_snapshot() -> Result<()> {
-    let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
-    let (sandbox, path) = sandbox_with_record(&text)?;
+    let fixture = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
+    let (sandbox, path) = sandbox_with_record(&fixture)?;
     sandbox.write_fake(
         &sandbox.bin(),
         "fake-status",

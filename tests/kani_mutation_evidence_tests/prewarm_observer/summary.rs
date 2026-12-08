@@ -13,7 +13,7 @@ use super::record::{Outcome, Record};
 /// would be invisible. The record is the durable channel; this line is what a
 /// reader sees in a failing test's captured output. It carries no path or
 /// child output.
-pub(super) fn print_summary(record: &Record) {
+pub(crate) fn print_summary(record: &Record) {
     let phase = record.phase.as_str();
     let outcome = record.outcome.map_or("none", Outcome::as_str);
     let classification = record.classification.as_str();
