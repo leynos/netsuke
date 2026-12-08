@@ -3172,9 +3172,11 @@ structures to the Ninja file syntax.
    constructing `BuildGraph` directly must supply conforming identifiers. The
    IR already contains ordinary command text: its input and output paths have
    replaced Netsuke's `{{ ins }}`/ `{{ outs }}` markers during lowering. Scalar
-   commands remain unwrapped. List commands are emitted as the brace-group,
-   `eval`, and `&&` chain described in §2.3, including the bounded failure
-   marker for each one-based entry.
+   commands remain unwrapped. On the POSIX and Bash routes, list commands are
+   emitted as the brace-group, `eval`, and `&&` chain described in §2.3,
+   including the bounded failure marker for each one-based entry. The Windows
+   PowerShell route renders a shared list as one encoded PowerShell script
+   under the list contract in §2.3.
 
    When an action's `recipe` is a script, the generated rule wraps the script
    in the configured platform-specific interpreter. Unix uses `/bin/sh -e -c`,
