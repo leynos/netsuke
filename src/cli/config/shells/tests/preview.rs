@@ -22,6 +22,28 @@ const PRODUCTION_CAP: usize = 64;
 /// The visible marker appended when a preview omits input.
 const MARKER: &str = "…";
 
+/// One expected preview for an explicit cap and framing.
+#[derive(Clone, Copy, Debug)]
+struct PreviewCase {
+    /// Input text.
+    text: &'static str,
+    /// Emitted-byte cap.
+    cap: usize,
+    /// Frame applied by the escaper.
+    framing: Framing,
+    /// Expected emitted preview.
+    expected: &'static str,
+}
+
+/// One scalar paired with its complete `escape_debug` spelling.
+#[derive(Clone, Copy, Debug)]
+struct ScalarCase {
+    /// Input scalar.
+    scalar: char,
+    /// Complete escape spelling.
+    escaped: &'static str,
+}
+
 /// Render `text` and assert the emitted-byte bound every preview shares.
 fn rendered_within(text: &str, cap: usize, framing: Framing) -> String {
     let rendered = escape_preview(text, cap, framing);
@@ -60,55 +82,62 @@ fn preview_is_quoted() {
 
 /// Degrade a bare preview cap by cap, down to an empty string.
 #[rstest]
-#[case::zero(0, "")]
-#[case::one_byte(1, "")]
-#[case::two_bytes(2, "")]
-#[case::marker_only(3, "…")]
-#[case::one_scalar_and_marker(4, "a…")]
-#[case::two_scalars_and_marker(5, "ab…")]
-#[case::exact_fit(6, "abcdef")]
-#[case::production_cap(PRODUCTION_CAP, "abcdef")]
-fn bare_previews_degrade_by_cap(#[case] cap: usize, #[case] expected: &str) {
-    let rendered = rendered_within("abcdef", cap, Framing::Bare);
-    assert_eq!(rendered, expected, "unexpected bare preview at cap {cap}");
+#[case::zero(PreviewCase { text: "abcdef", cap: 0, framing: Framing::Bare, expected: "" })]
+#[case::one_byte(PreviewCase { text: "abcdef", cap: 1, framing: Framing::Bare, expected: "" })]
+#[case::two_bytes(PreviewCase { text: "abcdef", cap: 2, framing: Framing::Bare, expected: "" })]
+#[case::marker_only(PreviewCase { text: "abcdef", cap: 3, framing: Framing::Bare, expected: "…" })]
+#[case::one_scalar_and_marker(PreviewCase { text: "abcdef", cap: 4, framing: Framing::Bare, expected: "a…" })]
+#[case::two_scalars_and_marker(PreviewCase { text: "abcdef", cap: 5, framing: Framing::Bare, expected: "ab…" })]
+#[case::exact_fit(PreviewCase { text: "abcdef", cap: 6, framing: Framing::Bare, expected: "abcdef" })]
+#[case::production_cap(PreviewCase { text: "abcdef", cap: PRODUCTION_CAP, framing: Framing::Bare, expected: "abcdef" })]
+fn bare_previews_degrade_by_cap(#[case] case: PreviewCase) {
+    let rendered = rendered_within(case.text, case.cap, case.framing);
+    assert_eq!(
+        rendered, case.expected,
+        "unexpected bare preview at cap {}",
+        case.cap
+    );
 }
 
 /// Degrade a quoted preview cap by cap, keeping the marker inside the frame.
 #[rstest]
-#[case::zero(0, "")]
-#[case::one_byte(1, "")]
-#[case::two_bytes(2, "")]
-#[case::bare_marker(3, "…")]
-#[case::bare_marker_with_room(4, "…")]
-#[case::framed_marker(5, "\"…\"")]
-#[case::one_scalar_and_marker(6, "\"a…\"")]
-#[case::two_scalars_and_marker(7, "\"ab…\"")]
-#[case::exact_fit(8, "\"abcdef\"")]
-#[case::production_cap(PRODUCTION_CAP, "\"abcdef\"")]
-fn quoted_previews_degrade_by_cap(#[case] cap: usize, #[case] expected: &str) {
-    let rendered = rendered_within("abcdef", cap, Framing::Quoted);
-    assert_eq!(rendered, expected, "unexpected quoted preview at cap {cap}");
+#[case::zero(PreviewCase { text: "abcdef", cap: 0, framing: Framing::Quoted, expected: "" })]
+#[case::one_byte(PreviewCase { text: "abcdef", cap: 1, framing: Framing::Quoted, expected: "" })]
+#[case::two_bytes(PreviewCase { text: "abcdef", cap: 2, framing: Framing::Quoted, expected: "" })]
+#[case::bare_marker(PreviewCase { text: "abcdef", cap: 3, framing: Framing::Quoted, expected: "…" })]
+#[case::bare_marker_with_room(PreviewCase { text: "abcdef", cap: 4, framing: Framing::Quoted, expected: "…" })]
+#[case::framed_marker(PreviewCase { text: "abcdef", cap: 5, framing: Framing::Quoted, expected: "\"…\"" })]
+#[case::one_scalar_and_marker(PreviewCase { text: "abcdef", cap: 6, framing: Framing::Quoted, expected: "\"a…\"" })]
+#[case::two_scalars_and_marker(PreviewCase { text: "abcdef", cap: 7, framing: Framing::Quoted, expected: "\"ab…\"" })]
+#[case::exact_fit(PreviewCase { text: "abcdef", cap: 8, framing: Framing::Quoted, expected: "\"abcdef\"" })]
+#[case::production_cap(PreviewCase { text: "abcdef", cap: PRODUCTION_CAP, framing: Framing::Quoted, expected: "\"abcdef\"" })]
+fn quoted_previews_degrade_by_cap(#[case] case: PreviewCase) {
+    let rendered = rendered_within(case.text, case.cap, case.framing);
+    assert_eq!(
+        rendered, case.expected,
+        "unexpected quoted preview at cap {}",
+        case.cap
+    );
 }
 
 /// Leave an exact fit whole and unmarked in both framings.
 #[rstest]
-#[case::bare_ascii("abc", 3, Framing::Bare, "abc")]
-#[case::bare_multibyte("é", 2, Framing::Bare, "é")]
-#[case::quoted_ascii("abc", 5, Framing::Quoted, "\"abc\"")]
-#[case::quoted_multibyte("é", 4, Framing::Quoted, "\"é\"")]
-#[case::empty_quoted("", 2, Framing::Quoted, "\"\"")]
-#[case::empty_quoted_too_small("", 1, Framing::Quoted, "")]
-#[case::empty_bare("", 0, Framing::Bare, "")]
-#[case::bare_escape("\u{7}", 6, Framing::Bare, "\\u{7}")]
-#[case::quoted_escape("\u{7}", 8, Framing::Quoted, "\"\\u{7}\"")]
-fn exact_fits_gain_no_marker(
-    #[case] text: &str,
-    #[case] cap: usize,
-    #[case] framing: Framing,
-    #[case] expected: &str,
-) {
-    let rendered = rendered_within(text, cap, framing);
-    assert_eq!(rendered, expected, "unexpected exact fit at cap {cap}");
+#[case::bare_ascii(PreviewCase { text: "abc", cap: 3, framing: Framing::Bare, expected: "abc" })]
+#[case::bare_multibyte(PreviewCase { text: "é", cap: 2, framing: Framing::Bare, expected: "é" })]
+#[case::quoted_ascii(PreviewCase { text: "abc", cap: 5, framing: Framing::Quoted, expected: "\"abc\"" })]
+#[case::quoted_multibyte(PreviewCase { text: "é", cap: 4, framing: Framing::Quoted, expected: "\"é\"" })]
+#[case::empty_quoted(PreviewCase { text: "", cap: 2, framing: Framing::Quoted, expected: "\"\"" })]
+#[case::empty_quoted_too_small(PreviewCase { text: "", cap: 1, framing: Framing::Quoted, expected: "" })]
+#[case::empty_bare(PreviewCase { text: "", cap: 0, framing: Framing::Bare, expected: "" })]
+#[case::bare_escape(PreviewCase { text: "\u{7}", cap: 6, framing: Framing::Bare, expected: "\\u{7}" })]
+#[case::quoted_escape(PreviewCase { text: "\u{7}", cap: 8, framing: Framing::Quoted, expected: "\"\\u{7}\"" })]
+fn exact_fits_gain_no_marker(#[case] case: PreviewCase) {
+    let rendered = rendered_within(case.text, case.cap, case.framing);
+    assert_eq!(
+        rendered, case.expected,
+        "unexpected exact fit at cap {}",
+        case.cap
+    );
     assert!(
         !rendered.contains(MARKER),
         "an exact fit must not gain a false truncation marker: {rendered:?}"
@@ -117,26 +146,28 @@ fn exact_fits_gain_no_marker(
 
 /// Emit one scalar's complete escape spelling, or omit it whole.
 #[rstest]
-#[case::c0_bell('\u{7}', "\\u{7}")]
-#[case::c0_null('\0', "\\0")]
-#[case::c1_nel('\u{85}', "\\u{85}")]
-#[case::c1_csi('\u{9b}', "\\u{9b}")]
-#[case::bidi_alm('\u{061C}', "\\u{61c}")]
-#[case::bidi_lrm('\u{200E}', "\\u{200e}")]
-#[case::bidi_rlo('\u{202E}', "\\u{202e}")]
-#[case::bidi_lri('\u{2066}', "\\u{2066}")]
-#[case::double_quote('"', "\\\"")]
-#[case::single_quote('\'', "\\'")]
-#[case::backslash('\\', "\\\\")]
-#[case::multibyte('🦀', "🦀")]
-#[case::combining_mark('\u{301}', "\\u{301}")]
-fn single_scalar_spellings_stay_whole(#[case] scalar: char, #[case] escaped: &str) {
-    let text = String::from(scalar);
+#[case::c0_bell(ScalarCase { scalar: '\u{7}', escaped: "\\u{7}" })]
+#[case::c0_null(ScalarCase { scalar: '\0', escaped: "\\0" })]
+#[case::c1_nel(ScalarCase { scalar: '\u{85}', escaped: "\\u{85}" })]
+#[case::c1_csi(ScalarCase { scalar: '\u{9b}', escaped: "\\u{9b}" })]
+#[case::bidi_alm(ScalarCase { scalar: '\u{061C}', escaped: "\\u{61c}" })]
+#[case::bidi_lrm(ScalarCase { scalar: '\u{200E}', escaped: "\\u{200e}" })]
+#[case::bidi_rlo(ScalarCase { scalar: '\u{202E}', escaped: "\\u{202e}" })]
+#[case::bidi_lri(ScalarCase { scalar: '\u{2066}', escaped: "\\u{2066}" })]
+#[case::double_quote(ScalarCase { scalar: '"', escaped: "\\\"" })]
+#[case::single_quote(ScalarCase { scalar: '\'', escaped: "\\'" })]
+#[case::backslash(ScalarCase { scalar: '\\', escaped: "\\\\" })]
+#[case::multibyte(ScalarCase { scalar: '🦀', escaped: "🦀" })]
+#[case::combining_mark(ScalarCase { scalar: '\u{301}', escaped: "\\u{301}" })]
+fn single_scalar_spellings_stay_whole(#[case] case: ScalarCase) {
+    let text = String::from(case.scalar);
+    let escaped = case.escaped;
     let bare_cap = escaped.len();
     assert_eq!(
         rendered_within(&text, bare_cap, Framing::Bare),
         escaped,
-        "the whole spelling of {scalar:?} must fit its own byte length"
+        "the whole spelling of {:?} must fit its own byte length",
+        case.scalar
     );
 
     let short_bare = rendered_within(&text, bare_cap - 1, Framing::Bare);
@@ -149,7 +180,8 @@ fn single_scalar_spellings_stay_whole(#[case] scalar: char, #[case] escaped: &st
     assert_eq!(
         rendered_within(&text, quoted_cap, Framing::Quoted),
         format!("\"{escaped}\""),
-        "the quoted spelling of {scalar:?} must fit its own byte length plus quotes"
+        "the quoted spelling of {:?} must fit its own byte length plus quotes",
+        case.scalar
     );
     let short_quoted = rendered_within(&text, quoted_cap - 1, Framing::Quoted);
     assert!(

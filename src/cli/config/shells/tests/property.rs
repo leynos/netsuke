@@ -15,45 +15,55 @@ const PRODUCTION_CAP: usize = 64;
 /// Visible marker appended when a preview omits input.
 const MARKER: &str = "…";
 
-/// Independently compute the published preview for `text` at `cap`.
-fn oracle(text: &str, cap: usize, framing: Framing) -> String {
-    let (open, close) = match framing {
+/// Return the opening and closing delimiter for `framing`.
+fn delimiters(framing: Framing) -> (&'static str, &'static str) {
+    match framing {
         Framing::Quoted => ("\"", "\""),
         Framing::Bare => ("", ""),
-    };
-    let frame_bytes = open.len() + close.len();
-    if text.is_empty() {
-        return if cap >= frame_bytes {
-            format!("{open}{close}")
-        } else {
-            String::new()
-        };
     }
+}
 
+/// Independently compute the published preview for `text` at `cap`.
+fn oracle(text: &str, cap: usize, framing: Framing) -> String {
+    let (open, close) = delimiters(framing);
     let full: String = text.chars().flat_map(char::escape_debug).collect();
     if open.len() + full.len() + close.len() <= cap {
         return format!("{open}{full}{close}");
     }
+    degraded_or_prefix(text, cap, framing)
+}
 
-    let content_capacity = cap.saturating_sub(frame_bytes);
+/// Compute the truncated or degraded form when `text` does not fit.
+fn degraded_or_prefix(text: &str, cap: usize, framing: Framing) -> String {
+    let (open, close) = delimiters(framing);
+    let content_capacity = cap.saturating_sub(open.len() + close.len());
     if content_capacity < MARKER.len() {
-        return if cap >= MARKER.len() {
-            MARKER.to_owned()
-        } else {
-            String::new()
-        };
+        return degraded(cap);
     }
+    let prefix = fitting_prefix(text, content_capacity - MARKER.len());
+    format!("{open}{prefix}{MARKER}{close}")
+}
 
-    let prefix_capacity = content_capacity - MARKER.len();
+/// Emit the bare marker a cap too small for a framed value allows.
+fn degraded(cap: usize) -> String {
+    if cap >= MARKER.len() {
+        MARKER.to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// Build the longest whole-unit escaped prefix within `capacity` bytes.
+fn fitting_prefix(text: &str, capacity: usize) -> String {
     let mut prefix = String::new();
     for character in text.chars() {
         let unit: String = character.escape_debug().collect();
-        if prefix.len() + unit.len() > prefix_capacity {
+        if prefix.len() + unit.len() > capacity {
             break;
         }
         prefix.push_str(&unit);
     }
-    format!("{open}{prefix}{MARKER}{close}")
+    prefix
 }
 
 /// Generate one scalar weighted toward the categories a preview must survive.
