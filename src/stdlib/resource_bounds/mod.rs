@@ -92,7 +92,7 @@ mod verification;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use self::bytes::{ByteChargeError, charge_bytes};
+pub(crate) use self::bytes::charge_bytes;
 pub use self::cardinality::{AdmittedCount, CardinalityError, CardinalityRequest};
 pub use self::limits::{DepthExceeded, InputLengthExceeded, NestingDepth, admit_input};
 pub use self::streams::{

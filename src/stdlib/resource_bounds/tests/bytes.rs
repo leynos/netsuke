@@ -7,7 +7,8 @@
 
 use rstest::rstest;
 
-use super::super::{ByteChargeError, charge_bytes};
+use super::super::bytes::ByteChargeError;
+use super::super::charge_bytes;
 
 #[rstest]
 #[case::zero_length(3, 0, 5, Ok(3))]
