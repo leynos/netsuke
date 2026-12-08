@@ -410,6 +410,7 @@ stdlib.path.contents.file_too_large = Filen «{ $path }» oversteg lesegrensen p
 stdlib.path.contents.not_regular_file = Filen «{ $path }» er ikke en vanlig fil.
 stdlib.path.contents.outside_workspace = Filen «{ $path }» ligger utenfor arbeidsområdet; fillesefiltre leser bare innenfor den konfigurerte arbeidsområderoten.
 stdlib.path.contents.unsupported_encoding = Tegnkodingen «{ $encoding }» støttes ikke.
+stdlib.path.contents.utf8_decoder_stalled = Kunne ikke dekode «{ $path }» som UTF-8: dekoderen stoppet.
 stdlib.path.hash.unsupported_algorithm = Hash-algoritmen «{ $algorithm }» støttes ikke.
 stdlib.path.hash.unsupported_algorithm_legacy = Hash-algoritmen «{ $algorithm }» støttes ikke (slå på funksjonen «{ $feature }»).
 

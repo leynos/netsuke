@@ -14,6 +14,11 @@ use super::fs_utils::{ReadScope, open_file_checked};
 use crate::localization::{self, keys};
 use crate::stdlib::io_helpers::io_to_error;
 
+// The line counter adopts this decoder in the next commit of #1209; until then
+// only the tests drive it, so keep an unused production copy out of the binary.
+#[cfg(test)]
+mod strict_utf8;
+
 /// Read a bounded chunk of `file`, rejecting reads that exceed `max_bytes`.
 ///
 /// Returns the bytes read so far, or `None` when the source has been

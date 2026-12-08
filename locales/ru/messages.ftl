@@ -414,6 +414,7 @@ stdlib.path.contents.file_too_large = Файл «{ $path }» превысил о
 stdlib.path.contents.not_regular_file = Файл «{ $path }» не является обычным файлом.
 stdlib.path.contents.outside_workspace = Файл «{ $path }» находится за пределами рабочего пространства; фильтры чтения файлов читают только внутри настроенного корня рабочего пространства.
 stdlib.path.contents.unsupported_encoding = Неподдерживаемая кодировка «{ $encoding }».
+stdlib.path.contents.utf8_decoder_stalled = Не удалось декодировать «{ $path }» как UTF-8: декодер остановился.
 stdlib.path.hash.unsupported_algorithm = Неподдерживаемый алгоритм хеширования «{ $algorithm }».
 stdlib.path.hash.unsupported_algorithm_legacy = Неподдерживаемый алгоритм хеширования «{ $algorithm }» (включите возможность «{ $feature }»).
 

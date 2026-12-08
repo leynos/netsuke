@@ -410,6 +410,7 @@ stdlib.path.contents.file_too_large = Die Datei „{ $path }“ überschritt das
 stdlib.path.contents.not_regular_file = Die Datei „{ $path }“ ist keine reguläre Datei.
 stdlib.path.contents.outside_workspace = Die Datei „{ $path }“ liegt außerhalb des Arbeitsbereichs; Dateilese-Filter lesen nur innerhalb des konfigurierten Arbeitsbereichsstamms.
 stdlib.path.contents.unsupported_encoding = Nicht unterstützte Kodierung „{ $encoding }“.
+stdlib.path.contents.utf8_decoder_stalled = „{ $path }“ konnte nicht als UTF-8 dekodiert werden: Der Decoder blieb stehen.
 stdlib.path.hash.unsupported_algorithm = Nicht unterstützter Hash-Algorithmus „{ $algorithm }“.
 stdlib.path.hash.unsupported_algorithm_legacy = Nicht unterstützter Hash-Algorithmus „{ $algorithm }“ (aktivieren Sie das Feature „{ $feature }“).
 

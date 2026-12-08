@@ -418,6 +418,7 @@ stdlib.path.contents.file_too_large = Aeth y ffeil ‘{ $path }’ dros y terfyn
 stdlib.path.contents.not_regular_file = Nid yw'r ffeil ‘{ $path }’ yn ffeil reolaidd.
 stdlib.path.contents.outside_workspace = Mae'r ffeil ‘{ $path }’ y tu allan i'r gweithle; dim ond o fewn gwraidd y gweithle wedi'i ffurfweddu y mae hidlwyr darllen ffeiliau yn darllen.
 stdlib.path.contents.unsupported_encoding = Amgodiad nas cefnogir: ‘{ $encoding }’.
+stdlib.path.contents.utf8_decoder_stalled = Methu â dadgodio ‘{ $path }’ fel UTF-8: stopiodd y dadgodiwr.
 stdlib.path.hash.unsupported_algorithm = Algorithm stwnsio nas cefnogir: ‘{ $algorithm }’.
 stdlib.path.hash.unsupported_algorithm_legacy = Algorithm stwnsio nas cefnogir: ‘{ $algorithm }’ (galluogwch y nodwedd ‘{ $feature }’).
 

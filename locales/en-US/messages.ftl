@@ -410,6 +410,7 @@ stdlib.path.relative_to.mismatch = { $path } is not relative to { $root }.
 stdlib.path.expanduser.unsupported = User-specific ~ expansion is unsupported.
 stdlib.path.expanduser.no_home = Cannot expand ~: no home directory environment variables are set.
 stdlib.path.contents.unsupported_encoding = Unsupported encoding '{ $encoding }'.
+stdlib.path.contents.utf8_decoder_stalled = Could not decode '{ $path }' as UTF-8: the decoder stalled.
 stdlib.path.contents.file_too_large = File '{ $path }' exceeded the read limit of { $limit } bytes.
 stdlib.path.contents.not_regular_file = File '{ $path }' is not a regular file.
 stdlib.path.contents.outside_workspace = File '{ $path }' is outside the workspace; file-reading filters read only within the configured workspace root.

@@ -418,6 +418,7 @@ stdlib.path.contents.file_too_large = تجاوز الملف '{ $path }' حدّ �
 stdlib.path.contents.not_regular_file = الملف '{ $path }' ليس ملفًا عاديًا.
 stdlib.path.contents.outside_workspace = الملف '{ $path }' خارج مساحة العمل؛ تقرأ مرشّحات قراءة الملفات داخل جذر مساحة العمل المُهيّأ فقط.
 stdlib.path.contents.unsupported_encoding = ترميز غير مدعوم: «{ $encoding }».
+stdlib.path.contents.utf8_decoder_stalled = تعذّر فك ترميز '{ $path }' بترميز UTF-8: توقّف وحدة فك الترميز.
 stdlib.path.hash.unsupported_algorithm = خوارزمية تلبيد غير مدعومة: «{ $algorithm }».
 stdlib.path.hash.unsupported_algorithm_legacy = خوارزمية تلبيد غير مدعومة: «{ $algorithm }» (فعّل الميزة «{ $feature }»).
 

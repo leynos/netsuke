@@ -408,6 +408,7 @@ stdlib.path.contents.file_too_large = ファイル「{ $path }」が { $limit } 
 stdlib.path.contents.not_regular_file = ファイル「{ $path }」は通常ファイルではありません。
 stdlib.path.contents.outside_workspace = ファイル「{ $path }」はワークスペースの外にあります。ファイル読み取りフィルターは、設定されたワークスペースルート内でのみ読み取ります。
 stdlib.path.contents.unsupported_encoding = 対応していない文字符号化「{ $encoding }」です。
+stdlib.path.contents.utf8_decoder_stalled = 「{ $path }」を UTF-8 としてデコードできませんでした: デコーダーが停止しました。
 stdlib.path.hash.unsupported_algorithm = 対応していないハッシュアルゴリズム「{ $algorithm }」です。
 stdlib.path.hash.unsupported_algorithm_legacy = 対応していないハッシュアルゴリズム「{ $algorithm }」です（機能「{ $feature }」を有効にしてください）。
 

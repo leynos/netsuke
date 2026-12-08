@@ -1756,6 +1756,7 @@ dependencies = [
  "clap_mangen",
  "digest",
  "dunce",
+ "encoding_rs",
  "fs4",
  "glob",
  "googletest",

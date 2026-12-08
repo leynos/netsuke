@@ -411,6 +411,7 @@ stdlib.path.contents.file_too_large = Το αρχείο «{ $path }» υπερέ
 stdlib.path.contents.not_regular_file = Το αρχείο «{ $path }» δεν είναι κανονικό αρχείο.
 stdlib.path.contents.outside_workspace = Το αρχείο «{ $path }» βρίσκεται έξω από τον χώρο εργασίας· τα φίλτρα ανάγνωσης αρχείων διαβάζουν μόνο εντός της ρυθμισμένης ρίζας του χώρου εργασίας.
 stdlib.path.contents.unsupported_encoding = Μη υποστηριζόμενη κωδικοποίηση «{ $encoding }».
+stdlib.path.contents.utf8_decoder_stalled = Δεν ήταν δυνατή η αποκωδικοποίηση «{ $path }» ως UTF-8: ο αποκωδικοποιητής σταμάτησε.
 stdlib.path.hash.unsupported_algorithm = Μη υποστηριζόμενος αλγόριθμος κατακερματισμού «{ $algorithm }».
 stdlib.path.hash.unsupported_algorithm_legacy = Μη υποστηριζόμενος αλγόριθμος κατακερματισμού «{ $algorithm }» (ενεργοποιήστε τη δυνατότητα «{ $feature }»).
 

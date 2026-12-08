@@ -414,6 +414,7 @@ stdlib.path.contents.file_too_large = Chaidh am faidhle “{ $path }” thairis 
 stdlib.path.contents.not_regular_file = Chan e faidhle àbhaisteach a th' ann an “{ $path }”.
 stdlib.path.contents.outside_workspace = Tha am faidhle “{ $path }” taobh a-muigh an raon-obrach; chan eil na sìoltachain leughaidh fhaidhlichean a' leughadh ach am broinn freumh rèitichte an raoin-obrach.
 stdlib.path.contents.unsupported_encoding = Còdachadh gun taic: “{ $encoding }”.
+stdlib.path.contents.utf8_decoder_stalled = Cha b’ urrainn “{ $path }” a dhì-chòdachadh mar UTF-8: stad an dì-chòdaiche.
 stdlib.path.hash.unsupported_algorithm = Algairim hais gun taic: “{ $algorithm }”.
 stdlib.path.hash.unsupported_algorithm_legacy = Algairim hais gun taic: “{ $algorithm }” (cuir an comas am feart “{ $feature }”).
 

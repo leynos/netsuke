@@ -293,6 +293,7 @@ define_keys! {
     STDLIB_PATH_EXPANDUSER_UNSUPPORTED => "stdlib.path.expanduser.unsupported",
     STDLIB_PATH_EXPANDUSER_NO_HOME => "stdlib.path.expanduser.no_home",
     STDLIB_PATH_UNSUPPORTED_ENCODING => "stdlib.path.contents.unsupported_encoding",
+    STDLIB_PATH_CONTENTS_UTF8_DECODER_STALLED => "stdlib.path.contents.utf8_decoder_stalled",
     STDLIB_PATH_FILE_TOO_LARGE => "stdlib.path.contents.file_too_large",
     STDLIB_PATH_NOT_REGULAR_FILE => "stdlib.path.contents.not_regular_file",
     STDLIB_PATH_OUTSIDE_WORKSPACE => "stdlib.path.contents.outside_workspace",
