@@ -147,6 +147,11 @@ fn long_delegated_names_are_charged_before_lookup() {
         "the long rule names no output, got {referenced:?}"
     );
     assert_eq!(scans.scan_count(), 1, "the first action should be scanned");
+    assert_eq!(
+        scans.lookup_count(),
+        1,
+        "the first action should look up its one delegated name"
+    );
     assert!(!scans.is_incomplete(), "the first action should fit");
     let refused = scans.referenced(&graph, &manifest, second.action_id.as_str());
     assert!(
@@ -158,4 +163,9 @@ fn long_delegated_names_are_charged_before_lookup() {
         "the second name charge should exhaust the budget"
     );
     assert_eq!(scans.scan_count(), 1, "the refused lookup should not scan");
+    assert_eq!(
+        scans.lookup_count(),
+        1,
+        "the refused second name must not reach the rule index"
+    );
 }

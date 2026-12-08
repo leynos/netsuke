@@ -17,6 +17,9 @@ pub(super) struct ResolvedTexts<'graph> {
     pub(super) texts: Vec<&'graph str>,
     /// Whether a collection charge was refused before the walk finished.
     pub(super) refused: bool,
+    /// Rule-index lookups the walk performed, for budget tests.
+    #[cfg(test)]
+    pub(super) lookups: usize,
 }
 
 /// Collect the shell text of the action an edge refers to.
@@ -32,6 +35,8 @@ pub(super) fn recipe_texts<'graph>(
         return ResolvedTexts {
             texts: Vec::new(),
             refused: false,
+            #[cfg(test)]
+            lookups: 0,
         };
     };
     let mut collector = Collector::new(rules, budget);
@@ -41,6 +46,8 @@ pub(super) fn recipe_texts<'graph>(
     ResolvedTexts {
         texts,
         refused: collector.refused,
+        #[cfg(test)]
+        lookups: collector.lookups,
     }
 }
 
@@ -56,6 +63,9 @@ struct Collector<'rules, 'graph, 'budget> {
     texts: Vec<&'graph str>,
     /// Whether a charge was refused, ending the walk.
     refused: bool,
+    /// Rule-index lookups the walk performed, for budget tests.
+    #[cfg(test)]
+    lookups: usize,
 }
 
 impl<'rules, 'graph, 'budget> Collector<'rules, 'graph, 'budget> {
@@ -70,6 +80,8 @@ impl<'rules, 'graph, 'budget> Collector<'rules, 'graph, 'budget> {
             visited: BTreeSet::new(),
             texts: Vec::new(),
             refused: false,
+            #[cfg(test)]
+            lookups: 0,
         }
     }
 
@@ -126,6 +138,10 @@ impl<'rules, 'graph, 'budget> Collector<'rules, 'graph, 'budget> {
         if !self.budget.charge(name.len().saturating_add(1)) {
             self.refused = true;
             return false;
+        }
+        #[cfg(test)]
+        {
+            self.lookups = self.lookups.saturating_add(1);
         }
         let Some(referenced) = self.rules.get(name) else {
             return true;

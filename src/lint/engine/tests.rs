@@ -123,10 +123,16 @@ fn severity_counts_add_up() {
 
 /// Exhaustion, a first-line node directive, and truncation compose: the
 /// manifest-wide notice survives both the directive and a one-finding report.
+///
+/// The unused variable supplies the second finding the report limit truncates,
+/// so the test establishes its own truncation precondition rather than relying
+/// on another rule's incidental output.
 #[test]
 fn an_exhausted_notice_survives_a_first_line_directive_and_truncation() {
     let yaml = concat!(
         "netsuke_version: \"1.0.0\" # netsuke-lint: allow undeclared-target-input\n",
+        "vars:\n",
+        "  spare: unused\n",
         "targets:\n",
         "  - name: build/main.o\n",
         "    command: \"cc -c src/main.c -o {{ outs }}\"\n",
@@ -151,8 +157,18 @@ fn an_exhausted_notice_survives_a_first_line_directive_and_truncation() {
         },
     );
     assert!(
+        report.truncated() > 0,
+        "the one-finding limit should exclude at least one finding, got {}",
+        report.truncated()
+    );
+    assert!(
         report.findings().first().is_some_and(Finding::is_global),
-        "the report limit should keep the global notice"
+        "the report limit should keep the global notice, got {:?}",
+        report
+            .findings()
+            .iter()
+            .map(Finding::display_message)
+            .collect::<Vec<_>>()
     );
 }
 

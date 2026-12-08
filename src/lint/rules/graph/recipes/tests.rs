@@ -303,6 +303,43 @@ fn undeclared_target_input_charges_replay_by_path_bytes() {
     );
 }
 
+/// A rule name declared twice resolves through its first declaration.
+///
+/// The linear `find` this rule used before the index was introduced returned
+/// the first match, and `tests/recipe_characterization_tests/lint_consumers.rs`
+/// pins that observable behaviour. Building the index with `collect()` would
+/// silently switch the rule to the last declaration, so this test guards the
+/// precedence the index must preserve.
+#[test]
+fn duplicated_rule_names_keep_their_first_declaration() {
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: link-objects\n",
+        "    command: \"cc build/main.o -o app\"\n",
+        "  - name: link-objects\n",
+        "    command: \"echo plain\"\n",
+        "  - name: link\n",
+        "    rule: link-objects\n",
+        "targets:\n",
+        "  - name: build/main.o\n",
+        "    command: \"cc -c src/main.c -o {{ outs }}\"\n",
+        "  - name: app\n",
+        "    rule: link\n",
+    );
+    let (manifest, graph) = lowered(yaml);
+    let outputs = super::super::file_outputs(&graph);
+    let app = super::super::primary_edge(&graph, Some(&"app".to_owned()))
+        .expect("the app target should lower to an edge");
+    let mut scans = RecipeScans::with_limit(&outputs, usize::MAX);
+    let referenced = scans.referenced(&graph, &manifest, app.action_id.as_str());
+    assert_eq!(
+        referenced,
+        ["app", "build/main.o"].as_slice(),
+        "the first declaration's text names both graph outputs"
+    );
+}
+
 /// Once the budget refuses a recipe, later targets are not visited.
 #[test]
 fn undeclared_target_input_stops_after_a_budget_refusal() {

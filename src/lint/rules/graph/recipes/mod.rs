@@ -105,11 +105,17 @@ pub(super) struct RecipeScans<'graph> {
     /// Rule definitions indexed by name, built on the first delegation walk.
     ///
     /// Reusing one index keeps each delegated-rule visit O(1) rather than a
-    /// linear scan of the manifest's rule list per visit.
+    /// linear scan of the manifest's rule list per visit. A duplicated rule
+    /// name keeps its first declaration, matching the linear `find` this
+    /// index replaced; `POL-RULE-PRECEDENCE` records that disagreement with
+    /// the lowering rule and defers its removal.
     rules: Option<HashMap<&'graph str, &'graph Rule>>,
     /// How many distinct recipe texts had an analysis attempted.
     #[cfg(test)]
     scanned: usize,
+    /// How many rule-index lookups the delegation walks performed.
+    #[cfg(test)]
+    lookups: usize,
 }
 
 impl<'graph> RecipeScans<'graph> {
@@ -128,6 +134,8 @@ impl<'graph> RecipeScans<'graph> {
             rules: None,
             #[cfg(test)]
             scanned: 0,
+            #[cfg(test)]
+            lookups: 0,
         }
     }
 
@@ -184,13 +192,17 @@ impl<'graph> RecipeScans<'graph> {
         }
         let source = RecipeSource { graph, action_id };
         let rules = self.rules.get_or_insert_with(|| {
-            manifest
-                .rules
-                .iter()
-                .map(|rule| (rule.name.as_str(), rule))
-                .collect()
+            let mut index = HashMap::with_capacity(manifest.rules.len());
+            for rule in &manifest.rules {
+                index.entry(rule.name.as_str()).or_insert(rule);
+            }
+            index
         });
         let resolved = recipe_texts(&source, rules, &mut self.budget);
+        #[cfg(test)]
+        {
+            self.lookups = self.lookups.saturating_add(resolved.lookups);
+        }
         if resolved.refused {
             self.actions.insert(action_id, None);
             return None;
@@ -274,6 +286,13 @@ impl<'graph> RecipeScans<'graph> {
     #[must_use]
     pub(super) const fn scan_count(&self) -> usize {
         self.scanned
+    }
+
+    /// Report how many rule-index lookups the walks performed, for tests.
+    #[cfg(test)]
+    #[must_use]
+    pub(super) const fn lookup_count(&self) -> usize {
+        self.lookups
     }
 }
 

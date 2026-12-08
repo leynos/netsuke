@@ -668,6 +668,12 @@ can. The budget covers that rule's matching and replay only: manifest
 expansion, graph lowering, dependency traversal, and every other rule have
 their own costs.
 
+Delegated rule names are resolved through an index built once per check rather
+than a linear scan per visit, and each visit's name bytes are charged before
+the lookup. A duplicated rule name keeps its first declaration, preserving the
+behaviour the characterization suite pins; `POL-RULE-PRECEDENCE` records that
+disagreement with lowering and defers its removal.
+
 ## 13. Rejected alternatives
 
 1. **Standalone YAML checker.** A checker that only reads YAML cannot
