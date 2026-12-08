@@ -154,6 +154,46 @@ fn incomplete_evidence_never_supports_a_negative_verdict() {
 }
 
 #[test]
+fn discarded_lines_never_support_an_absence_verdict() {
+    let discarded_line = Evidence {
+        counters: Counters {
+            admission_wait_events: 3,
+            oversized_lines: 1,
+            ..Counters::default()
+        },
+        artefacts: ArtefactCounts {
+            baseline: 100,
+            observed: 100,
+            complete: true,
+        },
+        output_complete: true,
+    };
+    assert_eq!(
+        classify(Phase::Finished, Some(Outcome::Failure), &discarded_line),
+        Classification::Unknown,
+        "a discarded line could have hidden the only Compiling marker"
+    );
+    let discarded_with_progress = Evidence {
+        counters: Counters {
+            admission_wait_events: 3,
+            compiling_lines: 1,
+            oversized_lines: 1,
+            ..Counters::default()
+        },
+        ..discarded_line
+    };
+    assert_eq!(
+        classify(
+            Phase::Finished,
+            Some(Outcome::Failure),
+            &discarded_with_progress
+        ),
+        Classification::Compiling,
+        "retained progress still wins over a discarded line"
+    );
+}
+
+#[test]
 fn the_first_reported_run_is_classified_as_compiling() {
     let mut counters = Counters::default();
     for _ in 0..372 {

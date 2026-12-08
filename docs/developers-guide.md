@@ -9742,11 +9742,14 @@ Read the summary's `classification` as an observation, not a cause:
   ended.
 - `no-progress-observed` — no progress and no admission wait was seen. The
   result is inconclusive.
-- `unknown` — the artefact sample was truncated, the record was unfinished
+- `unknown` — the artefact sample was truncated, an overlong line was
+  discarded, an output stream did not reach EOF, the record was unfinished
   while Nextest reported success, or the record and Nextest's status disagree.
 
-`record=unavailable` means the record was missing, stale, or malformed; the
-summary does not invent a classification for it. The
+When the record and Nextest's status disagree, the summary's printed
+`classification` is `unknown` and `recorded_classification` preserves the
+record's own value. `record=unavailable` means the record was missing, stale,
+or malformed; the summary does not invent a classification for it. The
 `build-limits[summary-time]` lines describe the host after the run, not during
 it.
 

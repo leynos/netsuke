@@ -102,8 +102,8 @@ parsed=$(
             line = $0
             trimmed = trim(line)
             if (trimmed != "") {
-                if (!started) {
-                    started = 1
+                if (!document_started) {
+                    document_started = 1
                     if (trimmed != "{") structure_bad = 1
                 }
                 last = trimmed
@@ -190,7 +190,7 @@ parsed=$(
             }
         }
         END {
-            if (!started || structure_bad || last != "}" || type_bad) exit 1
+            if (!document_started || structure_bad || last != "}" || type_bad) exit 1
             if (schema != "netsuke.kani-prewarm/1") exit 1
             if (phase != "running" && phase != "finished") exit 1
             if (outcome != "success" && outcome != "failure" && outcome != "null") exit 1
@@ -253,7 +253,7 @@ else
     fi
 fi
 
-emit "record=available schema=$schema phase=$phase outcome=$outcome classification=$classification admission_waits=$admission peak_queue_depth=$peak lock_waits=$lock compiling_lines=$compiling artefacts_baseline=$baseline artefacts_observed=$observed artefacts_completed=$completed artefacts_complete=$complete elapsed_seconds=$elapsed exit_status=$exit_status nextest_status=$status"
+emit "record=available schema=$schema phase=$phase outcome=$outcome classification=$effective recorded_classification=$classification admission_waits=$admission peak_queue_depth=$peak lock_waits=$lock compiling_lines=$compiling artefacts_baseline=$baseline artefacts_observed=$observed artefacts_completed=$completed artefacts_complete=$complete elapsed_seconds=$elapsed exit_status=$exit_status nextest_status=$status"
 
 case "$effective" in
     already-warm)

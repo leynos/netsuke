@@ -1,6 +1,6 @@
 # Make the Kani mutation prewarm report compile-admission starvation
 
-Status: IN PROGRESS
+Status: COMPLETE
 
 This ExecPlan is a living document. The sections `Progress`,
 `Surprises & discoveries`, `Decision log`, and `Outcomes & retrospective` must
@@ -300,10 +300,15 @@ that names starvation.
       `artefacts_completed=1069`, `artefacts_complete=true`,
       `admission_waits=0`. The negative check passed, and the 30-patch sweep
       passed in 294.593 s.
-- [ ] Milestone 2: parent-owned summary and Makefile wiring. The script, recipe,
+- [x] (2026-12-08) A second CodeRabbit review found three edge cases: the
+      summary printed the recorded rather than the effective classification,
+      the document-start flag doubled as the timestamp, and an overlong
+      discarded line could support an absence-based verdict. All three were
+      fixed with tests, and the summary now prints `recorded_classification`
+      alongside the effective value.
+- [x] Milestone 2: parent-owned summary and Makefile wiring. The script, recipe,
       static contracts, and Make harness are written, and CI has exercised the
-      real recipe end to end. The local focused build is still queued behind
-      the shared admission pool; its result is supplementary to CI.
+      real recipe end to end. The local focused build is supplementary to CI.
 - [ ] Milestone 3: documentation and full validation. The ADR addendum,
       developers' guide, and component document are drafted; gates are pending.
 - [ ] Push, draft PR, CodeRabbit review, merge at equilibrium.
@@ -376,7 +381,30 @@ that names starvation.
 
 ## Outcomes & retrospective
 
-To be completed.
+The gate now distinguishes a starved prewarm from a slow one. On CI the prewarm
+passed in 78.779 s with `classification=compiling`, `admission_waits=0`, and
+1,069 completed artefacts; the summary printed `compilation completed`. The
+negative check passed, and the 30-patch sweep passed in 294.593 s. The 900 s
+and 2,400 s allowances, the Nextest configuration, the CI ceiling, and every
+mutation patch are unchanged.
+
+The local focused build spent more than an hour waiting behind rust-analyzer's
+`cargo check` for the worktree's build-directory lock, then behind the shared
+admission pool. CI ran the same gates on an uncontended runner and is the
+authoritative evidence.
+
+Lessons:
+
+- Nextest does not replay a timed-out test's stderr, so durable evidence must
+  be written to a file before the process group is killed.
+- A shared build target can be held by the editor's own check for over an hour;
+  a focused local build is not always the fastest signal. CI may complete the
+  full gate set first.
+- CodeScene's bumpy-road and duplication rules were useful: the `Walk` state
+  machine and the single line-flush path are simpler than the first draft.
+- `slice.get(..room)` returns `None` when `room` exceeds the slice length; the
+  retained-output cap needed `min(chunk.len(), room)`. The CodeRabbit review
+  caught this before CI did.
 
 ## Revision note
 

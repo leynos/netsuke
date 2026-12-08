@@ -180,14 +180,14 @@ pub(super) const fn classify(
 /// Progress evidence wins, because a compiled unit or a `Compiling` line
 /// cannot be explained by a starved queue. Only after that does incomplete
 /// evidence force `unknown`; starvation needs complete artefacts, complete
-/// output, and at least one observed admission wait. A stream that failed or
-/// did not reach EOF could have hidden the progress that would refute
-/// starvation.
+/// output, no discarded line, and at least one observed admission wait. A
+/// stream that failed or did not reach EOF, or an overlong line that was
+/// discarded, could have hidden the progress that would refute starvation.
 const fn classify_unfinished(evidence: &Evidence) -> Classification {
     if evidence.shows_progress() {
         return Classification::Compiling;
     }
-    if !evidence.artefacts.complete || !evidence.output_complete {
+    if !absence_is_reliable(evidence) {
         return Classification::Unknown;
     }
     if evidence.counters.admission_wait_events > 0 {
@@ -202,11 +202,22 @@ const fn classify_success(evidence: &Evidence) -> Classification {
     if evidence.shows_progress() {
         return Classification::Compiling;
     }
-    if evidence.artefacts.complete && evidence.output_complete {
+    if absence_is_reliable(evidence) {
         Classification::AlreadyWarm
     } else {
         Classification::Unknown
     }
+}
+
+/// Whether the absence of progress can be trusted.
+///
+/// Both artefact samples must be complete, both output streams must have
+/// reached EOF, and no overlong line may have been discarded. Any of those
+/// gaps could have hidden a `Compiling` line or a new artefact.
+const fn absence_is_reliable(evidence: &Evidence) -> bool {
+    evidence.artefacts.complete
+        && evidence.output_complete
+        && evidence.counters.oversized_lines == 0
 }
 
 /// Bounded run metadata shared by every publication.
