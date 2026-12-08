@@ -1,24 +1,28 @@
-//! Fast tests for the observer's bounded buffers, publication, and child I/O.
+//! Fast tests for the observer's bounded buffers and child I/O.
 //!
 //! These run in the ordinary suite, unlike the ignored prewarm they support.
 //! They establish that a long line cannot grow the buffer without bound, that
-//! publication replaces the record atomically, that artefact sampling reports
-//! its own incompleteness, and that both child streams are drained before the
-//! failure text is produced.
+//! both child streams are drained, and that a failure still produces the
+//! retained output. Publication and artefact sampling have their own test
+//! modules so each boundary is exercised where it lives.
 
 #[cfg(unix)]
 use std::process::Command;
 #[cfg(unix)]
 use std::time::Duration;
 
-use anyhow::{Context, Result, ensure};
+#[cfg(unix)]
+use anyhow::ensure;
+use anyhow::{Context, Result};
 use camino::Utf8Path;
 use cap_std::{ambient_authority, fs_utf8::Dir};
 use serde_json::Value;
 
-use super::artefacts::{ArtefactLimits, sample};
-use super::capture::{CapturedLine, Counters, MAX_LINE_BYTES, RETAINED_BYTES, StreamCapture};
-use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext, publish};
+#[cfg(unix)]
+use super::artefacts::ArtefactLimits;
+use super::capture::{CapturedLine, MAX_LINE_BYTES, RETAINED_BYTES, StreamCapture};
+#[cfg(unix)]
+use super::test_support::FIXED_CLOCK;
 #[cfg(unix)]
 use super::{ObserverConfig, run_observed};
 
@@ -39,13 +43,6 @@ fn read_json(path: &Utf8Path) -> Result<Value> {
     serde_json::from_str(&text).context("record is valid JSON")
 }
 
-/// Count the entries beside a record, catching leftover temporary files.
-fn entry_count(path: &Utf8Path) -> Result<usize> {
-    let parent = path.parent().context("record path has a parent")?;
-    let directory = Dir::open_ambient_dir(parent, ambient_authority())?;
-    Ok(directory.entries()?.count())
-}
-
 /// A configuration with short intervals so the tests stay fast.
 #[cfg(unix)]
 const fn test_config(
@@ -59,6 +56,7 @@ const fn test_config(
         heartbeat_interval: Duration::from_millis(20),
         eof_wait: Duration::from_secs(5),
         artefact_limits: ArtefactLimits::DEFAULT,
+        clock: FIXED_CLOCK,
     }
 }
 
@@ -111,104 +109,6 @@ fn split_and_unterminated_lines_are_assembled() {
     );
 }
 
-#[test]
-fn records_are_replaced_atomically() -> Result<()> {
-    let temp = tempfile::tempdir()?;
-    let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
-    let path = directory.join("record.json");
-    let context = RecordContext {
-        pid: 1,
-        started_unix_seconds: 10,
-        updated_unix_seconds: 20,
-        elapsed_seconds: 10,
-        exit_status: None,
-    };
-    let evidence = Evidence {
-        counters: Counters::default(),
-        artefacts: ArtefactCounts {
-            baseline: 0,
-            observed: 0,
-            complete: true,
-        },
-        output_complete: true,
-    };
-
-    let running = Record::new(context, Phase::Running, None, &evidence);
-    publish(&path, &running)?;
-    let finished = Record::new(
-        RecordContext {
-            updated_unix_seconds: 30,
-            elapsed_seconds: 20,
-            ..context
-        },
-        Phase::Finished,
-        Some(Outcome::Success),
-        &evidence,
-    );
-    publish(&path, &finished)?;
-
-    let value = read_json(&path)?;
-    ensure!(
-        value.get("schema").and_then(Value::as_str) == Some("netsuke.kani-prewarm/1"),
-        "the versioned header must be present, got {value}"
-    );
-    ensure!(
-        value.get("phase").and_then(Value::as_str) == Some("finished"),
-        "the second publication must replace the first, got {value}"
-    );
-    ensure!(
-        entry_count(&path)? == 1,
-        "an atomic publication must leave no temporary file behind"
-    );
-    Ok(())
-}
-
-#[test]
-fn artefact_sampling_counts_only_deps_files() -> Result<()> {
-    let temp = tempfile::tempdir()?;
-    let root = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
-    let directory = Dir::open_ambient_dir(root, ambient_authority())?;
-    directory.create_dir_all("debug/deps")?;
-    directory.create_dir_all("debug/build/out")?;
-    directory.write("debug/deps/a.rlib", b"a")?;
-    directory.write("debug/deps/b.rmeta", b"b")?;
-    directory.write("debug/build/out/generated", b"generated")?;
-    directory.write("debug/unrelated", b"unrelated")?;
-
-    let observed = sample(root, ArtefactLimits::DEFAULT);
-    ensure!(
-        observed.files == 2,
-        "only files directly inside deps are artefacts, got {}",
-        observed.files
-    );
-    ensure!(observed.complete, "the whole small tree was sampled");
-
-    let bounded = sample(
-        root,
-        ArtefactLimits {
-            max_entries: 1,
-            max_depth: 6,
-        },
-    );
-    ensure!(
-        !bounded.complete,
-        "a walk stopped at its entry cap must report incompleteness"
-    );
-
-    let shallow = sample(
-        root,
-        ArtefactLimits {
-            max_entries: 50_000,
-            max_depth: 0,
-        },
-    );
-    ensure!(
-        !shallow.complete,
-        "a walk that cannot enter a directory must report incompleteness"
-    );
-    Ok(())
-}
-
 #[cfg(unix)]
 #[test]
 fn a_child_is_drained_on_both_streams() -> Result<()> {
@@ -224,10 +124,10 @@ fn a_child_is_drained_on_both_streams() -> Result<()> {
     ]);
     let config = test_config(record_path.clone(), directory.join("target"));
 
-    let failure = run_observed(&mut command, &config)?;
+    let observed = run_observed(&mut command, &config)?;
 
     ensure!(
-        failure.is_none(),
+        observed.failure_text.is_none(),
         "a zero exit must not be reported as a compile failure"
     );
     let value = read_json(&record_path)?;
@@ -263,44 +163,6 @@ fn a_child_is_drained_on_both_streams() -> Result<()> {
 
 #[cfg(unix)]
 #[test]
-fn a_running_record_is_published_while_the_child_lives() -> Result<()> {
-    let temp = tempfile::tempdir()?;
-    let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
-    let record_path = directory.join("record.json");
-    let snapshot_path = directory.join("snapshot.json");
-    let script = format!("sleep 0.5; cp '{record_path}' '{snapshot_path}'; exit 0");
-    let mut command = Command::new("sh");
-    command.args(["-c", script.as_str()]);
-    let config = ObserverConfig {
-        record_path: Some(record_path.clone()),
-        target_dir: directory.join("target"),
-        publish_interval: Duration::from_millis(10),
-        heartbeat_interval: Duration::from_millis(20),
-        eof_wait: Duration::from_secs(5),
-        artefact_limits: ArtefactLimits::DEFAULT,
-    };
-
-    let failure = run_observed(&mut command, &config)?;
-
-    ensure!(
-        failure.is_none(),
-        "a zero exit must not be reported as a compile failure"
-    );
-    let snapshot = read_json(&snapshot_path)?;
-    ensure!(
-        snapshot.get("phase").and_then(Value::as_str) == Some("running"),
-        "the child must observe a running record while it is alive, got {snapshot}"
-    );
-    let finished = read_json(&record_path)?;
-    ensure!(
-        finished.get("phase").and_then(Value::as_str) == Some("finished"),
-        "the final record must be finished, got {finished}"
-    );
-    Ok(())
-}
-
-#[cfg(unix)]
-#[test]
 fn an_open_grandchild_pipe_makes_the_record_unknown() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
@@ -317,12 +179,13 @@ fn an_open_grandchild_pipe_makes_the_record_unknown() -> Result<()> {
         heartbeat_interval: Duration::from_millis(20),
         eof_wait: Duration::from_millis(100),
         artefact_limits: ArtefactLimits::DEFAULT,
+        clock: FIXED_CLOCK,
     };
 
-    let failure = run_observed(&mut command, &config)?;
+    let observed = run_observed(&mut command, &config)?;
 
     ensure!(
-        failure.is_none(),
+        observed.failure_text.is_none(),
         "a zero exit must not be reported as a compile failure"
     );
     let value = read_json(&record_path)?;
@@ -347,6 +210,7 @@ fn a_nonzero_exit_returns_failure_text_and_starvation() -> Result<()> {
     let config = test_config(record_path.clone(), directory.join("target"));
 
     let failure = run_observed(&mut command, &config)?
+        .failure_text
         .expect("a non-zero exit must report the drained output");
 
     ensure!(

@@ -17,25 +17,47 @@
 //! The observer installs no deadline and signals no process group. The 900 s
 //! allowance belongs to Nextest, and the observer's job is to say what the
 //! run was doing when that allowance expired.
+//!
+//! Structure, one boundary per unit: `capture` parses the streams, `artefacts`
+//! samples the target, `record` defines and classifies the evidence, `publish`
+//! persists records and returns every failure, `schedule` owns the publication
+//! thread and decides that a running-publication failure is a warning,
+//! `heartbeat` traces liveness, `summary` renders the stderr line, and
+//! `failure` formats the retained output. `config` injects the clock and record
+//! path. `run_observed` performs the final publication itself so the caller can
+//! inspect its error rather than receive a swallowed one.
 
 mod artefacts;
 mod capture;
 mod config;
+mod failure;
+mod heartbeat;
+mod publish;
 mod record;
-mod report;
+mod schedule;
+mod summary;
 
+#[cfg(test)]
+mod artefact_tests;
 #[cfg(test)]
 mod io_tests;
 #[cfg(test)]
 mod property_tests;
 #[cfg(test)]
+mod publish_tests;
+#[cfg(test)]
+mod schedule_tests;
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
 mod tests;
 
 pub(super) use self::config::{ObserverConfig, record_path_from_env};
 pub(super) use self::record::RECORD_PATH_ENV;
+pub(super) use self::summary::print_summary;
 
 use std::io;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -45,37 +67,48 @@ use anyhow::{Context, Result};
 
 use self::artefacts::sample;
 use self::capture::{Counters, StreamCapture, StreamOutcome, drain_stream};
-use self::config::{RunIdentity, unix_seconds};
-use self::report::{
-    FinalObservation, failure_text, final_record, print_summary, publish_final, spawn_publisher,
-};
+use self::config::RunIdentity;
+use self::failure::failure_text;
+use self::publish::{FinalObservation, RecordPublisher, final_record};
+use self::record::Record;
+use self::schedule::{Publisher, spawn_publisher};
 
-/// Run `command` under observation and return its failure text on failure.
+/// The result of one observed compile.
+pub(super) struct ObservedRun {
+    /// The final record, published when a path was configured.
+    pub(super) record: Record,
+    /// Failure text when the child exited non-zero.
+    pub(super) failure_text: Option<String>,
+    /// Why the final publication failed, when it did.
+    ///
+    /// A failure here is not fatal: the compile verdict and the stderr summary
+    /// remain, and the parent summary reports `record=unavailable`.
+    pub(super) publication_error: Option<anyhow::Error>,
+}
+
+/// Run `command` under observation and return its outcome.
 ///
-/// Returns `Ok(None)` when the child exits zero and `Ok(Some(text))` when it
-/// exits non-zero, matching `compile_kani_tree`: the caller reports the same
-/// failure it always has. A spawn or wait error is returned as an error.
+/// The caller prints [`ObservedRun::record`] and reports
+/// [`ObservedRun::failure_text`] as the compile failure, matching
+/// `compile_kani_tree`. A spawn or wait error is returned as an error.
 ///
 /// The child's two pipes are drained on their own threads so neither can fill
 /// and stall Cargo. A record is published every `publish_interval` while the
 /// child runs, and a final `finished` record is published after it exits. The
-/// final record is best-effort: the compile verdict is still reported if the
-/// evidence file cannot be written, and the parent summary then reports
-/// `unavailable`.
+/// final publication's error is returned in [`ObservedRun::publication_error`]
+/// rather than raised: the compile verdict is still reported when the evidence
+/// file cannot be written.
 ///
 /// # Errors
 ///
 /// Returns an error if the child cannot be spawned or waited for, or if the
-/// system clock cannot be read before the run starts.
-pub(super) fn run_observed(
-    command: &mut Command,
-    config: &ObserverConfig,
-) -> Result<Option<String>> {
+/// injected clock cannot be read before or after the run.
+pub(super) fn run_observed(command: &mut Command, config: &ObserverConfig) -> Result<ObservedRun> {
     let baseline = sample(&config.target_dir, config.artefact_limits);
     let counters = Arc::new(Mutex::new(Counters::default()));
     let stdout_capture = Arc::new(Mutex::new(StreamCapture::new()));
     let stderr_capture = Arc::new(Mutex::new(StreamCapture::new()));
-    let started = unix_seconds().context("read the clock before the observed compile")?;
+    let started = (config.clock)().context("read the clock before the observed compile")?;
     let mut child = spawn_child(command)?;
     let identity = RunIdentity {
         pid: child.id(),
@@ -83,23 +116,9 @@ pub(super) fn run_observed(
     };
     let readers = spawn_readers(&mut child, &counters, &stdout_capture, &stderr_capture)?;
     let publisher = spawn_publisher(config, Arc::clone(&counters), baseline, identity);
-    let status = match child.wait() {
-        Ok(status) => status,
-        Err(error) => {
-            publisher.stop();
-            return Err(error).context("wait for the observed Kani compile");
-        }
-    };
-    let updated = match unix_seconds() {
-        Ok(updated) => updated,
-        Err(error) => {
-            publisher.stop();
-            return Err(error);
-        }
-    };
-    publisher.stop();
+    let status = wait_for_child(&mut child, publisher)?;
+    let updated = (config.clock)()?;
     let output_complete = readers.finish(config.eof_wait);
-    let succeeded = status.success();
     let record = final_record(&FinalObservation {
         config,
         counters: &counters,
@@ -109,13 +128,22 @@ pub(super) fn run_observed(
         updated_unix_seconds: updated,
         output_complete,
     });
-    publish_final(config.record_path.as_deref(), &record);
-    print_summary(&record);
-    if succeeded {
-        Ok(None)
-    } else {
-        Ok(Some(failure_text(&stdout_capture, &stderr_capture)))
-    }
+    let publication_error = RecordPublisher::from_config(config)
+        .publish_final(&record)
+        .err();
+    let failure_text = (!status.success()).then(|| failure_text(&stdout_capture, &stderr_capture));
+    Ok(ObservedRun {
+        record,
+        failure_text,
+        publication_error,
+    })
+}
+
+/// Wait for the child, stopping the publisher whichever way the wait ends.
+fn wait_for_child(child: &mut Child, publisher: Publisher) -> Result<ExitStatus> {
+    let status = child.wait();
+    publisher.stop();
+    status.context("wait for the observed Kani compile")
 }
 
 /// Spawn the child with both streams piped for observation.

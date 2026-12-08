@@ -29,6 +29,10 @@
 # and the direct script tests do this so the 300 s staleness boundary is
 # deterministic; production leaves it unset and uses `date`.
 #
+# Set KANI_PREWARM_STATUS_CMD to override the summary-time host command. The
+# direct script tests use it so the snapshot boundary has an injected command;
+# production leaves it unset and probes `build-limits-status`.
+#
 # Outcomes:
 #   record=available   The record parsed; the observation line classifies it.
 #   record=unavailable The record is missing, stale, clock-less, or malformed.
@@ -47,13 +51,20 @@ emit() {
 
 # Print a bounded snapshot of the host's admission state at summary time.
 #
-# This is labelled with its provenance because it describes the host now, not
-# the host during the observed run. It is read-only and bounded by `timeout`;
-# when either tool is absent the snapshot is omitted rather than run unbounded.
+# This is the script's only process execution, and `main` calls it after the
+# record has been parsed, classified, and rendered, so the query path itself
+# stays free of process execution. The command is injectable for tests; the
+# production default probes `build-limits-status`.
+#
+# The snapshot is labelled with its provenance because it describes the host
+# now, not the host during the observed run. It is read-only and bounded by
+# `timeout`; when either tool is absent the snapshot is omitted rather than run
+# unbounded.
 snapshot() {
+    status_cmd=${KANI_PREWARM_STATUS_CMD:-build-limits-status}
     if command -v timeout >/dev/null 2>&1 &&
-        command -v build-limits-status >/dev/null 2>&1; then
-        timeout 5 build-limits-status 2>&1 |
+        command -v "$status_cmd" >/dev/null 2>&1; then
+        timeout 5 "$status_cmd" 2>&1 |
             awk -v prefix="$PROGRAM" \
                 'NR <= 5 { printf "%s: build-limits[summary-time] %s\n", prefix, substr($0, 1, 200) }'
     fi

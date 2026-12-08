@@ -62,7 +62,16 @@ pub(super) fn sample(target: &Utf8Path, limits: ArtefactLimits) -> ArtefactSampl
     match Dir::open_ambient_dir(target, ambient_authority()) {
         Ok(directory) => walk.visit(&directory, 0, false),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(_) => walk.state.complete = false,
+        Err(error) => {
+            // `complete = false` is the explicit API signal; the kind is kept
+            // for diagnostics rather than discarded.
+            tracing::debug!(
+                failure_kind = "artefact_sample",
+                error = %error,
+                "the artefact sample could not open the target directory"
+            );
+            walk.state.complete = false;
+        }
     }
     walk.state.into_sample()
 }

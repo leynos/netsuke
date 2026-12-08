@@ -1,13 +1,8 @@
 //! Behavioural tests for the Kani prewarm summary script.
 //!
 //! The Make harness proves the recipe survives a real `make`; these tests
-//! drive `scripts/kani-prewarm-summary.sh` directly at its own boundary. They
-//! cover the branches the recipe cannot cheaply produce: a record that
-//! disagrees with Nextest's status, a running record with a zero status, the
-//! `already-warm` and `no-progress-observed` observations, and the parser's
-//! schema and JSON-type rejection, the 300 s staleness boundary, and a
-//! failed clock read. The clock is injected with `KANI_PREWARM_NOW` so the
-//! staleness tests are deterministic.
+//! drive `scripts/kani-prewarm-summary.sh` directly, with the clock and the
+//! summary-time command injected so every branch stays deterministic.
 
 #![cfg(all(unix, target_os = "linux"))]
 
@@ -97,6 +92,8 @@ struct Invocation<'a> {
     status: &'a str,
     /// The injected clock, or `None` for the system clock.
     now: Option<&'a str>,
+    /// The injected summary-time command, or `None` for the production probe.
+    status_cmd: Option<&'a str>,
 }
 
 /// Run the summary script with the sandbox as its entire environment.
@@ -112,6 +109,9 @@ fn run_summary(sandbox: &Sandbox, invocation: &Invocation<'_>) -> Result<String>
         .env("HOME", sandbox.home().as_std_path());
     if let Some(now) = invocation.now {
         command.env("KANI_PREWARM_NOW", now);
+    }
+    if let Some(status_cmd) = invocation.status_cmd {
+        command.env("KANI_PREWARM_STATUS_CMD", status_cmd);
     }
     let output = command
         .arg("scripts/kani-prewarm-summary.sh")
@@ -142,6 +142,7 @@ fn summarise(request: &SummaryRequest<'_>) -> Result<String> {
             record: &path,
             status: request.status,
             now: request.now,
+            status_cmd: None,
         },
     )
 }
@@ -303,6 +304,7 @@ fn a_missing_record_is_unavailable() -> Result<()> {
             record: &missing,
             status: "100",
             now: Some(FIXED_NOW_TEXT),
+            status_cmd: None,
         },
     )?;
 
@@ -362,12 +364,36 @@ fn a_failed_clock_read_is_reported() -> Result<()> {
             record: &path,
             status: "100",
             now: None,
+            status_cmd: None,
         },
     )?;
 
     ensure!(
         text.contains("record=unavailable reason=clock"),
         "a failed clock read must be reported, got: {text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_injected_status_command_supplies_the_snapshot() -> Result<()> {
+    let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
+    let (sandbox, path) = sandbox_with_record(&text)?;
+    sandbox.write_fake(
+        &sandbox.bin(),
+        "fake-status",
+        "printf 'capacity 2, healthy\\n'",
+    )?;
+    let invocation = Invocation {
+        record: &path,
+        status: "0",
+        now: Some(FIXED_NOW_TEXT),
+        status_cmd: Some("fake-status"),
+    };
+    let text = run_summary(&sandbox, &invocation)?;
+    ensure!(
+        text.contains("build-limits[summary-time] capacity 2, healthy"),
+        "the injected command must supply the snapshot, got: {text}"
     );
     Ok(())
 }

@@ -32,9 +32,24 @@ pub(super) const SCHEMA: &str = "netsuke.kani-prewarm/1";
 /// inherits it.
 pub(crate) const RECORD_PATH_ENV: &str = "NETSUKE_KANI_PREWARM_RECORD";
 
-/// Publication counter, so concurrent or rapid writes use distinct temporary
-/// files even within one second and one process.
-static PUBLICATION: AtomicU64 = AtomicU64::new(0);
+/// Process-global sequence for temporary publication names.
+///
+/// Two publications can replace the same record within one second, so the
+/// temporary name needs a value that is unique beyond the process id and the
+/// second. The counter is deliberately isolated in a named type: it is the
+/// observer's only process-global mutable state, it holds no record content,
+/// and the classifier never reads it.
+struct PublicationSequence(AtomicU64);
+
+impl PublicationSequence {
+    /// Return the next sequence value.
+    fn next(&self) -> u64 {
+        self.0.fetch_add(1, Ordering::Relaxed)
+    }
+}
+
+/// The observer's only process-global mutable state.
+static PUBLICATIONS: PublicationSequence = PublicationSequence(AtomicU64::new(0));
 
 /// Which part of its life the observed run was in at publication time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -237,7 +252,7 @@ pub(super) struct RecordContext {
 
 /// The serialized record. Field order is the JSON field order.
 #[derive(Debug, Serialize)]
-pub(super) struct Record {
+pub(crate) struct Record {
     /// Versioned schema identifier.
     pub(super) schema: &'static str,
     /// Whether the observed child was still running.
@@ -324,7 +339,7 @@ pub(super) fn publish(path: &Utf8Path, record: &Record) -> Result<()> {
     let file_name = path.file_name().context("record path has no file name")?;
     let parent = Dir::open_ambient_dir(directory, ambient_authority())
         .with_context(|| format!("open record directory {directory}"))?;
-    let sequence = PUBLICATION.fetch_add(1, Ordering::Relaxed);
+    let sequence = PUBLICATIONS.next();
     let temporary = format!(".{file_name}.tmp.{}.{sequence}", std::process::id());
     let json = serde_json::to_vec_pretty(record).context("serialize the prewarm record")?;
     if let Err(error) = parent.write(&temporary, &json) {

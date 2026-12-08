@@ -15,7 +15,7 @@ use mockable::Env;
 use super::artefacts::ArtefactLimits;
 use super::record::RECORD_PATH_ENV;
 
-/// Timing and paths for one observed prewarm.
+/// Timing, paths, and the clock for one observed prewarm.
 pub(crate) struct ObserverConfig {
     /// Where to publish the record, or `None` to only report on stderr.
     pub(super) record_path: Option<Utf8PathBuf>,
@@ -29,6 +29,12 @@ pub(crate) struct ObserverConfig {
     pub(super) eof_wait: Duration,
     /// Limits for one artefact sample.
     pub(super) artefact_limits: ArtefactLimits,
+    /// Reads the current Unix time in whole seconds.
+    ///
+    /// A function pointer keeps the seam injectable without capturing state;
+    /// production installs [`unix_seconds`], and tests install a deterministic
+    /// clock so `started`, `updated`, and `elapsed` are checkable.
+    pub(super) clock: fn() -> Result<u64>,
 }
 
 impl ObserverConfig {
@@ -45,6 +51,7 @@ impl ObserverConfig {
             heartbeat_interval: Duration::from_secs(60),
             eof_wait: Duration::from_secs(5),
             artefact_limits: ArtefactLimits::DEFAULT,
+            clock: unix_seconds,
         }
     }
 }
@@ -70,10 +77,21 @@ pub(super) struct RunIdentity {
 /// the caller did not ask for.
 #[must_use]
 pub(crate) fn record_path_from_env(env: &impl Env) -> Option<Utf8PathBuf> {
-    env.raw(RECORD_PATH_ENV)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .map(Utf8PathBuf::from)
+    match env.raw(RECORD_PATH_ENV) {
+        Ok(value) if !value.trim().is_empty() => Some(Utf8PathBuf::from(value)),
+        Ok(_) => None,
+        Err(error) => {
+            // A value the injected reader cannot render cannot name a path we
+            // can write. Treat it like an absent variable, but keep the reason
+            // diagnosable rather than discarding it silently.
+            tracing::debug!(
+                failure_kind = "record_path_not_read",
+                error = %error,
+                "ignoring an unreadable prewarm record path"
+            );
+            None
+        }
+    }
 }
 
 /// Read the current Unix time in whole seconds.

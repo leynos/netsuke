@@ -1,0 +1,118 @@
+//! Schedule running-record publication on a background thread.
+//!
+//! The scheduler owns the thread, its stop channel, and the publication and
+//! heartbeat cadences. It is also the place that decides a running-publication
+//! failure is a warning rather than fatal: the observation must continue, and
+//! the final record and the parent summary report what evidence remains.
+//!
+//! The final publication is not scheduled here. The caller performs it after
+//! the child exits and can inspect its error, so the last write's fallibility
+//! stays visible outside the thread.
+
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use super::artefacts::ArtefactSample;
+use super::capture::Counters;
+use super::config::{ObserverConfig, RunIdentity};
+use super::heartbeat::Heartbeat;
+use super::publish::RecordPublisher;
+
+/// A running publication thread and the channel that stops it.
+pub(super) struct Publisher {
+    /// Sends the stop message.
+    stop: mpsc::Sender<()>,
+    /// The publication thread.
+    handle: thread::JoinHandle<()>,
+}
+
+impl Publisher {
+    /// Stop publication and wait for the thread to finish.
+    pub(super) fn stop(self) {
+        if self.stop.send(()).is_err() {
+            tracing::warn!(
+                failure_kind = "publisher_stopped",
+                "the prewarm publisher had already stopped"
+            );
+        }
+        if self.handle.join().is_err() {
+            tracing::warn!(
+                failure_kind = "publisher_panicked",
+                "the prewarm publisher panicked"
+            );
+        }
+    }
+}
+
+/// Spawn the publication thread with owned copies of everything it needs.
+#[must_use]
+pub(super) fn spawn_publisher(
+    config: &ObserverConfig,
+    counters: Arc<Mutex<Counters>>,
+    baseline: ArtefactSample,
+    identity: RunIdentity,
+) -> Publisher {
+    let publisher = RecordPublisher::from_config(config);
+    let publish_interval = config.publish_interval;
+    let heartbeat = Heartbeat::new(config.heartbeat_interval);
+    let (stop, stop_rx) = mpsc::channel();
+    let handle = thread::spawn(move || {
+        let mut state = PublishState {
+            publisher,
+            counters,
+            baseline,
+            identity,
+            publish_interval,
+            heartbeat,
+        };
+        publish_loop(&mut state, &stop_rx);
+    });
+    Publisher { stop, handle }
+}
+
+/// State the publication thread needs for each running record.
+struct PublishState {
+    /// Persists running records.
+    publisher: RecordPublisher,
+    /// Counters shared with both reader threads.
+    counters: Arc<Mutex<Counters>>,
+    /// Artefact sample taken before the child started.
+    baseline: ArtefactSample,
+    /// Identity of the observed run.
+    identity: RunIdentity,
+    /// How often a running record is published.
+    publish_interval: Duration,
+    /// Heartbeat cadence and the last event time.
+    heartbeat: Heartbeat,
+}
+
+impl PublishState {
+    /// Publish one running record, reporting a failure without stopping.
+    fn publish_running(&self) {
+        if let Err(error) =
+            self.publisher
+                .publish_running(&self.counters, self.baseline, self.identity)
+        {
+            tracing::warn!(
+                failure_kind = "record_publication",
+                error = %error,
+                "could not publish the running prewarm record"
+            );
+        }
+    }
+}
+
+/// Publish running records until the observer stops the loop.
+fn publish_loop(state: &mut PublishState, stop: &Receiver<()>) {
+    loop {
+        match stop.recv_timeout(state.publish_interval) {
+            Ok(()) | Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => {
+                state.publish_running();
+                state.heartbeat.maybe_emit(&state.counters);
+            }
+        }
+    }
+}

@@ -323,6 +323,22 @@ that names starvation.
       reads `KANI_PREWARM_NOW` and reports a failed clock read as
       `record=unavailable reason=clock`, and the classifier and capture each
       have a `proptest` property.
+- [x] (2026-12-08) The final lint round repaired three Clippy findings in the
+      property tests, two shadowed bindings and a missing lifetime in the
+      summary tests, and two predicates over Whitaker's
+      `conditional_max_n_branches` limit. CI on `db23b6092` is fully green:
+      the prewarm and negative check passed in 70.142 s and 9.326 s, the
+      summary read `classification=compiling`, `admission_waits=0`, and 1,069
+      completed artefacts, and the 30-patch sweep passed in 217.551 s.
+- [x] (2026-12-08) CodeRabbit's Unit Architecture check required one reason to
+      change per unit. `report.rs` was split into `publish`, `schedule`,
+      `heartbeat`, `summary`, and `failure`; `publish_running` and
+      `publish_final` now return `Result`; `ObserverConfig` carries a clock
+      function pointer; the publication counter is a documented named type;
+      the summary's status command is injected through
+      `KANI_PREWARM_STATUS_CMD`; and the tests are split by boundary. The
+      stderr summary moved to the caller, and the final publication's error is
+      returned in `ObservedRun`.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -398,6 +414,23 @@ that names starvation.
   test is a larger change that would alter the prewarm/sweep split; re-deriving
   the allowance needs a new uncontended measurement. Both remain documented
   options, not this change.
+- **Return publication failures; warn at the scheduler.** The publisher owns
+  persistence and returns every error. The scheduler decides a running-record
+  failure is a warning so observation continues, while `ObservedRun` carries
+  the final publication's error to the caller. A missing record therefore stays
+  visible as `record=unavailable`, not as a silent `()`.
+- **Inject the observer clock too.** The summary already had
+  `KANI_PREWARM_NOW`; `ObserverConfig::clock` is the Rust-side equivalent. A
+  function pointer keeps the seam capture-free and lets `started`, `updated`,
+  and `elapsed` be asserted deterministically.
+- **Isolate the publication counter.** Temporary names still need a value
+  unique beyond the process id and second. `PublicationSequence` names and
+  documents that process-global state; it holds no record content, and the
+  classifier never reads it.
+- **Inject the summary-time command.** `KANI_PREWARM_STATUS_CMD` follows the
+  clock seam. `snapshot` remains the script's only process execution and runs
+  after the record is parsed, classified, and rendered, so the query path stays
+  process-free.
 
 ## Outcomes & retrospective
 
@@ -409,10 +442,19 @@ and negative check passed in 86.091 s with
 and 2,400 s allowances, the Nextest configuration, the CI ceiling, and every
 mutation patch are unchanged.
 
+On the later green head `db23b6092` the prewarm and negative check passed in
+70.142 s and 9.326 s, the summary again read `classification=compiling` with
+`admission_waits=0` and 1,069 completed artefacts, and the sweep passed in
+217.551 s. The Unit Architecture review then required a publisher that returns
+its failures, an injectable observer clock, one reason to change per module,
+a named publication counter, and an injectable summary-time command; those
+changes are recorded above and leave the observable behaviour unchanged.
+
 The local focused build spent more than an hour waiting behind rust-analyzer's
 `cargo check` for the worktree's build-directory lock, then behind the shared
-admission pool. CI ran the same gates on an uncontended runner and is the
-authoritative evidence.
+admission pool; a later focused run was stopped at its 30-minute background
+limit before it reached the tests. CI ran the same gates on an uncontended
+runner and is the authoritative evidence.
 
 Lessons:
 
@@ -441,3 +483,8 @@ one remaining delivery action.
 Revision, 2026-12-08 (second). Adds the live running-publication test, the
 injected summary clock with an explicit clock-failure outcome, and the
 classifier property test requested by CodeRabbit's hosted pre-merge checks.
+
+Revision, 2026-12-08 (third). Records the final green CI evidence, the lint
+repairs, and the Unit Architecture split: publisher, scheduler, heartbeat,
+summary, and failure units; returned publication failures; the observer clock
+seam; the named publication counter; and the injectable summary-time command.
