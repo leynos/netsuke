@@ -6,7 +6,7 @@
 
 /// One file-reading filter, addressed through the template call it registers.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct FilterCase {
+pub(crate) struct FilterCase {
     /// Registered filter name, which also names each rendered template.
     pub(super) name: &'static str,
     /// Positional arguments the filter requires, without the parentheses.
@@ -58,7 +58,7 @@ impl FilterCase {
 }
 
 /// The `contents` filter, which renders UTF-8 text.
-pub(super) const CONTENTS: FilterCase = FilterCase {
+pub(crate) const CONTENTS: FilterCase = FilterCase {
     name: "contents",
     positional: "",
     followed: "data",
@@ -69,7 +69,7 @@ pub(super) const CONTENTS: FilterCase = FilterCase {
 };
 
 /// The `linecount` filter, which counts lines in UTF-8 text.
-pub(super) const LINECOUNT: FilterCase = FilterCase {
+pub(crate) const LINECOUNT: FilterCase = FilterCase {
     name: "linecount",
     positional: "",
     followed: "1",
@@ -80,7 +80,7 @@ pub(super) const LINECOUNT: FilterCase = FilterCase {
 };
 
 /// The `hash` filter, which hashes raw bytes with the default algorithm.
-pub(super) const HASH: FilterCase = FilterCase {
+pub(crate) const HASH: FilterCase = FilterCase {
     name: "hash",
     positional: "'sha256'",
     followed: "3a6eb0790f39ac87c94f3856b2dd2c5d110e6811602261a9a923d3bb23adc8b7",
@@ -91,7 +91,7 @@ pub(super) const HASH: FilterCase = FilterCase {
 };
 
 /// The `digest` filter, which renders the requested prefix of a hash.
-pub(super) const DIGEST: FilterCase = FilterCase {
+pub(crate) const DIGEST: FilterCase = FilterCase {
     name: "digest",
     positional: "8, 'sha256'",
     followed: "3a6eb079",
