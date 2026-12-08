@@ -8,21 +8,14 @@
 //! would admit a value whose hash traversal still visits both occurrences.
 
 use std::{
-    cmp::Ordering,
     collections::hash_map::DefaultHasher,
-    hash::Hash,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering as AtomicOrdering},
-    },
+    hash::{Hash, Hasher},
+    sync::{Arc, atomic::Ordering as AtomicOrdering},
 };
 
 use anyhow::{Result, ensure};
 use indexmap::IndexMap;
-use minijinja::{
-    Error, ErrorKind, context,
-    value::{DynObject, Object, ObjectRepr, Value},
-};
+use minijinja::{Error, ErrorKind, context, value::Value};
 use rstest::rstest;
 
 use super::{CollectionFilter, KeyBudget, KeyLimits};
@@ -260,12 +253,14 @@ fn apply_filter(
 fn cumulative_byte_charges_span_duplicate_candidates(
     #[case] filter: CollectionFilter,
 ) -> Result<()> {
-    let limits = KeyLimits::for_test(100, 8, 8);
     let exact = byte_subject(filter, "abcd", "abcd");
-    apply_filter(filter, &exact, limits).expect("two four-byte keys fit exactly");
+    apply_filter(filter, &exact, KeyLimits::for_test(100, 8, 8))
+        .expect("two four-byte keys fit exactly");
 
-    let over = byte_subject(filter, "abcd", "abcde");
-    let err = apply_filter(filter, &over, limits).expect_err("nine bytes must be refused");
+    // The refused subject is the same duplicate pair under a seven-byte limit,
+    // so skipping the charge for a duplicate would wrongly admit it.
+    let err = apply_filter(filter, &exact, KeyLimits::for_test(100, 8, 7))
+        .expect_err("the duplicate pair must be charged twice");
     ensure!(
         err.kind() == ErrorKind::InvalidOperation,
         "the refusal should report InvalidOperation, but was {:?}",
@@ -280,54 +275,67 @@ fn cumulative_byte_charges_span_duplicate_candidates(
         message.contains(filter.name()),
         "the refusal should name the charging filter: {message}"
     );
+
+    let distinct = byte_subject(filter, "abcd", "abcde");
+    let err = apply_filter(filter, &distinct, KeyLimits::for_test(100, 8, 8))
+        .expect_err("nine bytes must be refused");
+    ensure!(
+        err.to_string().contains("bytes"),
+        "the distinct pair should be refused for its byte total: {err}"
+    );
     Ok(())
 }
 
-/// A map key that counts lookups and compares by identity.
-#[derive(Debug)]
-struct CountingKey {
-    /// Identity used to keep two fixture keys distinct.
-    id: u8,
-    /// Number of `get_value` calls made against the key.
-    lookups: Arc<AtomicUsize>,
+/// Hash one value with the default hasher.
+fn hash_of(value: &Value) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
 }
 
-impl Object for CountingKey {
-    fn repr(self: &Arc<Self>) -> ObjectRepr {
-        ObjectRepr::Plain
-    }
+#[rstest]
+fn distinct_empty_container_sequences_share_a_hash() -> Result<()> {
+    let empty_seq = Value::from(Vec::<Value>::new());
+    let empty_map = Value::from(std::collections::BTreeMap::<String, Value>::new());
+    let seq_chain = Value::from(vec![empty_seq; 3]);
+    let map_chain = Value::from(vec![empty_map; 3]);
 
-    fn custom_cmp(self: &Arc<Self>, other: &DynObject) -> Option<Ordering> {
-        Some(self.id.cmp(&other.downcast_ref::<Self>()?.id))
-    }
-
-    fn get_value(self: &Arc<Self>, _key: &Value) -> Option<Value> {
-        self.lookups.fetch_add(1, AtomicOrdering::Relaxed);
-        None
-    }
+    ensure!(
+        seq_chain != map_chain,
+        "the empty sequence and map chains must be distinct values"
+    );
+    ensure!(
+        hash_of(&seq_chain) == hash_of(&map_chain),
+        "the fixture must collide under MiniJinja's structural hash"
+    );
+    // The occurrence allowance bounds each structural hash walk. Equality
+    // comparisons between distinct keys that share a hash are outside it.
+    uniq_budget(KeyLimits::DEFAULT)
+        .admit(&seq_chain)
+        .expect("the empty-sequence chain fits the occurrence allowance");
+    uniq_budget(KeyLimits::DEFAULT)
+        .admit(&map_chain)
+        .expect("the empty-map chain fits the occurrence allowance");
+    Ok(())
 }
 
 #[rstest]
 fn hashing_a_grouped_result_does_not_look_up_stored_keys() -> Result<()> {
-    let lookups = Arc::new(AtomicUsize::new(0));
     let mut groups: IndexMap<Value, Vec<Value>> = IndexMap::new();
-    for id in 0..2 {
-        let key = Value::from_object(CountingKey {
-            id,
-            lookups: Arc::clone(&lookups),
-        });
-        groups.insert(key, vec![Value::from(id)]);
-    }
-    let grouped = Value::from_object(GroupedValues::new(groups, KeyLimits::DEFAULT));
+    groups.insert(Value::from("kind"), vec![Value::from("tool")]);
+    groups.insert(Value::from("class"), vec![Value::from("input")]);
+    let grouped = GroupedValues::new(groups, KeyLimits::DEFAULT);
+    let lookups = Arc::clone(&grouped.lookups);
+    let value = Value::from_object(grouped);
 
     let mut hasher = DefaultHasher::new();
-    grouped.hash(&mut hasher);
+    value.hash(&mut hasher);
     ensure!(
         lookups.load(AtomicOrdering::Relaxed) == 0,
-        "hashing a grouped result must not look up its stored keys"
+        "hashing a grouped result must not call get_value for stored keys"
     );
     ensure!(
-        grouped.try_iter()?.count() == 2,
+        value.try_iter()?.count() == 2,
         "the grouped result should enumerate both stored keys"
     );
     Ok(())

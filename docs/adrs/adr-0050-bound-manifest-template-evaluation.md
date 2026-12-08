@@ -472,8 +472,11 @@ Admitted keys keep `MiniJinja` equality and hashing, so order, typed keys, and
 composite keys are unchanged. The walk assumes the host enumerates stably
 between validation and hashing and cannot interrupt work inside an iterator
 factory or a single `next()` call, nor does it bound arbitrary work inside a
-custom host object's methods; the per-call allowance is not a manifest-wide CPU
-budget. These residuals and the traversal contract must be rechecked on a
+custom host object's methods. The allowance bounds structural hashing, not
+equality comparisons between distinct keys that collide in the native table;
+`MiniJinja` hashes empty sequences and empty maps identically, so equal-length
+chains of either share one hash. The per-call allowance is not a manifest-wide
+CPU budget. These residuals and the traversal contract must be rechecked on a
 `MiniJinja` upgrade.
 
 ## References

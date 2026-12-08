@@ -16,16 +16,22 @@
 //! items, and it visits a map's keys and values. Every visit is charged one
 //! occurrence, every string or byte payload is charged its length, and each
 //! value is checked against a nesting ceiling. A key that exhausts a ceiling
-//! is refused with a localized error, so the hash and equality work that
-//! follows is bounded by the same allowance. Admitted keys keep `MiniJinja`'s
-//! equality and hashing, and therefore the filters' order and typed-key
-//! behaviour.
+//! is refused with a localized error, so the structural hash work that follows
+//! is bounded by the same allowance. Equality comparisons between distinct keys
+//! that share a hash are not counted by it: `MiniJinja` hashes empty sequences
+//! and empty maps identically, so such collisions are constructible. Admitted
+//! keys keep `MiniJinja`'s equality and hashing, and therefore the filters'
+//! order and typed-key behaviour.
 //!
 //! A budget serves one filter call. The walk charges every candidate,
 //! including duplicates, so many individually small keys cannot multiply the
 //! work. It assumes stable host enumeration between validation and hashing and
-//! cannot interrupt work inside an iterator factory or a single `next` call;
-//! those residuals are recorded with the other collection bounds.
+//! cannot interrupt work inside an iterator factory or a single `next` call.
+//! The occurrence allowance also does not bound the equality comparisons a
+//! native table performs when distinct keys collide; a family of equal-length
+//! sequences built from empty sequences and maps shares one structural hash,
+//! so that comparison work remains a documented residual limitation. These
+//! residuals are recorded with the other collection bounds.
 
 use minijinja::{
     Error, ErrorKind,

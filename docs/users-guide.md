@@ -2464,11 +2464,13 @@ error. Group by a smaller attribute value when practical. These ceilings are
 separate from the `compact` and `flatten` allowances and are not configurable.
 The walk assumes a key's host object enumerates the same way on the hash pass
 as on the validation pass, and it cannot interrupt work inside a `MiniJinja`
-iterator factory or a single `next()` call. It is a per-call bound, not a
-manifest-wide CPU budget, and it does not bound arbitrary work inside a custom
-host object's methods; `MiniJinja` fuel remains the control for engine
-instructions and for repeated calls. The shared manifest budget still applies
-to every evaluation.
+iterator factory or a single `next()` call. It bounds structural hashing, not
+the equality comparisons between distinct keys that collide in the native
+table; equal-length sequences built from empty sequences and maps share one
+hash. It is a per-call bound, not a manifest-wide CPU budget, and it does not
+bound arbitrary work inside a custom host object's methods; `MiniJinja` fuel
+remains the control for engine instructions and for repeated calls. The shared
+manifest budget still applies to every evaluation.
 
 These budgets reduce, rather than eliminate, resource-exhaustion exposure. Byte
 limits are enforced before the buffer Netsuke controls accepts output, but

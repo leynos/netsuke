@@ -262,7 +262,10 @@ an `InvalidOperation` error naming the filter and the ceiling. A lookup on a
 `group_by` result is checked under the same ceilings and returns no match when
 its key is refused. The ceilings are per call, fixed, and separate from the
 `compact` and `flatten` allowances. The walk assumes stable enumeration and
-cannot interrupt work inside an iterator factory or a single `next()` call.
+cannot interrupt work inside an iterator factory or a single `next()` call. It
+bounds structural hashing, not equality comparisons between distinct keys that
+collide in the native table; equal-length sequences built from empty sequences
+and maps share one hash.
 
 The following complete manifest exercises every path and collection filter. Its
 filesystem inputs are created by the documentation test before Netsuke is run.

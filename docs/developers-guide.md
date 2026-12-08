@@ -16060,8 +16060,11 @@ its keys through `get_value`.
 The key walk assumes a host object enumerates stably between validation and
 hashing. It cannot interrupt work inside an iterator factory or a single
 `next()` call, and it does not bound arbitrary work inside a custom host
-object's methods. It is a per-call bound rather than a manifest-wide CPU
-budget. Recheck the traversal contract when the `MiniJinja` pin moves.
+object's methods. It bounds structural hashing, not equality comparisons
+between distinct keys that collide in the native table; `MiniJinja` hashes
+empty sequences and empty maps identically, so equal-length chains of either
+share one hash. It is a per-call bound rather than a manifest-wide CPU budget.
+Recheck the traversal contract when the `MiniJinja` pin moves.
 
 The translation branches must preserve typed exhaustion. A native callback
 reports its exhausted counter as `OutOfFuel`, so `evaluate_with_state`,

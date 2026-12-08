@@ -87,6 +87,10 @@ struct GroupedValues {
     string_groups: IndexMap<String, Value>,
     /// Key ceilings applied to a caller-supplied lookup key.
     key_limits: KeyLimits,
+    /// Test-only count of `get_value` calls, used to prove enumeration does
+    /// not route through lookups.
+    #[cfg(test)]
+    lookups: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl GroupedValues {
@@ -113,6 +117,8 @@ impl GroupedValues {
             groups: stored,
             string_groups,
             key_limits,
+            #[cfg(test)]
+            lookups: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         }
     }
 }
@@ -137,6 +143,9 @@ impl Object for GroupedValues {
     }
 
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        #[cfg(test)]
+        self.lookups
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut budget = KeyBudget::new(self.key_limits, CollectionFilter::GroupBy);
         budget.admit(key).ok()?;
         if let Some(name) = key.as_str()
