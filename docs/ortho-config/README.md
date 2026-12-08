@@ -6,7 +6,7 @@ as `users-guide.md` or `v0-12-0-migration-guide.md` resolves to its generated
 sibling. Links to upstream files this repository does not carry point at an
 immutable commit in [`leynos/ortho-config`][ortho-config].
 
-The pristine imports stay byte-for-byte and are never edited:
+The pristine imports are never edited here:
 
 - [`../ortho-config-users-guide.md`](../ortho-config-users-guide.md) is
   upstream `docs/users-guide.md` at tag `v0.12.0`, commit
@@ -27,9 +27,10 @@ The pristine imports stay byte-for-byte and are never edited:
   `00d273c3bf3fa0b8009195c67be354df907c4a41`.
 
 [`provenance.json`](provenance.json) records the upstream path, release tag,
-commit, and SHA-256 digest for every import and generated copy. The digest of
-each pristine import is acceptance evidence: changing even one byte breaks the
-record of which upstream release the file contains.
+commit, and SHA-256 digest for every import; the generated copies are checked
+against that record. The digest of each pristine import is acceptance evidence:
+changing even one byte breaks the record of which upstream release the file
+contains.
 
 ## Regenerate and check
 

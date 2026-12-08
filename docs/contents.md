@@ -418,12 +418,6 @@ operator, user, and contributor references are easier to find.
 - [stdlib-yaml-and-jinja-guide.md](stdlib-yaml-and-jinja-guide.md): Complete
   template standard-library reference with executable YAML and Jinja examples.
 
-The five `docs/ortho-config/*.md` guides are generated from the pristine
-imports under `docs/`; `make check-ortho-config-guides` verifies both the
-imports' SHA-256 digests and the generated output. Links between the guides
-resolve inside `docs/ortho-config/`, and links to upstream files this
-repository does not carry point at the recorded immutable commit.
-
 - [ortho-config/README.md](ortho-config/README.md): Provenance, regeneration
   commands, and link policy for the generated OrthoConfig guides and the
   pristine imports they are built from.
