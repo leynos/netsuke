@@ -235,8 +235,11 @@ def test_verifier_names_the_package_it_checks(tmp_path: Path) -> None:
         f"the verifier must pass for a valid package, got {result.returncode}: "
         f"{result.stdout}{result.stderr}"
     )
-    assert "Verifying installed package: netsuke" in result.stdout, (
-        f"the verifier must name the package it checks, got {result.stdout!r}"
+    header = result.stdout.find("Verifying installed package: netsuke")
+    first_pass = result.stdout.find("PASS:")
+    assert 0 <= header < first_pass, (
+        "the verifier must name the package before its first PASS line, got "
+        f"{result.stdout!r}"
     )
 
 

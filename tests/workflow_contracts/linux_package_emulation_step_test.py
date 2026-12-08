@@ -101,7 +101,14 @@ def test_workflow_step_installs_each_format_in_its_own_image(
     bin_dir.mkdir()
     log = tmp_path / "sh.log"
     stub = bin_dir / "sh"
-    stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n', encoding="utf-8")
+    # Record each argument separately so the assertions can compare complete
+    # argument lists; a joined line cannot prove the architecture and binary
+    # name were passed, because both already occur in the image and package
+    # names.
+    stub.write_text(
+        f'#!/bin/sh\nprintf "%s\\t" "$@" >> "{log}"\nprintf "\\n" >> "{log}"\n',
+        encoding="utf-8",
+    )
     stub.chmod(0o755)
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the step's own script is under test.
         ["/bin/bash", "-c", _step_script()],
@@ -122,18 +129,15 @@ def test_workflow_step_installs_each_format_in_its_own_image(
         f"{result.returncode}: {result.stdout}{result.stderr}"
     )
     calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
-    assert len(calls) == len(packages), (
-        f"the step must install each package once, got {calls!r}"
+    expected = [
+        [INSTALL_SCRIPT, image, "arm64", f"dist/{package.name}", "netsuke"]
+        for package, image in packages
+    ]
+    actual = [call.rstrip("\t").split("\t") for call in calls]
+    assert actual == expected, (
+        "the step must hand each package its image, architecture, package file, "
+        f"and binary name, got {calls!r}"
     )
-    for package, image in packages:
-        matches = [call for call in calls if package.name in call]
-        assert len(matches) == 1, (
-            f"{package.name} must be installed exactly once, got {calls!r}"
-        )
-        for fragment in (INSTALL_SCRIPT, image, "arm64", "netsuke"):
-            assert fragment in matches[0], (
-                f"installing {package.name} must pass {fragment!r}, got {matches[0]!r}"
-            )
     summary = "Verified 1 .deb and 1 .rpm package(s) under emulation"
     assert summary in result.stdout, (
         "the step must close with a count of the packages it verified, got "
