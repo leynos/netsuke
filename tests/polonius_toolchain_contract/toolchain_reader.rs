@@ -26,9 +26,10 @@ mod toolchain_fixtures;
 use toolchain_fixtures::{
     BOUNDARY_WHITESPACE, CHANNEL, CHANNEL_IN_ANOTHER_TABLE, CHANNEL_LESS,
     CHANNEL_ONLY_IN_ANOTHER_TABLE, COMMENTS, COMPONENTS_INLINE, COMPONENTS_MULTILINE, CRLF,
-    DAY_OUT_OF_RANGE, DOTTED_KEY, DUPLICATE_CHANNEL, DUPLICATE_TABLE, EMPTY, MALFORMED_HEADER,
-    MALFORMED_VALUE, MISSING, MONTH_OUT_OF_RANGE, NO_TOOLCHAIN_TABLE, OTHER_KEYS, PLAIN,
-    SINGLE_QUOTED, STABLE, TRAILING_TEXT, UNDATED_NIGHTLY, UNQUOTED,
+    DAY_OUT_OF_RANGE, DOTTED_KEY, DUPLICATE_CHANNEL, DUPLICATE_CHANNEL_ARRAY, DUPLICATE_TABLE,
+    EMPTY, MALFORMED_HEADER, MALFORMED_VALUE, MISSING, MONTH_OUT_OF_RANGE, NO_TOOLCHAIN_TABLE,
+    OTHER_KEYS, PLAIN, QUOTED_BRACKETS, SINGLE_QUOTED, STABLE, TRAILING_TEXT, UNDATED_NIGHTLY,
+    UNQUOTED,
 };
 
 /// The resolver body read from its composite action.
@@ -132,6 +133,8 @@ fn consumer_outputs(document: Option<&str>) -> Result<Vec<(&'static str, Output)
 #[case::components_multiline(COMPONENTS_MULTILINE)]
 #[case::crlf(CRLF)]
 #[case::channel_in_another_table(CHANNEL_IN_ANOTHER_TABLE)]
+#[case::quoted_brackets(QUOTED_BRACKETS)]
+#[case::escaped_quote_comment(ESCAPED_QUOTE_COMMENT)]
 #[case::other_keys(OTHER_KEYS)]
 fn every_consumer_resolves_a_valid_document(#[case] document: &str) -> Result<()> {
     let (succeeded, exported) = run_resolver(&resolver_script()?, Some(document))?;
@@ -166,6 +169,7 @@ fn every_consumer_resolves_a_valid_document(#[case] document: &str) -> Result<()
 #[case::no_toolchain_table(NO_TOOLCHAIN_TABLE)]
 #[case::duplicate_table(DUPLICATE_TABLE)]
 #[case::duplicate_channel(DUPLICATE_CHANNEL)]
+#[case::duplicate_channel_array(DUPLICATE_CHANNEL_ARRAY)]
 #[case::channel_only_in_another_table(CHANNEL_ONLY_IN_ANOTHER_TABLE)]
 #[case::dotted_key(DOTTED_KEY)]
 #[case::single_quoted(SINGLE_QUOTED)]

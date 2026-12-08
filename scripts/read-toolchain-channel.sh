@@ -35,17 +35,24 @@ fail() {
 }
 
 # Remove a TOML inline comment while respecting quoted strings, so a `#` in a
-# value survives and one outside a string ends the line. The subset has no
-# escapes, and a dated-nightly channel contains no quote, so a simple
-# quote-state scan is enough to keep `[toolchain] # a note` and
-# `components = ["rustfmt"] # a note` readable.
+# value survives and one outside a string ends the line. A backslash in a
+# double-quoted string escapes the next character.
 strip_comment() {
-  local text=$1 char in_string='' result=''
+  local text=$1 char in_string='' escaped=0 result=''
   local index
   for ((index = 0; index < ${#text}; index++)); do
     char=${text:index:1}
+    if [ "$escaped" -eq 1 ]; then
+      result+=$char
+      escaped=0
+      continue
+    fi
     if [ -n "$in_string" ]; then
       result+=$char
+      if [ "$in_string" = '"' ] && [ "$char" = "\\" ]; then
+        escaped=1
+        continue
+      fi
       [ "$char" != "$in_string" ] || in_string=''
       continue
     fi
@@ -59,6 +66,35 @@ strip_comment() {
     esac
   done
   printf '%s' "$result"
+}
+
+# Return the net change in bracket depth on one line, counting only brackets
+# outside quoted strings. A TOML array may contain a string such as "["; that
+# bracket is data and must not keep the array open.
+bracket_delta() {
+  local text=$1 char in_string='' escaped=0 delta=0
+  local index
+  for ((index = 0; index < ${#text}; index++)); do
+    char=${text:index:1}
+    if [ "$escaped" -eq 1 ]; then
+      escaped=0
+      continue
+    fi
+    if [ -n "$in_string" ]; then
+      if [ "$in_string" = '"' ] && [ "$char" = "\\" ]; then
+        escaped=1
+        continue
+      fi
+      [ "$char" != "$in_string" ] || in_string=''
+      continue
+    fi
+    case $char in
+      '"' | "'") in_string=$char ;;
+      '[') delta=$((delta + 1)) ;;
+      ']') delta=$((delta - 1)) ;;
+    esac
+  done
+  printf '%s' "$delta"
 }
 
 # `-f` also rejects a directory or a device, which a reader pretending to parse
@@ -82,11 +118,7 @@ while IFS= read -r line || [ -n "$line" ]; do
   # While an array is open, continuation lines are data for a key the reader
   # ignores. Track only bracket depth; the strings inside are not inspected.
   if (( array_depth > 0 )); then
-    without_opens=${content//\[/}
-    without_closes=${content//\]/}
-    # Removing `[` shortens by the number of opens, removing `]` by the number
-    # of closes, so the difference of the two lengths is the depth change.
-    array_depth=$((array_depth + ${#without_closes} - ${#without_opens}))
+    array_depth=$((array_depth + $(bracket_delta "$content")))
     (( array_depth >= 0 )) || fail "malformed array on line $line_number of $file"
     continue
   fi
@@ -122,11 +154,14 @@ while IFS= read -r line || [ -n "$line" ]; do
     fail "unrecognized line $line_number in $file"
   fi
 
-  # Open or close a value array, or refuse a stray closing bracket.
-  without_opens=${value_text//\[/}
-  without_closes=${value_text//\]/}
-  depth=$(( ${#without_closes} - ${#without_opens} ))
+  # Open or close a value array, or refuse a stray closing bracket. An array
+  # value for the channel is refused before the array is skipped, so a second
+  # `channel = [` cannot hide behind the duplicate check.
+  depth=$(bracket_delta "$value_text")
   if (( depth > 0 )); then
+    if [ "$section" = toolchain ] && [ "$key" = channel ]; then
+      fail "channel must be a double-quoted string in $file"
+    fi
     array_depth=$depth
     continue
   fi

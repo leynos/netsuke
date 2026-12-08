@@ -21,6 +21,37 @@ if typ.TYPE_CHECKING:
     import pathlib
 
 
+class RendererError(RuntimeError):
+    """A renderer body could not be found or did not succeed."""
+
+    def __init__(self, detail: str) -> None:
+        """Record the failure detail."""
+        self.detail = detail
+        super().__init__(detail)
+
+
+class RendererMissingError(RendererError):
+    """A named renderer step or body is absent."""
+
+    def __init__(self, detail: str) -> None:
+        """Record which renderer is missing."""
+        super().__init__(f"missing renderer body: {detail}")
+
+
+class RendererCommandError(RendererError):
+    """A renderer body exited non-zero; keep its output for the report."""
+
+    def __init__(self, returncode: int, stdout: str, stderr: str) -> None:
+        """Record the exit status and captured streams."""
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+        super().__init__(
+            f"renderer command failed with {returncode}\n"
+            f"stdout:\n{stdout}\nstderr:\n{stderr}"
+        )
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class RenderOptions:
     """Optional inputs shared by the renderer execution helpers.
@@ -78,6 +109,51 @@ def _parse_assignments(path: pathlib.Path) -> dict[str, str]:
     return decoded
 
 
+def run_bash(
+    script: str,
+    root: pathlib.Path,
+    environment: dict[str, str],
+    *,
+    check: bool = True,
+) -> subprocess.CompletedProcess[str]:
+    """Run one shell body and surface captured output when it fails.
+
+    Parameters
+    ----------
+    script
+        The shell body to run.
+    root
+        Working directory for the body.
+    environment
+        The complete child environment.
+    check
+        Raise on a non-zero status when true; return the process when false.
+
+    Returns
+    -------
+    subprocess.CompletedProcess[str]
+        The completed process, with captured stdout and stderr.
+
+    Raises
+    ------
+    RendererCommandError
+        If the body exits non-zero while ``check`` is true.
+    """
+    try:
+        return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - a fixed argument list, never a shell string.
+            ["bash", "-c", script],  # ruff: ignore[start-process-with-partial-path] - resolved from the fixed PATH.
+            cwd=root,
+            env=environment,
+            check=check,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as error:
+        raise RendererCommandError(
+            error.returncode, error.stdout or "", error.stderr or ""
+        ) from error
+
+
 def _run(
     script: str,
     root: pathlib.Path,
@@ -97,18 +173,8 @@ def _run(
         **environment,
         **(extra or {}),
     }
-    subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the renderer body is a fixed shell string.
-        ["bash", "-c", script],  # ruff: ignore[start-process-with-partial-path] - resolved from the fixed PATH.
-        cwd=root,
-        env=env,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    run_bash(script, root, env)
     return {**_parse_assignments(env_file), **_parse_assignments(output)}
-
-
-_PLACEHOLDER = 'echo "NETSUKE_RUST_TOOLCHAIN placeholder"'
 
 
 def _render(
@@ -119,9 +185,10 @@ def _render(
 ) -> dict[str, str]:
     """Run one renderer body with the channel and lane environment."""
     options = options or RenderOptions()
-    body = options.script or _PLACEHOLDER
+    if options.script is None:
+        raise RendererMissingError("render")
     return _run(
-        body,
+        options.script,
         root,
         {"NETSUKE_RUST_TOOLCHAIN": channel, **environment},
         options.extra,

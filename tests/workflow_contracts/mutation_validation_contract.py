@@ -35,19 +35,34 @@ _RUST_COMMANDS = ("rustup ", "cargo ", "uv run", "python ")
 
 def _mapping(value: object, detail: str) -> dict[str, object]:
     """Return a mapping value or fail with the expected shape."""
-    if not isinstance(value, dict):
-        raise DefinitionShapeError(detail)
-    return value
+    match value:
+        case dict() as mapping:
+            return mapping
+        case _:
+            raise DefinitionShapeError(detail)
+
+
+def _mapping_or_none(value: object) -> dict[str, object] | None:
+    """Return a mapping value, or ``None`` for any other shape."""
+    match value:
+        case dict() as mapping:
+            return mapping
+        case _:
+            return None
 
 
 def _steps(job: dict[str, object]) -> list[dict[str, object]]:
     """Return a job's step mappings."""
-    steps = job.get("steps")
-    return (
-        [step for step in steps if isinstance(step, dict)]
-        if isinstance(steps, list)
-        else []
-    )
+    match job.get("steps"):
+        case list() as declared:
+            found: list[dict[str, object]] = []
+            for item in declared:
+                match item:
+                    case dict() as step:
+                        found.append(step)
+            return found
+        case _:
+            return []
 
 
 def _named(
@@ -66,23 +81,27 @@ def _job_set_violation(jobs: dict[str, object]) -> list[str]:
 
 def _validation_permissions(validation: object) -> list[str]:
     """Require the validation job to hold only read access."""
-    if not isinstance(validation, dict):
-        return ["missing-validation-job"]
-    if validation.get("permissions") == {"contents": "read"}:
-        return []
-    return ["validation-permissions"]
+    match validation:
+        case dict() as job:
+            if job.get("permissions") == {"contents": "read"}:
+                return []
+            return ["validation-permissions"]
+        case _:
+            return ["missing-validation-job"]
 
 
 def _mutation_edges(mutation: object) -> list[str]:
     """Require the caller to depend on validation and not bypass it."""
-    if not isinstance(mutation, dict):
-        return ["missing-mutation-job"]
-    found: list[str] = []
-    if mutation.get("needs") != [VALIDATION_JOB]:
-        found.append("missing-needs-edge")
-    if "if" in mutation:
-        found.append("mutation-if-bypasses-validation")
-    return found
+    match mutation:
+        case dict() as job:
+            found: list[str] = []
+            if job.get("needs") != [VALIDATION_JOB]:
+                found.append("missing-needs-edge")
+            if "if" in job:
+                found.append("mutation-if-bypasses-validation")
+            return found
+        case _:
+            return ["missing-mutation-job"]
 
 
 def _graph_violations(
@@ -96,13 +115,7 @@ def _graph_violations(
         *_validation_permissions(validation),
         *_mutation_edges(mutation),
     ]
-    validation_job: dict[str, object] | None = (
-        validation if isinstance(validation, dict) else None
-    )
-    mutation_job: dict[str, object] | None = (
-        mutation if isinstance(mutation, dict) else None
-    )
-    return found, validation_job, mutation_job
+    return found, _mapping_or_none(validation), _mapping_or_none(mutation)
 
 
 def _checkout_violations(
@@ -119,8 +132,11 @@ def _checkout_violations(
     )
     if checkout is None:
         return ["missing-checkout"], -1
-    with_block = checkout.get("with")
-    inputs = with_block if isinstance(with_block, dict) else {}
+    match checkout.get("with"):
+        case dict() as with_block:
+            inputs = with_block
+        case _:
+            inputs = {}
     found: list[str] = []
     if inputs.get("ref") != "${{ github.sha }}":
         found.append("checkout-ref")
@@ -152,12 +168,12 @@ def _gate_step_violations(steps: list[dict[str, object]]) -> list[str]:
         found.append("missing-legacy-rejection")
     if reader is None or READER_SCRIPT not in str(reader.get("run", "")):
         found.append("missing-reader-step")
-    if _legacy_precedes_reader(steps, legacy, reader):
+    if _reader_runs_before_legacy(steps, legacy, reader):
         found.append("reader-before-legacy-rejection")
     return found
 
 
-def _legacy_precedes_reader(
+def _reader_runs_before_legacy(
     steps: list[dict[str, object]],
     legacy: dict[str, object] | None,
     reader: dict[str, object] | None,
@@ -189,7 +205,25 @@ def _installs_toolchain(step: dict[str, object]) -> bool:
 
 
 def validation_violations(workflow: dict[str, object]) -> list[str]:
-    """Return the named defects in the validation gate and its edge."""
+    """Return the named defects in the validation gate and its edge.
+
+    Parameters
+    ----------
+    workflow
+        Parsed ``mutation-testing.yml`` document.
+
+    Returns
+    -------
+    list[str]
+        Stable violation names: ``unexpected-job-graph``,
+        ``missing-validation-job``, ``missing-mutation-job``,
+        ``missing-needs-edge``, ``mutation-if-bypasses-validation``,
+        ``validation-permissions``, ``missing-checkout``, ``checkout-ref``,
+        ``checkout-credentials``, ``missing-head-comparison``,
+        ``head-comparison-not-immediate``, ``missing-legacy-rejection``,
+        ``missing-reader-step``, ``reader-before-legacy-rejection``,
+        ``non-fatal-step`` and ``installs-toolchain``.
+    """
     jobs = _mapping(workflow.get("jobs"), "the workflow jobs")
     found, validation, _ = _graph_violations(jobs)
     if validation is None:

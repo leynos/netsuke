@@ -11,6 +11,7 @@ mismatched HEAD must each fail the step that owns them.
 Run via ``make test-workflow-contracts``.
 """
 
+import dataclasses
 import pathlib
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - the steps' own scripts are under test.
 
@@ -58,17 +59,56 @@ def _environment(home: pathlib.Path) -> dict[str, str]:
     }
 
 
+class UnsupportedStepShellError(ValueError):
+    """A validation step names a shell this harness cannot reproduce."""
+
+    def __init__(self, shell: str) -> None:
+        """Record the unsupported shell name."""
+        self.shell = shell
+        super().__init__(f"unsupported validation-step shell: {shell}")
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class StepBody:
+    """One validation step's shell body and declared shell.
+
+    Attributes
+    ----------
+    body
+        The step's ``run`` block.
+    shell
+        The step's ``shell`` key, or ``None`` when it relies on the default.
+    """
+
+    body: str
+    shell: str | None
+
+
 def _run_script(
     workspace: pathlib.Path,
     home: pathlib.Path,
-    body: str,
+    step: StepBody,
     environment: dict[str, str],
 ) -> subprocess.CompletedProcess[str]:
-    """Run one step body in ``workspace``."""
+    """Run one step body with the shell flags GitHub Actions applies."""
     script = workspace / "step.sh"
-    script.write_text(body, encoding="utf-8")
+    script.write_text(step.body, encoding="utf-8")
+    match step.shell:
+        case "bash":
+            arguments = [
+                "bash",
+                "--noprofile",
+                "--norc",
+                "-eo",
+                "pipefail",
+                str(script),
+            ]
+        case None:
+            arguments = ["bash", "-e", str(script)]
+        case str() as unsupported:
+            raise UnsupportedStepShellError(unsupported)
     return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - a fixed argument list, never a shell string.
-        ["bash", str(script)],  # ruff: ignore[start-process-with-partial-path] - resolved from the fixed PATH.
+        arguments,
         cwd=workspace,
         check=False,
         env=_environment(home) | environment,
@@ -77,11 +117,27 @@ def _run_script(
     )
 
 
-def _step_body(name: str) -> str:
-    """Return one validation step's shell body as the workflow writes it."""
+def _step(name: str) -> StepBody:
+    """Return one validation step's shell body and declared shell."""
     workflow = load_workflow(MUTATION_TESTING_WORKFLOW_PATH)
     step = named_step(job_steps(workflow, VALIDATION_JOB), name)
-    return str(step.get("run", "")) if step is not None else ""
+    if step is None:
+        return StepBody("", None)
+    match step.get("shell"):
+        case str() as shell:
+            return StepBody(str(step.get("run", "")), shell)
+        case _:
+            return StepBody(str(step.get("run", "")), None)
+
+
+def _run_step(
+    name: str,
+    workspace: pathlib.Path,
+    home: pathlib.Path,
+    environment: dict[str, str],
+) -> subprocess.CompletedProcess[str]:
+    """Run one named validation step in ``workspace``."""
+    return _run_script(workspace, home, _step(name), environment)
 
 
 def _git(workspace: pathlib.Path, home: pathlib.Path, *args: str) -> str:
@@ -127,8 +183,6 @@ def _run_validation(
     workspace: pathlib.Path,
     home: pathlib.Path,
     requested: str,
-    *,
-    legacy: bool = False,
 ) -> tuple[
     subprocess.CompletedProcess[str],
     subprocess.CompletedProcess[str],
@@ -136,14 +190,9 @@ def _run_validation(
 ]:
     """Run the HEAD, legacy-file and reader steps in ``workspace``."""
     return (
-        _run_script(
-            workspace,
-            home,
-            _step_body(HEAD_STEP),
-            {"REQUESTED_COMMIT": requested},
-        ),
-        _run_script(workspace, home, _step_body(LEGACY_STEP), {}),
-        _run_script(workspace, home, _step_body(READER_STEP), {}),
+        _run_step(HEAD_STEP, workspace, home, {"REQUESTED_COMMIT": requested}),
+        _run_step(LEGACY_STEP, workspace, home, {}),
+        _run_step(READER_STEP, workspace, home, {}),
     )
 
 
@@ -206,7 +255,7 @@ def test_the_legacy_file_fails_the_rejection_step(tmp_path: pathlib.Path) -> Non
     _stage(workspace, VALID_DOCUMENT, legacy=True)
     head = _commit(workspace, tmp_path)
 
-    checked, legacy, _ = _run_validation(workspace, tmp_path, head, legacy=True)
+    checked, legacy, _ = _run_validation(workspace, tmp_path, head)
     assert checked.returncode == 0, f"{HEAD_STEP} should pass"
     _assert_failed(legacy, LEGACY_STEP)
     assert "rust-toolchain" in legacy.stderr, (

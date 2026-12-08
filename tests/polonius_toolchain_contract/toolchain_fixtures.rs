@@ -54,6 +54,21 @@ pub const CHANNEL_IN_ANOTHER_TABLE: &str = concat!(
     "channel = \"nightly-2040-01-01\"\n",
 );
 
+/// Brackets inside array strings are data, not array depth.
+pub const QUOTED_BRACKETS: &str = concat!(
+    "[toolchain]\n",
+    "channel = \"nightly-2030-01-02\"\n",
+    "extra = [\"[\"]\n",
+    "other = [\"]\"]\n",
+);
+
+/// An escaped quote before a hash keeps the hash inside the string.
+pub const ESCAPED_QUOTE_COMMENT: &str = concat!(
+    "[toolchain]\n",
+    "channel = \"nightly-2030-01-02\"\n",
+    "extra = [\"a\\\"#b\"] # a real comment\n",
+);
+
 /// Other keys before and after the channel are ignored.
 pub const OTHER_KEYS: &str = concat!(
     "[toolchain]\n",
@@ -89,6 +104,15 @@ pub const DUPLICATE_CHANNEL: Option<&str> = Some(concat!(
 /// A channel that exists only in another table.
 pub const CHANNEL_ONLY_IN_ANOTHER_TABLE: Option<&str> =
     Some("[other]\nchannel = \"nightly-2030-01-02\"\n");
+
+/// A second channel declared as an array is still a duplicate.
+pub const DUPLICATE_CHANNEL_ARRAY: Option<&str> = Some(concat!(
+    "[toolchain]\n",
+    "channel = \"nightly-2030-01-02\"\n",
+    "channel = [\n",
+    "  \"nightly-2030-01-03\",\n",
+    "]\n",
+));
 
 /// A dotted key, which this reader does not model.
 pub const DOTTED_KEY: Option<&str> = Some("[toolchain]\nchannel.value = \"nightly-2030-01-02\"\n");

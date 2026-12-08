@@ -12,12 +12,12 @@ Run via ``make test-workflow-contracts``.
 
 import dataclasses
 import os
-import subprocess  # ruff: ignore[suspicious-subprocess-import] - the resolver body is the subject.
 import typing as typ
 
 import pytest
 import yaml
 from release_mutation_support import replace_once
+from toolchain_consumer_scan import check_unlisted_consumers
 from toolchain_data_flow import (
     Violation,
     check_rendered,
@@ -27,10 +27,13 @@ from toolchain_data_flow import (
     check_windows_cache_inputs,
     violations,
 )
+from toolchain_expectations import SETUP_RUST
 from toolchain_renderers import (
+    RendererCommandError,
     RenderOptions,
     render_all,
     renderer_scripts,
+    run_bash,
     stage_workspace,
 )
 from workflow_loading import REPO_ROOT, WORKFLOW_DIR, load_workflow
@@ -40,16 +43,7 @@ if typ.TYPE_CHECKING:
     import pathlib
 
 ACTION_DIR = REPO_ROOT / ".github" / "actions"
-WORKFLOWS = (
-    "ci.yml",
-    "ci-default-features.yml",
-    "ci-windows.yml",
-    "ci-macos.yml",
-    "coverage-main.yml",
-    "netsukefile-test.yml",
-    "release.yml",
-    "build-and-package.yml",
-)
+WORKFLOWS = tuple(sorted(path.name for path in WORKFLOW_DIR.glob("*.yml")))
 ACTIONS = ("resolve-toolchain", "linux-gate-cache", "windows-gate-cache")
 
 CHANNEL_A = "nightly-2030-01-02"
@@ -102,23 +96,25 @@ def run_resolver(
     )
     github_env = root / "github-env"
     github_env.write_text("", encoding="utf-8")
-    subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - a fixed argument list, never a shell string.
-        ["bash", "-c", resolver_script(definitions)],  # ruff: ignore[start-process-with-partial-path] - resolved from the fixed PATH.
-        cwd=root,
-        env={
+    completed = run_bash(
+        resolver_script(definitions),
+        root,
+        {
             "PATH": os.environ.get("PATH", ""),
             "HOME": str(root),
             "GITHUB_ENV": str(github_env),
         },
-        check=True,
-        capture_output=True,
-        text=True,
+        check=False,
     )
     exported = {}
     for line in github_env.read_text(encoding="utf-8").splitlines():
         name, separator, value = line.partition("=")
         if separator:
             exported[name] = value
+    if completed.returncode != 0:
+        raise RendererCommandError(
+            completed.returncode, completed.stdout, completed.stderr
+        )
     return exported["NETSUKE_RUST_TOOLCHAIN"]
 
 
@@ -307,6 +303,21 @@ def test_a_hardcoded_prefix_is_exposed_by_a_second_channel(
         v.name == "renderer-missing-channel" and v.detail.startswith(renderer)
         for v in found
     ), f"the second channel must expose the hardcoded {renderer} prefix: {found}"
+
+
+def test_an_unlisted_consumer_is_named() -> None:
+    """A job using setup-rust but absent from the table is rejected."""
+    definitions = {
+        "ci.yml": {
+            "jobs": {
+                "unlisted": {"steps": [{"uses": f"{SETUP_RUST}abc"}]},
+            }
+        }
+    }
+    found = check_unlisted_consumers(definitions, set())
+    assert [violation.name for violation in found] == ["unlisted-toolchain-consumer"], (
+        f"an unlisted consumer must be named: {found}"
+    )
 
 
 def test_the_renderer_wiring_check_names_a_hardcoded_script() -> None:

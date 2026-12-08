@@ -77,6 +77,72 @@ def _rename_legacy_rejection(text: str) -> str:
     )
 
 
+def _add_third_job(text: str) -> str:
+    """Add a job the validation graph does not expect."""
+    return replace_once(
+        text,
+        re.escape("\n  mutation:\n"),
+        "\n  extra:\n    runs-on: ubuntu-latest\n    steps: []\n\n  mutation:\n",
+    )
+
+
+def _widen_permissions(text: str) -> str:
+    """Grant the validation job write access."""
+    return replace_once(
+        text,
+        "    permissions:\n      contents: read\n    steps:\n",
+        "    permissions:\n      contents: write\n    steps:\n",
+    )
+
+
+def _allow_checkout_credentials(text: str) -> str:
+    """Let the validation checkout persist its credentials."""
+    return replace_once(
+        text,
+        "          persist-credentials: false\n",
+        "          persist-credentials: true\n",
+    )
+
+
+def _delay_head_comparison(text: str) -> str:
+    """Put another step between the checkout and the HEAD comparison."""
+    header = "      - name: Verify the checkout is the requested commit\n"
+    return replace_once(
+        text,
+        header,
+        "      - name: Intermediate\n        run: true\n" + header,
+    )
+
+
+def _reader_runs_before_legacy(text: str) -> str:
+    """Put a reader step ahead of the legacy-file rejection."""
+    return replace_once(
+        text,
+        "      - name: Reject the legacy rust-toolchain file\n",
+        "      - name: Read the pinned toolchain channel\n"
+        "        shell: bash\n"
+        "        run: |\n"
+        "          set -euo pipefail\n"
+        "          bash scripts/read-toolchain-channel.sh rust-toolchain.toml\n"
+        "      - name: Reject the legacy rust-toolchain file\n",
+    )
+
+
+def _install_a_toolchain(text: str) -> str:
+    """Add a Cargo invocation to the validation job."""
+    return replace_once(
+        text,
+        re.escape(
+            '          set -euo pipefail\n          if [[ ! "$REQUESTED_COMMIT" =~'
+        ),
+        (
+            "          set -euo pipefail\n"
+            "          cargo --version\n"
+            '          if [[ ! "$REQUESTED_COMMIT" =~'
+        ),
+    )
+
+
 #: Mutation name to its rewrite and the violation the checker must report.
 MUTATIONS: typ.Final[tuple[tuple[str, cabc.Callable[[str], str], str], ...]] = (
     ("remove-needs", _remove_needs, "missing-needs-edge"),
@@ -86,6 +152,16 @@ MUTATIONS: typ.Final[tuple[tuple[str, cabc.Callable[[str], str], str], ...]] = (
     ("checkout-branch", _checkout_a_branch, "checkout-ref"),
     ("drop-head-comparison", _drop_head_comparison, "missing-head-comparison"),
     ("rename-legacy-rejection", _rename_legacy_rejection, "missing-legacy-rejection"),
+    ("add-third-job", _add_third_job, "unexpected-job-graph"),
+    ("widen-permissions", _widen_permissions, "validation-permissions"),
+    ("persist-credentials", _allow_checkout_credentials, "checkout-credentials"),
+    ("delay-head-comparison", _delay_head_comparison, "head-comparison-not-immediate"),
+    (
+        "reader-before-legacy",
+        _reader_runs_before_legacy,
+        "reader-before-legacy-rejection",
+    ),
+    ("install-toolchain", _install_a_toolchain, "installs-toolchain"),
 )
 
 

@@ -20,89 +20,74 @@ Run via ``make test-workflow-contracts``.
 import dataclasses
 import typing as typ
 
+from toolchain_consumer_scan import check_unlisted_consumers
 from toolchain_contract_types import DefinitionShapeError, Violation
+from toolchain_expectations import (
+    TOOLCHAIN_JOBS,
+    WINDOWS_CACHE_INPUTS,
+    JobExpectation,
+)
 from toolchain_rendered_keys import check_rendered
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-SETUP_RUST = "leynos/shared-actions/.github/actions/setup-rust@"
-RUST_BUILD_RELEASE = "leynos/shared-actions/.github/actions/rust-build-release@"
 RESOLVER = "./.github/actions/resolve-toolchain"
 TOOLCHAIN_EXPRESSION = "${{ env.NETSUKE_RUST_TOOLCHAIN }}"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
-class JobExpectation:
-    """One job whose shared-action input must follow the file.
+class InputViolationNames:
+    """The missing and literal violation names one caller reports.
 
     Attributes
     ----------
-    workflow
-        Workflow file name under ``.github/workflows``.
-    job
-        Job identifier within that file.
-    step
-        Name of the step invoking the shared action.
-    action
-        Required ``uses`` prefix for that step.
+    missing
+        Name used when the toolchain input is absent.
+    literal
+        Name used when the input is a literal rather than the expression.
     """
 
-    workflow: str
-    job: str
-    step: str
-    action: str
-
-
-#: Every application-toolchain consumer. A job added to this list without the
-#: resolver-and-expression shape fails the contract; one omitted is caught by
-#: the scan that requires every setup-rust input to be listed.
-TOOLCHAIN_JOBS: typ.Final[tuple[JobExpectation, ...]] = (
-    JobExpectation("ci.yml", "build-test", "Setup Rust", SETUP_RUST),
-    JobExpectation("ci.yml", "kani-smoke", "Setup Rust", SETUP_RUST),
-    JobExpectation(
-        "ci-default-features.yml", "default-features", "Setup Rust", SETUP_RUST
-    ),
-    JobExpectation("ci-windows.yml", "lint-windows", "Setup Rust", SETUP_RUST),
-    JobExpectation("ci-windows.yml", "build-test-windows", "Setup Rust", SETUP_RUST),
-    JobExpectation("ci-macos.yml", "read-policy", "Setup Rust", SETUP_RUST),
-    JobExpectation("coverage-main.yml", "coverage-upload", "Setup Rust", SETUP_RUST),
-    JobExpectation("netsukefile-test.yml", "netsukefile", "Setup Rust", SETUP_RUST),
-    JobExpectation(
-        "release.yml", "windows-native-recipe-smoke", "Setup Rust", SETUP_RUST
-    ),
-    JobExpectation("release.yml", "package-crate", "Install Rust", SETUP_RUST),
-    JobExpectation(
-        "build-and-package.yml", "build", "Build release binary", RUST_BUILD_RELEASE
-    ),
-)
-
-#: Windows cache callers, each passing the resolved channel as an input.
-WINDOWS_CACHE_INPUTS: typ.Final[tuple[tuple[str, str, str], ...]] = (
-    ("ci-windows.yml", "lint-windows", "Restore gate caches"),
-    ("ci-windows.yml", "lint-windows", "Save gate caches"),
-    ("ci-windows.yml", "build-test-windows", "Restore gate caches"),
-    ("ci-windows.yml", "build-test-windows", "Save gate caches"),
-    ("release.yml", "windows-native-recipe-smoke", "Restore gate caches"),
-)
+    missing: str
+    literal: str
 
 
 def _mapping(value: object, detail: str) -> dict[str, object]:
     """Return a mapping value or fail with the expected shape."""
-    if not isinstance(value, dict):
-        raise DefinitionShapeError(detail)
-    return value
+    match value:
+        case dict() as mapping:
+            return mapping
+        case _:
+            raise DefinitionShapeError(detail)
+
+
+def _step_mappings(steps: object) -> list[dict[str, object]]:
+    """Return the mapping entries of a step list."""
+    match steps:
+        case list() as declared:
+            found: list[dict[str, object]] = []
+            for item in declared:
+                match item:
+                    case dict() as step:
+                        found.append(step)
+            return found
+        case _:
+            return []
 
 
 def job_steps(document: object, job: str) -> list[dict[str, object]] | None:
     """Return a job's step mappings, or ``None`` when the job is absent."""
-    jobs = document.get("jobs") if isinstance(document, dict) else None
-    if not isinstance(jobs, dict) or job not in jobs:
-        return None
-    steps = _mapping(jobs[job], f"jobs.{job}").get("steps")
-    if not isinstance(steps, list):
-        return []
-    return [step for step in steps if isinstance(step, dict)]
+    match document:
+        case dict() as parsed:
+            match parsed.get("jobs"):
+                case dict() as jobs if job in jobs:
+                    return _step_mappings(
+                        _mapping(jobs[job], f"jobs.{job}").get("steps")
+                    )
+                case _:
+                    return None
+        case _:
+            return None
 
 
 def named_step(
@@ -114,8 +99,11 @@ def named_step(
 
 def inputs(step: dict[str, object]) -> dict[str, object]:
     """Return a step's ``with`` mapping, or an empty one."""
-    with_block = step.get("with")
-    return with_block if isinstance(with_block, dict) else {}
+    match step.get("with"):
+        case dict() as with_block:
+            return with_block
+        case _:
+            return {}
 
 
 def evaluate_toolchain(value: object, channel: str) -> tuple[str | None, bool]:
@@ -147,23 +135,21 @@ def _resolver_index(steps: list[dict[str, object]]) -> int | None:
     )
 
 
-def _input_violations(value: object, channel: str, location: str) -> list[Violation]:
-    """Check one shared action's ``with.toolchain`` value."""
+def _input_violations(
+    value: object,
+    channel: str,
+    location: str,
+    names: InputViolationNames,
+) -> list[Violation]:
+    """Check one action's ``with.toolchain`` value under the caller's names."""
     evaluated, is_literal = evaluate_toolchain(value, channel)
     if evaluated is None:
-        return [Violation("missing-toolchain-input", location)]
+        return [Violation(names.missing, location)]
     if is_literal:
         return [
             Violation(
-                "literal-toolchain-input",
+                names.literal,
                 f"{location} passes {evaluated!r} instead of {TOOLCHAIN_EXPRESSION}",
-            )
-        ]
-    if evaluated != channel:
-        return [
-            Violation(
-                "toolchain-input-mismatch",
-                f"{location} resolves to {evaluated!r}, expected {channel!r}",
             )
         ]
     return []
@@ -190,7 +176,14 @@ def _job_violations(
         found.append(Violation("missing-resolver", location))
     elif resolver > steps.index(step):
         found.append(Violation("resolver-after-consumer", location))
-    found.extend(_input_violations(inputs(step).get("toolchain"), channel, location))
+    found.extend(
+        _input_violations(
+            inputs(step).get("toolchain"),
+            channel,
+            location,
+            InputViolationNames("missing-toolchain-input", "literal-toolchain-input"),
+        )
+    )
     return found
 
 
@@ -227,20 +220,16 @@ def check_windows_cache_inputs(
         if step is None:
             found.append(Violation("missing-cache-step", location))
             continue
-        value, is_literal = evaluate_toolchain(inputs(step).get("toolchain"), channel)
-        if value is None:
-            found.append(Violation("missing-cache-toolchain-input", location))
-        elif is_literal:
-            found.append(
-                Violation("cache-input-literal", f"{location} passes {value!r}")
+        found.extend(
+            _input_violations(
+                inputs(step).get("toolchain"),
+                channel,
+                location,
+                InputViolationNames(
+                    "missing-cache-toolchain-input", "cache-input-literal"
+                ),
             )
-        elif value != channel:
-            found.append(
-                Violation(
-                    "cache-input-mismatch",
-                    f"{location} resolves to {value!r}, expected {channel!r}",
-                )
-            )
+        )
     return found
 
 
@@ -294,23 +283,28 @@ def check_renderer_wiring(definitions: cabc.Mapping[str, object]) -> list[Violat
 
 def action_steps(document: object) -> list[dict[str, object]]:
     """Return a composite action's steps."""
-    runs = document.get("runs") if isinstance(document, dict) else None
-    steps = _mapping(runs, "runs").get("steps") if isinstance(runs, dict) else None
-    return (
-        [step for step in steps if isinstance(step, dict)]
-        if isinstance(steps, list)
-        else []
-    )
+    match document:
+        case dict() as parsed:
+            match parsed.get("runs"):
+                case dict() as runs:
+                    return _step_mappings(_mapping(runs, "runs").get("steps"))
+                case _:
+                    return []
+        case _:
+            return []
 
 
 def first_job(document: object) -> str:
     """Return the first job identifier in a workflow document."""
-    jobs = (
-        _mapping(document, "workflow").get("jobs")
-        if isinstance(document, dict)
-        else None
-    )
-    return next(iter(_mapping(jobs, "jobs")), "") if isinstance(jobs, dict) else ""
+    match document:
+        case dict() as parsed:
+            match parsed.get("jobs"):
+                case dict() as jobs:
+                    return next(iter(jobs), "")
+                case _:
+                    return ""
+        case _:
+            return ""
 
 
 def check_restore_wiring(definitions: cabc.Mapping[str, object]) -> list[Violation]:
@@ -387,8 +381,10 @@ def violations(
     rendered: cabc.Mapping[str, cabc.Mapping[str, str]],
     channel: str,
 ) -> list[Violation]:
-    """Return every defect across inputs, wiring and rendered keys."""
+    """Return every defect across consumers, inputs, wiring and rendered keys."""
+    listed = frozenset((job.workflow, job.job) for job in TOOLCHAIN_JOBS)
     return [
+        *check_unlisted_consumers(definitions, listed),
         *check_toolchain_jobs(definitions, channel),
         *check_windows_cache_inputs(definitions, channel),
         *check_renderer_wiring(definitions),

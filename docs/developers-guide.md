@@ -2330,7 +2330,7 @@ affected workflow passes it through the relevant shared action's
 job-level override would win over the action's exported value and silently drop
 whatever the action set.
 
-Eleven jobs across eight workflows carry the contract.
+Twelve jobs across eight workflows carry the contract.
 
 Table: CI jobs and their shared Rust setup.
 
@@ -2338,6 +2338,7 @@ Table: CI jobs and their shared Rust setup.
 | ------------------------------------------------------------------------- | ----------------------------- | -------------------- | --------------------------- |
 | [`ci.yml`](../.github/workflows/ci.yml)                                   | `build-test`                  | `setup-rust`         | `-D warnings`               |
 | [`ci.yml`](../.github/workflows/ci.yml)                                   | `kani-smoke`                  | `setup-rust`         | *(omitted; action default)* |
+| [`ci.yml`](../.github/workflows/ci.yml)                                   | `mutation-selection`          | `setup-rust`         | `-D warnings`               |
 | [`ci-default-features.yml`](../.github/workflows/ci-default-features.yml) | `default-features`            | `setup-rust`         | `-D warnings`               |
 | [`ci-windows.yml`](../.github/workflows/ci-windows.yml)                   | `lint-windows`                | `setup-rust`         | `-D warnings`               |
 | [`ci-windows.yml`](../.github/workflows/ci-windows.yml)                   | `build-test-windows`          | `setup-rust`         | `-D warnings`               |
@@ -3353,7 +3354,7 @@ reader refuses the file, so a missing, malformed or channel-less document fails
 the job before any shared action runs.
 
 [`tests/polonius_toolchain_contract.rs`](../tests/polonius_toolchain_contract.rs)
-enforces all eleven callers. For each one it asserts:
+enforces all twelve callers. For each one it asserts:
 
 - the job uses the expected shared-action reference — path *and* pinned
   revision, the latter derived from the checked workflows themselves rather

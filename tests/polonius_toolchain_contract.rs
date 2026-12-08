@@ -108,6 +108,14 @@ const CI_KANI_SMOKE_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
     rustflags: None,
     pin: ToolchainPin::FromFile,
 };
+/// The ordinary mutation selection job, which builds the test binary.
+const CI_MUTATION_SELECTION_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
+    path: ".github/workflows/ci.yml",
+    job: "mutation-selection",
+    action: SETUP_RUST_ACTION,
+    rustflags: Some(DENY_WARNINGS_RUSTFLAGS),
+    pin: ToolchainPin::FromFile,
+};
 const CI_WINDOWS_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
     path: ".github/workflows/ci-windows.yml",
     job: "build-test-windows",
@@ -179,9 +187,10 @@ const RELEASE_SMOKE_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
 };
 
 /// Every workflow under the shared-action toolchain contract.
-const WORKFLOW_EXPECTATIONS: [WorkflowExpectation; 11] = [
+const WORKFLOW_EXPECTATIONS: [WorkflowExpectation; 12] = [
     CI_WORKFLOW,
     CI_KANI_SMOKE_WORKFLOW,
+    CI_MUTATION_SELECTION_WORKFLOW,
     CI_WINDOWS_WORKFLOW,
     CI_WINDOWS_LINT_WORKFLOW,
     CI_MACOS_WORKFLOW,
@@ -285,6 +294,7 @@ fn build_configuration_does_not_restate_the_retired_polonius_flag() -> Result<()
 #[rstest]
 #[case::ci(CI_WORKFLOW)]
 #[case::ci_kani_smoke(CI_KANI_SMOKE_WORKFLOW)]
+#[case::ci_mutation_selection(CI_MUTATION_SELECTION_WORKFLOW)]
 #[case::ci_default_features(CI_DEFAULT_FEATURES_WORKFLOW)]
 #[case::ci_windows(CI_WINDOWS_WORKFLOW)]
 #[case::ci_windows_lint(CI_WINDOWS_LINT_WORKFLOW)]
