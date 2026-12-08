@@ -47,7 +47,7 @@ mod property_tests;
 mod publish_tests;
 #[cfg(test)]
 mod schedule_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod test_support;
 #[cfg(test)]
 mod tests;
