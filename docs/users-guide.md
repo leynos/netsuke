@@ -2451,19 +2451,20 @@ plus a nesting depth — and does not charge the `compact` allowance.
 
 `uniq` and `group_by` bound the structural work of the values they use as hash
 keys. Each call may visit 100,000 value occurrences, nest 128 levels deep, and
-hash 8 MiB of string and byte content across its candidate keys. The walk
-counts every occurrence, so a descendant shared between two parents is charged
-twice, exactly as `MiniJinja`'s hash would visit it. A breach fails with an
-`InvalidOperation` error that names the filter and the ceiling. `group_by`
-checks a lookup key under the same ceilings and returns no match when the key
-is refused, so a refused lookup behaves like a missing key rather than an
-error. Group by a smaller attribute value when practical. These ceilings are
-separate from the `compact` and `flatten` allowances and are not configurable.
-The walk assumes a key's host object enumerates the same way on the hash pass
-as on the validation pass, and it cannot interrupt work inside a `MiniJinja`
-iterator factory or a single `next()` call. It is a per-call bound, not a
-manifest-wide CPU budget, and it does not bound arbitrary work inside a custom
-host object's methods; `MiniJinja` fuel remains the control for engine
+the validation walk may charge 8 MiB of string and byte payload across its
+candidate keys. An admitted key can still be hashed more than once by the
+native table. The walk counts every occurrence, so a descendant shared between
+two parents is charged twice, exactly as `MiniJinja`'s hash would visit it. A
+breach fails with an `InvalidOperation` error that names the filter and the
+ceiling. `group_by` checks a lookup key under the same ceilings and returns no
+match when the key is refused, so a refused lookup behaves like a missing key
+rather than an error. Group by a smaller attribute value when practical. These
+ceilings are separate from the `compact` and `flatten` allowances and are not
+configurable. The walk assumes a key's host object enumerates the same way on
+the hash pass as on the validation pass, and it cannot interrupt work inside a
+`MiniJinja` iterator factory or a single `next()` call. It is a per-call bound,
+not a manifest-wide CPU budget, and it does not bound arbitrary work inside a
+custom host object's methods; `MiniJinja` fuel remains the control for engine
 instructions and for repeated calls. The shared manifest budget still applies
 to every evaluation.
 
