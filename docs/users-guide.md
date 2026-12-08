@@ -2447,11 +2447,25 @@ does, and it applies before `manifest_rendered_value_bytes` or
 `compact` likewise enforces fixed ceilings, which are not configurable: 100,000
 members examined per call and 1,000,000 members examined per manifest.
 `flatten` has its own fixed ceilings instead — shared visit and leaf counts
-plus a nesting depth — and does not charge the `compact` allowance. `uniq` and
-`group_by` do not charge any such allowance, so a manifest should not treat the
-`compact` ceilings as a general bound on collection work. The shared manifest
-budget still applies to every evaluation, and `MiniJinja` fuel remains the
-control for engine instructions.
+plus a nesting depth — and does not charge the `compact` allowance.
+
+`uniq` and `group_by` bound the structural work of the values they use as hash
+keys. Each call may visit 100,000 value occurrences, nest 128 levels deep, and
+hash 8 MiB of string and byte content across its candidate keys. The walk
+counts every occurrence, so a descendant shared between two parents is charged
+twice, exactly as `MiniJinja`'s hash would visit it. A breach fails with an
+`InvalidOperation` error that names the filter and the ceiling. `group_by`
+checks a lookup key under the same ceilings and returns no match when the key
+is refused, so a refused lookup behaves like a missing key rather than an
+error. Group by a smaller attribute value when practical. These ceilings are
+separate from the `compact` and `flatten` allowances and are not configurable.
+The walk assumes a key's host object enumerates the same way on the hash pass
+as on the validation pass, and it cannot interrupt work inside a `MiniJinja`
+iterator factory or a single `next()` call. It is a per-call bound, not a
+manifest-wide CPU budget, and it does not bound arbitrary work inside a custom
+host object's methods; `MiniJinja` fuel remains the control for engine
+instructions and for repeated calls. The shared manifest budget still applies
+to every evaluation.
 
 These budgets reduce, rather than eliminate, resource-exhaustion exposure. Byte
 limits are enforced before the buffer Netsuke controls accepts output, but
@@ -2459,8 +2473,10 @@ limits are enforced before the buffer Netsuke controls accepts output, but
 macro can allocate above the per-value ceiling before the limit is reported. The
 `compact` allowance bounds members consumed inside that one filter call; it
 does not bound an eager upstream operation that already materialized a sequence
-before the filter was reached. Those residual gaps and their deferral are
-recorded in [ADR-0050](adrs/adr-0050-bound-manifest-template-evaluation.md).
+before the filter was reached. The `uniq` and `group_by` key walks likewise
+bound the values they hash, not an eager upstream operation that built the
+subject before the filter was reached. Those residual gaps and their deferral
+are recorded in [ADR-0050](adrs/adr-0050-bound-manifest-template-evaluation.md).
 
 MiniJinja 2.24.0 also rejects one repeated string above 100 MB with the
 `repeated string is too large` template error. This rejection happens before

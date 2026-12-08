@@ -198,6 +198,15 @@
   marker follows the substitution; place the marker before that substitution,
   or pass the word through a variable so the substitution no longer contains
   the header ([#999](https://github.com/leynos/netsuke/issues/999))
+- Bound the structural hashing `uniq` and `group_by` perform on
+  manifest-authored values. A value that shares descendants can describe an
+  exponential number of visits from a compact graph, so each call now validates
+  its candidate keys with a walk that counts every occurrence, string and byte
+  payload, and level of nesting, and refuses beyond 100,000 occurrences, depth
+  128, or 8 MiB with a localized error naming the filter. Admitted keys keep
+  `MiniJinja`'s equality and order, and a `group_by` lookup is checked under
+  the same limits (CWE-407)
+  ([#983](https://github.com/leynos/netsuke/issues/983))
 
 <!-- markdownlint-disable-next-line MD024 -->
 ### Fixed

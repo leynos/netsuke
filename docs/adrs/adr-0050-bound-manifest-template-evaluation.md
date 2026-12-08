@@ -366,10 +366,10 @@ enforce both.
 
 Remaining constraints, recorded so they are not read as covered:
 
-- Only `compact` charges this allowance. `uniq` and `group_by` still collect
-  without a member bound; `flatten` has its own visit, leaf, and depth
-  allowance, recorded in
-  [ADR-0087](adr-0087-shared-resource-bounds-for-stdlib-helpers.md).
+- Only `compact` charges this allowance. `uniq` and `group_by` collect without
+  a member bound under this allowance; their hash keys are bounded separately
+  by Addendum J below. `flatten` has its own visit, leaf, and depth allowance,
+  recorded in [ADR-0087](adr-0087-shared-resource-bounds-for-stdlib-helpers.md).
 - A charged call examines at most `limit + 1` members: the pull that discovers
   exhaustion is itself examined, and only then refused. The retained vector is
   bounded by `limit` because the charge precedes the append.
@@ -446,8 +446,38 @@ Residual constraints:
 - The counter and warning are emitted after lowering fails, so a refused query
   or build does not expose how many targets were processed before the charge.
 
+## Addendum J: Structural key validation for `uniq` and `group_by` (2026-12-07)
+
+[#983](https://github.com/leynos/netsuke/issues/983) reported that `uniq` and
+`group_by` insert manifest-authored values into native hash tables without
+bounding the structural walking `MiniJinja`'s `Value` hash performs. Cloning a
+value shares its host object, so a compact graph can describe an exponential
+number of occurrences: a depth-20 two-child chain is a few kilobytes of host
+objects and over two million hash visits.
+
+Both filters now validate every candidate key with a bounded walk under
+`src/stdlib/collections/key/` before insertion or entry lookup. The walk uses
+the same object pair enumeration as `MiniJinja` hashing, charges the root and
+every descendant occurrence (map keys, map values, and synthetic sequence
+indices), charges string and byte payload lengths, and refuses beyond 100,000
+occurrences, depth 128, or 8 MiB of content in one call. The limits are fixed
+and separate from `compact`'s member allowance and `flatten`'s traversal
+allowance. A `group_by` result validates a lookup key under the same limits and
+returns no match when the key is refused, because `Object::get_value` cannot
+report an error.
+
+Admitted keys keep `MiniJinja` equality and hashing, so order, typed keys, and
+composite keys are unchanged. The walk assumes the host enumerates stably
+between validation and hashing and cannot interrupt work inside an iterator
+factory or a single `next()` call, nor does it bound arbitrary work inside a
+custom host object's methods; the per-call allowance is not a manifest-wide CPU
+budget. These residuals and the traversal contract must be rechecked on a
+`MiniJinja` upgrade.
+
 ## References
 
+- [#983](https://github.com/leynos/netsuke/issues/983): structural hashing of
+  shared values in `uniq` and `group_by` (Addendum J).
 - [#651](https://github.com/leynos/netsuke/issues/651) and
   [#670](https://github.com/leynos/netsuke/pull/670): original budget work and
   investigation.
