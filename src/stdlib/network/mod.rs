@@ -21,7 +21,6 @@ pub(crate) use policy::reconciliation;
 pub use policy::reconciliation::{DefaultDenyDecision, FetchPolicyReconciliationOutcome};
 
 use std::{
-    convert::TryFrom,
     io::{self, Read, Write},
     sync::{
         Arc,
@@ -37,6 +36,7 @@ use self::redirect::dispatch_request;
 use super::{NetworkConfig, StdlibConfig, value_from_bytes};
 use crate::localization::{self, keys};
 use crate::stdlib::io_helpers::io_action_error;
+use crate::stdlib::resource_bounds::charge_bytes;
 use camino::Utf8Path;
 use cap_std::fs_utf8::Dir;
 use minijinja::{
@@ -241,10 +241,11 @@ fn read_response(
         if read == 0 {
             break;
         }
-        total = total.saturating_add(u64::try_from(read).unwrap_or(u64::MAX));
-        if total > limit {
-            return Err(response_limit_error(url, limit));
-        }
+        // Charge before the chunk reaches the buffer or the cache sink, so an
+        // over-limit response never yields accepted truncation. Overflow is
+        // the same refusal as passing the limit: both prove the body is over
+        // any representable budget.
+        total = charge_bytes(total, read, limit).map_err(|_| response_limit_error(url, limit))?;
         let bytes = chunk.get(..read).ok_or_else(|| {
             Error::new(
                 ErrorKind::InvalidOperation,

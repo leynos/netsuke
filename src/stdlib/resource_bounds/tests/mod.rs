@@ -13,7 +13,8 @@
 //! `properties` owns the generated cases and their class-coverage tripwires;
 //! `cardinality` owns the named arithmetic witnesses; `admission` owns the
 //! boundary table and the argument that refusal allocation cannot happen;
-//! `limits` owns depth, input-length, and running-total boundaries;
+//! `bytes` owns the checked byte-charge witnesses; `limits` owns depth,
+//! input-length, and running-total boundaries;
 //! `collectors` owns the two match collectors and the pull counts that show
 //! where they stop; `diagnostics` owns the snapshots that pin each refusal's
 //! rendered message; `generated` owns the request shapes and strategies the
@@ -27,6 +28,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::*;
 
 mod admission;
+mod bytes;
 mod cardinality;
 mod collectors;
 mod diagnostics;

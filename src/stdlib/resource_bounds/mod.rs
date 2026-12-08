@@ -46,6 +46,14 @@
 //! does not depend on `minijinja`: a consumer extracts lengths, byte counts,
 //! and depth from its own values and maps the refusal into its own domain error.
 //!
+//! # Byte accounting
+//!
+//! [`charge_bytes`] is a crate-private companion for bounded byte readers. It
+//! charges a `usize` chunk to a `u64` running total under an inclusive `u64`
+//! limit, refusing both an over-limit sum and a `u64` overflow. It carries no
+//! ceiling of its own and allocates nothing; consumers map every refusal to
+//! their own localized diagnostic.
+//!
 //! # Example
 //!
 //! ```
@@ -72,6 +80,7 @@
 //!
 //! [RFC 0006 §6.8]: ../../../docs/rfcs/rfc-0006-ansible-inspired-template-standard-library-expansion.md
 
+mod bytes;
 mod cardinality;
 mod kernel;
 mod limits;
@@ -83,6 +92,7 @@ mod verification;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use self::bytes::{ByteChargeError, charge_bytes};
 pub use self::cardinality::{AdmittedCount, CardinalityError, CardinalityRequest};
 pub use self::limits::{DepthExceeded, InputLengthExceeded, NestingDepth, admit_input};
 pub use self::streams::{

@@ -35,6 +35,35 @@ fn contents_within_limit_renders_unchanged() -> Result<()> {
 }
 
 #[rstest]
+#[case::contents(CONTENTS, "")]
+#[case::linecount(LINECOUNT, "0")]
+#[case::hash(
+    HASH,
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+)]
+#[case::digest(DIGEST, "e3b0c442")]
+fn filters_accept_an_empty_file_at_a_one_byte_limit(
+    #[case] case: FilterCase,
+    #[case] expected: &str,
+) -> Result<()> {
+    let (_temp, root) = fallible::filter_workspace()?;
+    let file = write_fixture(&root, "empty.bin", b"")?;
+    let rendered = render_case(
+        case,
+        "empty",
+        ReadTarget::new(&root, &file, 1),
+        &case.template(),
+    )?
+    .with_context(|| format!("{}: render an empty file", case.name))?;
+    ensure!(
+        rendered == expected,
+        "{}: expected {expected:?} for an empty file but rendered {rendered:?}",
+        case.name
+    );
+    Ok(())
+}
+
+#[rstest]
 #[case::contents(CONTENTS)]
 #[case::linecount(LINECOUNT)]
 #[case::hash(HASH)]

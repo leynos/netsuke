@@ -13,26 +13,25 @@ use minijinja::Error;
 use super::fs_utils::{ReadScope, open_file_checked};
 use crate::localization::{self, keys};
 use crate::stdlib::io_helpers::io_to_error;
+use crate::stdlib::resource_bounds::charge_bytes;
 
 /// Read a bounded chunk of `file`, rejecting reads that exceed `max_bytes`.
 ///
 /// Returns the bytes read so far, or `None` when the source has been
-/// exhausted. Returns an error once the running total passes `max_bytes`.
+/// exhausted. Returns an error when the next chunk would take the running
+/// total past `max_bytes`, leaving the total unchanged.
+///
+/// # Errors
+///
+/// Returns a template error when the file cannot be read, or when charging the
+/// chunk would pass the byte budget.
 pub(crate) fn read_bounded_chunk<'a>(
     state: &mut BoundedRead,
     file: &mut File,
     buffer: &'a mut [u8],
     path: &Utf8Path,
 ) -> Result<Option<&'a [u8]>, Error> {
-    // Ask for one byte past the remaining budget: that sentinel is enough to
-    // prove the source exceeds the budget, so a call with little budget left
-    // never reads (or allocates for) a full buffer beyond it. The window is
-    // still capped by the buffer, which is the other limit on how much a read
-    // may consume.
-    let remaining = state.max_bytes.saturating_sub(state.total);
-    let window = usize::try_from(remaining.saturating_add(1))
-        .unwrap_or(usize::MAX)
-        .min(buffer.len());
+    let window = read_window(state.total, state.max_bytes, buffer.len());
     let read = file
         .read(buffer.get_mut(..window).unwrap_or(&mut []))
         .map_err(|err| {
@@ -45,15 +44,32 @@ pub(crate) fn read_bounded_chunk<'a>(
     if read == 0 {
         return Ok(None);
     }
-    state.total = state
-        .total
-        .saturating_add(u64::try_from(read).unwrap_or(u64::MAX));
-    if state.total > state.max_bytes {
-        return Err(file_too_large_error(path, state.max_bytes));
-    }
+    // Charge before returning the chunk: a refusal must not look like an
+    // accepted truncation, and the running total stays as it was.
+    state.total = charge_bytes(state.total, read, state.max_bytes)
+        .map_err(|_| file_too_large_error(path, state.max_bytes))?;
     // `Read::read` cannot report more than the buffer holds, so index the
     // slice defensively and treat an over-report as an empty chunk.
     Ok(Some(buffer.get(..read).unwrap_or(&[])))
+}
+
+/// Choose how many bytes the next read may request from the file.
+///
+/// Asking for one byte past the remaining budget gives the read loop a single
+/// sentinel byte that proves the source is over budget without materializing
+/// the rest. When `remaining + 1` cannot be represented — a `u64::MAX` limit
+/// with a zero total, or a 32-bit host whose `usize` is narrower — the buffer
+/// length is the safe cap: it is far below either maximum, and the charge
+/// still refuses a total that reaches past the limit. The subtraction itself
+/// saturates only as a defensive clamp: a charge never assigns a total above
+/// the limit, so it cannot discard budget in normal operation.
+fn read_window(total: u64, limit: u64, buffer_len: usize) -> usize {
+    limit
+        .saturating_sub(total)
+        .checked_add(1)
+        .and_then(|window| usize::try_from(window).ok())
+        .unwrap_or(buffer_len)
+        .min(buffer_len)
 }
 
 /// Running byte total for a bounded read against the configured ceiling.

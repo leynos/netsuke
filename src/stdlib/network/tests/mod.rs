@@ -1,5 +1,7 @@
 //! Integration tests for network functions.
 
+mod bounded_reads;
+mod cache_growth;
 pub(super) mod support;
 
 use super::*;
