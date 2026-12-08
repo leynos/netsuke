@@ -907,7 +907,10 @@ for the call shape.
 A `BuildGraph` built directly must also key every action and every
 `BuildEdge.action_id` with a non-empty `[a-zA-Z0-9_.-]+` identifier. Generation
 rejects any other value with `NinjaGenError::InvalidActionId` before writing
-output. Manifest lowering already generates conforming lowercase SHA-256 keys.
+output. An executable action keyed `phony` is rejected the same way because
+Ninja already defines that built-in rule; a dependency-only action keyed
+`phony` is accepted, since it emits no rule and its edges use the built-in one.
+Manifest lowering already generates conforming lowercase SHA-256 keys.
 
 ### What a static reader may rely on
 

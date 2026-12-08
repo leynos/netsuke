@@ -1,12 +1,13 @@
 //! Real-Ninja regression tests for action identifier validation.
 //!
 //! The identifier rejection itself is pinned without Ninja in
-//! `src/ninja_gen/tests/action_id.rs`. These scenarios cover the two facts that
+//! `src/ninja_gen/tests/action_id.rs`. These scenarios cover the facts that
 //! need the real parser: an injected identifier previously became executable
-//! Ninja statements, and punctuation permitted by Ninja's identifier grammar
-//! still runs a recipe.
+//! Ninja statements, punctuation permitted by Ninja's identifier grammar still
+//! runs a recipe, and an executable action keyed `phony` previously collided
+//! with Ninja's built-in rule.
 //!
-//! The module is Unix-only because both scenarios use the `touch` recipe and
+//! The module is Unix-only because the scenarios use the `touch` recipe and
 //! the Unix integration workspace fixture. Windows coverage for the rejection
 //! boundary comes from the Ninja-independent tests.
 
@@ -18,7 +19,7 @@ use cap_std::{ambient_authority, fs_utf8::Dir};
 use netsuke::ast::Recipe;
 use netsuke::ir::{Action, BuildEdge, BuildGraph};
 use netsuke::ninja_gen::{NinjaGenError, generate};
-use std::process::{Command, ExitStatus};
+use std::process::{Command, ExitStatus, Output};
 use tempfile::TempDir;
 use test_support::ninja_gen::ninja_integration_setup;
 
@@ -82,6 +83,15 @@ fn open_ninja_workspace(dir: &TempDir) -> Result<(Utf8PathBuf, Dir)> {
     Ok((dir_path, handle))
 }
 
+/// Invoke Ninja for `target` in `dir_path`, capturing its output.
+fn invoke_ninja(dir_path: &Utf8Path, target: NinjaTarget<'_>) -> Result<Output> {
+    Command::new("ninja")
+        .arg(target.0)
+        .current_dir(dir_path.as_std_path())
+        .output()
+        .context("invoke ninja")
+}
+
 /// Write `manifest` into the workspace and run Ninja for `target`.
 fn run_generated_ninja(
     dir_path: &Utf8Path,
@@ -92,11 +102,7 @@ fn run_generated_ninja(
     handle
         .write("build.ninja", manifest.0.as_bytes())
         .context("write ninja build file")?;
-    Command::new("ninja")
-        .arg(target.0)
-        .current_dir(dir_path.as_std_path())
-        .status()
-        .context("invoke ninja")
+    invoke_ninja(dir_path, target).map(|output| output.status)
 }
 
 /// Verify an identifier carrying Ninja statements is rejected, never executed.
@@ -134,6 +140,48 @@ fn action_identifier_injection_is_rejected() -> Result<()> {
         "generation accepted an identifier containing Ninja statements; \
          ninja exited with {status} and injected_marker exists: {injected_marker_exists}"
     );
+}
+
+/// Verify an executable `phony` key is rejected before Ninja parses the plan.
+///
+/// Ninja's `State::State()` registers its built-in `phony` rule, so a generated
+/// `rule phony` is a duplicate declaration. If generation ever accepts the key
+/// again, this test writes the manifest and shows the real parser rejecting it
+/// instead of silently passing.
+#[test]
+fn executable_phony_action_is_rejected_before_ninja() -> Result<()> {
+    let Some(dir) = ninja_integration_setup() else {
+        return Ok(());
+    };
+    let (dir_path, handle) = open_ninja_workspace(&dir)?;
+    let graph = action_id_graph(ActionId("phony"), RecipeCommand("touch phony_marker"))?;
+
+    let error = match generate(&graph) {
+        Err(error) => error,
+        Ok(ninja) => {
+            handle
+                .write("build.ninja", ninja.as_bytes())
+                .context("write colliding ninja build file")?;
+            let output = invoke_ninja(&dir_path, NinjaTarget("out"))?;
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            ensure!(
+                !output.status.success() && stderr.contains("duplicate rule 'phony'"),
+                "generation accepted the 'phony' key, but Ninja did not report the expected \
+                 duplicate rule; Ninja exited with {} and reported: {stderr:?}",
+                output.status
+            );
+            bail!(
+                "generation accepted executable action key 'phony'; the generated plan is \
+                 rejected by Ninja"
+            )
+        }
+    };
+
+    ensure!(
+        matches!(&error, NinjaGenError::InvalidActionId { id, .. } if id == "phony"),
+        "expected InvalidActionId for the phony action key, got {error:?}"
+    );
+    Ok(())
 }
 
 /// Verify punctuation Ninja permits in identifiers survives a real build.

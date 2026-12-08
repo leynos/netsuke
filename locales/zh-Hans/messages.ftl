@@ -238,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = 配方展开超过了清单的字节预算
 # Ninja 生成错误。
 ninja_gen.missing_action = 缺少构建边引用的操作“{ $id }”。
 ninja_gen.invalid_action_id = 操作标识符 '{ $id }' 不是有效的 Ninja 规则名称；标识符必须非空，且只能使用 ASCII 字母、数字以及 '_'、'.' 和 '-'。
+ninja_gen.reserved_action_id = 操作标识符 '{ $id }' 是 Ninja 内置规则的名称；请选择其他操作键。
 ninja_gen.console_dependency_only = 构建边“{ $output }”无法选择控制台池，因为它的操作仅包含依赖项。
 ninja_gen.console_pool_conflict = 构建边“{ $output }”选择了控制台池，但它的操作请求自定义池“{ $pool }”。
 ninja_gen.format = 无法格式化 Ninja 清单的输出。

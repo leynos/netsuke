@@ -136,9 +136,10 @@ use order::{ordered_default_targets, ordered_edges};
 ///
 /// # Errors
 ///
-/// Returns [`NinjaGenError`] if an action identifier is not a valid Ninja rule
-/// name, a build edge references an unknown action, a programmatic action has
-/// an empty command recipe, a command-list entry starts
+/// Returns [`NinjaGenError`] if an action identifier is not a usable Ninja
+/// rule name, including the reserved `phony` key, a build edge references an
+/// unknown action, a programmatic action has an empty command recipe, a
+/// command-list entry starts
 /// multiple background jobs, a command-list entry uses an unsupported `exec`
 /// structure, a command-list `eval` payload cannot be analysed, a command-list
 /// entry contains a Ninja control character, isolated mode is attached to a
@@ -189,9 +190,10 @@ pub fn generate(graph: &BuildGraph) -> Result<String, NinjaGenError> {
 ///
 /// # Errors
 ///
-/// Returns [`NinjaGenError`] if an action identifier is not a valid Ninja rule
-/// name, a build edge references an unknown action, a programmatic action has
-/// an empty command recipe, a command-list entry starts
+/// Returns [`NinjaGenError`] if an action identifier is not a usable Ninja
+/// rule name, including the reserved `phony` key, a build edge references an
+/// unknown action, a programmatic action has an empty command recipe, a
+/// command-list entry starts
 /// multiple background jobs, a command-list entry uses an unsupported `exec`
 /// structure, a command-list `eval` payload cannot be analysed, a command-list
 /// entry contains a Ninja control character, isolated mode is attached to a

@@ -239,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = Perluasan resep melebihi anggaran byte man
 # Galat pembuatan berkas Ninja.
 ninja_gen.missing_action = Tindakan "{ $id }" yang dirujuk sebuah sisi build tidak ada.
 ninja_gen.invalid_action_id = Pengenal tindakan '{ $id }' bukan nama aturan Ninja yang valid; pengenal harus tidak kosong dan hanya menggunakan huruf ASCII, angka, serta '_', '.' dan '-'.
+ninja_gen.reserved_action_id = Pengenal tindakan '{ $id }' merupakan nama aturan bawaan Ninja; kunci tindakan yang berbeda harus dipilih.
 ninja_gen.console_dependency_only = Sisi build ‘{ $output }’ tidak dapat memilih pool konsol karena tindakannya hanya berisi dependensi.
 ninja_gen.console_pool_conflict = Sisi build ‘{ $output }’ memilih pool konsol, tetapi tindakannya meminta pool khusus ‘{ $pool }’.
 ninja_gen.format = Keluaran manifes Ninja tidak dapat diformat.

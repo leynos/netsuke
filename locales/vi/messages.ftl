@@ -239,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = Việc mở rộng công thức đã vư�
 # Lỗi khi tạo tệp Ninja.
 ninja_gen.missing_action = Thiếu hành động “{ $id }” mà một cạnh dựng tham chiếu.
 ninja_gen.invalid_action_id = Mã định danh hành động '{ $id }' không phải là tên quy tắc Ninja hợp lệ; mã định danh phải không rỗng và chỉ sử dụng chữ cái ASCII, chữ số và '_', '.' và '-'.
+ninja_gen.reserved_action_id = Mã định danh hành động '{ $id }' trùng tên với quy tắc tích hợp của Ninja; cần chọn khóa hành động khác.
 ninja_gen.console_dependency_only = Cạnh dựng “{ $output }” không thể chọn pool console vì hành động của nó chỉ chứa các phụ thuộc.
 ninja_gen.console_pool_conflict = Cạnh dựng “{ $output }” chọn pool console, nhưng hành động yêu cầu pool tùy chỉnh “{ $pool }”.
 ninja_gen.format = Không định dạng được đầu ra của tệp kê khai Ninja.

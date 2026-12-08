@@ -243,7 +243,8 @@ ir.recipe_expansion_budget_exceeded = Aeth ehangu'r rysáit dros gyllideb beitia
 
 # Gwallau cynhyrchu Ninja.
 ninja_gen.missing_action = Mae'r weithred ‘{ $id }’ y cyfeirir ati gan ymyl adeiladu ar goll.
-ninja_gen.invalid_action_id = Nid yw dynodwr gweithredu '{ $id }' yn enw rheol Ninja dilys; rhaid i ddynodwyr fod yn annwag ac yn defnyddio llythrennau ASCII, digidau a '_', '.' ac '-' yn unig.
+ninja_gen.invalid_action_id = Nid yw dynodwr gweithred '{ $id }' yn enw rheol Ninja dilys; rhaid i ddynodwyr fod yn annwag ac yn defnyddio llythrennau ASCII, digidau a '_', '.' ac '-' yn unig.
+ninja_gen.reserved_action_id = Mae dynodwr gweithred '{ $id }' yn enwi rheol adeiledig Ninja; dewiswch allwedd weithred wahanol.
 ninja_gen.console_dependency_only = Ni all ymyl adeiladu ‘{ $output }’ ddewis pwll y consol am mai dibyniaethau yn unig yw ei weithred.
 ninja_gen.console_pool_conflict = Mae ymyl adeiladu ‘{ $output }’ yn dewis pwll y consol, ond mae ei weithred yn gofyn am gronfa addasedig ‘{ $pool }’.
 ninja_gen.format = Methwyd â fformatio allbwn y maniffest Ninja.

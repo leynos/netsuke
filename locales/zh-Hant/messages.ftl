@@ -238,6 +238,7 @@ ir.recipe_expansion_budget_exceeded = 配方展開超過清單檔的位元組預
 # Ninja 產生錯誤。
 ninja_gen.missing_action = 缺少建置邊所參照的動作「{ $id }」。
 ninja_gen.invalid_action_id = 動作識別碼 '{ $id }' 不是有效的 Ninja 規則名稱；識別碼必須非空，且只能使用 ASCII 字母、數字以及 '_'、'.' 和 '-'。
+ninja_gen.reserved_action_id = 動作識別碼 '{ $id }' 是 Ninja 內建規則的名稱；請選擇其他動作鍵。
 ninja_gen.console_dependency_only = 建置邊「{ $output }」無法選取主控台集區，因為它的動作只包含相依項目。
 ninja_gen.console_pool_conflict = 建置邊「{ $output }」選取了主控台集區，但它的動作要求自訂集區「{ $pool }」。
 ninja_gen.format = 無法格式化 Ninja 資訊清單的輸出。

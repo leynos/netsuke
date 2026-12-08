@@ -240,6 +240,7 @@ ir.recipe_expansion_budget_exceeded = Die Rezepterweiterung hat das Bytebudget d
 # Fehler bei der Ninja-Erzeugung.
 ninja_gen.missing_action = Die von einer Build-Kante referenzierte Aktion „{ $id }“ fehlt.
 ninja_gen.invalid_action_id = Der Aktionsbezeichner '{ $id }' ist kein gültiger Ninja-Regelname; Bezeichner dürfen nicht leer sein und nur ASCII-Buchstaben, Ziffern sowie '_', '.' und '-' enthalten.
+ninja_gen.reserved_action_id = Der Aktionsbezeichner '{ $id }' benennt die in Ninja eingebaute Regel; wählen Sie einen anderen Aktionsschlüssel.
 ninja_gen.console_dependency_only = Die Build-Kante „{ $output }“ kann den Konsolen-Pool nicht auswählen, weil ihre Aktion nur Abhängigkeiten enthält.
 ninja_gen.console_pool_conflict = Die Build-Kante „{ $output }“ wählt den Konsolen-Pool aus, aber ihre Aktion fordert den benutzerdefinierten Pool „{ $pool }“ an.
 ninja_gen.format = Die Ausgabe des Ninja-Manifests konnte nicht formatiert werden.

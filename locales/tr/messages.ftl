@@ -240,6 +240,7 @@ ir.recipe_expansion_budget_exceeded = Tarif genişletmesi, manifest bayt bütçe
 # Ninja üretimi hataları.
 ninja_gen.missing_action = Bir derleme kenarının başvurduğu "{ $id }" eylemi eksik.
 ninja_gen.invalid_action_id = '{ $id }' eylem tanımlayıcısı geçerli bir Ninja kural adı değil; tanımlayıcılar boş olmamalı ve yalnızca ASCII harfleri, rakamları ve '_', '.', '-' karakterlerini kullanmalıdır.
+ninja_gen.reserved_action_id = '{ $id }' eylem tanımlayıcısı Ninja'nın yerleşik kuralını adlandırır; farklı bir eylem anahtarı seçilmelidir.
 ninja_gen.console_dependency_only = "{ $output }" derleme kenarı, eylemi yalnızca bağımlılıklardan oluştuğu için konsol havuzunu seçemez.
 ninja_gen.console_pool_conflict = "{ $output }" derleme kenarı konsol havuzunu seçiyor, ancak eylemi özel "{ $pool }" havuzunu istiyor.
 ninja_gen.format = Ninja bildiriminin çıktısı biçimlendirilemedi.
