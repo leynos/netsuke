@@ -21,13 +21,15 @@ import dataclasses
 import typing as typ
 
 from toolchain_consumer_scan import check_unlisted_consumers
-from toolchain_contract_types import DefinitionShapeError, Rendered, Violation
+from toolchain_contract_types import Rendered, Violation
 from toolchain_expectations import (
     TOOLCHAIN_JOBS,
     WINDOWS_CACHE_INPUTS,
     JobExpectation,
 )
 from toolchain_rendered_keys import check_rendered
+from toolchain_restore_wiring import check_restore_wiring
+from toolchain_steps import action_steps, first_job, inputs, job_steps, named_step
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -50,60 +52,6 @@ class InputViolationNames:
 
     missing: str
     literal: str
-
-
-def _mapping(value: object, detail: str) -> dict[str, object]:
-    """Return a mapping value or fail with the expected shape."""
-    match value:
-        case dict() as mapping:
-            return mapping
-        case _:
-            raise DefinitionShapeError(detail)
-
-
-def _step_mappings(steps: object) -> list[dict[str, object]]:
-    """Return the mapping entries of a step list."""
-    match steps:
-        case list() as declared:
-            found: list[dict[str, object]] = []
-            for item in declared:
-                match item:
-                    case dict() as step:
-                        found.append(step)
-            return found
-        case _:
-            return []
-
-
-def job_steps(document: object, job: str) -> list[dict[str, object]] | None:
-    """Return a job's step mappings, or ``None`` when the job is absent."""
-    match document:
-        case dict() as parsed:
-            match parsed.get("jobs"):
-                case dict() as jobs if job in jobs:
-                    return _step_mappings(
-                        _mapping(jobs[job], f"jobs.{job}").get("steps")
-                    )
-                case _:
-                    return None
-        case _:
-            return None
-
-
-def named_step(
-    steps: cabc.Iterable[dict[str, object]], name: str
-) -> dict[str, object] | None:
-    """Return the step with ``name``, or ``None``."""
-    return next((step for step in steps if step.get("name") == name), None)
-
-
-def inputs(step: dict[str, object]) -> dict[str, object]:
-    """Return a step's ``with`` mapping, or an empty one."""
-    match step.get("with"):
-        case dict() as with_block:
-            return with_block
-        case _:
-            return {}
 
 
 def evaluate_toolchain(value: object, channel: str) -> tuple[str | None, bool]:
@@ -281,101 +229,6 @@ def check_renderer_wiring(definitions: cabc.Mapping[str, object]) -> list[Violat
     return found
 
 
-def action_steps(document: object) -> list[dict[str, object]]:
-    """Return a composite action's steps."""
-    match document:
-        case dict() as parsed:
-            match parsed.get("runs"):
-                case dict() as runs:
-                    return _step_mappings(_mapping(runs, "runs").get("steps"))
-                case _:
-                    return []
-        case _:
-            return []
-
-
-def first_job(document: object) -> str:
-    """Return the first job identifier in a workflow document."""
-    match document:
-        case dict() as parsed:
-            match parsed.get("jobs"):
-                case dict() as jobs:
-                    return next(iter(jobs), "")
-                case _:
-                    return ""
-        case _:
-            return ""
-
-
-def check_restore_wiring(definitions: cabc.Mapping[str, object]) -> list[Violation]:
-    """Require every restore field to name the output its renderer writes."""
-    found: list[Violation] = []
-    windows = action_steps(definitions.get("windows-gate-cache"))
-    for name, key, prefix in (
-        ("Restore Cargo download store", "registry", "registry-prefix"),
-        ("Restore compiler cache", "sccache", "sccache-prefix"),
-    ):
-        step = named_step(windows, name)
-        found.extend(
-            _restore_violations(step, f"windows-gate-cache {name}", key, prefix)
-        )
-    linux = action_steps(definitions.get("linux-gate-cache"))
-    found.extend(
-        _restore_violations(
-            named_step(linux, "Restore Cargo download store"),
-            "linux-gate-cache Restore Cargo download store",
-            "registry",
-            "registry-prefix",
-        )
-    )
-    for workflow, step_name in (
-        ("coverage-main.yml", "Restore Cargo download store"),
-        ("netsukefile-test.yml", "Restore Cargo download store"),
-    ):
-        document = definitions.get(workflow)
-        steps = job_steps(document, first_job(document)) if document else []
-        found.extend(
-            _restore_violations(
-                named_step(steps or [], step_name),
-                f"{workflow} {step_name}",
-                "CARGO_CACHE_KEY",
-                "CARGO_CACHE_PREFIX",
-            )
-        )
-    return found
-
-
-def _restore_violations(
-    step: dict[str, object] | None, detail: str, key: str, prefix: str
-) -> list[Violation]:
-    """Check one restore step's ``key`` and ``restore-keys`` inputs."""
-    if step is None:
-        return [Violation("missing-restore-step", detail)]
-    with_block = inputs(step)
-    expected_key = f"${{{{ steps.keys.outputs.{key} }}}}"
-    expected_prefix = f"${{{{ steps.keys.outputs['{prefix}'] }}}}"
-    if key.startswith("CARGO_"):
-        expected_key = f"${{{{ env.{key} }}}}"
-        expected_prefix = f"${{{{ env.{prefix} }}}}"
-    found: list[Violation] = []
-    if with_block.get("key") != expected_key:
-        found.append(
-            Violation(
-                "disconnected-restore-field",
-                f"{detail} key is {with_block.get('key')!r}, expected {expected_key!r}",
-            )
-        )
-    if with_block.get("restore-keys") != expected_prefix:
-        found.append(
-            Violation(
-                "disconnected-restore-field",
-                f"{detail} restore-keys is {with_block.get('restore-keys')!r}, "
-                f"expected {expected_prefix!r}",
-            )
-        )
-    return found
-
-
 def violations(
     definitions: cabc.Mapping[str, object],
     rendered: cabc.Mapping[str, Rendered],
@@ -388,6 +241,6 @@ def violations(
         *check_toolchain_jobs(definitions, channel),
         *check_windows_cache_inputs(definitions, channel),
         *check_renderer_wiring(definitions),
-        *check_restore_wiring(definitions),
+        *check_restore_wiring(definitions, rendered),
         *check_rendered(rendered, channel),
     ]

@@ -121,7 +121,7 @@ def test_a_literal_toolchain_input_is_named(control: LiteralControl) -> None:
     )
 
 
-def test_a_disconnected_restore_field_is_named() -> None:
+def test_a_disconnected_restore_field_is_named(tmp_path: pathlib.Path) -> None:
     """A restore field naming the wrong output is a named violation."""
     definitions = load_definitions()
     linux_text = (ACTION_DIR / "linux-gate-cache" / "action.yml").read_text(
@@ -133,10 +133,28 @@ def test_a_disconnected_restore_field_is_named() -> None:
         "restore-keys: ${{ steps.keys.outputs.registry }}",
     )
     definitions["linux-gate-cache"] = reparse(mutation)
-    found = check_restore_wiring(definitions)
+    rendered = render_all(tmp_path, render_request(definitions, CHANNEL_A))
+    found = check_restore_wiring(definitions, rendered)
     assert any(v.name == "disconnected-restore-field" for v in found), (
         f"the disconnected restore field must be named: {found}"
     )
+
+
+def test_a_disconnected_renderer_id_is_named(tmp_path: pathlib.Path) -> None:
+    """A restore field naming a different step identifier is a named violation."""
+    definitions = load_definitions()
+    linux_text = (ACTION_DIR / "linux-gate-cache" / "action.yml").read_text(
+        encoding="utf-8"
+    )
+    mutation = replace_once(linux_text, r"id: keys", "id: cache-keys")
+    definitions["linux-gate-cache"] = reparse(mutation)
+    rendered = render_all(tmp_path, render_request(definitions, CHANNEL_A))
+    found = check_restore_wiring(definitions, rendered)
+    assert any(
+        v.name == "disconnected-restore-field"
+        and v.detail.startswith("linux-gate-cache")
+        for v in found
+    ), f"the renamed renderer identifier must be named: {found}"
 
 
 def _hardcoded_scripts(

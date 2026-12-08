@@ -3383,10 +3383,14 @@ variable, then changes only `Cargo.lock` and requires the full key to move
 while the prefix stays put; the Linux gate and coverage keys and prefixes must
 match each other. Negative controls rewrite copies of the real definitions with
 `replace_once` — a setup literal, a Windows cache-input literal, a release
-smoke cache literal, a hardcoded Linux or coverage prefix, and disconnected
-restore fields — and require the named violation. The two-channel run is what
-makes a matching hardcoded literal detectable: it passes for the channel it was
-copied from and fails for the next one.
+smoke cache literal, a hardcoded Linux or coverage prefix, a disconnected
+restore field, and a renamed renderer identifier — and require the named
+violation. The restore checks resolve each actual `key` and `restore-keys`
+expression from the renderer step's declared identifier and decoded output
+scope, so a reference to a renamed step or the wrong output is reported rather
+than compared as text. The two-channel run is what makes a matching hardcoded
+literal detectable: it passes for the channel it was copied from and fails for
+the next one.
 
 The same test carries the two toolchain-level assertions: that the pinned
 channel is a dated nightly at or after 2026-08-04, the first nightly on which
