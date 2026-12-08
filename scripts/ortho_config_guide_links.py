@@ -1,15 +1,13 @@
-"""Rewrite and reflow the links in a vendored OrthoConfig guide.
+"""Rewrite the links in a vendored OrthoConfig guide.
 
 The rewrite keeps prose, code, and unrelated links untouched. Inline links and
-reference definitions gain a local sibling or an immutable upstream URL, and a
-paragraph is rewrapped only when one of its lines changed. The wrapping mirrors
-``mdtablefix --wrap``: existing short line breaks are preserved and trailing
-words spill from a line that exceeds 80 columns.
+reference definitions gain a local sibling or an immutable upstream URL. The
+generated copies are then formatted by the repository's pinned ``mdtablefix``,
+which owns paragraph wrapping, so this module never guesses at line breaks.
 """
 
 import dataclasses
 import re
-import typing as typ
 
 from ortho_config_guide_manifest import (
     Guide,
@@ -18,10 +16,6 @@ from ortho_config_guide_manifest import (
     Manifest,
 )
 
-if typ.TYPE_CHECKING:
-    import pathlib
-
-WRAP_WIDTH = 80
 SCHEME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
 INLINE_LINK_PATTERN = re.compile(
@@ -32,9 +26,6 @@ REFERENCE_PATTERN = re.compile(
 )
 INLINE_CODE_PATTERN = re.compile(r"(?P<ticks>`+)(?P<body>[^`]*?)(?P=ticks)")
 HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->")
-ATOMIC_PATTERN = re.compile(r"!?\[[^\]]*\]\([^)]*\)|`+[^`]*?`+")
-THEMATIC_BREAK_PATTERN = re.compile(r"^ {0,3}([-*_])\1{2,}\s*$")
-LIST_ITEM_PATTERN = re.compile(r"^ {0,3}(?:[-*+]|\d+[.)])\s+")
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -171,70 +162,6 @@ def rewrite_links(
     return "".join(lines), frozenset(changed)
 
 
-def _is_structural(line: str) -> bool:
-    """Return whether a line starts a block the reflow pass must not join."""
-    stripped = line.strip()
-    if not stripped or stripped.startswith(("#", "|", ">", "<")):
-        return True
-    if FENCE_PATTERN.match(line) is not None:
-        return True
-    if THEMATIC_BREAK_PATTERN.match(line) is not None:
-        return True
-    if LIST_ITEM_PATTERN.match(line) is not None:
-        return True
-    return REFERENCE_PATTERN.match(line) is not None
-
-
-def _split_words(text: str) -> list[str]:
-    """Split prose into words while keeping links and code spans atomic."""
-    masked = ATOMIC_PATTERN.sub(lambda match: match.group(0).replace(" ", "\x00"), text)
-    return [word.replace("\x00", " ") for word in masked.split()]
-
-
-def _reflow_lines(lines: list[str], source: pathlib.Path) -> list[str]:
-    """Spill overflowing words down the paragraph, matching mdtablefix."""
-    output: list[str] = []
-    carry: list[str] = []
-    for line in lines:
-        if line != line.lstrip():
-            detail = (
-                f"{source}: cannot reflow an indented paragraph containing a "
-                "rewritten link"
-            )
-            raise GuideError(detail)
-        words = [*carry, *_split_words(line)]
-        carry = []
-        while len(words) > 1 and len(" ".join(words)) > WRAP_WIDTH:
-            carry.insert(0, words.pop())
-        output.append(" ".join(words))
-    if carry:
-        output.append(" ".join(carry))
-    return output
-
-
-def _reflow_changed_paragraphs(
-    lines: list[str], changed: frozenset[int], source: pathlib.Path
-) -> list[str]:
-    """Reflow paragraph blocks that contain a rewritten line."""
-    output: list[str] = []
-    index = 0
-    while index < len(lines):
-        if _is_structural(lines[index]):
-            output.append(lines[index])
-            index += 1
-            continue
-        end = index
-        while end < len(lines) and not _is_structural(lines[end]):
-            end += 1
-        block = lines[index:end]
-        if changed.isdisjoint(range(index, end)):
-            output.extend(block)
-        else:
-            output.extend(_reflow_lines(block, source))
-        index = end
-    return output
-
-
 def _generated_note(guide: Guide) -> list[str]:
     """Build the visible provenance note placed below the title."""
     return [
@@ -279,9 +206,17 @@ def generate_copy(guide: Guide, manifest: Manifest) -> str:
     -------
     str
         Generated Markdown content.
+
+    Raises
+    ------
+    GuideError
+        If the pristine import cannot be read.
     """
     source = manifest.root / guide.pristine
-    text = source.read_text(encoding="utf-8")
-    rewritten, changed = rewrite_links(text, guide, manifest)
-    lines = _reflow_changed_paragraphs(rewritten.splitlines(), changed, guide.pristine)
-    return "\n".join(_insert_note(lines, guide)) + "\n"
+    try:
+        text = source.read_text(encoding="utf-8")
+    except OSError as error:
+        detail = f"cannot read pristine import {guide.pristine}: {error}"
+        raise GuideError(detail) from error
+    rewritten, _changed = rewrite_links(text, guide, manifest)
+    return "\n".join(_insert_note(rewritten.splitlines(), guide)) + "\n"

@@ -6,6 +6,7 @@ modified output is rejected without touching the tracked imports.
 """
 
 import pathlib
+import re
 import shutil
 
 import ortho_config_guides as guides
@@ -22,6 +23,24 @@ PRISTINE_FILES = (
     "docs/ortho-config-v0-11-0-migration-guide.md",
     "docs/ortho-config-v0-12-0-migration-guide.md",
 )
+GENERATED_PAIRS = tuple(
+    (pristine, f"docs/ortho-config/{pristine.removeprefix('docs/ortho-config-')}")
+    for pristine in PRISTINE_FILES
+)
+INLINE_LINK_PATTERN = re.compile(
+    r"(?P<prefix>!?\[[^\]]*\]\()(?P<target>[^)\s]+)"
+    r"(?P<suffix>(?:\s+\"[^\"]*\")?\))"
+)
+REFERENCE_PATTERN = re.compile(
+    r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)(?P<suffix>\s*)$",
+    re.MULTILINE,
+)
+GENERATED_NOTE_PATTERN = re.compile(
+    r"(?m)^> \*\*Generated copy\.\*\*.*\n"
+    r"^> `make ortho-config-guides`.*\n"
+    r"^> \[`[^`]+`\]\(\.\./[^)]+\)\.\n\n"
+)
+FENCE_PATTERN = re.compile(r"^ {0,3}(?:`{3,}|~{3,})")
 EXPECTED_GUIDES = {
     "docs/ortho-config-users-guide.md": {
         "generated": "docs/ortho-config/users-guide.md",
@@ -101,6 +120,34 @@ def _copy_repository_inputs(root: pathlib.Path) -> None:
     manifest_dir = root / "docs" / "ortho-config"
     manifest_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(GUIDE_DIRECTORY / "provenance.json", manifest_dir / "provenance.json")
+
+
+def _normalized_words(text: str) -> list[str]:
+    """Return words with link destinations abstracted and whitespace collapsed."""
+    text = INLINE_LINK_PATTERN.sub(
+        lambda match: f"{match.group('prefix')}DEST{match.group('suffix')}", text
+    )
+    text = REFERENCE_PATTERN.sub(
+        lambda match: f"{match.group('prefix')}DEST{match.group('suffix')}", text
+    )
+    return text.split()
+
+
+def _fenced_blocks(text: str) -> list[str]:
+    """Return fenced code blocks including their delimiters."""
+    blocks: list[str] = []
+    current: list[str] | None = None
+    for line in text.splitlines():
+        if FENCE_PATTERN.match(line) is not None:
+            if current is None:
+                current = [line]
+            else:
+                current.append(line)
+                blocks.append("\n".join(current))
+                current = None
+        elif current is not None:
+            current.append(line)
+    return blocks
 
 
 @pytest.mark.parametrize(("pristine", "expected"), EXPECTED_GUIDES.items())
@@ -289,6 +336,21 @@ def test_generated_copy_inserts_a_provenance_note() -> None:
     assert "Generated copy" in note, "the generated note is missing"
     assert "make ortho-config-guides" in note, "the regeneration command is missing"
     assert f"../{guide.pristine.name}" in note, "the pristine link is missing"
+
+
+@pytest.mark.parametrize(("pristine", "generated"), GENERATED_PAIRS)
+def test_generated_copy_preserves_prose_and_code(pristine: str, generated: str) -> None:
+    """Only link destinations and wrapping differ from the pristine import."""
+    imported = (REPO_ROOT / pristine).read_text(encoding="utf-8")
+    copied = GENERATED_NOTE_PATTERN.sub(
+        "", (REPO_ROOT / generated).read_text(encoding="utf-8")
+    )
+    assert _normalized_words(copied) == _normalized_words(imported), (
+        f"{generated}: prose changed beyond link destinations"
+    )
+    assert _fenced_blocks(copied) == _fenced_blocks(imported), (
+        f"{generated}: fenced code changed"
+    )
 
 
 def test_check_pristine_mode_accepts_the_repository() -> None:
