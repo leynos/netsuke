@@ -253,7 +253,7 @@ fn dependency_only_phony_aggregate_builds_named_prerequisite() -> Result<()> {
 
     let ninja = generate(&graph)?;
     ensure!(
-        !ninja.contains("rule phony"),
+        !ninja.lines().any(|line| line == "rule phony"),
         "the aggregate must use the built-in phony rule:\n{ninja}"
     );
 

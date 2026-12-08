@@ -79,7 +79,7 @@ fn assert_generate_bundle_rejects(graph: &BuildGraph, expected_id: &str) -> Resu
 /// Assert `manifest` uses Ninja's built-in `phony` rule without declaring one.
 fn assert_uses_builtin_phony(manifest: &str) -> Result<()> {
     ensure!(
-        !manifest.contains("rule phony"),
+        !manifest.lines().any(|line| line == "rule phony"),
         "a dependency-only phony action must not emit a rule:\n{manifest}"
     );
     ensure!(
