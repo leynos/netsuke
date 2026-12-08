@@ -19,8 +19,9 @@ fn a_trailing_stdout_marker_is_attributed_only_on_failure() {
             .stderr(Stdio::piped());
 
         let child = command.spawn().expect("the fixture shell should spawn");
-        let (status, failure) = spawn_and_stream_output(child, None, StderrMode::Suppress, true)
-            .expect("the fixture shell should stream cleanly");
+        let (status, attribution) =
+            spawn_and_stream_output(child, None, StderrMode::Suppress, true)
+                .expect("the fixture shell should stream cleanly");
 
         assert_eq!(
             status.code(),
@@ -28,7 +29,7 @@ fn a_trailing_stdout_marker_is_attributed_only_on_failure() {
             "the fixture must exit with status {exit_code}"
         );
         if should_attribute {
-            let failure = failure.expect("a failing exit must attribute its stdout marker");
+            let failure = attribution.expect("a failing exit must attribute its stdout marker");
             assert_eq!(
                 failure.action_identity(),
                 ACTION_IDENTITY,
@@ -41,7 +42,7 @@ fn a_trailing_stdout_marker_is_attributed_only_on_failure() {
             );
         } else {
             assert!(
-                failure.is_none(),
+                attribution.is_none(),
                 "a successful exit must not attribute stdout output"
             );
         }

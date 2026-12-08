@@ -184,23 +184,26 @@ fn a_partially_accepted_marker_is_completed_by_its_remainder() {
     inner.respond(ScriptedWrite::AcceptPrefix(10));
     let mut writer = wrapped(inner);
 
-    let accepted = writer
+    let prefix_count = writer
         .write(bytes)
         .expect("the scripted prefix write should succeed");
 
-    assert_eq!(accepted, 10, "the wrapper must forward the accepted prefix");
+    assert_eq!(
+        prefix_count, 10,
+        "the wrapper must forward the accepted prefix"
+    );
     assert_eq!(
         writer.retained(),
         first.to_vec(),
         "the ring must retain the partially accepted marker"
     );
 
-    let accepted = writer
+    let remainder_count = writer
         .write(remainder)
         .expect("the remaining marker bytes should be accepted");
 
     assert_eq!(
-        accepted,
+        remainder_count,
         remainder.len(),
         "the wrapper must forward the whole remainder"
     );
