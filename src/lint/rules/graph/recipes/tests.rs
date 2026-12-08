@@ -44,6 +44,24 @@ fn charges_accumulate_against_one_allowance() {
     );
 }
 
+/// Diagnostic bytes consume the same budget as scans and replay.
+#[test]
+fn output_charges_consume_the_budget() {
+    let mut scans = RecipeScans::with_limit(&[], 4);
+    assert!(
+        scans.charge_output(4),
+        "an output charge equal to the limit should fit"
+    );
+    assert!(
+        !scans.charge_output(1),
+        "an output charge over the remaining budget should be refused"
+    );
+    assert!(
+        scans.is_incomplete(),
+        "the output refusal should be recorded"
+    );
+}
+
 /// The reported amplification trigger: three targets share one action, so the
 /// recipe must be scanned once rather than once per target-and-output pair.
 #[test]

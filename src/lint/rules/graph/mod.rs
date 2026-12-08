@@ -88,18 +88,24 @@ fn check_targets<'graph>(
             continue;
         };
         let declared = dependency_closure(ctx.graph, edge);
-        let referenced = scans.referenced(ctx.graph, ctx.manifest, edge.action_id.as_str());
+        let undeclared: Vec<&str> = scans
+            .referenced(ctx.graph, ctx.manifest, edge.action_id.as_str())
+            .iter()
+            .filter(|path| !declared.contains(*path))
+            .copied()
+            .collect();
         let span = resolve::node_span(provenance.target(index));
         let label = format!("target `{}`", target.name.to_string_vec().join(", "));
-        for path in referenced.iter().filter(|path| !declared.contains(*path)) {
-            sink.at_or_detached(
-                span,
-                label.clone(),
-                format!(
-                    "recipe names `{path}`, which is built by another target, \
-                     without declaring it as a dependency"
-                ),
+        for path in undeclared {
+            let message = format!(
+                "recipe names `{path}`, which is built by another target, \
+                 without declaring it as a dependency"
             );
+            let cost = label.len().saturating_add(message.len());
+            if !scans.charge_output(cost) {
+                break;
+            }
+            sink.at_or_detached(span, label.clone(), message);
         }
     }
     if scans.is_incomplete() {

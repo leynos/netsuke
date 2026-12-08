@@ -132,10 +132,11 @@ impl<'graph> RecipeScans<'graph> {
         manifest: &'graph NetsukeManifest,
         action_id: &'graph str,
     ) -> &[&'graph str] {
-        let index = match self.actions.get(action_id) {
-            Some(index) => *index,
-            None => self.analysis_for(graph, manifest, action_id),
-        };
+        let index = self
+            .actions
+            .get(action_id)
+            .copied()
+            .unwrap_or_else(|| self.analysis_for(graph, manifest, action_id));
         let Some(analysis) = self.analyses.get(index) else {
             return &[];
         };
@@ -165,10 +166,9 @@ impl<'graph> RecipeScans<'graph> {
         };
         let texts = recipe_texts(&source);
         let fingerprint = recipe_fingerprint(&texts);
-        let index = match self.cached(&texts, fingerprint) {
-            Some(index) => index,
-            None => self.analyse(texts, fingerprint),
-        };
+        let index = self
+            .cached(&texts, fingerprint)
+            .unwrap_or_else(|| self.analyse(texts, fingerprint));
         self.actions.insert(action_id, index);
         index
     }
@@ -209,6 +209,11 @@ impl<'graph> RecipeScans<'graph> {
         self.analyses.push(RecipeAnalysis { texts, referenced });
         self.index.entry(fingerprint).or_default().push(index);
         index
+    }
+
+    /// Reserve budget for the diagnostic bytes about to be stored.
+    pub(super) const fn charge_output(&mut self, bytes: usize) -> bool {
+        self.budget.charge(bytes)
     }
 
     /// Report whether the budget refused any scan or replay.

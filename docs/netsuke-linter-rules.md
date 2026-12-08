@@ -132,12 +132,12 @@ under `deps` if it only needs it to exist.
 
 The rule analyses each distinct recipe text once and reuses that analysis for
 every action and target that resolves to the same text. A cumulative scanning
-budget bounds the matching, the path bytes replayed into findings, and the
-targets visited; when the budget is exhausted the rule reports that analysis
-stopped instead of continuing. The notice is anchored at the document start so
-a bounded report keeps it. The budget covers this rule's recipe matching and
-match replay only. Manifest expansion, graph lowering, dependency traversal,
-and every other rule have their own costs.
+budget bounds the matching, the path bytes and diagnostic text replayed into
+findings, and the targets visited; when the budget is exhausted the rule
+reports that analysis stopped instead of continuing. The notice is anchored at
+the document start so a bounded report keeps it. The budget covers this rule's
+recipe matching and match replay only. Manifest expansion, graph lowering,
+dependency traversal, and every other rule have their own costs.
 
 ## Caching
 
