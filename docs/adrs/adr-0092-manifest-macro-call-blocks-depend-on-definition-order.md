@@ -42,7 +42,7 @@ Expression-form `when` clauses evaluate without the import prelude, so a macro
 invoked from an expression always takes the global path; a call block inside
 that macro fails in either definition order.
 
-The characterisation suite confirms every statement in this record. The earlier
+The characterization suite confirms every statement in this record. The earlier
 callee renders the block with no macro-invocation metric, the later callee
 records one successful plain-call invocation and one failed call-block
 invocation, self-recursion records none, and the `{% call %}` block passes
