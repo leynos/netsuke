@@ -284,11 +284,26 @@ that names starvation.
 - [ ] Milestone 1: observed prewarm with a durable record. Implementation is
       written; the focused `kani_mutation_evidence_tests` run is still queued
       behind rust-analyzer's build lock, so the PR's CI is the compile check.
+- [x] (2026-12-08) CI `Default features` passed, which runs the observer's
+      fast tests, the Make harness, and the static recipe contracts.
+- [x] (2026-12-08) CI `CodeScene Code Health Review` passed; the local
+      `cs delta origin/main HEAD` reports no issues.
+- [x] (2026-12-08) CI `python-contracts` and `build-test` passed.
+      `build-test` covers formatting, Markdown lint, Whitaker lint, typecheck,
+      doc coverage, spelling, Mermaid, package verification, release
+      publication, and the instrumented coverage suite.
+- [x] (2026-12-08) CI `Windows / build-test-windows` passed, so the
+      cross-platform observer tests and the Linux-only harness gating behave.
+- [x] (2026-12-08) CI `kani-smoke` passed on `bb2c142cb`. The prewarm passed
+      in 78.779 s and its summary read `classification=compiling`,
+      `artefacts_baseline=0`, `artefacts_observed=1069`,
+      `artefacts_completed=1069`, `artefacts_complete=true`,
+      `admission_waits=0`. The negative check passed, and the 30-patch sweep
+      passed in 294.593 s.
 - [ ] Milestone 2: parent-owned summary and Makefile wiring. The script, recipe,
-      static contracts, and Make harness are written. A manual sandbox run of
-      the real recipe on 2026-12-08 confirmed the success, admission-starved,
-      missing, malformed, and failing-sweep paths; the Rust harness and gates
-      are pending.
+      static contracts, and Make harness are written, and CI has exercised the
+      real recipe end to end. The local focused build is still queued behind
+      the shared admission pool; its result is supplementary to CI.
 - [ ] Milestone 3: documentation and full validation. The ADR addendum,
       developers' guide, and component document are drafted; gates are pending.
 - [ ] Push, draft PR, CodeRabbit review, merge at equilibrium.
