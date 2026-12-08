@@ -23,24 +23,12 @@ const SENTINEL: &str = "sentinel:";
 
 /// Build a one-edge graph with explicit action keys and a chosen edge reference.
 fn graph_with_actions(action_ids: &[&str], edge_action_id: &str) -> Result<BuildGraph> {
-    graph_with_recipe(
-        action_ids,
-        edge_action_id,
-        StringOrList::String("true".into()),
-    )
-}
-
-/// Build a one-edge graph whose actions share one recipe.
-fn graph_with_recipe(
-    action_ids: &[&str],
-    edge_action_id: &str,
-    command: StringOrList,
-) -> Result<BuildGraph> {
     let mut graph = BuildGraph::default();
     for action_id in action_ids {
-        graph
-            .actions
-            .insert((*action_id).into(), command_action(command.clone()));
+        graph.actions.insert(
+            (*action_id).into(),
+            command_action(StringOrList::String("true".into())),
+        );
     }
     graph.insert_edge(BuildEdge {
         action_id: edge_action_id.into(),
@@ -55,6 +43,19 @@ fn graph_with_recipe(
         always: false,
         output_visibility: crate::ir::EdgeOutputVisibility::default(),
     })?;
+    Ok(graph)
+}
+
+/// Build a one-edge graph whose only action is a dependency-only `phony` key.
+///
+/// The shared builder installs an executable action first; replacing it in
+/// place keeps the edge fixture identical while exercising Ninja's built-in
+/// rule.
+fn dependency_only_phony_graph() -> Result<BuildGraph> {
+    let mut graph = graph_with_actions(&["phony"], "phony")?;
+    graph
+        .actions
+        .insert("phony".into(), command_action(StringOrList::Empty));
     Ok(graph)
 }
 
@@ -197,7 +198,7 @@ fn unused_executable_phony_action_identifiers_are_rejected() -> Result<()> {
 /// Accept a dependency-only `phony` action, whose edges use the built-in rule.
 #[test]
 fn dependency_only_phony_action_identifiers_are_accepted() -> Result<()> {
-    let graph = graph_with_recipe(&["phony"], "phony", StringOrList::Empty)?;
+    let graph = dependency_only_phony_graph()?;
 
     let ninja = generate(&graph)?;
     assert_uses_builtin_phony(&ninja)?;
