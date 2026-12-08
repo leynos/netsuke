@@ -8,9 +8,11 @@
 //! state machine, so a transition the scanner gets wrong cannot be copied into
 //! the expectation.
 
+use std::collections::BTreeSet;
+
 use proptest::prelude::*;
 
-use super::{Mask, find_all, find_words, leading_word, segments};
+use super::{Mask, Needles, find_all, find_words, leading_word, segments};
 
 /// Generated shell text with the expected activity of every byte.
 #[derive(Debug, Clone, Default)]
@@ -200,6 +202,24 @@ proptest::proptest! {
             .filter(|start| expected.is_active(*start))
             .collect();
         prop_assert_eq!(reported, wanted, "needle {:?} in {:?}", needle, expected.text);
+    }
+
+    /// The indexed matcher reports exactly the needles `find_words` reports,
+    /// so reusing one quote mask across candidates cannot change a finding.
+    #[test]
+    fn indexed_matching_agrees_with_one_needle_at_a_time(
+        expected in shell_text(),
+        needles in prop::collection::vec("[;&|#{}'\"\\\\a-zé/._-]{0,4}", 0..6),
+    ) {
+        let index = Needles::new(needles.iter().map(String::as_str));
+        let mut found = BTreeSet::new();
+        index.find(&expected.text, &mut found);
+        let wanted: BTreeSet<&str> = needles
+            .iter()
+            .filter(|candidate| !find_words(&expected.text, candidate).is_empty())
+            .map(String::as_str)
+            .collect();
+        prop_assert_eq!(found, wanted, "needles {:?} in {:?}", needles, expected.text);
     }
 
     /// Segments split at the active separators and nowhere else.

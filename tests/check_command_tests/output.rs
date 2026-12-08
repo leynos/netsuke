@@ -192,3 +192,40 @@ fn a_missing_manifest_fails_before_any_rule_runs() -> Result<()> {
     );
     Ok(())
 }
+
+/// A recipe shared by many targets is analysed once and reported for each
+/// target, so the command boundary preserves the per-target findings.
+#[test]
+fn every_target_sharing_a_recipe_is_reported() -> Result<()> {
+    let workspace = Workspace::new(concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: package\n",
+        "    command: \"python tools/package.py --input build/seed.txt --format tar\"\n",
+        "targets:\n",
+        "  - name: build/seed.txt\n",
+        "    command: \"touch {{ outs }}\"\n",
+        "  - name: dist/one.tar\n",
+        "    rule: package\n",
+        "  - name: dist/two.tar\n",
+        "    rule: package\n",
+        "  - name: dist/three.tar\n",
+        "    rule: package\n",
+    ))?;
+    let run = workspace.run(&["--json", "check"])?;
+    ensure!(
+        run.success,
+        "a warning-only run should succeed: {}",
+        run.stderr
+    );
+    let findings = document(&run)?
+        .pointer("/result/findings")
+        .and_then(Value::as_array)
+        .cloned()
+        .context("the result should carry a findings array")?;
+    ensure!(
+        findings.len() == 3,
+        "each target sharing the recipe should be reported, got {findings:?}"
+    );
+    Ok(())
+}

@@ -130,6 +130,13 @@ targets:
 **Remediation:** Declare the path under `sources` if the recipe reads it, or
 under `deps` if it only needs it to exist.
 
+The rule analyses each distinct action's recipe once and reuses that analysis
+for every target sharing the action. A cumulative scanning budget bounds that
+work; when the budget is exhausted the rule reports that analysis stopped
+instead of continuing. The budget covers this rule's recipe matching and match
+replay only. Manifest expansion, graph lowering, dependency traversal, and
+every other rule have their own costs.
+
 ## Caching
 
 The declaration defeats change detection or forces needless rebuilds.

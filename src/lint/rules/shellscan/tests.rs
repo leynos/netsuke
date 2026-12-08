@@ -1,8 +1,10 @@
 //! Tests for quote-aware shell scanning.
 
+use std::collections::BTreeSet;
+
 use rstest::rstest;
 
-use super::{Mask, find_all, find_words, is_word_bounded, leading_word, segments};
+use super::{Mask, Needles, find_all, find_words, is_word_bounded, leading_word, segments};
 
 /// An operator outside quotes is shell syntax and is reported.
 #[test]
@@ -150,4 +152,53 @@ fn the_leading_word_offset_skips_a_repeated_assignment_value() {
 #[test]
 fn a_mask_reports_nothing_active_past_the_end() {
     assert!(!Mask::new("abc").is_active(99));
+}
+
+/// The indexed matcher applies the same quoting and boundary rules as
+/// `find_words`, including for a needle outside the word alphabet.
+#[test]
+fn an_indexed_match_agrees_with_one_needle_at_a_time() {
+    let text = "cc build/main.o -o app && echo 'build/main.o' # build/main.o";
+    let needles = Needles::new(["build/main.o", "app", "missing", "build\\main.o"]);
+    let mut found = BTreeSet::new();
+    needles.find(text, &mut found);
+    let expected: BTreeSet<&str> = ["build/main.o", "app"].into_iter().collect();
+    assert_eq!(
+        found, expected,
+        "only shell-active, word-bounded needles should match"
+    );
+}
+
+/// A needle with a byte outside the word alphabet still matches exactly.
+#[test]
+fn an_indexed_match_finds_a_needle_with_non_word_bytes() {
+    let text = "copy C:\\build\\app.exe elsewhere";
+    let needles = Needles::new(["C:\\build\\app.exe"]);
+    let mut found = BTreeSet::new();
+    needles.find(text, &mut found);
+    assert_eq!(
+        found.len(),
+        1,
+        "a path outside the word alphabet should still match"
+    );
+}
+
+/// An empty needle matches nothing, as `find_all` already promises.
+#[test]
+fn an_indexed_match_ignores_an_empty_needle() {
+    let needles = Needles::new([""]);
+    let mut found = BTreeSet::new();
+    needles.find("anything", &mut found);
+    assert!(found.is_empty(), "an empty needle must not match");
+}
+
+/// The reported cost is the mask and token passes plus one per special needle.
+#[test]
+fn the_indexed_cost_counts_one_pass_per_special_needle() {
+    let needles = Needles::new(["plain", "C:\\special"]);
+    assert_eq!(
+        needles.cost("abcd"),
+        12,
+        "two base passes and one special search over four bytes"
+    );
 }

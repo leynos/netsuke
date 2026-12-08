@@ -1964,6 +1964,30 @@ the same per-finding data in both result and failure documents. Keep command
 parsing, output streams, and reporter construction at the runner boundary;
 rules and policy must remain independent of those concerns.
 
+### Bounded recipe scanning
+
+`undeclared-target-input` is the first rule whose cost grows with recipe text
+rather than with the manifest's declaration count. It indexes the graph's file
+outputs in `src/lint/rules/graph/recipes.rs`, tokenizes each distinct action's
+recipe once through `shellscan::Needles`, and replays the resulting set for
+every target sharing the action. `RecipeScans` owns a cumulative budget of
+`SCAN_WORK_LIMIT` bytes per rule invocation. A refused scan or replay leaves
+the analysis incomplete, and the rule reports that through its normal finding
+sink at the severity the policy resolved.
+
+The budget covers that rule's matching and replay only. Manifest expansion,
+graph lowering, dependency traversal, and every other rule keep their own costs.
+`RecipeScans::with_limit` is `pub(super)` so the rule's threshold tests can
+exhaust the budget at its exact boundary without building a pathological
+manifest; do not add a manifest-visible configuration knob or a second budget
+for the same work.
+
+The indexed matcher defers a needle containing a byte outside `is_word_byte`'s
+alphabet to an exact bounded search, because tokenizing such a needle would
+change its meaning. The `shellscan` property test holds both paths to
+`find_words`' result for generated text, so changing either matcher must keep
+that oracle green.
+
 ### Check-command telemetry
 
 `src/runner/check/telemetry/mod.rs` instruments the complete `netsuke check`

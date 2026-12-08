@@ -654,6 +654,15 @@ reference, and three tests. Nothing about adding a rule requires touching the
 CLI, the output schema, or the localization catalogues, which is the property
 that keeps the growth cheap.
 
+**Recipe scanning is bounded.** `undeclared-target-input` indexes the graph's
+file outputs once, tokenizes each distinct action's recipe text once, and
+replays that answer for every target sharing the action. A cumulative budget
+bounds the bytes one check may scan and the matches it may replay; when the
+budget is exhausted, the rule reports that its analysis was incomplete rather
+than continuing. The budget covers that rule's matching and replay only:
+manifest expansion, graph lowering, dependency traversal, and every other rule
+have their own costs.
+
 ## 13. Rejected alternatives
 
 1. **Standalone YAML checker.** A checker that only reads YAML cannot

@@ -7,6 +7,8 @@
 //! skips Jinja delimiters, so a `|` inside `{{ items | join(' ') }}` is a
 //! template filter rather than a pipeline.
 
+use std::collections::{BTreeSet, HashSet};
+
 /// One shell-active occurrence of a scanned pattern.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Match {
@@ -174,10 +176,18 @@ pub fn find_all(text: &str, needle: &str) -> Vec<Match> {
         return Vec::new();
     }
     let mask = Mask::new(text);
+    matches_with_mask(text, needle, &mask).collect()
+}
+
+/// Find every occurrence of `needle` that starts at a shell-active byte.
+fn matches_with_mask<'text>(
+    text: &'text str,
+    needle: &'text str,
+    mask: &'text Mask,
+) -> impl Iterator<Item = Match> + 'text {
     text.match_indices(needle)
-        .filter(|(start, _)| mask.is_active(*start))
+        .filter(move |(start, _)| mask.is_active(*start))
         .map(|(start, matched)| Match::new(start, matched.len()))
-        .collect()
 }
 
 /// Find every shell-active occurrence of `needle` bounded by non-word bytes.
@@ -206,6 +216,106 @@ pub fn is_word_bounded(text: &str, start: usize, len: usize) -> bool {
 /// Report whether `byte` can appear inside a path or identifier word.
 const fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'/')
+}
+
+/// A fixed set of needles indexed for repeated shell-aware matching.
+///
+/// Searching one text once per candidate needle rebuilds the quote mask for
+/// every candidate, so a rule with many candidates pays their count times the
+/// text length for every recipe. This index builds the mask once per text.
+/// Needles made only of word bytes are found by tokenizing the text's
+/// shell-active word runs and probing a hash set; a needle containing any
+/// other byte falls back to an exact bounded search over the same mask.
+///
+/// [`Needles::find`] preserves [`find_words`]' semantics exactly: a needle
+/// matches only when it occurs at a shell-active position and is delimited by
+/// non-word bytes.
+pub struct Needles<'a> {
+    /// Needles whose bytes are all word bytes, matched by exact word token.
+    plain: HashSet<&'a str>,
+    /// Needles containing a byte outside the word alphabet, matched exactly.
+    special: BTreeSet<&'a str>,
+}
+
+impl<'a> Needles<'a> {
+    /// Index `candidates` for repeated matching against shell text.
+    #[must_use]
+    pub fn new(candidates: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut plain = HashSet::new();
+        let mut special = BTreeSet::new();
+        for needle in candidates {
+            if needle.is_empty() {
+                continue;
+            }
+            if needle.bytes().all(is_word_byte) {
+                plain.insert(needle);
+            } else {
+                special.insert(needle);
+            }
+        }
+        Self { plain, special }
+    }
+
+    /// Report the scanning work one [`find`](Self::find) over `text` performs.
+    ///
+    /// A caller that bounds cumulative work charges this before scanning. The
+    /// count is in text bytes examined: one pass builds the mask, one walks the
+    /// active word runs, and each special needle searches the text once more.
+    #[must_use]
+    pub fn cost(&self, text: &str) -> usize {
+        text.len()
+            .saturating_mul(2usize.saturating_add(self.special.len()))
+    }
+
+    /// Add every indexed needle that occurs in `text` as a shell-active word.
+    pub fn find(&self, text: &str, found: &mut BTreeSet<&'a str>) {
+        let mask = Mask::new(text);
+        found.extend(active_words(text, &mask).filter_map(|word| self.plain.get(word).copied()));
+        found.extend(
+            self.special
+                .iter()
+                .filter(|needle| occurs(text, needle, &mask))
+                .copied(),
+        );
+    }
+}
+
+/// Report whether `needle` occurs in `text` as a shell-active, bounded word.
+fn occurs(text: &str, needle: &str, mask: &Mask) -> bool {
+    matches_with_mask(text, needle, mask)
+        .any(|occurrence| is_word_bounded(text, occurrence.start, occurrence.len))
+}
+
+/// Yield the maximal runs of word bytes that begin at a shell-active byte.
+///
+/// A path made only of word bytes can only be word-bounded when it is exactly
+/// one such run, and a quote, escape, or whitespace byte never appears inside
+/// a run, so the run's first byte decides activity for the whole run.
+fn active_words<'text>(
+    text: &'text str,
+    mask: &'text Mask,
+) -> impl Iterator<Item = &'text str> + 'text {
+    let bytes = text.as_bytes();
+    let mut index = 0usize;
+    std::iter::from_fn(move || {
+        loop {
+            while bytes.get(index).is_some_and(|byte| !is_word_byte(*byte)) {
+                index += 1;
+            }
+            let start = index;
+            while bytes.get(index).is_some_and(|byte| is_word_byte(*byte)) {
+                index += 1;
+            }
+            if start == index {
+                return None;
+            }
+            if mask.is_active(start) {
+                // Word bytes are ASCII, so both ends of the run are character
+                // boundaries even when the surrounding text is not ASCII.
+                return text.get(start..index);
+            }
+        }
+    })
 }
 
 /// Split `text` into shell-active command segments.

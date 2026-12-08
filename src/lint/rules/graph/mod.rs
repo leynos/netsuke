@@ -9,14 +9,15 @@ use std::collections::BTreeSet;
 
 use camino::{Utf8Path, Utf8PathBuf};
 
-use crate::ast::Recipe;
 use crate::ir::{BuildEdge, BuildGraph};
 use crate::lint::registry::Registered;
 use crate::lint::resolve::{self, Provenance};
 use crate::lint::rule::{Category, FindingSink, GraphContext, GraphRule, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use super::shellscan;
+mod recipes;
+
+use recipes::{RecipeScans, SCAN_WORK_LIMIT};
 
 /// Register this module's rules.
 #[must_use]
@@ -55,26 +56,45 @@ impl GraphRule for UndeclaredTargetInput {
     /// Only paths the graph itself declares as outputs are searched for, and
     /// only on word boundaries, so ordinary command text cannot match.
     fn check(&self, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>) {
-        let outputs = file_outputs(ctx.graph);
-        let provenance = Provenance::new(ctx.document, ctx.manifest);
-        for (index, target) in ctx.manifest.targets.iter().enumerate() {
-            let Some(edge) = primary_edge(ctx.graph, target.name.to_string_vec().first()) else {
-                continue;
-            };
-            let undeclared = undeclared_inputs(ctx, edge, &outputs);
-            let span = resolve::node_span(provenance.target(index));
-            let label = format!("target `{}`", target.name.to_string_vec().join(", "));
-            for path in undeclared {
-                sink.at_or_detached(
-                    span,
-                    label.clone(),
-                    format!(
-                        "recipe names `{path}`, which is built by another target, \
-                         without declaring it as a dependency"
-                    ),
-                );
-            }
+        check_with_limit(SCAN_WORK_LIMIT, ctx, sink);
+    }
+}
+
+/// Run the rule's analysis under a cumulative scanning budget.
+///
+/// Production code passes [`SCAN_WORK_LIMIT`]; the parameter exists so tests
+/// can drive an exhausted budget without building a pathological manifest.
+fn check_with_limit(limit: usize, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>) {
+    let outputs = file_outputs(ctx.graph);
+    let mut scans = RecipeScans::with_limit(&outputs, limit);
+    let provenance = Provenance::new(ctx.document, ctx.manifest);
+    for (index, target) in ctx.manifest.targets.iter().enumerate() {
+        let Some(edge) = primary_edge(ctx.graph, target.name.to_string_vec().first()) else {
+            continue;
+        };
+        let declared = dependency_closure(ctx.graph, edge);
+        let referenced = scans.referenced(ctx.graph, ctx.manifest, edge.action_id.as_str());
+        let span = resolve::node_span(provenance.target(index));
+        let label = format!("target `{}`", target.name.to_string_vec().join(", "));
+        for path in referenced.iter().filter(|path| !declared.contains(*path)) {
+            sink.at_or_detached(
+                span,
+                label.clone(),
+                format!(
+                    "recipe names `{path}`, which is built by another target, \
+                     without declaring it as a dependency"
+                ),
+            );
         }
+    }
+    if scans.is_incomplete() {
+        sink.detached(
+            "manifest",
+            concat!(
+                "recipe analysis stopped at the lint scan budget; targets not ",
+                "yet analysed may hide undeclared inputs"
+            ),
+        );
     }
 }
 
@@ -94,26 +114,6 @@ fn file_outputs(graph: &BuildGraph) -> Vec<&str> {
         })
         .map(path_str)
         .filter(|path| path.len() >= 3)
-        .collect()
-}
-
-/// Report the graph outputs an edge's recipe names but does not depend on.
-fn undeclared_inputs<'graph>(
-    ctx: &GraphContext<'graph>,
-    edge: &'graph BuildEdge,
-    outputs: &[&'graph str],
-) -> Vec<&'graph str> {
-    let declared = dependency_closure(ctx.graph, edge);
-    let texts = recipe_texts(ctx, &edge.action_id);
-    outputs
-        .iter()
-        .filter(|path| !declared.contains(*path))
-        .filter(|path| {
-            texts
-                .iter()
-                .any(|text| !shellscan::find_words(text, path).is_empty())
-        })
-        .copied()
         .collect()
 }
 
@@ -168,45 +168,6 @@ fn direct_dependencies(edge: &BuildEdge) -> impl Iterator<Item = &str> {
         .chain(&edge.implicit_deps)
         .chain(&edge.order_only_deps)
         .map(path_str)
-}
-
-/// Collect the shell text of the action an edge refers to.
-fn recipe_texts(ctx: &GraphContext<'_>, action_id: &str) -> Vec<String> {
-    let Some(action) = ctx.graph.actions.get(action_id) else {
-        return Vec::new();
-    };
-    let mut texts = Vec::new();
-    collect_recipe_texts(ctx, &action.recipe, &mut BTreeSet::new(), &mut texts);
-    texts
-}
-
-/// Append a recipe's shell text to `texts`, following delegated rules.
-///
-/// Lowering resolves one hop of rule delegation, so an action can still hold
-/// `rule: <name>` when the referenced rule itself delegates. The names are
-/// rule names, not shell text, so they are resolved through the manifest's
-/// rules. The parser accepts a delegation cycle, and `visited` stops the walk
-/// from re-entering a rule it has already read.
-fn collect_recipe_texts<'manifest>(
-    ctx: &GraphContext<'manifest>,
-    recipe: &'manifest Recipe,
-    visited: &mut BTreeSet<&'manifest str>,
-    texts: &mut Vec<String>,
-) {
-    match recipe {
-        Recipe::Command { command, .. } => texts.extend(command.to_string_vec()),
-        Recipe::Script { script } => texts.push(script.clone()),
-        Recipe::Rule { rule } => {
-            for name in rule.to_string_vec() {
-                let Some(referenced) = ctx.manifest.rules.iter().find(|r| r.name == name) else {
-                    continue;
-                };
-                if visited.insert(referenced.name.as_str()) {
-                    collect_recipe_texts(ctx, &referenced.recipe, visited, texts);
-                }
-            }
-        }
-    }
 }
 
 /// Detects targets nothing reaches.
