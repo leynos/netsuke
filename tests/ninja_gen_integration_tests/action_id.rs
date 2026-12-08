@@ -4,8 +4,9 @@
 //! `src/ninja_gen/tests/action_id.rs`. These scenarios cover the facts that
 //! need the real parser: an injected identifier previously became executable
 //! Ninja statements, punctuation permitted by Ninja's identifier grammar still
-//! runs a recipe, and an executable action keyed `phony` previously collided
-//! with Ninja's built-in rule.
+//! runs a recipe, an executable action keyed `phony` previously collided with
+//! Ninja's built-in rule, and a dependency-only `phony` aggregate still builds
+//! a named prerequisite through that built-in rule.
 //!
 //! The module is Unix-only because the scenarios use the `touch` recipe and
 //! the Unix integration workspace fixture. Windows coverage for the rejection
@@ -16,11 +17,12 @@
 use anyhow::{Context, Result, bail, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
-use netsuke::ast::Recipe;
+use netsuke::ast::{Recipe, StringOrList};
 use netsuke::ir::{Action, BuildEdge, BuildGraph};
 use netsuke::ninja_gen::{NinjaGenError, generate};
 use std::process::{Command, ExitStatus, Output};
 use tempfile::TempDir;
+use test_support::ninja::{NinjaWorkspaceError, ninja_integration_workspace};
 use test_support::ninja_gen::ninja_integration_setup;
 
 /// Ninja rule identifier exercised by one scenario.
@@ -39,23 +41,28 @@ struct GeneratedManifest<'a>(&'a str);
 #[derive(Clone, Copy)]
 struct NinjaTarget<'a>(&'a str);
 
+/// Build one action with the supplied command recipe.
+fn command_action(command: StringOrList) -> Action {
+    Action {
+        recipe: Recipe::Command {
+            command,
+            isolation: netsuke::ast::CommandIsolation::Shared,
+        },
+        description: None,
+        depfile: None,
+        deps_format: None,
+        pool: None,
+        restat: false,
+        names_hidden_output: false,
+    }
+}
+
 /// Build a one-edge graph whose action key and edge reference share `action_id`.
 fn action_id_graph(action_id: ActionId<'_>, command: RecipeCommand<'_>) -> Result<BuildGraph> {
     let mut graph = BuildGraph::default();
     graph.actions.insert(
         action_id.0.into(),
-        Action {
-            recipe: Recipe::Command {
-                command: command.0.into(),
-                isolation: netsuke::ast::CommandIsolation::Shared,
-            },
-            description: None,
-            depfile: None,
-            deps_format: None,
-            pool: None,
-            restat: false,
-            names_hidden_output: false,
-        },
+        command_action(StringOrList::String(command.0.into())),
     );
     graph.insert_edge(BuildEdge {
         action_id: action_id.0.into(),
@@ -74,6 +81,47 @@ fn action_id_graph(action_id: ActionId<'_>, command: RecipeCommand<'_>) -> Resul
     Ok(graph)
 }
 
+/// Build a dependency-only `phony` aggregate over a named executable action.
+///
+/// The `phony` edge depends on `out`, which a separately named
+/// `phony-helper` action produces, so a real Ninja run proves the built-in
+/// rule still aggregates a prerequisite.
+fn dependency_only_phony_aggregate() -> Result<BuildGraph> {
+    let mut graph = action_id_graph(ActionId("phony-helper"), RecipeCommand("touch out"))?;
+    graph
+        .actions
+        .insert("phony".into(), command_action(StringOrList::Empty));
+    graph.insert_edge(BuildEdge {
+        action_id: "phony".into(),
+        inputs: vec![Utf8PathBuf::from("out")],
+        implicit_deps: Vec::new(),
+        dependency_order: netsuke::ir::DependencyOrder::Parallel,
+        explicit_outputs: vec![Utf8PathBuf::from("all")],
+        implicit_outputs: Vec::new(),
+        order_only_deps: Vec::new(),
+        progress_label: None,
+        phony: false,
+        always: false,
+        output_visibility: netsuke::ir::EdgeOutputVisibility::default(),
+    })?;
+    graph.default_targets.clear();
+    graph.default_targets.push(Utf8PathBuf::from("all"));
+    Ok(graph)
+}
+
+/// Open a Ninja workspace, skipping only when the optional binary is absent.
+///
+/// The shared setup helper converts every failure to `None`, so a
+/// workspace-creation fault would silently skip a regression. This keeps the
+/// optional-Ninja policy while propagating workspace failures.
+fn optional_ninja_workspace() -> Result<Option<TempDir>> {
+    match ninja_integration_workspace() {
+        Ok(dir) => Ok(Some(dir)),
+        Err(NinjaWorkspaceError::Workspace(error)) => Err(error.into()),
+        Err(_) => Ok(None),
+    }
+}
+
 /// Open an integration workspace as a UTF-8 path and directory handle.
 fn open_ninja_workspace(dir: &TempDir) -> Result<(Utf8PathBuf, Dir)> {
     let dir_path = Utf8PathBuf::from_path_buf(dir.path().to_path_buf())
@@ -90,6 +138,16 @@ fn invoke_ninja(dir_path: &Utf8Path, target: NinjaTarget<'_>) -> Result<Output> 
         .current_dir(dir_path.as_std_path())
         .output()
         .context("invoke ninja")
+}
+
+/// Invoke Ninja in dry-run mode for `target`, capturing its output.
+fn invoke_ninja_dry_run(dir_path: &Utf8Path, target: NinjaTarget<'_>) -> Result<Output> {
+    Command::new("ninja")
+        .arg("-n")
+        .arg(target.0)
+        .current_dir(dir_path.as_std_path())
+        .output()
+        .context("invoke ninja in dry-run mode")
 }
 
 /// Write `manifest` into the workspace and run Ninja for `target`.
@@ -150,7 +208,7 @@ fn action_identifier_injection_is_rejected() -> Result<()> {
 /// instead of silently passing.
 #[test]
 fn executable_phony_action_is_rejected_before_ninja() -> Result<()> {
-    let Some(dir) = ninja_integration_setup() else {
+    let Some(dir) = optional_ninja_workspace()? else {
         return Ok(());
     };
     let (dir_path, handle) = open_ninja_workspace(&dir)?;
@@ -162,7 +220,7 @@ fn executable_phony_action_is_rejected_before_ninja() -> Result<()> {
             handle
                 .write("build.ninja", ninja.as_bytes())
                 .context("write colliding ninja build file")?;
-            let output = invoke_ninja(&dir_path, NinjaTarget("out"))?;
+            let output = invoke_ninja_dry_run(&dir_path, NinjaTarget("out"))?;
             let stderr = String::from_utf8_lossy(&output.stderr);
             ensure!(
                 !output.status.success() && stderr.contains("duplicate rule 'phony'"),
@@ -180,6 +238,38 @@ fn executable_phony_action_is_rejected_before_ninja() -> Result<()> {
     ensure!(
         matches!(&error, NinjaGenError::InvalidActionId { id, .. } if id == "phony"),
         "expected InvalidActionId for the phony action key, got {error:?}"
+    );
+    Ok(())
+}
+
+/// Verify a dependency-only `phony` aggregate builds a named prerequisite.
+#[test]
+fn dependency_only_phony_aggregate_builds_named_prerequisite() -> Result<()> {
+    let Some(dir) = optional_ninja_workspace()? else {
+        return Ok(());
+    };
+    let (dir_path, handle) = open_ninja_workspace(&dir)?;
+    let graph = dependency_only_phony_aggregate()?;
+
+    let ninja = generate(&graph)?;
+    ensure!(
+        !ninja.contains("rule phony"),
+        "the aggregate must use the built-in phony rule:\n{ninja}"
+    );
+
+    let status = run_generated_ninja(
+        &dir_path,
+        &handle,
+        GeneratedManifest(&ninja),
+        NinjaTarget("all"),
+    )?;
+    ensure!(status.success(), "ninja should build the aggregate target");
+    let prerequisite_exists = handle
+        .try_exists("out")
+        .context("check the named prerequisite output")?;
+    ensure!(
+        prerequisite_exists,
+        "ninja should build `out` through the separately named phony-helper action"
     );
     Ok(())
 }

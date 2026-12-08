@@ -12,11 +12,13 @@ use super::{
     NinjaGenError, RecipeShell, generate, generate_bundle, generate_into, generate_into_with_shell,
 };
 use crate::ast::StringOrList;
+use crate::cli_localization::build_localizer;
 use crate::ir::{BuildEdge, BuildGraph, DependencyOrder};
-use crate::localization::{self, keys};
+use crate::localization::{self, keys, set_localizer_for_tests};
 use anyhow::{Result, ensure};
 use camino::Utf8PathBuf;
 use rstest::rstest;
+use std::sync::Arc;
 
 /// Sentinel prefix proving a failing writer was left untouched.
 const SENTINEL: &str = "sentinel:";
@@ -110,6 +112,7 @@ fn assert_generate_into_rejects(graph: &BuildGraph, expected_id: &str) -> Result
 #[case::word("compile")]
 #[case::kebab_case("shared-list")]
 #[case::mixed_punctuation("v1.2_x")]
+#[case::phony_helper("phony-helper")]
 #[case::content_hash("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
 fn ninja_identifiers_are_accepted(#[case] action_id: &str) -> Result<()> {
     let graph = graph_with_action_id(action_id)?;
@@ -153,6 +156,7 @@ fn unused_executable_action_identifiers_are_accepted() -> Result<()> {
 /// Reject an executable action keyed `phony` from both generation entry points.
 #[test]
 fn executable_phony_action_identifiers_are_rejected() -> Result<()> {
+    let _localizer = set_localizer_for_tests(Arc::from(build_localizer(Some("en-GB"))));
     let graph = graph_with_action_id("phony")?;
     let expected_message =
         localization::message(keys::NINJA_GEN_RESERVED_ACTION_ID).with_arg("id", "phony");
@@ -166,10 +170,20 @@ fn executable_phony_action_identifiers_are_rejected() -> Result<()> {
         ),
         "unexpected direct-generation error: {direct:?}"
     );
+    let rendered = direct.to_string();
+    ensure!(
+        rendered.contains("Ninja's built-in rule")
+            && rendered.contains("choose a different action key"),
+        "the diagnostic must explain the reservation and the remedy: {rendered}"
+    );
 
     let bundle = generate_bundle(&graph).expect_err("bundle generation must reject phony");
     ensure!(
-        matches!(&bundle, NinjaGenError::InvalidActionId { id, .. } if id == "phony"),
+        matches!(
+            &bundle,
+            NinjaGenError::InvalidActionId { id, message }
+                if id == "phony" && message == &expected_message
+        ),
         "unexpected bundle-generation error: {bundle:?}"
     );
     Ok(())
@@ -191,6 +205,27 @@ fn unused_executable_phony_action_identifiers_are_rejected() -> Result<()> {
     ensure!(
         matches!(&error, NinjaGenError::InvalidActionId { id, .. } if id == "phony"),
         "unexpected unused-action error: {error:?}"
+    );
+
+    let bundle =
+        generate_bundle(&graph).expect_err("bundle generation must reject an unused phony key");
+    ensure!(
+        matches!(&bundle, NinjaGenError::InvalidActionId { id, .. } if id == "phony"),
+        "unexpected unused-action bundle error: {bundle:?}"
+    );
+    Ok(())
+}
+
+/// Report a `phony` edge reference without an action as a missing action.
+#[test]
+fn missing_phony_action_reference_is_reported_as_missing() -> Result<()> {
+    let graph = graph_with_actions(&["a"], "phony")?;
+
+    let error =
+        generate(&graph).expect_err("an edge referencing an unknown phony action must fail");
+    ensure!(
+        matches!(&error, NinjaGenError::MissingAction { id, .. } if id == "phony"),
+        "unexpected missing-action error: {error:?}"
     );
     Ok(())
 }

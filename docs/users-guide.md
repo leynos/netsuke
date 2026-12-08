@@ -910,7 +910,10 @@ rejects any other value with `NinjaGenError::InvalidActionId` before writing
 output. An executable action keyed `phony` is rejected the same way because
 Ninja already defines that built-in rule; a dependency-only action keyed
 `phony` is accepted, since it emits no rule and its edges use the built-in one.
-Manifest lowering already generates conforming lowercase SHA-256 keys.
+A programmatic caller migrating an affected graph must rename the
+`BuildGraph.actions` key and every `BuildEdge.action_id` that references it
+together. Manifest lowering already generates conforming lowercase SHA-256
+keys, so manifests are unaffected.
 
 ### What a static reader may rely on
 
