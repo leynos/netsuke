@@ -217,6 +217,12 @@ configuration; prose and guides are documentation.
   counterfactual now fails when a lookup hashes the whole 120,000-item probe
   instead of stopping at the 100,000-occurrence ceiling. Date/Author:
   2026-12-08, CodeRabbit review and implementer.
+- D9. Decision: group the checked counter and ceiling behind a `Meter` selector
+  so `KeyBudget::charge` takes three arguments, and collapse the sequence,
+  payload, and depth boundary cases into one `rstest` table. Rationale: the
+  local CodeScene delta reported a new excess-argument finding and duplicated
+  test structure; both files now measure 10.00 and the delta is clean.
+  Date/Author: 2026-12-08, CodeScene and implementer.
 
 ## Outcomes & retrospective
 
