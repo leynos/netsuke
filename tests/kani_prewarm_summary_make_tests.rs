@@ -94,8 +94,10 @@ impl Prepared {
         sandbox.write_fake(
             &sandbox.bin(),
             "build-limits-status",
-            "printf 'capacity 9, held 1, healthy, caching through sccache\\n'\n\
-             printf 'waiting 4.2s: example-crate in /tmp/example\\n'",
+            concat!(
+                "printf 'capacity 9, held 1, healthy, caching through sccache\\n'\n",
+                "printf 'waiting 4.2s: example-crate in /tmp/example\\n'",
+            ),
         )?;
         let cargo = sandbox.write_fake(&sandbox.bin(), "cargo", FAKE_CARGO)?;
         let template = sandbox.home().join("record-template.json");
