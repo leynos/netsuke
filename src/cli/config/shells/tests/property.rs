@@ -134,17 +134,17 @@ proptest! {
         let frame_bytes = open.len() + close.len();
         let content_capacity = cap.saturating_sub(frame_bytes);
 
-        if content_capacity < MARKER.len() {
-            prop_assert!(
-                rendered.is_empty() || rendered == MARKER,
-                "a cap too small for a framed marker must degrade to a bare marker or nothing: {:?}",
-                rendered
-            );
-        } else if frame_bytes + full.len() <= cap {
+        if frame_bytes + full.len() <= cap {
             prop_assert_eq!(
                 rendered,
                 format!("{open}{full}{close}"),
                 "a full fit must retain the whole escaped value"
+            );
+        } else if content_capacity < MARKER.len() {
+            prop_assert!(
+                rendered.is_empty() || rendered == MARKER,
+                "a cap too small for a framed marker must degrade to a bare marker or nothing: {:?}",
+                rendered
             );
         } else {
             prop_assert!(
