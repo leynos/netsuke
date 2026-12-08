@@ -92,8 +92,12 @@ fn repeated_recipe_lookups_consume_the_budget() {
         .expect("the first target should lower to an edge");
     let second = super::super::primary_edge(&graph, Some(&"two.txt".to_owned()))
         .expect("the second target should lower to an edge");
-    // Two lookups and one scan fit exactly; the second lookup is refused.
-    let limit = command.len().saturating_mul(4).saturating_add(1);
+    // The base visit, the command entry, the text fingerprint and the scan fit
+    // exactly; the second action's base visit is refused.
+    let base_visit = "base".len().saturating_add(1);
+    let limit = base_visit
+        .saturating_add(1)
+        .saturating_add(command.len().saturating_mul(4));
     let mut scans = RecipeScans::with_limit(&outputs, limit);
     let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
     assert!(

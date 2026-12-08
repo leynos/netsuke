@@ -64,6 +64,44 @@ fn delegated_rule_visits_are_charged() {
     );
 }
 
+/// A deep delegation chain is walked iteratively, not recursively.
+#[test]
+fn a_deep_delegation_chain_does_not_overflow_the_stack() {
+    use std::fmt::Write as _;
+
+    let depth: usize = 20_000;
+    let mut yaml = String::from("netsuke_version: \"1.0.0\"\nrules:\n");
+    for index in 0..depth {
+        writeln!(yaml, "  - name: r{index}").expect("writing to a String should succeed");
+        if index == 0 {
+            yaml.push_str("    command: \"true\"\n");
+        } else {
+            writeln!(yaml, "    rule: r{}", index - 1).expect("writing to a String should succeed");
+        }
+    }
+    writeln!(
+        yaml,
+        "targets:\n  - name: one.txt\n    rule: r{}",
+        depth - 1
+    )
+    .expect("writing to a String should succeed");
+    let (manifest, graph) = lowered(&yaml);
+    let outputs = file_outputs(&graph);
+    let first = primary_edge(&graph, Some(&"one.txt".to_owned()))
+        .expect("the target should lower to an edge");
+    let mut scans = RecipeScans::with_limit(&outputs, usize::MAX);
+    let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
+    assert!(
+        referenced.is_empty(),
+        "the chain names no output, got {referenced:?}"
+    );
+    assert_eq!(scans.scan_count(), 1, "the deep chain should be scanned");
+    assert!(
+        !scans.is_incomplete(),
+        "the unlimited budget should admit the walk"
+    );
+}
+
 /// A long delegated name is charged before its hash-map lookup, so a refused
 /// second action performs no further lookup or scan.
 #[test]

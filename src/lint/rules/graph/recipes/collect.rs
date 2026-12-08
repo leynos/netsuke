@@ -73,15 +73,21 @@ impl<'rules, 'graph, 'budget> Collector<'rules, 'graph, 'budget> {
         }
     }
 
-    /// Append `recipe`'s shell text, following delegated rules.
+    /// Append `recipe`'s shell text, following delegated rules iteratively.
+    ///
+    /// The walk uses an explicit pending stack so a deep delegation chain
+    /// cannot exhaust the process stack before the budget refuses it.
     fn collect(&mut self, recipe: &'graph Recipe) {
-        if self.refused {
-            return;
-        }
-        match recipe {
-            Recipe::Command { command, .. } => self.collect_command(command),
-            Recipe::Script { script } => self.collect_script(script),
-            Recipe::Rule { rule } => self.collect_rule(rule),
+        let mut pending = vec![recipe];
+        while let Some(current) = pending.pop() {
+            if self.refused {
+                break;
+            }
+            match current {
+                Recipe::Command { command, .. } => self.collect_command(command),
+                Recipe::Script { script } => self.collect_script(script),
+                Recipe::Rule { rule } => self.collect_rule(rule, &mut pending),
+            }
         }
     }
 
@@ -103,20 +109,20 @@ impl<'rules, 'graph, 'budget> Collector<'rules, 'graph, 'budget> {
         self.texts.push(script);
     }
 
-    /// Charge for and follow each rule name a delegation refers to.
-    fn collect_rule(&mut self, rule: &'graph StringOrList) {
+    /// Charge for and queue each rule name a delegation refers to.
+    fn collect_rule(&mut self, rule: &'graph StringOrList, pending: &mut Vec<&'graph Recipe>) {
         for name in rule_names(rule) {
-            if !self.visit(name) {
+            if !self.visit(name, pending) {
                 return;
             }
         }
     }
 
-    /// Charge for `name`'s lookup, then follow the rule it names.
+    /// Charge for `name`'s lookup, then queue the rule it names.
     ///
     /// The charge includes the name's bytes because the hash-map lookup hashes
     /// them, so a long name cannot escape the budget through repetition.
-    fn visit(&mut self, name: &str) -> bool {
+    fn visit(&mut self, name: &str, pending: &mut Vec<&'graph Recipe>) -> bool {
         if !self.budget.charge(name.len().saturating_add(1)) {
             self.refused = true;
             return false;
@@ -125,9 +131,9 @@ impl<'rules, 'graph, 'budget> Collector<'rules, 'graph, 'budget> {
             return true;
         };
         if self.visited.insert(referenced.name.as_str()) {
-            self.collect(&referenced.recipe);
+            pending.push(&referenced.recipe);
         }
-        !self.refused
+        true
     }
 }
 
@@ -136,7 +142,7 @@ const fn command_cost(command: &StringOrList) -> usize {
     match command {
         StringOrList::Empty => 0,
         StringOrList::String(_) => 1,
-        StringOrList::List(items) => items.as_slice().len(),
+        StringOrList::List(items) => items.len(),
     }
 }
 
