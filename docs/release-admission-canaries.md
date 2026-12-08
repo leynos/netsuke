@@ -114,9 +114,10 @@ the canary branch and a new pin, as the current pins record.
 
 - **Repovec Appliance** runs `all`, a serial aggregate action over
   `check-fmt`, `lint`, `test`, and `package` with `dependency_order: serial`.
-  The formatting, linting and test gates select the complete workspace with
-  `--workspace`, `--all-targets`, and `--all-features` where the command
-  accepts them, and every compiling gate denies warnings through its recipe. The
+  Formatting and tests select the complete workspace, and the compiling gates
+  deny warnings through their recipes. The `lint` gate runs
+  `cargo doc --no-deps --workspace` with default features, then Clippy and
+  Whitaker over the complete workspace with `--all-targets --all-features`. The
   `package` gate creates the `repovec-core` package with
   `cargo package -p repovec-core --allow-dirty --no-verify`. Whitaker runs
   unconditionally.
