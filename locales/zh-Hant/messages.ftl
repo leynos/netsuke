@@ -188,6 +188,7 @@ manifest.macro.caller_invalid = 巨集的呼叫端必須是字串。
 manifest.macro.template_load_failed = 無法載入巨集範本。
 manifest.macro.init_failed = 無法初始化巨集環境。
 manifest.macro.missing = 缺少巨集 { $name }。
+manifest.macro.call_block_order_hint = 呼叫區塊到達了全域巨集回退路徑。請在使用呼叫區塊的巨集之前定義被呼叫的巨集。
 
 # 資訊清單的 glob 錯誤。
 manifest.glob.unmatched_brace = 無效的 glob 樣式「{ $pattern }」：位置 { $position } 的「{ $character }」沒有配對。

@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = Bên gọi macro phải là chuỗi.
 manifest.macro.template_load_failed = Không nạp được mẫu của macro.
 manifest.macro.init_failed = Không khởi tạo được môi trường macro.
 manifest.macro.missing = Thiếu macro { $name }.
+manifest.macro.call_block_order_hint = Một khối gọi đã chạm tới phương án dự phòng macro toàn cục. Hãy định nghĩa macro được gọi trước macro sử dụng khối gọi.
 
 # Lỗi mẫu glob của tệp kê khai.
 manifest.glob.unmatched_brace = Mẫu glob không hợp lệ “{ $pattern }”: “{ $character }” không có ký tự tương ứng tại vị trí { $position }.

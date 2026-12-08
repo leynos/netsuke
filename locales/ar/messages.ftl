@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = يجب أن يكون مُستدعي الماكر
 manifest.macro.template_load_failed = تعذّر تحميل قالب الماكرو.
 manifest.macro.init_failed = تعذّرت تهيئة بيئة الماكروهات.
 manifest.macro.missing = الماكرو { $name } مفقود.
+manifest.macro.call_block_order_hint = وصلت كتلة استدعاء إلى الاحتياطي العام للماكرو. عرّف الماكرو المستدعى قبل الماكرو الذي يستخدم كتلة الاستدعاء.
 
 # أخطاء أنماط glob في ملف البيانات.
 manifest.glob.unmatched_brace = نمط glob غير صالح «{ $pattern }»: المحرف «{ $character }» بلا مقابل في الموضع { $position }.

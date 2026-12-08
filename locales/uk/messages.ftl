@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = Викликач макроса має бути 
 manifest.macro.template_load_failed = Не вдалося завантажити шаблон макроса.
 manifest.macro.init_failed = Не вдалося ініціалізувати середовище макросів.
 manifest.macro.missing = Макрос { $name } відсутній.
+manifest.macro.call_block_order_hint = Блок виклику досяг глобального резервного макросу. Визначте викликуваний макрос перед макросом, який використовує блок виклику.
 
 # Помилки шаблонів glob у маніфесті.
 manifest.glob.unmatched_brace = Некоректний шаблон glob «{ $pattern }»: «{ $character }» без пари в позиції { $position }.

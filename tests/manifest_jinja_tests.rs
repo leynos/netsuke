@@ -344,6 +344,110 @@ fn manifest_macro_with_missing_body_errors() -> Result<()> {
     Ok(())
 }
 
+/// Macro definitions paired with `SHOUT_TARGET` to probe binding order.
+const CALLEE_FIRST_MACROS: &str = concat!(
+    "macros:\n",
+    "  - signature: \"decorate()\"\n",
+    "    body: |-\n",
+    "      [{{ caller() }}]\n",
+    "  - signature: \"shout()\"\n",
+    "    body: |-\n",
+    "      {% call decorate() %}X{% endcall %}\n",
+);
+const CALLEE_SECOND_MACROS: &str = concat!(
+    "macros:\n",
+    "  - signature: \"shout()\"\n",
+    "    body: |-\n",
+    "      {% call decorate() %}X{% endcall %}\n",
+    "  - signature: \"decorate()\"\n",
+    "    body: |-\n",
+    "      [{{ caller() }}]\n",
+);
+const SHOUT_TARGET: &str = "targets:\n  - name: greeting\n    command: \"{{ shout() }}\"\n";
+
+/// Definition order decides whether a macro-to-macro call block renders.
+///
+/// The earlier callee is captured in the caller's import state; the later
+/// callee is reached through the global fallback, whose fresh render state
+/// cannot carry the call block.
+#[rstest]
+#[case::callee_first(CALLEE_FIRST_MACROS, Some("[X]"))]
+#[case::callee_second(CALLEE_SECOND_MACROS, None)]
+fn macro_call_blocks_depend_on_definition_order(
+    #[case] macros_block: &str,
+    #[case] expected: Option<&str>,
+) -> Result<()> {
+    let yaml = manifest_yaml(&[macros_block, SHOUT_TARGET].concat());
+    match (manifest::from_str(&yaml), expected) {
+        (Ok(manifest), Some(expected)) => {
+            let commands = extract_target_commands(&manifest)?;
+            ensure!(commands == [expected], "unexpected commands: {commands:?}");
+            Ok(())
+        }
+        (Err(error), None) => {
+            ensure!(
+                error
+                    .chain()
+                    .any(|source| source.to_string().contains("template state went away")),
+                "the later callee should fail across the state hop: {error:#?}"
+            );
+            Ok(())
+        }
+        (Ok(manifest), None) => bail!(
+            "the later callee should fail, got manifest commands {:?}",
+            extract_target_commands(&manifest)?
+        ),
+        (Err(error), Some(expected)) => {
+            Err(error).with_context(|| format!("the earlier callee should render {expected:?}"))
+        }
+    }
+}
+
+/// A recursive manifest macro terminates at its zero base case.
+#[rstest]
+fn recursive_manifest_macro_renders_until_its_base_case() -> Result<()> {
+    let yaml = manifest_yaml(concat!(
+        "macros:\n",
+        "  - signature: \"countdown(n)\"\n",
+        "    body: \"{% if n > 0 %}{{ n }}{{ countdown(n - 1) }}{% endif %}\"\n",
+        "targets:\n",
+        "  - name: countdown\n",
+        "    command: \"{{ countdown(3) }}\"\n",
+    ));
+
+    let manifest = manifest::from_str(&yaml)?;
+    ensure!(
+        extract_target_commands(&manifest)? == ["321"],
+        "terminating recursion should count down"
+    );
+    Ok(())
+}
+
+/// An expression-form `when` has no macro-import prelude, so a macro that uses
+/// a call block reaches the global fallback in either definition order.
+#[rstest]
+#[case::callee_first(CALLEE_FIRST_MACROS)]
+#[case::callee_second(CALLEE_SECOND_MACROS)]
+fn when_expression_macro_call_blocks_always_use_the_global(
+    #[case] macros_block: &str,
+) -> Result<()> {
+    let yaml = manifest_yaml(&format!(
+        "{macros_block}\
+         targets:\n  - name: greeting\n    command: echo hi\n    when: \"shout() == '[X]'\"\n"
+    ));
+
+    let error = manifest::from_str(&yaml)
+        .err()
+        .context("an expression-form when cannot carry a macro call block")?;
+    ensure!(
+        error
+            .chain()
+            .any(|source| source.to_string().contains("template state went away")),
+        "the global fallback should reject the call block: {error:#?}"
+    );
+    Ok(())
+}
+
 #[rstest]
 fn syntax_error_errors() -> Result<()> {
     let yaml = manifest_yaml("targets:\n  - name: hello\n    command: echo {{ who\n");

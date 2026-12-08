@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = A makró hívójának karakterláncnak kell lenn
 manifest.macro.template_load_failed = A makró sablonját nem sikerült betölteni.
 manifest.macro.init_failed = A makrókörnyezetet nem sikerült előkészíteni.
 manifest.macro.missing = A(z) { $name } makró hiányzik.
+manifest.macro.call_block_order_hint = Egy hívásblokk elérte a globális makró-visszaesést. Definiálja a hívott makrót a hívásblokkot használó makró előtt.
 
 # A jegyzék glob-mintáinak hibái.
 manifest.glob.unmatched_brace = Érvénytelen glob-minta („{ $pattern }”): a(z) „{ $character }” párja hiányzik a(z) { $position }. pozíción.

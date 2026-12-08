@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = فراخوانندهٔ ماکرو باید رش�
 manifest.macro.template_load_failed = بارگذاری قالب ماکرو ممکن نشد.
 manifest.macro.init_failed = راه‌اندازی محیط ماکروها ممکن نشد.
 manifest.macro.missing = ماکروی { $name } وجود ندارد.
+manifest.macro.call_block_order_hint = یک بلوک فراخوانی به جایگزین سراسری ماکرو رسید. ماکروی فراخوانی‌شده را پیش از ماکرویی که از بلوک فراخوانی استفاده می‌کند تعریف کنید.
 
 # خطاهای الگوهای glob در مانیفست.
 manifest.glob.unmatched_brace = الگوی glob نامعتبر «{ $pattern }»: نویسهٔ «{ $character }» در جایگاه { $position } جفت ندارد.

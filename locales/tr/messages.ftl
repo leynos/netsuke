@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = Makroyu çağıran bir dizge olmalıdır.
 manifest.macro.template_load_failed = Makro şablonu yüklenemedi.
 manifest.macro.init_failed = Makro ortamı hazırlanamadı.
 manifest.macro.missing = { $name } makrosu eksik.
+manifest.macro.call_block_order_hint = Bir çağrı bloğu genel makro geri dönüşüne ulaştı. Çağrılan makroyu, çağrı bloğunu kullanan makrodan önce tanımlayın.
 
 # Bildirimin glob deseni hataları.
 manifest.glob.unmatched_brace = Geçersiz glob deseni "{ $pattern }": { $position }. konumdaki "{ $character }" eşleşmiyor.

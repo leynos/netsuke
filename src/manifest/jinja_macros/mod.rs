@@ -15,6 +15,7 @@ use minijinja::{Environment, Error, ErrorKind, value::Value};
 use serde::Serialize;
 
 mod call;
+mod call_block_hint;
 mod expression;
 mod invocation;
 mod query_classification;

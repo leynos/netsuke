@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = Kalleren til makroen må være en streng.
 manifest.macro.template_load_failed = Makromalen kunne ikke lastes inn.
 manifest.macro.init_failed = Makromiljøet kunne ikke klargjøres.
 manifest.macro.missing = Makroen { $name } mangler.
+manifest.macro.call_block_order_hint = En kallblokk nådde den globale makrofallbacken. Definer den kalte makroen før makroen som bruker kallblokken.
 
 # Glob-feil i manifestet.
 manifest.glob.unmatched_brace = Ugyldig glob-mønster «{ $pattern }»: «{ $character }» uten motpart på posisjon { $position }.

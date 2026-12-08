@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = הקורא למאקרו חייב להיות מח
 manifest.macro.template_load_failed = לא ניתן היה לטעון את תבנית המאקרו.
 manifest.macro.init_failed = לא ניתן היה לאתחל את סביבת המאקרו.
 manifest.macro.missing = המאקרו { $name } חסר.
+manifest.macro.call_block_order_hint = בלוק קריאה הגיע למצב הנפילה הגלובלי של המאקרו. הגדר את המאקרו הנקרא לפני המאקרו שמשתמש בבלוק הקריאה.
 
 # שגיאות תבניות glob במניפסט.
 manifest.glob.unmatched_brace = תבנית glob לא תקינה „{ $pattern }”: התו „{ $character }” בלא זוג במיקום { $position }.

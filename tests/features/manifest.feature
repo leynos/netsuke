@@ -118,6 +118,17 @@ Feature: Manifest Parsing
     When the manifest is checked
     Then the first target command is "HELLO NETSUKE!"
 
+  Scenario: A call block reaches a macro defined earlier
+    Given the manifest file "tests/data/macro_call_block_callee_first.yml" is parsed
+    When the manifest is checked
+    Then the first target command is "[X]"
+
+  Scenario: A call block cannot reach a macro defined later
+    Given the manifest file "tests/data/macro_call_block_callee_second.yml" is parsed
+    When the parsing result is checked
+    Then parsing the manifest fails
+    And the error message contains "template state went away"
+
   Scenario: Rendering manifest macros with varied signatures
     Given the manifest file "tests/data/jinja_macro_arguments.yml" is parsed
     When the manifest is checked

@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = Apelantul macroului trebuie să fie un șir de c
 manifest.macro.template_load_failed = Șablonul macroului nu a putut fi încărcat.
 manifest.macro.init_failed = Mediul de macrouri nu a putut fi inițializat.
 manifest.macro.missing = Macroul { $name } lipsește.
+manifest.macro.call_block_order_hint = Un bloc de apel a ajuns la fallback-ul global al macro-urilor. Definiți macro-ul apelat înaintea macro-ului care folosește blocul de apel.
 
 # Erori ale tiparelor glob din manifest.
 manifest.glob.unmatched_brace = Tipar glob nevalid „{ $pattern }”: „{ $character }” fără pereche la poziția { $position }.

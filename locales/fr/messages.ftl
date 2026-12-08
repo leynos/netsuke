@@ -190,6 +190,7 @@ manifest.macro.caller_invalid = L'appelant de la macro doit être une chaîne.
 manifest.macro.template_load_failed = Impossible de charger le gabarit de macro.
 manifest.macro.init_failed = Impossible d'initialiser l'environnement de macros.
 manifest.macro.missing = La macro { $name } est absente.
+manifest.macro.call_block_order_hint = Un bloc d'appel a atteint le repli global des macros. Définissez la macro appelée avant la macro qui utilise le bloc d'appel.
 
 # Erreurs de motifs glob du manifeste.
 manifest.glob.unmatched_brace = Motif glob non valide « { $pattern } » : « { $character } » non apparié à la position { $position }.

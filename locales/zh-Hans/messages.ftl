@@ -188,6 +188,7 @@ manifest.macro.caller_invalid = 宏的调用方必须是字符串。
 manifest.macro.template_load_failed = 无法加载宏模板。
 manifest.macro.init_failed = 无法初始化宏环境。
 manifest.macro.missing = 缺少宏 { $name }。
+manifest.macro.call_block_order_hint = 调用块到达了全局宏回退路径。请在使用调用块的宏之前定义被调用的宏。
 
 # 清单的 glob 错误。
 manifest.glob.unmatched_brace = 无效的 glob 模式“{ $pattern }”：位置 { $position } 处的“{ $character }”没有配对。

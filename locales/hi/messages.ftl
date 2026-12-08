@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = मैक्रो का आह्वानक�
 manifest.macro.template_load_failed = मैक्रो का टेम्पलेट नहीं लादा जा सका।
 manifest.macro.init_failed = मैक्रो का परिवेश आरंभीकृत नहीं हो सका।
 manifest.macro.missing = मैक्रो { $name } अनुपस्थित है।
+manifest.macro.call_block_order_hint = एक कॉल ब्लॉक वैश्विक मैक्रो फ़ॉलबैक तक पहुँच गया। जिस मैक्रो को कॉल किया गया है उसे उस मैक्रो से पहले परिभाषित करें जो कॉल ब्लॉक का उपयोग करता है।
 
 # मैनिफ़ेस्ट की glob त्रुटियाँ।
 manifest.glob.unmatched_brace = अमान्य glob प्रतिरूप “{ $pattern }”: स्थान { $position } पर “{ $character }” का युग्म नहीं है।

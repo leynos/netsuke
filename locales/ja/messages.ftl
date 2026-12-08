@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = マクロの呼び出し元は文字列でなけ
 manifest.macro.template_load_failed = マクロのテンプレートを読み込めませんでした。
 manifest.macro.init_failed = マクロ環境を初期化できませんでした。
 manifest.macro.missing = マクロ { $name } がありません。
+manifest.macro.call_block_order_hint = 呼び出しブロックがグローバルマクロフォールバックに到達しました。呼び出しブロックを使うマクロより前に、呼び出されるマクロを定義してください。
 
 # マニフェストの glob エラー。
 manifest.glob.unmatched_brace = 無効な glob パターン「{ $pattern }」: 位置 { $position } の「{ $character }」に対応するものがありません。
