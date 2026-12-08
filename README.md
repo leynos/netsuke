@@ -160,6 +160,36 @@ network helper.
 
 ______________________________________________________________________
 
+## Real-world Netsukefiles
+
+Netsuke's release-admission canaries are three maintained downstream
+repositories whose own `Netsukefile` manifests run real quality gates. They
+show Netsuke orchestrating existing Rust, Python, documentation, and
+cross-platform workflows, not just small synthetic manifests.
+
+| Downstream example | Pinned manifest                                                                                                        | What it demonstrates                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Repovec Appliance  | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Serial `all` aggregate; full-workspace formatting, linting, tests and package verification                     |
+| MXD                | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | `MXD_BACKEND`-selected PostgreSQL, SQLite and wireframe-only lanes, without feature-lane interference          |
+| OrthoConfig        | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Mixed Rust, Python, Markdown and generated configuration gates, including native Windows/PowerShell validation |
+
+The links pin each manifest to the revision its canary runs, not to the
+repository's current default branch. The
+[release-admission migration canaries](docs/release-admission-canaries.md)
+document explains the pinned revisions, how to run the canaries, their
+deliberate migration boundaries, and their relationship to release admission
+([#598](https://github.com/leynos/netsuke/issues/598), [PR #780](https://github.com/leynos/netsuke/pull/780)).
+
+The same canaries run on pull requests as advisory checks that never block a
+merge, so a dry run can fail independently of its aggregate workflow.
+Publication is fail-closed: a release is admitted only when every canary passed
+on the release commit. Treat these manifests as maintained illustrations of
+real orchestration rather than as evidence that a particular run is green; the
+[CI investigation](https://github.com/leynos/netsuke/issues/1248) covers the
+advisory-check behaviour.
+
+______________________________________________________________________
+
 ## What works today
 
 Netsuke v0.1.0-beta4's core build-system compiler provides:

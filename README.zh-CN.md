@@ -120,6 +120,28 @@ cat hello.txt
 
 ______________________________________________________________________
 
+## 真实世界中的Netsukefile
+
+Netsuke的发布准入金丝雀是三个持续维护的下游仓库，它们各自的`Netsukefile`清单会运行真实的质量门禁。
+这些示例展示了Netsuke如何编排现有的Rust、Python、文档和跨平台工作流，而不仅仅是小型合成清单。
+
+| 下游示例          | 固定清单                                                                                                               | 展示内容                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Repovec Appliance | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | 串行`all`聚合；整个工作区的格式化、静态检查、测试和打包验证                         |
+| MXD               | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | 由`MXD_BACKEND`选择的PostgreSQL、SQLite和`wireframe-only`通道，特性通道之间互不干扰 |
+| OrthoConfig       | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Rust、Python、Markdown和生成配置的混合门禁，包括原生Windows和PowerShell验证         |
+
+这些链接将每个清单固定到其金丝雀运行的修订版本，而不是仓库当前的默认分支。
+[发布准入迁移金丝雀](docs/release-admission-canaries.md)文档说明了固定修订版本、如何运行金丝雀、它们有意的迁移边界以及与发布准入的关系
+（[#598](https://github.com/leynos/netsuke/issues/598)、 [PR #780](https://github.com/leynos/netsuke/pull/780)）。
+
+同样的金丝雀会在拉取请求中作为建议性检查运行，绝不会阻止合并，因此一次试运行可能在其聚合工作流之外独立失败。
+发布是fail-closed的：只有在发布提交上所有金丝雀都通过时，才会准入发布。
+这些清单是真实编排的持续维护示例，并不证明某次具体运行已经通过；
+建议性检查的行为见[CI调查](https://github.com/leynos/netsuke/issues/1248)。
+
+______________________________________________________________________
+
 ## 目前已支持的功能
 
 Netsuke v0.1.0-beta4的核心构建系统编译器提供以下功能：

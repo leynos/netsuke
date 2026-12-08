@@ -143,6 +143,38 @@ temps, de commande, d'environnement, de glob et de réseau.
 
 ______________________________________________________________________
 
+## Netsukefiles du monde réel
+
+Les canaris d'admission de version de Netsuke sont trois dépôts en aval
+maintenus dont les propres manifestes `Netsukefile` exécutent de véritables
+contrôles de qualité. Ils montrent Netsuke orchestrant des flux de travail
+Rust, Python, documentaires et multiplateformes existants, et pas seulement de
+petits manifestes synthétiques.
+
+| Exemple en aval   | Manifeste épinglé                                                                                                      | Ce qu'il démontre                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Repovec Appliance | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Agrégat `all` séquentiel ; formatage, lint, tests et vérification des paquets sur tout l'espace de travail                         |
+| MXD               | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Voies PostgreSQL, SQLite et `wireframe-only` sélectionnées par `MXD_BACKEND`, sans interférence entre les voies de fonctionnalités |
+| OrthoConfig       | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Contrôles mixtes Rust, Python, Markdown et configuration générée, y compris la validation native Windows et PowerShell             |
+
+Les liens épinglent chaque manifeste à la révision exécutée par son canari, et
+non à la branche par défaut actuelle du dépôt. Le document sur les
+[canaris de migration pour l'admission de version](docs/release-admission-canaries.md)
+explique les révisions épinglées, l'exécution des canaris, leurs frontières de
+migration délibérées et leur relation avec l'admission de version
+([#598](https://github.com/leynos/netsuke/issues/598), [PR #780](https://github.com/leynos/netsuke/pull/780)).
+
+Les mêmes canaris s'exécutent sur les demandes de tirage comme des contrôles
+indicatifs qui ne bloquent jamais une fusion, de sorte qu'une exécution à blanc
+peut échouer indépendamment de son flux de travail agrégé. La publication est
+fail-closed : une version n'est admise que lorsque tous les canaris ont réussi
+sur le commit de version. Ces manifestes sont des illustrations maintenues
+d'une orchestration réelle, et non la preuve qu'une exécution particulière est
+au vert ; le comportement des contrôles indicatifs est décrit dans
+[l'enquête CI](https://github.com/leynos/netsuke/issues/1248).
+
+______________________________________________________________________
+
 ## Ce qui fonctionne aujourd'hui
 
 Le compilateur de système de build principal de Netsuke v0.1.0-beta4 fournit :
