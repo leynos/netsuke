@@ -40,7 +40,7 @@ pub(super) struct PolicyRender<'a> {
     pub(super) path: &'a camino::Utf8Path,
 }
 
-pub(super) use filter_cases::{CONTENTS, DIGEST, FilterCase, HASH, LINECOUNT};
+use filter_cases::{CONTENTS, DIGEST, FilterCase, HASH, LINECOUNT};
 
 /// The `follow_symlinks` policy a policy test renders under.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
