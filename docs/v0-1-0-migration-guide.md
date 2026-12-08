@@ -653,6 +653,23 @@ graph.actions.insert("phony".into(), action);
 After, rename both the action key and every referencing edge:
 
 ```rust,no_run
+use netsuke::ast::{CommandIsolation, Recipe};
+use netsuke::ir::{Action, BuildGraph};
+
+let mut graph = BuildGraph::default();
+let action = Action {
+    recipe: Recipe::Command {
+        command: "touch out".into(),
+        isolation: CommandIsolation::Shared,
+    },
+    description: None,
+    depfile: None,
+    deps_format: None,
+    pool: None,
+    restat: false,
+    names_hidden_output: false,
+};
+
 graph.actions.insert("build-phony".into(), action);
 // Every BuildEdge that used action_id "phony" now uses "build-phony".
 ```
