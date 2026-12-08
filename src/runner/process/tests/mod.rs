@@ -31,6 +31,8 @@ use tracing_subscriber::filter::LevelFilter;
 mod command_list_targets;
 #[cfg(unix)]
 mod public_ninja_execution_tests;
+#[cfg(unix)]
+mod stdout_attribution;
 
 /// Open a capability directory rooted at an owned UTF-8 temporary directory.
 pub(super) fn temporary_dir(temp: &tempfile::TempDir) -> anyhow::Result<cap_std::fs_utf8::Dir> {

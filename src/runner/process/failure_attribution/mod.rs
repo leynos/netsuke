@@ -1,9 +1,13 @@
 //! Bounded extraction of command-list failure attribution from Ninja output.
 
 use crate::ninja_gen::command_list::COMMAND_LIST_FAILURE_PREFIX;
+use circular_buffer::FixedCircularBuffer;
 use std::io::{self, Write};
 
 use super::streaming::{ForwardRoute, ForwardStats, forward_child_output};
+
+/// Maximum number of trailing output bytes retained for a failure report.
+const MAX_TAIL_BYTES: usize = 512;
 
 /// Forward stderr while retaining only the bounded command-list failure marker.
 pub(super) fn forward_stderr_with_attribution<R, W>(
@@ -26,54 +30,63 @@ where
 /// Ninja merges a subcommand's stderr into its own stdout. Retaining a small
 /// tail lets the process boundary recover the generated failure marker after a
 /// non-zero exit without examining or line-buffering ordinary command output.
+/// The tail is a fixed [`FixedCircularBuffer`] of the bytes the wrapped writer
+/// accepted, so its capacity is a type parameter rather than a property of a
+/// draining algorithm. The marker check is syntactic: it recognizes the
+/// marker's shape and does not authenticate where those bytes came from.
+/// Issue #1018 owns that trust boundary.
 pub(super) struct NinjaFailureOutputTail<W> {
     /// Wrapped writer receiving the full forwarded output.
     inner: W,
-    /// Retained fixed-size byte tail of the forwarded output.
-    tail: Vec<u8>,
+    /// Fixed-size ring of accepted trailing output bytes, oldest first.
+    tail: FixedCircularBuffer<u8, MAX_TAIL_BYTES>,
 }
 
 impl<W> NinjaFailureOutputTail<W> {
-    /// Maximum number of trailing output bytes retained for a failure report.
-    const MAX_TAIL_BYTES: usize = 512;
-
     /// Wrap `inner`, retaining an initially empty output tail.
-    pub(super) fn new(inner: W) -> Self {
+    pub(super) const fn new(inner: W) -> Self {
         Self {
             inner,
-            tail: Vec::with_capacity(Self::MAX_TAIL_BYTES),
+            tail: FixedCircularBuffer::new(),
         }
     }
 
     /// Extract a bounded marker only after Ninja has reported a failure.
     pub(super) fn into_failure(self) -> Option<CommandListFailure> {
-        self.tail
+        let (retained, retained_len) = self.retained_bytes();
+        let (retained, _) = retained.split_at(retained_len);
+        retained
             .split(|byte| *byte == b'\n')
             .filter_map(parse_marker)
             .next_back()
     }
 
+    /// Copy the ring's logical contents into a bounded stack buffer.
+    ///
+    /// `as_slices` yields the ring's contents in logical order as two pieces,
+    /// split where the ring wrapped. The copy keeps marker parsing on one
+    /// contiguous borrow without joining the pieces on the heap.
+    fn retained_bytes(&self) -> ([u8; MAX_TAIL_BYTES], usize) {
+        let (front, back) = self.tail.as_slices();
+        let mut retained = [0_u8; MAX_TAIL_BYTES];
+        let (front_slot, remaining) = retained.split_at_mut(front.len());
+        front_slot.copy_from_slice(front);
+        let (back_slot, _) = remaining.split_at_mut(back.len());
+        back_slot.copy_from_slice(back);
+        (retained, front.len() + back.len())
+    }
+
+    /// Report how many bytes the ring currently retains.
     #[cfg(test)]
-    const fn tail_len(&self) -> usize {
+    fn tail_len(&self) -> usize {
         self.tail.len()
     }
 
-    /// Merge `bytes` into the tail, keeping at most `MAX_TAIL_BYTES`.
-    fn retain_tail(&mut self, bytes: &[u8]) {
-        if bytes.len() >= Self::MAX_TAIL_BYTES {
-            self.tail.clear();
-            let suffix = bytes
-                .get(bytes.len().saturating_sub(Self::MAX_TAIL_BYTES)..)
-                .unwrap_or_default();
-            self.tail.extend_from_slice(suffix);
-            return;
-        }
-
-        let retained = self.tail.len().saturating_add(bytes.len());
-        if retained > Self::MAX_TAIL_BYTES {
-            self.tail.drain(..retained - Self::MAX_TAIL_BYTES);
-        }
-        self.tail.extend_from_slice(bytes);
+    /// Return the retained bytes in logical order as an owned buffer.
+    #[cfg(test)]
+    fn retained(&self) -> Vec<u8> {
+        let (front, back) = self.tail.as_slices();
+        front.iter().chain(back).copied().collect()
     }
 }
 
@@ -83,7 +96,7 @@ impl<W: Write> Write for NinjaFailureOutputTail<W> {
         let Some(written) = bytes.get(..count) else {
             return Err(io::Error::other("writer reported an invalid byte count"));
         };
-        self.retain_tail(written);
+        self.tail.extend_from_slice(written);
         Ok(count)
     }
 
@@ -209,96 +222,4 @@ impl<W: Write> Write for FailureAttributionWriter<W> {
 }
 
 #[cfg(test)]
-mod tests {
-    //! Tests for bounded, chunk-independent failure attribution.
-
-    use super::*;
-
-    const ACTION_IDENTITY: &str =
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-    #[test]
-    fn extracts_a_valid_marker_split_across_writes() {
-        let mut writer = FailureAttributionWriter::new(Vec::new());
-        writer
-            .write_all(b"ninja output\nnetsuke command-list fail")
-            .expect("first chunk should write");
-        writer
-            .write_all(format!("ure: action {ACTION_IDENTITY}, entry 3\n").as_bytes())
-            .expect("second chunk should write");
-
-        let failure = writer.into_failure().map(|failure| failure.to_string());
-        assert_eq!(
-            failure.as_deref(),
-            Some(
-                "netsuke command-list failure: action 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, entry 3"
-            )
-        );
-    }
-
-    #[test]
-    fn retains_a_marker_when_later_output_has_no_marker() {
-        let mut writer = FailureAttributionWriter::new(Vec::new());
-        writer
-            .write_all(
-                format!("netsuke command-list failure: action {ACTION_IDENTITY}, entry 3\n")
-                    .as_bytes(),
-            )
-            .expect("failure marker should write");
-        writer
-            .write_all(b"ordinary command output\n")
-            .expect("ordinary output should write");
-
-        assert_eq!(
-            writer.into_failure().map(|failure| failure.to_string()),
-            Some(format!(
-                "netsuke command-list failure: action {ACTION_IDENTITY}, entry 3"
-            ))
-        );
-    }
-
-    #[test]
-    fn ignores_malformed_or_unbounded_markers() {
-        let mut writer = FailureAttributionWriter::new(Vec::new());
-        writer
-            .write_all(b"netsuke command-list failure: action zero, entry 2\n")
-            .expect("malformed marker should write");
-        writer
-            .write_all(&[b'x'; FailureAttributionWriter::<Vec<u8>>::MAX_LINE_BYTES + 1])
-            .expect("unbounded marker should write");
-        writer
-            .write_all(
-                format!("netsuke command-list failure: action {ACTION_IDENTITY}, entry 3\n")
-                    .as_bytes(),
-            )
-            .expect("valid marker after unbounded content should write");
-
-        assert!(writer.into_failure().is_none());
-    }
-
-    #[test]
-    fn retains_a_bounded_ninja_output_tail_for_failure_attribution() {
-        let mut writer = NinjaFailureOutputTail::new(Vec::new());
-        writer
-            .write_all(&vec![b'x'; 256 * 1024])
-            .expect("large command output should forward");
-        writer
-            .write_all(
-                format!("\nnetsuke command-list failure: action {ACTION_IDENTITY}, entry 3\n")
-                    .as_bytes(),
-            )
-            .expect("Ninja failure marker should forward");
-
-        assert!(
-            writer.tail_len() <= NinjaFailureOutputTail::<Vec<u8>>::MAX_TAIL_BYTES,
-            "Ninja failure attribution must retain a fixed-size output tail"
-        );
-        assert_eq!(
-            writer.into_failure().map(|failure| failure.to_string()),
-            Some(
-                "netsuke command-list failure: action 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, entry 3"
-                    .into()
-            )
-        );
-    }
-}
+mod tests;

@@ -1373,10 +1373,15 @@ The lowering stages have deliberately separate responsibilities:
   identifier only for POSIX/Bash; PowerShell's `$$` automatic variable contains
   the last token received by the session.
 - `src/runner/process` forwards the command's output and recognizes the
-  bounded `netsuke command-list failure: action HASH, entry M` marker. A failed
+  bounded `netsuke command-list failure: action HASH, entry M` marker. The
+  retained tail is a fixed 512-byte `circular_buffer::FixedCircularBuffer`
+  holding only the bytes the forwarding writer accepted. `into_failure` copies
+  its two logical slices into a bounded stack buffer before scanning lines, so
+  neither retention nor parsing allocates in proportion to the output. A failed
   list therefore retains the original exit status while adding the fixed-width
   hashed action fingerprint and one-based entry index to the Ninja failure
-  error.
+  error. The marker check is syntactic: the storage change does not
+  authenticate attribution, and #1018 owns that concern.
 
 The CLI runner builds an invocation-local target index from canonical graph
 edges before the graph is dropped. It includes only edges with a non-empty

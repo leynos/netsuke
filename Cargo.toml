@@ -103,6 +103,7 @@ legacy-digests = ["sha1", "md5"]
 lint = ["dep:granit-parser"]
 
 [dependencies]
+circular-buffer = "2.0.1"
 # `error-context` is a clap default, but naming it documents that
 # `LocalizedValueParser` depends on `Error::insert` to attach the argument and
 # value context the localizer needs; see `src/cli/value_parser.rs`.
