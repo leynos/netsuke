@@ -422,6 +422,9 @@ stdlib.collections.flatten.visit_limit = flatten overschreed de traverseringslim
 stdlib.collections.compact.not_sequence = compact verwachtte een reeks, maar vond { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by vereist een attribuut dat niet leeg is.
 stdlib.collections.group_by.unresolved = group_by kon ‘{ $attr }’ niet vinden op een item van het type { $kind }.
+stdlib.collections.key.occurrence_limit = { $filter } weigerde een sleutel waarvan de structurele hashing meer dan { $limit } waarde-voorkomens zou bezoeken.
+stdlib.collections.key.depth_limit = { $filter } weigerde een sleutel die dieper dan { $limit } niveaus is genest.
+stdlib.collections.key.byte_limit = { $filter } weigerde een sleutel waarvan de tekenreeks- en byte-inhoud meer dan { $limit } bytes bedraagt.
 
 # Diagnostiek van de tijdhelpers.
 stdlib.time.offset.invalid = De verschuiving voor now ‘{ $offset }’ is ongeldig: verwacht werd ‘+HH:MM[:SS]’ of ‘Z’.

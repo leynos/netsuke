@@ -7,8 +7,9 @@
 //!
 //! This module owns the shared environment import and the `uniq` cases.
 //! `flatten_tests`, `compact_tests`, and `group_by_tests` hold the remaining
-//! behaviour, and `compact_property` holds the `OBL-COMPACT` property, so no
-//! single file carries the whole surface.
+//! behaviour, `key_budget_tests` covers the bounded structural hashing of
+//! collection keys, and `compact_property` holds the `OBL-COMPACT` property, so
+//! no single file carries the whole surface.
 
 use anyhow::{Context, Result, bail, ensure};
 use minijinja::{ErrorKind, context};
@@ -59,3 +60,5 @@ mod compact_tests;
 mod flatten_tests;
 
 mod group_by_tests;
+
+mod key_budget_tests;

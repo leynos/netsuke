@@ -426,6 +426,9 @@ stdlib.collections.flatten.visit_limit = ‏flatten חרג ממגבלת המעב
 stdlib.collections.compact.not_sequence = ‏compact ציפה לסדרה אך מצא { $kind }.
 stdlib.collections.group_by.empty_attribute = ‏group_by מחייב תכונה שאינה ריקה.
 stdlib.collections.group_by.unresolved = ‏group_by לא הצליח לאתר את „{ $attr }” בפריט מסוג { $kind }.
+stdlib.collections.key.occurrence_limit = ‏{ $filter } דחה מפתח שהגיבוב המבני שלו היה מבקר ביותר מ-{ $limit } מופעי ערך.
+stdlib.collections.key.depth_limit = ‏{ $filter } דחה מפתח המקונן לעומק גדול מ-{ $limit } רמות.
+stdlib.collections.key.byte_limit = ‏{ $filter } דחה מפתח שתוכן המחרוזת והבתים שלו עולה על { $limit } בתים.
 
 # אבחון עוזרי הזמן.
 stdlib.time.offset.invalid = ההיסט של now „{ $offset }” אינו תקין: נדרש „+HH:MM[:SS]” או „Z”.

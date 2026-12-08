@@ -424,6 +424,9 @@ stdlib.collections.flatten.visit_limit = flatten a depășit limita de parcurger
 stdlib.collections.compact.not_sequence = compact aștepta o secvență, dar a găsit { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by necesită un atribut care nu este gol.
 stdlib.collections.group_by.unresolved = group_by nu a putut găsi „{ $attr }” pe un element de tipul { $kind }.
+stdlib.collections.key.occurrence_limit = { $filter } a refuzat o cheie al cărei hash structural ar vizita mai mult de { $limit } apariții de valori.
+stdlib.collections.key.depth_limit = { $filter } a refuzat o cheie imbricată mai adânc de { $limit } niveluri.
+stdlib.collections.key.byte_limit = { $filter } a refuzat o cheie al cărei conținut de șiruri și octeți depășește { $limit } octeți.
 
 # Diagnostice ale ajutoarelor pentru timp.
 stdlib.time.offset.invalid = Decalajul now „{ $offset }” este nevalid: se aștepta „+HH:MM[:SS]” sau „Z”.

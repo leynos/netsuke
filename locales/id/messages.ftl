@@ -420,6 +420,9 @@ stdlib.collections.flatten.visit_limit = flatten melewati batas penelusuran { $l
 stdlib.collections.compact.not_sequence = compact mengharapkan urutan tetapi menemukan { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by memerlukan atribut yang tidak kosong.
 stdlib.collections.group_by.unresolved = group_by tidak dapat menemukan "{ $attr }" pada butir bertipe { $kind }.
+stdlib.collections.key.occurrence_limit = { $filter } menolak kunci yang hashing strukturalnya akan mengunjungi lebih dari { $limit } kemunculan nilai.
+stdlib.collections.key.depth_limit = { $filter } menolak kunci yang bersarang lebih dalam dari { $limit } tingkat.
+stdlib.collections.key.byte_limit = { $filter } menolak kunci yang konten string dan bitanya melebihi { $limit } bita.
 
 # Diagnostik pembantu waktu.
 stdlib.time.offset.invalid = Ofset now "{ $offset }" tidak sah: diharapkan "+HH:MM[:SS]" atau "Z".

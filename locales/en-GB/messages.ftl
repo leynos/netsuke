@@ -422,6 +422,9 @@ stdlib.collections.flatten.visit_limit = Flatten exceeded the traversal visit li
 stdlib.collections.compact.not_sequence = compact expects a sequence, received { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by requires a non-empty attribute.
 stdlib.collections.group_by.unresolved = group_by could not resolve '{ $attr }' on item of kind { $kind }.
+stdlib.collections.key.occurrence_limit = { $filter } refused a key whose structural hashing would visit more than { $limit } value occurrences.
+stdlib.collections.key.depth_limit = { $filter } refused a key nested deeper than { $limit } levels.
+stdlib.collections.key.byte_limit = { $filter } refused a key whose string and byte content exceeds { $limit } bytes.
 
 # Time helper diagnostics.
 stdlib.time.offset.invalid = now offset '{ $offset }' is invalid: expected '+HH:MM[:SS]' or 'Z'.

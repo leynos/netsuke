@@ -422,6 +422,9 @@ stdlib.collections.flatten.visit_limit = flatten superó el límite de recorrido
 stdlib.collections.compact.not_sequence = compact esperaba una secuencia pero encontró { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by requiere un atributo no vacío.
 stdlib.collections.group_by.unresolved = group_by no pudo resolver '{ $attr }' en un elemento de tipo { $kind }.
+stdlib.collections.key.occurrence_limit = { $filter } rechazó una clave cuyo hash estructural visitaría más de { $limit } apariciones de valores.
+stdlib.collections.key.depth_limit = { $filter } rechazó una clave anidada más de { $limit } niveles.
+stdlib.collections.key.byte_limit = { $filter } rechazó una clave cuyo contenido de cadena y bytes supera los { $limit } bytes.
 
 # Diagnósticos de tiempo.
 stdlib.time.offset.invalid = El offset de now '{ $offset }' es inválido: se esperaba '+HH:MM[:SS]' o 'Z'.

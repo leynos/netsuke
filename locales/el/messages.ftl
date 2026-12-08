@@ -423,6 +423,9 @@ stdlib.collections.flatten.visit_limit = Το flatten υπερέβη το όρι
 stdlib.collections.compact.not_sequence = Το compact περιμένει ακολουθία· τύπος τιμής που βρέθηκε: { $kind }.
 stdlib.collections.group_by.empty_attribute = Το group_by απαιτεί μη κενό γνώρισμα.
 stdlib.collections.group_by.unresolved = Το group_by δεν μπόρεσε να εντοπίσει το «{ $attr }» σε στοιχείο τύπου { $kind }.
+stdlib.collections.key.occurrence_limit = Το { $filter } απέρριψε ένα κλειδί του οποίου ο δομικός κατακερματισμός θα επισκεπτόταν περισσότερες από { $limit } εμφανίσεις τιμών.
+stdlib.collections.key.depth_limit = Το { $filter } απέρριψε ένα κλειδί με ένθεση βαθύτερη από { $limit } επίπεδα.
+stdlib.collections.key.byte_limit = Το { $filter } απέρριψε ένα κλειδί του οποίου το περιεχόμενο συμβολοσειράς και byte υπερβαίνει τα { $limit } byte.
 
 # Διαγνωστικά των βοηθημάτων χρόνου.
 stdlib.time.offset.invalid = Η μετατόπιση now «{ $offset }» δεν είναι έγκυρη: αναμενόταν «+HH:MM[:SS]» ή «Z».

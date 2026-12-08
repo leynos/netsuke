@@ -422,6 +422,9 @@ stdlib.collections.flatten.visit_limit = flatten ylitti läpikäyntirajan { $lim
 stdlib.collections.compact.not_sequence = compact odotti jonoa, mutta löysi { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by vaatii määritteen, joka ei ole tyhjä.
 stdlib.collections.group_by.unresolved = group_by ei löytänyt määritettä ”{ $attr }” tyypin { $kind } alkiosta.
+stdlib.collections.key.occurrence_limit = { $filter } hylkäsi avaimen, jonka rakenteellinen hajautus vierailisi yli { $limit } arvon esiintymässä.
+stdlib.collections.key.depth_limit = { $filter } hylkäsi avaimen, joka on sisäkkäin yli { $limit } tasoa.
+stdlib.collections.key.byte_limit = { $filter } hylkäsi avaimen, jonka merkkijono- ja tavusisältö ylittää { $limit } tavua.
 
 # Aika-apurien diagnostiikka.
 stdlib.time.offset.invalid = now-siirtymä ”{ $offset }” on virheellinen: odotettiin muotoa ”+HH:MM[:SS]” tai ”Z”.

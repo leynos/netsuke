@@ -423,6 +423,9 @@ stdlib.collections.flatten.visit_limit = flatten a dépassé la limite de parcou
 stdlib.collections.compact.not_sequence = compact attendait une séquence mais a trouvé { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by exige un attribut non vide.
 stdlib.collections.group_by.unresolved = group_by n'a pas pu résoudre « { $attr } » sur un élément de type { $kind }.
+stdlib.collections.key.occurrence_limit = { $filter } a refusé une clé dont le hachage structurel visiterait plus de { $limit } occurrences de valeur.
+stdlib.collections.key.depth_limit = { $filter } a refusé une clé imbriquée sur plus de { $limit } niveaux.
+stdlib.collections.key.byte_limit = { $filter } a refusé une clé dont le contenu de chaîne et d'octets dépasse { $limit } octets.
 
 # Diagnostics des assistants temporels.
 stdlib.time.offset.invalid = Le décalage de now « { $offset } » est non valide : « +HH:MM[:SS] » ou « Z » était attendu.

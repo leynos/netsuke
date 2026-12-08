@@ -419,6 +419,9 @@ stdlib.collections.flatten.visit_limit = flatten 超过了 { $limit } 个遍历�
 stdlib.collections.compact.not_sequence = compact 期望序列，却发现 { $kind }。
 stdlib.collections.group_by.empty_attribute = group_by 需要非空的属性。
 stdlib.collections.group_by.unresolved = group_by 无法在类型为 { $kind } 的元素上解析“{ $attr }”。
+stdlib.collections.key.occurrence_limit = { $filter } 拒绝了一个键：其结构哈希将访问超过 { $limit } 个值出现。
+stdlib.collections.key.depth_limit = { $filter } 拒绝了一个嵌套深度超过 { $limit } 层的键。
+stdlib.collections.key.byte_limit = { $filter } 拒绝了一个字符串和字节内容超过 { $limit } 字节的键。
 
 # 时间辅助函数的诊断。
 stdlib.time.offset.invalid = now 的偏移“{ $offset }”无效：应为“+HH:MM[:SS]”或“Z”。

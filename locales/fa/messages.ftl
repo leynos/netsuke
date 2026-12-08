@@ -422,6 +422,9 @@ stdlib.collections.flatten.visit_limit = ‏flatten از حد بازدید پی�
 stdlib.collections.compact.not_sequence = ‏compact یک دنباله را انتظار داشت اما { $kind } یافت.
 stdlib.collections.group_by.empty_attribute = ‏group_by به ویژگی‌ای ناتهی نیاز دارد.
 stdlib.collections.group_by.unresolved = ‏group_by نتوانست «{ $attr }» را روی عضوی از گونهٔ { $kind } بیابد.
+stdlib.collections.key.occurrence_limit = ‏{ $filter } کلیدی را رد کرد که درهم‌سازی ساختاری آن بیش از { $limit } رخداد مقدار را بازدید می‌کرد.
+stdlib.collections.key.depth_limit = ‏{ $filter } کلیدی را رد کرد که عمیق‌تر از { $limit } سطح تودرتو شده است.
+stdlib.collections.key.byte_limit = ‏{ $filter } کلیدی را رد کرد که محتوای رشته و بایت آن از { $limit } بایت فراتر می‌رود.
 
 # تشخیص‌های یاورهای زمان.
 stdlib.time.offset.invalid = اختلاف زمانی now «{ $offset }» نامعتبر است: «+HH:MM[:SS]» یا «Z» انتظار می‌رفت.

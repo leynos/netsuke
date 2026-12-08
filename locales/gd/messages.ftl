@@ -426,6 +426,9 @@ stdlib.collections.flatten.visit_limit = flatten a dh'fhalbh thairis air a' chr�
 stdlib.collections.compact.not_sequence = Bha dùil aig compact ri sreath ach fhuair e { $kind }.
 stdlib.collections.group_by.empty_attribute = Tha group_by ag iarraidh buadh nach eil falamh.
 stdlib.collections.group_by.unresolved = Cha b' urrainn do group_by “{ $attr }” a lorg air nì den t-seòrsa { $kind }.
+stdlib.collections.key.occurrence_limit = { $filter } a dhiùlt iuchair a bhiodh a h-aiseag structarail a' tadhal air còrr is { $limit } tachartas luach.
+stdlib.collections.key.depth_limit = { $filter } a dhiùlt iuchair a tha neadaichte nas doimhne na { $limit } ìre.
+stdlib.collections.key.byte_limit = { $filter } a dhiùlt iuchair aig a bheil susbaint shreang is bhite os cionn { $limit } byte.
 
 # Breithneachadh chuidichean na h-ùine.
 stdlib.time.offset.invalid = Tha frith-ùine now “{ $offset }” mì-dhligheach: bha dùil ri “+HH:MM[:SS]” no “Z”.
