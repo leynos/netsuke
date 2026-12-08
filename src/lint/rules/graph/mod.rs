@@ -88,25 +88,20 @@ fn check_targets<'graph>(
             continue;
         };
         let declared = dependency_closure(ctx.graph, edge);
-        let undeclared: Vec<&str> = scans
+        let paths: Vec<&str> = scans
             .referenced(ctx.graph, ctx.manifest, edge.action_id.as_str())
             .iter()
             .filter(|path| !declared.contains(*path))
             .copied()
             .collect();
-        let span = resolve::node_span(provenance.target(index));
-        let label = format!("target `{}`", target.name.to_string_vec().join(", "));
-        for path in undeclared {
-            let message = format!(
-                "recipe names `{path}`, which is built by another target, \
-                 without declaring it as a dependency"
-            );
-            let cost = label.len().saturating_add(message.len());
-            if !scans.charge_output(cost) {
-                break;
-            }
-            sink.at_or_detached(span, label.clone(), message);
+        TargetReport {
+            scans: &mut *scans,
+            sink: &mut *sink,
+            span: resolve::node_span(provenance.target(index)),
+            label: format!("target `{}`", target.name.to_string_vec().join(", ")),
+            paths,
         }
+        .report();
     }
     if scans.is_incomplete() {
         // Anchor at the document start so the report limit cannot drop the
@@ -118,6 +113,38 @@ fn check_targets<'graph>(
                 "yet analysed may hide undeclared inputs"
             ),
         );
+    }
+}
+
+/// One target's undeclared paths, ready to report.
+struct TargetReport<'scan, 'graph, 'sink> {
+    /// The scan cache and budget.
+    scans: &'scan mut RecipeScans<'graph>,
+    /// Where findings accumulate.
+    sink: &'scan mut FindingSink<'sink>,
+    /// The target's source span, when one resolves.
+    span: Option<Span>,
+    /// The finding label naming the target.
+    label: String,
+    /// The paths the target names but does not declare.
+    paths: Vec<&'graph str>,
+}
+
+impl TargetReport<'_, '_, '_> {
+    /// Emit findings until the budget refuses a diagnostic.
+    fn report(self) {
+        for path in self.paths {
+            let message = format!(
+                "recipe names `{path}`, which is built by another target, \
+                 without declaring it as a dependency"
+            );
+            let cost = self.label.len().saturating_add(message.len());
+            if !self.scans.charge_output(cost) {
+                break;
+            }
+            self.sink
+                .at_or_detached(self.span, self.label.clone(), message);
+        }
     }
 }
 

@@ -227,5 +227,26 @@ fn every_target_sharing_a_recipe_is_reported() -> Result<()> {
         findings.len() == 3,
         "each target sharing the recipe should be reported, got {findings:?}"
     );
+    for finding in &findings {
+        ensure!(
+            finding.pointer("/code").and_then(Value::as_str)
+                == Some("netsuke::lint::undeclared_target_input"),
+            "every finding should come from the rule, got {finding:?}"
+        );
+    }
+    let snippets: Vec<&str> = findings
+        .iter()
+        .filter_map(|finding| {
+            finding
+                .pointer("/primary_span/snippet")
+                .and_then(Value::as_str)
+        })
+        .collect();
+    for target in ["dist/one.tar", "dist/two.tar", "dist/three.tar"] {
+        ensure!(
+            snippets.iter().any(|snippet| snippet.contains(target)),
+            "the findings should be anchored at {target}, got {snippets:?}"
+        );
+    }
     Ok(())
 }
