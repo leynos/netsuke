@@ -280,31 +280,50 @@ fn collect_recipe_texts<'graph>(
     texts: &mut Vec<&'graph str>,
 ) {
     match recipe {
-        Recipe::Command { command, .. } => match command {
-            StringOrList::Empty => {}
-            StringOrList::String(text) => texts.push(text),
-            StringOrList::List(items) => texts.extend(items.iter().map(String::as_str)),
-        },
+        Recipe::Command { command, .. } => collect_command_texts(command, texts),
         Recipe::Script { script } => texts.push(script),
         Recipe::Rule { rule } => {
-            let names: &[String] = match rule {
-                StringOrList::Empty => &[],
-                StringOrList::String(name) => std::slice::from_ref(name),
-                StringOrList::List(items) => items.as_slice(),
-            };
-            for name in names {
-                let Some(referenced) = manifest
-                    .rules
-                    .iter()
-                    .find(|entry| entry.name.as_str() == name.as_str())
-                else {
-                    continue;
-                };
-                if visited.insert(referenced.name.as_str()) {
-                    collect_recipe_texts(manifest, &referenced.recipe, visited, texts);
-                }
+            for name in rule_names(rule) {
+                collect_named_rule(manifest, name.as_str(), visited, texts);
             }
         }
+    }
+}
+
+/// Append a command's scalar or list entries to `texts`.
+fn collect_command_texts<'graph>(command: &'graph StringOrList, texts: &mut Vec<&'graph str>) {
+    match command {
+        StringOrList::Empty => {}
+        StringOrList::String(text) => texts.push(text),
+        StringOrList::List(items) => texts.extend(items.iter().map(String::as_str)),
+    }
+}
+
+/// Borrow the rule names a delegating recipe refers to.
+const fn rule_names(rule: &StringOrList) -> &[String] {
+    match rule {
+        StringOrList::Empty => &[],
+        StringOrList::String(name) => std::slice::from_ref(name),
+        StringOrList::List(items) => items.as_slice(),
+    }
+}
+
+/// Follow one delegated rule name, skipping unknown and already-read rules.
+fn collect_named_rule<'graph>(
+    manifest: &'graph NetsukeManifest,
+    name: &str,
+    visited: &mut BTreeSet<&'graph str>,
+    texts: &mut Vec<&'graph str>,
+) {
+    let Some(referenced) = manifest
+        .rules
+        .iter()
+        .find(|entry| entry.name.as_str() == name)
+    else {
+        return;
+    };
+    if visited.insert(referenced.name.as_str()) {
+        collect_recipe_texts(manifest, &referenced.recipe, visited, texts);
     }
 }
 
