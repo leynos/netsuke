@@ -4,6 +4,8 @@
 
 Accepted.
 
+Amended by Amendment 1 (2026-12-08).
+
 [ADR-0034](adr-0034-preserve-script-in-and-out-as-shell-variables.md) partially
 supersedes this record's script `$in` and `$out` decision. Its
 backend-escaping, path, metadata, and marker decisions remain in force.
@@ -167,10 +169,14 @@ identifier against `ReadIdent`'s `[a-zA-Z0-9_.-]+` before writing anything and
 rejects non-conforming input with `NinjaGenError::InvalidActionId`. Manifest
 hash identifiers already conform, so supported output is unchanged.
 
-2026-12-08 — Reserved Ninja rule names joined the identifier check. `phony`
-matches `ReadIdent`, but Ninja's `State::State()` registers it as a built-in
-rule, so an executable action keyed `phony` emitted a duplicate declaration
-that Ninja rejected with `duplicate rule 'phony'`. The same `InvalidActionId`
-rejection now covers that key, with a localized message naming the collision. A
+## Amendments
+
+### Amendment 1: reject reserved Ninja rule names (2026-12-08)
+
+Reserved Ninja rule names joined the identifier check. `phony` matches
+`ReadIdent`, but Ninja's `State::State()` registers it as a built-in rule, so
+an executable action keyed `phony` emitted a duplicate declaration that Ninja
+rejected with `duplicate rule 'phony'`. The same `InvalidActionId` rejection
+now covers that key, with a localized message naming the collision. A
 dependency-only `phony` action remains valid because it emits no rule and its
 edges use the built-in one.
