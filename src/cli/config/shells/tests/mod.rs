@@ -14,6 +14,7 @@ mod composition;
 mod fields;
 mod oracle;
 mod preview;
+mod preview_property;
 
 /// Build a definition for `name`, using a fixed program and argument vector.
 ///
