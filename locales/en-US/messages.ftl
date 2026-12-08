@@ -425,6 +425,7 @@ stdlib.collections.flatten.visit_limit = Flatten exceeded the traversal visit li
 stdlib.collections.compact.not_sequence = compact expects a sequence, received { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by requires a non-empty attribute.
 stdlib.collections.group_by.unresolved = group_by could not resolve '{ $attr }' on item of kind { $kind }.
+stdlib.collections.key.invalid_value = { $filter } refused a value the engine marked invalid.
 stdlib.collections.key.occurrence_limit = { $filter } refused a key because the structural hashing allowance of { $limit } value occurrences was exhausted.
 stdlib.collections.key.depth_limit = { $filter } refused a key nested deeper than { $limit } levels.
 stdlib.collections.key.byte_limit = { $filter } refused a key because the structural hashing allowance of { $limit } bytes was exhausted.

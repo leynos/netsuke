@@ -308,6 +308,7 @@ define_keys! {
     STDLIB_COLLECTIONS_GROUP_BY_UNRESOLVED => "stdlib.collections.group_by.unresolved",
     STDLIB_COLLECTIONS_KEY_BYTE_LIMIT => "stdlib.collections.key.byte_limit",
     STDLIB_COLLECTIONS_KEY_DEPTH_LIMIT => "stdlib.collections.key.depth_limit",
+    STDLIB_COLLECTIONS_KEY_INVALID_VALUE => "stdlib.collections.key.invalid_value",
     STDLIB_COLLECTIONS_KEY_OCCURRENCE_LIMIT => "stdlib.collections.key.occurrence_limit",
     STDLIB_TIME_OFFSET_INVALID => "stdlib.time.offset.invalid",
     STDLIB_TIME_OVERFLOW => "stdlib.time.timedelta.overflow",

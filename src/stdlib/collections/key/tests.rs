@@ -142,24 +142,46 @@ fn a_grouped_lookup_refuses_an_over_budget_probe_as_missing() -> Result<()> {
 }
 
 #[rstest]
-fn a_grouped_result_charges_both_members_of_each_pair() -> Result<()> {
+fn a_grouped_result_charges_every_pair() -> Result<()> {
     let mut groups: IndexMap<Value, Vec<Value>> = IndexMap::new();
     groups.insert(Value::from("kind"), vec![Value::from("tool")]);
+    groups.insert(Value::from("class"), vec![Value::from("input")]);
     let grouped = Value::from_object(GroupedValues::new(groups, KeyLimits::DEFAULT));
 
-    uniq_budget(KeyLimits::for_test(5, 8, 8))
+    // Two pairs: the root, each key, each sequence, each index, and each item.
+    uniq_budget(KeyLimits::for_test(9, 8, 18))
         .admit(&grouped)
-        .expect("the grouped result should be walkable as a key");
+        .expect("both grouped pairs should fit exactly");
     ensure_refused(
-        &mut uniq_budget(KeyLimits::for_test(4, 8, 8)),
+        &mut uniq_budget(KeyLimits::for_test(8, 8, 18)),
         &grouped,
         "value occurrences",
     )?;
     ensure_refused(
-        &mut uniq_budget(KeyLimits::for_test(5, 8, 7)),
+        &mut uniq_budget(KeyLimits::for_test(9, 8, 17)),
         &grouped,
         "bytes",
     )
+}
+
+#[rstest]
+fn an_engine_invalid_value_is_refused() -> Result<()> {
+    let invalid = Value::from(minijinja::Error::new(ErrorKind::InvalidOperation, "boom"));
+    for value in [invalid.clone(), Value::from(vec![invalid])] {
+        let err = uniq_budget(KeyLimits::DEFAULT)
+            .admit(&value)
+            .expect_err("an invalid value must be refused");
+        ensure!(
+            err.kind() == ErrorKind::InvalidOperation,
+            "the refusal should report InvalidOperation, but was {:?}",
+            err.kind()
+        );
+        ensure!(
+            err.to_string().contains("invalid"),
+            "the refusal should explain that the value is invalid: {err}"
+        );
+    }
+    Ok(())
 }
 
 #[rstest]

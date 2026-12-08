@@ -422,6 +422,7 @@ stdlib.collections.flatten.visit_limit = flatten hat die Durchlaufgrenze von { $
 stdlib.collections.compact.not_sequence = compact erwartet eine Sequenz, fand aber { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by benötigt ein nicht leeres Attribut.
 stdlib.collections.group_by.unresolved = group_by konnte „{ $attr }“ an einem Element vom Typ { $kind } nicht auflösen.
+stdlib.collections.key.invalid_value = { $filter } hat einen Wert abgelehnt, den die Engine als ungültig markiert hat.
 stdlib.collections.key.occurrence_limit = { $filter } hat einen Schlüssel abgelehnt, weil das Kontingent für strukturelles Hashing von { $limit } Wertvorkommen erschöpft ist.
 stdlib.collections.key.depth_limit = { $filter } hat einen Schlüssel abgelehnt, der tiefer als { $limit } Ebenen verschachtelt ist.
 stdlib.collections.key.byte_limit = { $filter } hat einen Schlüssel abgelehnt, weil das Kontingent für strukturelles Hashing von { $limit } Byte erschöpft ist.

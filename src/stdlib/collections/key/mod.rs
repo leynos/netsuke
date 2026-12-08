@@ -27,7 +27,10 @@
 //! cannot interrupt work inside an iterator factory or a single `next` call;
 //! those residuals are recorded with the other collection bounds.
 
-use minijinja::{Error, ErrorKind, value::Value};
+use minijinja::{
+    Error, ErrorKind,
+    value::{Value, ValueKind},
+};
 
 use crate::localization::{self, keys};
 use crate::stdlib::resource_bounds::{
@@ -142,6 +145,21 @@ impl KeyBudget {
         walk(value, 0, self)
     }
 
+    /// Refuse a value the engine marked invalid.
+    ///
+    /// `MiniJinja` hashes an invalid value's error kind and detail without
+    /// exposing either through the public `Value` API, so the walk cannot
+    /// charge those bytes. The value carries an engine failure rather than
+    /// manifest data, so refusing it is the bounded response.
+    fn refuse_invalid(&self) -> Error {
+        Error::new(
+            ErrorKind::InvalidOperation,
+            localization::message(keys::STDLIB_COLLECTIONS_KEY_INVALID_VALUE)
+                .with_arg("filter", self.filter.name())
+                .to_string(),
+        )
+    }
+
     /// Refuse a value nested beyond the depth ceiling.
     fn check_depth(&self, depth: u32) -> Result<(), Error> {
         if depth <= self.limits.max_depth {
@@ -225,6 +243,9 @@ impl KeyBudget {
 /// both before descending, so a repeated descendant is counted once per
 /// occurrence rather than once per host object.
 fn walk(value: &Value, depth: u32, budget: &mut KeyBudget) -> Result<(), Error> {
+    if value.kind() == ValueKind::Invalid {
+        return Err(budget.refuse_invalid());
+    }
     budget.check_depth(depth)?;
     budget.charge_occurrence()?;
     budget.charge_payload(value)?;

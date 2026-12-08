@@ -204,9 +204,9 @@
   its candidate keys with a walk that counts every occurrence, string and byte
   payload, and level of nesting, and refuses beyond 100,000 occurrences, depth
   128, or 8 MiB with a localized error naming the filter. Admitted keys keep
-  `MiniJinja`'s equality and order, and a `group_by` lookup is checked under
-  the same limits (CWE-407)
-  ([#983](https://github.com/leynos/netsuke/issues/983))
+  `MiniJinja`'s equality and order, values the engine marks invalid are refused
+  rather than hashed, and a `group_by` lookup is checked under the same limits
+  (CWE-407) ([#983](https://github.com/leynos/netsuke/issues/983))
 
 <!-- markdownlint-disable-next-line MD024 -->
 ### Fixed

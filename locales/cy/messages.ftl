@@ -430,6 +430,7 @@ stdlib.collections.flatten.visit_limit = flatten a aeth y tu hwnt i'r terfyn myn
 stdlib.collections.compact.not_sequence = Mae compact yn disgwyl dilyniant ond cafodd { $kind }.
 stdlib.collections.group_by.empty_attribute = Mae group_by angen priodoledd nad yw'n wag.
 stdlib.collections.group_by.unresolved = Methodd group_by â chanfod ‘{ $attr }’ ar eitem o'r math { $kind }.
+stdlib.collections.key.invalid_value = { $filter } a wrthododd werth a nodwyd gan yr injan fel annilys.
 stdlib.collections.key.occurrence_limit = { $filter } a wrthododd allwedd oherwydd bod y lwfans stwnsh strwythurol o { $limit } o ddigwyddiadau gwerth wedi'i ddefnyddio'n gyfan.
 stdlib.collections.key.depth_limit = { $filter } a wrthododd allwedd sydd wedi'i nythu'n ddyfnach na { $limit } lefel.
 stdlib.collections.key.byte_limit = { $filter } a wrthododd allwedd oherwydd bod y lwfans stwnsh strwythurol o { $limit } beit wedi'i ddefnyddio'n gyfan.

@@ -422,6 +422,7 @@ stdlib.collections.flatten.visit_limit = flatten superó el límite de recorrido
 stdlib.collections.compact.not_sequence = compact esperaba una secuencia pero encontró { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by requiere un atributo no vacío.
 stdlib.collections.group_by.unresolved = group_by no pudo resolver '{ $attr }' en un elemento de tipo { $kind }.
+stdlib.collections.key.invalid_value = { $filter } rechazó un valor que el motor marcó como no válido.
 stdlib.collections.key.occurrence_limit = { $filter } rechazó una clave porque se agotó el límite de { $limit } apariciones de valores del hash estructural.
 stdlib.collections.key.depth_limit = { $filter } rechazó una clave anidada más de { $limit } niveles.
 stdlib.collections.key.byte_limit = { $filter } rechazó una clave porque se agotó el límite de { $limit } bytes del hash estructural.

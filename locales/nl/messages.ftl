@@ -422,6 +422,7 @@ stdlib.collections.flatten.visit_limit = flatten overschreed de traverseringslim
 stdlib.collections.compact.not_sequence = compact verwachtte een reeks, maar vond { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by vereist een attribuut dat niet leeg is.
 stdlib.collections.group_by.unresolved = group_by kon ‘{ $attr }’ niet vinden op een item van het type { $kind }.
+stdlib.collections.key.invalid_value = { $filter } weigerde een waarde die de engine als ongeldig heeft gemarkeerd.
 stdlib.collections.key.occurrence_limit = { $filter } weigerde een sleutel omdat het quotum voor structurele hashing van { $limit } waarde-voorkomens is uitgeput.
 stdlib.collections.key.depth_limit = { $filter } weigerde een sleutel die dieper dan { $limit } niveaus is genest.
 stdlib.collections.key.byte_limit = { $filter } weigerde een sleutel omdat het quotum voor structurele hashing van { $limit } bytes is uitgeput.

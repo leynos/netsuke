@@ -424,6 +424,7 @@ stdlib.collections.flatten.visit_limit = flatten a depășit limita de parcurger
 stdlib.collections.compact.not_sequence = compact aștepta o secvență, dar a găsit { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by necesită un atribut care nu este gol.
 stdlib.collections.group_by.unresolved = group_by nu a putut găsi „{ $attr }” pe un element de tipul { $kind }.
+stdlib.collections.key.invalid_value = { $filter } a refuzat o valoare pe care motorul a marcat-o ca nevalidă.
 stdlib.collections.key.occurrence_limit = { $filter } a refuzat o cheie deoarece limita de apariții de valori a hashingului structural ({ $limit }) a fost epuizată.
 stdlib.collections.key.depth_limit = { $filter } a refuzat o cheie imbricată mai adânc de { $limit } de niveluri.
 stdlib.collections.key.byte_limit = { $filter } a refuzat o cheie deoarece limita de octeți a hashingului structural ({ $limit }) a fost epuizată.

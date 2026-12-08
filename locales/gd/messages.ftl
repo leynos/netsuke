@@ -426,6 +426,7 @@ stdlib.collections.flatten.visit_limit = flatten a dh'fhalbh thairis air a' chr�
 stdlib.collections.compact.not_sequence = Bha dùil aig compact ri sreath ach fhuair e { $kind }.
 stdlib.collections.group_by.empty_attribute = Tha group_by ag iarraidh buadh nach eil falamh.
 stdlib.collections.group_by.unresolved = Cha b' urrainn do group_by “{ $attr }” a lorg air nì den t-seòrsa { $kind }.
+stdlib.collections.key.invalid_value = Dhiùlt { $filter } luach a chomharraich an t-einnse mar mhì-dhligheach.
 stdlib.collections.key.occurrence_limit = Dhiùlt { $filter } iuchair oir tha an cuota hais structarail de { $limit } tachartas luach air a chaitheamh.
 stdlib.collections.key.depth_limit = Dhiùlt { $filter } iuchair a tha neadaichte nas doimhne na { $limit } ìre.
 stdlib.collections.key.byte_limit = Dhiùlt { $filter } iuchair oir tha an cuota hais structarail de { $limit } byte air a chaitheamh.

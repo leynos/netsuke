@@ -422,6 +422,7 @@ stdlib.collections.flatten.visit_limit = ‏flatten از حد بازدید پی�
 stdlib.collections.compact.not_sequence = ‏compact یک دنباله را انتظار داشت اما { $kind } یافت.
 stdlib.collections.group_by.empty_attribute = ‏group_by به ویژگی‌ای ناتهی نیاز دارد.
 stdlib.collections.group_by.unresolved = ‏group_by نتوانست «{ $attr }» را روی عضوی از گونهٔ { $kind } بیابد.
+stdlib.collections.key.invalid_value = ‏{ $filter } مقداری را رد کرد که موتور آن را نامعتبر علامت زده بود.
 stdlib.collections.key.occurrence_limit = ‏{ $filter } کلیدی را رد کرد زیرا سهمیه درهم‌سازی ساختاری { $limit } رخداد مقدار تمام شده است.
 stdlib.collections.key.depth_limit = ‏{ $filter } کلیدی را رد کرد که عمیق‌تر از { $limit } سطح تودرتو شده است.
 stdlib.collections.key.byte_limit = ‏{ $filter } کلیدی را رد کرد زیرا سهمیه درهم‌سازی ساختاری { $limit } بایت تمام شده است.

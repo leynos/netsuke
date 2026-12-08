@@ -460,7 +460,9 @@ Both filters now validate every candidate key with a bounded walk under
 the same object pair enumeration as `MiniJinja` hashing, charges the root and
 every descendant occurrence (map keys, map values, and synthetic sequence
 indices), charges string and byte payload lengths, and refuses beyond 100,000
-occurrences, depth 128, or 8 MiB of content in one call. The limits are fixed
+occurrences, depth 128, or 8 MiB of content in one call. A value the engine
+marks invalid is refused before hashing, because its error detail is not
+exposed through the public `Value` API for a byte charge. The limits are fixed
 and separate from `compact`'s member allowance and `flatten`'s traversal
 allowance. A `group_by` result validates a lookup key under the same limits and
 returns no match when the key is refused, because `Object::get_value` cannot

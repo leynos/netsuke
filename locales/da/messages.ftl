@@ -422,6 +422,7 @@ stdlib.collections.flatten.visit_limit = flatten overskred gennemløbsgrænsen p
 stdlib.collections.compact.not_sequence = compact forventede en følge, men fik { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by kræver en attribut, der ikke er tom.
 stdlib.collections.group_by.unresolved = group_by kunne ikke slå "{ $attr }" op på et element af typen { $kind }.
+stdlib.collections.key.invalid_value = { $filter } afviste en værdi, som motoren har markeret som ugyldig.
 stdlib.collections.key.occurrence_limit = { $filter } afviste en nøgle, fordi den strukturelle hashningstilladelse på { $limit } værdiforekomster er opbrugt.
 stdlib.collections.key.depth_limit = { $filter } afviste en nøgle, der er indlejret dybere end { $limit } niveauer.
 stdlib.collections.key.byte_limit = { $filter } afviste en nøgle, fordi den strukturelle hashningstilladelse på { $limit } byte er opbrugt.

@@ -16046,15 +16046,16 @@ the object pair enumeration: a map contributes its key and value, and a
 sequence contributes its synthetic index and item. It charges one occurrence
 per visit (a shared descendant is charged per occurrence), the UTF-8 and byte
 length of every payload, and the nesting depth, and refuses beyond 100,000
-occurrences, depth 128, or 8 MiB. The production numbers reuse
-`MATCH_COUNT_CEILING`, `NESTING_DEPTH_CEILING`, and `OUTPUT_BYTES_CEILING`;
-`KeyLimits::for_test` is the private exact-threshold seam, and
-`register_filters_with_limits` passes a test allowance through the real
-registration path. A `GroupedValues` lookup creates a fresh budget under the
-same limits and returns no match on refusal, because `Object::get_value` cannot
-report an error. `GroupedValues` stores each group as a sequence `Value` and
-enumerates key/value pairs directly, so hashing the result does not re-hash its
-keys through `get_value`.
+occurrences, depth 128, or 8 MiB. A value the engine marks invalid is refused
+before hashing, because its error detail is not exposed for a byte charge. The
+production numbers reuse `MATCH_COUNT_CEILING`, `NESTING_DEPTH_CEILING`, and
+`OUTPUT_BYTES_CEILING`; `KeyLimits::for_test` is the private exact-threshold
+seam, and `register_filters_with_limits` passes a test allowance through the
+real registration path. A `GroupedValues` lookup creates a fresh budget under
+the same limits and returns no match on refusal, because `Object::get_value`
+cannot report an error. `GroupedValues` stores each group as a sequence `Value`
+and enumerates key/value pairs directly, so hashing the result does not re-hash
+its keys through `get_value`.
 
 The key walk assumes a host object enumerates stably between validation and
 hashing. It cannot interrupt work inside an iterator factory or a single

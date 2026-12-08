@@ -419,6 +419,7 @@ stdlib.collections.flatten.visit_limit = flatten 超過了 { $limit } 個巡覽�
 stdlib.collections.compact.not_sequence = compact 預期序列，卻發現 { $kind }。
 stdlib.collections.group_by.empty_attribute = group_by 需要非空的屬性。
 stdlib.collections.group_by.unresolved = group_by 無法在型別為 { $kind } 的元素上解析「{ $attr }」。
+stdlib.collections.key.invalid_value = { $filter } 拒絕了一個被引擎標記為無效的值。
 stdlib.collections.key.occurrence_limit = { $filter } 拒絕了一個鍵：候選鍵的結構雜湊所造訪的值出現總數超過 { $limit }。
 stdlib.collections.key.depth_limit = { $filter } 拒絕了一個巢狀深度超過 { $limit } 層的鍵。
 stdlib.collections.key.byte_limit = { $filter } 拒絕了一個鍵：候選鍵的結構雜湊所處理的字串和位元組內容總計超過 { $limit } 位元組。

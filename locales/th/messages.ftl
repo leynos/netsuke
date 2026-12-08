@@ -420,6 +420,7 @@ stdlib.collections.flatten.visit_limit = flatten เกินขีดจำก�
 stdlib.collections.compact.not_sequence = compact คาดว่าจะพบลำดับ แต่พบ { $kind }
 stdlib.collections.group_by.empty_attribute = group_by ต้องมีแอตทริบิวต์ที่ไม่ว่างเปล่า
 stdlib.collections.group_by.unresolved = group_by หา “{ $attr }” ในสมาชิกชนิด { $kind } ไม่พบ
+stdlib.collections.key.invalid_value = { $filter } ปฏิเสธค่าที่เอนจินทำเครื่องหมายว่าไม่ถูกต้อง
 stdlib.collections.key.occurrence_limit = { $filter } ปฏิเสธคีย์เนื่องจากโควตาการแฮชเชิงโครงสร้างที่ { $limit } การเกิดขึ้นของค่าถูกใช้หมดแล้ว
 stdlib.collections.key.depth_limit = { $filter } ปฏิเสธคีย์ที่ซ้อนลึกกว่า { $limit } ระดับ
 stdlib.collections.key.byte_limit = { $filter } ปฏิเสธคีย์เนื่องจากโควตาการแฮชเชิงโครงสร้างที่ { $limit } ไบต์ถูกใช้หมดแล้ว
