@@ -497,6 +497,9 @@ graph.html.description = Von Netsuke gerenderter Build-Graph
 graph.html.outline.summary = Ziele und Abhängigkeiten (Textgliederung)
 graph.html.outline.no_inputs = Keine Eingaben
 graph.html.noscript.notice = JavaScript ist deaktiviert. Die Textgliederung oben enthält den vollständigen Graphen; darunter folgt der DOT-Quelltext.
+graph.projection.edge_budget_exceeded = Die Graphprojektion benötigt { $required } Abhängigkeits-Ausgabe-Kanten, aber das Limit ist { $limit }.
+graph.projection.byte_budget_exceeded = Die Graphprojektion benötigt etwa { $required } Bytes, aber das Limit ist { $limit }.
+graph.render.budget_exceeded = Das gerenderte Graphartefakt überschreitet das Limit von { $limit } Bytes.
 
 # Semantische Präfixe für die barrierefreie Ausgabe.
 semantic.prefix.error = Fehler:

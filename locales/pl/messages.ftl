@@ -501,6 +501,9 @@ graph.html.description = Graf budowania wyrenderowany przez Netsuke
 graph.html.outline.summary = Cele i zależności (zarys tekstowy)
 graph.html.outline.no_inputs = Brak wejść
 graph.html.noscript.notice = JavaScript jest wyłączony. Powyższy zarys tekstowy zawiera cały graf; poniżej znajduje się źródło DOT.
+graph.projection.edge_budget_exceeded = Projekcja grafu wymaga { $required } krawędzi zależność-wyjście, ale limit wynosi { $limit }.
+graph.projection.byte_budget_exceeded = Projekcja grafu wymaga około { $required } bajtów, ale limit wynosi { $limit }.
+graph.render.budget_exceeded = Wyrenderowany artefakt grafu przekracza limit { $limit } bajtów.
 
 # Przedrostki semantyczne dostępnego wyjścia.
 semantic.prefix.error = Błąd:

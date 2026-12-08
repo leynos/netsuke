@@ -4232,7 +4232,12 @@ the targets listed in the `defaults` section of the manifest are built.
   adapters consume a canonical [`GraphView`](../src/graph_view/mod.rs)
   projection of [`BuildGraph`](../src/ir/graph/mod.rs); deterministic output is
   guaranteed because the projection sorts every collection at the IR boundary.
-  Ninja is not invoked.
+  Projection and publication are bounded: the dependency/output cross product
+  is measured before it is expanded and refused above fixed edge and byte
+  ceilings, and rendered DOT, HTML, and JSON artefacts are buffered under fixed
+  byte ceilings. The ceilings bound the expanded allocation rather than remove
+  it: a manifest below them may still materialize many edges, but never an
+  unbounded graph or artefact. Ninja is not invoked.
 
 - `netsuke generate`: This command performs the pipeline up to Ninja synthesis
   and writes the resulting Ninja file to stdout without invoking Ninja.

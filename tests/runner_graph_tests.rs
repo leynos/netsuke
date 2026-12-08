@@ -5,6 +5,8 @@
 //! the dispatch works without Ninja installed and writes the artefact through
 //! the shared file/stdout sinks.
 
+use std::fmt::Write as _;
+
 use anyhow::{Context, Result, bail, ensure};
 use camino::Utf8PathBuf;
 use netsuke::cli::{Cli, Commands, GraphArgs};
@@ -34,6 +36,39 @@ fn run_graph(cli: &Cli) -> Result<()> {
         resolve_display_plan(cli.display_policies(), TerminalFacts::default()),
     )
     .context("running graph subcommand")
+}
+
+/// Write a manifest whose one target crosses `outputs` names with `2 * deps`
+/// dependency entries.
+///
+/// The lists are independent, so the projection expands their product while
+/// the manifest itself stays linear in `outputs + deps`. Both list shapes are
+/// ordinary manifest syntax, which is what makes the cross product a compact
+/// input rather than a large graph.
+fn write_cross_product_manifest(
+    manifest_path: &std::path::Path,
+    outputs: usize,
+    deps: usize,
+) -> Result<()> {
+    let mut manifest = String::from("netsuke_version: \"1.0.0\"\ntargets:\n  - name:\n");
+    for index in 0..outputs {
+        writeln!(manifest, "      - \"out/{index:04}\"")?;
+    }
+    manifest.push_str("    sources:\n");
+    for index in 0..deps {
+        writeln!(manifest, "      - \"src/{index:04}\"")?;
+    }
+    manifest.push_str("    order_only_deps:\n");
+    for index in 0..deps {
+        writeln!(manifest, "      - \"ord/{index:04}\"")?;
+    }
+    manifest.push_str("    command: \"true\"\n");
+    std::fs::write(manifest_path, manifest).with_context(|| {
+        format!(
+            "write cross-product manifest to {}",
+            manifest_path.display()
+        )
+    })
 }
 
 #[rstest]
@@ -219,6 +254,48 @@ fn graph_with_output_dash_writes_to_stdout_and_not_file() -> Result<()> {
     ensure!(
         !temp.path().join("-").exists(),
         "no file named '-' should be created"
+    );
+    Ok(())
+}
+
+/// A compact manifest must not expand an unbounded dependency-output cross
+/// product just because both lists are independently small enough for the
+/// manifest loader's budgets.
+///
+/// 320 outputs crossed with 640 dependency entries is 204,800 projected edges,
+/// which exceeds the fixed 100,000-edge projection ceiling. The manifest is
+/// under two thousand lines and well inside every loader budget, so only a
+/// graph-projection bound can refuse it.
+#[rstest]
+fn graph_refuses_projection_above_the_edge_budget() -> Result<()> {
+    let temp = tempfile::tempdir().context("create temporary graph project")?;
+    let manifest_path = temp.path().join("Netsukefile");
+    write_cross_product_manifest(&manifest_path, 320, 320)?;
+    let output = assert_cmd::cargo::cargo_bin_cmd!("netsuke")
+        .current_dir(temp.path())
+        .args(["--locale", "en-US"])
+        .arg("--file")
+        .arg(&manifest_path)
+        .args(["graph", "--output", "graph.dot"])
+        .env("PATH", "")
+        .output()
+        .context("run netsuke graph for an oversized projection")?;
+
+    ensure!(
+        !output.status.success(),
+        "an oversized graph projection must be refused; stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    ensure!(
+        stderr.contains("Graph projection")
+            && stderr.contains("204800")
+            && stderr.contains("100000"),
+        "the refusal should name the projection ceiling and required size: {stderr}"
+    );
+    ensure!(
+        !temp.path().join("graph.dot").exists(),
+        "a refused projection must not publish an artefact"
     );
     Ok(())
 }

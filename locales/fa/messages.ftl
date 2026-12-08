@@ -497,6 +497,9 @@ graph.html.description = گراف ساختی که Netsuke نمایش داده ا
 graph.html.outline.summary = هدف‌ها و وابستگی‌ها (طرح متنی)
 graph.html.outline.no_inputs = بدون ورودی
 graph.html.noscript.notice = ‏JavaScript از کار افتاده است. طرح متنی بالا همان گراف کامل است؛ کد DOT در پی می‌آید.
+graph.projection.edge_budget_exceeded = طرح‌ریزی گراف به { $required } یال وابستگی به خروجی نیاز دارد، اما حد { $limit } است.
+graph.projection.byte_budget_exceeded = طرح‌ریزی گراف به حدود { $required } بایت نیاز دارد، اما حد { $limit } است.
+graph.render.budget_exceeded = مصنوع گراف رندرشده از حد { $limit } بایت فراتر می‌رود.
 
 # پیشوندهای معنایی برای خروجی دسترس‌پذیر.
 semantic.prefix.error = خطا:

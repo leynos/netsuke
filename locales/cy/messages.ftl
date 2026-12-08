@@ -505,6 +505,9 @@ graph.html.description = Graff adeiladu a rendrwyd gan Netsuke
 graph.html.outline.summary = Targedau a dibyniaethau (amlinelliad testun)
 graph.html.outline.no_inputs = Dim mewnbynnau
 graph.html.noscript.notice = Mae JavaScript wedi'i analluogi. Yr amlinelliad testun uchod yw'r graff cyfan; daw ffynhonnell DOT ar ei ôl.
+graph.projection.edge_budget_exceeded = Mae'r taflunio graff angen { $required } o ymylon dibyniaeth-i-allbwn, ond y terfyn yw { $limit }.
+graph.projection.byte_budget_exceeded = Mae'r taflunio graff angen tua { $required } beit, ond y terfyn yw { $limit }.
+graph.render.budget_exceeded = Mae arteffact y graff a rendrwyd yn uwch na'r terfyn o { $limit } beit.
 
 # Rhagddodiaid semantig ar gyfer yr allbwn hygyrch.
 semantic.prefix.error = Gwall:

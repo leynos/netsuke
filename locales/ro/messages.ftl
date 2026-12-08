@@ -499,6 +499,9 @@ graph.html.description = Graf de construire redat de Netsuke
 graph.html.outline.summary = Ținte și dependențe (schemă text)
 graph.html.outline.no_inputs = Fără intrări
 graph.html.noscript.notice = JavaScript este dezactivat. Schema text de mai sus conține întregul graf; mai jos urmează sursa DOT.
+graph.projection.edge_budget_exceeded = Proiecția grafului necesită un număr de muchii dependență-ieșire egal cu { $required }, dar limita este { $limit }.
+graph.projection.byte_budget_exceeded = Proiecția grafului necesită aproximativ un număr de octeți egal cu { $required }, dar limita este { $limit }.
+graph.render.budget_exceeded = Artefactul grafului redat depășește limita de octeți stabilită la { $limit }.
 
 # Prefixe semantice pentru ieșirea accesibilă.
 semantic.prefix.error = Eroare:

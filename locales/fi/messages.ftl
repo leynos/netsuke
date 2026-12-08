@@ -497,6 +497,9 @@ graph.html.description = Netsuken hahmontama koontigraafi
 graph.html.outline.summary = Kohteet ja riippuvuudet (tekstijäsennys)
 graph.html.outline.no_inputs = Ei syötteitä
 graph.html.noscript.notice = JavaScript on poissa käytöstä. Yllä oleva tekstijäsennys sisältää koko graafin; DOT-lähde seuraa alla.
+graph.projection.edge_budget_exceeded = Graafin projektio tarvitsee { $required } riippuvuuskaarta tulosteisiin, mutta raja on { $limit }.
+graph.projection.byte_budget_exceeded = Graafin projektio tarvitsee noin { $required } tavua, mutta raja on { $limit }.
+graph.render.budget_exceeded = Renderöity graafiesine ylittää { $limit } tavun rajan.
 
 # Saavutettavan tulosteen semanttiset etuliitteet.
 semantic.prefix.error = Virhe:

@@ -501,6 +501,9 @@ graph.html.description = Graf togail a chaidh a reandarachadh le Netsuke
 graph.html.outline.summary = Targaidean agus eisimeileachdan (dealbh teacsa)
 graph.html.outline.no_inputs = Gun chur-a-steach
 graph.html.noscript.notice = Tha JavaScript à comas. Is e an dealbh teacsa gu h-àrd an graf gu lèir; leanaidh tùs DOT air a shàilean.
+graph.projection.edge_budget_exceeded = Feumaidh ro-mheasadh a' ghrafa { $required } oirean eisimeileachd-gu-toradh, ach 's e an crìoch { $limit }.
+graph.projection.byte_budget_exceeded = Feumaidh ro-mheasadh a' ghrafa mu { $required } byte, ach 's e an crìoch { $limit }.
+graph.render.budget_exceeded = Tha artefact a' ghrafa air a thoirt a-mach nas motha na a' chrìoch de { $limit } byte.
 
 # Ro-leasachain bhrìgheil airson an às-chuir so-ruigsinnich.
 semantic.prefix.error = Mearachd:

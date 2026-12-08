@@ -495,6 +495,9 @@ graph.html.description = Netsuke가 렌더링한 빌드 그래프
 graph.html.outline.summary = 대상과 의존성(텍스트 개요)
 graph.html.outline.no_inputs = 입력 없음
 graph.html.noscript.notice = JavaScript가 꺼져 있습니다. 위의 텍스트 개요가 그래프 전체이며, 이어서 DOT 원본이 나옵니다.
+graph.projection.edge_budget_exceeded = 그래프 투영에는 { $required }개의 종속성-출력 간선이 필요하지만 한도는 { $limit }입니다.
+graph.projection.byte_budget_exceeded = 그래프 투영에는 약 { $required }바이트가 필요하지만 한도는 { $limit }입니다.
+graph.render.budget_exceeded = 렌더링된 그래프 산출물이 { $limit }바이트 한도를 초과합니다.
 
 # 접근성 출력의 의미 접두어.
 semantic.prefix.error = 오류:

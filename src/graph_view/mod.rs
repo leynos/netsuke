@@ -5,17 +5,27 @@
 //! canonical, fully sorted view that is invariant under `HashMap` iteration
 //! order. Renderer adapters under this module read [`GraphView`] only — they
 //! never touch [`BuildGraph`] directly.
+//!
+//! The projection is bounded before it expands: [`GraphView::try_from_build_graph`]
+//! measures the dependency/output cross product through the fixed ceilings in
+//! the private budget module and refuses a graph that would allocate past
+//! them.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use camino::{Utf8Path, Utf8PathBuf};
 use hashbrown::HashMap;
 
 use crate::ir::{BuildEdge, BuildGraph};
 
+pub(crate) mod budget;
 pub mod render;
+pub use budget::GraphViewError;
 pub use render::dot as render_dot;
 pub use render::html as render_html;
+
+use budget::{ProjectionLimits, ProjectionSize};
 
 /// Deterministic projection of [`BuildGraph`] consumed by renderer adapters.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,9 +51,15 @@ pub struct NodeView {
     /// Whether the node is a target produced by an action or a leaf source.
     pub kind: NodeKind,
     /// Identifier of the producing action, when [`NodeKind::Target`].
-    pub action_id: Option<String>,
+    ///
+    /// Shared by every output of one action so a wide target does not clone
+    /// the identifier per output.
+    pub action_id: Option<Arc<str>>,
     /// Optional human-readable description carried by the producing action.
-    pub description: Option<String>,
+    ///
+    /// Shared by every output of one action, so a large description is
+    /// allocated once rather than once per output.
+    pub description: Option<Arc<str>>,
 }
 
 /// Classification of a [`NodeView`].
@@ -92,9 +108,34 @@ impl GraphView {
     /// Project a [`BuildGraph`] into a deterministic [`GraphView`].
     ///
     /// The projection sorts every collection so that two graphs equal up to
-    /// `HashMap` insertion order yield byte-identical views.
-    #[must_use]
-    pub fn from_build_graph(graph: &BuildGraph) -> Self {
+    /// `HashMap` insertion order yield byte-identical views. Before any edge
+    /// or node is allocated, the expanded dependency/output cross product is
+    /// measured against fixed aggregate ceilings; a graph that would exceed
+    /// them is refused rather than materialized.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GraphViewError`] when the projection exceeds the fixed edge
+    /// or byte ceiling.
+    pub fn try_from_build_graph(graph: &BuildGraph) -> Result<Self, GraphViewError> {
+        Self::try_from_build_graph_with_limits(graph, ProjectionLimits::default())
+    }
+
+    /// Project `graph` under explicit ceilings for exact boundary tests.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GraphViewError`] when the projection exceeds `limits`.
+    pub(crate) fn try_from_build_graph_with_limits(
+        graph: &BuildGraph,
+        limits: ProjectionLimits,
+    ) -> Result<Self, GraphViewError> {
+        ProjectionSize::measure(graph).check(limits)?;
+        Ok(Self::project(graph))
+    }
+
+    /// Materialize the projection after its size has been admitted.
+    fn project(graph: &BuildGraph) -> Self {
         let edges_seen = collect_unique_edges(graph);
 
         let mut registry = NodePathRegistry::default();
@@ -141,10 +182,10 @@ impl GraphView {
 /// Metadata carried for target nodes while projecting the graph.
 #[derive(Debug, Default, Clone)]
 struct NodeMetadata {
-    /// Identifier of the producing action.
-    action_id: Option<String>,
+    /// Identifier of the producing action, shared across its outputs.
+    action_id: Option<Arc<str>>,
     /// Human-readable description from the producing action, when present.
-    description: Option<String>,
+    description: Option<Arc<str>>,
 }
 
 /// Registry mapping node paths to their [`NodeKind`] classification.
@@ -185,16 +226,22 @@ fn collect_unique_edges(graph: &BuildGraph) -> impl Iterator<Item = &BuildEdge> 
 }
 
 /// Record every output of `edge` as a target node with its action metadata.
+///
+/// The action identifier and description are allocated once and shared by
+/// every output, so a wide target does not clone a large description per
+/// output.
 fn register_outputs(
     graph: &BuildGraph,
     edge: &BuildEdge,
     registry: &mut NodePathRegistry,
     node_metadata: &mut BTreeMap<Utf8PathBuf, NodeMetadata>,
 ) {
-    let description = graph
+    let action_id: Arc<str> = Arc::from(edge.action_id.as_str());
+    let description: Option<Arc<str>> = graph
         .actions
         .get(&edge.action_id)
-        .and_then(|action| action.description.clone());
+        .and_then(|action| action.description.as_deref())
+        .map(Arc::from);
     for out in all_outputs(edge) {
         registry.insert_target(
             out,
@@ -206,7 +253,7 @@ fn register_outputs(
         node_metadata.insert(
             out.clone(),
             NodeMetadata {
-                action_id: Some(edge.action_id.clone()),
+                action_id: Some(Arc::clone(&action_id)),
                 description: description.clone(),
             },
         );
@@ -218,6 +265,14 @@ fn all_outputs(edge: &BuildEdge) -> impl Iterator<Item = &Utf8PathBuf> {
     edge.explicit_outputs
         .iter()
         .chain(edge.implicit_outputs.iter())
+}
+
+/// Every dependency of `edge`: inputs, implicit deps, then order-only deps.
+fn dependency_paths(edge: &BuildEdge) -> impl Iterator<Item = &Utf8PathBuf> {
+    edge.inputs
+        .iter()
+        .chain(&edge.implicit_deps)
+        .chain(&edge.order_only_deps)
 }
 
 /// Registers the dependency nodes and edges contributed by one build edge.

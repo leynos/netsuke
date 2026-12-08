@@ -501,6 +501,9 @@ graph.html.description = Graf sestavení vykreslený nástrojem Netsuke
 graph.html.outline.summary = Cíle a závislosti (textový přehled)
 graph.html.outline.no_inputs = Žádné vstupy
 graph.html.noscript.notice = JavaScript je vypnutý. Textový přehled výše obsahuje celý graf; níže následuje zdroj DOT.
+graph.projection.edge_budget_exceeded = Projekce grafu vyžaduje { $required } hran závislost-výstup, ale limit je { $limit }.
+graph.projection.byte_budget_exceeded = Projekce grafu vyžaduje přibližně { $required } bajtů, ale limit je { $limit }.
+graph.render.budget_exceeded = Vykreslený artefakt grafu překračuje limit { $limit } bajtů.
 
 # Sémantické předpony přístupného výstupu.
 semantic.prefix.error = Chyba:
