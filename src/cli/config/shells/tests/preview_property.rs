@@ -182,7 +182,7 @@ proptest! {
         if full.len() <= PRODUCTION_CAP {
             prop_assert_eq!(
                 bounded(&text),
-                full,
+                full.as_str(),
                 "a bare value that fits must be emitted whole"
             );
         }
