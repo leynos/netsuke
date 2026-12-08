@@ -1,0 +1,330 @@
+# Give the vendored OrthoConfig guides a navigable, generated route
+
+This ExecPlan (execution plan) is a living document. The sections `Constraints`,
+`Tolerances`, `Risks`, `Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
+be kept up to date as work proceeds.
+
+Status: IN PROGRESS
+
+Branch:
+`issue-1246-vendored-orthoconfig-guides-carry-relative-links-that-do-not-resolve-locally`
+
+Roadmap item: none; this closes issue
+[#1246](https://github.com/leynos/netsuke/issues/1246).
+
+## Purpose / big picture
+
+Five OrthoConfig documents under `docs/` are vendored from the upstream
+`leynos/ortho-config` repository. Their text was written for the upstream
+`docs/` directory, so relative links such as `users-guide.md`,
+`v0-12-0-migration-guide.md`, `adrs/adr-0029-...md`, and `../CHANGELOG.md` do
+not resolve in this repository. The imports must stay byte-for-byte identical,
+because their SHA-256 digests are the evidence of which upstream release they
+contain. Editing a link would destroy that evidence.
+
+After this change, a reader can open `docs/contents.md`, follow
+`ortho-config/users-guide.md` or one of the four generated migration guides,
+and navigate every link that has a local destination. Links among the guides
+resolve inside `docs/ortho-config/`. Links to upstream files this repository
+does not carry point at an immutable upstream commit. The pristine imports keep
+their original bytes and paths, and a deterministic generator plus a CI check
+proves that neither the imports nor the generated copies have drifted.
+
+Example: today, following `docs/ortho-config-users-guide.md` to
+`v0-12-0-migration-guide.md` produces a missing-file error. After the change,
+`docs/ortho-config/users-guide.md` links to
+`docs/ortho-config/v0-12-0-migration-guide.md`, which exists and carries the
+same upstream text with its own links rewritten.
+
+## Constraints
+
+- The five pristine imports must not change: `docs/ortho-config-users-guide.md`
+  and `docs/ortho-config-v0-9-0-migration-guide.md`,
+  `docs/ortho-config-v0-10-0-migration-guide.md`,
+  `docs/ortho-config-v0-11-0-migration-guide.md`, and
+  `docs/ortho-config-v0-12-0-migration-guide.md`.
+- Their recorded SHA-256 digests are acceptance evidence. The generator must
+  never write to a pristine path, and `make fmt` must verify the digests after
+  formatting.
+- The generator is narrowly scoped to those five inputs. It must not walk other
+  Markdown, rewrite arbitrary documents, or fetch anything from the network.
+- Generated copies use the upstream filenames inside `docs/ortho-config/`:
+  `users-guide.md`, `v0-9-0-migration-guide.md`, `v0-10-0-migration-guide.md`,
+  `v0-11-0-migration-guide.md`, and `v0-12-0-migration-guide.md`.
+- Upstream-only destinations use immutable commit URLs, never branch or tag
+  URLs. The recorded commits are `38812c563e3953a490e3efc202609f37e21a0517`
+  (v0.10.0) and `00d273c3bf3fa0b8009195c67be354df907c4a41` (v0.12.0).
+- Generated Markdown must pass `make check-fmt`, `make markdownlint`,
+  `make spelling`, and the Python gates without changing the imports.
+- The new Python follows the repository's Python 3.14, Ruff, Pylint,
+  Interrogate, ty, and pytest conventions. No third-party runtime dependency is
+  added; tests use pytest only.
+- Completed execplans and archived roadmaps are historical documents and are
+  not retroactively rewritten.
+
+## Tolerances (exception triggers)
+
+- Files: stop and escalate if implementation changes more than 12 non-ExecPlan
+  files, excluding the five generated copies.
+- Code: stop and escalate if code changes exceed 1,200 net lines, counting the
+  generator, tests, and Makefile recipe logic. Generated copies are excluded
+  from this budget because they are derived artefacts, not authored code.
+- Documentation: stop and escalate if authored documentation changes exceed 300
+  net lines, excluding the generated copies and this ExecPlan.
+- Dependencies: stop and escalate if any new third-party dependency is needed.
+- Interface: stop and escalate if a public CLI, Makefile target, or documented
+  behaviour must change beyond the targets and paths named here.
+- Iterations: stop and escalate if the generated output still fails
+  `mdtablefix --check` after three tuning attempts.
+- Ambiguity: stop and escalate if the upstream layout cannot supply a
+  destination for a recognised relative link.
+
+## Risks
+
+- Risk: the generator's paragraph wrapping diverges from `mdtablefix`, so
+  generated copies pass locally but fail `make check-fmt` in CI. Severity:
+  medium Likelihood: medium Mitigation: reproduce `mdtablefix`'s spill
+  behaviour, which rewraps only lines that overflow after substitution, and run
+  `mdtablefix --check` on every generated file before committing.
+- Risk: a future upstream import adds a new relative destination and the
+  generator rejects it. Severity: low Likelihood: medium Mitigation: fail with
+  a diagnostic naming the file, line, and destination; extend the manifest in
+  the same import commit. This is deliberate, not a defect.
+- Risk: the v0.9 import does not match upstream byte-for-byte because it was
+  adapted at import time. Severity: low Likelihood: high (confirmed)
+  Mitigation: record both the pristine local digest and the upstream digest in
+  the manifest and document the exception; do not edit the file.
+- Risk: `make fmt` rewrites a pristine import if a formatter's canonical output
+  changes. Severity: high Likelihood: low Mitigation: verify all five digests
+  at the end of `make fmt` and fail with a restore instruction.
+
+## Progress
+
+- [x] (2026-12-08 10:40Z) Reconnaissance: read the five imports, `contents.md`,
+  the documentation style guide, the Makefile gates, and the issue's coding
+  plan; confirmed the upstream tag commits and anchor availability with a
+  shallow clone of `leynos/ortho-config`.
+- [x] (2026-12-08 10:42Z) Branch renamed, Lody session renamed, and the session
+  link posted on issue #1246.
+- [ ] `EP-M1` Generator, manifest, and Makefile targets implemented with tests.
+- [ ] `EP-M2` Generated copies committed and current-document links routed.
+- [ ] `EP-M3` Full gates green, CodeRabbit reviewed, draft PR opened and merged.
+
+## Surprises & discoveries
+
+- Observation: the v0.9.0 import is not byte-for-byte upstream.
+  Evidence: the local file hashes to
+  `2f0b0f9cd54180c6242a2413f72aa8adf4995bc6ee96362cda19fad71f9d5360`, whereas
+  `git show v0.9.0:docs/v0-9-0-migration-guide.md` hashes to
+  `c174c424f91c055201d6a8ec644b0a3b2c7aa681ffbd052d9d6152d78eb2f49d`; the only
+  difference is the tail link `users-guide.md` rewritten to
+  `ortho-config-users-guide.md` at import. Impact: the manifest records both
+  digests and the generator handles the prefixed link explicitly.
+- Observation: the local v0.11.0 guide matches upstream at tag v0.12.0, not at
+  tag v0.11.0. Evidence: its digest `b19d19d0...f98da` equals
+  `git show v0.12.0:docs/v0-11-0-migration-guide.md`; the v0.11.0 tag copy has
+  a different digest and earlier prose. Impact: upstream-only links in that
+  guide are pinned to the v0.12.0 commit.
+- Observation: `mdtablefix --wrap` does not refill short lines. It preserves
+  existing breaks and spills trailing words only from lines that exceed 80
+  columns. Impact: the generator needs a spill wrapper, not a general refilling
+  wrapper.
+
+## Decision log
+
+- D1. Generate committed reader-facing copies under `docs/ortho-config/` with
+  upstream filenames, rather than rewriting the imports or adding a build-time
+  site. Rationale: readers browsing GitHub or a checkout need no build step;
+  upstream filenames make intra-guide relative links resolve without changing
+  their destinations. Rejected: on-demand generation (not visible on GitHub);
+  editing imports (destroys provenance).
+- D2. Link upstream-only files at immutable commits rather than vendoring more
+  documents. Rationale: keeps the imported documentation set bounded, matches
+  the issue's preferred option, and the files are not needed locally. Rejected:
+  importing `adrs/`, `developers-guide.md`, `README.md`, the changelog, and the
+  example tree.
+- D3. Keep the provenance manifest as data (`docs/ortho-config/provenance.json`)
+  and hard-code the expected values independently in tests. Rationale: the
+  manifest is auditable by a reader, while tests do not prove a mapping by
+  reading the same mapping they are checking.
+- D4. Verify pristine digests at the end of `make fmt` and in
+  `make check-ortho-config-guides`. Rationale: formatting is the operation that
+  can silently rewrite tracked Markdown; failing there keeps the import
+  evidence intact.
+
+## Outcomes & retrospective
+
+To be completed at delivery.
+
+## Context and orientation
+
+The repository is a Rust workspace. The relevant documentation lives in
+`docs/`: the five imports are `docs/ortho-config-users-guide.md` and the four
+`docs/ortho-config-v0-*-migration-guide.md` files. `docs/contents.md` is the
+documentation index and currently explains the filename mapping in prose.
+`docs/developers-guide.md` links to the imported v0.10.0 migration guide.
+`docs/netsuke-design.md` names the v0.12.0 guide by path.
+
+The gates that matter are in `Makefile`:
+
+- `make check-fmt` runs `cargo fmt --check`, Ruff's format check, and
+  `mdtablefix --check --git --include-untracked --wrap --renumber --breaks
+  --ellipsis --fences`.
+- `make fmt` runs the fix forms, including
+  `mdtablefix --in-place` and `markdownlint-cli2 --fix "**/*.md"`.
+- `make markdownlint` runs the spelling gate first, then markdownlint.
+- `make test-ci-scripts` runs the pytest modules named in its recipe under
+  Python 3.14 with `PYTHONPATH=scripts/ci:scripts`.
+
+Existing Python helper modules live directly in `scripts/` with their tests in
+`scripts/tests/`. `scripts/doc-coverage.py` and
+`scripts/cargo_package_metadata.py` show the house style: `pathlib`,
+`typing as typ`, numpydoc docstrings, small functions, and explicit error
+types. The Python file-size ceiling is 400 lines.
+
+Budget survey: the closest historical work is
+`docs/execplans/issue-1238-migrate-from-ortho-config-v0-10-0-to-v0-12-0.md`,
+which imported three documents and recorded digests. It needed no repeated
+budget increases. This change adds one generator, one manifest, two test
+modules, Makefile wiring, and authored documentation; the five generated copies
+are derived output and are excluded from size budgets.
+
+## Conformance basis
+
+No Terms of Reference or technical-design requirement identifier exists for
+this documentation change. The governing artefacts are:
+
+- Issue #1246,
+  `Vendored OrthoConfig guides carry relative links that do not resolve locally`,
+  including its coding plan.
+- `AGENTS.md`: documentation maintenance, Markdown guidance, Python tooling,
+  and commit gates.
+- `docs/documentation-style-guide.md`: link, wrapping, and spelling rules.
+- The recorded import evidence in
+  `docs/execplans/issue-951-migrate-from-ortho-config-v0-9-0-to-v0-10-0.md` and
+  `docs/execplans/issue-1238-migrate-from-ortho-config-v0-10-0-to-v0-12-0.md`.
+
+Derived requirements:
+
+- `REQ-GENERATE`: five committed copies exist under `docs/ortho-config/`.
+- `REQ-LOCAL`: every relative link with a local destination resolves.
+- `REQ-UPSTREAM`: every upstream-only destination is an immutable commit URL.
+- `REQ-PRISTINE`: the five imports keep their recorded SHA-256 digests.
+- `REQ-ROUTE`: current, non-historical documentation points readers at the
+  generated copies.
+- `REQ-GUARD`: a deterministic check fails on stale, missing, or rehashed
+  output.
+
+Trace: `REQ-GENERATE -> EP-M1/EP-M2 -> docs/ortho-config/*.md`; `REQ-LOCAL` and
+`REQ-UPSTREAM -> EP-M1 -> test_ortho_config_guides_links.py`;
+`REQ-PRISTINE -> EP-M1/EP-M3 -> check-ortho-config-guides`;
+`REQ-ROUTE -> EP-M2 -> docs/contents.md`;
+`REQ-GUARD -> EP-M1 -> make check-fmt / make test-ci-scripts`.
+
+## Verification plan
+
+Invariants and their verification:
+
+1. Pristine imports never change. Verified by SHA-256 comparison before and
+   after generation and by `make fmt`'s trailing digest check. Non-vacuity: the
+   test records the five known digests and mutates one copy in a temporary tree
+   to confirm the check rejects it.
+2. Generation is deterministic. Verified by generating twice into separate
+   directories and comparing bytes. Non-vacuity: a synthetic input with a
+   different link produces different output.
+3. Every local relative link resolves to a file and, where present, to a
+   heading anchor. Verified by an independent parser and slugger in the tests,
+   not by the generator's mapping.
+4. Every upstream-only destination is a `github.com/leynos/ortho-config`
+   `blob` or `tree` URL at a recorded commit, with the expected path and
+   fragment. Verified by hard-coded expected URLs. The remote content itself is
+   an axiom: existence and anchors were checked once against a clone at the
+   recorded commits and are recorded in the Decision log.
+5. Unknown relative destinations fail with a diagnostic naming the input file
+   and target. Verified by a synthetic input.
+6. Committed copies are current. Verified by regenerating and comparing; a
+   mutated or missing copy fails the check.
+
+External assumptions (axioms): GitHub renders `blob` and `tree` URLs at commit
+SHAs; `mdtablefix` 0.6.1 is the pinned formatter; the upstream files at the
+recorded commits are immutable. The first was exercised against the clone and
+raw URLs; the second is the repository's pin; the third follows from Git object
+identity.
+
+## Milestones
+
+### EP-M1: generator and guard
+
+Add `docs/ortho-config/provenance.json`, `scripts/ortho_config_guides.py`,
+`scripts/tests/test_ortho_config_guides.py`, and
+`scripts/tests/test_ortho_config_guides_links.py`. Rewrite inline links and
+reference definitions, skip fenced blocks and inline code, insert a generated
+copy note, and reflow only paragraphs that contain a rewritten link. Add the
+`ortho-config-guides`, `check-ortho-config-guides`, and
+`check-ortho-config-guides-pristine` targets; wire the check into `check-fmt`
+and the tests into `test-ci-scripts`; verify pristine digests at the end of
+`fmt`.
+
+Acceptance: `make check-ortho-config-guides` passes on freshly generated
+output; the pytest modules pass; `make check-fmt` passes.
+
+### EP-M2: generated copies and routing
+
+Commit the five generated copies. Add `docs/ortho-config/README.md` explaining
+the directory, provenance, and regeneration commands. Update `docs/contents.md`
+and the current link in `docs/developers-guide.md`. Leave completed execplans
+and archived roadmaps unchanged.
+
+Acceptance: every link in `docs/contents.md` to the OrthoConfig guides opens a
+generated copy; `make markdownlint` and `make spelling` pass.
+
+### EP-M3: gates and delivery
+
+Run the full gate set, request `coderabbit review --agent`, clear findings,
+open a draft PR referencing #1246, and shepherd it to merge.
+
+Acceptance: `make check-fmt`, `make lint`, `make doc-coverage`, `make test`,
+`make markdownlint`, and `make test-ci-scripts` pass; CodeRabbit reports no
+open concerns; the PR merges.
+
+## Concrete steps
+
+Working directory:
+`/home/leynos/.lody/repos/github---leynos---netsuke/worktrees/7c6497fa-8c72-4db2-becd-375785fbaee2`.
+
+1. Write the manifest and generator. Run:
+   `python3 scripts/ortho_config_guides.py --check` (expected: failure
+   reporting missing generated copies).
+2. Write the tests and Makefile wiring. Run:
+   `make test-ci-scripts` (expected: the new tests fail before the copies
+   exist, then pass).
+3. Generate the copies: `make ortho-config-guides`. Run
+   `mdtablefix --check --git --include-untracked --wrap --renumber --breaks
+   --ellipsis --fences`
+   and `markdownlint-cli2 "docs/ortho-config/*.md"`.
+4. Update `docs/contents.md`, `docs/ortho-config/README.md`, and the
+   developers' guide link. Run `make fmt`, then confirm the pristine digests
+   with `make check-ortho-config-guides-pristine`.
+5. Run the gate set and record the evidence in this plan.
+
+## Idempotence and recovery
+
+`make ortho-config-guides` is idempotent: it rewrites only the five generated
+paths and refuses any path outside `docs/ortho-config/`. `--check` changes
+nothing. If a pristine digest check fails after `make fmt`, restore that file
+with `git checkout -- <path>` and re-run the check; do not accept a digest
+change without a new import commit that updates the manifest. If a generated
+copy is stale, regenerate it; do not hand-edit it.
+
+## Artefacts and notes
+
+Recorded digests (local pristine files):
+
+```plaintext
+cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf  docs/ortho-config-users-guide.md
+2f0b0f9cd54180c6242a2413f72aa8adf4995bc6ee96362cda19fad71f9d5360  docs/ortho-config-v0-9-0-migration-guide.md
+b5331aa6cfcc07b3dcd188c620db98d0a1a1f13b0c8ef96d88913d701bca25bf  docs/ortho-config-v0-10-0-migration-guide.md
+b19d19d05c644829585e5e78f7972d7d68487ff35501695890ea4fddad5f98da  docs/ortho-config-v0-11-0-migration-guide.md
+1df1d8a62835f0208af65ea88121fb4c6a8a2c174bfe1e8a679077a9d77447e1  docs/ortho-config-v0-12-0-migration-guide.md
+```
