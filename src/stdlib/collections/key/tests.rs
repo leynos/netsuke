@@ -39,16 +39,34 @@ fn ensure_refused(budget: &mut KeyBudget, value: &Value, fragment: &str) -> Resu
 }
 
 #[rstest]
-fn a_sequence_charges_its_synthetic_index_and_item() -> Result<()> {
-    let value = Value::from(vec![Value::from(1)]);
-    uniq_budget(KeyLimits::for_test(3, 8, 8))
+#[case::sequence_boundaries(
+    Value::from(vec![Value::from(1)]),
+    KeyLimits::for_test(3, 8, 8),
+    KeyLimits::for_test(2, 8, 8),
+    "value occurrences"
+)]
+#[case::payload_boundaries(
+    Value::from("abcd"),
+    KeyLimits::for_test(1, 8, 4),
+    KeyLimits::for_test(1, 8, 3),
+    "bytes"
+)]
+#[case::depth_boundaries(
+    Value::from(vec![Value::from(1)]),
+    KeyLimits::for_test(3, 1, 8),
+    KeyLimits::for_test(3, 0, 8),
+    "levels"
+)]
+fn each_ceiling_admits_its_exact_value_and_refuses_the_next(
+    #[case] value: Value,
+    #[case] exact: KeyLimits,
+    #[case] short: KeyLimits,
+    #[case] fragment: &str,
+) -> Result<()> {
+    uniq_budget(exact)
         .admit(&value)
-        .expect("a root, an index, and an item fit exactly");
-    ensure_refused(
-        &mut uniq_budget(KeyLimits::for_test(2, 8, 8)),
-        &value,
-        "value occurrences",
-    )
+        .expect("the exact ceiling must admit the value");
+    ensure_refused(&mut uniq_budget(short), &value, fragment)
 }
 
 #[rstest]
@@ -82,32 +100,6 @@ fn repeated_descendants_are_charged_per_occurrence() -> Result<()> {
         &mut uniq_budget(KeyLimits::for_test(8, 8, 8)),
         &shared,
         "value occurrences",
-    )
-}
-
-#[rstest]
-fn the_depth_ceiling_refuses_before_descending() -> Result<()> {
-    let value = Value::from(vec![Value::from(1)]);
-    uniq_budget(KeyLimits::for_test(3, 1, 8))
-        .admit(&value)
-        .expect("one level of nesting fits");
-    ensure_refused(
-        &mut uniq_budget(KeyLimits::for_test(3, 0, 8)),
-        &value,
-        "levels",
-    )
-}
-
-#[rstest]
-fn payload_bytes_are_charged_exactly() -> Result<()> {
-    let value = Value::from("abcd");
-    uniq_budget(KeyLimits::for_test(1, 8, 4))
-        .admit(&value)
-        .expect("four bytes fit exactly");
-    ensure_refused(
-        &mut uniq_budget(KeyLimits::for_test(1, 8, 3)),
-        &value,
-        "bytes",
     )
 }
 

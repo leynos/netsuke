@@ -99,6 +99,15 @@ impl CollectionFilter {
     }
 }
 
+/// Which checked counter one charge is applied to.
+#[derive(Clone, Copy, Debug)]
+enum Meter {
+    /// One visited occurrence.
+    Occurrence,
+    /// One byte of string or byte payload.
+    Byte,
+}
+
 /// Occurrence, byte, and depth accounting for the keys of one filter call.
 #[derive(Debug)]
 pub(super) struct KeyBudget {
@@ -146,13 +155,7 @@ impl KeyBudget {
 
     /// Charge one visited occurrence.
     fn charge_occurrence(&mut self) -> Result<(), Error> {
-        self.occurrences = self.charge(
-            self.occurrences,
-            1,
-            self.limits.max_occurrences,
-            keys::STDLIB_COLLECTIONS_KEY_OCCURRENCE_LIMIT,
-        )?;
-        Ok(())
+        self.charge(Meter::Occurrence, 1)
     }
 
     /// Charge the payload bytes a string or byte value would hash.
@@ -166,25 +169,35 @@ impl KeyBudget {
                 self.limits.max_bytes,
             ));
         };
-        self.bytes = self.charge(
-            self.bytes,
-            amount,
-            self.limits.max_bytes,
-            keys::STDLIB_COLLECTIONS_KEY_BYTE_LIMIT,
-        )?;
-        Ok(())
+        self.charge(Meter::Byte, amount)
     }
 
-    /// Add `amount` to `used`, refusing without changing the counter when the
-    /// checked total would exceed `limit`.
-    fn charge(&self, used: u64, amount: u64, limit: u64, key: &'static str) -> Result<u64, Error> {
+    /// Add `amount` to one counter, refusing without changing it when the
+    /// checked total would exceed that counter's ceiling.
+    fn charge(&mut self, meter: Meter, amount: u64) -> Result<(), Error> {
+        let (used, limit, key) = match meter {
+            Meter::Occurrence => (
+                self.occurrences,
+                self.limits.max_occurrences,
+                keys::STDLIB_COLLECTIONS_KEY_OCCURRENCE_LIMIT,
+            ),
+            Meter::Byte => (
+                self.bytes,
+                self.limits.max_bytes,
+                keys::STDLIB_COLLECTIONS_KEY_BYTE_LIMIT,
+            ),
+        };
         let Some(next) = used.checked_add(amount) else {
             return Err(self.refusal(key, limit));
         };
         if next > limit {
             return Err(self.refusal(key, limit));
         }
-        Ok(next)
+        match meter {
+            Meter::Occurrence => self.occurrences = next,
+            Meter::Byte => self.bytes = next,
+        }
+        Ok(())
     }
 
     /// Build a localized refusal naming the filter and the ceiling.
