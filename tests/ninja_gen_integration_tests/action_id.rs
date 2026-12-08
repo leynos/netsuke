@@ -109,11 +109,13 @@ fn dependency_only_phony_aggregate() -> Result<BuildGraph> {
     Ok(graph)
 }
 
-/// Open a Ninja workspace, skipping only when the optional binary is absent.
+/// Open a Ninja workspace under the optional-Ninja probe policy.
 ///
 /// The shared setup helper converts every failure to `None`, so a
-/// workspace-creation fault would silently skip a regression. This keeps the
-/// optional-Ninja policy while propagating workspace failures.
+/// workspace-creation fault would silently skip a regression. This propagates
+/// workspace-creation failures while treating a failed probe as the optional
+/// binary being unavailable. `NETSUKE_REQUIRE_NINJA=1` turns a failed probe
+/// into a panic before this point, so required-Ninja CI cannot skip.
 fn optional_ninja_workspace() -> Result<Option<TempDir>> {
     match ninja_integration_workspace() {
         Ok(dir) => Ok(Some(dir)),
