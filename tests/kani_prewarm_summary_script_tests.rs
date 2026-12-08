@@ -333,10 +333,10 @@ fn the_staleness_boundary_is_exclusive_at_three_hundred_seconds() -> Result<()> 
 
     let mut stale = record;
     set(&mut stale, "updated_unix_seconds", json!(FIXED_NOW - 301))?;
-    let stale = summarise(&fixed(&stale, "100"))?;
+    let stale_text = summarise(&fixed(&stale, "100"))?;
     ensure!(
-        stale.contains("record=unavailable reason=stale"),
-        "an age of 301 s is stale, got: {stale}"
+        stale_text.contains("record=unavailable reason=stale"),
+        "an age of 301 s is stale, got: {stale_text}"
     );
     Ok(())
 }
@@ -352,8 +352,8 @@ fn a_failed_clock_read_is_reported() -> Result<()> {
     set(&mut record, "artefacts_observed", json!(0))?;
     set(&mut record, "artefacts_completed", json!(0))?;
 
-    let text = serde_json::to_string_pretty(&record).context("render the fixture record")?;
-    let (sandbox, path) = sandbox_with_record(&text)?;
+    let fixture = serde_json::to_string_pretty(&record).context("render the fixture record")?;
+    let (sandbox, path) = sandbox_with_record(&fixture)?;
     sandbox.write_fake(&sandbox.bin(), "date", "exit 1")?;
 
     let text = run_summary(
