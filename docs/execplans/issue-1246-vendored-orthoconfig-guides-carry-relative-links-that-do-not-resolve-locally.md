@@ -58,8 +58,9 @@ same upstream text with its own links rewritten.
 - Generated Markdown must pass `make check-fmt`, `make markdownlint`,
   `make spelling`, and the Python gates without changing the imports.
 - The new Python follows the repository's Python 3.14, Ruff, Pylint,
-  Interrogate, ty, and pytest conventions. No third-party runtime dependency is
-  added; tests use pytest only.
+  Interrogate, ty, and pytest conventions. No third-party Python dependency is
+  added; tests use pytest only. Generation invokes the repository-pinned
+  `mdtablefix` 0.6.0 or later, which `make check-fmt` already requires.
 - Completed execplans and archived roadmaps are historical documents and are
   not retroactively rewritten.
 
@@ -78,7 +79,7 @@ same upstream text with its own links rewritten.
 - Iterations: stop and escalate if the generated output still fails
   `mdtablefix --check` after three tuning attempts.
 - Ambiguity: stop and escalate if the upstream layout cannot supply a
-  destination for a recognised relative link.
+  destination for a recognized relative link.
 
 ## Risks
 
@@ -107,8 +108,13 @@ same upstream text with its own links rewritten.
   shallow clone of `leynos/ortho-config`.
 - [x] (2026-12-08 10:42Z) Branch renamed, Lody session renamed, and the session
   link posted on issue #1246.
-- [ ] `EP-M1` Generator, manifest, and Makefile targets implemented with tests.
-- [ ] `EP-M2` Generated copies committed and current-document links routed.
+- [x] (2026-12-08 11:10Z) `EP-M1` Generator, manifest, Makefile targets, and
+  pytest coverage implemented. `make check-ortho-config-guides`,
+  `make check-fmt`, `make lint-python`, `make typecheck-python`,
+  `make test-ci-scripts`, and `make markdownlint` pass.
+- [x] (2026-12-08 11:15Z) `EP-M2` Five generated copies and the directory
+  README committed; `docs/contents.md` and `docs/developers-guide.md` route to
+  the generated copies.
 - [ ] `EP-M3` Full gates green, CodeRabbit reviewed, draft PR opened and merged.
 
 ## Surprises & discoveries
@@ -126,10 +132,14 @@ same upstream text with its own links rewritten.
   `git show v0.12.0:docs/v0-11-0-migration-guide.md`; the v0.11.0 tag copy has
   a different digest and earlier prose. Impact: upstream-only links in that
   guide are pinned to the v0.12.0 commit.
-- Observation: `mdtablefix --wrap` does not refill short lines. It preserves
-  existing breaks and spills trailing words only from lines that exceed 80
-  columns. Impact: the generator needs a spill wrapper, not a general refilling
-  wrapper.
+- Observation: reproducing `mdtablefix --wrap` exactly is not a simple spill
+  rule. Its `wrap_preserving_code` parses inline fragments, runs
+  `textwrap::wrap_algorithms::wrap_first_fit`, rebalances atomic tails, and
+  special-cases links at a boundary. A spill prototype matched common cases but
+  diverged on paragraphs that mix a long link with prose. Impact: the generator
+  stages its raw output and runs the repository-pinned `mdtablefix` over it
+  instead of reimplementing the formatter; generation therefore requires
+  `mdtablefix` 0.6.0 or later, which `check-fmt` already requires.
 
 ## Decision log
 
@@ -152,6 +162,16 @@ same upstream text with its own links rewritten.
   `make check-ortho-config-guides`. Rationale: formatting is the operation that
   can silently rewrite tracked Markdown; failing there keeps the import
   evidence intact.
+- D5. Delegate paragraph formatting to the pinned `mdtablefix` rather than
+  reimplementing its wrap algorithm. Rationale: the formatter is already a
+  repository prerequisite for `check-fmt`, and its first-fit plus boundary-link
+  handling is the contract the generated copies must satisfy. Rejected: a
+  bespoke wrapper (diverged on long-link paragraphs) and excluding generated
+  files from `check-fmt` (weakens the gate).
+- D6. Stage raw output in a temporary directory under the repository root,
+  format it, and only then move it into place. Rationale: a formatter failure
+  leaves the tracked tree untouched, and the same-filesystem move keeps the
+  replacement atomic.
 
 ## Outcomes & retrospective
 
@@ -299,7 +319,8 @@ Working directory:
 2. Write the tests and Makefile wiring. Run:
    `make test-ci-scripts` (expected: the new tests fail before the copies
    exist, then pass).
-3. Generate the copies: `make ortho-config-guides`. Run
+3. Generate the copies: `make ortho-config-guides` (it stages, formats with
+   `mdtablefix`, and moves the copies into place). Run
    `mdtablefix --check --git --include-untracked --wrap --renumber --breaks
    --ellipsis --fences`
    and `markdownlint-cli2 "docs/ortho-config/*.md"`.
