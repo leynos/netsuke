@@ -446,8 +446,8 @@ On the later green head `db23b6092` the prewarm and negative check passed in
 70.142 s and 9.326 s, the summary again read `classification=compiling` with
 `admission_waits=0` and 1,069 completed artefacts, and the sweep passed in
 217.551 s. The Unit Architecture review then required a publisher that returns
-its failures, an injectable observer clock, one reason to change per module,
-a named publication counter, and an injectable summary-time command; those
+its failures, an injectable observer clock, one reason to change per module, a
+named publication counter, and an injectable summary-time command; those
 changes are recorded above and leave the observable behaviour unchanged.
 
 The local focused build spent more than an hour waiting behind rust-analyzer's
