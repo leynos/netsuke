@@ -391,6 +391,10 @@ operator, user, and contributor references are easier to find.
   operand](adrs/adr-0091-query-a-private-rpm-copy-through-a-fixed-operand.md):
   A private, lead-checked RPM copy queried through `--nomanifest`, `--` and a
   fixed operand, so macro syntax cannot reach the package query.
+- [ADR-0092: Manifest macro call blocks depend on definition
+  order](adrs/adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md):
+  The existing order-dependent binding is kept, documented and given a
+  localized remedy hint; order independence is deferred to roadmap 7.1.5.
 
 ## Proposals
 

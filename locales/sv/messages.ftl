@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = Makrots anropare måste vara en sträng.
 manifest.macro.template_load_failed = Makromallen kunde inte läsas in.
 manifest.macro.init_failed = Makromiljön kunde inte initieras.
 manifest.macro.missing = Makrot { $name } saknas.
+manifest.macro.call_block_order_hint = Ett anropsblock nådde den globala makroåtergången. Flytta ett anropat makro som definieras senare före det anropande makrot. Omordning åtgärdar inte ett anropsblock som nås från ett `when`-uttryck; undvik det på den vägen.
 
 # Glob-fel i manifestet.
 manifest.glob.unmatched_brace = Ogiltigt glob-mönster ”{ $pattern }”: ”{ $character }” saknar motsvarighet på position { $position }.

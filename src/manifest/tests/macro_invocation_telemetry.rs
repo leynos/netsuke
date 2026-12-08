@@ -25,7 +25,7 @@ const INVOCATION_DURATION: &str = "netsuke_manifest_macro_invocation_duration_se
 
 /// One drained metrics snapshot; the debugging snapshotter empties
 /// histogram samples on read, so it is taken exactly once per test.
-type Snapshot = Vec<(
+pub(crate) type Snapshot = Vec<(
     metrics_util::CompositeKey,
     Option<metrics::Unit>,
     Option<metrics::SharedString>,
@@ -41,14 +41,15 @@ fn macro_env() -> Environment<'static> {
 
 /// Run `invoke` under a local recorder and return its result alongside
 /// the single drained snapshot.
-fn recorded<T>(invoke: impl FnOnce() -> T) -> (T, Snapshot) {
+pub(crate) fn recorded<T>(invoke: impl FnOnce() -> T) -> (T, Snapshot) {
     let recorder = DebuggingRecorder::new();
     let snapshotter = recorder.snapshotter();
     let value = metrics::with_local_recorder(&recorder, invoke);
     (value, snapshotter.snapshot().into_vec())
 }
 
-fn counter_value(snapshot: &Snapshot, outcome: &str) -> Option<u64> {
+/// Count macro-invocation outcomes with the given `outcome` label.
+pub(crate) fn counter_value(snapshot: &Snapshot, outcome: &str) -> Option<u64> {
     snapshot
         .iter()
         .find_map(|(key, _unit, _description, value)| {

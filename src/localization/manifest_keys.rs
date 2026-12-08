@@ -51,6 +51,7 @@ define_keys! {
     MANIFEST_MACRO_TEMPLATE_LOAD_FAILED => "manifest.macro.template_load_failed",
     MANIFEST_MACRO_INIT_FAILED => "manifest.macro.init_failed",
     MANIFEST_MACRO_MISSING => "manifest.macro.missing",
+    MANIFEST_MACRO_CALL_BLOCK_ORDER_HINT => "manifest.macro.call_block_order_hint",
     MANIFEST_GLOB_UNMATCHED_BRACE => "manifest.glob.unmatched_brace",
     MANIFEST_GLOB_INVALID_PATTERN => "manifest.glob.invalid_pattern",
     MANIFEST_GLOB_UNKNOWN_PATTERN_ERROR => "manifest.glob.unknown_pattern_error",

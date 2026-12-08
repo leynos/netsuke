@@ -452,6 +452,20 @@ template. Both halves are one operation and must stay together; the phase-1
 spike (§14) covers the prelude rewrite, not merely `add_function` replacement,
 because the prelude is the half that actually decides which macro renders.
 
+The prelude is not the only binding path a stand-in must account for. A
+manifest macro captures its free names when it is built: an import declared
+earlier is captured by value in the caller's render state, while a later name
+is not yet visible and resolves to the `make_macro_fn` global. A call block
+survives the captured-import path but fails across the global fallback, which
+starts a fresh render state; expression-form `when` clauses always take that
+fallback because they render without the prelude. A substitution design must
+therefore cover both paths and preserve each record's position for duplicate
+names.
+[ADR-0092](adrs/adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md)
+records the user-visible limitation and the reorder remedy, and defers
+order-independent binding to roadmap 7.1.5; this section remains a draft until
+the 7.1.3 spike proves the remaining cases.
+
 ### 5.5. Stdlib configuration under test
 
 The runner constructs a per-case `StdlibConfig` (`src/stdlib/config/mod.rs:26`)

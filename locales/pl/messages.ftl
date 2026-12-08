@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = Wywołujący makro musi być łańcuchem znaków
 manifest.macro.template_load_failed = Nie udało się wczytać szablonu makra.
 manifest.macro.init_failed = Nie udało się zainicjować środowiska makr.
 manifest.macro.missing = Brakuje makra { $name }.
+manifest.macro.call_block_order_hint = Blok wywołania osiągnął globalny fallback makr. Przenieś później zdefiniowane wywoływane makro przed makro wywołujące. Zmiana kolejności nie naprawi bloku wywołania osiągniętego z wyrażenia `when`; unikaj go na tej ścieżce.
 
 # Błędy wzorców glob w manifeście.
 manifest.glob.unmatched_brace = Nieprawidłowy wzorzec glob „{ $pattern }”: „{ $character }” bez pary na pozycji { $position }.

@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = 매크로 호출자는 문자열이어야 합니
 manifest.macro.template_load_failed = 매크로 템플릿을 불러오지 못했습니다.
 manifest.macro.init_failed = 매크로 환경을 초기화하지 못했습니다.
 manifest.macro.missing = 매크로 { $name }이(가) 없습니다.
+manifest.macro.call_block_order_hint = 호출 블록이 전역 매크로 폴백에 도달했습니다. 나중에 정의된 호출 대상 매크로를 호출하는 매크로 앞으로 옮기십시오. `when` 표현식에서 도달한 호출 블록은 순서를 바꿔도 해결되지 않으므로 해당 경로에서는 사용하지 마십시오.
 
 # 매니페스트 glob 오류.
 manifest.glob.unmatched_brace = 잘못된 glob 패턴 '{ $pattern }': { $position } 위치의 '{ $character }'에 짝이 없습니다.

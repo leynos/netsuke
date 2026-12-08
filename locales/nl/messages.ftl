@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = De aanroeper van de macro moet een tekenreeks zi
 manifest.macro.template_load_failed = De macrosjabloon kon niet worden geladen.
 manifest.macro.init_failed = De macro-omgeving kon niet worden geïnitialiseerd.
 manifest.macro.missing = De macro { $name } ontbreekt.
+manifest.macro.call_block_order_hint = Een aanroepblok bereikte de globale macro-fallback. Verplaats een later gedefinieerde aangeroepen macro vóór de aanroepende macro. Herordenen lost een aanroepblok dat vanuit een `when`-expressie wordt bereikt niet op; vermijd het op dat pad.
 
 # Glob-fouten in het manifest.
 manifest.glob.unmatched_brace = Ongeldig glob-patroon ‘{ $pattern }’: ‘{ $character }’ zonder tegenhanger op positie { $position }.

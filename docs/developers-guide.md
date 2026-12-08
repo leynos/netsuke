@@ -9865,7 +9865,9 @@ records the decision; this section is the working reference.
   and says why in its summary.
 - **The scope.** `tools/kani/proof-scope.toml` lists `sources`, the harnesses'
   module closure, and `infrastructure`, what builds and runs them. Entries
-  ending in `/` cover a directory.
+  ending in `/` cover a directory. The manifest macro order hint at
+  `src/manifest/jinja_macros/order_hint.rs` is one `sources` entry, so a change
+  to it runs the proofs.
 - **Never skip the job itself.** No `paths` filter on the workflow trigger and
   no job-level `if:` on `kani-smoke`: a required check that never reports
   blocks the pull request. `kani_smoke_scope_wiring_test.py` refuses both, and
@@ -16127,9 +16129,22 @@ template and installs both the import declaration used by
 reference and resolves it against the active MiniJinja state on each
 invocation, so it must not be treated as a reusable global template cache.
 Errors remain at the manifest boundary and retain their localized failure
-category. These are the two boundaries
+category; the call-block hint below replaces the primary message only for the
+state-mismatch failure and keeps the engine error as its source. These are the
+two boundaries
 [Manifest telemetry: template render and macro invocation](#manifest-telemetry-template-render-and-macro-invocation)
 instruments.
+
+`src/manifest/jinja_macros/order_hint.rs` holds `annotate_call_block_fallback`,
+which `make_macro_fn` applies to a failed invocation. It replaces the
+diagnostic only when the error is an `InvalidOperation` whose detail contains
+MiniJinja's `template state went away` text and the invocation carried the
+implicit `caller` keyword argument. The replacement keeps the original kind and
+attaches the engine error as its source. Every other error passes through
+unchanged, including budget exhaustion, a query refusal whose marker
+`is_manifest_query_disabled_error` reads, and an unrelated invalid operation
+such as an invalid range step. See
+[ADR-0092](adrs/adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md).
 
 ### Manifest telemetry: template render and macro invocation
 

@@ -17,6 +17,7 @@ use serde::Serialize;
 mod call;
 mod expression;
 mod invocation;
+mod order_hint;
 mod query_classification;
 pub(crate) use expression::{ExpressionEvaluation, evaluate_with_state};
 pub(crate) use query_classification::QueryEvaluation;

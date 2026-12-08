@@ -1,0 +1,11 @@
+netsuke_version: "1.0.0"
+macros:
+  - signature: "decorate()"
+    body: |-
+      [{{ caller() }}]
+  - signature: "shout()"
+    body: |-
+      {% call decorate() %}X{% endcall %}
+targets:
+  - name: greeting
+    command: "{{ shout() }}"

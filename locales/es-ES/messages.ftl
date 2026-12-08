@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = El llamador de la macro debe ser una cadena.
 manifest.macro.template_load_failed = No se pudo cargar la plantilla de macro.
 manifest.macro.init_failed = No se pudo inicializar el entorno de macros.
 manifest.macro.missing = Falta la macro { $name }.
+manifest.macro.call_block_order_hint = Un bloque de llamada llegó al respaldo global de macros. Mueva una macro llamada que se define más adelante antes de la macro que la llama. Reordenar no corrige un bloque de llamada alcanzado desde una expresión `when`; evítelo en esa ruta.
 
 # Errores de glob del manifiesto.
 manifest.glob.unmatched_brace = Patrón glob inválido '{ $pattern }': llave '{ $character }' sin pareja en la posición { $position }.

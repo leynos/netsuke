@@ -189,6 +189,7 @@ manifest.macro.caller_invalid = Pemanggil makro harus berupa untai.
 manifest.macro.template_load_failed = Templat makro tidak dapat dimuat.
 manifest.macro.init_failed = Lingkungan makro tidak dapat disiapkan.
 manifest.macro.missing = Makro { $name } tidak ada.
+manifest.macro.call_block_order_hint = Blok panggilan mencapai fallback makro global. Pindahkan makro yang dipanggil yang didefinisikan belakangan ke sebelum pemanggilnya. Penataan ulang tidak dapat memperbaiki blok panggilan yang dicapai dari ekspresi `when`; hindari blok tersebut di jalur itu.
 
 # Galat pola glob pada manifes.
 manifest.glob.unmatched_brace = Pola glob tidak sah "{ $pattern }": "{ $character }" tanpa pasangan pada posisi { $position }.

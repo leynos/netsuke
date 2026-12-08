@@ -1569,8 +1569,18 @@ The manifest loader compiles each macro definition into an internal template
 and registers a wrapper function that evaluates the macro on demand. The
 wrapper constructs a fresh MiniJinja state for every invocation so macro calls
 do not depend on the lifetime of the manifest parsing state. This preserves
-MiniJinja's argument handling, including keyword parameters and `caller`
-support, while allowing later macros to override earlier ones.
+MiniJinja's argument handling, including keyword parameters and a macro's own
+`caller` support, while allowing later macros to override earlier ones.
+
+A `{% call %}` block that targets another manifest macro additionally depends
+on definition order. The callee must be defined before the caller: an earlier
+callee is captured in the caller's render state, while a later callee is
+reached through the fresh-state global fallback, which cannot carry the call
+block. Expression-form `when` clauses have no import prelude and therefore
+always take the fallback path. The users' guide documents the reorder remedy,
+and
+[ADR-0092](adrs/adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md)
+records the limitation; order-independent binding is deferred to roadmap 7.1.5.
 
 Template rendering and macro invocation are each wrapped in a bounded, redacted
 telemetry boundary, kept separate from evaluation so manifest content never
