@@ -5,7 +5,7 @@
 //! never trust remote input as a path. Consumed by the `fetch` helper in the
 //! parent module.
 
-use std::{fmt, io, sync::Arc};
+use std::{cmp::Ordering, fmt, io, sync::Arc};
 
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::fs_utf8::{Dir, File, OpenOptions};
@@ -245,16 +245,15 @@ pub(super) fn read_bounded_contents<R: Read>(
     let mut bounded = reader.take(limit);
     bounded.read_to_end(&mut buf).map_err(CacheReadError::Io)?;
     let read = u64::try_from(buf.len()).map_err(|_| CacheReadError::Exceeded)?;
-    if read < limit {
-        return Ok(buf);
+    match read.cmp(&limit) {
+        Ordering::Less => return Ok(buf),
+        // `Take` caps the read, so this arm is defensive: an over-limit length
+        // must still fail closed rather than fall through to the EOF probe.
+        Ordering::Greater => return Err(CacheReadError::Exceeded),
+        Ordering::Equal => {}
     }
-    // `Take` caps the read, so this guard is defensive: an over-limit length
-    // must still fail closed rather than fall through to the EOF probe.
-    if read > limit {
-        return Err(CacheReadError::Exceeded);
-    }
-    let mut reader = bounded.into_inner();
-    match probe_eof(&mut reader).map_err(CacheReadError::Io)? {
+    let mut source = bounded.into_inner();
+    match probe_eof(&mut source).map_err(CacheReadError::Io)? {
         ProbeOutcome::Eof => Ok(buf),
         ProbeOutcome::Byte => Err(CacheReadError::Exceeded),
     }
@@ -280,8 +279,8 @@ fn probe_eof<R: Read>(reader: &mut R) -> Result<ProbeOutcome, io::Error> {
         match reader.read(&mut probe) {
             Ok(0) => return Ok(ProbeOutcome::Eof),
             Ok(_) => return Ok(ProbeOutcome::Byte),
-            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-            Err(err) => return Err(err),
+            Err(err) if err.kind() != io::ErrorKind::Interrupted => return Err(err),
+            Err(_) => {}
         }
     }
 }
