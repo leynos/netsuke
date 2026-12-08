@@ -420,9 +420,9 @@ stdlib.collections.flatten.visit_limit = flatten이 순회 방문 한도 { $limi
 stdlib.collections.compact.not_sequence = compact는 열을 기대했지만 { $kind }을(를) 발견했습니다.
 stdlib.collections.group_by.empty_attribute = group_by에는 비어 있지 않은 속성이 필요합니다.
 stdlib.collections.group_by.unresolved = group_by가 { $kind } 형식의 항목에서 '{ $attr }'을(를) 찾지 못했습니다.
-stdlib.collections.key.occurrence_limit = { $filter }이(가) 구조적 해싱에서 { $limit }개를 초과하는 값 발생을 방문하게 될 키를 거부했습니다.
+stdlib.collections.key.occurrence_limit = { $filter }이(가) 구조적 해싱의 값 발생 { $limit }개 할당량을 모두 사용했기 때문에 키를 거부했습니다.
 stdlib.collections.key.depth_limit = { $filter }이(가) { $limit }단계보다 깊게 중첩된 키를 거부했습니다.
-stdlib.collections.key.byte_limit = { $filter }이(가) 문자열 및 바이트 내용이 { $limit }바이트를 초과하는 키를 거부했습니다.
+stdlib.collections.key.byte_limit = { $filter }이(가) 구조적 해싱의 { $limit }바이트 할당량을 모두 사용했기 때문에 키를 거부했습니다.
 
 # 시간 도우미 진단.
 stdlib.time.offset.invalid = now의 오프셋 '{ $offset }'이(가) 잘못되었습니다. '+HH:MM[:SS]' 또는 'Z'가 필요합니다.

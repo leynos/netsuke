@@ -423,9 +423,9 @@ stdlib.collections.flatten.visit_limit = flatten superó el límite de recorrido
 stdlib.collections.compact.not_sequence = compact esperaba una secuencia, pero encontró { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by requiere un atributo no vacío.
 stdlib.collections.group_by.unresolved = group_by no pudo resolver '{ $attr }' en un elemento de tipo { $kind }.
-stdlib.collections.key.occurrence_limit = { $filter } rechazó una clave cuyo hash estructural visitaría más de { $limit } apariciones de valores.
+stdlib.collections.key.occurrence_limit = { $filter } rechazó una clave porque se agotó el límite de { $limit } apariciones de valores del hash estructural.
 stdlib.collections.key.depth_limit = { $filter } rechazó una clave anidada más de { $limit } niveles.
-stdlib.collections.key.byte_limit = { $filter } rechazó una clave cuyo contenido de cadena y bytes supera los { $limit } bytes.
+stdlib.collections.key.byte_limit = { $filter } rechazó una clave porque se agotó el límite de { $limit } bytes del hash estructural.
 
 # Diagnósticos de los asistentes de tiempo.
 stdlib.time.offset.invalid = El desplazamiento de now '{ $offset }' no es válido: se esperaba '+HH:MM[:SS]' o 'Z'.

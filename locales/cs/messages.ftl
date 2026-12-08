@@ -426,9 +426,9 @@ stdlib.collections.flatten.visit_limit = flatten překročil limit { $limit } na
 stdlib.collections.compact.not_sequence = compact očekává posloupnost; typ obdržené hodnoty: { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by vyžaduje neprázdný atribut.
 stdlib.collections.group_by.unresolved = group_by nedokázal najít „{ $attr }“ u prvku typu { $kind }.
-stdlib.collections.key.occurrence_limit = { $filter } odmítl klíč, jehož strukturální hašování by navštívilo více než { $limit } výskytů hodnot.
+stdlib.collections.key.occurrence_limit = { $filter } odmítl klíč, protože byl vyčerpán limit strukturálního hašování { $limit } výskytů hodnot.
 stdlib.collections.key.depth_limit = { $filter } odmítl klíč vnořený hlouběji než { $limit } úrovní.
-stdlib.collections.key.byte_limit = { $filter } odmítl klíč, jehož řetězcový a bajtový obsah překračuje { $limit } bajtů.
+stdlib.collections.key.byte_limit = { $filter } odmítl klíč, protože byl vyčerpán limit strukturálního hašování { $limit } bajtů.
 
 # Diagnostika pomocníků pro čas.
 stdlib.time.offset.invalid = Posun now „{ $offset }“ je neplatný: očekáváno „+HH:MM[:SS]“ nebo „Z“.

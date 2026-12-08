@@ -422,9 +422,9 @@ stdlib.collections.flatten.visit_limit = flatten hat die Durchlaufgrenze von { $
 stdlib.collections.compact.not_sequence = compact erwartet eine Sequenz, fand aber { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by benötigt ein nicht leeres Attribut.
 stdlib.collections.group_by.unresolved = group_by konnte „{ $attr }“ an einem Element vom Typ { $kind } nicht auflösen.
-stdlib.collections.key.occurrence_limit = { $filter } hat einen Schlüssel abgelehnt, dessen strukturelles Hashing mehr als { $limit } Wertvorkommen besuchen würde.
+stdlib.collections.key.occurrence_limit = { $filter } hat einen Schlüssel abgelehnt, weil das Kontingent für strukturelles Hashing von { $limit } Wertvorkommen erschöpft ist.
 stdlib.collections.key.depth_limit = { $filter } hat einen Schlüssel abgelehnt, der tiefer als { $limit } Ebenen verschachtelt ist.
-stdlib.collections.key.byte_limit = { $filter } hat einen Schlüssel abgelehnt, dessen Zeichenketten- und Byteinhalt { $limit } Byte überschreitet.
+stdlib.collections.key.byte_limit = { $filter } hat einen Schlüssel abgelehnt, weil das Kontingent für strukturelles Hashing von { $limit } Byte erschöpft ist.
 
 # Diagnosen der Zeithelfer.
 stdlib.time.offset.invalid = Der now-Offset „{ $offset }“ ist ungültig: erwartet wurde „+HH:MM[:SS]“ oder „Z“.

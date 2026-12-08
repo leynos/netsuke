@@ -422,9 +422,9 @@ stdlib.collections.flatten.visit_limit = flatten { $limit } öğe gezinme sını
 stdlib.collections.compact.not_sequence = compact bir dizi bekliyordu, ancak { $kind } buldu.
 stdlib.collections.group_by.empty_attribute = group_by boş olmayan bir öznitelik gerektirir.
 stdlib.collections.group_by.unresolved = group_by, { $kind } türündeki bir öğede "{ $attr }" özniteliğini bulamadı.
-stdlib.collections.key.occurrence_limit = { $filter } yapısal karması { $limit } değer oluşumundan fazlasını ziyaret edecek bir anahtarı reddetti.
+stdlib.collections.key.occurrence_limit = { $filter } yapısal karma kotası olan { $limit } değer oluşumu tükendiği için bir anahtarı reddetti.
 stdlib.collections.key.depth_limit = { $filter } { $limit } düzeyden daha derine iç içe geçmiş bir anahtarı reddetti.
-stdlib.collections.key.byte_limit = { $filter } dize ve bayt içeriği { $limit } baytı aşan bir anahtarı reddetti.
+stdlib.collections.key.byte_limit = { $filter } yapısal karma kotası olan { $limit } bayt tükendiği için bir anahtarı reddetti.
 
 # Zaman yardımcılarının tanılaması.
 stdlib.time.offset.invalid = now kayması "{ $offset }" geçersiz: "+HH:MM[:SS]" ya da "Z" bekleniyordu.

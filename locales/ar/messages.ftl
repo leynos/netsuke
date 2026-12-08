@@ -430,9 +430,9 @@ stdlib.collections.flatten.visit_limit = ‏flatten تجاوز حد زيارات
 stdlib.collections.compact.not_sequence = يتطلّب compact تسلسلاً لكنه وجد { $kind }.
 stdlib.collections.group_by.empty_attribute = يتطلّب group_by سمة غير فارغة.
 stdlib.collections.group_by.unresolved = تعذّر على group_by إيجاد «{ $attr }» في عنصر من النوع { $kind }.
-stdlib.collections.key.occurrence_limit = ‏{ $filter } رفض مفتاحًا كانت تجزئته البنيوية ستزور أكثر من { $limit } من تكرارات القيمة.
+stdlib.collections.key.occurrence_limit = ‏{ $filter } رفض مفتاحًا لأن مخصص التجزئة البنيوية البالغ { $limit } من تكرارات القيمة قد استُنفد.
 stdlib.collections.key.depth_limit = ‏{ $filter } رفض مفتاحًا متداخلًا أعمق من { $limit } مستويات.
-stdlib.collections.key.byte_limit = ‏{ $filter } رفض مفتاحًا يتجاوز محتواه النصي والبايتي { $limit } بايت.
+stdlib.collections.key.byte_limit = ‏{ $filter } رفض مفتاحًا لأن مخصص التجزئة البنيوية البالغ { $limit } بايت قد استُنفد.
 
 # تشخيصات مساعدات الزمن.
 stdlib.time.offset.invalid = إزاحة now «{ $offset }» غير صالحة: المتوقّع «+HH:MM[:SS]» أو «Z».

@@ -422,9 +422,9 @@ stdlib.collections.flatten.visit_limit = flatten ने { $limit } आइटम 
 stdlib.collections.compact.not_sequence = compact को अनुक्रम अपेक्षित था, किंतु { $kind } मिला।
 stdlib.collections.group_by.empty_attribute = group_by को अरिक्त गुण चाहिए।
 stdlib.collections.group_by.unresolved = group_by { $kind } प्रकार की मद पर “{ $attr }” नहीं खोज सका।
-stdlib.collections.key.occurrence_limit = { $filter } ने एक ऐसी कुंजी अस्वीकार की जिसका संरचनात्मक हैशिंग { $limit } से अधिक मान घटनाओं पर जाएगा।
+stdlib.collections.key.occurrence_limit = { $filter } ने एक कुंजी अस्वीकार की क्योंकि { $limit } मान घटनाओं का संरचनात्मक हैशिंग कोटा समाप्त हो गया है।
 stdlib.collections.key.depth_limit = { $filter } ने { $limit } स्तरों से अधिक गहराई में नेस्टेड कुंजी अस्वीकार की।
-stdlib.collections.key.byte_limit = { $filter } ने एक ऐसी कुंजी अस्वीकार की जिसकी स्ट्रिंग और बाइट सामग्री { $limit } बाइट से अधिक है।
+stdlib.collections.key.byte_limit = { $filter } ने एक कुंजी अस्वीकार की क्योंकि { $limit } बाइट का संरचनात्मक हैशिंग कोटा समाप्त हो गया है।
 
 # समय सहायकों के निदान।
 stdlib.time.offset.invalid = now का विचलन “{ $offset }” अमान्य है: “+HH:MM[:SS]” अथवा “Z” अपेक्षित था।
