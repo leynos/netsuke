@@ -52,7 +52,7 @@ impl FilterCase {
     }
 
     /// A template name unique to this filter and `suffix`.
-    fn name_for(self, suffix: &str) -> String {
+    pub(super) fn name_for(self, suffix: &str) -> String {
         format!("{}_{suffix}", self.name)
     }
 }
