@@ -4,6 +4,12 @@
 //! long as the runner lets them. A hung `rustc` then looks like a slow test, and
 //! only nextest's terminate-after reaps it, leaving the child behind. These
 //! helpers kill the child at the deadline and fail with a message that names it.
+//!
+//! [`limited::output_within_limited`] is the variant for a probe that must also
+//! bound each stream and terminate grandchildren: it puts the child in its own
+//! process group and caps what it may write.
+
+pub mod limited;
 
 use std::{
     io::{self, Read},

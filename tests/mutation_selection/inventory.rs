@@ -19,7 +19,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
-use test_support::bounded_process::output_within;
+use test_support::bounded_process::limited::output_within_limited;
 
 use super::subject::containing;
 
@@ -123,18 +123,43 @@ pub fn observe_with(
         .args(selection_args)
         .current_dir(root);
 
-    let output = output_within(&mut command, OBSERVE_DEADLINE)
+    let stdout = run_probe(
+        command,
+        root,
+        OBSERVE_DEADLINE,
+        super::catalogue::STREAM_LIMIT,
+    )?;
+    let text = String::from_utf8(stdout).context("cargo-mutants emitted non-UTF-8 JSON")?;
+    parse(&text, root)
+}
+
+/// Run a configured probe and return its standard output.
+///
+/// The deadline and the per-stream cap are the caller's, because the wider
+/// exclusion check shares one elapsed budget across several probes. A failed
+/// exit is an observation error that carries the tool's own diagnostic, not a
+/// policy finding: a crash or a missing tool is not evidence about exclusions.
+///
+/// # Errors
+///
+/// Returns an error when the command cannot be started, outlives `deadline`,
+/// writes more than `stream_limit` bytes to either stream, or exits
+/// unsuccessfully.
+pub(super) fn run_probe(
+    mut command: Command,
+    root: &Path,
+    deadline: Duration,
+    stream_limit: usize,
+) -> Result<Vec<u8>> {
+    let output = output_within_limited(&mut command, deadline, stream_limit)
         .with_context(|| format!("run the mutation probe in {}", root.display()))?;
-    let stdout =
-        String::from_utf8(output.stdout).context("cargo-mutants emitted non-UTF-8 JSON")?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
     ensure!(
         output.status.success(),
         "the mutation probe failed in {}: {}",
         root.display(),
-        stderr.trim()
+        String::from_utf8_lossy(&output.stderr).trim()
     );
-    parse(&stdout, root)
+    Ok(output.stdout)
 }
 
 /// How long one `--list` invocation may take.

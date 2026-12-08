@@ -12,12 +12,12 @@ or manual run.
 The values of ``exclude-globs`` are deliberately not pinned here. The lane's
 selection is observed where it has an effect: ``make test-mutation-selection``
 feeds the caller's own arguments to the pinned cargo-mutants and checks
-fourteen designated implementations in ``src/ir/graph/mod.rs``. That contract
-covers those fourteen, not the whole exclusion policy: an exclusion naming
-some other file is not detected here. This test checks the shape of each
-entry — one literal, repository-relative ``.rs`` path — and nothing more.
-The replacement is narrower than the whole-set assertion it removed; #1240
-tracks the lost coverage.
+fourteen designated implementations in ``src/ir/graph/mod.rs``. It also
+observes the wider guarantee, comparing the tool's whole-package inventory
+with and without every effective exclusion and asking the ordinary compiler
+whether each suppressed item is compiled; see *The wider exclusion guarantee*
+in ``docs/developers-guide.md``. This test checks the shape of each entry —
+one literal, repository-relative ``.rs`` path — and nothing more.
 
 The mixed production/Kani file is why the values cannot be pinned as a
 whole-file set: ``exclude-globs`` is path-scoped, so excluding
@@ -74,7 +74,8 @@ EXPECTED_USES_PATH = "leynos/shared-actions/.github/workflows/mutation-cargo.yml
 #: excludes is observed instead: `make test-mutation-selection` feeds these
 #: inputs to the pinned cargo-mutants and fails when the inventory loses one of
 #: the fourteen designated implementations the ordinary lane must keep
-#: mutating. It does not observe the whole exclusion policy; see issue #1240.
+#: mutating. That target also observes the wider guarantee over the whole
+#: package.
 EXCLUDE_GLOBS_INPUT = "exclude-globs"
 
 #: The shared workflow input that installs the pinned linker.
@@ -242,15 +243,13 @@ def test_exclude_globs_names_individual_source_files() -> None:
     repository-relative ``.rs`` path per entry keeps the exclusion as narrow as
     the reader can see.
 
-    Which files those are is still a judgement: the selection run catches an
-    exclusion only when it touches one of the fourteen designated
-    implementations, so excluding some other file by name would not be caught
-    here. The lost whole-set assertion is recorded in the pull request, and
-    issue #1240 tracks the wider behavioural guarantee: evidence that the
-    effective exclusions suppress no ordinary mutation opportunity elsewhere.
-    That evidence must come from cargo-mutants' selection, not from asserting
-    ``#[cfg(kani)]`` on the excluded files; a source-content check would
-    recreate the cfg evaluator this branch removed.
+    Which files those are is a judgement this test does not make. The wider
+    behavioural guarantee is observed by ``make test-mutation-selection``: it
+    compares the tool's whole-package inventory with and without every
+    effective exclusion and asks the ordinary compiler whether each suppressed
+    item is compiled. That evidence comes from cargo-mutants' selection and the
+    compiler, not from asserting ``#[cfg(kani)]`` on the excluded files; a
+    source-content check would recreate the cfg evaluator this branch removed.
     """
     value = require_str(
         mutation_with_block().get(EXCLUDE_GLOBS_INPUT),

@@ -402,6 +402,14 @@ test-kani-mutations: check-build-tools | fetch ## Warm Kani's build tree and che
 #
 # The version check is a measurement, not a recollection: the pin file is the
 # single place the expected release is written down.
+#
+# The wider exclusion probe reuses this target directory. Cargo does not reuse
+# `cargo build` metadata for check-mode units, so a cold dependency check would
+# spend the probe's whole 240-second budget before reaching the package's own
+# sources. Prewarming the same target set with the same flags first leaves the
+# probe, which runs from a disposable copy, rebuilding only the package's own
+# units. The probe checks the identical set: library, binaries, examples, and
+# test targets, with `--all-features`.
 test-mutation-selection: check-build-tools | fetch ## Verify the ordinary lane's mutation selection against the pinned cargo-mutants
 	@version_file='$(subst ','"'"',$(CARGO_MUTANTS_VERSION_FILE))'; \
 	expected="$$(cat "$$version_file")" || { status=$$?; printf 'mutation-selection: category=pin-unreadable could not read %s\n' "$$version_file" >&2; exit "$$status"; }; \
@@ -412,6 +420,7 @@ test-mutation-selection: check-build-tools | fetch ## Verify the ordinary lane's
 		exit 1; \
 	fi; \
 	printf 'mutation-selection: target=test-mutation-selection cargo-mutants=%s\n' "$$actual" >&2
+	$(GATE_RUSTFLAGS) $(CARGO) check --locked --all-features --lib --bins --examples --tests $(BUILD_JOBS)
 	$(GATE_RUSTFLAGS) $(CARGO) nextest run --test mutation_selection_tool_tests --all-features --run-ignored all $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
 
 # The first uv run mirrors the exact Cuprum/Cyclopts pins in

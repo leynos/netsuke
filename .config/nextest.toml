@@ -57,6 +57,14 @@ test-group = "nested-cargo-builds"
 success-output = "immediate"
 
 [[profile.default.overrides]]
+# Runs the ordinary compiler over a poisoned scratch tree, so it belongs in
+# the serialized child-Cargo group. Its own 240s elapsed budget fails the test
+# before the profile's 300s terminate-after allowance does.
+filter = 'test(/^the_wider_exclusion_guarantee_holds($|::)/)'
+test-group = "nested-cargo-builds"
+success-output = "immediate"
+
+[[profile.default.overrides]]
 # The RFC 0006 coverage contract (obligation COV-4 in
 # docs/execplans/6-1-1-split-rfc-0006-set-into-focused-child-rfcs-and-task.md).
 # This test's whole point is the line it prints: how many capability groups are

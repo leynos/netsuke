@@ -24,6 +24,13 @@
 //! `--list` enumerates without compiling. It therefore says nothing about
 //! whether a mutant is *killed*, and nothing about the Kani proofs; those stay
 //! with the mutation lane and the proof lane.
+//!
+//! The narrow contract above cannot see an over-broad exclusion outside its
+//! fourteen subjects. [`mutation_selection::wider`] therefore compares the
+//! tool's whole-package inventory with and without every effective exclusion,
+//! then asks the ordinary compiler whether each suppressed item is compiled at
+//! all. It seeds one production-file exclusion that must be rejected for its
+//! own reason.
 
 #[path = "mutation_selection/mod.rs"]
 mod mutation_selection;
@@ -38,6 +45,7 @@ use mutation_selection::inventory::{self, Inventory};
 use mutation_selection::lane::Lane;
 use mutation_selection::scratch::Scratch;
 use mutation_selection::subject::{Kind, Subject};
+use mutation_selection::wider;
 
 /// The repository root, which is the crate root of this integration test.
 fn repo() -> PathBuf {
@@ -151,6 +159,14 @@ fn the_ordinary_lane_excludes_only_the_proof_only_implementations() -> Result<()
         );
     }
     Ok(())
+}
+
+#[test]
+#[ignore = "requires the pinned cargo-mutants and the ordinary compiler; run via `make test-mutation-selection`"]
+fn the_wider_exclusion_guarantee_holds() -> Result<()> {
+    let outcome = wider::observe(&repo())?;
+    wider::require_clean(&outcome.violations)?;
+    wider::require_seeded_rejected(&outcome)
 }
 
 #[test]

@@ -1,18 +1,24 @@
-//! Disposable copies of the tracked tree for counterfactual observations.
+//! Disposable copies of the working tree for counterfactual observations.
 //!
 //! The counterfactual needs a tree in which the exclusion attributes are
-//! absent, without touching the working tree. Each copy is made from
-//! `git ls-files`, so it reflects the working tree rather than `HEAD` and
-//! carries no build output. `--list` compiles nothing, so a copy pays for
-//! metadata only; the Cargo package cache is the caller's shared one.
+//! absent, without touching the working tree. Each copy is made from the files
+//! Git reports as tracked or as untracked and not ignored, read from the working
+//! tree rather than from `HEAD`, and carrying no build output. The untracked
+//! half matters before a new module is committed: without it the copy would
+//! reference a module the copy does not contain. `--list` compiles nothing, so a
+//! copy pays for metadata only; the Cargo package cache is the caller's shared
+//! one.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use anyhow::{Context, Result, ensure};
 use tempfile::TempDir;
 
-/// A disposable copy of the tracked tree, removed on drop.
+/// A disposable copy of the working tree, removed on drop.
 pub struct Scratch {
     /// Owns the directory; the copy is deleted when this drops.
     _temp: TempDir,
@@ -21,30 +27,63 @@ pub struct Scratch {
 }
 
 impl Scratch {
-    /// Copy every tracked file of `repo` into a fresh temporary directory.
+    /// Copy the working tree's files into a fresh temporary directory.
     ///
     /// # Errors
     ///
-    /// Returns an error when Git cannot list the tracked files, when a file
-    /// cannot be read or written, or when the copy would escape its root.
+    /// Returns an error when Git cannot list the files, when a file cannot be
+    /// read or written, or when a path would escape the copy's root.
     pub fn copy_of(repo: &Path) -> Result<Self> {
         let temp = tempfile::tempdir().context("create a scratch directory")?;
         let root = temp.path().to_path_buf();
         let destination = super::files::open(&root)?;
-        for relative in tracked_files(repo)? {
+        for relative in working_files(repo)? {
             ensure!(
                 !relative.starts_with('/') && !relative.contains(".."),
-                "refusing to copy suspicious tracked path {relative}"
+                "refusing to copy suspicious path {relative}"
             );
             // `git ls-files` reports index entries, which outlive a file
             // deleted from the working tree. Such a file is simply absent from
             // the copy, as it is from the tree the lane would mutate.
-            if !repo.join(&relative).is_file() {
+            if !super::files::is_file(repo, &relative)? {
                 continue;
             }
             super::files::copy_into(repo, &relative, &destination)?;
         }
         Ok(Self { _temp: temp, root })
+    }
+
+    /// The copy's root, for callers that need a capability or a command directory.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Run `body` with `files` restored to their original text afterwards.
+    ///
+    /// One copy serves both compiler probes, so the second probe must start
+    /// from the working tree's text rather than the first probe's poison. The
+    /// restore runs even when `body` fails. A restore failure is reported too:
+    /// silently leaving a poison behind would corrupt the second probe.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a file cannot be read or written, or when `body`
+    /// fails.
+    pub fn with_files_restored<T>(
+        &self,
+        files: &[String],
+        body: impl FnOnce(&Path) -> Result<T>,
+    ) -> Result<T> {
+        let originals: Vec<(String, String)> = files
+            .iter()
+            .map(|file| Ok((file.clone(), super::files::read(&self.root, file)?)))
+            .collect::<Result<_>>()?;
+        let outcome = body(&self.root);
+        for (file, original) in &originals {
+            super::files::write(&self.root, file, original)?;
+        }
+        outcome
     }
 
     /// Rewrite `relative`, run `body`, then restore the original text.
@@ -75,13 +114,23 @@ impl Scratch {
     }
 }
 
-/// The repository's tracked files, relative to `repo`.
-fn tracked_files(repo: &Path) -> Result<Vec<String>> {
+/// The working tree's tracked and untracked-but-not-ignored files.
+fn working_files(repo: &Path) -> Result<Vec<String>> {
+    let tracked = ls_files(repo, &["--cached"])?;
+    let untracked = ls_files(repo, &["--others", "--exclude-standard"])?;
+    let files: BTreeSet<String> = tracked.into_iter().chain(untracked).collect();
+    Ok(files.into_iter().collect())
+}
+
+/// List the files Git reports for one `ls-files` selection.
+fn ls_files(repo: &Path, selection: &[&str]) -> Result<Vec<String>> {
     let output = Command::new("git")
-        .args(["ls-files", "-z"])
+        .arg("ls-files")
+        .args(selection)
+        .arg("-z")
         .current_dir(repo)
         .output()
-        .context("list tracked files with `git ls-files`")?;
+        .context("list files with `git ls-files`")?;
     ensure!(
         output.status.success(),
         "`git ls-files` failed: {}",
