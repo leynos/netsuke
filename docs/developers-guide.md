@@ -9715,6 +9715,49 @@ a new patch before running `make test-kani-mutations`. A patch that is both
 untracked and ignored is not reported — an ignored file is not evidence the
 gate was asked to read.
 
+### Reading an admission-starved mutation gate
+
+`make test-kani-mutations` is not meaningful as a pass/fail signal when the
+shared compiler-admission pool never admits the prewarm's build. The prewarm
+publishes a versioned record under `target/kani-mutation-prewarm/record.json`
+while it runs, and the Make recipe prints `scripts/kani-prewarm-summary.sh`'s
+report after the first Nextest invocation, before exiting with that
+invocation's status. The record is replaced every 10 s and a structured
+heartbeat is traced every 60 s, so the evidence survives the Nextest
+process-group kill and the report can be produced afterwards; a test that wrote
+only on completion would lose exactly the runs it is meant to explain. The
+summary reads the record's counts, not the tracing output, because a killed
+test's stderr is not replayed by Nextest.
+
+Read the summary's `classification` as an observation, not a cause:
+
+- `already-warm` — the run succeeded without compiling anything; the target was
+  warm.
+- `compiling` — a completed artefact or a Cargo `Compiling` line was observed.
+  A `TIMEOUT` with this classification is a genuinely slow build, or a build
+  that started and did not finish.
+- `admission-starved` — no progress was observed and at least one admission
+  wait was seen. The allowance expired while the queue held the build.
+- `no-progress-observed` — no progress and no admission wait was seen. The
+  result is inconclusive.
+- `unknown` — the artefact sample was truncated, the record was unfinished
+  while Nextest reported success, or the record and Nextest's status disagree.
+
+`record=unavailable` means the record was missing, stale, or malformed; the
+summary does not invent a classification for it. The
+`build-limits[summary-time]` lines describe the host after the run, not during
+it.
+
+After `admission-starved`, do not rerun repeatedly. The queue, not the change,
+decided the result. Check `build-limits-status`, wait for the queue to drain
+towards the 149-request premise the 900 s allowance was measured under, rerun
+once, and if no verdict is possible record the verification as inconclusive in
+the pull request with the summary as evidence. `git apply --check` passing is
+not a gate pass: it establishes that the patches apply, not that they compile.
+Never bypass, disable, or work around compiler admission. The fixed record path
+also means one gate per worktree; two concurrent runs in one worktree overwrite
+each other's evidence.
+
 The gate compiles through the Kani frontend
 (`cargo kani --no-codegen -Z unstable-options`) rather than `cargo check`, and
 it runs in `kani-smoke` rather than `build-test`, for one reason: only Kani
@@ -9750,6 +9793,14 @@ on a local host carrying 149+ queued `rustc` requests at load 22 on 6 cores.
 That is evidence for allowing more time, not a stable runtime prediction. Every
 other test uses the 300 s default, because ADR-0059 moved the compiler work
 that once needed 900 s out of the suite.
+
+The 900 s figure rests on a contention premise as well as a runtime: it was
+measured at about 149 queued `rustc` requests. The gate now prints the observed
+admission waits and peak queue depth, and classifies a no-progress run as
+`admission-starved`, so a timeout on a busier host is attributable without a
+log dive. The allowance itself is unchanged; the ADR-0073 addendum of
+2026-12-08 records the two 900 s timeouts at peak depth 216 that motivated the
+reporting, and why raising the budget was rejected.
 
 The Kani profile gives the sweep 2,400 s, the prewarm 900 s, and each
 invocation a whole-run cap of 2,520 s: the cap exceeds the largest per-test

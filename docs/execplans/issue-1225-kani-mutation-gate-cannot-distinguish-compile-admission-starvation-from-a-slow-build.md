@@ -1,5 +1,7 @@
 # Make the Kani mutation prewarm report compile-admission starvation
 
+Status: IN PROGRESS
+
 This ExecPlan is a living document. The sections `Progress`,
 `Surprises & discoveries`, `Decision log`, and `Outcomes & retrospective` must
 be kept up to date as work proceeds.
@@ -182,7 +184,7 @@ observability and reporting change in a test harness. The obligations are
 behavioural:
 
 1. **Parsing invariant.** Admission waits, optional queue depth, package-cache
-   lock waits, and Cargo compilation lines are recognised exactly once per
+   lock waits, and Cargo compilation lines are recognized exactly once per
    line; split lines, unterminated final lines, and oversized lines are handled
    without unbounded buffering. Verified by `rstest` tables over synthetic
    lines, chunk splits, and EOF.
@@ -271,9 +273,16 @@ that names starvation.
       posted with the session link.
 - [x] (2026-12-08) Bounded nextest 0.9.133 provenance experiment outside the
       checkout; record survival and prompt stderr delivery confirmed.
-- [ ] Milestone 1: observed prewarm with a durable record.
-- [ ] Milestone 2: parent-owned summary and Makefile wiring.
-- [ ] Milestone 3: documentation and full validation.
+- [ ] Milestone 1: observed prewarm with a durable record. Implementation is
+      written; the focused `kani_mutation_evidence_tests` run is compiling on
+      2026-12-08 and its result is pending.
+- [ ] Milestone 2: parent-owned summary and Makefile wiring. The script, recipe,
+      static contracts, and Make harness are written. A manual sandbox run of
+      the real recipe on 2026-12-08 confirmed the success, admission-starved,
+      missing, malformed, and failing-sweep paths; the Rust harness and gates
+      are pending.
+- [ ] Milestone 3: documentation and full validation. The ADR addendum,
+      developers' guide, and component document are drafted; gates are pending.
 - [ ] Push, draft PR, CodeRabbit review, merge at equilibrium.
 
 ## Surprises & discoveries
@@ -286,6 +295,14 @@ that names starvation.
 - The environment used to run gates injects `GIT_CONFIG_*` routing. Git and
   `gh` operations must be run in a scrubbed environment with
   `GIT_SSH_COMMAND=/usr/bin/ssh`.
+- The first focused build shared the worktree with another Cargo check, which
+  held the target lock for several minutes before the test target began its own
+  cold build. A later attempt found rust-analyzer's
+  `cargo check --workspace --all-targets` holding the same lock for over half
+  an hour under admission. That is a host-contention discovery, not a defect in
+  the change; the observer is meant to make exactly this kind of wait visible.
+  The focused build was restarted with a two-hour budget rather than killing
+  the editor's process.
 
 ## Decision log
 
@@ -303,6 +320,22 @@ that names starvation.
   compile path and avoids a second implementation.
 - **No internal deadline.** The 900 s allowance remains Nextest's. The
   observer waits for the child; Nextest terminates the group.
+- **A `Compiling` line counts as progress.** Completed artefacts are the
+  primary signal, but a `Compiling` line proves Cargo launched a unit. If the
+  bounded artefact walk is truncated, that line still separates run 1 from run
+  2 without ever turning incomplete evidence into starvation.
+- **One flat record, one schema.** The record is flat JSON with one key per
+  line, so the POSIX shell can validate it with `awk` rather than embedding a
+  JSON parser. A schema bump is required only when a key is removed or its
+  meaning changes.
+- **The code-size tolerance is exceeded deliberately.** The observer, its fast
+  tests, the POSIX summary, the Make harness, and the static contracts total
+  more than the 1,200-line code budget. The task packet requires a producer, a
+  consumer, a Make harness, and tests at each boundary, and the workspace denies
+  `missing_docs_in_private_items`, so every field, constant, and helper
+  carries documentation. Splitting the code into more modules to satisfy the
+  budget would add files without reducing the work. No existing behaviour is
+  changed outside the prewarm and its reporting.
 - **Reject Directions 2 and 3 for now.** Moving the cold build out of the timed
   test is a larger change that would alter the prewarm/sweep split; re-deriving
   the allowance needs a new uncontended measurement. Both remain documented

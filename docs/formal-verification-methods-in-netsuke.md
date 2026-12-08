@@ -407,6 +407,32 @@ cache restores do not provide.
 
 Any later Verus job should be added only after a stable proof kernel exists.
 
+### Mutation compile-gate evidence record
+
+The mutation prewarm is the one gate that publishes an interface consumed
+outside Rust. `tests/kani_mutation_evidence_tests/prewarm_observer/` spawns the
+same Kani command as the negative check and sweep, drains both streams, and
+atomically replaces `target/kani-mutation-prewarm/record.json` every 10 s while
+the child runs. `scripts/kani-prewarm-summary.sh` is the only consumer: the
+`make test-kani-mutations` recipe invokes it after the first Nextest
+invocation, saves that invocation's status across the call, and exits with it.
+The record path is overridable with `KANI_PREWARM_RECORD`.
+
+The record is flat JSON with schema `netsuke.kani-prewarm/1`. The summary
+accepts these keys: `schema`, `phase` (`running` or `finished`), `outcome`
+(`success`, `failure`, or `null`), `classification` (`already-warm`,
+`compiling`, `admission-starved`, `no-progress-observed`, or `unknown`), `pid`,
+`started_unix_seconds`, `updated_unix_seconds`, `elapsed_seconds`,
+`exit_status` (integer or `null`), `admission_wait_events`, `peak_queue_depth`
+(integer or `null`), `package_cache_lock_waits`, `compiling_lines`,
+`oversized_lines`, `artefacts_baseline`, `artefacts_observed`,
+`artefacts_completed`, and `artefacts_complete`. It prints only those values,
+validates each against the schema, and treats anything else — including a
+running record whose last update is more than 300 s old — as unavailable rather
+than guessing. Adding a key is backward compatible; removing or redefining one
+needs a schema bump. Raw output, crate names, and paths are deliberately not
+part of the record.
+
 ## Design decisions to settle before proof work
 
 Three contracts should be documented before proofs become gating checks.
