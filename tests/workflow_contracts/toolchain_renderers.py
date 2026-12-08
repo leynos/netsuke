@@ -3,17 +3,23 @@
 The workflows render cache keys from shell bodies, not from a declaration, so
 the only way to prove a prefix follows ``rust-toolchain.toml`` is to run the
 body twice with different channels. These helpers stage a workspace holding
-exactly the files the renderers hash, execute a body read from the workflow or
-composite action, and decode the ``GITHUB_OUTPUT`` or ``GITHUB_ENV`` writes.
+exactly the files the renderers hash, evaluate the composite action's input
+mapping, execute the body, and decode the ``GITHUB_OUTPUT`` and ``GITHUB_ENV``
+writes into separate scopes.
 
 Run via ``make test-workflow-contracts``.
 """
 
-import dataclasses
 import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - the renderer bodies are the subject.
 import typing as typ
 
+from toolchain_contract_types import (
+    Rendered,
+    RenderOptions,
+    RenderRequest,
+    WindowsInputs,
+)
 from toolchain_data_flow import action_steps, first_job, job_steps, named_step
 
 if typ.TYPE_CHECKING:
@@ -38,6 +44,14 @@ class RendererMissingError(RendererError):
         super().__init__(f"missing renderer body: {detail}")
 
 
+class RendererInputError(RendererError):
+    """The composite action's input mapping is absent or incomplete."""
+
+    def __init__(self) -> None:
+        """Record the fixed Windows input failure."""
+        super().__init__("missing renderer input: windows cache env mapping")
+
+
 class RendererCommandError(RendererError):
     """A renderer body exited non-zero; keep its output for the report."""
 
@@ -52,30 +66,10 @@ class RendererCommandError(RendererError):
         )
 
 
-@dataclasses.dataclass(frozen=True, slots=True)
-class RenderOptions:
-    """Optional inputs shared by the renderer execution helpers.
-
-    Attributes
-    ----------
-    script
-        A renderer body to run instead of the one in ``scripts``. The
-        mutation controls use this to execute a rewritten body.
-    overrides
-        File contents replacing the staged workspace defaults, so a case can
-        change one hashed source without touching the rest.
-    extra
-        Additional environment entries, used to prove an unread value does
-        not move a key.
-    """
-
-    script: str | None = None
-    overrides: dict[str, str] | None = None
-    extra: dict[str, str] | None = None
-
-
 #: Minimal contents for every file a renderer hashes. The values are irrelevant
-#: to the channel check; only their bytes matter to the source hash.
+#: to the channel check; only their bytes matter to the source hash. The
+#: toolchain file stays constant across channel cases so the environment is the
+#: only variable being compared.
 STAGED_FILES: typ.Final[dict[str, str]] = {
     "Cargo.lock": "version = 4\n",
     "rust-toolchain.toml": '[toolchain]\nchannel = "nightly-2030-01-02"\n',
@@ -159,8 +153,8 @@ def _run(
     root: pathlib.Path,
     environment: dict[str, str],
     extra: dict[str, str] | None = None,
-) -> dict[str, str]:
-    """Run one renderer body and decode the file it appends to."""
+) -> Rendered:
+    """Run one renderer body and decode each destination separately."""
     output = root / "github-output"
     output.write_text("", encoding="utf-8")
     env_file = root / "github-env"
@@ -174,7 +168,10 @@ def _run(
         **(extra or {}),
     }
     run_bash(script, root, env)
-    return {**_parse_assignments(env_file), **_parse_assignments(output)}
+    return Rendered(
+        outputs=_parse_assignments(output),
+        environment=_parse_assignments(env_file),
+    )
 
 
 def _render(
@@ -182,7 +179,7 @@ def _render(
     channel: str,
     options: RenderOptions | None,
     environment: dict[str, str],
-) -> dict[str, str]:
+) -> Rendered:
     """Run one renderer body with the channel and lane environment."""
     options = options or RenderOptions()
     if options.script is None:
@@ -200,7 +197,7 @@ def _render_linux_like(
     channel: str,
     options: RenderOptions | None,
     image: str,
-) -> dict[str, str]:
+) -> Rendered:
     """Run a Linux renderer for one runner image."""
     return _render(
         root,
@@ -220,7 +217,7 @@ def render_linux(
     root: pathlib.Path,
     channel: str,
     options: RenderOptions | None = None,
-) -> dict[str, str]:
+) -> Rendered:
     """Render the Linux gate's cache keys for ``channel``."""
     return _render_linux_like(root, channel, options, "ubuntu2404")
 
@@ -229,7 +226,7 @@ def render_coverage(
     root: pathlib.Path,
     channel: str,
     options: RenderOptions | None = None,
-) -> dict[str, str]:
+) -> Rendered:
     """Render the coverage lane's Cargo download-store key."""
     return _render_linux_like(root, channel, options, "ubuntu2404")
 
@@ -238,86 +235,121 @@ def render_netsukefile(
     root: pathlib.Path,
     channel: str,
     options: RenderOptions | None = None,
-) -> dict[str, str]:
+) -> Rendered:
     """Render the Netsukefile compatibility lane's cache keys."""
     return _render_linux_like(root, channel, options, "ubuntu2204")
 
 
+def _evaluate_windows_input(value: str, inputs: WindowsInputs) -> str:
+    """Evaluate the bounded expressions the Windows renderer environment uses."""
+    match value:
+        case "${{ inputs.toolchain }}":
+            return inputs.toolchain
+        case "${{ inputs.profile }}":
+            return inputs.profile
+        case _:
+            return value
+
+
 def render_windows(
     root: pathlib.Path,
-    channel: str,
-    profile: str,
+    action: object,
+    inputs: WindowsInputs,
     options: RenderOptions | None = None,
-) -> dict[str, str]:
-    """Render one Windows cache profile's keys for ``channel``."""
-    return _render(
-        root,
-        channel,
-        options,
-        {
-            "RUNNER_OS": "Windows",
-            "RUNNER_ARCH": "X64",
-            "RUNNER_ENVIRONMENT": "github-hosted",
-            "PROFILE": profile,
-            "IS_TRUNK_PUSH": "true",
-            "GITHUB_SHA": "a" * 40,
-        },
-    )
+) -> Rendered:
+    """Render one Windows profile by evaluating the composite action's env."""
+    step = named_step(action_steps(action), "Render cache keys")
+    match step.get("env") if step is not None else None:
+        case dict() as mapping if (
+            "NETSUKE_RUST_TOOLCHAIN" in mapping and "PROFILE" in mapping
+        ):
+            evaluated = {
+                str(name): _evaluate_windows_input(str(value), inputs)
+                for name, value in mapping.items()
+            }
+        case _:
+            raise RendererInputError
+    environment = {
+        "RUNNER_OS": "Windows",
+        "RUNNER_ARCH": "X64",
+        "RUNNER_ENVIRONMENT": "github-hosted",
+        "GITHUB_SHA": "a" * 40,
+        **evaluated,
+    }
+    environment.setdefault("IS_TRUNK_PUSH", "true")
+    return _render(root, inputs.toolchain, options, environment)
+
+
+def _required_run(step: dict[str, object] | None, detail: str) -> str:
+    """Return a step's non-empty ``run`` body or fail loudly."""
+    match step.get("run") if step is not None else None:
+        case str() as script if script.strip():
+            return script
+        case _:
+            raise RendererMissingError(detail)
 
 
 def renderer_scripts(definitions: cabc.Mapping[str, object]) -> dict[str, str]:
     """Extract every renderer body from its loaded definition."""
-    linux = named_step(
-        action_steps(definitions["linux-gate-cache"]), "Render cache keys"
+    linux = _required_run(
+        named_step(action_steps(definitions["linux-gate-cache"]), "Render cache keys"),
+        "linux-gate-cache Render cache keys",
     )
-    windows = named_step(
-        action_steps(definitions["windows-gate-cache"]), "Render cache keys"
+    windows = _required_run(
+        named_step(
+            action_steps(definitions["windows-gate-cache"]), "Render cache keys"
+        ),
+        "windows-gate-cache Render cache keys",
     )
     coverage_document = definitions["coverage-main.yml"]
-    coverage = named_step(
-        job_steps(coverage_document, first_job(coverage_document)) or [],
-        "Render cache key",
+    coverage = _required_run(
+        named_step(
+            job_steps(coverage_document, first_job(coverage_document)) or [],
+            "Render cache key",
+        ),
+        "coverage-main.yml Render cache key",
     )
     netsukefile_document = definitions["netsukefile-test.yml"]
-    netsukefile = named_step(
-        job_steps(netsukefile_document, first_job(netsukefile_document)) or [],
-        "Render cache keys",
+    netsukefile = _required_run(
+        named_step(
+            job_steps(netsukefile_document, first_job(netsukefile_document)) or [],
+            "Render cache keys",
+        ),
+        "netsukefile-test.yml Render cache keys",
     )
     return {
-        "linux": str(linux.get("run", "")) if linux else "",
-        "windows-gate": str(windows.get("run", "")) if windows else "",
-        "windows-lint": str(windows.get("run", "")) if windows else "",
-        "windows-smoke": str(windows.get("run", "")) if windows else "",
-        "coverage": str(coverage.get("run", "")) if coverage else "",
-        "netsukefile": str(netsukefile.get("run", "")) if netsukefile else "",
+        "linux": linux,
+        "windows-gate": windows,
+        "windows-lint": windows,
+        "windows-smoke": windows,
+        "coverage": coverage,
+        "netsukefile": netsukefile,
     }
 
 
-def render_all(
-    root: pathlib.Path,
-    channel: str,
-    scripts: cabc.Mapping[str, str],
-    options: RenderOptions | None = None,
-) -> dict[str, dict[str, str]]:
-    """Render every cache family for one channel and workspace."""
-    options = options or RenderOptions()
-    stage_workspace(
-        root,
-        {
-            "rust-toolchain.toml": f'[toolchain]\nchannel = "{channel}"\n',
-            **(options.overrides or {}),
-        },
-    )
+def render_all(root: pathlib.Path, request: RenderRequest) -> dict[str, Rendered]:
+    """Render every cache family for one request and workspace."""
+    options = request.options or RenderOptions()
+    stage_workspace(root, options.overrides)
 
     def body(name: str) -> RenderOptions:
         """Return the options for one renderer body and the shared extras."""
-        return RenderOptions(script=scripts[name], extra=options.extra)
+        return RenderOptions(script=request.scripts[name], extra=options.extra)
+
+    def windows(profile: str) -> Rendered:
+        """Render one Windows profile through the composite action."""
+        return render_windows(
+            root,
+            request.windows_action,
+            WindowsInputs(request.channel, profile),
+            body(f"windows-{profile}"),
+        )
 
     return {
-        "linux": render_linux(root, channel, body("linux")),
-        "coverage": render_coverage(root, channel, body("coverage")),
-        "netsukefile": render_netsukefile(root, channel, body("netsukefile")),
-        "windows-gate": render_windows(root, channel, "gate", body("windows-gate")),
-        "windows-lint": render_windows(root, channel, "lint", body("windows-lint")),
-        "windows-smoke": render_windows(root, channel, "smoke", body("windows-smoke")),
+        "linux": render_linux(root, request.channel, body("linux")),
+        "coverage": render_coverage(root, request.channel, body("coverage")),
+        "netsukefile": render_netsukefile(root, request.channel, body("netsukefile")),
+        "windows-gate": windows("gate"),
+        "windows-lint": windows("lint"),
+        "windows-smoke": windows("smoke"),
     }

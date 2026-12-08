@@ -7299,7 +7299,7 @@ detection window, so quiet days are cheap no-ops. A **manual dispatch** (the
 Actions "Run workflow" control) mutates every target, fanned out across shards;
 select a branch in that control to exercise a feature branch.
 
-The caller passes four configuration inputs, each carrying intent:
+The caller passes five inputs: four configure the run, and one pins the tool.
 
 - `exclude-globs` — `src/ir/cycle/verification.rs`,
   `src/ir/from_manifest/verification.rs`, `src/ir/graph/kani_map.rs`,
@@ -7314,6 +7314,9 @@ The caller passes four configuration inputs, each carrying intent:
 - `extra-args` — `--all-features`, so the mutation run matches the `make test`
   CI baseline; a mismatch would report feature-gated code (the `legacy-digests`
   feature) as untested.
+- `cargo-mutants-version` — `27.1.0`: the release `tools/cargo-mutants/VERSION`
+  also records it, and the selection contract verifies the installed tool
+  matches that file.
 - `install-mold` — the string `"true"`, which asks the shared worker to install
   the pinned `mold`; every build target the worker runs is gated on
   `check-build-tools`, which refuses to run without it.

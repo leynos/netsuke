@@ -143,6 +143,66 @@ fn an_inherited_rustup_toolchain_is_reported_as_the_override() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn an_inherited_override_stops_the_test_build_before_cargo() -> Result<()> {
+    let sandbox = Sandbox::new()?;
+    install_pinned_mold(&sandbox)?;
+    sandbox.write_rustup(&pinned_toolchain()?)?;
+    let cargo = RecordingCargo::install(&sandbox)?;
+
+    let invocation = MakeInvocation::new("test-nextest")
+        .variable("CARGO", cargo.executable())
+        .environment("RUSTUP_TOOLCHAIN", "nightly-1970-01-01");
+    let output = sandbox.run_make(&invocation)?;
+    let text = combined(&output);
+
+    ensure!(
+        !output.status.success(),
+        "an inherited override must fail the test build, got `{text}`"
+    );
+    ensure!(
+        text.contains("does not match the pin"),
+        "the failure must be the active-toolchain mismatch, got `{text}`"
+    );
+    ensure!(
+        cargo.invocations()?.is_empty(),
+        "the test build must not reach Cargo"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_inherited_override_stops_the_lint_before_whitaker() -> Result<()> {
+    let sandbox = Sandbox::new()?;
+    install_pinned_mold(&sandbox)?;
+    sandbox.write_rustup(&pinned_toolchain()?)?;
+    let whitaker_marker = sandbox.home().join("whitaker-ran");
+    sandbox.write_fake(
+        &sandbox.bin(),
+        "whitaker",
+        &format!(": > '{whitaker_marker}'"),
+    )?;
+
+    let invocation =
+        MakeInvocation::new("lint-whitaker").environment("RUSTUP_TOOLCHAIN", "nightly-1970-01-01");
+    let output = sandbox.run_make(&invocation)?;
+    let text = combined(&output);
+
+    ensure!(
+        !output.status.success(),
+        "an inherited override must fail the lint, got `{text}`"
+    );
+    ensure!(
+        text.contains("does not match the pin"),
+        "the failure must be the active-toolchain mismatch, got `{text}`"
+    );
+    ensure!(
+        !whitaker_marker.as_std_path().exists(),
+        "the lint gate must not reach Whitaker"
+    );
+    Ok(())
+}
+
 #[rstest]
 #[case::missing("missing.toml", None, "cannot read toolchain file")]
 #[case::channel_less(

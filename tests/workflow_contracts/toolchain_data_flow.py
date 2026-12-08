@@ -21,7 +21,7 @@ import dataclasses
 import typing as typ
 
 from toolchain_consumer_scan import check_unlisted_consumers
-from toolchain_contract_types import DefinitionShapeError, Violation
+from toolchain_contract_types import DefinitionShapeError, Rendered, Violation
 from toolchain_expectations import (
     TOOLCHAIN_JOBS,
     WINDOWS_CACHE_INPUTS,
@@ -378,7 +378,7 @@ def _restore_violations(
 
 def violations(
     definitions: cabc.Mapping[str, object],
-    rendered: cabc.Mapping[str, cabc.Mapping[str, str]],
+    rendered: cabc.Mapping[str, Rendered],
     channel: str,
 ) -> list[Violation]:
     """Return every defect across consumers, inputs, wiring and rendered keys."""

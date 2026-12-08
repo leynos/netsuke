@@ -202,6 +202,28 @@ fn every_consumer_refuses_an_invalid_document(#[case] document: Option<&str>) ->
 }
 
 #[test]
+fn the_reader_needs_only_bash_builtins() -> Result<()> {
+    let scratch = staged_scratch(Some(PLAIN))?;
+    let output = Command::new("/bin/bash")
+        .args(["scripts/read-toolchain-channel.sh", "rust-toolchain.toml"])
+        .current_dir(scratch.path())
+        .env("PATH", "/nonexistent")
+        .env("HOME", scratch.path())
+        .output()
+        .context("run the reader without external utilities")?;
+    ensure!(
+        output.status.success(),
+        "the reader should not need PATH utilities, stderr `{}`",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    ensure!(
+        String::from_utf8_lossy(&output.stdout).trim() == CHANNEL,
+        "the reader should print {CHANNEL} without PATH utilities"
+    );
+    Ok(())
+}
+
+#[test]
 fn the_reader_agrees_with_the_committed_toml_document() -> Result<()> {
     let manifest: toml::Value = read_repo_file(Utf8Path::new("rust-toolchain.toml"))?
         .parse()

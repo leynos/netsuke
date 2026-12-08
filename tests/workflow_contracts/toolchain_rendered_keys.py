@@ -12,7 +12,7 @@ Run via ``make test-workflow-contracts``.
 import dataclasses
 import typing as typ
 
-from toolchain_contract_types import Violation
+from toolchain_contract_types import ENV_SCOPE, OUTPUT_SCOPE, Rendered, Violation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -28,10 +28,13 @@ class Family:
         Every key and prefix that must contain the rendered channel.
     prefix_pairs
         ``(prefix, key)`` pairs where the key must start with the prefix.
+    scope
+        Destination file the family writes: ``output`` or ``env``.
     """
 
     names: tuple[str, ...]
     prefix_pairs: tuple[tuple[str, str], ...]
+    scope: str
 
 
 #: Every renderer's output shape. The Windows profiles share one action and
@@ -40,14 +43,17 @@ FAMILIES: typ.Final[dict[str, Family]] = {
     "linux": Family(
         ("registry", "registry-prefix"),
         (("registry-prefix", "registry"),),
+        OUTPUT_SCOPE,
     ),
     "coverage": Family(
         ("CARGO_CACHE_KEY", "CARGO_CACHE_PREFIX"),
         (("CARGO_CACHE_PREFIX", "CARGO_CACHE_KEY"),),
+        ENV_SCOPE,
     ),
     "netsukefile": Family(
         ("CARGO_CACHE_KEY", "CARGO_CACHE_PREFIX"),
         (("CARGO_CACHE_PREFIX", "CARGO_CACHE_KEY"),),
+        ENV_SCOPE,
     ),
     **{
         profile: Family(
@@ -56,6 +62,7 @@ FAMILIES: typ.Final[dict[str, Family]] = {
                 ("registry-prefix", "registry"),
                 ("sccache-prefix", "sccache"),
             ),
+            OUTPUT_SCOPE,
         )
         for profile in ("windows-gate", "windows-lint", "windows-smoke")
     },
@@ -63,7 +70,7 @@ FAMILIES: typ.Final[dict[str, Family]] = {
 
 
 def check_rendered(
-    outputs: cabc.Mapping[str, cabc.Mapping[str, str]], channel: str
+    outputs: cabc.Mapping[str, Rendered], channel: str
 ) -> list[Violation]:
     """Require every rendered key family to carry the expected channel."""
     found: list[Violation] = []
@@ -79,7 +86,7 @@ def check_rendered(
 
 def _channel_violations(
     renderer: str,
-    rendered: cabc.Mapping[str, str],
+    rendered: Rendered,
     family: Family,
     channel: str,
 ) -> list[Violation]:
@@ -87,16 +94,17 @@ def _channel_violations(
     return [
         Violation(
             "renderer-missing-channel",
-            f"{renderer} {name} is {rendered.get(name, '')!r}, expected {channel!r}",
+            f"{renderer} {name} is {rendered.value(name, family.scope)!r}, "
+            f"expected {channel!r}",
         )
         for name in family.names
-        if channel not in rendered.get(name, "")
+        if channel not in rendered.value(name, family.scope)
     ]
 
 
 def _prefix_violations(
     renderer: str,
-    rendered: cabc.Mapping[str, str],
+    rendered: Rendered,
     family: Family,
 ) -> list[Violation]:
     """Report every key that does not extend its own prefix."""
@@ -107,7 +115,8 @@ def _prefix_violations(
         )
         for prefix_name, key_name in family.prefix_pairs
         if not _key_extends_prefix(
-            rendered.get(prefix_name, ""), rendered.get(key_name, "")
+            rendered.value(prefix_name, family.scope),
+            rendered.value(key_name, family.scope),
         )
     ]
 
