@@ -240,6 +240,7 @@ ir.recipe_expansion_budget_exceeded = Receptutvidgningen överskred manifestets 
 # Fel vid generering av Ninja.
 ninja_gen.missing_action = Åtgärden ”{ $id }” som en byggkant hänvisar till saknas.
 ninja_gen.invalid_action_id = Åtgärdsidentifieraren '{ $id }' är inte ett giltigt Ninja-regelnamn; identifierare måste vara icke-tomma och får endast använda ASCII-bokstäver, siffror samt '_', '.' och '-'.
+ninja_gen.reserved_action_id = Åtgärdsidentifieraren '{ $id }' namnger Ninjas inbyggda regel; en annan åtgärdsnyckel måste väljas.
 ninja_gen.console_dependency_only = Byggkanten ”{ $output }” kan inte välja konsolpoolen eftersom åtgärden bara innehåller beroenden.
 ninja_gen.console_pool_conflict = Byggkanten ”{ $output }” väljer konsolpoolen, men åtgärden begär den anpassade poolen ”{ $pool }”.
 ninja_gen.format = Ninja-manifestets utdata kunde inte formateras.

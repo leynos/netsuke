@@ -240,6 +240,7 @@ ir.recipe_expansion_budget_exceeded = De receptuitbreiding overschreed het byteb
 # Fouten bij het genereren van Ninja.
 ninja_gen.missing_action = De actie ‘{ $id }’ waarnaar een bouwkant verwijst, ontbreekt.
 ninja_gen.invalid_action_id = De actie-identificatie '{ $id }' is geen geldige Ninja-regelnaam; identificaties moeten niet leeg zijn en mogen alleen ASCII-letters, cijfers en '_', '.' en '-' gebruiken.
+ninja_gen.reserved_action_id = De actie-identificatie '{ $id }' is de naam van de ingebouwde regel van Ninja; er moet een andere actiesleutel worden gekozen.
 ninja_gen.console_dependency_only = De bouwkant ‘{ $output }’ kan de consolepool niet selecteren, omdat de actie alleen afhankelijkheden bevat.
 ninja_gen.console_pool_conflict = De bouwkant ‘{ $output }’ selecteert de consolepool, maar de actie vraagt om de aangepaste pool ‘{ $pool }’.
 ninja_gen.format = De uitvoer van het Ninja-manifest kon niet worden opgemaakt.

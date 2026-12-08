@@ -240,6 +240,7 @@ ir.recipe_expansion_budget_exceeded = Reseptin laajennus ylitti manifestin tavub
 # Ninja-generoinnin virheet.
 ninja_gen.missing_action = Toiminto ”{ $id }”, johon koontikaari viittaa, puuttuu.
 ninja_gen.invalid_action_id = Toiminnon tunniste '{ $id }' ei ole kelvollinen Ninja-säännön nimi; tunnisteiden on oltava ei-tyhjiä ja käytettävä vain ASCII-kirjaimia, numeroita sekä merkkejä '_', '.' ja '-'.
+ninja_gen.reserved_action_id = Toiminnon tunniste '{ $id }' nimeää Ninjan sisäänrakennetun säännön; on valittava toinen toimintoavain.
 ninja_gen.console_dependency_only = Koontikaari ”{ $output }” ei voi valita konsolipoolia, koska sen toiminto sisältää vain riippuvuuksia.
 ninja_gen.console_pool_conflict = Koontikaari ”{ $output }” valitsee konsolipoolin, mutta sen toiminto pyytää mukautettua poolia ”{ $pool }”.
 ninja_gen.format = Ninja-manifestin tulostetta ei voitu muotoilla.

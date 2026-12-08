@@ -37,6 +37,12 @@
 
 ### Changed
 
+- Reject an executable action whose key is `phony` with a localized
+  `NinjaGenError::InvalidActionId` instead of emitting `rule phony`, which
+  Ninja 1.11.1 rejects as a duplicate of the built-in rule that
+  `State::State()` registers. A dependency-only action keyed `phony` stays
+  accepted because it emits no rule and its edges use the built-in one
+  ([#1252](https://github.com/leynos/netsuke/issues/1252))
 - Localize all 19 bounded interpolation and POSIX heredoc rejection causes
   through Fluent. The active locale now controls the displayed cause in human
   and JSON diagnostics, while `IrGenError::InvalidCommand.reason` retains its

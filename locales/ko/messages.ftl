@@ -239,6 +239,7 @@ ir.recipe_expansion_budget_exceeded = 레시피 확장이 매니페스트 바이
 # Ninja 생성 오류.
 ninja_gen.missing_action = 빌드 간선이 참조하는 작업 '{ $id }'이(가) 없습니다.
 ninja_gen.invalid_action_id = 작업 식별자 '{ $id }'은(는) 유효한 Ninja 규칙 이름이 아닙니다. 식별자는 비어 있지 않아야 하며 ASCII 영문자, 숫자, '_', '.', '-'만 사용해야 합니다.
+ninja_gen.reserved_action_id = 작업 식별자 '{ $id }'은(는) Ninja의 내장 규칙 이름입니다. 다른 작업 키를 선택하세요.
 ninja_gen.console_dependency_only = 빌드 간선 ‘{ $output }’은(는) 콘솔 풀을 선택할 수 없습니다. 작업이 종속성만으로 이루어져 있기 때문입니다.
 ninja_gen.console_pool_conflict = 빌드 간선 ‘{ $output }’은(는) 콘솔 풀을 선택하지만 작업은 사용자 지정 풀 ‘{ $pool }’을(를) 요청합니다.
 ninja_gen.format = Ninja 매니페스트 출력의 서식을 지정하지 못했습니다.

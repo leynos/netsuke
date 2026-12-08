@@ -91,7 +91,8 @@ use std::fmt::Write as _;
 /// # Errors
 ///
 /// Returns [`NinjaGenError::InvalidActionId`] when an action key or edge
-/// reference is not a valid Ninja rule name,
+/// reference is not a usable Ninja rule name, including a reserved `phony`
+/// action key,
 /// [`NinjaGenError::ReservedOutputPath`] when a user output or dependency
 /// collides with the reserved `.netsuke/serial`, `.netsuke/dyndep` or
 /// `.netsuke/phony` namespace, and [`NinjaGenError::MissingAction`] when an
@@ -210,7 +211,8 @@ pub(crate) fn generate_bundle_for_shell_with_interpreter(
 /// # Errors
 ///
 /// Returns [`NinjaGenError::InvalidActionId`] when an action key or edge
-/// reference is not a valid Ninja rule name,
+/// reference is not a usable Ninja rule name, including a reserved `phony`
+/// action key,
 /// [`NinjaGenError::UnsupportedPathCharacter`] when a graph path contains a
 /// character Ninja cannot represent, and
 /// [`NinjaGenError::ReservedOutputPath`] when a graph path collides with a

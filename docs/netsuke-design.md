@@ -3163,14 +3163,18 @@ structures to the Ninja file syntax.
    `ReadIdent` rule-name grammar `[a-zA-Z0-9_.-]+`. The generator validates the
    whole graph before writing any output and rejects a non-conforming
    identifier with `NinjaGenError::InvalidActionId`. Identifiers are validated
-   rather than escaped because Ninja has no escape syntax for rule names.
-   Manifest lowering generates lowercase SHA-256 hash keys that conform, while
-   a caller constructing `BuildGraph` directly must supply conforming
-   identifiers. The IR already contains ordinary command text: its input and
-   output paths have replaced Netsuke's `{{ ins }}`/ `{{ outs }}` markers
-   during lowering. Scalar commands remain unwrapped. List commands are emitted
-   as the brace-group, `eval`, and `&&` chain described in §2.3, including the
-   bounded failure marker for each one-based entry.
+   rather than escaped because Ninja has no escape syntax for rule names. An
+   executable action keyed `phony` also returns `InvalidActionId`, because
+   Ninja predeclares that built-in rule and would reject the generated
+   declaration as a duplicate. A dependency-only `phony` action remains valid:
+   it emits no rule, and its edges select the built-in one. Manifest lowering
+   generates lowercase SHA-256 hash keys that conform, while a caller
+   constructing `BuildGraph` directly must supply conforming identifiers. The
+   IR already contains ordinary command text: its input and output paths have
+   replaced Netsuke's `{{ ins }}`/ `{{ outs }}` markers during lowering. Scalar
+   commands remain unwrapped. List commands are emitted as the brace-group,
+   `eval`, and `&&` chain described in §2.3, including the bounded failure
+   marker for each one-based entry.
 
    When an action's `recipe` is a script, the generated rule wraps the script
    in the configured platform-specific interpreter. Unix uses `/bin/sh -e -c`,
@@ -3479,7 +3483,10 @@ edge-level choice does not affect action identity.
   A caller that constructs `BuildGraph` directly must supply action keys and
   `BuildEdge.action_id` values matching `[a-zA-Z0-9_.-]+`; the generator
   validates them before emitting any output and rejects non-conforming ones with
-  `NinjaGenError::InvalidActionId`.
+  `NinjaGenError::InvalidActionId`. An executable action keyed `phony` is also
+  rejected with `InvalidActionId` because it would duplicate Ninja's built-in
+  rule; a dependency-only action keyed `phony` remains valid because it emits
+  no rule of its own.
 - Multiple rule references in a single target are not yet supported. The IR
   generator reports `IrGenError::MultipleRules` when encountered, carrying at
   most the eight lexically smallest supplied names in ascending order and

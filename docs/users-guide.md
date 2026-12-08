@@ -894,6 +894,8 @@ from failure; it does not promise to return the recipe's exact child value. A
 Ninja program that cannot be started is a separate fault, reported before any
 recipe runs; see [Interpret failures](#interpret-failures).
 
+### Build a graph directly
+
 Library callers that generate plans directly use the same contract. A bound
 interpreter is an `InterpreterExecutable`; passing one to
 `generate_with_interpreter` or `generate_bundle_with_interpreter` renders the
@@ -907,7 +909,13 @@ for the call shape.
 A `BuildGraph` built directly must also key every action and every
 `BuildEdge.action_id` with a non-empty `[a-zA-Z0-9_.-]+` identifier. Generation
 rejects any other value with `NinjaGenError::InvalidActionId` before writing
-output. Manifest lowering already generates conforming lowercase SHA-256 keys.
+output. An executable action keyed `phony` is rejected the same way because
+Ninja already defines that built-in rule; a dependency-only action keyed
+`phony` is accepted, since it emits no rule and its edges use the built-in one.
+A programmatic caller migrating an affected graph must rename the
+`BuildGraph.actions` key and every `BuildEdge.action_id` that references it
+together. Manifest lowering already generates conforming lowercase SHA-256
+keys, so manifests are unaffected.
 
 ### What a static reader may rely on
 

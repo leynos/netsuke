@@ -1512,11 +1512,14 @@ dyndep sidecars; a non-conforming identifier returns
 SHA-256 keys, so only a programmatic `BuildGraph` caller can encounter the
 rejection. The identifier also forms the PowerShell response-file suffix
 `$out.netsuke-{id}.ps1`, and the grammar keeps that suffix path-safe. An
-executable action keyed `phony` passes the grammar but emits a rule Ninja
-rejects as a duplicate of its built-in rule; that pre-existing collision is
-tracked in #1252. Dependency-only `phony` actions emit no rule and use the
-built-in rule. Update the design contract in `docs/netsuke-design.md` §5.4 and
-ADR-0014 when the accepted grammar changes.
+executable action keyed `phony` passes the grammar but would emit a rule Ninja
+rejects as a duplicate of the built-in rule that `State::State()` registers, so
+the same preflight rejects it with `InvalidActionId` and a localized message
+naming the collision. Only executable keys are checked for the reserved name: a
+dependency-only `phony` action emits no rule, uses the built-in rule, and stays
+valid. Rule-name matching is case-sensitive, so `Phony` remains a valid
+generated rule name. Update the design contract in `docs/netsuke-design.md`
+§5.4 and ADR-0014 when the accepted grammar or reserved-name set changes.
 
 ### Ninja text-escaping seam
 

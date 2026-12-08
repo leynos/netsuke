@@ -15,10 +15,11 @@ pub enum NinjaGenError {
         /// Localized error message.
         message: LocalizedMessage,
     },
-    /// A caller-supplied action identifier is not a valid Ninja rule name.
+    /// A caller-supplied action identifier is not a usable Ninja rule name.
     #[error("{message}")]
     InvalidActionId {
-        /// Identifier that violated Ninja's rule-name grammar.
+        /// Identifier that violated Ninja's rule-name grammar or named a
+        /// rule Ninja predeclares.
         id: String,
         /// Localized error message quoting the escaped identifier.
         message: LocalizedMessage,
