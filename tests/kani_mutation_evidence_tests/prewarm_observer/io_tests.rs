@@ -268,11 +268,7 @@ fn a_running_record_is_published_while_the_child_lives() -> Result<()> {
     let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
     let record_path = directory.join("record.json");
     let snapshot_path = directory.join("snapshot.json");
-    let script = format!(
-        "sleep 0.5; cp '{record_path}' '{snapshot_path}'; exit 0",
-        record_path = record_path,
-        snapshot_path = snapshot_path,
-    );
+    let script = format!("sleep 0.5; cp '{record_path}' '{snapshot_path}'; exit 0");
     let mut command = Command::new("sh");
     command.args(["-c", script.as_str()]);
     let config = ObserverConfig {

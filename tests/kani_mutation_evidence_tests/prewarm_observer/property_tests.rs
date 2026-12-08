@@ -14,12 +14,10 @@ use super::record::{ArtefactCounts, Classification, Evidence, Outcome, Phase, cl
 /// One generated classifier input.
 #[derive(Debug, Clone)]
 struct ClassificationCase {
-    /// Whether the record is finished.
-    finished: bool,
-    /// Whether the record carries an outcome.
-    has_outcome: bool,
-    /// Whether the outcome is success when present.
-    success: bool,
+    /// The record's lifecycle phase.
+    phase: Phase,
+    /// The record's outcome, absent while the child runs.
+    outcome: Option<Outcome>,
     /// Admission-wait events observed.
     waits: u64,
     /// Cargo `Compiling` lines observed.
@@ -36,12 +34,25 @@ struct ClassificationCase {
     output_complete: bool,
 }
 
+/// Generate a lifecycle phase.
+fn phase_strategy() -> impl Strategy<Value = Phase> {
+    prop_oneof![Just(Phase::Running), Just(Phase::Finished)]
+}
+
+/// Generate an optional outcome, including the absent and failed cases.
+fn outcome_strategy() -> impl Strategy<Value = Option<Outcome>> {
+    prop_oneof![
+        Just(None),
+        Just(Some(Outcome::Success)),
+        Just(Some(Outcome::Failure)),
+    ]
+}
+
 /// Generate a classifier input across the ranges the classifier reads.
 fn classification_case() -> impl Strategy<Value = ClassificationCase> {
     (
-        any::<bool>(),
-        any::<bool>(),
-        any::<bool>(),
+        phase_strategy(),
+        outcome_strategy(),
         0_u64..500,
         0_u64..10,
         0_u64..10,
@@ -52,9 +63,8 @@ fn classification_case() -> impl Strategy<Value = ClassificationCase> {
     )
         .prop_map(
             |(
-                finished,
-                has_outcome,
-                success,
+                phase,
+                outcome,
                 waits,
                 compiling,
                 oversized,
@@ -63,9 +73,8 @@ fn classification_case() -> impl Strategy<Value = ClassificationCase> {
                 complete,
                 output_complete,
             )| ClassificationCase {
-                finished,
-                has_outcome,
-                success,
+                phase,
+                outcome,
                 waits,
                 compiling,
                 oversized,
@@ -88,14 +97,6 @@ proptest! {
 
     #[test]
     fn classification_invariants_hold(case in classification_case()) {
-        let phase = if case.finished {
-            Phase::Finished
-        } else {
-            Phase::Running
-        };
-        let outcome = case
-            .has_outcome
-            .then_some(if case.success { Outcome::Success } else { Outcome::Failure });
         let evidence = Evidence {
             counters: Counters {
                 admission_wait_events: case.waits,
@@ -110,8 +111,8 @@ proptest! {
             },
             output_complete: case.output_complete,
         };
-        let classification = classify(phase, outcome, &evidence);
-        let can_classify_progress = phase == Phase::Running || outcome.is_some();
+        let classification = classify(case.phase, case.outcome, &evidence);
+        let can_classify_progress = case.phase == Phase::Running || case.outcome.is_some();
 
         if can_classify_progress && case.compiling > 0 {
             prop_assert_eq!(classification, Classification::Compiling);
@@ -129,11 +130,11 @@ proptest! {
             prop_assert!(case.output_complete, "absence-based results require complete output");
             prop_assert_eq!(case.oversized, 0, "discarded lines make absence unreliable");
         }
-        if phase == Phase::Finished
-            && outcome == Some(Outcome::Success)
+        if case.phase == Phase::Finished
+            && case.outcome == Some(Outcome::Success)
             && case.compiling == 0
-            && !(case.complete && case.observed > case.baseline)
             && case.complete
+            && case.observed <= case.baseline
             && case.output_complete
             && case.oversized == 0
         {
