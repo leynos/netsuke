@@ -7,13 +7,26 @@
 //! identity deduplication: a walk that recognized the repeated host object
 //! would admit a value whose hash traversal still visits both occurrences.
 
+use std::{
+    cmp::Ordering,
+    collections::hash_map::DefaultHasher,
+    hash::Hash,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering as AtomicOrdering},
+    },
+};
+
 use anyhow::{Result, ensure};
 use indexmap::IndexMap;
-use minijinja::{ErrorKind, context, value::Value};
+use minijinja::{
+    Error, ErrorKind, context,
+    value::{DynObject, Object, ObjectRepr, Value},
+};
 use rstest::rstest;
 
 use super::{CollectionFilter, KeyBudget, KeyLimits};
-use crate::stdlib::collections::GroupedValues;
+use crate::stdlib::collections::{GroupedValues, group_by_filter, uniq_filter};
 use crate::stdlib::{MATCH_COUNT_CEILING, NESTING_DEPTH_CEILING, OUTPUT_BYTES_CEILING};
 
 /// Start a budget for the `uniq` filter under `limits`.
@@ -215,4 +228,107 @@ fn production_limits_use_the_shared_ceilings() {
         OUTPUT_BYTES_CEILING,
         "the byte ceiling must be the shared output-bytes ceiling"
     );
+}
+
+/// Build a two-candidate subject for the selected filter.
+fn byte_subject(filter: CollectionFilter, first: &str, second: &str) -> Value {
+    let items = [first, second]
+        .into_iter()
+        .map(|text| match filter {
+            CollectionFilter::Uniq => Value::from(text),
+            CollectionFilter::GroupBy => context!(kind => text),
+        })
+        .collect::<Vec<_>>();
+    Value::from(items)
+}
+
+/// Apply the selected filter to `values` under `limits`.
+fn apply_filter(
+    filter: CollectionFilter,
+    values: &Value,
+    limits: KeyLimits,
+) -> Result<Value, Error> {
+    match filter {
+        CollectionFilter::Uniq => uniq_filter(values, limits),
+        CollectionFilter::GroupBy => group_by_filter(values, "kind", limits),
+    }
+}
+
+#[rstest]
+#[case::uniq(CollectionFilter::Uniq)]
+#[case::group_by(CollectionFilter::GroupBy)]
+fn cumulative_byte_charges_span_duplicate_candidates(
+    #[case] filter: CollectionFilter,
+) -> Result<()> {
+    let limits = KeyLimits::for_test(100, 8, 8);
+    let exact = byte_subject(filter, "abcd", "abcd");
+    apply_filter(filter, &exact, limits).expect("two four-byte keys fit exactly");
+
+    let over = byte_subject(filter, "abcd", "abcde");
+    let err = apply_filter(filter, &over, limits).expect_err("nine bytes must be refused");
+    ensure!(
+        err.kind() == ErrorKind::InvalidOperation,
+        "the refusal should report InvalidOperation, but was {:?}",
+        err.kind()
+    );
+    let message = err.to_string();
+    ensure!(
+        message.contains("bytes"),
+        "the refusal should name the byte ceiling: {message}"
+    );
+    ensure!(
+        message.contains(filter.name()),
+        "the refusal should name the charging filter: {message}"
+    );
+    Ok(())
+}
+
+/// A map key that counts lookups and compares by identity.
+#[derive(Debug)]
+struct CountingKey {
+    /// Identity used to keep two fixture keys distinct.
+    id: u8,
+    /// Number of `get_value` calls made against the key.
+    lookups: Arc<AtomicUsize>,
+}
+
+impl Object for CountingKey {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Plain
+    }
+
+    fn custom_cmp(self: &Arc<Self>, other: &DynObject) -> Option<Ordering> {
+        Some(self.id.cmp(&other.downcast_ref::<Self>()?.id))
+    }
+
+    fn get_value(self: &Arc<Self>, _key: &Value) -> Option<Value> {
+        self.lookups.fetch_add(1, AtomicOrdering::Relaxed);
+        None
+    }
+}
+
+#[rstest]
+fn hashing_a_grouped_result_does_not_look_up_stored_keys() -> Result<()> {
+    let lookups = Arc::new(AtomicUsize::new(0));
+    let mut groups: IndexMap<Value, Vec<Value>> = IndexMap::new();
+    for id in 0..2 {
+        let key = Value::from_object(CountingKey {
+            id,
+            lookups: Arc::clone(&lookups),
+        });
+        groups.insert(key, vec![Value::from(id)]);
+    }
+    let grouped = Value::from_object(GroupedValues::new(groups, KeyLimits::DEFAULT));
+
+    let mut hasher = DefaultHasher::new();
+    grouped.hash(&mut hasher);
+    ensure!(
+        lookups.load(AtomicOrdering::Relaxed) == 0,
+        "hashing a grouped result must not look up its stored keys"
+    );
+    ensure!(
+        grouped.try_iter()?.count() == 2,
+        "the grouped result should enumerate both stored keys"
+    );
+    Ok(())
 }

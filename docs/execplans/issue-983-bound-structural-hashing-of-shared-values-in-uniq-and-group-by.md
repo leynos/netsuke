@@ -147,10 +147,11 @@ configuration; prose and guides are documentation.
   and locale gates pass. The Kani proof-scope entry for the new module is in
   place.
 - [ ] EP-M4: Repository gates pass, CodeRabbit review clears, draft PR opened,
-  and the PR is merged at equilibrium. The hosted checks and the ExecPlan
-  assessment ran on `cd9c9fbf`; the assessment's invalid-value, duplicate,
-  exact-boundary, multi-group, and tolerance findings are being addressed on
-  the next head.
+  and the PR is merged at equilibrium. The first assessment's invalid-value,
+  duplicate, exact-boundary, multi-group, and tolerance findings are addressed;
+  the second assessment's cumulative-byte and instrumented-enumeration
+  counterfactuals are added on the current head. Remaining: the final
+  reassessment, readiness, formal review, and merge.
 
 ## Surprises & discoveries
 
@@ -160,7 +161,7 @@ configuration; prose and guides are documentation.
   its child modules.
 - Observation: the issue comment carries CodeRabbit's full Coding Plan with
   fixed design choices, not only the summary in the issue body. Evidence:
-  GitHub issue comment 7497206235. Impact: the implementation follows the
+  GitHub issue comment 7443222595. Impact: the implementation follows the
   per-call 100,000 / 128 / 8 MiB design and the grouped-lookup refusal
   behaviour rather than inventing alternatives.
 - Observation: `src/stdlib/resource_bounds/` already owns the exact 100,000 and
@@ -259,6 +260,12 @@ configuration; prose and guides are documentation.
   test-only accessors add about 80 net code lines beyond D11's ceiling. The
   file count is unchanged and remains within its limit. Date/Author:
   2026-12-08, pre-merge review and implementer.
+- D13. Decision: add a cumulative-byte case for both filters and an instrumented
+  two-group enumeration case whose stored keys count `get_value` calls.
+  Rationale: the second ExecPlan assessment found that the byte counter was
+  only tested within one key and that grouped enumeration was not
+  counterfactually distinguished from the old `get_value` path. Date/Author:
+  2026-12-08, ExecPlan reassessment and implementer.
 
 ## Outcomes & retrospective
 
@@ -312,7 +319,10 @@ Obligations:
 5. Hashing a grouped result does not re-hash its stored keys during
    enumeration. Method: use a grouped result as a `uniq` member and as a lookup
    subject; assert pair enumeration and deduplication without a refused stored
-   key. Non-vacuity: a result with several groups enumerates every pair.
+   key, and hash a two-group result whose keys count `get_value` calls.
+   Non-vacuity: a result with several groups enumerates every pair, and the
+   instrumented keys would record lookups if enumeration went through
+   `get_value`.
 6. A grouped lookup with an over-budget key returns no match, while an admitted
    key still resolves. Method: unit test `GroupedValues::get_value` and
    integration test through `grouped[probe]`.
@@ -329,6 +339,10 @@ Obligations:
    form `2^(levels + 2) - 3` for shared chains, `1 + 2n` for flat sequences,
    and the exact byte length for strings. Non-vacuity: each property compares
    against an independent formula rather than the walk's own implementation.
+10. The byte counter is cumulative across candidates, including duplicates.
+    Method: both filters admit two four-byte strings at exactly eight bytes and
+    refuse a four-byte plus a five-byte key. Non-vacuity: the second admitted
+    key is a duplicate, so a per-key byte reset would render both cases.
 
 Axioms and residual gaps:
 
