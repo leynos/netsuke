@@ -5,17 +5,17 @@
 Read this guide when upgrading a manifest from v0.1.x to v0.2.0. Two changes
 are observable: `netsuke check` becomes standard, and a `{{ ins }}` or
 `{{ outs }}` marker directly after an unpaired backslash is rejected in POSIX
-and Bash recipes. Readers upgrading from a pre-beta5 build should also note the
-two changes carried over from the v0.1.0 beta series.
+and Bash recipes. Readers upgrading from a v0.1.0 pre-release should also note
+the two changes carried over from the v0.1.0 release.
 
 ## Impact at a glance
 
-| Priority | Area                   | What to do                                                |
-| -------- | ---------------------- | --------------------------------------------------------- |
-| Required | POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash |
-| Required | Pre-beta5 Rust matches | Bind `reason` instead of the removed `snippet` field.     |
-| Optional | `netsuke check`        | Start using the linter now that every build includes it   |
-| Optional | Scripts parsing stderr | Tolerate the additional cause lines in human output.      |
+| Priority | Area                     | What to do                                                |
+| -------- | ------------------------ | --------------------------------------------------------- |
+| Required | POSIX and Bash recipes   | Rewrite a marker that directly follows a single backslash |
+| Required | Pre-release Rust matches | Bind `reason` instead of the removed `snippet` field.     |
+| Optional | `netsuke check`          | Start using the linter now that every build includes it   |
+| Optional | Scripts parsing stderr   | Tolerate the additional cause lines in human output.      |
 
 _Table 1: Obligations when moving from v0.1.x to v0.2.0._
 
@@ -88,20 +88,20 @@ there is no blanket disable. The complete rule list, policy options, and JSON
 output contract are in the
 [users' guide](users-guide.md#lint-a-manifest-with-netsuke-check).
 
-## 3. Note changes carried over from the v0.1.0 beta series
+## 3. Note changes carried over from the v0.1.0 release
 
-Two changes recorded in the v0.1.0 migration guide arrived in `v0.1.0-beta5`,
-before the v0.1.x baseline this guide starts from. They are repeated here for
-readers upgrading from an earlier beta; a v0.1.x to v0.2.0 upgrade needs no
-action for them unless a script parses human stderr.
+Two changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
+after the last pre-release, `v0.1.0-beta4`. They are repeated here for readers
+upgrading from a pre-release; a v0.1.x to v0.2.0 upgrade needs no action for
+them unless a script parses human stderr.
 
 ### Human-mode failure causes
 
-The `v0.1.0-beta5` pre-release prints the ordinary cause chain beneath the
-context line in default human output for graph, interpolation, and
-Ninja-generation failures. A missing rule therefore reports both the enclosing
-build step and the failing reference. A cause that repeats the context line or
-the cause above it is omitted, so each message appears once.
+The v0.1.0 release prints the ordinary cause chain beneath the context line in
+default human output for graph, interpolation, and Ninja-generation failures. A
+missing rule therefore reports both the enclosing build step and the failing
+reference. A cause that repeats the context line or the cause above it is
+omitted, so each message appears once.
 
 An interpolation rejection names the refused syntax, such as
 `unmatched backtick`, instead of quoting the recipe. A rendered recipe can
@@ -117,12 +117,11 @@ a script must tolerate the additional cause lines. See
 
 ### `InvalidCommand` carries a fixed rejection reason
 
-The `v0.1.0-beta5` pre-release changes `IrGenError::InvalidCommand`: its
-`snippet: String` field is replaced by `reason: &'static str`. A rejection now
-names the syntax it refused instead of quoting the rejected command, because a
-rendered recipe can contain a value resolved from the environment. A pattern
-match that binds or destructures `snippet` must change to bind the new field or
-ignore it.
+The v0.1.0 release changes `IrGenError::InvalidCommand`: its `snippet: String`
+field is replaced by `reason: &'static str`. A rejection now names the syntax
+it refused instead of quoting the rejected command, because a rendered recipe
+can contain a value resolved from the environment. A pattern match that binds
+or destructures `snippet` must change to bind the new field or ignore it.
 
 Before:
 

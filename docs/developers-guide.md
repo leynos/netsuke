@@ -16740,6 +16740,62 @@ policy at request-build time with `StderrMode::from_json_enabled(cli.json)`,
 while the process layer consumes the request's `stderr_mode` field and never
 reads `cli.json` itself.
 
+### Error enums at the generation and runner boundaries
+
+`NinjaGenError` (`src/ninja_gen/error.rs`) and `RunnerError`
+(`src/runner/error.rs`) are the typed failures a caller inside the crate
+matches on. Neither is `#[non_exhaustive]`, so adding a variant breaks every
+exhaustive `match`; add the variant, its row here, and its telemetry category in
+`src/runner/dyndep/generation_telemetry.rs` in the same change. The Rust
+surface is internal: the supported external interfaces are the CLI, the
+configuration system, and the manifest, so these enums are documented here
+rather than in the users' guide.
+
+| `NinjaGenError` variant              | Raised when                                                                                     |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `MissingAction`                      | A build edge references an action the graph does not define.                                    |
+| `InvalidActionId`                    | A caller-supplied action identifier is not a valid Ninja rule name.                             |
+| `HiddenOutputUnavailable`            | An action names its hidden phony output on an edge that has no hidden executable output.        |
+| `ConsoleDependencyOnly`              | A dependency-only edge requests Ninja's console pool.                                           |
+| `ConsolePoolConflict`                | A console edge's action selects a different pool.                                               |
+| `DepfileDeclaredAsOutput`            | A translated depfile is also declared as an output of its edge.                                 |
+| `EmptyCommandRecipe`                 | An action built outside manifest deserialization has no command entries.                        |
+| `InvalidCommandIsolation`            | An isolation mode is attached to a scalar command or a dependency marker.                       |
+| `MultipleBackgroundJobs`             | A list entry starts several background jobs, which a shared POSIX shell cannot attribute.       |
+| `UnsupportedCommandListExec`         | A list entry uses `exec` in a shell structure the wrapper cannot supervise.                     |
+| `UnanalyzableCommandListEval`        | A list entry holds a dynamic `eval` payload whose background jobs cannot be attributed.         |
+| `NinjaControlCharacter`              | A list entry contains a control character that one Ninja command binding cannot carry.          |
+| `UnsafeNinjaValue`                   | Completed recipe text cannot be represented safely in one Ninja binding.                        |
+| `PowerShellRecipeTooLarge`           | A PowerShell recipe exceeds the bounded in-memory encoding limit.                               |
+| `InterpreterBindingRequired`         | A legacy recipe needs an interpreter execution binding that was not resolved.                   |
+| `InterpreterResolutionFailed`        | The trusted Windows PowerShell interpreter could not be resolved.                               |
+| `PowerShellParentCommandLineTooLong` | A PowerShell parent command exceeds the Windows command-line limit.                             |
+| `PowerShellCommandLineTooLong`       | An isolated PowerShell entry exceeds the Windows child command-line limit.                      |
+| `DyndepFilesRequired`                | A graph with serial dependencies is rendered as one string; callers must use `generate_bundle`. |
+| `ReservedOutputPath`                 | A user graph path collides with Netsuke's reserved state namespace.                             |
+| `UnsupportedPathCharacter`           | A path contains a character Ninja path syntax does not support.                                 |
+| `UnsafeNinjaPath`                    | A path cannot be represented consistently in a Ninja build edge.                                |
+| `Format`                             | Writing the Ninja output failed.                                                                |
+
+Table: `NinjaGenError` variants and the condition each reports.
+
+Each `RunnerError` variant carries a stable `miette` diagnostic code, which
+`--json` publishes as the diagnostic's `code`. The three lint variants exist
+only when the `lint` feature is enabled.
+
+| `RunnerError` variant         | Diagnostic code                                    | Raised when                                                    |
+| ----------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
+| `ManifestBudgetExceeded`      | `netsuke::runner::manifest_budget_exceeded`        | Manifest evaluation exhausts an operator resource ceiling.     |
+| `ManifestNotFound`            | `netsuke::runner::manifest_not_found`              | The manifest file does not exist at the expected path.         |
+| `NinjaSpawnFailed`            | `netsuke::runner::ninja_spawn_failed`              | The selected Ninja executable could not be started.            |
+| `NinjaFailed`                 | `netsuke::runner::ninja_failed`                    | Ninja ran and reported an unsuccessful exit status.            |
+| `HelpTargetsEdgesRequireJson` | `netsuke::runner::help_targets_edges_require_json` | `help targets --edges` is requested without root `--json`.     |
+| `LintThresholdExceeded`       | `netsuke::lint::threshold_exceeded`                | `netsuke check` findings reach the configured failure level.   |
+| `CheckPolicy`                 | `netsuke::lint::invalid_policy`                    | A `netsuke check` policy selector could not be applied.        |
+| `CheckSourceIndex`            | `netsuke::lint::source_index_failed`               | The manifest source could not be indexed for lint diagnostics. |
+
+Table: `RunnerError` variants, their diagnostic codes, and conditions.
+
 ### Module: `runner::process::invocation_error`
 
 `src/runner/process/invocation_error.rs` classifies why a Ninja invocation

@@ -293,7 +293,7 @@ fn mentions_any(text: &str, markers: &[&str]) -> bool {
 /// 32-bit path is a statement about the v0.1.0-beta4 MSI. Every paragraph
 /// naming the 32-bit path must either attribute it to that release or present
 /// it as the old location being cleaned up; checking only the first paragraph
-/// would let a later one send beta5 users back to the 32-bit directory.
+/// would let a later one send v0.1.0 users back to the 32-bit directory.
 ///
 /// # Errors
 ///

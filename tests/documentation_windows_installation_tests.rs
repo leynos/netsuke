@@ -1,4 +1,4 @@
-//! Executable contracts for the Windows install locations and the beta5 MSI
+//! Executable contracts for the Windows install locations and the v0.1.0 MSI
 //! migration advice.
 //!
 //! The Windows `PATH` and help examples live in the sibling
@@ -16,16 +16,16 @@ use windows_installation_docs::{
     assert_every_document_names_the_windows_install_locations,
 };
 
-/// Verify the beta5 migration note covers the move and its manual steps.
+/// Verify the v0.1.0 migration note covers the move and its manual steps.
 #[test]
-fn beta5_migration_note_covers_the_windows_msi_move() -> Result<()> {
+fn v0_1_0_migration_note_covers_the_windows_msi_move() -> Result<()> {
     // The note is the only migration advice a beta4 Windows user receives, so
     // each manual step has to be named: the directory change, the PATH cleanup
     // the MSI cannot perform, and the beta2/beta3 uninstall that the upgrade
     // identity does not cover.
     let guide = Document::read(Path::new("docs/v0-1-0-migration-guide.md"))?.collapsed();
     guide.ensure_all(&[RequiredProse {
-        expectation: "the beta5 migration note should cover the move and its manual steps",
+        expectation: "the v0.1.0 migration note should cover the move and its manual steps",
         fragments: &[
             "### 32. Install the Windows MSI under the native program files directory",
             "Windows MSI installations",
