@@ -10,6 +10,7 @@ named violation, so a checker that stopped detecting the defect cannot pass.
 Run via ``make test-workflow-contracts``.
 """
 
+import dataclasses
 import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - the resolver body is the subject.
 import typing as typ
@@ -35,6 +36,7 @@ from toolchain_renderers import (
 from workflow_loading import REPO_ROOT, WORKFLOW_DIR, load_workflow
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     import pathlib
 
 ACTION_DIR = REPO_ROOT / ".github" / "actions"
@@ -175,66 +177,86 @@ def _reparse(text: str) -> object:
     return yaml.safe_load(text)
 
 
-def test_a_setup_toolchain_literal_is_named() -> None:
-    """A literal in the CI Setup Rust input fails even when it matches today."""
-    text = (WORKFLOW_DIR / "ci.yml").read_text(encoding="utf-8")
-    pattern = (
-        r"toolchain: \$\{\{ env\.NETSUKE_RUST_TOOLCHAIN \}\}\n"
-        r"          # Preserve warnings-as-errors through toolchain setup\."
-    )
-    mutation = replace_once(
-        text,
-        pattern,
+@dataclasses.dataclass(frozen=True, slots=True)
+class LiteralControl:
+    """One negative control that injects a literal toolchain value.
+
+    Attributes
+    ----------
+    name
+        The pytest case identifier.
+    workflow
+        Workflow file the literal is injected into.
+    pattern
+        The unique regex the injection replaces.
+    replacement
+        The literal-bearing text substituted for the pattern.
+    expected
+        The violation the checker must name.
+    check
+        The checker that inspects the mutated definitions.
+    """
+
+    name: str
+    workflow: str
+    pattern: str
+    replacement: str
+    expected: str
+    check: cabc.Callable[[dict[str, object], str], list[Violation]]
+
+
+#: The three literal shapes the contract refuses even when they equal today's
+#: channel: a setup input, a Windows cache input and the release smoke cache.
+LITERAL_CONTROLS: typ.Final[tuple[LiteralControl, ...]] = (
+    LiteralControl(
+        "setup",
+        "ci.yml",
+        (
+            r"toolchain: \$\{\{ env\.NETSUKE_RUST_TOOLCHAIN \}\}\n"
+            r"          # Preserve warnings-as-errors through toolchain setup\."
+        ),
         "toolchain: nightly-2030-01-02\n"
         "          # Preserve warnings-as-errors through toolchain setup.",
-    )
-    definitions = load_definitions()
-    definitions["ci.yml"] = _reparse(mutation)
-    found = check_toolchain_jobs(definitions, CHANNEL_A)
-    assert any(v.name == "literal-toolchain-input" for v in found), (
-        f"the literal setup input must be named: {found}"
-    )
-
-
-def test_a_windows_cache_literal_is_named() -> None:
-    """A literal in the Windows test job's cache input is a named violation."""
-    text = (WORKFLOW_DIR / "ci-windows.yml").read_text(encoding="utf-8")
-    pattern = (
-        r"toolchain: \$\{\{ env\.NETSUKE_RUST_TOOLCHAIN \}\}\n"
-        r"          mode: restore\n          profile: gate"
-    )
-    mutation = replace_once(
-        text,
-        pattern,
+        "literal-toolchain-input",
+        check_toolchain_jobs,
+    ),
+    LiteralControl(
+        "windows-cache",
+        "ci-windows.yml",
+        (
+            r"toolchain: \$\{\{ env\.NETSUKE_RUST_TOOLCHAIN \}\}\n"
+            r"          mode: restore\n          profile: gate"
+        ),
         "toolchain: nightly-2030-01-02\n"
         "          mode: restore\n          profile: gate",
-    )
-    definitions = load_definitions()
-    definitions["ci-windows.yml"] = _reparse(mutation)
-    found = check_windows_cache_inputs(definitions, CHANNEL_A)
-    assert any(v.name == "cache-input-literal" for v in found), (
-        f"the literal cache input must be named: {found}"
-    )
-
-
-def test_a_release_smoke_cache_literal_is_named() -> None:
-    """A literal in the Windows smoke lane's cache input is a named violation."""
-    text = (WORKFLOW_DIR / "release.yml").read_text(encoding="utf-8")
-    pattern = (
-        r"toolchain: \$\{\{ env\.NETSUKE_RUST_TOOLCHAIN \}\}\n"
-        r"          mode: restore\n          profile: smoke"
-    )
-    mutation = replace_once(
-        text,
-        pattern,
+        "cache-input-literal",
+        check_windows_cache_inputs,
+    ),
+    LiteralControl(
+        "release-smoke",
+        "release.yml",
+        (
+            r"toolchain: \$\{\{ env\.NETSUKE_RUST_TOOLCHAIN \}\}\n"
+            r"          mode: restore\n          profile: smoke"
+        ),
         "toolchain: nightly-2030-01-02\n"
         "          mode: restore\n          profile: smoke",
-    )
+        "cache-input-literal",
+        check_windows_cache_inputs,
+    ),
+)
+
+
+@pytest.mark.parametrize("control", LITERAL_CONTROLS, ids=lambda item: item.name)
+def test_a_literal_toolchain_input_is_named(control: LiteralControl) -> None:
+    """An injected literal is a named violation even when it matches today."""
+    text = (WORKFLOW_DIR / control.workflow).read_text(encoding="utf-8")
+    mutation = replace_once(text, control.pattern, control.replacement)
     definitions = load_definitions()
-    definitions["release.yml"] = _reparse(mutation)
-    found = check_windows_cache_inputs(definitions, CHANNEL_A)
-    assert any(v.name == "cache-input-literal" for v in found), (
-        f"the literal smoke cache input must be named: {found}"
+    definitions[control.workflow] = _reparse(mutation)
+    found = control.check(definitions, CHANNEL_A)
+    assert any(v.name == control.expected for v in found), (
+        f"the {control.name} literal must be named {control.expected}: {found}"
     )
 
 
