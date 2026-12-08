@@ -42,7 +42,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 
 use self::artefacts::{ArtefactSample, sample};
-use self::capture::{Counters, StreamCapture, drain_stream};
+use self::capture::{Counters, StreamCapture, StreamOutcome, drain_stream};
 use self::config::{RunIdentity, unix_seconds};
 use self::report::{
     FinalObservation, failure_text, final_record, print_summary, publish_final, spawn_publisher,
@@ -96,7 +96,7 @@ pub(super) fn run_observed(
         }
     };
     publisher.stop();
-    readers.finish(config.eof_wait);
+    let output_complete = readers.finish(config.eof_wait);
     let succeeded = status.success();
     let record = final_record(&FinalObservation {
         config,
@@ -105,6 +105,7 @@ pub(super) fn run_observed(
         identity,
         status,
         updated_unix_seconds: updated,
+        output_complete,
     });
     publish_final(config.record_path.as_deref(), &record);
     print_summary(&record);
@@ -134,14 +135,19 @@ struct Readers {
     stdout: thread::JoinHandle<()>,
     /// The stderr reader.
     stderr: thread::JoinHandle<()>,
-    /// One message per reader that reached end of stream.
-    done: Receiver<()>,
+    /// One outcome per reader.
+    done: Receiver<StreamOutcome>,
 }
 
 impl Readers {
     /// Wait for both readers within `budget`, or detach them.
-    fn finish(self, budget: Duration) {
-        if wait_for_eof(&self.done, budget) {
+    ///
+    /// Returns whether both streams reached EOF without a read error. A false
+    /// result means output could be missing, so a classifier must not read
+    /// the absence of progress as evidence.
+    fn finish(self, budget: Duration) -> bool {
+        let complete = wait_for_eof(&self.done, budget);
+        if complete {
             join_reader(self.stdout);
             join_reader(self.stderr);
         } else {
@@ -151,6 +157,7 @@ impl Readers {
             drop(self.stdout);
             drop(self.stderr);
         }
+        complete
     }
 }
 
@@ -196,24 +203,27 @@ fn spawn_reader(
     reader: impl io::Read + Send + 'static,
     capture: Arc<Mutex<StreamCapture>>,
     counters: Arc<Mutex<Counters>>,
-    done: mpsc::Sender<()>,
+    done: mpsc::Sender<StreamOutcome>,
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || drain_stream(reader, &capture, &counters, &done))
 }
 
-/// Wait for both readers to report EOF, or for the budget to expire.
+/// Wait for both readers to report a clean EOF, or for the budget to expire.
+///
+/// A read error or a timeout returns `false`, because either means a stream's
+/// output may be incomplete.
 #[must_use]
-fn wait_for_eof(done: &Receiver<()>, budget: Duration) -> bool {
+fn wait_for_eof(done: &Receiver<StreamOutcome>, budget: Duration) -> bool {
     let deadline = Instant::now() + budget;
-    let mut completed = 0_u8;
-    while completed < 2 {
+    let mut clean = 0_u8;
+    while clean < 2 {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return false;
         }
         match done.recv_timeout(remaining) {
-            Ok(()) => completed = completed.saturating_add(1),
-            Err(_) => return false,
+            Ok(StreamOutcome::Eof) => clean = clean.saturating_add(1),
+            Ok(StreamOutcome::ReadError) | Err(_) => return false,
         }
     }
     true

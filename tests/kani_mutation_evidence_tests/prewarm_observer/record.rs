@@ -30,7 +30,7 @@ pub(super) const SCHEMA: &str = "netsuke.kani-prewarm/1";
 /// The prewarm reads it through an injected [`mockable::Env`] and the Make
 /// recipe sets it for the first Nextest invocation only. The Kani child never
 /// inherits it.
-pub(super) const RECORD_PATH_ENV: &str = "NETSUKE_KANI_PREWARM_RECORD";
+pub(crate) const RECORD_PATH_ENV: &str = "NETSUKE_KANI_PREWARM_RECORD";
 
 /// Publication counter, so concurrent or rapid writes use distinct temporary
 /// files even within one second and one process.
@@ -134,6 +134,8 @@ pub(super) struct Evidence {
     pub(super) counters: Counters,
     /// Bounded artefact counts for the shared target.
     pub(super) artefacts: ArtefactCounts,
+    /// Whether both output streams reached end of stream without a read error.
+    pub(super) output_complete: bool,
 }
 
 impl Evidence {
@@ -141,9 +143,13 @@ impl Evidence {
     ///
     /// A `Compiling` line is Cargo announcing a unit it is about to build, so
     /// it is progress evidence even when artefact sampling was truncated.
+    /// Artefact growth is progress only when both samples are complete: an
+    /// incomplete baseline can miss a file that a later sample counts without
+    /// the child having compiled anything.
     #[must_use]
     pub(super) const fn shows_progress(self) -> bool {
-        self.artefacts.completed() > 0 || self.counters.compiling_lines > 0
+        self.counters.compiling_lines > 0
+            || (self.artefacts.complete && self.artefacts.completed() > 0)
     }
 }
 
@@ -172,14 +178,16 @@ pub(super) const fn classify(
 /// Classify a run with no successful outcome: running or finished failed.
 ///
 /// Progress evidence wins, because a compiled unit or a `Compiling` line
-/// cannot be explained by a starved queue. Only after that does an incomplete
-/// artefact sample force `unknown`; starvation needs both a complete sample
-/// and at least one observed admission wait.
+/// cannot be explained by a starved queue. Only after that does incomplete
+/// evidence force `unknown`; starvation needs complete artefacts, complete
+/// output, and at least one observed admission wait. A stream that failed or
+/// did not reach EOF could have hidden the progress that would refute
+/// starvation.
 const fn classify_unfinished(evidence: &Evidence) -> Classification {
     if evidence.shows_progress() {
         return Classification::Compiling;
     }
-    if !evidence.artefacts.complete {
+    if !evidence.artefacts.complete || !evidence.output_complete {
         return Classification::Unknown;
     }
     if evidence.counters.admission_wait_events > 0 {
@@ -194,7 +202,7 @@ const fn classify_success(evidence: &Evidence) -> Classification {
     if evidence.shows_progress() {
         return Classification::Compiling;
     }
-    if evidence.artefacts.complete {
+    if evidence.artefacts.complete && evidence.output_complete {
         Classification::AlreadyWarm
     } else {
         Classification::Unknown
@@ -308,9 +316,12 @@ pub(super) fn publish(path: &Utf8Path, record: &Record) -> Result<()> {
     let sequence = PUBLICATION.fetch_add(1, Ordering::Relaxed);
     let temporary = format!(".{file_name}.tmp.{}.{sequence}", std::process::id());
     let json = serde_json::to_vec_pretty(record).context("serialize the prewarm record")?;
-    parent
-        .write(&temporary, &json)
-        .with_context(|| format!("write temporary record {temporary}"))?;
+    if let Err(error) = parent.write(&temporary, &json) {
+        // A partial temporary must not accumulate across publications; the
+        // previous record is still intact.
+        drop(parent.remove_file(&temporary));
+        return Err(error).with_context(|| format!("write temporary record {temporary}"));
+    }
     match parent.rename(&temporary, &parent, file_name) {
         Ok(()) => Ok(()),
         Err(error) => {

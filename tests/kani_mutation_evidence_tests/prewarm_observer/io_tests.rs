@@ -120,6 +120,7 @@ fn records_are_replaced_atomically() -> Result<()> {
             observed: 0,
             complete: true,
         },
+        output_complete: true,
     };
 
     let running = Record::new(context, Phase::Running, None, &evidence);

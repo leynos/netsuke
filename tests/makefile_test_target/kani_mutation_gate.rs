@@ -74,6 +74,10 @@ fn behavioural_kani_mutation_target_selects_every_ignored_compile_test() -> Resu
         makefile.contains("KANI_PREWARM_RECORD ?= target/kani-mutation-prewarm/record.json"),
         "the prewarm record path must have one fixed default"
     );
+    ensure!(
+        makefile.contains("export KANI_PREWARM_RECORD"),
+        "the recipe must read the record path through the exported shell variable"
+    );
     ensure_the_prewarm_reports_admission_evidence(prewarm_command, sweep_command)?;
     ensure_the_prewarm_outranks_its_negative_check()
 }
@@ -86,7 +90,7 @@ fn behavioural_kani_mutation_target_selects_every_ignored_compile_test() -> Resu
 /// would suggest evidence it does not produce.
 fn ensure_the_prewarm_reports_admission_evidence(prewarm: &str, sweep: &str) -> Result<()> {
     for fragment in [
-        "NETSUKE_KANI_PREWARM_RECORD='$(KANI_PREWARM_RECORD)'",
+        "NETSUKE_KANI_PREWARM_RECORD=\"$$KANI_PREWARM_RECORD\"",
         "scripts/kani-prewarm-summary.sh",
         "status=$$?",
         "|| true",

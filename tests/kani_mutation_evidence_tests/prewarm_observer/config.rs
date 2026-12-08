@@ -16,7 +16,7 @@ use super::artefacts::ArtefactLimits;
 use super::record::RECORD_PATH_ENV;
 
 /// Timing and paths for one observed prewarm.
-pub(super) struct ObserverConfig {
+pub(crate) struct ObserverConfig {
     /// Where to publish the record, or `None` to only report on stderr.
     pub(super) record_path: Option<Utf8PathBuf>,
     /// The shared target whose `deps` directories are sampled.
@@ -34,7 +34,7 @@ pub(super) struct ObserverConfig {
 impl ObserverConfig {
     /// Production settings for the Kani mutation prewarm.
     #[must_use]
-    pub(super) const fn for_prewarm(
+    pub(crate) const fn for_prewarm(
         record_path: Option<Utf8PathBuf>,
         target_dir: Utf8PathBuf,
     ) -> Self {
@@ -60,15 +60,19 @@ pub(super) struct RunIdentity {
 
 /// Read the optional record path from an injected environment.
 ///
-/// An unset variable, a non-Unicode value, or an empty value all mean "do not
-/// publish". Only a direct `cargo test` run reaches that state; the Make
-/// recipe always sets the variable for the first invocation.
+/// An unset variable, a non-Unicode value, an empty value, or a
+/// whitespace-only value means "do not publish". Only a direct `cargo test`
+/// run reaches that state; the Make recipe always sets the variable for the
+/// first invocation.
+///
+/// A non-empty path is preserved verbatim: a path may legitimately begin or
+/// end with a space, and trimming it would make the observer write somewhere
+/// the caller did not ask for.
 #[must_use]
-pub(super) fn record_path_from_env(env: &impl Env) -> Option<Utf8PathBuf> {
+pub(crate) fn record_path_from_env(env: &impl Env) -> Option<Utf8PathBuf> {
     env.raw(RECORD_PATH_ENV)
         .ok()
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
+        .filter(|value| !value.trim().is_empty())
         .map(Utf8PathBuf::from)
 }
 

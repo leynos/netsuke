@@ -65,16 +65,49 @@ esac
 [ -n "$record" ] || unavailable no-record-path
 [ -f "$record" ] || unavailable missing
 
-# Parse and validate the flat record. Only two-space-indented "key": value
-# lines are read; every required key must be present and every value must
-# match its allowlisted shape, or the record is treated as malformed.
+# Parse and validate the flat record. The document must open with `{` and
+# close with `}`; only two-space-indented "key": value lines are read. Every
+# required key must be present, and each value must keep the type the producer
+# emits: strings quoted, numbers unquoted, `null` unquoted, and booleans
+# unquoted. Unknown keys are ignored so the schema may add fields. Any failure
+# is reported as `malformed`; a record that lost its braces must not read as
+# available.
 parsed=$(
     awk '
         function is_number(value) {
             return value ~ /^[0-9]+$/
         }
+        function trim(value) {
+            gsub(/^[ \t]+/, "", value)
+            gsub(/[ \t]+$/, "", value)
+            return value
+        }
+        function wrong_type(key, quoted, raw) {
+            if (key == "schema" || key == "phase" || key == "classification") {
+                return !quoted
+            }
+            if (key == "outcome") {
+                return !quoted && raw != "null"
+            }
+            if (key == "peak_queue_depth" || key == "exit_status") {
+                return quoted || (raw != "null" && !is_number(raw))
+            }
+            if (key == "artefacts_complete") {
+                return quoted || (raw != "true" && raw != "false")
+            }
+            # The remaining known keys are numeric.
+            return quoted || !is_number(raw)
+        }
         {
             line = $0
+            trimmed = trim(line)
+            if (trimmed != "") {
+                if (!started) {
+                    started = 1
+                    if (trimmed != "{") structure_bad = 1
+                }
+                last = trimmed
+            }
             if (line !~ /^  "/) {
                 next
             }
@@ -91,32 +124,73 @@ parsed=$(
                 next
             }
             key = substr(fields, 1, end_quote - 1)
-            value = substr(fields, end_quote + 1)
-            sub(/^[ \t]*:[ \t]*/, "", value)
-            sub(/,$/, "", value)
-            if (value ~ /^".*"$/) {
-                value = substr(value, 2, length(value) - 2)
+            raw = substr(fields, end_quote + 1)
+            sub(/^[ \t]*:[ \t]*/, "", raw)
+            sub(/,$/, "", raw)
+            quoted = (raw ~ /^".*"$/)
+            if (quoted) {
+                value = substr(raw, 2, length(raw) - 2)
+            } else {
+                value = raw
             }
-            if (key == "schema") schema = value
-            else if (key == "phase") phase = value
-            else if (key == "outcome") outcome = value
-            else if (key == "classification") classification = value
-            else if (key == "pid") pid = value
-            else if (key == "started_unix_seconds") started = value
-            else if (key == "admission_wait_events") admission = value
-            else if (key == "peak_queue_depth") peak = value
-            else if (key == "package_cache_lock_waits") lock = value
-            else if (key == "compiling_lines") compiling = value
-            else if (key == "oversized_lines") oversized = value
-            else if (key == "artefacts_baseline") baseline = value
-            else if (key == "artefacts_observed") observed = value
-            else if (key == "artefacts_completed") completed = value
-            else if (key == "artefacts_complete") complete = value
-            else if (key == "elapsed_seconds") elapsed = value
-            else if (key == "exit_status") exit_status = value
-            else if (key == "updated_unix_seconds") updated = value
+            if (key == "schema") {
+                schema = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "phase") {
+                phase = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "outcome") {
+                outcome = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "classification") {
+                classification = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "pid") {
+                pid = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "started_unix_seconds") {
+                started = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "admission_wait_events") {
+                admission = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "peak_queue_depth") {
+                peak = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "package_cache_lock_waits") {
+                lock = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "compiling_lines") {
+                compiling = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "oversized_lines") {
+                oversized = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "artefacts_baseline") {
+                baseline = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "artefacts_observed") {
+                observed = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "artefacts_completed") {
+                completed = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "artefacts_complete") {
+                complete = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "elapsed_seconds") {
+                elapsed = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "exit_status") {
+                exit_status = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "updated_unix_seconds") {
+                updated = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
+            }
         }
         END {
+            if (!started || structure_bad || last != "}" || type_bad) exit 1
             if (schema != "netsuke.kani-prewarm/1") exit 1
             if (phase != "running" && phase != "finished") exit 1
             if (outcome != "success" && outcome != "failure" && outcome != "null") exit 1

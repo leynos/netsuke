@@ -123,7 +123,7 @@ def test_the_gate_target_denies_warnings_through_the_kani_frontend() -> None:
         )
     # The first invocation owns the admission evidence: it names the record,
     # prints the parent summary, and preserves Nextest's status across it.
-    assert "NETSUKE_KANI_PREWARM_RECORD='$(KANI_PREWARM_RECORD)'" in commands[0], (
+    assert 'NETSUKE_KANI_PREWARM_RECORD="$$KANI_PREWARM_RECORD"' in commands[0], (
         f"the prewarm must publish to the fixed record path: {commands[0]!r}"
     )
     assert "NETSUKE_KANI_PREWARM_RECORD" not in commands[1], (

@@ -50,6 +50,7 @@ impl Scenario {
                 observed: self.observed,
                 complete: self.complete,
             },
+            output_complete: true,
         }
     }
 }
@@ -109,11 +110,63 @@ fn the_second_reported_run_is_classified_as_starved() {
             observed: 1_200,
             complete: true,
         },
+        output_complete: true,
     };
     assert_eq!(
         classify(Phase::Running, None, &evidence),
         Classification::AdmissionStarved,
         "326 waits with no compilation must name admission"
+    );
+}
+
+#[test]
+fn incomplete_evidence_never_supports_a_negative_verdict() {
+    let counters = Counters {
+        admission_wait_events: 3,
+        ..Counters::default()
+    };
+    let incomplete_output = Evidence {
+        counters,
+        artefacts: ArtefactCounts {
+            baseline: 100,
+            observed: 100,
+            complete: true,
+        },
+        output_complete: false,
+    };
+    assert_eq!(
+        classify(Phase::Finished, Some(Outcome::Failure), &incomplete_output),
+        Classification::Unknown,
+        "a stream that did not reach EOF could have hidden progress"
+    );
+
+    let incomplete_count = Evidence {
+        counters,
+        artefacts: ArtefactCounts {
+            baseline: 100,
+            observed: 150,
+            complete: false,
+        },
+        output_complete: true,
+    };
+    assert_eq!(
+        classify(Phase::Finished, Some(Outcome::Failure), &incomplete_count),
+        Classification::Unknown,
+        "count growth from an incomplete baseline is not progress evidence"
+    );
+
+    let positive_output = Evidence {
+        counters: Counters {
+            admission_wait_events: 3,
+            compiling_lines: 1,
+            ..Counters::default()
+        },
+        ..incomplete_output
+    };
+    assert_eq!(
+        classify(Phase::Finished, Some(Outcome::Failure), &positive_output),
+        Classification::Compiling,
+        "a Compiling line remains progress evidence even with an incomplete stream"
     );
 }
 
@@ -130,6 +183,7 @@ fn the_first_reported_run_is_classified_as_compiling() {
             observed: 50,
             complete: true,
         },
+        output_complete: true,
     };
     assert_eq!(
         classify(Phase::Running, None, &evidence),
@@ -269,5 +323,18 @@ fn an_empty_record_path_is_optional() {
         record_path_from_env(&env),
         None,
         "an empty record path must not name a file"
+    );
+}
+
+#[test]
+fn a_record_path_is_preserved_verbatim() {
+    let mut env = MockEnv::new();
+    env.expect_raw()
+        .return_once(|_| Ok(" target/record.json ".to_owned()));
+
+    assert_eq!(
+        record_path_from_env(&env),
+        Some(Utf8PathBuf::from(" target/record.json ")),
+        "a non-empty path must not be trimmed"
     );
 }

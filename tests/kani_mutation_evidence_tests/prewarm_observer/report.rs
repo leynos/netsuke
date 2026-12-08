@@ -120,7 +120,9 @@ impl PublishState {
             },
             Phase::Running,
             None,
-            &evidence(*lock(&self.counters), self.baseline, observed),
+            // A running record has no read error to report; the streams are
+            // still open, so its classification stays provisional.
+            &evidence(*lock(&self.counters), self.baseline, observed, true),
         );
         if publish_record(path, &record).is_err() {
             tracing::warn!(
@@ -175,6 +177,8 @@ pub(super) struct FinalObservation<'a> {
     pub(super) status: ExitStatus,
     /// Unix seconds when the child was reaped.
     pub(super) updated_unix_seconds: u64,
+    /// Whether both output streams reached EOF without a read error.
+    pub(super) output_complete: bool,
 }
 
 /// Build the finished record from the final evidence.
@@ -184,7 +188,12 @@ pub(super) fn final_record(observation: &FinalObservation<'_>) -> Record {
         &observation.config.target_dir,
         observation.config.artefact_limits,
     );
-    let final_evidence = evidence(*lock(observation.counters), observation.baseline, observed);
+    let final_evidence = evidence(
+        *lock(observation.counters),
+        observation.baseline,
+        observed,
+        observation.output_complete,
+    );
     let outcome = if observation.status.success() {
         Outcome::Success
     } else {
@@ -212,6 +221,7 @@ pub(super) const fn evidence(
     counters: Counters,
     baseline: ArtefactSample,
     observed: ArtefactSample,
+    output_complete: bool,
 ) -> Evidence {
     Evidence {
         counters,
@@ -220,6 +230,7 @@ pub(super) const fn evidence(
             observed: observed.files,
             complete: baseline.complete && observed.complete,
         },
+        output_complete,
     }
 }
 

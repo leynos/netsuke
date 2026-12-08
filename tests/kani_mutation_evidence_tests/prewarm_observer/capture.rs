@@ -199,15 +199,14 @@ impl StreamCapture {
 
     /// Append `chunk` to the retained prefix, up to the cap.
     fn retain(&mut self, chunk: &[u8]) {
-        let room = RETAINED_BYTES.saturating_sub(self.retained.len());
-        match chunk.get(..room) {
-            Some(prefix) => {
-                self.retained.extend_from_slice(prefix);
-                if prefix.len() < chunk.len() {
-                    self.retained_truncated = true;
-                }
-            }
-            None => self.retained_truncated = true,
+        let keep = RETAINED_BYTES
+            .saturating_sub(self.retained.len())
+            .min(chunk.len());
+        if let Some(prefix) = chunk.get(..keep) {
+            self.retained.extend_from_slice(prefix);
+        }
+        if keep < chunk.len() {
+            self.retained_truncated = true;
         }
     }
 }
@@ -217,31 +216,49 @@ fn decode(bytes: &[u8]) -> Cow<'_, str> {
     String::from_utf8_lossy(bytes)
 }
 
+/// How one stream reader ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum StreamOutcome {
+    /// The reader reached end of stream.
+    Eof,
+    /// The reader failed before end of stream, so output may be missing.
+    ReadError,
+}
+
 /// Drain `reader` to end of stream, updating shared counters and capture.
 ///
 /// Both child streams run this on their own thread so neither pipe can fill
 /// and stall the child while the other is being read. The completion message
 /// lets the observer bound its wait for EOF without joining a thread that a
 /// grandchild's inherited pipe may be holding open.
+///
+/// A read error is reported as [`StreamOutcome::ReadError`] rather than as
+/// EOF: output that could have shown progress may be missing, so an absent
+/// progress signal from this stream cannot support a starvation verdict.
 pub(super) fn drain_stream(
     mut reader: impl Read,
     capture: &Mutex<StreamCapture>,
     counters: &Mutex<Counters>,
-    done: &mpsc::Sender<()>,
+    done: &mpsc::Sender<StreamOutcome>,
 ) {
     let mut chunk = [0_u8; 8 * 1024];
+    let mut outcome = StreamOutcome::Eof;
     loop {
         match reader.read(&mut chunk) {
             Ok(0) => break,
             Ok(read) => {
                 let Some(bytes) = chunk.get(..read) else {
+                    outcome = StreamOutcome::ReadError;
                     break;
                 };
                 let mut capture_guard = lock(capture);
                 capture_guard.absorb(bytes, |line| observe_line(counters, line));
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(_) => break,
+            Err(_) => {
+                outcome = StreamOutcome::ReadError;
+                break;
+            }
         }
     }
     let mut capture_guard = lock(capture);
@@ -250,7 +267,7 @@ pub(super) fn drain_stream(
     // A failed send means the observer stopped waiting, which happens only
     // when it decided the EOF wait had expired. The counts already published
     // are unaffected.
-    drop(done.send(()));
+    drop(done.send(outcome));
 }
 
 /// Apply one captured line to the shared counters.

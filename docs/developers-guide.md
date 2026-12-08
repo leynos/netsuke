@@ -9737,7 +9737,9 @@ Read the summary's `classification` as an observation, not a cause:
   A `TIMEOUT` with this classification is a genuinely slow build, or a build
   that started and did not finish.
 - `admission-starved` — no progress was observed and at least one admission
-  wait was seen. The allowance expired while the queue held the build.
+  wait was seen. The allowance expired with no progress observed while
+  admission waits were seen; this does not by itself establish why the run
+  ended.
 - `no-progress-observed` — no progress and no admission wait was seen. The
   result is inconclusive.
 - `unknown` — the artefact sample was truncated, the record was unfinished
@@ -9748,15 +9750,16 @@ summary does not invent a classification for it. The
 `build-limits[summary-time]` lines describe the host after the run, not during
 it.
 
-After `admission-starved`, do not rerun repeatedly. The queue, not the change,
-decided the result. Check `build-limits-status`, wait for the queue to drain
-towards the 149-request premise the 900 s allowance was measured under, rerun
-once, and if no verdict is possible record the verification as inconclusive in
-the pull request with the summary as evidence. `git apply --check` passing is
-not a gate pass: it establishes that the patches apply, not that they compile.
-Never bypass, disable, or work around compiler admission. The fixed record path
-also means one gate per worktree; two concurrent runs in one worktree overwrite
-each other's evidence.
+After `admission-starved`, do not rerun repeatedly. The classification
+establishes an observed absence of progress while admission waits were seen,
+not the cause of the failure. Check `build-limits-status`, inspect the failure,
+wait for the queue to drain towards the 149-request premise the 900 s allowance
+was measured under, rerun once, and if no verdict is possible record the
+verification as inconclusive in the pull request with the summary as evidence.
+`git apply --check` passing is not a gate pass: it establishes that the patches
+apply, not that they compile. Never bypass, disable, or work around compiler
+admission. The fixed record path also means one gate per worktree; two
+concurrent runs in one worktree overwrite each other's evidence.
 
 The gate compiles through the Kani frontend
 (`cargo kani --no-codegen -Z unstable-options`) rather than `cargo check`, and

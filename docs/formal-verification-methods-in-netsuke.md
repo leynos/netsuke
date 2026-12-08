@@ -427,11 +427,13 @@ accepts these keys: `schema`, `phase` (`running` or `finished`), `outcome`
 (integer or `null`), `package_cache_lock_waits`, `compiling_lines`,
 `oversized_lines`, `artefacts_baseline`, `artefacts_observed`,
 `artefacts_completed`, and `artefacts_complete`. It prints only those values,
-validates each against the schema, and treats anything else — including a
-running record whose last update is more than 300 s old — as unavailable rather
-than guessing. Adding a key is backward compatible; removing or redefining one
-needs a schema bump. Raw output, crate names, and paths are deliberately not
-part of the record.
+validates each against the schema and its JSON type (quoted string, unquoted
+number, unquoted `null`, or unquoted boolean), and treats anything else —
+including a record that lost its surrounding braces or a running record whose
+last update is more than 300 s old — as unavailable rather than guessing.
+Adding a key is backward compatible; removing or redefining one needs a schema
+bump. Raw output, crate names, and paths are deliberately not part of the
+record.
 
 ## Design decisions to settle before proof work
 
