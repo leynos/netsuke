@@ -425,7 +425,7 @@ stdlib.collections.compact.not_sequence = compact aștepta o secvență, dar a g
 stdlib.collections.group_by.empty_attribute = group_by necesită un atribut care nu este gol.
 stdlib.collections.group_by.unresolved = group_by nu a putut găsi „{ $attr }” pe un element de tipul { $kind }.
 stdlib.collections.key.occurrence_limit = { $filter } a refuzat o cheie deoarece cota de hashing structural de { $limit } apariții de valori a fost epuizată.
-stdlib.collections.key.depth_limit = { $filter } a refuzat o cheie imbricată mai adânc de { $limit } niveluri.
+stdlib.collections.key.depth_limit = { $filter } a refuzat o cheie imbricată mai adânc de { $limit } de niveluri.
 stdlib.collections.key.byte_limit = { $filter } a refuzat o cheie deoarece cota de hashing structural de { $limit } octeți a fost epuizată.
 
 # Diagnostice ale ajutoarelor pentru timp.

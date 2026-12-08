@@ -430,7 +430,8 @@ stdlib.collections.key.occurrence_limit = { $filter } odrzucił klucz, ponieważ
 stdlib.collections.key.depth_limit = { $limit ->
     [one] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziom.
     [few] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomy.
-   *[other] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomów.
+    [many] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomów.
+   *[other] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomu.
 }
 stdlib.collections.key.byte_limit = { $filter } odrzucił klucz, ponieważ wyczerpano limit bajtów ({ $limit }).
 

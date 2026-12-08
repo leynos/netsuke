@@ -256,8 +256,9 @@ Obligations:
    parameterized unit tests with a test-only `KeyLimits`, plus a
    registered-filter integration test at the production ceilings. Evidence:
    exact-ceiling acceptance, one-past refusal, and a control below the ceiling.
-   Non-vacuity: the same fixture is admitted one charge below the boundary and
-   refused at the boundary, so the assertion can fail in both directions.
+   Non-vacuity: the same fixture is admitted when its charge lands exactly on
+   the ceiling and refused by the next charge, so the assertion can fail in
+   both directions.
 2. The charged occurrence count equals the nodes `Value::Hash` visits,
    including repeated shared descendants, map keys and values, and sequence
    synthetic indices. Method: exact-count fixtures for a map pair, a sequence
