@@ -4,9 +4,10 @@
 //! The file-type and budget clauses of that policy are shared by all four
 //! filters, so they are asserted through one table of filter cases: a policy
 //! enforced on only some entry points then fails on the entry point that
-//! ignores it instead of passing because a sibling filter was tested. This
-//! module owns the table and the render helpers; `budget_tests` pins the byte
-//! budget, `file_type_tests` pins the symlink and file-type policy,
+//! ignores it instead of passing because a sibling filter was tested.
+//! `filter_cases` owns the table and this module owns the render helpers;
+//! `budget_tests` pins the byte budget, `file_type_tests` pins the symlink and
+//! file-type policy,
 //! `confinement_tests` pins resolution within the workspace capability, and
 //! `unknown_kwargs_tests` pins the per-call keyword contract.
 use anyhow::{Context, Result, bail, ensure};
