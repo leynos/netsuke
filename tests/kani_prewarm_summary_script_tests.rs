@@ -55,11 +55,16 @@ fn base_record() -> Value {
 }
 
 /// Replace one top-level field in a record.
-fn set(record: &mut Value, key: &str, value: Value) {
-    record
+///
+/// # Errors
+///
+/// Returns an error if `record` is not a JSON object.
+fn set(record: &mut Value, key: &str, value: Value) -> Result<()> {
+    let object = record
         .as_object_mut()
-        .expect("a record is a JSON object")
-        .insert(key.to_owned(), value);
+        .context("a fixture record is a JSON object")?;
+    object.insert(key.to_owned(), value);
+    Ok(())
 }
 
 /// Build a sandbox and write `record` into its home.
@@ -153,7 +158,7 @@ fn fixed<'a>(record: &'a Value, status: &'a str) -> SummaryRequest<'a> {
 #[test]
 fn a_success_record_with_a_failing_status_is_unknown() -> Result<()> {
     let mut record = base_record();
-    set(&mut record, "outcome", json!("success"));
+    set(&mut record, "outcome", json!("success"))?;
 
     let text = summarise(&fixed(&record, "100"))?;
 
@@ -171,11 +176,11 @@ fn a_success_record_with_a_failing_status_is_unknown() -> Result<()> {
 #[test]
 fn a_failure_record_with_a_zero_status_is_unknown() -> Result<()> {
     let mut record = base_record();
-    set(&mut record, "outcome", json!("failure"));
-    set(&mut record, "classification", json!("admission-starved"));
-    set(&mut record, "compiling_lines", json!(0));
-    set(&mut record, "artefacts_observed", json!(0));
-    set(&mut record, "artefacts_completed", json!(0));
+    set(&mut record, "outcome", json!("failure"))?;
+    set(&mut record, "classification", json!("admission-starved"))?;
+    set(&mut record, "compiling_lines", json!(0))?;
+    set(&mut record, "artefacts_observed", json!(0))?;
+    set(&mut record, "artefacts_completed", json!(0))?;
 
     let text = summarise(&fixed(&record, "0"))?;
 
@@ -193,13 +198,13 @@ fn a_failure_record_with_a_zero_status_is_unknown() -> Result<()> {
 #[test]
 fn a_running_record_with_a_zero_status_is_unknown() -> Result<()> {
     let mut record = base_record();
-    set(&mut record, "phase", json!("running"));
-    set(&mut record, "outcome", Value::Null);
-    set(&mut record, "classification", json!("admission-starved"));
-    set(&mut record, "exit_status", Value::Null);
-    set(&mut record, "compiling_lines", json!(0));
-    set(&mut record, "artefacts_observed", json!(0));
-    set(&mut record, "artefacts_completed", json!(0));
+    set(&mut record, "phase", json!("running"))?;
+    set(&mut record, "outcome", Value::Null)?;
+    set(&mut record, "classification", json!("admission-starved"))?;
+    set(&mut record, "exit_status", Value::Null)?;
+    set(&mut record, "compiling_lines", json!(0))?;
+    set(&mut record, "artefacts_observed", json!(0))?;
+    set(&mut record, "artefacts_completed", json!(0))?;
 
     let text = summarise(&fixed(&record, "0"))?;
 
@@ -224,12 +229,12 @@ struct ObservationCase<'a> {
 fn observation_for(case: &ObservationCase<'_>) -> Result<String> {
     let mut record = base_record();
     if let Some(outcome) = case.outcome {
-        set(&mut record, "outcome", json!(outcome));
+        set(&mut record, "outcome", json!(outcome))?;
     }
-    set(&mut record, "classification", json!(case.classification));
-    set(&mut record, "compiling_lines", json!(0));
-    set(&mut record, "artefacts_observed", json!(300));
-    set(&mut record, "artefacts_completed", json!(0));
+    set(&mut record, "classification", json!(case.classification))?;
+    set(&mut record, "compiling_lines", json!(0))?;
+    set(&mut record, "artefacts_observed", json!(300))?;
+    set(&mut record, "artefacts_completed", json!(0))?;
     summarise(&fixed(&record, case.status))
 }
 
@@ -276,14 +281,14 @@ fn assert_malformed(record: &Value) -> Result<()> {
 #[test]
 fn a_wrong_schema_is_malformed() -> Result<()> {
     let mut record = base_record();
-    set(&mut record, "schema", json!("netsuke.kani-prewarm/2"));
+    set(&mut record, "schema", json!("netsuke.kani-prewarm/2"))?;
     assert_malformed(&record)
 }
 
 #[test]
 fn a_quoted_number_is_malformed() -> Result<()> {
     let mut record = base_record();
-    set(&mut record, "compiling_lines", json!("0"));
+    set(&mut record, "compiling_lines", json!("0"))?;
     assert_malformed(&record)
 }
 
@@ -311,14 +316,14 @@ fn a_missing_record_is_unavailable() -> Result<()> {
 #[test]
 fn the_staleness_boundary_is_exclusive_at_three_hundred_seconds() -> Result<()> {
     let mut record = base_record();
-    set(&mut record, "phase", json!("running"));
-    set(&mut record, "outcome", Value::Null);
-    set(&mut record, "classification", json!("no-progress-observed"));
-    set(&mut record, "exit_status", Value::Null);
-    set(&mut record, "compiling_lines", json!(0));
-    set(&mut record, "artefacts_observed", json!(0));
-    set(&mut record, "artefacts_completed", json!(0));
-    set(&mut record, "updated_unix_seconds", json!(FIXED_NOW - 300));
+    set(&mut record, "phase", json!("running"))?;
+    set(&mut record, "outcome", Value::Null)?;
+    set(&mut record, "classification", json!("no-progress-observed"))?;
+    set(&mut record, "exit_status", Value::Null)?;
+    set(&mut record, "compiling_lines", json!(0))?;
+    set(&mut record, "artefacts_observed", json!(0))?;
+    set(&mut record, "artefacts_completed", json!(0))?;
+    set(&mut record, "updated_unix_seconds", json!(FIXED_NOW - 300))?;
 
     let fresh = summarise(&fixed(&record, "100"))?;
     ensure!(
@@ -327,7 +332,7 @@ fn the_staleness_boundary_is_exclusive_at_three_hundred_seconds() -> Result<()> 
     );
 
     let mut stale = record;
-    set(&mut stale, "updated_unix_seconds", json!(FIXED_NOW - 301));
+    set(&mut stale, "updated_unix_seconds", json!(FIXED_NOW - 301))?;
     let stale = summarise(&fixed(&stale, "100"))?;
     ensure!(
         stale.contains("record=unavailable reason=stale"),
@@ -339,13 +344,13 @@ fn the_staleness_boundary_is_exclusive_at_three_hundred_seconds() -> Result<()> 
 #[test]
 fn a_failed_clock_read_is_reported() -> Result<()> {
     let mut record = base_record();
-    set(&mut record, "phase", json!("running"));
-    set(&mut record, "outcome", Value::Null);
-    set(&mut record, "classification", json!("no-progress-observed"));
-    set(&mut record, "exit_status", Value::Null);
-    set(&mut record, "compiling_lines", json!(0));
-    set(&mut record, "artefacts_observed", json!(0));
-    set(&mut record, "artefacts_completed", json!(0));
+    set(&mut record, "phase", json!("running"))?;
+    set(&mut record, "outcome", Value::Null)?;
+    set(&mut record, "classification", json!("no-progress-observed"))?;
+    set(&mut record, "exit_status", Value::Null)?;
+    set(&mut record, "compiling_lines", json!(0))?;
+    set(&mut record, "artefacts_observed", json!(0))?;
+    set(&mut record, "artefacts_completed", json!(0))?;
 
     let text = serde_json::to_string_pretty(&record).context("render the fixture record")?;
     let (sandbox, path) = sandbox_with_record(&text)?;
