@@ -68,12 +68,11 @@ impl Read for ScriptedReader {
                 }
                 Ok(take)
             }
-            Some(Script::Eof) => Ok(0),
+            Some(Script::Eof) | None => Ok(0),
             Some(Script::Interrupted) => {
                 Err(io::Error::new(io::ErrorKind::Interrupted, "interrupted"))
             }
             Some(Script::Failed(message)) => Err(io::Error::other(message)),
-            None => Ok(0),
         }
     }
 }
