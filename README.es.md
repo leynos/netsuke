@@ -143,6 +143,40 @@ comandos, entorno, glob y red.
 
 ______________________________________________________________________
 
+## Netsukefiles del mundo real
+
+Los canarios de admisión de versiones de Netsuke son tres repositorios
+downstream mantenidos cuyos propios manifiestos `Netsukefile` ejecutan
+verdaderas puertas de calidad. Muestran a Netsuke orquestando flujos de trabajo
+existentes de Rust, Python, documentación y multiplataforma, no solo
+manifiestos sintéticos pequeños.
+
+| Ejemplo downstream | Manifiesto fijado                                                                                                      | Qué demuestra                                                                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repovec Appliance  | [`Netsukefile`](https://github.com/leynos/repovec-appliance/blob/e8f9d709a53f504344230ef52298aeb20b5b7721/Netsukefile) | Agregado `all` serial; formato, linting y pruebas en todo el espacio de trabajo; creación del paquete `repovec-core` sin la compilación de verificación de Cargo |
+| MXD                | [`Netsukefile`](https://github.com/leynos/mxd/blob/737048017901868a885ae23dcd4c0473242eb765/Netsukefile)               | Carriles PostgreSQL, SQLite y `wireframe-only` seleccionados por `MXD_BACKEND`, sin interferencia entre carriles de características                              |
+| OrthoConfig        | [`Netsukefile`](https://github.com/leynos/ortho-config/blob/2e5c291a53720057d539fb4773efdbf25232f59f/Netsukefile)      | Puertas combinadas de Rust, Python, Markdown y configuración generada, incluida la validación nativa en Windows y PowerShell                                     |
+
+Los enlaces fijan cada manifiesto a la revisión que ejecuta su canario, no a la
+rama predeterminada actual del repositorio. El documento de
+[canarios de migración para la admisión de versiones](docs/release-admission-canaries.md)
+explica las revisiones fijadas, cómo ejecutar los canarios, sus límites de
+migración deliberados y su relación con la admisión de versiones
+([#598](https://github.com/leynos/netsuke/issues/598), [PR #780](https://github.com/leynos/netsuke/pull/780)).
+
+En las solicitudes de extracción, los mismos canarios solo se ejecutan cuando
+la solicitud se marca como lista para revisión o se reabre. Son comprobaciones
+orientativas que nunca bloquean una fusión, por lo que un trabajo de canario
+individual puede fallar mientras el flujo de trabajo agregado informa éxito. La
+publicación es fail-closed: una versión solo se admite cuando todos los
+canarios pasaron en el commit de la versión. Estos manifiestos son
+ilustraciones mantenidas de orquestación real, no evidencia de que una
+ejecución concreta esté en verde; el comportamiento de las comprobaciones
+orientativas se describe en la
+[investigación de CI](https://github.com/leynos/netsuke/issues/1248).
+
+______________________________________________________________________
+
 ## Qué funciona hoy
 
 El compilador de sistemas de construcción principal de Netsuke v0.1.0-beta4

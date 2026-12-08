@@ -124,9 +124,12 @@ the canary branch and a new pin, as the current pins record.
 
 - **Repovec Appliance** runs `all`, a serial aggregate action over
   `check-fmt`, `lint`, `test`, and `package` with `dependency_order: serial`.
-  Every gate selects the complete workspace with `--workspace`,
-  `--all-targets`, and `--all-features` where the command accepts them, and
-  every compiling gate denies warnings through its recipe. Whitaker runs
+  Formatting and tests select the complete workspace, and the compiling gates
+  deny warnings through their recipes. The `lint` gate runs
+  `cargo doc --no-deps --workspace` with default features, then Clippy and
+  Whitaker over the complete workspace with `--all-targets --all-features`. The
+  `package` gate creates the `repovec-core` package with
+  `cargo package -p repovec-core --allow-dirty --no-verify`. Whitaker runs
   unconditionally.
 - **MXD** runs one matrix row per feature lane. `MXD_BACKEND` selects the lane,
   and the `Netsukefile` declares `lint` and `test` once per lane with a
@@ -240,7 +243,8 @@ retained boundaries in more detail.
    `git push origin refs/tags/netsuke-canary/<commit>`. Keep the old pin's tag
    until no release or rehearsal names it.
 3. Update the commit in every matrix row for that repository in
-   `.github/workflows/release.yml`, and in the table above.
+   `.github/workflows/release.yml`, in the table above, and in the matching
+   `Netsukefile` link in `README.md` and its six translated editions.
 4. Open the pin change as a pull request and mark it ready for review: its
    dry run then runs every canary against it without publishing.
 
