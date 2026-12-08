@@ -206,12 +206,12 @@ impl KeyBudget {
     /// catalogue can select a plural form. A limit wider than `usize` is not
     /// representable in the message but is still refused rather than admitted.
     fn refusal(&self, key: &'static str, limit: u64) -> Error {
-        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let numeric_limit = usize::try_from(limit).unwrap_or(usize::MAX);
         Error::new(
             ErrorKind::InvalidOperation,
             localization::message(key)
                 .with_arg("filter", self.filter.name())
-                .with_count("limit", limit)
+                .with_count("limit", numeric_limit)
                 .to_string(),
         )
     }
