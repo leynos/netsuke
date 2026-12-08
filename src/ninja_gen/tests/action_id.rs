@@ -156,6 +156,7 @@ fn unused_executable_action_identifiers_are_accepted() -> Result<()> {
 /// Reject an executable action keyed `phony` from both generation entry points.
 #[test]
 fn executable_phony_action_identifiers_are_rejected() -> Result<()> {
+    let _lock = test_support::localizer_test_lock().expect("localizer test lock must be available");
     let _localizer = set_localizer_for_tests(Arc::from(build_localizer(Some("en-GB"))));
     let graph = graph_with_action_id("phony")?;
     let expected_message =
