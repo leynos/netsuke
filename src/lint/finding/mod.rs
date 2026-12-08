@@ -15,6 +15,11 @@ use super::severity::Severity;
 pub enum Location {
     /// A byte range in the manifest source.
     Span(Span),
+    /// A manifest-wide notice anchored at a byte range.
+    ///
+    /// The span is a reporting and ordering anchor, not a declaration: a
+    /// node-scoped suppression must not silence the finding.
+    Global(Span),
     /// A manifest identifier, used when no span could be resolved.
     Symbol(String),
 }
@@ -74,11 +79,31 @@ impl Finding {
         Self::new(meta, severity, message, Location::Symbol(symbol.into()))
     }
 
+    /// Build a manifest-wide finding anchored at `span`.
+    ///
+    /// A node-scoped suppression directive does not reach a global finding;
+    /// only the file-scoped `netsuke-lint-file` directive can silence it.
+    #[must_use]
+    pub fn global(
+        meta: &'static RuleMeta,
+        severity: Severity,
+        message: impl Into<String>,
+        span: Span,
+    ) -> Self {
+        Self::new(meta, severity, message, Location::Global(span))
+    }
+
+    /// Report whether this finding applies to the whole manifest.
+    #[must_use]
+    pub const fn is_global(&self) -> bool {
+        matches!(&self.location, Location::Global(_))
+    }
+
     /// Report the span this finding is anchored at, when it has one.
     #[must_use]
     pub const fn span(&self) -> Option<Span> {
         match &self.location {
-            Location::Span(span) => Some(*span),
+            Location::Span(span) | Location::Global(span) => Some(*span),
             Location::Symbol(_) => None,
         }
     }
@@ -93,7 +118,7 @@ impl Finding {
     #[must_use]
     pub const fn sort_key(&self) -> (usize, usize, &str, &str, &str) {
         let (rank, offset, symbol) = match &self.location {
-            Location::Span(span) => (0, span.start, ""),
+            Location::Span(span) | Location::Global(span) => (0, span.start, ""),
             Location::Symbol(symbol) => (1, 0, symbol.as_str()),
         };
         (rank, offset, symbol, self.meta.name, self.message.as_str())
@@ -110,7 +135,7 @@ impl Finding {
     #[must_use]
     pub fn display_message(&self) -> String {
         match &self.location {
-            Location::Span(_) => self.message.clone(),
+            Location::Span(_) | Location::Global(_) => self.message.clone(),
             Location::Symbol(symbol) => format!("{symbol}: {}", self.message),
         }
     }

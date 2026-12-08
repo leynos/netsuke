@@ -135,9 +135,11 @@ every action and target that resolves to the same text. A cumulative scanning
 budget bounds the matching, the path bytes and diagnostic text replayed into
 findings, and the targets visited; when the budget is exhausted the rule
 reports that analysis stopped instead of continuing. The notice is anchored at
-the document start so a bounded report keeps it. The budget covers this rule's
-recipe matching and match replay only. Manifest expansion, graph lowering,
-dependency traversal, and every other rule have their own costs.
+the document start so a bounded report keeps it, and it is a global finding:
+node-scoped suppression directives cannot hide it, while the file-scoped
+`netsuke-lint-file` directive still can. The budget covers this rule's recipe
+matching and match replay only. Manifest expansion, graph lowering, dependency
+traversal, and every other rule have their own costs.
 
 ## Caching
 

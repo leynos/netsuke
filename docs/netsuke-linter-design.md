@@ -661,8 +661,10 @@ budget bounds the bytes one check may scan, the bytes of matched paths it may
 replay into findings, and the labels and message text it stores; a refusal
 stops further target visits. When the budget is exhausted, the rule anchors an
 incomplete-analysis notice at the document start, so a bounded report cannot
-drop it, rather than continuing. The budget covers that rule's matching and
-replay only: manifest expansion, graph lowering, dependency traversal, and
+drop it, rather than continuing. The notice is a global finding: node-scoped
+suppression directives cannot hide it, while the file-scoped
+`netsuke-lint-file` directive still can. The budget covers that rule's matching
+and replay only: manifest expansion, graph lowering, dependency traversal, and
 every other rule have their own costs.
 
 ## 13. Rejected alternatives

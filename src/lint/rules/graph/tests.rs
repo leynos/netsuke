@@ -281,6 +281,12 @@ fn undeclared_target_input_reports_an_exhausted_scan_budget() {
         Some(0),
         "the incomplete notice should be anchored at the document start"
     );
+    assert!(
+        findings
+            .first()
+            .is_some_and(crate::lint::Finding::is_global),
+        "the incomplete notice should be manifest-wide"
+    );
 }
 
 /// Lower `yaml` into the artefacts the graph rule reads.

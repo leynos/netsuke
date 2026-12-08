@@ -247,6 +247,15 @@ impl<'a> FindingSink<'a> {
             .push(Finding::spanned(self.meta, self.severity, message, span));
     }
 
+    /// Report a manifest-wide finding anchored at `span`.
+    ///
+    /// The anchor orders the finding in the output; a node-scoped suppression
+    /// directive does not silence it.
+    pub fn at_global(&mut self, span: Span, message: impl Into<String>) {
+        self.findings
+            .push(Finding::global(self.meta, self.severity, message, span));
+    }
+
     /// Report a finding that could not be resolved to a source span.
     ///
     /// `location` names the target, action, or rule the finding concerns, so

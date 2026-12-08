@@ -106,7 +106,8 @@ fn check_targets<'graph>(
     if scans.is_incomplete() {
         // Anchor at the document start so the report limit cannot drop the
         // notice behind later findings; a detached finding would sort last.
-        sink.at(
+        // As a global finding it is also exempt from node-scoped suppression.
+        sink.at_global(
             Span::new(0, 0),
             concat!(
                 "recipe analysis stopped at the lint scan budget; targets not ",

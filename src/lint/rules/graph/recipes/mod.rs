@@ -92,7 +92,10 @@ pub(super) struct RecipeScans<'graph> {
     /// Remaining scanning work.
     budget: Budget,
     /// Action identifier to the analysis index it resolved to.
-    actions: HashMap<&'graph str, usize>,
+    ///
+    /// `None` records that a lookup or scan was refused, so later targets do
+    /// not repeat the work.
+    actions: HashMap<&'graph str, Option<usize>>,
     /// One analysis per distinct recipe text, in first-seen order.
     analyses: Vec<RecipeAnalysis<'graph>>,
     /// Analysis indices grouped by recipe-text fingerprint.
@@ -132,11 +135,14 @@ impl<'graph> RecipeScans<'graph> {
         manifest: &'graph NetsukeManifest,
         action_id: &'graph str,
     ) -> &[&'graph str] {
-        let index = self
+        let resolved = self
             .actions
             .get(action_id)
             .copied()
             .unwrap_or_else(|| self.analysis_for(graph, manifest, action_id));
+        let Some(index) = resolved else {
+            return &[];
+        };
         let Some(analysis) = self.analyses.get(index) else {
             return &[];
         };
@@ -153,24 +159,42 @@ impl<'graph> RecipeScans<'graph> {
     }
 
     /// Resolve, deduplicate, and analyse one action's recipe text.
+    ///
+    /// The lookup itself hashes the resolved text and may compare it against a
+    /// cached analysis, so it is charged before it runs. Without that charge,
+    /// many differently described actions delegating to one long recipe could
+    /// repeat the work without consuming the budget.
     fn analysis_for(
         &mut self,
         graph: &'graph BuildGraph,
         manifest: &'graph NetsukeManifest,
         action_id: &'graph str,
-    ) -> usize {
+    ) -> Option<usize> {
+        if self.budget.is_exhausted() {
+            self.actions.insert(action_id, None);
+            return None;
+        }
         let source = RecipeSource {
             graph,
             manifest,
             action_id,
         };
         let texts = recipe_texts(&source);
+        // One pass to fingerprint and, on a hit, one to compare the texts.
+        let lookup_cost = texts
+            .iter()
+            .fold(0usize, |total, text| total.saturating_add(text.len()))
+            .saturating_mul(2);
+        if !self.budget.charge(lookup_cost) {
+            self.actions.insert(action_id, None);
+            return None;
+        }
         let fingerprint = recipe_fingerprint(&texts);
         let index = self
             .cached(&texts, fingerprint)
             .unwrap_or_else(|| self.analyse(texts, fingerprint));
-        self.actions.insert(action_id, index);
-        index
+        self.actions.insert(action_id, Some(index));
+        Some(index)
     }
 
     /// Find an existing analysis whose resolved texts equal `texts`.

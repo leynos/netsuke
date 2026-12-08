@@ -62,6 +62,61 @@ fn output_charges_consume_the_budget() {
     );
 }
 
+/// Repeated lookups of one long recipe are charged before they run.
+#[test]
+fn repeated_recipe_lookups_consume_the_budget() {
+    let command = format!("true {}", "x".repeat(64));
+    let yaml = format!(
+        concat!(
+            "netsuke_version: \"1.0.0\"\n",
+            "rules:\n",
+            "  - name: base\n",
+            "    command: \"{}\"\n",
+            "  - name: first\n",
+            "    description: First\n",
+            "    rule: base\n",
+            "  - name: second\n",
+            "    description: Second\n",
+            "    rule: base\n",
+            "targets:\n",
+            "  - name: one.txt\n",
+            "    rule: first\n",
+            "  - name: two.txt\n",
+            "    rule: second\n",
+        ),
+        command
+    );
+    let (manifest, graph) = lowered(&yaml);
+    let outputs = super::super::file_outputs(&graph);
+    let first = super::super::primary_edge(&graph, Some(&"one.txt".to_owned()))
+        .expect("the first target should lower to an edge");
+    let second = super::super::primary_edge(&graph, Some(&"two.txt".to_owned()))
+        .expect("the second target should lower to an edge");
+    // Two lookups and one scan fit exactly; the second lookup is refused.
+    let limit = command.len().saturating_mul(4);
+    let mut scans = RecipeScans::with_limit(&outputs, limit);
+    let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
+    assert!(
+        referenced.is_empty(),
+        "the fixture recipe names no output, got {referenced:?}"
+    );
+    assert_eq!(scans.scan_count(), 1, "the first action should be scanned");
+    assert!(
+        !scans.is_incomplete(),
+        "the first lookup and scan should fit"
+    );
+    let refused = scans.referenced(&graph, &manifest, second.action_id.as_str());
+    assert!(
+        refused.is_empty(),
+        "the refused lookup should return nothing, got {refused:?}"
+    );
+    assert!(
+        scans.is_incomplete(),
+        "the second lookup should exhaust the budget"
+    );
+    assert_eq!(scans.scan_count(), 1, "the refused lookup should not scan");
+}
+
 /// The reported amplification trigger: three targets share one action, so the
 /// recipe must be scanned once rather than once per target-and-output pair.
 #[test]
@@ -185,7 +240,7 @@ fn undeclared_target_input_charges_replay_by_path_bytes() {
     );
 }
 
-/// Once the budget refuses a scan, later targets are not visited.
+/// Once the budget refuses a recipe, later targets are not visited.
 #[test]
 fn undeclared_target_input_stops_after_a_budget_refusal() {
     let yaml = concat!(
@@ -202,7 +257,26 @@ fn undeclared_target_input_stops_after_a_budget_refusal() {
     let document = crate::lint::document::Document::parse(yaml.to_owned())
         .expect("fixture source should index");
     let outputs = super::super::file_outputs(&graph);
-    let mut scans = RecipeScans::with_limit(&outputs, 0);
+    let first = super::super::primary_edge(&graph, Some(&"build/main.o".to_owned()))
+        .expect("the first target should lower to an edge");
+    let action = graph
+        .actions
+        .get(&first.action_id)
+        .expect("the first action should exist");
+    let text = match &action.recipe {
+        crate::ast::Recipe::Command { command, .. } => command
+            .as_single()
+            .expect("the fixture action should name one command"),
+        _ => panic!("the fixture action should hold a command"),
+    };
+    // Admit the first action's lookup, scan, and replay only; the next lookup
+    // is refused.
+    let limit = text
+        .len()
+        .saturating_mul(4)
+        .saturating_add("build/main.o".len())
+        .saturating_add(1);
+    let mut scans = RecipeScans::with_limit(&outputs, limit);
     let rule = super::super::UndeclaredTargetInput;
     let mut findings = Vec::new();
     let mut sink = crate::lint::rule::FindingSink::new(
@@ -219,7 +293,7 @@ fn undeclared_target_input_stops_after_a_budget_refusal() {
     assert_eq!(
         scans.scan_count(),
         1,
-        "only the first recipe should be attempted before the loop stops"
+        "only the first recipe should be scanned before the loop stops"
     );
     assert!(scans.is_incomplete(), "the refusal should be recorded");
 }
