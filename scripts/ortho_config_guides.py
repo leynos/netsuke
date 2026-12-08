@@ -30,7 +30,6 @@ import pathlib
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - the boundary is deliberate.
 import sys
 import tempfile
-import typing as typ
 
 from ortho_config_guide_links import generate_copy
 from ortho_config_guide_manifest import (
@@ -40,12 +39,11 @@ from ortho_config_guide_manifest import (
     load_manifest,
 )
 
-if typ.TYPE_CHECKING:
-    import collections.abc as cabc
-
 #: Formatter pinned by the repository's `check-fmt` gate.
 MDFIX = "mdtablefix"
 MDFIX_OPTIONS = ("--wrap", "--renumber", "--breaks", "--ellipsis", "--fences")
+#: A hung formatter must not hold a gate open indefinitely.
+FORMAT_TIMEOUT_SECONDS = 300
 
 
 def file_sha256(path: pathlib.Path) -> str:
@@ -98,7 +96,7 @@ def _ensure_generated_path(manifest: Manifest, destination: pathlib.Path) -> Non
             raise GuideError(detail)
 
 
-def format_paths(paths: cabc.Sequence[pathlib.Path]) -> None:
+def format_paths(paths: list[pathlib.Path]) -> None:
     """Run the repository's pinned Markdown formatter over ``paths``.
 
     Raises
@@ -118,10 +116,17 @@ def format_paths(paths: cabc.Sequence[pathlib.Path]) -> None:
         # The argv is composed from repository-owned paths only, so no
         # untrusted input reaches the child process.
         result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - shell is False.
-            command, capture_output=True, text=True, check=False
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=FORMAT_TIMEOUT_SECONDS,
         )
     except OSError as error:
         detail = f"cannot run {MDFIX}: {error}; install mdtablefix 0.6.0 or later"
+        raise GuideError(detail) from error
+    except subprocess.TimeoutExpired as error:
+        detail = f"{MDFIX} did not finish within {FORMAT_TIMEOUT_SECONDS} seconds"
         raise GuideError(detail) from error
     if result.returncode != 0:
         detail = f"{MDFIX} failed:\n{result.stderr}"
@@ -131,13 +136,28 @@ def format_paths(paths: cabc.Sequence[pathlib.Path]) -> None:
 def _stage_guides(
     manifest: Manifest, directory: pathlib.Path
 ) -> dict[pathlib.Path, pathlib.Path]:
-    """Write raw generated content into ``directory`` and return staged paths."""
+    """Write raw generated content into ``directory`` and return staged paths.
+
+    Returns
+    -------
+    dict[pathlib.Path, pathlib.Path]
+        Final destination to staged file mapping.
+
+    Raises
+    ------
+    GuideError
+        If a staged copy cannot be written.
+    """
     staged: dict[pathlib.Path, pathlib.Path] = {}
     for guide in manifest.guides:
         destination = manifest.root / guide.generated
         _ensure_generated_path(manifest, destination)
         path = directory / pathlib.PurePosixPath(guide.generated).name
-        path.write_text(generate_copy(guide, manifest), encoding="utf-8")
+        try:
+            path.write_text(generate_copy(guide, manifest), encoding="utf-8")
+        except OSError as error:
+            detail = f"cannot stage {guide.generated}: {error}"
+            raise GuideError(detail) from error
         staged[destination] = path
     return staged
 
@@ -152,6 +172,12 @@ def write_guides(manifest: Manifest) -> tuple[pathlib.Path, ...]:
     -------
     tuple[pathlib.Path, ...]
         Absolute paths of the files written.
+
+    Raises
+    ------
+    GuideError
+        If generation fails, a destination is refused, formatting fails, or a
+        pristine digest changed.
     """
     with tempfile.TemporaryDirectory(
         prefix="ortho-config-guides-", dir=manifest.root
@@ -160,8 +186,12 @@ def write_guides(manifest: Manifest) -> tuple[pathlib.Path, ...]:
         format_paths(list(staged.values()))
         verify_pristine(manifest)
         for destination, path in staged.items():
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            path.replace(destination)
+            try:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                path.replace(destination)
+            except OSError as error:
+                detail = f"cannot write {destination}: {error}"
+                raise GuideError(detail) from error
     return tuple(staged)
 
 
@@ -200,8 +230,12 @@ def check(manifest: Manifest) -> None:
                     f"{guide.generated}: missing; run `make ortho-config-guides`"
                 )
                 continue
-            actual = destination.read_text(encoding="utf-8")
-            expected = staged[destination].read_text(encoding="utf-8")
+            try:
+                actual = destination.read_text(encoding="utf-8")
+                expected = staged[destination].read_text(encoding="utf-8")
+            except OSError as error:
+                problems.append(f"{guide.generated}: cannot be read: {error}")
+                continue
             if actual != expected:
                 line = _first_difference(actual, expected)
                 problems.append(
@@ -238,7 +272,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: cabc.Sequence[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Run the requested generation or verification mode."""
     args = _build_parser().parse_args(argv)
     try:

@@ -43,15 +43,12 @@ class UpstreamDestination:
 
     Attributes
     ----------
-    link
-        Relative destination exactly as it appears in the imported guide.
     path
         Repository-relative path of the target in the upstream repository.
     kind
         Whether the target is a file or a directory.
     """
 
-    link: str
     path: str
     kind: LinkKind
 
@@ -308,7 +305,7 @@ def _load_destinations(
         if link in destinations:
             detail = f"{item_context}: duplicate link {link!r}"
             raise GuideError(detail)
-        destinations[link] = UpstreamDestination(link=link, path=path, kind=kind)
+        destinations[link] = UpstreamDestination(path=path, kind=kind)
     return destinations
 
 

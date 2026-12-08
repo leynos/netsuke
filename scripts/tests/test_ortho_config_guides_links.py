@@ -225,7 +225,7 @@ def test_every_relative_link_resolves(name: str) -> None:
 
 @pytest.mark.parametrize("name", GENERATED_FILES)
 def test_expected_local_targets(name: str) -> None:
-    """The local destination set matches the hand-written expectation."""
+    """The local destination set matches the handwritten expectation."""
     targets = _relative_targets((GUIDE_DIRECTORY / name).read_text(encoding="utf-8"))
     assert targets == EXPECTED_LOCAL_TARGETS[name], (
         f"{name}: local destination set changed"
