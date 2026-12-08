@@ -135,6 +135,18 @@ impl KeyBudget {
         }
     }
 
+    /// Return the occurrences charged so far.
+    #[cfg(test)]
+    pub(super) const fn occurrences(&self) -> u64 {
+        self.occurrences
+    }
+
+    /// Return the string and byte payload charged so far.
+    #[cfg(test)]
+    pub(super) const fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
     /// Validate `value` before a native hash operation reads it.
     ///
     /// # Errors
@@ -262,6 +274,9 @@ fn walk(value: &Value, depth: u32, budget: &mut KeyBudget) -> Result<(), Error> 
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod proptests;
 
 #[cfg(test)]
 mod tests;
