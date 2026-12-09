@@ -27,11 +27,11 @@ TREE = "https://github.com/leynos/ortho-config/tree"
 FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
 LINK_PATTERN = re.compile(
     r"!?\[[^\]]*\]\(\s*(?P<target><[^>]*>|[^)\s]+)"
-    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
+    r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*\)"
 )
 REFERENCE_PATTERN = re.compile(
     r"^ {0,3}\[[^\]]+\]:\s*(?P<target>\S+)"
-    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*$"
+    r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*$"
 )
 INLINE_CODE_PATTERN = re.compile(r"(`+)[^`]*?\1")
 UPSTREAM_PATTERN = re.compile(
@@ -190,10 +190,19 @@ def _slug(heading: str) -> str:
 
 
 def _anchors(text: str) -> set[str]:
-    """Return the GitHub anchors declared by one document."""
+    """Return the GitHub anchors declared outside fenced code."""
     counts: dict[str, int] = {}
     anchors: set[str] = set()
+    fence_run: str | None = None
     for line in text.splitlines():
+        if fence_run is not None:
+            if _closes_fence(line, fence_run):
+                fence_run = None
+            continue
+        fence = FENCE_PATTERN.match(line)
+        if fence is not None:
+            fence_run = fence.group("run")
+            continue
         match = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
         if match is None:
             continue
@@ -234,6 +243,14 @@ def test_every_relative_link_resolves(name: str) -> None:
         if fragment:
             anchors = _anchors(destination.read_text(encoding="utf-8"))
             assert fragment in anchors, f"{name}: missing anchor {target}"
+
+
+def test_anchor_collector_ignores_fenced_code() -> None:
+    """Headings inside fenced code are not anchors."""
+    text = "# Real\n\n```\n# Fake\n```\n\n## Also real\n"
+    assert _anchors(text) == {"real", "also-real"}, (
+        "a fenced heading was counted as an anchor"
+    )
 
 
 @pytest.mark.parametrize("name", GENERATED_FILES)

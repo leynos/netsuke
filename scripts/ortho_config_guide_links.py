@@ -20,11 +20,11 @@ SCHEME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
 INLINE_LINK_PATTERN = re.compile(
     r"(?P<prefix>!?\[[^\]]*\]\()(?P<target>[^)\s]+)"
-    r"(?P<suffix>(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\))"
+    r"(?P<suffix>(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\))"
 )
 REFERENCE_PATTERN = re.compile(
     r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)"
-    r"(?P<suffix>(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*)$"
+    r"(?P<suffix>(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*)$"
 )
 INLINE_CODE_PATTERN = re.compile(r"(?P<ticks>`+)(?P<body>[^`]*?)(?P=ticks)")
 HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->")
