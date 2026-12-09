@@ -173,7 +173,7 @@ def quoted_fence_step(
     """Return the fence state after ``line`` with its quote depth and content.
 
     The markers are stripped first so a fence that sits inside a block quote
-    is recognised. An open fence closes only on a line whose own
+    is recognized. An open fence closes only on a line whose own
     (marker-stripped) content is a closing run of the same character and
     length, so other quoted content cannot end it.
 
