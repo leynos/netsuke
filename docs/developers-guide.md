@@ -9866,6 +9866,46 @@ compile error under denied warnings. Then re-validate the regenerated file by
 applying the patch, confirming the patched tree compiles, and watching the
 harness fail under the mutation before committing.
 
+### Observer units and seams
+
+`tests/kani_mutation_evidence_tests/prewarm_observer/` separates the observer
+by responsibility. `run_observed` is the entry point: it samples the target,
+spawns the unchanged Kani command with both streams piped, starts the readers
+and the publisher, waits for the child, and builds the final record.
+
+- `artefacts` samples `deps` files and counts completion from each file's
+  modification time relative to the run start.
+- `capture` assembles bounded lines, recognizes admission, lock, and
+  `Compiling` markers, and counts oversized lines.
+- `config` gathers timing, paths, and the injected environment reader.
+- `failure` formats the retained output for a failed compile.
+- `heartbeat` traces the bounded liveness event.
+- `publish` owns record construction and persistence and returns every
+  publication error.
+- `readers` owns the reader threads, the shared stream health, and the bounded
+  EOF wait.
+- `record` defines the versioned schema and the observational classifier.
+- `schedule` owns the publication thread and decides that a running-record
+  failure is a warning.
+- `summary` renders the stderr line.
+- `test_support` holds the deterministic clocks and the shared test
+  configuration.
+
+`ObserverConfig` carries the injectable seams. `clock` returns whole Unix
+seconds for the record's timestamps; production installs the system clock.
+`monotonic` returns an `Instant` for the EOF deadline; production installs
+`Instant::now`. The Make harness and the fast tests replace both, and the
+summary script has its own `KANI_PREWARM_NOW` seam. Production leaves all of
+them at their defaults.
+
+The artefact sampling tests use the `fs-set-times` dev-dependency, which is
+already in the dependency graph through `cap-primitives`, to set deterministic
+modification times; naming it directly keeps the test independent of the
+filesystem's timestamp granularity. The summary's optional snapshot needs both
+`timeout` and the configured status command (default `build-limits-status`) and
+is omitted when either is absent. The staleness clock needs `date` unless
+`KANI_PREWARM_NOW` is set.
+
 ### Kani cfg compile-time checks
 
 `tests/kani_cfg_ui_tests.rs` keeps the Cargo-side `cfg(kani)` contract covered

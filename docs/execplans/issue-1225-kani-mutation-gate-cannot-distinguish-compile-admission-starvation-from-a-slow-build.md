@@ -361,6 +361,13 @@ that names starvation.
       `admission_waits_without_depth` and `seconds_since_last_artefact` under
       schema `netsuke.kani-prewarm/2`. The parser, fixtures, documentation, and
       tests were updated together.
+- [x] (2026-12-09) CodeRabbit's review found the property oracle expected
+      `compiling-under-admission-queue` for a successful finish; the classifier
+      correctly returns `unknown` there. The oracle now expects `unknown` for
+      a successful finish, an example test covers that branch, the parser
+      tests cover reordered, duplicate, unknown, and overlong members and a
+      future update, the failure text's truncation notice is tested, and the
+      developers' guide documents the observer units and seams.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
