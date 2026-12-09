@@ -11,9 +11,14 @@ use camino::Utf8PathBuf;
 use rstest::rstest;
 use test_support::fs as test_fs;
 
-use super::{ArtefactRequest, render_and_publish, render_artefact, render_json_result};
+use super::{
+    ArtefactRequest, publish_graph_artefact, render_and_publish, render_artefact,
+    render_json_result,
+};
+use crate::cli::{Cli, Commands, GraphArgs};
 use crate::graph_view::render::ArtifactBudgetError;
 use crate::graph_view::{GraphView, NodeKind, NodeView};
+use crate::result_json;
 
 /// Return an empty view whose DOT document is a fixed small size.
 fn empty_view() -> GraphView {
@@ -23,6 +28,17 @@ fn empty_view() -> GraphView {
         edges: Vec::new(),
         limit: None,
     }
+}
+
+/// Build a CLI that resolves graph output inside `directory`.
+fn cli_for(directory: &Path) -> Result<Cli> {
+    let directory = Utf8PathBuf::from_path_buf(directory.to_path_buf())
+        .map_err(|path| anyhow::anyhow!("temp directory is not UTF-8: {}", path.display()))?;
+    Ok(Cli {
+        directory: Some(directory),
+        command: Some(Commands::Graph(GraphArgs::default())),
+        ..Cli::default()
+    })
 }
 
 /// Return a view whose path needs both DOT and HTML escaping.
@@ -53,22 +69,6 @@ fn assert_budget_refusal(result: Result<String>, limit: usize) {
         ),
         "the refusal must carry the {limit}-byte ceiling: {budget:?}"
     );
-}
-
-/// Render an empty DOT view under `limit` and write it to `path`.
-fn publish_to(path: &Path, limit: usize) -> Result<()> {
-    render_and_publish(
-        ArtefactRequest {
-            view: &empty_view(),
-            html: false,
-            locale: None,
-            limit,
-        },
-        |content| {
-            test_fs::write(path, content)?;
-            Ok(())
-        },
-    )
 }
 
 /// Which renderer a refusal case drives.
@@ -122,6 +122,72 @@ fn render_artefact_escapes_embedded_dot_content() -> Result<()> {
 }
 
 #[test]
+fn render_artefact_admits_exactly_its_rendered_length() -> Result<()> {
+    let full = render_artefact(ArtefactRequest {
+        view: &escaped_view(),
+        html: true,
+        locale: None,
+        limit: 1_048_576,
+    })?;
+    let exact = render_artefact(ArtefactRequest {
+        view: &escaped_view(),
+        html: true,
+        locale: None,
+        limit: full.len(),
+    })?;
+    ensure!(
+        exact == full,
+        "the exact rendered length must be admitted unchanged"
+    );
+    let below = full.len() - 1;
+    assert_budget_refusal(
+        render_artefact(ArtefactRequest {
+            view: &escaped_view(),
+            html: true,
+            locale: None,
+            limit: below,
+        }),
+        below,
+    );
+    Ok(())
+}
+
+#[test]
+fn render_artefact_refuses_inside_escaped_embedded_dot() -> Result<()> {
+    let full = render_artefact(ArtefactRequest {
+        view: &escaped_view(),
+        html: true,
+        locale: None,
+        limit: 1_048_576,
+    })?;
+    let dot_start = full
+        .find("<pre><code>\n")
+        .context("locate the noscript DOT block")?
+        + "<pre><code>\n".len();
+    let dot_end = full
+        .find("</code></pre>")
+        .context("locate the noscript DOT terminator")?;
+    let dot = full
+        .get(dot_start..dot_end)
+        .context("slice the DOT block")?;
+    ensure!(
+        dot.contains("src/a&lt;b&gt;&amp;c.c"),
+        "the DOT block must carry the escaped path: {dot:.120}"
+    );
+    let mid = dot_start + (dot_end - dot_start) / 2;
+    assert_budget_refusal(
+        render_artefact(ArtefactRequest {
+            view: &escaped_view(),
+            html: true,
+            locale: None,
+            limit: mid,
+        }),
+        mid,
+    );
+    Ok(())
+}
+
+#[test]
 fn render_artefact_admits_a_document_within_the_limit() -> Result<()> {
     let dot = render_artefact(ArtefactRequest {
         view: &empty_view(),
@@ -143,6 +209,37 @@ fn render_json_result_refuses_an_undersized_ceiling(#[case] content: Option<&str
     assert_budget_refusal(render_json_result(content, 8), 8);
 }
 
+#[test]
+fn render_json_result_matches_the_unbounded_serializer() -> Result<()> {
+    for content in [Some("graph"), Some("line\n\"quoted\"")] {
+        let bounded = render_json_result(content, 1_048_576)?;
+        let unbounded =
+            result_json::render_result_json("graph", content).context("unbounded JSON")?;
+        ensure!(
+            bounded == unbounded,
+            "the bounded envelope must match the unbounded serializer"
+        );
+        let below = bounded.len() - 1;
+        assert_budget_refusal(render_json_result(content, below), below);
+        ensure!(
+            render_json_result(content, bounded.len())? == bounded,
+            "the exact envelope length must be admitted unchanged"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn render_json_result_refuses_inside_escaped_content() -> Result<()> {
+    let content = "line\n\"quoted\"";
+    let full = render_json_result(Some(content), 1_048_576)?;
+    let marker = "line\\n\\\"quoted\\\"";
+    let position = full.find(marker).context("locate the escaped content")?;
+    let limit = position + 1;
+    assert_budget_refusal(render_json_result(Some(content), limit), limit);
+    Ok(())
+}
+
 #[rstest]
 #[case::absent(false)]
 #[case::preexisting(true)]
@@ -152,7 +249,17 @@ fn render_and_publish_leaves_the_destination_unchanged(#[case] seed: bool) -> Re
     if seed {
         test_fs::write(&path, "original").context("seed the destination")?;
     }
-    let result = publish_to(&path, 8);
+    let cli = cli_for(temp.path())?;
+    let result = publish_graph_artefact(
+        &cli,
+        Some(path.as_path()),
+        ArtefactRequest {
+            view: &empty_view(),
+            html: false,
+            locale: None,
+            limit: 8,
+        },
+    );
     ensure!(
         result.is_err(),
         "an eight-byte ceiling must refuse publication"
@@ -168,6 +275,29 @@ fn render_and_publish_leaves_the_destination_unchanged(#[case] seed: bool) -> Re
             "a refused artefact must not create the destination"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn publish_graph_artefact_writes_an_admitted_file() -> Result<()> {
+    let temp = tempfile::tempdir().context("create publication tempdir")?;
+    let path = temp.path().join("graph.dot");
+    let cli = cli_for(temp.path())?;
+    publish_graph_artefact(
+        &cli,
+        Some(path.as_path()),
+        ArtefactRequest {
+            view: &empty_view(),
+            html: false,
+            locale: None,
+            limit: 4096,
+        },
+    )?;
+    let dot = test_fs::read_to_string(&path).context("read the published file")?;
+    ensure!(
+        dot.starts_with("digraph netsuke {"),
+        "the published file must carry the DOT document"
+    );
     Ok(())
 }
 
