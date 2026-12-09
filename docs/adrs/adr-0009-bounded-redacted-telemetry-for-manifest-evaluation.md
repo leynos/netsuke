@@ -238,7 +238,7 @@ section carries no `Amended by ADR-nnnn` banner; this dated entry is the
 record. This follows the amendment precedent in
 [ADR-0012](adr-0012-bound-dyndep-sidecar-retention.md).
 
-### Amendment 1: macro binding routes and invocation telemetry (2026-12-05)
+### Amendment 1: macro binding routes and invocation telemetry (2026-12-09)
 
 The decision states, at lines 51–55, that macros reached through a template
 import "never reach `make_macro_fn`". That statement is inaccurate: it
@@ -271,7 +271,9 @@ as a same-named global function
   [ADR-0092](adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md)
   records the definition-order limitation. ADR-0092 notes that the `ADR-0090`
   identifier named by the 7.1.3 work remains on its unmerged branch and is
-  absent from this revision.
+  absent from this revision. The plan and the issue named the route
+  `argument_shapes::a_later_import_is_reached_through_the_global`; that module
+  path is also absent, and the implemented test is the `binding_order` one.
   [Roadmap item 7.1.3](../roadmap.md#71-seams-and-loader-options) is the spike
   that raised the limitation, and roadmap 7.1.5 defers order-independent
   binding.
