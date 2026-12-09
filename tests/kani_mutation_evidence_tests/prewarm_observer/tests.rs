@@ -354,3 +354,18 @@ fn a_record_path_is_preserved_verbatim() {
         "a non-empty path must not be trimmed"
     );
 }
+
+#[test]
+fn a_successful_launch_without_completion_is_unknown() {
+    for waits in [0, 3] {
+        assert_eq!(
+            classify(
+                Phase::Finished,
+                Some(Outcome::Success),
+                &evidence((waits, 1, 0, true))
+            ),
+            Classification::Unknown,
+            "a successful launch without completion is unknown with {waits} waits"
+        );
+    }
+}

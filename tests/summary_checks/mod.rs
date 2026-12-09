@@ -7,9 +7,11 @@
 
 use anyhow::{Context, Result, ensure};
 
+use serde_json::{Value, json};
+
 use crate::{
-    FIXED_NOW_TEXT, Invocation, ObservationCase, base_record, observation_for, run_summary,
-    sandbox_with_record,
+    FIXED_NOW, FIXED_NOW_TEXT, Invocation, ObservationCase, base_record, fixed, observation_for,
+    run_summary, sandbox_with_record, set, summarise,
 };
 
 /// Require the summary to reject `text` as malformed.
@@ -61,6 +63,90 @@ fn a_launch_under_waits_observes_the_queue() -> Result<()> {
     ensure!(
         text.contains("observation=compiling-under-admission-queue"),
         "a launch under waits must name the queue observation, got: {text}"
+    );
+    Ok(())
+}
+
+/// Render the base record in the producer's pretty-printed shape.
+fn pretty_base() -> Result<String> {
+    serde_json::to_string_pretty(&base_record()).context("render the fixture record")
+}
+
+#[test]
+fn members_out_of_order_are_malformed() -> Result<()> {
+    let text = pretty_base()?;
+    let broken = text.replace(
+        "  \"phase\": \"finished\",\n  \"outcome\": \"success\",",
+        "  \"outcome\": \"success\",\n  \"phase\": \"finished\",",
+    );
+    ensure!(
+        broken != text,
+        "the fixture must contain phase then outcome"
+    );
+    assert_raw_malformed(&broken)
+}
+
+#[test]
+fn a_duplicate_member_is_malformed() -> Result<()> {
+    let text = pretty_base()?;
+    let broken = text.replace("  \"pid\": 4242,\n", "  \"pid\": 4242,\n  \"pid\": 4242,\n");
+    ensure!(broken != text, "the fixture must contain the pid member");
+    assert_raw_malformed(&broken)
+}
+
+#[test]
+fn an_unknown_member_is_malformed() -> Result<()> {
+    let text = pretty_base()?;
+    let broken = text.replace(
+        "  \"schema\": \"netsuke.kani-prewarm/2\",\n",
+        "  \"schema\": \"netsuke.kani-prewarm/2\",\n  \"extra\": 1,\n",
+    );
+    ensure!(broken != text, "the fixture must open with schema");
+    assert_raw_malformed(&broken)
+}
+
+#[test]
+fn an_overlong_member_line_is_malformed() -> Result<()> {
+    let text = pretty_base()?;
+    let padded = format!(
+        "  \"schema\": \"netsuke.kani-prewarm/2\", {}",
+        " ".repeat(300)
+    );
+    let broken = text.replace("  \"schema\": \"netsuke.kani-prewarm/2\",", &padded);
+    ensure!(broken != text, "the fixture must contain the schema member");
+    assert_raw_malformed(&broken)
+}
+
+#[test]
+fn an_overlong_raw_value_is_malformed() -> Result<()> {
+    let text = pretty_base()?;
+    let long = "x".repeat(210);
+    let broken = text.replace(
+        "  \"classification\": \"compiling\",",
+        &format!("  \"classification\": \"{long}\","),
+    );
+    ensure!(broken != text, "the fixture must contain classification");
+    assert_raw_malformed(&broken)
+}
+
+#[test]
+fn a_future_update_is_stale() -> Result<()> {
+    let mut record = base_record();
+    set(&mut record, "phase", json!("running"))?;
+    set(&mut record, "outcome", Value::Null)?;
+    set(&mut record, "classification", json!("no-progress-observed"))?;
+    set(&mut record, "exit_status", Value::Null)?;
+    set(&mut record, "compiling_lines", json!(0))?;
+    set(&mut record, "artefacts_observed", json!(0))?;
+    set(&mut record, "artefacts_completed", json!(0))?;
+    set(&mut record, "seconds_since_last_artefact", Value::Null)?;
+    set(&mut record, "updated_unix_seconds", json!(FIXED_NOW + 10))?;
+
+    let text = summarise(&fixed(&record, "100"))?;
+
+    ensure!(
+        text.contains("record=unavailable reason=stale"),
+        "a future update must be stale, got: {text}"
     );
     Ok(())
 }

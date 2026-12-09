@@ -117,7 +117,9 @@ proptest! {
         }
         let launch_without_completion = case.compiling > 0 && case.completed == 0;
         if can_classify_progress && launch_without_completion {
-            let expected = if case.waits > 0 {
+            let is_successful_finish =
+                case.phase == Phase::Finished && case.outcome == Some(Outcome::Success);
+            let expected = if case.waits > 0 && !is_successful_finish {
                 Classification::CompilingUnderAdmissionQueue
             } else {
                 Classification::Unknown
