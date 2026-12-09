@@ -132,16 +132,18 @@ fn terminate(child: &mut Child, identifier: u32) -> io::Result<()> {
 }
 
 /// Signal the child's process group, where the platform supports it.
+#[cfg(unix)]
 fn cleanup_group(identifier: u32) {
-    #[cfg(unix)]
     signal_group(identifier);
-    #[cfg(not(unix))]
-    {
-        // No portable process-group operation is available to the test crate
-        // on this platform; the direct child is killed separately.
-        let _ = identifier;
-    }
 }
+
+/// Signal the child's process group, where the platform supports it.
+///
+/// No portable process-group operation is available to the test crate on this
+/// platform; the direct child is killed separately. The function stays `const`
+/// because it has no work to do here, which also keeps it lint-clean.
+#[cfg(not(unix))]
+const fn cleanup_group(_identifier: u32) {}
 
 /// Signal the process group led by `identifier`, if it still exists.
 ///
