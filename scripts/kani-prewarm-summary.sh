@@ -60,10 +60,12 @@ emit() {
 
 # Print a bounded snapshot of the host's admission state at summary time.
 #
-# This is the script's only process execution, and `main` calls it after the
-# record has been parsed, classified, and rendered, so the query path itself
-# stays free of process execution. The command is injectable for tests; the
-# production default probes `build-limits-status`.
+# This is the script's only process execution. It runs after the record path has
+# been resolved, on both available and unavailable outcomes, so a missing,
+# stale, or malformed record still carries the host's current admission state.
+# The parse and classify helpers themselves stay free of process execution. The
+# command is injectable for tests; the production default probes
+# `build-limits-status`.
 #
 # The snapshot is labelled with its provenance because it describes the host
 # now, not the host during the observed run. It is read-only and bounded by

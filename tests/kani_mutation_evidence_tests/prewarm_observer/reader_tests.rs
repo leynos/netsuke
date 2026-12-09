@@ -8,11 +8,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
 
-use super::capture::{
-    Counters, DrainTargets, MAX_LINE_BYTES, StreamCapture, StreamOutcome, drain_stream,
-};
+use super::assemble::{MAX_LINE_BYTES, StreamCapture};
 use super::config::lock;
+use super::drain::{DrainTargets, StreamOutcome, drain_stream};
 use super::readers::{StreamState, wait_for_eof};
+use super::recognise::Counters;
 
 /// A reader that yields its bytes and then fails.
 struct FailingReader {

@@ -8,7 +8,7 @@
 
 use rstest::rstest;
 
-use super::capture::{AdmissionWait, Counters, parse_admission_wait};
+use super::recognise::{AdmissionWait, Counters, parse_admission_wait};
 use super::record::{ArtefactCounts, Classification, Evidence, Outcome, Phase, classify};
 
 /// Build evidence from a compact row.

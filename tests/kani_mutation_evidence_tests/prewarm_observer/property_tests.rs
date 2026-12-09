@@ -8,7 +8,8 @@
 use proptest::prelude::*;
 use proptest::test_runner::FileFailurePersistence;
 
-use super::capture::{CapturedLine, Counters, MAX_LINE_BYTES, StreamCapture};
+use super::assemble::{CapturedLine, MAX_LINE_BYTES, StreamCapture};
+use super::recognise::Counters;
 use super::record::{ArtefactCounts, Classification, Evidence, Outcome, Phase, classify};
 
 /// One generated classifier input.

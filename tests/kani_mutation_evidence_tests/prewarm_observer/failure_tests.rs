@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use anyhow::{Result, ensure};
 
-use super::capture::{RETAINED_BYTES, StreamCapture};
+use super::assemble::{RETAINED_BYTES, StreamCapture};
 use super::config::lock;
 use super::failure::failure_text;
 

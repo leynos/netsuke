@@ -20,7 +20,7 @@ use cap_std::{ambient_authority, fs_utf8::Dir};
 #[cfg(unix)]
 use serde_json::Value;
 
-use super::capture::{CapturedLine, MAX_LINE_BYTES, RETAINED_BYTES, StreamCapture};
+use super::assemble::{CapturedLine, MAX_LINE_BYTES, RETAINED_BYTES, StreamCapture};
 #[cfg(unix)]
 use super::run_observed;
 #[cfg(unix)]

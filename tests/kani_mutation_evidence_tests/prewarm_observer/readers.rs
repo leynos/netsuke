@@ -19,8 +19,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use super::capture::{Counters, DrainTargets, StreamCapture, StreamOutcome, drain_stream};
+use super::assemble::StreamCapture;
 use super::config::lock;
+use super::drain::{DrainTargets, StreamOutcome, drain_stream};
+use super::recognise::Counters;
 
 /// The observer's shared stream state.
 #[derive(Clone)]

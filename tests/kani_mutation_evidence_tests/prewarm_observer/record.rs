@@ -9,10 +9,15 @@
 //! means "no compilation completed and at least one admission wait was
 //! observed", not "admission caused the failure". Incomplete artefact
 //! evidence is `unknown`, never starvation.
+//!
+//! The serialised schema and the classifier are deliberately colocated. The
+//! shell parser validates this exact field order, and classification is a pure
+//! function of the serialised evidence, so a field change and its effect on the
+//! verdict can be reviewed together; the round-trip test pins the consumer.
 
 use serde::Serialize;
 
-use super::capture::Counters;
+use super::recognise::Counters;
 
 /// Versioned schema identifier the parent summary validates.
 ///

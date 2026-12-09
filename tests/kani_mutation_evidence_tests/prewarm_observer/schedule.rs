@@ -16,11 +16,11 @@ use std::thread;
 use std::time::Duration;
 
 use super::artefacts::ArtefactSample;
-use super::capture::Counters;
 use super::config::{ObserverConfig, RunIdentity, lock};
 use super::heartbeat::Heartbeat;
 use super::publish::RecordPublisher;
 use super::readers::StreamState;
+use super::recognise::Counters;
 
 /// A running publication thread and the channel that stops it.
 pub(super) struct Publisher {
@@ -101,8 +101,39 @@ impl PublishState {
     /// Publish one running record, reporting a failure without stopping.
     fn publish_running(&self) {
         let (counters, output_complete) = snapshot_inputs(&self.counters, &self.streams);
-        if let Err(error) = self.publisher.publish_running(counters, output_complete) {
+        let Some(record) = self.record_with_fresh_sample(counters, output_complete) else {
+            return;
+        };
+        if let Err(error) = self.publisher.publish_record(&record) {
             super::warn_stderr("record_publication", &error);
+        }
+    }
+
+    /// Build a running record, falling back to an incomplete sample.
+    ///
+    /// A sampling error is warned about once here and the record is still
+    /// built with an incomplete sample, so the classifier cannot read absence
+    /// from a target it could not open.
+    fn record_with_fresh_sample(
+        &self,
+        counters: Counters,
+        output_complete: bool,
+    ) -> Option<Record> {
+        match self.publisher.running_record(counters, output_complete) {
+            Ok(record) => Some(record),
+            Err(error) => {
+                super::warn_stderr("running_record", &error);
+                match self
+                    .publisher
+                    .running_record_incomplete(counters, output_complete)
+                {
+                    Ok(record) => Some(record),
+                    Err(error) => {
+                        super::warn_stderr("record_publication", &error);
+                        None
+                    }
+                }
+            }
         }
     }
 
@@ -121,9 +152,8 @@ impl PublishState {
             return;
         };
         let (counters, output_complete) = snapshot_inputs(&self.counters, &self.streams);
-        match self.publisher.running_record(counters, output_complete) {
-            Ok(record) => self.heartbeat.emit_to(writer, &record, now),
-            Err(error) => super::warn_stderr("heartbeat_record", &error),
+        if let Some(record) = self.record_with_fresh_sample(counters, output_complete) {
+            self.heartbeat.emit_to(writer, &record, now);
         }
     }
 }

@@ -4,7 +4,7 @@ use std::io::{self, Write};
 
 use anyhow::{Result, ensure};
 
-use super::capture::Counters;
+use super::recognise::Counters;
 use super::record::{ArtefactCounts, Evidence, Phase, Record, RecordContext};
 use super::summary::{render_summary, write_summary};
 

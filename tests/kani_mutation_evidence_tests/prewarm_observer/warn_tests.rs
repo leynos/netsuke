@@ -9,8 +9,8 @@ use std::sync::atomic::AtomicU64;
 use anyhow::{Result, ensure};
 use camino::Utf8Path;
 
-use super::capture::Counters;
-use super::publish::publish;
+use super::persist::publish;
+use super::recognise::Counters;
 use super::record::{ArtefactCounts, Evidence, Phase, Record, RecordContext};
 use super::warn::write_warning;
 

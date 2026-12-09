@@ -1,6 +1,6 @@
 //! Fast tests for counters and record derivation.
 
-use super::capture::Counters;
+use super::recognise::Counters;
 use super::record::{
     ArtefactCounts, Classification, Evidence, Phase, Record, RecordContext, classify,
 };

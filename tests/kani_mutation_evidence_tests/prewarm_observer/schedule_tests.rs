@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
 
-use super::capture::Counters;
 use super::config::lock;
 use super::heartbeat::Heartbeat;
 use super::readers::StreamState;
+use super::recognise::Counters;
 use super::record::{ArtefactCounts, Evidence, Phase, Record, RecordContext};
 use super::schedule::snapshot_inputs_with;
 

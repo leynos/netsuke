@@ -6,7 +6,7 @@
 
 use std::sync::Mutex;
 
-use super::capture::StreamCapture;
+use super::assemble::StreamCapture;
 use super::config::lock;
 use crate::compile_guard::failure_output;
 

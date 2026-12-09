@@ -19,12 +19,13 @@ use cap_std::{ambient_authority, fs_utf8::Dir};
 use serde_json::Value;
 
 use super::artefacts::ArtefactSample;
-use super::capture::Counters;
 #[cfg(unix)]
 use super::config::{RunIdentity, lock};
+use super::evidence::evidence;
+use super::persist::publish;
 #[cfg(unix)]
 use super::publish::RecordPublisher;
-use super::publish::{evidence, publish};
+use super::recognise::Counters;
 use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext};
 #[cfg(unix)]
 use super::run_observed;

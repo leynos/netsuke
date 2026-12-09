@@ -19,24 +19,32 @@
 //! allowance belongs to Nextest, and the observer's job is to say what the
 //! run was doing when that allowance expired.
 //!
-//! Structure, one boundary per unit: `capture` parses the streams, `artefacts`
-//! samples the target, `record` defines and classifies the evidence, `publish`
-//! persists records and returns every failure, `schedule` owns the publication
-//! thread and decides that a running-publication failure is a warning,
-//! `heartbeat` writes liveness to stderr, `warn` bounds every failure warning
-//! onto that same visible channel, `summary` renders the finished line, and
-//! `failure` formats the retained output. `config` injects the clock and record
-//! path. `run_observed` performs the final publication itself so the caller can
-//! inspect its error rather than receive a swallowed one.
+//! Structure, one boundary per unit: `assemble` builds bounded lines,
+//! `recognise` counts the admission, lock, and compiling signals, and `drain`
+//! reads each stream into both. `artefacts` samples the target, `sampling`
+//! preserves its failures, `evidence` assembles records, `persist` writes them
+//! atomically, and `publish` orchestrates those three. `record` defines and
+//! classifies the evidence. `schedule` owns the publication thread and decides
+//! that a running-publication failure is a warning, `heartbeat` writes liveness
+//! to stderr, `warn` bounds every failure warning onto that same visible
+//! channel, `summary` renders the finished line, and `failure` formats the
+//! retained output. `config` injects the clocks and record path. `run_observed`
+//! performs the final publication itself so the caller can inspect its error
+//! rather than receive a swallowed one.
 
 mod artefacts;
-mod capture;
+mod assemble;
 mod config;
+mod drain;
+mod evidence;
 mod failure;
 mod heartbeat;
+mod persist;
 mod publish;
 mod readers;
+mod recognise;
 mod record;
+mod sampling;
 mod schedule;
 mod summary;
 mod warn;
@@ -57,6 +65,8 @@ mod publish_tests;
 mod reader_tests;
 #[cfg(test)]
 mod record_path_tests;
+#[cfg(all(test, unix, target_os = "linux"))]
+mod round_trip_tests;
 #[cfg(test)]
 mod schedule_tests;
 #[cfg(test)]
@@ -78,12 +88,15 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
 
-use self::capture::Counters;
+use self::artefacts::ArtefactSample;
 use self::config::RunIdentity;
+use self::evidence::{FinalObservation, final_record};
 use self::failure::failure_text;
-use self::publish::{FinalObservation, RecordPublisher, final_record, take_sample};
+use self::publish::RecordPublisher;
 use self::readers::{StreamState, spawn_readers};
+use self::recognise::Counters;
 use self::record::Record;
+use self::sampling::take_sample;
 use self::schedule::{PublicationInputs, Publisher, spawn_publisher};
 
 /// The result of one observed compile.
@@ -119,7 +132,13 @@ pub(super) struct ObservedRun {
 pub(super) fn run_observed(command: &mut Command, config: &ObserverConfig) -> Result<ObservedRun> {
     let started_at = (config.precise_clock)().context("read the precise start clock")?;
     let started = (config.clock)().context("read the clock before the observed compile")?;
-    let baseline = take_sample(&config.target_dir, config.artefact_limits, started_at);
+    let baseline = match take_sample(&config.target_dir, config.artefact_limits, started_at) {
+        Ok(sample) => sample,
+        Err(error) => {
+            warn_stderr("artefact_sample", &error);
+            ArtefactSample::default()
+        }
+    };
     let counters = Arc::new(Mutex::new(Counters::default()));
     let streams = StreamState::new();
     let mut child = spawn_child(command)?;
@@ -141,11 +160,17 @@ pub(super) fn run_observed(command: &mut Command, config: &ObserverConfig) -> Re
     let status = wait_for_child(&mut child, publisher)?;
     let updated = (config.clock)()?;
     let output_complete = readers.finish(config.eof_wait, config.monotonic);
-    let observed = take_sample(
+    let observed = match take_sample(
         &config.target_dir,
         config.artefact_limits,
         identity.started_at,
-    );
+    ) {
+        Ok(sample) => sample,
+        Err(error) => {
+            warn_stderr("artefact_sample", &error);
+            ArtefactSample::default()
+        }
+    };
     let record = final_record(&FinalObservation {
         counters: &counters,
         baseline,
