@@ -145,8 +145,25 @@ fn repeated_recipe_lookups_consume_the_budget() {
 }
 
 /// Empty command-list entries are charged even though they scan nothing.
+///
+/// A control fixture without the empty entries is admitted at the exact limit
+/// its visit, command entry, fingerprint, and scan need. Reusing that limit for
+/// the fixture with 64 empty entries makes the refusal isolate their cost
+/// rather than the cost of the retained command.
 #[test]
 fn empty_command_entries_are_charged() {
+    let control_yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: base\n",
+        "    command: \"true\"\n",
+        "  - name: first\n",
+        "    description: First\n",
+        "    rule: base\n",
+        "targets:\n",
+        "  - name: one.txt\n",
+        "    rule: first\n",
+    );
     let mut yaml =
         String::from("netsuke_version: \"1.0.0\"\nrules:\n  - name: base\n    command:\n");
     for _ in 0..64 {
@@ -161,22 +178,41 @@ fn empty_command_entries_are_charged() {
         "  - name: one.txt\n",
         "    rule: first\n",
     ));
+    let (control_manifest, control_graph) = lowered(control_yaml);
+    let control_outputs = super::super::file_outputs(&control_graph);
+    let control = super::super::primary_edge(&control_graph, Some(&"one.txt".to_owned()))
+        .expect("the control target should lower to an edge");
+    let scan_cost =
+        crate::lint::rules::shellscan::Needles::new(control_outputs.iter().copied()).cost("true");
+    // The visit of `base`, the retained command entry, the text fingerprint,
+    // and the scan, exactly.
+    let limit = "base"
+        .len()
+        .saturating_add(1)
+        .saturating_add(1)
+        .saturating_add("true".len().saturating_mul(2))
+        .saturating_add(scan_cost);
+    let mut admitted = RecipeScans::new(&control_graph, &control_manifest, &control_outputs, limit);
+    let referenced = look_up(&mut admitted, control.action_id.as_str());
+    assert_eq!(
+        referenced.map(<[&str]>::len),
+        Some(0),
+        "the control should be admitted at its exact limit, got {referenced:?}"
+    );
+    assert!(!admitted.is_incomplete(), "the control should fit exactly");
     let (manifest, graph) = lowered(&yaml);
     let outputs = super::super::file_outputs(&graph);
     let first = super::super::primary_edge(&graph, Some(&"one.txt".to_owned()))
         .expect("the fixture target should lower to an edge");
-    // Four bytes of retained command cover the lookup and scan; the 65 visited
-    // entries do not fit, so the lookup is refused before any scan.
-    let limit = "true".len().saturating_mul(4);
     let mut scans = RecipeScans::new(&graph, &manifest, &outputs, limit);
-    let referenced = look_up(&mut scans, first.action_id.as_str());
+    let refused = look_up(&mut scans, first.action_id.as_str());
     assert!(
-        referenced.is_none(),
-        "the refused lookup should return nothing, got {referenced:?}"
+        refused.is_none(),
+        "the refused lookup should return nothing, got {refused:?}"
     );
     assert!(
         scans.is_incomplete(),
-        "the entry charge should exhaust the budget"
+        "the empty-entry charges should exhaust the budget"
     );
     assert_eq!(scans.scan_count(), 0, "the refused lookup should not scan");
 }
