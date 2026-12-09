@@ -289,6 +289,67 @@ fn undeclared_target_input_reports_an_exhausted_scan_budget() {
     );
 }
 
+/// The exhausted-budget notice also emits one structured warning and counter.
+///
+/// The event carries the limit, the admitted bytes, and the number of targets
+/// visited, and the counter records the degraded outcome. Neither carries
+/// recipe text or a path.
+#[test]
+fn an_exhausted_budget_emits_telemetry() {
+    use metrics_util::MetricKind;
+    use metrics_util::debugging::{DebugValue, DebuggingRecorder};
+    use tracing_subscriber::filter::LevelFilter;
+
+    use crate::test_tracing_capture::with_test_subscriber;
+
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "targets:\n",
+        "  - name: build/main.o\n",
+        "    command: \"cc -c src/main.c -o {{ outs }}\"\n",
+        "  - name: app\n",
+        "    command: \"cc build/main.o -o {{ outs }}\"\n",
+    );
+    let recorder = DebuggingRecorder::new();
+    let snapshotter = recorder.snapshotter();
+    let events = metrics::with_local_recorder(&recorder, || {
+        with_test_subscriber(LevelFilter::WARN, |captured| {
+            findings_with_limit(yaml, 0);
+            captured.snapshot()
+        })
+    });
+    assert!(
+        events.iter().any(|event| {
+            event.contains("recipe analysis stopped at the lint scan budget")
+                && event.contains("operation=\"undeclared_target_input.scan_budget\"")
+                && event.contains("limit=0")
+                && event.contains("charged_bytes=0")
+                && event.contains("targets_visited=1")
+        }),
+        "expected a structured budget warning, got {events:?}"
+    );
+    let counted: u64 = snapshotter
+        .snapshot()
+        .into_vec()
+        .into_iter()
+        .filter_map(|(key, _unit, _description, value)| {
+            if key.kind() != MetricKind::Counter
+                || key.key().name() != "netsuke_lint_recipe_scan_incomplete_total"
+            {
+                return None;
+            }
+            let DebugValue::Counter(count) = value else {
+                return None;
+            };
+            Some(count)
+        })
+        .sum();
+    assert_eq!(
+        counted, 1,
+        "the incomplete-scan counter should increment once"
+    );
+}
+
 /// Lower `yaml` into the artefacts the graph rule reads.
 pub(super) fn lowered(yaml: &str) -> (crate::ast::NetsukeManifest, crate::ir::BuildGraph) {
     let manifest = crate::manifest::from_str(yaml).expect("fixture manifest should parse");

@@ -46,6 +46,8 @@ pub(super) const SCAN_WORK_LIMIT: usize = 32 * 1024 * 1024;
 
 /// Remaining scanning work for one rule invocation.
 struct Budget {
+    /// The cumulative allowance the invocation started with.
+    limit: usize,
     /// Bytes that may still be examined.
     remaining: usize,
     /// Whether a charge was refused, so the analysis is incomplete.
@@ -57,9 +59,22 @@ impl Budget {
     #[must_use]
     const fn new(limit: usize) -> Self {
         Self {
+            limit,
             remaining: limit,
             exhausted: false,
         }
+    }
+
+    /// Report the cumulative allowance, for telemetry.
+    #[must_use]
+    const fn limit(&self) -> usize {
+        self.limit
+    }
+
+    /// Report the bytes admitted so far, for telemetry.
+    #[must_use]
+    const fn spent(&self) -> usize {
+        self.limit.saturating_sub(self.remaining)
     }
 
     /// Reserve `cost` bytes, reporting whether the work may proceed.
@@ -267,6 +282,18 @@ impl<'graph> RecipeScans<'graph> {
     #[must_use]
     pub(super) const fn is_incomplete(&self) -> bool {
         self.budget.is_exhausted()
+    }
+
+    /// Report the cumulative work allowance, for telemetry.
+    #[must_use]
+    pub(super) const fn limit(&self) -> usize {
+        self.budget.limit()
+    }
+
+    /// Report the work admitted so far, for telemetry.
+    #[must_use]
+    pub(super) const fn spent(&self) -> usize {
+        self.budget.spent()
     }
 
     /// Report how many actions have resolved an analysis, for threshold tests.

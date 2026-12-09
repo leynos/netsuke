@@ -20,6 +20,12 @@ mod recipes;
 
 use recipes::{RecipeScans, SCAN_WORK_LIMIT};
 
+/// Stable operation name for the scan-budget refusal event.
+const SCAN_BUDGET_OPERATION: &str = "undeclared_target_input.scan_budget";
+
+/// Counter for recipe analyses stopped by the cumulative budget.
+const INCOMPLETE_SCAN_COUNTER: &str = "netsuke_lint_recipe_scan_incomplete_total";
+
 #[cfg(test)]
 std::thread_local! {
     /// Test-only scan-budget override, set by [`with_scan_limit`].
@@ -116,10 +122,12 @@ fn check_targets<'graph>(
     sink: &mut FindingSink<'_>,
 ) {
     let provenance = Provenance::new(ctx.document, ctx.manifest);
+    let mut visited = 0usize;
     for (index, target) in ctx.manifest.targets.iter().enumerate() {
         if scans.is_incomplete() {
             break;
         }
+        visited = visited.saturating_add(1);
         let Some(edge) = primary_edge(ctx.graph, target.name.to_string_vec().first()) else {
             continue;
         };
@@ -148,6 +156,22 @@ fn check_targets<'graph>(
         .report();
     }
     if scans.is_incomplete() {
+        // The notice is the user-visible surface; the event and counter give
+        // operators the limit, the work admitted, and how far the walk got
+        // without recording recipe text or paths.
+        tracing::warn!(
+            operation = SCAN_BUDGET_OPERATION,
+            limit = scans.limit(),
+            charged_bytes = scans.spent(),
+            targets_visited = visited,
+            "recipe analysis stopped at the lint scan budget"
+        );
+        metrics::counter!(
+            INCOMPLETE_SCAN_COUNTER,
+            "rule" => "undeclared_target_input",
+            "outcome" => "budget_exhausted"
+        )
+        .increment(1);
         // Anchor at the document start so the report limit cannot drop the
         // notice behind later findings; a detached finding would sort last.
         // As a global finding it is also exempt from node-scoped suppression.
