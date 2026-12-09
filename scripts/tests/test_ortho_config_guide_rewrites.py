@@ -182,6 +182,26 @@ def test_escaped_backtick_does_not_hide_an_unknown_destination() -> None:
         rewrite_links(text, guide, manifest)
 
 
+def test_code_span_with_escaped_closer_hides_known_destination() -> None:
+    """A backslash before the closing run does not reopen the span."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "Example `[dev](developers-guide.md)\\` end.\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "the code span was rewritten"
+    assert not changed, "the code line was marked as changed"
+
+
+def test_code_span_with_escaped_closer_hides_unknown_destination() -> None:
+    """A link inside a span with an escaped closer is not diagnosed."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "Example `[x](mystery.md)\\` end.\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "the code span was rewritten"
+    assert not changed, "the code line was marked as changed"
+
+
 def test_code_span_with_inner_backticks_is_preserved() -> None:
     """A code span with a shorter inner run keeps its link untouched."""
     manifest = load_manifest(REPO_ROOT)
