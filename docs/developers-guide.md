@@ -9618,7 +9618,7 @@ was validated by applying the patch and watching the harness fail under
 `cargo kani --harness <name>`.
 
 `tests/kani_mutation_evidence_tests.rs` keeps that evidence in lockstep with
-the harnesses. It is a crate root with four child modules beside it, each of
+the harnesses. It is a crate root with eight child modules beside it, each of
 which it declares through an explicit `#[path]`. That is the house shape for a
 crate root holding a companion directory: 17 of the `tests/*.rs` crate roots
 reach their own `<stem>/` tree this way, because Cargo would otherwise resolve
@@ -9756,6 +9756,16 @@ otherwise `date`; a failed clock read is reported as
 `record=unavailable reason=clock` rather than silently skipping the check. The
 `build-limits[summary-time]` lines describe the host after the run, not during
 it.
+
+The observer reads its optional record path from `NETSUKE_KANI_PREWARM_RECORD`
+through an injected environment reader. The Make recipe sets that variable only
+for the first Nextest invocation, and the Kani child removes it, so a nested
+Cargo run cannot inherit the observer's path. The summary-time host probe has
+its own seam: `KANI_PREWARM_STATUS_CMD` names the command `snapshot` runs
+(default `build-limits-status`), and the direct script tests use it so the
+snapshot boundary is deterministic. Both seams follow the same rule: production
+leaves the variable unset, and a test supplies the observation it needs rather
+than depending on the host or the clock.
 
 After `admission-starved`, do not rerun repeatedly. The classification
 establishes an observed absence of progress while admission waits were seen,

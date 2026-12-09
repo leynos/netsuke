@@ -229,7 +229,7 @@ summary naming admission.
 
 End state: the prewarm spawns the unchanged Kani command with piped output,
 drains both streams concurrently, publishes a versioned record atomically every
-5 s and at completion, prints a final summary line, and returns the same
+10 s and at completion, prints a final summary line, and returns the same
 success/failure result as before. The negative check and sweep still call
 `compile_kani_tree` unchanged. Fast, non-ignored tests cover parsing,
 classification, publication, artefact sampling, the run-2 fixture, and Unix
@@ -339,6 +339,16 @@ that names starvation.
       `KANI_PREWARM_STATUS_CMD`; and the tests are split by boundary. The
       stderr summary moved to the caller, and the final publication's error is
       returned in `ObservedRun`.
+- [x] (2026-12-09) CodeRabbit's ExecPlan assessment found five gaps: live
+      output gaps were not propagated into running records, the summary parser
+      accepted a missing separator and unbounded numbers, the publication
+      cadence and file-count tolerance differed from the plan, and the
+      developers' guide and live-publication test needed synchronisation. The
+      observer now shares stream health with the publisher, the parser requires
+      the exact member order and bounded values, the plan records the 10 s
+      cadence and the file-count overrun, the guide documents both environment
+      seams, and the test waits for the record rather than sleeping. The reader
+      lifecycle and monotonic EOF clock moved into a `readers` unit.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -431,6 +441,25 @@ that names starvation.
   clock seam. `snapshot` remains the script's only process execution and runs
   after the record is parsed, classified, and rendered, so the query path stays
   process-free.
+- **Publish every 10 s, not 5 s.** The milestone's first draft said 5 s; the
+  implementation uses 10 s. Ten seconds is still 30 times inside the summary's
+  300 s staleness bound, halves the temporary-file churn during a cold Kani
+  build, and keeps a killed run's last record recent. The milestone text and
+  this decision now agree.
+- **Accept the file-count overrun.** The tolerance said to stop above 16
+  non-ExecPlan files; the comparison reports 31. The original estimate predates
+  the Unit Architecture split and the required test layout, and the task packet
+  requires a producer, consumer, Make harness, and boundary tests. The count is
+  exceeded deliberately for the same reasons as the code-size tolerance; no
+  behaviour outside the prewarm and its reporting changes.
+- **Propagate live output gaps.** A running record previously asserted complete
+  output. A read error or an overlong discarded line now makes the running
+  record `unknown` immediately, so a killed run cannot be reported as
+  `admission-starved` after a known gap.
+- **Validate the record's exact shape.** The summary now requires the schema's
+  fixed member order and commas and bounds numeric values, so a dropped
+  separator or an oversized number is `malformed`. Adding a record field
+  therefore requires a schema bump and a parser update.
 
 ## Outcomes & retrospective
 
@@ -488,3 +517,8 @@ Revision, 2026-12-08 (third). Records the final green CI evidence, the lint
 repairs, and the Unit Architecture split: publisher, scheduler, heartbeat,
 summary, and failure units; returned publication failures; the observer clock
 seam; the named publication counter; and the injectable summary-time command.
+
+Revision, 2026-12-09 (fourth). Records the ExecPlan assessment repairs: live
+stream health in running records, the strict record parser, the 10 s cadence
+and file-count dispositions, the reader unit with a monotonic EOF seam, the
+guide's environment documentation, and the bounded publication test.
