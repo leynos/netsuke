@@ -26,7 +26,7 @@ REFERENCE_PATTERN = re.compile(
     r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)"
     r"(?P<suffix>(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*)$"
 )
-INLINE_CODE_PATTERN = re.compile(r"(?P<ticks>`+)(?P<body>[^`]*?)(?P=ticks)")
+BACKTICK_RUN_PATTERN = re.compile(r"`+")
 HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->")
 
 
@@ -56,13 +56,54 @@ def _is_external(path: str) -> bool:
     return path.startswith(("/", "//"))
 
 
+def _code_span_ranges(line: str) -> list[tuple[int, int]]:
+    """Return complete code-span ranges, pairing equal-length backtick runs.
+
+    CommonMark closes a code span at the next run of exactly the opener's
+    length; shorter and longer runs inside the span are literal content.
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        Character ranges to mask, including both delimiters.
+    """
+    runs = [
+        (match.start(), match.end(), match.end() - match.start())
+        for match in BACKTICK_RUN_PATTERN.finditer(line)
+    ]
+    ranges: list[tuple[int, int]] = []
+    index = 0
+    while index < len(runs):
+        start, _end, length = runs[index]
+        closer = next(
+            (
+                position
+                for position in range(index + 1, len(runs))
+                if runs[position][2] == length
+            ),
+            None,
+        )
+        if closer is None:
+            index += 1
+            continue
+        ranges.append((start, runs[closer][1]))
+        index = closer + 1
+    return ranges
+
+
+def _blank_range(characters: list[str], start: int, end: int) -> None:
+    """Replace one character range with spaces."""
+    for index in range(start, end):
+        characters[index] = " "
+
+
 def _mask_inline(line: str) -> str:
     """Blank inline code and HTML comments while preserving line length."""
     characters = list(line)
-    for pattern in (INLINE_CODE_PATTERN, HTML_COMMENT_PATTERN):
-        for match in pattern.finditer(line):
-            for index in range(match.start(), match.end()):
-                characters[index] = " "
+    for start, end in _code_span_ranges(line):
+        _blank_range(characters, start, end)
+    for match in HTML_COMMENT_PATTERN.finditer(line):
+        _blank_range(characters, match.start(), match.end())
     return "".join(characters)
 
 
