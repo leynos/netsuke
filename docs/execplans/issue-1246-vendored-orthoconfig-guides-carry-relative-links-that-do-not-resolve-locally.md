@@ -165,6 +165,11 @@ same upstream text with its own links rewritten.
   escaped title delimiters bypassing the link patterns and headings inside
   fenced code inflating the anchor collector. Both are fixed with regressions;
   the follow-up requests are posted against the new head.
+- [x] (2026-12-09 04:00Z) The CodeRabbit CLI review then found that a code
+  span containing a shorter backtick run could expose its link, and that a
+  Windows-anchored manifest path passed the POSIX-only absolute check. Both are
+  fixed with regressions; the code-span masking now pairs equal-length backtick
+  runs, and path validation rejects any platform anchor.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -328,6 +333,13 @@ same upstream text with its own links rewritten.
 - D23. Exclude fenced code from the anchor collector. Rationale: a heading-like
   line inside a code sample is not a heading, and counting it could let a
   broken anchor appear to resolve.
+- D24. Pair equal-length backtick runs when masking code spans. Rationale:
+  CommonMark lets a span contain shorter or longer runs, and a regex that stops
+  at any backtick can expose a link inside the span to rewriting.
+- D25. Reject any non-empty platform anchor in a manifest path. Rationale: a
+  Windows path such as `\docs\guide.md` or `D:guide.md` is not absolute on a
+  POSIX host but escapes a Windows repository root, so the check must consider
+  both path flavours.
 
 ## Outcomes & retrospective
 
@@ -547,5 +559,5 @@ the second and third rounds' formatter-override, path-traversal, UTF-8, and
 Windows-fixture fixes, the fourth round's nested-path and symlink-containment
 fixes, the fifth round's titled-reference and skip-placement fixes, the
 CodeScene-driven decomposition and parameterization, the assessment rounds'
-byte-comparison, escaped-title, and fenced-anchor fixes, the draft PR, and the
-rejected upstream-editorial finding.
+byte-comparison, escaped-title, fenced-anchor, multi-backtick, and Windows-path
+fixes, the draft PR, and the rejected upstream-editorial finding.
