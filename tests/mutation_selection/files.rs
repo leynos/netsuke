@@ -68,7 +68,8 @@ pub fn write(root: &Path, relative: &str, contents: &str) -> Result<()> {
 /// the bytes because the scratch tree is compiled: `.cargo/mold-linker` is
 /// selected by `.cargo/config.toml` and must stay executable, or a build in the
 /// copy fails for a reason that has nothing to do with the exclusion under
-/// test.
+/// test. The copy's owner-write bit is forced on because the scratch tree is
+/// rewritten regardless of the source's permissions.
 ///
 /// # Errors
 ///
@@ -80,10 +81,14 @@ pub fn copy_into(source_root: &Path, relative: &str, destination: &Dir) -> Resul
     let bytes = source
         .read(relative)
         .with_context(|| format!("read {relative}"))?;
-    let permissions = source
+    let mut permissions = source
         .metadata(relative)
         .with_context(|| format!("inspect {relative}"))?
         .permissions();
+    // The scratch tree is rewritten by the poisoner, its restore, and the
+    // skip neutraliser, so a copy of a read-only source must still be
+    // writable. The executable bits are what the copy has to preserve.
+    permissions.set_readonly(false);
     if let Some(parent) = Utf8Path::new(relative).parent()
         && !parent.as_str().is_empty()
     {

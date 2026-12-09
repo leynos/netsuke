@@ -120,14 +120,7 @@ fn wait_bounded(
 
 /// Kill the child's process group and reap the direct child.
 fn terminate(child: &mut Child, identifier: u32) -> io::Result<()> {
-    #[cfg(unix)]
-    signal_group(identifier);
-    #[cfg(not(unix))]
-    {
-        // No portable process-group operation is available to the test crate
-        // on this platform; the direct child is still killed below.
-        let _ = identifier;
-    }
+    cleanup_group(identifier);
     match child.kill() {
         Ok(()) => {}
         // Unix reports an already-exited child as an invalid input; there is
@@ -136,6 +129,18 @@ fn terminate(child: &mut Child, identifier: u32) -> io::Result<()> {
         Err(error) => return Err(error),
     }
     child.wait().map(|_| ())
+}
+
+/// Signal the child's process group, where the platform supports it.
+fn cleanup_group(identifier: u32) {
+    #[cfg(unix)]
+    signal_group(identifier);
+    #[cfg(not(unix))]
+    {
+        // No portable process-group operation is available to the test crate
+        // on this platform; the direct child is killed separately.
+        let _ = identifier;
+    }
 }
 
 /// Signal the process group led by `identifier`, if it still exists.
@@ -212,22 +217,20 @@ fn collect_bounded(
     identifier: u32,
     clock: &Clock,
 ) -> io::Result<Vec<u8>> {
-    match reader.recv_timeout(clock.remaining()) {
+    let outcome = match reader.recv_timeout(clock.remaining()) {
         Ok(outcome) => outcome,
-        Err(RecvTimeoutError::Timeout) => {
-            // The direct child may have exited while a grandchild still holds
-            // the pipe open; the group signal releases both the pipe and the
-            // grandchild.
-            #[cfg(unix)]
-            signal_group(identifier);
-            #[cfg(not(unix))]
-            let _ = identifier;
-            Err(timed_out(clock.deadline))
-        }
+        Err(RecvTimeoutError::Timeout) => Err(timed_out(clock.deadline)),
         Err(RecvTimeoutError::Disconnected) => {
             Err(io::Error::other("a pipe reader thread panicked"))
         }
+    };
+    if outcome.is_err() {
+        // The direct child may have exited while a descendant still holds the
+        // pipe open, and an oversized stream leaves the reader abandoned; the
+        // group signal releases both.
+        cleanup_group(identifier);
     }
+    outcome
 }
 
 /// The error for a stream that passed its byte budget.

@@ -53,15 +53,26 @@ def _assert_ordinary_profile(profile: dict[str, object]) -> None:
 
 def _extended_allowances(
     profile: dict[str, object], label: str
-) -> dict[object, object]:
-    """Return each override's slow-timeout, keyed by its filter."""
-    configured: dict[object, object] = {}
+) -> list[tuple[object, object]]:
+    """Return each override's filter and slow-timeout, in declaration order.
+
+    A dictionary keyed by filter would hide a duplicate: Nextest applies the
+    first matching override, so an earlier narrower allowance followed by the
+    expected wider one would pass a mapping comparison while terminating the
+    test early. Keeping every record in order makes a duplicate a failure.
+
+    Returns
+    -------
+    list[tuple[object, object]]
+        Every override that sets a slow-timeout, as a filter and its allowance.
+    """
+    allowances: list[tuple[object, object]] = []
     overrides = require_list(profile.get("overrides", []), f"{label} overrides")
     for override in overrides:
         table = require_mapping(override, "nextest override")
         if "slow-timeout" in table:
-            configured[table["filter"]] = table["slow-timeout"]
-    return configured
+            allowances.append((table["filter"], table["slow-timeout"]))
+    return allowances
 
 
 def _assert_kani_profile(profile: dict[str, object]) -> None:
@@ -72,20 +83,26 @@ def _assert_kani_profile(profile: dict[str, object]) -> None:
     assert timeout == {"period": "60s", "terminate-after": 5}, (
         f"the Kani profile's base slow-timeout changed: {timeout}"
     )
-    expected = {
-        "test(/^prewarm::prewarm_kani_mutation_target($|::)/)": {
-            "period": "60s",
-            "terminate-after": 15,
-        },
+    expected = [
         (
-            "test(/^negative::"
-            "compile_kani_tree_rejects_trees_that_do_not_compile($|::)/)"
-        ): {"period": "60s", "terminate-after": 15},
+            "test(/^prewarm::prewarm_kani_mutation_target($|::)/)",
+            {"period": "60s", "terminate-after": 15},
+        ),
         (
-            "test(/^compile_guard::"
-            "every_patched_tree_compiles_under_denied_warnings($|::)/)"
-        ): {"period": "60s", "terminate-after": 40},
-    }
+            (
+                "test(/^negative::"
+                "compile_kani_tree_rejects_trees_that_do_not_compile($|::)/)"
+            ),
+            {"period": "60s", "terminate-after": 15},
+        ),
+        (
+            (
+                "test(/^compile_guard::"
+                "every_patched_tree_compiles_under_denied_warnings($|::)/)"
+            ),
+            {"period": "60s", "terminate-after": 40},
+        ),
+    ]
     assert _extended_allowances(profile, "Kani") == expected, (
         "only the Kani prewarm, its negative control, and the patch sweep may "
         "carry extended allowances"
@@ -105,12 +122,12 @@ def _assert_mutation_selection_profile(profile: dict[str, object]) -> None:
     assert timeout == {"period": "60s", "terminate-after": 5}, (
         f"the mutation-selection profile's base slow-timeout changed: {timeout}"
     )
-    expected = {
-        "test(/^the_wider_exclusion_guarantee_holds($|::)/)": {
-            "period": "60s",
-            "terminate-after": 16,
-        }
-    }
+    expected = [
+        (
+            "test(/^the_wider_exclusion_guarantee_holds($|::)/)",
+            {"period": "60s", "terminate-after": 16},
+        )
+    ]
     assert _extended_allowances(profile, "mutation-selection") == expected, (
         "only the wider exclusion probe may carry an extended allowance"
     )
