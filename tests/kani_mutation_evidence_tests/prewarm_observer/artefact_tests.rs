@@ -7,6 +7,7 @@
 use anyhow::{Context, Result, ensure};
 use camino::Utf8Path;
 use cap_std::{ambient_authority, fs_utf8::Dir};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::artefacts::{ArtefactLimits, sample};
 
@@ -22,13 +23,29 @@ fn artefact_sampling_counts_only_deps_files() -> Result<()> {
     directory.write("debug/build/out/generated", b"generated")?;
     directory.write("debug/unrelated", b"unrelated")?;
 
-    let observed = sample(root, ArtefactLimits::DEFAULT);
+    let observed = sample(root, ArtefactLimits::DEFAULT, UNIX_EPOCH);
     ensure!(
         observed.files == 2,
         "only files directly inside deps are artefacts, got {}",
         observed.files
     );
     ensure!(observed.complete, "the whole small tree was sampled");
+    ensure!(
+        observed.completed == 2,
+        "files written after the epoch are completions, got {}",
+        observed.completed
+    );
+    ensure!(
+        observed.last_modified.is_some(),
+        "a completion must carry its modification time"
+    );
+
+    let future = SystemTime::now() + Duration::from_secs(3_600);
+    let none = sample(root, ArtefactLimits::DEFAULT, future);
+    ensure!(
+        none.files == 2 && none.completed == 0,
+        "files older than the run start are not completions, got {none:?}"
+    );
 
     let bounded = sample(
         root,
@@ -36,6 +53,7 @@ fn artefact_sampling_counts_only_deps_files() -> Result<()> {
             max_entries: 1,
             max_depth: 6,
         },
+        UNIX_EPOCH,
     );
     ensure!(
         !bounded.complete,
@@ -48,10 +66,59 @@ fn artefact_sampling_counts_only_deps_files() -> Result<()> {
             max_entries: 50_000,
             max_depth: 0,
         },
+        UNIX_EPOCH,
     );
     ensure!(
         !shallow.complete,
         "a walk that cannot enter a directory must report incompleteness"
+    );
+    Ok(())
+}
+
+#[test]
+fn completion_counts_a_replaced_artefact() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
+    let directory = Dir::open_ambient_dir(root, ambient_authority())?;
+    directory.create_dir_all("debug/deps")?;
+    directory.write("debug/deps/a.rlib", b"old")?;
+    let since = SystemTime::now();
+    directory.write("debug/deps/a.rlib", b"new")?;
+
+    let observed = sample(root, ArtefactLimits::DEFAULT, since);
+
+    ensure!(
+        observed.files == 1,
+        "the replaced artefact is still one file, got {observed:?}"
+    );
+    ensure!(
+        observed.completed == 1,
+        "a rewritten artefact must count as completed, got {observed:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn completion_counts_an_addition_offset_by_a_deletion() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
+    let directory = Dir::open_ambient_dir(root, ambient_authority())?;
+    directory.create_dir_all("debug/deps")?;
+    directory.write("debug/deps/a.rlib", b"a")?;
+    directory.write("debug/deps/b.rlib", b"b")?;
+    let since = SystemTime::now();
+    directory.remove_file("debug/deps/a.rlib")?;
+    directory.write("debug/deps/c.rlib", b"c")?;
+
+    let observed = sample(root, ArtefactLimits::DEFAULT, since);
+
+    ensure!(
+        observed.files == 2,
+        "one deletion and one addition leave two files, got {observed:?}"
+    );
+    ensure!(
+        observed.completed == 1,
+        "the replacement must count even though the total is unchanged, got {observed:?}"
     );
     Ok(())
 }

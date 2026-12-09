@@ -1,12 +1,16 @@
-//! Parser rejection tests for structurally invalid records.
+//! Parser and observation checks kept out of the crate root's line budget.
 //!
-//! The fixture is rendered in the producer's field order, so these tests damage
-//! one structural property at a time and require the summary to report the
-//! record as malformed rather than available.
+//! The fixture is rendered in the producer's field order, so the parser tests
+//! damage one structural property at a time and require the summary to report
+//! the record as malformed rather than available. The observation test pins
+//! the launch-under-queue classification.
 
 use anyhow::{Context, Result, ensure};
 
-use crate::{FIXED_NOW_TEXT, Invocation, base_record, run_summary, sandbox_with_record};
+use crate::{
+    FIXED_NOW_TEXT, Invocation, ObservationCase, base_record, observation_for, run_summary,
+    sandbox_with_record,
+};
 
 /// Require the summary to reject `text` as malformed.
 fn assert_raw_malformed(text: &str) -> Result<()> {
@@ -45,4 +49,18 @@ fn an_oversized_number_is_malformed() -> Result<()> {
     );
     ensure!(broken != text, "the fixture must contain elapsed_seconds");
     assert_raw_malformed(&broken)
+}
+
+#[test]
+fn a_launch_under_waits_observes_the_queue() -> Result<()> {
+    let text = observation_for(&ObservationCase {
+        classification: "compiling-under-admission-queue",
+        outcome: Some("failure"),
+        status: "100",
+    })?;
+    ensure!(
+        text.contains("observation=compiling-under-admission-queue"),
+        "a launch under waits must name the queue observation, got: {text}"
+    );
+    Ok(())
 }

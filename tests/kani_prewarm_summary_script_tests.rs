@@ -4,9 +4,7 @@
 //! drive the script directly, with the clock and status command injected.
 
 #![cfg(all(unix, target_os = "linux"))]
-
-mod summary_parser;
-
+mod summary_checks;
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
@@ -29,7 +27,7 @@ fn repository_root() -> Utf8PathBuf {
 /// The timestamps are fixed so the staleness boundary is deterministic.
 fn base_record() -> Value {
     json!({
-        "schema": "netsuke.kani-prewarm/1",
+        "schema": "netsuke.kani-prewarm/2",
         "phase": "finished",
         "outcome": "success",
         "classification": "compiling",
@@ -39,6 +37,7 @@ fn base_record() -> Value {
         "elapsed_seconds": 12,
         "exit_status": 0,
         "admission_wait_events": 0,
+        "admission_waits_without_depth": 0,
         "peak_queue_depth": null,
         "package_cache_lock_waits": 0,
         "compiling_lines": 372,
@@ -46,6 +45,7 @@ fn base_record() -> Value {
         "artefacts_baseline": 0,
         "artefacts_observed": 300,
         "artefacts_completed": 300,
+        "seconds_since_last_artefact": 3,
         "artefacts_complete": true,
     })
 }
@@ -283,7 +283,7 @@ fn assert_malformed(record: &Value) -> Result<()> {
 #[test]
 fn a_wrong_schema_is_malformed() -> Result<()> {
     let mut record = base_record();
-    set(&mut record, "schema", json!("netsuke.kani-prewarm/2"))?;
+    set(&mut record, "schema", json!("netsuke.kani-prewarm/3"))?;
     assert_malformed(&record)
 }
 

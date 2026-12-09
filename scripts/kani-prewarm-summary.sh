@@ -94,10 +94,11 @@ parse_record() {
         BEGIN {
             count = split("schema phase outcome classification pid " \
                 "started_unix_seconds updated_unix_seconds elapsed_seconds " \
-                "exit_status admission_wait_events peak_queue_depth " \
+                "exit_status admission_wait_events " \
+                "admission_waits_without_depth peak_queue_depth " \
                 "package_cache_lock_waits compiling_lines oversized_lines " \
                 "artefacts_baseline artefacts_observed artefacts_completed " \
-                "artefacts_complete", order, " ")
+                "seconds_since_last_artefact artefacts_complete", order, " ")
         }
         function is_number(value) {
             return value ~ /^[0-9]+$/ && length(value) <= 20
@@ -114,7 +115,8 @@ parse_record() {
             if (key == "outcome") {
                 return !quoted && raw != "null"
             }
-            if (key == "peak_queue_depth" || key == "exit_status") {
+            if (key == "peak_queue_depth" || key == "exit_status" ||
+                key == "seconds_since_last_artefact") {
                 return quoted || (raw != "null" && !is_number(raw))
             }
             if (key == "artefacts_complete") {
@@ -189,6 +191,9 @@ parse_record() {
             } else if (key == "admission_wait_events") {
                 admission = value
                 type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "admission_waits_without_depth") {
+                without_depth = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
             } else if (key == "peak_queue_depth") {
                 peak = value
                 type_bad = type_bad || wrong_type(key, quoted, raw)
@@ -210,6 +215,9 @@ parse_record() {
             } else if (key == "artefacts_completed") {
                 completed = value
                 type_bad = type_bad || wrong_type(key, quoted, raw)
+            } else if (key == "seconds_since_last_artefact") {
+                since_artefact = value
+                type_bad = type_bad || wrong_type(key, quoted, raw)
             } else if (key == "artefacts_complete") {
                 complete = value
                 type_bad = type_bad || wrong_type(key, quoted, raw)
@@ -225,27 +233,30 @@ parse_record() {
             }
         }
         END {
-            if (!document_started || !closed || structure_bad) exit 1
+            if (!document_started || !closed || structure_bad || type_bad) exit 1
             if (member_index != count) exit 1
-            if (schema != "netsuke.kani-prewarm/1") exit 1
+            if (schema != "netsuke.kani-prewarm/2") exit 1
             if (phase != "running" && phase != "finished") exit 1
             if (outcome != "success" && outcome != "failure" && outcome != "null") exit 1
             if (classification != "already-warm" && classification != "compiling" &&
+                classification != "compiling-under-admission-queue" &&
                 classification != "admission-starved" &&
                 classification != "no-progress-observed" &&
                 classification != "unknown") exit 1
             if (!is_number(pid) || !is_number(started) || !is_number(admission) ||
-                !is_number(lock) || !is_number(compiling) ||
+                !is_number(without_depth) || !is_number(lock) ||
+                !is_number(compiling) ||
                 !is_number(oversized) || !is_number(baseline) ||
                 !is_number(observed) || !is_number(completed) ||
                 !is_number(elapsed) || !is_number(updated)) exit 1
             if (peak != "null" && !is_number(peak)) exit 1
             if (exit_status != "null" && !is_number(exit_status)) exit 1
+            if (since_artefact != "null" && !is_number(since_artefact)) exit 1
             if (complete != "true" && complete != "false") exit 1
-            printf "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n",
-                schema, phase, outcome, classification, admission, peak, lock,
-                compiling, baseline, observed, completed, complete, elapsed,
-                exit_status, updated
+            printf "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n",
+                schema, phase, outcome, classification, admission, without_depth,
+                peak, lock, compiling, baseline, observed, completed,
+                since_artefact, complete, elapsed, exit_status, updated
         }
     ' "$1"
 }
@@ -294,7 +305,7 @@ classify_summary() {
 
 # Print the allowlisted summary line.
 render_summary() {
-    emit "record=available schema=$schema phase=$phase outcome=$outcome classification=$EFFECTIVE recorded_classification=$classification admission_waits=$admission peak_queue_depth=$peak lock_waits=$lock compiling_lines=$compiling artefacts_baseline=$baseline artefacts_observed=$observed artefacts_completed=$completed artefacts_complete=$complete elapsed_seconds=$elapsed exit_status=$exit_status nextest_status=$status"
+    emit "record=available schema=$schema phase=$phase outcome=$outcome classification=$EFFECTIVE recorded_classification=$classification admission_waits=$admission admission_waits_without_depth=$without_depth peak_queue_depth=$peak lock_waits=$lock compiling_lines=$compiling artefacts_baseline=$baseline artefacts_observed=$observed artefacts_completed=$completed seconds_since_last_artefact=$since_artefact artefacts_complete=$complete elapsed_seconds=$elapsed exit_status=$exit_status nextest_status=$status"
 }
 
 # Print the observation detail for the effective classification.
@@ -309,6 +320,9 @@ render_observation() {
             else
                 emit "observation=compiling detail=compilation was observed before the run ended"
             fi
+            ;;
+        compiling-under-admission-queue)
+            emit "observation=compiling-under-admission-queue detail=a compilation was launched while admission waits were observed; no completed artefact was seen"
             ;;
         admission-starved)
             emit "observation=admission-starved detail=no compilation completed while admission waits were observed; the run produced no compile verdict"
@@ -347,8 +361,9 @@ esac
 
 parsed=$(parse_record "$record") || unavailable malformed
 
-IFS='|' read -r schema phase outcome classification admission peak lock compiling \
-    baseline observed completed complete elapsed exit_status updated <<EOF
+IFS='|' read -r schema phase outcome classification admission without_depth peak \
+    lock compiling baseline observed completed since_artefact complete elapsed \
+    exit_status updated <<EOF
 $parsed
 EOF
 

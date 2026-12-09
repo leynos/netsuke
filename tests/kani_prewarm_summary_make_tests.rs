@@ -184,7 +184,7 @@ case "$*" in
             admission-starved) cp "$FAKE_RECORD_TEMPLATE" "$record"; exit 100 ;;
             missing) exit 100 ;;
             stale) cp "$FAKE_RECORD_TEMPLATE" "$record"; exit 100 ;;
-            malformed) printf '{"schema": "netsuke.kani-prewarm/1"\n' > "$record"; exit 100 ;;
+            malformed) printf '{"schema": "netsuke.kani-prewarm/2"\n' > "$record"; exit 100 ;;
             *) exit 99 ;;
         esac
         ;;
@@ -200,7 +200,7 @@ fn template_json(kind: TemplateKind) -> Result<Value> {
     let updated = if kind == TemplateKind::Stale { 1 } else { now };
     Ok(match kind {
         TemplateKind::Success => json!({
-            "schema": "netsuke.kani-prewarm/1",
+            "schema": "netsuke.kani-prewarm/2",
             "phase": "finished",
             "outcome": "success",
             "classification": "compiling",
@@ -210,6 +210,7 @@ fn template_json(kind: TemplateKind) -> Result<Value> {
             "elapsed_seconds": 12,
             "exit_status": 0,
             "admission_wait_events": 0,
+            "admission_waits_without_depth": 0,
             "peak_queue_depth": null,
             "package_cache_lock_waits": 0,
             "compiling_lines": 372,
@@ -217,10 +218,11 @@ fn template_json(kind: TemplateKind) -> Result<Value> {
             "artefacts_baseline": 1200,
             "artefacts_observed": 1500,
             "artefacts_completed": 300,
+            "seconds_since_last_artefact": 3,
             "artefacts_complete": true,
         }),
         TemplateKind::Starved | TemplateKind::Stale => json!({
-            "schema": "netsuke.kani-prewarm/1",
+            "schema": "netsuke.kani-prewarm/2",
             "phase": "running",
             "outcome": null,
             "classification": "admission-starved",
@@ -230,6 +232,7 @@ fn template_json(kind: TemplateKind) -> Result<Value> {
             "elapsed_seconds": 900,
             "exit_status": null,
             "admission_wait_events": 326,
+            "admission_waits_without_depth": 0,
             "peak_queue_depth": 216,
             "package_cache_lock_waits": 3,
             "compiling_lines": 0,
@@ -237,6 +240,7 @@ fn template_json(kind: TemplateKind) -> Result<Value> {
             "artefacts_baseline": 1200,
             "artefacts_observed": 1200,
             "artefacts_completed": 0,
+            "seconds_since_last_artefact": null,
             "artefacts_complete": true,
         }),
     })

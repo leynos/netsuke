@@ -65,6 +65,8 @@ fn records_are_replaced_atomically() -> Result<()> {
         artefacts: ArtefactCounts {
             baseline: 0,
             observed: 0,
+            completed: 0,
+            last_modified_seconds: None,
             complete: true,
         },
         output_complete: true,
@@ -86,7 +88,7 @@ fn records_are_replaced_atomically() -> Result<()> {
 
     let value = read_json(&path)?;
     ensure!(
-        value.get("schema").and_then(Value::as_str) == Some("netsuke.kani-prewarm/1"),
+        value.get("schema").and_then(Value::as_str) == Some("netsuke.kani-prewarm/2"),
         "the versioned header must be present, got {value}"
     );
     ensure!(
@@ -161,6 +163,8 @@ fn a_running_publication_returns_its_failure() -> Result<()> {
     let counters = Mutex::new(Counters::default());
     let baseline = ArtefactSample {
         files: 0,
+        completed: 0,
+        last_modified: None,
         complete: true,
     };
     let identity = RunIdentity {

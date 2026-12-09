@@ -3,10 +3,14 @@
 //! "Did anything compile?" is answered from the shared target directory, not
 //! from Cargo's progress lines alone. A cold dependency build writes `.rlib`
 //! and `.rmeta` files into `deps` directories; a run that never got a compiler
-//! slot writes none. The walk is bounded in entries and depth so sampling
-//! cannot itself become the slow part of a heavily contended run, and it
-//! reports whether it covered the tree completely. An incomplete sample can
-//! never support the conclusion "zero artefacts".
+//! slot writes none. Completion is counted per file from its modification time
+//! relative to the run start, so an artefact rewritten in place and an addition
+//! offset by a deletion both count. A baseline count difference would miss both.
+//!
+//! The walk is bounded in entries and depth so sampling cannot itself become the
+//! slow part of a heavily contended run, and it reports whether it covered the
+//! tree completely. An incomplete sample can never support the conclusion "zero
+//! artefacts".
 //!
 //! Only regular files directly inside a directory named `deps` are counted.
 //! Those are the artefact files Cargo writes for compiled units; build-script
@@ -14,6 +18,7 @@
 //! question.
 
 use std::io;
+use std::time::SystemTime;
 
 use camino::Utf8Path;
 use cap_std::{
@@ -47,18 +52,28 @@ impl ArtefactLimits {
 pub(super) struct ArtefactSample {
     /// Regular files counted directly inside `deps` directories.
     pub(super) files: u64,
+    /// Files modified at or after the run started.
+    pub(super) completed: u64,
+    /// Latest modification time among the completed files.
+    pub(super) last_modified: Option<SystemTime>,
     /// Whether the walk covered the tree within its limits and without errors.
     pub(super) complete: bool,
 }
 
 /// Count the artefact files currently present under `target`.
 ///
-/// An absent target directory is a complete sample of zero: before the first
-/// compile there is nothing to count. Any other open failure is incomplete,
-/// because a permission or I/O error must not read as "no artefacts".
+/// A file is complete when its modification time is at or after `since`, the
+/// run start. An absent target directory is a complete sample of zero: before
+/// the first compile there is nothing to count. Any other open or metadata
+/// failure is incomplete, because a permission or I/O error must not read as
+/// "no artefacts".
 #[must_use]
-pub(super) fn sample(target: &Utf8Path, limits: ArtefactLimits) -> ArtefactSample {
-    let mut walk = Walk::new(limits);
+pub(super) fn sample(
+    target: &Utf8Path,
+    limits: ArtefactLimits,
+    since: SystemTime,
+) -> ArtefactSample {
+    let mut walk = Walk::new(limits, since);
     match Dir::open_ambient_dir(target, ambient_authority()) {
         Ok(directory) => walk.visit(&directory, 0, false),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -80,6 +95,10 @@ pub(super) fn sample(target: &Utf8Path, limits: ArtefactLimits) -> ArtefactSampl
 struct WalkState {
     /// Files counted so far.
     files: u64,
+    /// Files completed at or after the run start.
+    completed: u64,
+    /// Latest completion time seen.
+    last_modified: Option<SystemTime>,
     /// Entries visited so far, including directories.
     entries: u64,
     /// Whether every directory was read within the limits.
@@ -92,6 +111,8 @@ impl WalkState {
     const fn into_sample(self) -> ArtefactSample {
         ArtefactSample {
             files: self.files,
+            completed: self.completed,
+            last_modified: self.last_modified,
             complete: self.complete,
         }
     }
@@ -101,6 +122,8 @@ impl WalkState {
 struct Walk {
     /// Limits for the walk.
     limits: ArtefactLimits,
+    /// The run start completion is measured against.
+    since: SystemTime,
     /// Counters for the walk.
     state: WalkState,
 }
@@ -108,11 +131,14 @@ struct Walk {
 impl Walk {
     /// Start a walk with no entries visited.
     #[must_use]
-    const fn new(limits: ArtefactLimits) -> Self {
+    const fn new(limits: ArtefactLimits, since: SystemTime) -> Self {
         Self {
             limits,
+            since,
             state: WalkState {
                 files: 0,
+                completed: 0,
+                last_modified: None,
                 entries: 0,
                 complete: true,
             },
@@ -146,8 +172,44 @@ impl Walk {
         if file_type.is_dir() {
             self.visit_directory(entry, depth);
         } else if file_type.is_file() && in_deps {
-            self.state.files = self.state.files.saturating_add(1);
+            self.count_file(entry);
         }
+    }
+
+    /// Count one `deps` file and whether it completed during the run.
+    fn count_file(&mut self, entry: &DirEntry) {
+        self.state.files = self.state.files.saturating_add(1);
+        let metadata = match entry.metadata() {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                self.mark_incomplete("artefact_metadata", &error);
+                return;
+            }
+        };
+        match metadata.modified() {
+            Ok(modified) => {
+                let modified = modified.into_std();
+                if modified >= self.since {
+                    self.state.completed = self.state.completed.saturating_add(1);
+                    self.state.last_modified = Some(
+                        self.state
+                            .last_modified
+                            .map_or(modified, |last| last.max(modified)),
+                    );
+                }
+            }
+            Err(error) => self.mark_incomplete("artefact_mtime", &error),
+        }
+    }
+
+    /// Mark the sample incomplete and keep the error kind for diagnosis.
+    fn mark_incomplete(&mut self, kind: &'static str, error: &io::Error) {
+        self.state.complete = false;
+        tracing::debug!(
+            failure_kind = kind,
+            error = %error,
+            "the artefact sample could not read a deps file"
+        );
     }
 
     /// Descend into a directory unless the depth limit is reached.

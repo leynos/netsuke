@@ -11,6 +11,7 @@
 
 use std::process::ExitStatus;
 use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 use camino::Utf8PathBuf;
@@ -36,6 +37,8 @@ pub(super) struct RecordPublisher {
     baseline: ArtefactSample,
     /// Identity of the observed run.
     identity: RunIdentity,
+    /// The run start, against which artefact completion is measured.
+    started: SystemTime,
 }
 
 impl RecordPublisher {
@@ -53,6 +56,7 @@ impl RecordPublisher {
             clock: config.clock,
             baseline,
             identity,
+            started: UNIX_EPOCH + Duration::from_secs(identity.started_unix_seconds),
         }
     }
 
@@ -71,7 +75,7 @@ impl RecordPublisher {
             return Ok(());
         };
         let now = (self.clock)()?;
-        let observed = sample(&self.target_dir, self.artefact_limits);
+        let observed = sample(&self.target_dir, self.artefact_limits, self.started);
         let record = Record::new(
             RecordContext {
                 pid: self.identity.pid,
@@ -123,9 +127,11 @@ pub(super) struct FinalObservation<'a> {
 /// Build the finished record from the final evidence.
 #[must_use]
 pub(super) fn final_record(observation: &FinalObservation<'_>) -> Record {
+    let started = UNIX_EPOCH + Duration::from_secs(observation.identity.started_unix_seconds);
     let observed = sample(
         &observation.config.target_dir,
         observation.config.artefact_limits,
+        started,
     );
     let final_evidence = evidence(
         *lock(observation.counters),
@@ -167,8 +173,17 @@ pub(super) const fn evidence(
         artefacts: ArtefactCounts {
             baseline: baseline.files,
             observed: observed.files,
+            completed: observed.completed,
+            last_modified_seconds: observed.last_modified.and_then(to_unix_seconds),
             complete: baseline.complete && observed.complete,
         },
         output_complete,
     }
+}
+
+/// Convert one system time to whole Unix seconds, or `None` before the epoch.
+fn to_unix_seconds(time: SystemTime) -> Option<u64> {
+    time.duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_secs())
 }

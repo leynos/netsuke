@@ -61,6 +61,7 @@ pub(super) use self::summary::print_summary;
 
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 
@@ -104,10 +105,11 @@ pub(super) struct ObservedRun {
 /// Returns an error if the child cannot be spawned or waited for, or if the
 /// injected clock cannot be read before or after the run.
 pub(super) fn run_observed(command: &mut Command, config: &ObserverConfig) -> Result<ObservedRun> {
-    let baseline = sample(&config.target_dir, config.artefact_limits);
+    let started = (config.clock)().context("read the clock before the observed compile")?;
+    let since = UNIX_EPOCH + Duration::from_secs(started);
+    let baseline = sample(&config.target_dir, config.artefact_limits, since);
     let counters = Arc::new(Mutex::new(Counters::default()));
     let streams = StreamState::new();
-    let started = (config.clock)().context("read the clock before the observed compile")?;
     let mut child = spawn_child(command)?;
     let identity = RunIdentity {
         pid: child.id(),

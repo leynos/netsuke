@@ -18,11 +18,11 @@ use super::record_path_from_env;
 
 /// Build evidence from a compact row.
 ///
-/// The row is `(admission waits, compiling lines, baseline, observed,
-/// complete)`. Output is complete; the stream-incompleteness cases construct
-/// their own evidence.
-fn evidence(row: (u64, u64, u64, u64, bool)) -> Evidence {
-    let (admission_waits, compiling_lines, baseline, observed, complete) = row;
+/// The row is `(admission waits, compiling lines, completed artefacts,
+/// sample complete)`. Output is complete; the stream-incompleteness cases
+/// construct their own evidence.
+fn evidence(row: (u64, u64, u64, bool)) -> Evidence {
+    let (admission_waits, compiling_lines, completed, complete) = row;
     Evidence {
         counters: Counters {
             admission_wait_events: admission_waits,
@@ -30,8 +30,10 @@ fn evidence(row: (u64, u64, u64, u64, bool)) -> Evidence {
             ..Counters::default()
         },
         artefacts: ArtefactCounts {
-            baseline,
-            observed,
+            baseline: 0,
+            observed: completed,
+            completed,
+            last_modified_seconds: None,
             complete,
         },
         output_complete: true,
@@ -91,6 +93,8 @@ fn the_second_reported_run_is_classified_as_starved() {
         artefacts: ArtefactCounts {
             baseline: 1_200,
             observed: 1_200,
+            completed: 0,
+            last_modified_seconds: None,
             complete: true,
         },
         output_complete: true,
@@ -113,6 +117,8 @@ fn incomplete_evidence_never_supports_a_negative_verdict() {
         artefacts: ArtefactCounts {
             baseline: 100,
             observed: 100,
+            completed: 0,
+            last_modified_seconds: None,
             complete: true,
         },
         output_complete: false,
@@ -128,6 +134,8 @@ fn incomplete_evidence_never_supports_a_negative_verdict() {
         artefacts: ArtefactCounts {
             baseline: 100,
             observed: 150,
+            completed: 50,
+            last_modified_seconds: None,
             complete: false,
         },
         output_complete: true,
@@ -135,7 +143,7 @@ fn incomplete_evidence_never_supports_a_negative_verdict() {
     assert_eq!(
         classify(Phase::Finished, Some(Outcome::Failure), &incomplete_count),
         Classification::Unknown,
-        "count growth from an incomplete baseline is not progress evidence"
+        "completion evidence from an incomplete sample is not progress evidence"
     );
 
     let positive_output = Evidence {
@@ -148,8 +156,8 @@ fn incomplete_evidence_never_supports_a_negative_verdict() {
     };
     assert_eq!(
         classify(Phase::Finished, Some(Outcome::Failure), &positive_output),
-        Classification::Compiling,
-        "a Compiling line remains progress evidence even with an incomplete stream"
+        Classification::CompilingUnderAdmissionQueue,
+        "a launch with waits and no completion names the queue, not completion"
     );
 }
 
@@ -164,6 +172,8 @@ fn discarded_lines_never_support_an_absence_verdict() {
         artefacts: ArtefactCounts {
             baseline: 100,
             observed: 100,
+            completed: 0,
+            last_modified_seconds: None,
             complete: true,
         },
         output_complete: true,
@@ -171,7 +181,7 @@ fn discarded_lines_never_support_an_absence_verdict() {
     assert_eq!(
         classify(Phase::Finished, Some(Outcome::Failure), &discarded_line),
         Classification::Unknown,
-        "a discarded line could have hidden the only Compiling marker"
+        "a discarded line could have hidden the only completion evidence"
     );
     let discarded_with_progress = Evidence {
         counters: Counters {
@@ -188,8 +198,8 @@ fn discarded_lines_never_support_an_absence_verdict() {
             Some(Outcome::Failure),
             &discarded_with_progress
         ),
-        Classification::Compiling,
-        "retained progress still wins over a discarded line"
+        Classification::CompilingUnderAdmissionQueue,
+        "a launch with waits still wins over a discarded line"
     );
 }
 
@@ -204,6 +214,8 @@ fn the_first_reported_run_is_classified_as_compiling() {
         artefacts: ArtefactCounts {
             baseline: 0,
             observed: 50,
+            completed: 50,
+            last_modified_seconds: None,
             complete: true,
         },
         output_complete: true,
@@ -221,7 +233,7 @@ fn successful_classification_distinguishes_warm_from_compiled() {
         classify(
             Phase::Finished,
             Some(Outcome::Success),
-            &evidence((0, 0, 100, 100, true))
+            &evidence((0, 0, 0, true))
         ),
         Classification::AlreadyWarm,
         "a successful run with no progress is already warm"
@@ -230,7 +242,7 @@ fn successful_classification_distinguishes_warm_from_compiled() {
         classify(
             Phase::Finished,
             Some(Outcome::Success),
-            &evidence((0, 0, 100, 101, true))
+            &evidence((0, 0, 1, true))
         ),
         Classification::Compiling,
         "an artefact that appeared is progress"
@@ -243,7 +255,7 @@ fn failed_classification_requires_progress_evidence() {
         classify(
             Phase::Finished,
             Some(Outcome::Failure),
-            &evidence((3, 0, 100, 100, true))
+            &evidence((3, 0, 0, true))
         ),
         Classification::AdmissionStarved,
         "waits and no progress must name admission"
@@ -252,7 +264,7 @@ fn failed_classification_requires_progress_evidence() {
         classify(
             Phase::Finished,
             Some(Outcome::Failure),
-            &evidence((0, 0, 100, 100, true))
+            &evidence((0, 0, 0, true))
         ),
         Classification::NoProgressObserved,
         "no progress without an admission wait is inconclusive, not starvation"
@@ -261,7 +273,7 @@ fn failed_classification_requires_progress_evidence() {
         classify(
             Phase::Finished,
             Some(Outcome::Failure),
-            &evidence((3, 0, 100, 100, false))
+            &evidence((3, 0, 0, false))
         ),
         Classification::Unknown,
         "an incomplete artefact sample must not become starvation"
@@ -270,22 +282,31 @@ fn failed_classification_requires_progress_evidence() {
         classify(
             Phase::Finished,
             Some(Outcome::Failure),
-            &evidence((0, 2, 100, 100, false))
+            &evidence((0, 2, 0, false))
         ),
-        Classification::Compiling,
-        "a Compiling line remains progress evidence when sampling is incomplete"
+        Classification::Unknown,
+        "a launch without completion stays unknown when sampling is incomplete"
+    );
+    assert_eq!(
+        classify(
+            Phase::Finished,
+            Some(Outcome::Failure),
+            &evidence((3, 2, 0, true))
+        ),
+        Classification::CompilingUnderAdmissionQueue,
+        "a launch with waits and no completion names the queue"
     );
 }
 
 #[test]
 fn provisional_and_contradictory_records_are_classified() {
     assert_eq!(
-        classify(Phase::Running, None, &evidence((3, 0, 100, 100, true))),
+        classify(Phase::Running, None, &evidence((3, 0, 0, true))),
         Classification::AdmissionStarved,
         "a running record uses the failure rules provisionally"
     );
     assert_eq!(
-        classify(Phase::Finished, None, &evidence((0, 0, 0, 0, true))),
+        classify(Phase::Finished, None, &evidence((0, 0, 0, true))),
         Classification::Unknown,
         "a finished record without an outcome is contradictory"
     );

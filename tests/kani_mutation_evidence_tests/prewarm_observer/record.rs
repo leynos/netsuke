@@ -24,7 +24,7 @@ use super::capture::Counters;
 /// Bump the version when a field is added, removed, or its meaning changes.
 /// The summary validates the exact field order and rejects unknown keys, so a
 /// new field also requires a parser update and a version bump.
-pub(super) const SCHEMA: &str = "netsuke.kani-prewarm/1";
+pub(super) const SCHEMA: &str = "netsuke.kani-prewarm/2";
 
 /// Environment variable naming the optional evidence record path.
 ///
@@ -100,8 +100,11 @@ impl Outcome {
 pub(super) enum Classification {
     /// The run succeeded and wrote no artefact and logged no compile.
     AlreadyWarm,
-    /// At least one compilation unit launched or one artefact appeared.
+    /// At least one artefact completed during the run.
     Compiling,
+    /// A compilation launched while admission waits were seen, but no artefact
+    /// completed.
+    CompilingUnderAdmissionQueue,
     /// No progress was observed while at least one admission wait was seen.
     AdmissionStarved,
     /// No progress was observed and no admission wait was seen.
@@ -117,6 +120,7 @@ impl Classification {
         match self {
             Self::AlreadyWarm => "already-warm",
             Self::Compiling => "compiling",
+            Self::CompilingUnderAdmissionQueue => "compiling-under-admission-queue",
             Self::AdmissionStarved => "admission-starved",
             Self::NoProgressObserved => "no-progress-observed",
             Self::Unknown => "unknown",
@@ -131,16 +135,12 @@ pub(super) struct ArtefactCounts {
     pub(super) baseline: u64,
     /// Files present at the sample instant.
     pub(super) observed: u64,
+    /// Files modified at or after the run started.
+    pub(super) completed: u64,
+    /// Unix seconds of the latest completion, when one was seen.
+    pub(super) last_modified_seconds: Option<u64>,
     /// Whether the walk covered the whole tree within its limits.
     pub(super) complete: bool,
-}
-
-impl ArtefactCounts {
-    /// New artefacts observed since the baseline, saturated at zero.
-    #[must_use]
-    pub(super) const fn completed(self) -> u64 {
-        self.observed.saturating_sub(self.baseline)
-    }
 }
 
 /// Everything the classifier reads at one instant.
@@ -155,17 +155,14 @@ pub(super) struct Evidence {
 }
 
 impl Evidence {
-    /// Whether any positive sign of compilation was observed.
+    /// Whether a completed artefact was observed.
     ///
-    /// A `Compiling` line is Cargo announcing a unit it is about to build, so
-    /// it is progress evidence even when artefact sampling was truncated.
-    /// Artefact growth is progress only when both samples are complete: an
-    /// incomplete baseline can miss a file that a later sample counts without
-    /// the child having compiled anything.
+    /// A `Compiling` line is Cargo announcing a unit it is about to build, not
+    /// evidence that the unit was admitted or finished, so it is context only.
+    /// Completion is counted only when the artefact sample is complete.
     #[must_use]
     pub(super) const fn shows_progress(self) -> bool {
-        self.counters.compiling_lines > 0
-            || (self.artefacts.complete && self.artefacts.completed() > 0)
+        self.artefacts.complete && self.artefacts.completed > 0
     }
 }
 
@@ -193,15 +190,26 @@ pub(super) const fn classify(
 
 /// Classify a run with no successful outcome: running or finished failed.
 ///
-/// Progress evidence wins, because a compiled unit or a `Compiling` line
-/// cannot be explained by a starved queue. Only after that does incomplete
+/// A completed artefact wins, because it cannot be explained by a starved
+/// queue. A `Compiling` line is launch evidence, not completion: with no
+/// completed artefact it is `compiling-under-admission-queue` when waits were
+/// seen and `unknown` otherwise. Only after those branches does incomplete
 /// evidence force `unknown`; starvation needs complete artefacts, complete
 /// output, no discarded line, and at least one observed admission wait. A
 /// stream that failed or did not reach EOF, or an overlong line that was
-/// discarded, could have hidden the progress that would refute starvation.
+/// discarded, could have hidden the completion that would refute starvation.
 const fn classify_unfinished(evidence: &Evidence) -> Classification {
     if evidence.shows_progress() {
         return Classification::Compiling;
+    }
+    if evidence.counters.compiling_lines > 0 {
+        return if evidence.counters.admission_wait_events > 0 {
+            Classification::CompilingUnderAdmissionQueue
+        } else {
+            // A launch without a completed artefact is not evidence that the
+            // unit was admitted or finished.
+            Classification::Unknown
+        };
     }
     if !absence_is_reliable(evidence) {
         return Classification::Unknown;
@@ -218,6 +226,12 @@ const fn classify_success(evidence: &Evidence) -> Classification {
     if evidence.shows_progress() {
         return Classification::Compiling;
     }
+    if evidence.counters.compiling_lines > 0 {
+        // Cargo announced a unit but no artefact completed; a build-script
+        // unit or a cached fingerprint could explain it, so the success does
+        // not establish that the target was already warm.
+        return Classification::Unknown;
+    }
     if absence_is_reliable(evidence) {
         Classification::AlreadyWarm
     } else {
@@ -229,7 +243,7 @@ const fn classify_success(evidence: &Evidence) -> Classification {
 ///
 /// Both artefact samples must be complete, both output streams must have
 /// reached EOF, and no overlong line may have been discarded. Any of those
-/// gaps could have hidden a `Compiling` line or a new artefact.
+/// gaps could have hidden a completed artefact.
 const fn absence_is_reliable(evidence: &Evidence) -> bool {
     evidence.artefacts.complete
         && evidence.output_complete
@@ -274,6 +288,8 @@ pub(crate) struct Record {
     pub(super) exit_status: Option<i32>,
     /// Admission-wait lines seen so far.
     pub(super) admission_wait_events: u64,
+    /// Admission-wait lines that named no queue depth.
+    pub(super) admission_waits_without_depth: u64,
     /// Deepest queue depth seen, absent when the line carried none.
     pub(super) peak_queue_depth: Option<u64>,
     /// Package-cache lock waits seen so far.
@@ -286,8 +302,10 @@ pub(crate) struct Record {
     pub(super) artefacts_baseline: u64,
     /// Files in `deps` directories at this instant.
     pub(super) artefacts_observed: u64,
-    /// New files observed since the baseline.
+    /// Files modified at or after the run started.
     pub(super) artefacts_completed: u64,
+    /// Whole seconds since the latest completed artefact, when one was seen.
+    pub(super) seconds_since_last_artefact: Option<u64>,
     /// Whether both artefact samples covered the tree completely.
     pub(super) artefacts_complete: bool,
 }
@@ -312,13 +330,18 @@ impl Record {
             elapsed_seconds: context.elapsed_seconds,
             exit_status: context.exit_status,
             admission_wait_events: evidence.counters.admission_wait_events,
+            admission_waits_without_depth: evidence.counters.admission_waits_without_depth,
             peak_queue_depth: evidence.counters.peak_queue_depth,
             package_cache_lock_waits: evidence.counters.package_cache_lock_waits,
             compiling_lines: evidence.counters.compiling_lines,
             oversized_lines: evidence.counters.oversized_lines,
             artefacts_baseline: evidence.artefacts.baseline,
             artefacts_observed: evidence.artefacts.observed,
-            artefacts_completed: evidence.artefacts.completed(),
+            artefacts_completed: evidence.artefacts.completed,
+            seconds_since_last_artefact: evidence
+                .artefacts
+                .last_modified_seconds
+                .map(|last| context.updated_unix_seconds.saturating_sub(last)),
             artefacts_complete: evidence.artefacts.complete,
         }
     }

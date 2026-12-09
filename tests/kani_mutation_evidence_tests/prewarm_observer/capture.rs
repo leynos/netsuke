@@ -46,6 +46,8 @@ const LOCK_WAIT_PHRASE: &str = "waiting for file lock on";
 pub(super) struct Counters {
     /// Admission-wait lines seen, whether or not they carried a depth.
     pub(super) admission_wait_events: u64,
+    /// Admission-wait lines that named no queue depth.
+    pub(super) admission_waits_without_depth: u64,
     /// Deepest `(N ahead, ...)` queue depth seen.
     pub(super) peak_queue_depth: Option<u64>,
     /// Package-cache or build-directory lock waits seen.
@@ -61,9 +63,15 @@ impl Counters {
     pub(super) fn observe(&mut self, line: &str) {
         if let Some(wait) = parse_admission_wait(line) {
             self.admission_wait_events = self.admission_wait_events.saturating_add(1);
-            if let AdmissionWait::WithDepth(depth) = wait {
-                self.peak_queue_depth =
-                    Some(self.peak_queue_depth.map_or(depth, |peak| peak.max(depth)));
+            match wait {
+                AdmissionWait::WithDepth(depth) => {
+                    self.peak_queue_depth =
+                        Some(self.peak_queue_depth.map_or(depth, |peak| peak.max(depth)));
+                }
+                AdmissionWait::WithoutDepth => {
+                    self.admission_waits_without_depth =
+                        self.admission_waits_without_depth.saturating_add(1);
+                }
             }
             return;
         }

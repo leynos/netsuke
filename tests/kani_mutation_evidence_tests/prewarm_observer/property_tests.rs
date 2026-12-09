@@ -24,10 +24,8 @@ struct ClassificationCase {
     compiling: u64,
     /// Discarded overlong lines.
     oversized: u64,
-    /// Files in `deps` directories before the run.
-    baseline: u64,
-    /// Files in `deps` directories at the sample instant.
-    observed: u64,
+    /// Files completed at or after the run started.
+    completed: u64,
     /// Whether the artefact sample covered the tree.
     complete: bool,
     /// Whether both output streams reached EOF.
@@ -57,7 +55,6 @@ fn classification_case() -> impl Strategy<Value = ClassificationCase> {
         0_u64..10,
         0_u64..10,
         0_u64..1_000,
-        0_u64..1_000,
         any::<bool>(),
         any::<bool>(),
     )
@@ -68,8 +65,7 @@ fn classification_case() -> impl Strategy<Value = ClassificationCase> {
                 waits,
                 compiling,
                 oversized,
-                baseline,
-                observed,
+                completed,
                 complete,
                 output_complete,
             )| ClassificationCase {
@@ -78,8 +74,7 @@ fn classification_case() -> impl Strategy<Value = ClassificationCase> {
                 waits,
                 compiling,
                 oversized,
-                baseline,
-                observed,
+                completed,
                 complete,
                 output_complete,
             },
@@ -105,21 +100,37 @@ proptest! {
                 ..Counters::default()
             },
             artefacts: ArtefactCounts {
-                baseline: case.baseline,
-                observed: case.observed,
+                baseline: 0,
+                observed: case.completed,
+                completed: case.completed,
+                last_modified_seconds: None,
                 complete: case.complete,
             },
             output_complete: case.output_complete,
         };
         let classification = classify(case.phase, case.outcome, &evidence);
         let can_classify_progress = case.phase == Phase::Running || case.outcome.is_some();
-        let artefact_progress = case.complete && case.observed > case.baseline;
+        let artefact_progress = case.complete && case.completed > 0;
 
-        if can_classify_progress && case.compiling > 0 {
-            prop_assert_eq!(classification, Classification::Compiling);
-        }
         if can_classify_progress && artefact_progress {
             prop_assert_eq!(classification, Classification::Compiling);
+        }
+        if can_classify_progress && case.compiling > 0 && case.completed == 0 {
+            let expected = if case.waits > 0 {
+                Classification::CompilingUnderAdmissionQueue
+            } else {
+                Classification::Unknown
+            };
+            prop_assert_eq!(classification, expected);
+        }
+        if classification == Classification::Compiling {
+            prop_assert!(case.complete, "compiling requires a complete sample");
+            prop_assert!(case.completed > 0, "compiling requires a completed artefact");
+        }
+        if classification == Classification::CompilingUnderAdmissionQueue {
+            prop_assert!(case.compiling > 0, "a launch is required");
+            prop_assert!(case.waits > 0, "admission waits are required");
+            prop_assert_eq!(case.completed, 0, "no artefact may have completed");
         }
         if matches!(
             classification,
@@ -135,7 +146,7 @@ proptest! {
             case.phase == Phase::Finished && case.outcome == Some(Outcome::Success);
         let absence_is_reliable =
             case.complete && case.output_complete && case.oversized == 0;
-        let made_no_progress = case.compiling == 0 && case.observed <= case.baseline;
+        let made_no_progress = case.compiling == 0 && case.completed == 0;
         let is_reliable_no_progress = absence_is_reliable && made_no_progress;
         if is_finished_success && is_reliable_no_progress {
             prop_assert_eq!(classification, Classification::AlreadyWarm);
