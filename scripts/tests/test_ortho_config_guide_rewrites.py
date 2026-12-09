@@ -39,7 +39,8 @@ INLINE_LINK_PATTERN = re.compile(
     r"(?P<suffix>(?:\s+\"[^\"]*\")?\))"
 )
 REFERENCE_PATTERN = re.compile(
-    r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)(?P<suffix>\s*)$",
+    r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)"
+    r"(?P<suffix>(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*)$",
     re.MULTILINE,
 )
 GENERATED_NOTE_PATTERN = re.compile(
@@ -121,6 +122,19 @@ def test_inline_and_reference_links_preserve_fragments() -> None:
         "reference definition was not rewritten"
     )
     assert len(changed) == 2, "both prose lines should be marked as changed"
+
+
+def test_titled_reference_definition_is_rewritten() -> None:
+    """A reference definition with a title keeps the title."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = '[dev]: developers-guide.md "Development"\n'
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert '"Development"' in rewritten, "the definition title was lost"
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the titled definition was not rewritten"
+    )
+    assert changed == {0}, "the definition line should change"
 
 
 def test_code_fences_and_inline_code_are_preserved() -> None:

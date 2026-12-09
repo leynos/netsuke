@@ -249,7 +249,6 @@ def test_generated_parent_traversal_is_rejected(tmp_path: pathlib.Path) -> None:
         load_manifest(tmp_path)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX shell script")
 def test_nested_generated_path_is_rejected(tmp_path: pathlib.Path) -> None:
     """A nested generated destination would break sibling-relative links."""
     _copy_repository_inputs(tmp_path)
@@ -279,6 +278,7 @@ def test_generated_directory_symlink_outside_repository_is_rejected(
         guides.write_guides(manifest)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX shell script")
 def test_formatter_override_is_used(tmp_path: pathlib.Path) -> None:
     """The formatter executable supplied by the caller is the one invoked."""
     fake = tmp_path / "fake-mdtablefix"
