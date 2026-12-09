@@ -409,6 +409,7 @@ stdlib.path.contents.file_too_large = 檔案「{ $path }」超過 { $limit } 位
 stdlib.path.contents.not_regular_file = 檔案「{ $path }」不是一般檔案。
 stdlib.path.contents.outside_workspace = 檔案「{ $path }」位於工作區之外；檔案讀取篩選器僅在設定的工作區根目錄內讀取。
 stdlib.path.contents.unsupported_encoding = 不支援的編碼「{ $encoding }」。
+stdlib.path.contents.utf8_decoder_stalled = 無法將「{ $path }」解碼為 UTF-8：解碼器停滯。
 stdlib.path.hash.unsupported_algorithm = 不支援的雜湊演算法「{ $algorithm }」。
 stdlib.path.hash.unsupported_algorithm_legacy = 不支援的雜湊演算法「{ $algorithm }」（請啟用特性「{ $feature }」）。
 

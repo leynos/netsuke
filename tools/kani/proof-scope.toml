@@ -192,6 +192,7 @@ sources = [
   "src/stdlib/network/redirect/support.rs",
   "src/stdlib/network/telemetry/mod.rs",
   "src/stdlib/path/bounded_read/mod.rs",
+  "src/stdlib/path/bounded_read/strict_utf8.rs",
   "src/stdlib/path/filters.rs",
   "src/stdlib/path/fs_utils.rs",
   "src/stdlib/path/hash_utils.rs",

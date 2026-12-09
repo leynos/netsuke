@@ -413,6 +413,7 @@ stdlib.path.contents.file_too_large = O ficheiro «{ $path }» excedeu o limite 
 stdlib.path.contents.not_regular_file = O ficheiro «{ $path }» não é um ficheiro normal.
 stdlib.path.contents.outside_workspace = O ficheiro «{ $path }» está fora da área de trabalho; os filtros de leitura de ficheiros leem apenas dentro da raiz configurada da área de trabalho.
 stdlib.path.contents.unsupported_encoding = Codificação não suportada «{ $encoding }».
+stdlib.path.contents.utf8_decoder_stalled = Não foi possível descodificar «{ $path }» como UTF-8: o descodificador parou.
 stdlib.path.hash.unsupported_algorithm = Algoritmo de hash não suportado «{ $algorithm }».
 stdlib.path.hash.unsupported_algorithm_legacy = Algoritmo de hash não suportado «{ $algorithm }» (ative a funcionalidade «{ $feature }»).
 

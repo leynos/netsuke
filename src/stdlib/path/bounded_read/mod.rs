@@ -1,9 +1,11 @@
 //! Bounded reads of opened files for the stdlib filters.
 //!
 //! A read streams through a fixed-size buffer, charging the byte budget as
-//! bytes arrive, so no buffer grows with the length of a single line. Text is
-//! validated incrementally: a file that is not valid UTF-8 is rejected rather
-//! than counted as opaque bytes, and the byte-budget diagnostic is raised here.
+//! bytes arrive, so no buffer grows with the length of a single line. The line
+//! counter validates text incrementally through a strict UTF-8 decoder whose
+//! retained state is one split scalar, so a file that is not valid UTF-8 is
+//! rejected rather than counted as opaque bytes, and the byte-budget
+//! diagnostic is raised here.
 use std::io::Read;
 
 use camino::Utf8Path;
@@ -13,6 +15,10 @@ use minijinja::Error;
 use super::fs_utils::{ReadScope, open_file_checked};
 use crate::localization::{self, keys};
 use crate::stdlib::io_helpers::io_to_error;
+
+mod strict_utf8;
+
+use strict_utf8::{PRODUCTION_SCRATCH_BYTES, StrictUtf8Decoder};
 
 /// Read a bounded chunk of `file`, rejecting reads that exceed `max_bytes`.
 ///
@@ -132,61 +138,6 @@ pub(crate) fn read_utf8_from(
     String::from_utf8(bytes).map_err(|_| invalid_utf8_error(path))
 }
 
-/// Incremental UTF-8 validator that carries a split sequence between chunks.
-///
-/// The line counter validates each chunk as it arrives instead of buffering
-/// the whole file to prove it is text. Only a truncated trailing sequence is
-/// retained: at most the three bytes of a multi-byte sequence whose remaining
-/// bytes lie in the next chunk.
-#[derive(Default)]
-struct Utf8Validator {
-    /// Bytes of a trailing multi-byte sequence awaiting its continuation.
-    pending: Vec<u8>,
-}
-
-impl Utf8Validator {
-    /// Validate `chunk`, retaining any truncated multi-byte sequence at its end.
-    ///
-    /// # Errors
-    ///
-    /// Returns a template error when `chunk` contains invalid UTF-8, or when it
-    /// completes a sequence the previous chunk left truncated with an invalid
-    /// byte.
-    fn push(&mut self, chunk: &[u8], path: &Utf8Path) -> Result<(), Error> {
-        self.pending.extend_from_slice(chunk);
-        // Take an owned error so the borrow of `pending` ends here; the match
-        // below needs `pending` mutably to retain the truncated tail.
-        let error = std::str::from_utf8(&self.pending).err();
-        match error {
-            None => {
-                self.pending.clear();
-                Ok(())
-            }
-            Some(err) if err.error_len().is_some() => Err(invalid_utf8_error(path)),
-            Some(err) => {
-                // `error_len` is `None` only for a sequence the chunk ended in
-                // the middle of, so the tail is at most three bytes.
-                let truncated = self.pending.split_off(err.valid_up_to());
-                self.pending = truncated;
-                Ok(())
-            }
-        }
-    }
-
-    /// Reject a file that ends in the middle of a multi-byte sequence.
-    ///
-    /// # Errors
-    ///
-    /// Returns a template error when a truncated sequence is still pending.
-    fn finish(&self, path: &Utf8Path) -> Result<(), Error> {
-        if self.pending.is_empty() {
-            Ok(())
-        } else {
-            Err(invalid_utf8_error(path))
-        }
-    }
-}
-
 /// Count the lines in the file at `path`.
 ///
 /// The read streams through fixed-size chunks, so the byte budget is enforced
@@ -221,12 +172,17 @@ pub(crate) fn linecount_from(
 ) -> Result<usize, Error> {
     let mut state = BoundedRead::new(max_bytes);
     let mut buffer = [0_u8; 8192];
-    let mut utf8 = Utf8Validator::default();
+    // The decoded characters are only evidence that the chunk is text, so a
+    // fixed scratch holds them and the counter never allocates for them.
+    let mut scratch = [0_u8; PRODUCTION_SCRATCH_BYTES];
+    let mut utf8 = StrictUtf8Decoder::new();
     let mut lines: usize = 0;
     let mut read_any = false;
     let mut ends_with_newline = false;
     while let Some(chunk) = read_bounded_chunk(&mut state, file, &mut buffer, path)? {
-        utf8.push(chunk, path)?;
+        // Validate before counting so an invalid chunk never contributes, and a
+        // budget failure on a later read cannot mask earlier malformed bytes.
+        utf8.push(chunk, &mut scratch, path)?;
         for byte in chunk {
             if *byte == b'\n' {
                 lines += 1;
@@ -235,7 +191,9 @@ pub(crate) fn linecount_from(
         read_any = true;
         ends_with_newline = chunk.last() == Some(&b'\n');
     }
-    utf8.finish(path)?;
+    // End of input finalizes the decoder, which is what rejects a file that
+    // ends inside a multi-byte sequence.
+    utf8.finish(&mut scratch, path)?;
     // A trailing fragment after the last terminator is a line of its own; an
     // empty file has no lines at all.
     if read_any && !ends_with_newline {
