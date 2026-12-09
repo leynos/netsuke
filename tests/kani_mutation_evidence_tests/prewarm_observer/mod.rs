@@ -42,6 +42,8 @@ mod summary;
 #[cfg(test)]
 mod artefact_tests;
 #[cfg(test)]
+mod counter_tests;
+#[cfg(test)]
 mod failure_tests;
 #[cfg(test)]
 mod io_tests;

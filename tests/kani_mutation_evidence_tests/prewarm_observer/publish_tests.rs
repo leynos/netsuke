@@ -9,7 +9,6 @@
 use std::process::Command;
 #[cfg(unix)]
 use std::sync::Mutex;
-#[cfg(unix)]
 use std::sync::atomic::AtomicU64;
 #[cfg(unix)]
 use std::time::{Duration, UNIX_EPOCH};
