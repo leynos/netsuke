@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
 
-use super::capture::{Counters, MAX_LINE_BYTES, StreamCapture, StreamOutcome, drain_stream};
+use super::capture::{
+    Counters, DrainTargets, MAX_LINE_BYTES, StreamCapture, StreamOutcome, drain_stream,
+};
 use super::config::lock;
 use super::readers::{StreamState, wait_for_eof};
 
@@ -46,7 +48,15 @@ fn a_read_error_marks_the_stream_incomplete() -> Result<()> {
         sent: false,
     };
 
-    drain_stream(reader, &capture, &counters, &read_error, &done_tx);
+    drain_stream(
+        reader,
+        DrainTargets {
+            capture: &capture,
+            counters: &counters,
+            read_error: &read_error,
+            done: &done_tx,
+        },
+    );
 
     ensure!(
         read_error.load(Ordering::Relaxed),
@@ -86,19 +96,23 @@ fn a_read_error_makes_the_shared_state_incomplete() -> Result<()> {
 }
 
 #[test]
-fn two_clean_eofs_complete_the_wait() -> Result<()> {
-    let (done_tx, done) = mpsc::channel();
-    done_tx
-        .send(StreamOutcome::Eof)
-        .expect("the test receiver accepts the first outcome");
-    done_tx
-        .send(StreamOutcome::Eof)
-        .expect("the test receiver accepts the second outcome");
-
-    ensure!(
-        wait_for_eof(&done, Duration::from_secs(1), Instant::now),
-        "two clean EOFs must complete the wait"
-    );
+fn the_eof_wait_requires_two_clean_outcomes() -> Result<()> {
+    let cases = [
+        ([StreamOutcome::Eof, StreamOutcome::Eof], true),
+        ([StreamOutcome::Eof, StreamOutcome::ReadError], false),
+    ];
+    for (outcomes, expected) in cases {
+        let (done_tx, done) = mpsc::channel();
+        for outcome in outcomes {
+            done_tx
+                .send(outcome)
+                .expect("the test receiver accepts the outcome");
+        }
+        ensure!(
+            wait_for_eof(&done, Duration::from_secs(1), Instant::now) == expected,
+            "the EOF wait must return {expected} for {outcomes:?}"
+        );
+    }
     Ok(())
 }
 
@@ -109,23 +123,6 @@ fn an_expired_budget_fails_the_wait() -> Result<()> {
     ensure!(
         !wait_for_eof(&done, Duration::ZERO, Instant::now),
         "an exhausted budget must not report a complete stream"
-    );
-    Ok(())
-}
-
-#[test]
-fn a_read_error_fails_the_wait() -> Result<()> {
-    let (done_tx, done) = mpsc::channel();
-    done_tx
-        .send(StreamOutcome::Eof)
-        .expect("the test receiver accepts the clean outcome");
-    done_tx
-        .send(StreamOutcome::ReadError)
-        .expect("the test receiver accepts the error outcome");
-
-    ensure!(
-        !wait_for_eof(&done, Duration::from_secs(1), Instant::now),
-        "a read error must not report a complete stream"
     );
     Ok(())
 }

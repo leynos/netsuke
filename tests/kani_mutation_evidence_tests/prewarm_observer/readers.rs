@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use super::capture::{Counters, StreamCapture, StreamOutcome, drain_stream};
+use super::capture::{Counters, DrainTargets, StreamCapture, StreamOutcome, drain_stream};
 use super::config::lock;
 
 /// The observer's shared stream state.
@@ -155,7 +155,17 @@ fn spawn_reader(
         read_error,
         done,
     } = inputs;
-    thread::spawn(move || drain_stream(reader, &capture, &counters, &read_error, &done))
+    thread::spawn(move || {
+        drain_stream(
+            reader,
+            DrainTargets {
+                capture: &capture,
+                counters: &counters,
+                read_error: &read_error,
+                done: &done,
+            },
+        )
+    })
 }
 
 /// Wait for both readers to report a clean EOF, or for the budget to expire.

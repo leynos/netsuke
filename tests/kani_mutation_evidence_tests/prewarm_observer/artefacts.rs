@@ -188,13 +188,13 @@ impl Walk {
         };
         match metadata.modified() {
             Ok(modified) => {
-                let modified = modified.into_std();
-                if modified >= self.since {
+                let modified_std = modified.into_std();
+                if modified_std >= self.since {
                     self.state.completed = self.state.completed.saturating_add(1);
                     self.state.last_modified = Some(
                         self.state
                             .last_modified
-                            .map_or(modified, |last| last.max(modified)),
+                            .map_or(modified_std, |last| last.max(modified_std)),
                     );
                 }
             }

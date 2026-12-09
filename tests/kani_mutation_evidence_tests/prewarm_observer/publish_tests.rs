@@ -12,7 +12,7 @@ use std::sync::Mutex;
 #[cfg(unix)]
 use std::sync::atomic::Ordering;
 #[cfg(unix)]
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
 use camino::Utf8Path;
@@ -20,7 +20,7 @@ use cap_std::{ambient_authority, fs_utf8::Dir};
 use serde_json::Value;
 
 #[cfg(unix)]
-use super::artefacts::{ArtefactLimits, ArtefactSample};
+use super::artefacts::ArtefactSample;
 use super::capture::Counters;
 #[cfg(unix)]
 use super::config::RunIdentity;
@@ -28,9 +28,9 @@ use super::config::RunIdentity;
 use super::publish::RecordPublisher;
 use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext, publish};
 #[cfg(unix)]
-use super::test_support::{CLOCK_TICKS, FIXED_CLOCK, STEPPING_CLOCK};
+use super::run_observed;
 #[cfg(unix)]
-use super::{ObserverConfig, run_observed};
+use super::test_support::{CLOCK_TICKS, FIXED_CLOCK, STEPPING_CLOCK, test_config};
 
 /// Read a published record as JSON through a capability-scoped handle.
 fn read_json(path: &Utf8Path) -> Result<Value> {
@@ -102,29 +102,21 @@ fn records_are_replaced_atomically() -> Result<()> {
     Ok(())
 }
 
+/// Run a child script that copies the live record, and read both snapshots.
 #[cfg(unix)]
-#[test]
-fn a_running_record_is_published_while_the_child_lives() -> Result<()> {
+fn live_snapshot(build: impl FnOnce(&Utf8Path, &Utf8Path) -> String) -> Result<(Value, Value)> {
     let temp = tempfile::tempdir()?;
     let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
     let record_path = directory.join("record.json");
     let snapshot_path = directory.join("snapshot.json");
-    let script = format!(
-        "i=0; while [ ! -f '{record_path}' ] && [ \"$i\" -lt 200 ]; do \
-         sleep 0.01; i=$((i+1)); done; cp '{record_path}' '{snapshot_path}'; exit 0"
-    );
+    let script = build(&record_path, &snapshot_path);
     let mut command = Command::new("sh");
     command.args(["-c", script.as_str()]);
-    let config = ObserverConfig {
-        record_path: Some(record_path.clone()),
-        target_dir: directory.join("target"),
-        publish_interval: Duration::from_millis(10),
-        heartbeat_interval: Duration::from_millis(20),
-        eof_wait: Duration::from_secs(5),
-        artefact_limits: ArtefactLimits::DEFAULT,
-        clock: FIXED_CLOCK,
-        monotonic: Instant::now,
-    };
+    let config = test_config(
+        Some(record_path.clone()),
+        FIXED_CLOCK,
+        Duration::from_millis(10),
+    );
 
     let observed = run_observed(&mut command, &config)?;
 
@@ -132,12 +124,23 @@ fn a_running_record_is_published_while_the_child_lives() -> Result<()> {
         observed.failure_text.is_none(),
         "a zero exit must not be reported as a compile failure"
     );
-    let snapshot = read_json(&snapshot_path)?;
+    Ok((read_json(&snapshot_path)?, read_json(&record_path)?))
+}
+
+#[cfg(unix)]
+#[test]
+fn a_running_record_is_published_while_the_child_lives() -> Result<()> {
+    let (snapshot, finished) = live_snapshot(|record_path, snapshot_path| {
+        format!(
+            "i=0; while [ ! -f '{record_path}' ] && [ \"$i\" -lt 200 ]; do \
+             sleep 0.01; i=$((i+1)); done; cp '{record_path}' '{snapshot_path}'; exit 0"
+        )
+    })?;
+
     ensure!(
         snapshot.get("phase").and_then(Value::as_str) == Some("running"),
         "the child must observe a running record while it is alive, got {snapshot}"
     );
-    let finished = read_json(&record_path)?;
     ensure!(
         finished.get("phase").and_then(Value::as_str) == Some("finished"),
         "the final record must be finished, got {finished}"
@@ -150,16 +153,11 @@ fn a_running_record_is_published_while_the_child_lives() -> Result<()> {
 fn a_running_publication_returns_its_failure() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
-    let config = ObserverConfig {
-        record_path: Some(directory.join("absent/record.json")),
-        target_dir: directory.join("target"),
-        publish_interval: Duration::from_secs(3_600),
-        heartbeat_interval: Duration::from_secs(3_600),
-        eof_wait: Duration::from_secs(5),
-        artefact_limits: ArtefactLimits::DEFAULT,
-        clock: FIXED_CLOCK,
-        monotonic: Instant::now,
-    };
+    let config = test_config(
+        Some(directory.join("absent/record.json")),
+        FIXED_CLOCK,
+        Duration::from_secs(3_600),
+    );
     let counters = Mutex::new(Counters::default());
     let baseline = ArtefactSample {
         files: 0,
@@ -187,16 +185,11 @@ fn a_failed_final_publication_is_returned() -> Result<()> {
     let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
     let mut command = Command::new("sh");
     command.args(["-c", "exit 0"]);
-    let config = ObserverConfig {
-        record_path: Some(directory.join("absent/record.json")),
-        target_dir: directory.join("target"),
-        publish_interval: Duration::from_secs(3_600),
-        heartbeat_interval: Duration::from_secs(3_600),
-        eof_wait: Duration::from_secs(5),
-        artefact_limits: ArtefactLimits::DEFAULT,
-        clock: FIXED_CLOCK,
-        monotonic: Instant::now,
-    };
+    let config = test_config(
+        Some(directory.join("absent/record.json")),
+        FIXED_CLOCK,
+        Duration::from_secs(3_600),
+    );
 
     let observed = run_observed(&mut command, &config)?;
 
@@ -220,16 +213,11 @@ fn an_injected_clock_sets_the_record_times() -> Result<()> {
     let record_path = directory.join("record.json");
     let mut command = Command::new("sh");
     command.args(["-c", "exit 0"]);
-    let config = ObserverConfig {
-        record_path: Some(record_path),
-        target_dir: directory.join("target"),
-        publish_interval: Duration::from_secs(3_600),
-        heartbeat_interval: Duration::from_secs(3_600),
-        eof_wait: Duration::from_secs(5),
-        artefact_limits: ArtefactLimits::DEFAULT,
-        clock: STEPPING_CLOCK,
-        monotonic: Instant::now,
-    };
+    let config = test_config(
+        Some(record_path),
+        STEPPING_CLOCK,
+        Duration::from_secs(3_600),
+    );
 
     let observed = run_observed(&mut command, &config)?;
 
@@ -254,34 +242,13 @@ fn an_injected_clock_sets_the_record_times() -> Result<()> {
 #[cfg(unix)]
 #[test]
 fn an_overlong_line_marks_a_running_record_unknown() -> Result<()> {
-    let temp = tempfile::tempdir()?;
-    let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
-    let record_path = directory.join("record.json");
-    let snapshot_path = directory.join("snapshot.json");
-    let script = format!(
-        "awk 'BEGIN {{ for (i = 0; i < 9000; i++) printf \"x\" }}'; \
-         sleep 0.5; cp '{record_path}' '{snapshot_path}'; exit 0"
-    );
-    let mut command = Command::new("sh");
-    command.args(["-c", script.as_str()]);
-    let config = ObserverConfig {
-        record_path: Some(record_path.clone()),
-        target_dir: directory.join("target"),
-        publish_interval: Duration::from_millis(10),
-        heartbeat_interval: Duration::from_millis(20),
-        eof_wait: Duration::from_secs(5),
-        artefact_limits: ArtefactLimits::DEFAULT,
-        clock: FIXED_CLOCK,
-        monotonic: Instant::now,
-    };
+    let (snapshot, _finished) = live_snapshot(|record_path, snapshot_path| {
+        format!(
+            "awk 'BEGIN {{ for (i = 0; i < 9000; i++) printf \"x\" }}'; \
+             sleep 0.5; cp '{record_path}' '{snapshot_path}'; exit 0"
+        )
+    })?;
 
-    let observed = run_observed(&mut command, &config)?;
-
-    ensure!(
-        observed.failure_text.is_none(),
-        "a zero exit must not be reported as a compile failure"
-    );
-    let snapshot = read_json(&snapshot_path)?;
     ensure!(
         snapshot.get("phase").and_then(Value::as_str) == Some("running"),
         "the snapshot must catch a running record, got {snapshot}"

@@ -267,13 +267,25 @@ pub(super) enum StreamOutcome {
 /// A read error is reported as [`StreamOutcome::ReadError`] rather than as
 /// EOF: output that could have shown progress may be missing, so an absent
 /// progress signal from this stream cannot support a starvation verdict.
-pub(super) fn drain_stream(
-    mut reader: impl Read,
-    capture: &Mutex<StreamCapture>,
-    counters: &Mutex<Counters>,
-    read_error: &AtomicBool,
-    done: &mpsc::Sender<StreamOutcome>,
-) {
+/// The shared state one stream reader drains into.
+pub(super) struct DrainTargets<'a> {
+    /// The capture this reader fills.
+    pub(super) capture: &'a Mutex<StreamCapture>,
+    /// The counters shared with the other reader.
+    pub(super) counters: &'a Mutex<Counters>,
+    /// Set when this reader fails.
+    pub(super) read_error: &'a AtomicBool,
+    /// Reports this reader's completion.
+    pub(super) done: &'a mpsc::Sender<StreamOutcome>,
+}
+
+pub(super) fn drain_stream(mut reader: impl Read, targets: DrainTargets<'_>) {
+    let DrainTargets {
+        capture,
+        counters,
+        read_error,
+        done,
+    } = targets;
     let mut chunk = [0_u8; 8 * 1024];
     let mut outcome = StreamOutcome::Eof;
     loop {

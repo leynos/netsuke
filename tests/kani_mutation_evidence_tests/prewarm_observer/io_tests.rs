@@ -9,7 +9,7 @@
 #[cfg(unix)]
 use std::process::Command;
 #[cfg(unix)]
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[cfg(unix)]
 use anyhow::{Context, Result, ensure};
@@ -20,13 +20,11 @@ use cap_std::{ambient_authority, fs_utf8::Dir};
 #[cfg(unix)]
 use serde_json::Value;
 
-#[cfg(unix)]
-use super::artefacts::ArtefactLimits;
 use super::capture::{CapturedLine, MAX_LINE_BYTES, RETAINED_BYTES, StreamCapture};
 #[cfg(unix)]
-use super::test_support::FIXED_CLOCK;
+use super::run_observed;
 #[cfg(unix)]
-use super::{ObserverConfig, run_observed};
+use super::test_support::{FIXED_CLOCK, test_config};
 
 /// Render one captured line for a compact assertion message.
 fn describe(line: &CapturedLine<'_>) -> String {
@@ -44,24 +42,6 @@ fn read_json(path: &Utf8Path) -> Result<Value> {
     let directory = Dir::open_ambient_dir(parent, ambient_authority())?;
     let text = directory.read_to_string(name)?;
     serde_json::from_str(&text).context("record is valid JSON")
-}
-
-/// A configuration with short intervals so the tests stay fast.
-#[cfg(unix)]
-const fn test_config(
-    record_path: camino::Utf8PathBuf,
-    target_dir: camino::Utf8PathBuf,
-) -> ObserverConfig {
-    ObserverConfig {
-        record_path: Some(record_path),
-        target_dir,
-        publish_interval: Duration::from_millis(10),
-        heartbeat_interval: Duration::from_millis(20),
-        eof_wait: Duration::from_secs(5),
-        artefact_limits: ArtefactLimits::DEFAULT,
-        clock: FIXED_CLOCK,
-        monotonic: Instant::now,
-    }
 }
 
 #[test]
@@ -126,7 +106,11 @@ fn a_child_is_drained_on_both_streams() -> Result<()> {
          printf 'Blocking waiting for file lock on package cache\\n' >&2; \
          printf 'tail-without-newline'",
     ]);
-    let config = test_config(record_path.clone(), directory.join("target"));
+    let config = test_config(
+        Some(record_path.clone()),
+        FIXED_CLOCK,
+        Duration::from_millis(10),
+    );
 
     let observed = run_observed(&mut command, &config)?;
 
@@ -177,16 +161,12 @@ fn an_open_grandchild_pipe_makes_the_record_unknown() -> Result<()> {
         "-c",
         "sleep 2 & printf '[build-limits] a: waiting for a compile slot (3 ahead, 1s)\\n'; exit 0",
     ]);
-    let config = ObserverConfig {
-        record_path: Some(record_path.clone()),
-        target_dir: directory.join("target"),
-        publish_interval: Duration::from_millis(10),
-        heartbeat_interval: Duration::from_millis(20),
-        eof_wait: Duration::from_millis(100),
-        artefact_limits: ArtefactLimits::DEFAULT,
-        clock: FIXED_CLOCK,
-        monotonic: Instant::now,
-    };
+    let mut config = test_config(
+        Some(record_path.clone()),
+        FIXED_CLOCK,
+        Duration::from_millis(10),
+    );
+    config.eof_wait = Duration::from_millis(100);
 
     let observed = run_observed(&mut command, &config)?;
 
@@ -213,7 +193,11 @@ fn a_nonzero_exit_returns_failure_text_and_starvation() -> Result<()> {
         "-c",
         "printf '[build-limits] a: waiting for a compile slot (9 ahead, 1s)\\n' >&2; exit 3",
     ]);
-    let config = test_config(record_path.clone(), directory.join("target"));
+    let config = test_config(
+        Some(record_path.clone()),
+        FIXED_CLOCK,
+        Duration::from_millis(10),
+    );
 
     let failure = run_observed(&mut command, &config)?
         .failure_text
