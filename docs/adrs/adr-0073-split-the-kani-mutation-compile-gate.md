@@ -185,13 +185,16 @@ The summary classifies observably:
 
 - `already-warm` for a successful run with no completed artefact and no
   `Compiling` line;
-- `compiling` for any run with a completed artefact or a `Compiling` line;
+- `compiling` for any run with a completed artefact (a `Compiling` line reports
+  a launch, not completion);
+- `compiling-under-admission-queue` for a killed run that launched a unit
+  while admission waits were seen but completed no artefact;
 - `admission-starved` for a failed or killed run with no progress and at least
   one admission wait;
 - `no-progress-observed` for a failed or killed run with no progress and no
   admission wait; and
-- `unknown` when the artefact sample was truncated or the record and Nextest's
-  status disagree.
+- `unknown` when the artefact sample was truncated, a launch completed no
+  artefact and no wait explains it, or the record and Nextest's status disagree.
 
 Missing, stale, or malformed records are reported as `unavailable`, never as
 starvation. The classifications name what was observed, not why it happened.

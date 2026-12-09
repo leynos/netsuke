@@ -189,21 +189,24 @@ behavioural:
    without unbounded buffering. Verified by `rstest` tables over synthetic
    lines, chunk splits, and EOF.
 2. **Classification invariant.** Given a phase, outcome, counters, and an
-   artefact sample, the classification is one of the five observational values.
-   Success with zero completed artefacts is `already-warm`; failure with zero
-   completed artefacts and at least one admission wait is `admission-starved`;
-   failure with completed artefacts is `compiling`; failure with no admission
-   wait and no completion is `no-progress-observed`; incomplete artefact
-   evidence is `unknown`. Verified by a table plus the run-2 fixture (326
-   waits, 3 lock waits, 0 compilations).
+   artefact sample, the classification is one of the six observational values.
+   Success with zero completed artefacts and no launch is `already-warm`;
+   failure with zero completed artefacts and at least one admission wait is
+   `admission-starved`; failure with completed artefacts is `compiling`; a
+   launch with admission waits but no completed artefact is
+   `compiling-under-admission-queue`; failure with no admission wait and no
+   completion is `no-progress-observed`; incomplete artefact evidence is
+   `unknown`. A `Compiling` line is context, not completion. Verified by a
+   table plus the run-2 fixture (326 waits, 3 lock waits, 0 compilations).
 3. **Publication invariant.** Every publication replaces the record atomically;
    readers never see a partial file and no temporary file is left behind.
    Verified by publishing twice into a temporary directory and by checking the
    file parses and contains the second snapshot.
 4. **Artefact sampling invariant.** The sample counts regular files in `deps`
-   directories, reports the difference from the baseline, and marks itself
-   incomplete when a cap or an I/O error is hit. Verified against a synthetic
-   tree and a one-entry cap.
+   directories, counts completion per file from its modification time relative
+   to the run start, and marks itself incomplete when a cap or an I/O error is
+   hit. Verified against a synthetic tree, a one-entry cap, a replaced
+   artefact, and an addition offset by a deletion.
 5. **Draining invariant.** Both child pipes are drained concurrently; retained
    output is available for failure diagnostics; a non-zero exit returns the
    failure text. Verified on Unix by spawning `sh` that writes to both streams,
@@ -349,6 +352,15 @@ that names starvation.
       cadence and the file-count overrun, the guide documents both environment
       seams, and the test waits for the record rather than sleeping. The reader
       lifecycle and monotonic EOF clock moved into a `readers` unit.
+- [x] (2026-12-09) CodeRabbit's original-issue assessment found that a
+      `Compiling` line was treated as completion, that a baseline count
+      difference misses rewritten and offset artefacts, and that the plan's
+      launch-under-queue classification and two counters were omitted. The
+      classifier now accepts `compiling-under-admission-queue`, completion is
+      counted per file from its modification time, and the record carries
+      `admission_waits_without_depth` and `seconds_since_last_artefact` under
+      schema `netsuke.kani-prewarm/2`. The parser, fixtures, documentation, and
+      tests were updated together.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -394,10 +406,19 @@ that names starvation.
   compile path and avoids a second implementation.
 - **No internal deadline.** The 900 s allowance remains Nextest's. The
   observer waits for the child; Nextest terminates the group.
-- **A `Compiling` line counts as progress.** Completed artefacts are the
-  primary signal, but a `Compiling` line proves Cargo launched a unit. If the
-  bounded artefact walk is truncated, that line still separates run 1 from run
-  2 without ever turning incomplete evidence into starvation.
+- **Completion, not a launch, is progress.** A `Compiling` line proves only
+  that Cargo announced a unit; the unit may still be queued for admission. A
+  run with completed artefacts is `compiling`; a launch with admission waits
+  and no completion is `compiling-under-admission-queue`; a launch with no
+  completion and no wait is `unknown`. The summary still prints
+  `compiling_lines` as context.
+- **Count each artefact's modification time.** A baseline count difference
+  misses an artefact rewritten in place and an addition offset by a deletion.
+  Completion is counted per file from its mtime relative to the run start, and
+  `seconds_since_last_artefact` records the latest completion.
+- **Record waits without depth.** `admission_waits_without_depth` counts the
+  lines whose wording carried no queue depth, so a depth-less adapter still
+  contributes admission evidence without inventing a depth.
 - **One flat record, one schema.** The record is flat JSON with one key per
   line, so the POSIX shell can validate it with `awk` rather than embedding a
   JSON parser. A schema bump is required only when a key is removed or its
@@ -522,3 +543,8 @@ Revision, 2026-12-09 (fourth). Records the ExecPlan assessment repairs: live
 stream health in running records, the strict record parser, the 10 s cadence
 and file-count dispositions, the reader unit with a monotonic EOF seam, the
 guide's environment documentation, and the bounded publication test.
+
+Revision, 2026-12-09 (fifth). Records the original-issue assessment repairs:
+completion-only progress evidence, the `compiling-under-admission-queue`
+classification, per-file mtime completion, schema `netsuke.kani-prewarm/2`, and
+the waits-without-depth and seconds-since-last-artefact fields.

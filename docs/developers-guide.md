@@ -9734,9 +9734,13 @@ Read the summary's `classification` as an observation, not a cause:
 
 - `already-warm` — the run succeeded without compiling anything; the target was
   warm.
-- `compiling` — a completed artefact or a Cargo `Compiling` line was observed.
-  A `TIMEOUT` with this classification is a genuinely slow build, or a build
-  that started and did not finish.
+- `compiling` — at least one artefact completed during the run. A Cargo
+  `Compiling` line reports a launch, not admission or completion, so it is
+  context only. A `TIMEOUT` with this classification is a genuinely slow build,
+  or one whose remaining units did not finish.
+- `compiling-under-admission-queue` — a compilation launched while admission
+  waits were seen, but no artefact completed. The run got as far as a launch
+  and no further; it is not evidence of a starved queue or of a finished unit.
 - `admission-starved` — no progress was observed and at least one admission
   wait was seen. The allowance expired with no progress observed while
   admission waits were seen; this does not by itself establish why the run
@@ -9744,8 +9748,9 @@ Read the summary's `classification` as an observation, not a cause:
 - `no-progress-observed` — no progress and no admission wait was seen. The
   result is inconclusive.
 - `unknown` — the artefact sample was truncated, an overlong line was
-  discarded, an output stream did not reach EOF, the record was unfinished
-  while Nextest reported success, or the record and Nextest's status disagree.
+  discarded, an output stream did not reach EOF, a launch completed no artefact
+  without an admission wait, the record was unfinished while Nextest reported
+  success, or the record and Nextest's status disagree.
 
 When the record and Nextest's status disagree, the summary's printed
 `classification` is `unknown` and `recorded_classification` preserves the
