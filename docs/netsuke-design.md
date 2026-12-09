@@ -2173,9 +2173,11 @@ Figure: `cwd_mode` selects a flat PATH or current-directory search, while only
 ```mermaid
 flowchart TD
     accTitle: Executable discovery by cwd_mode
-    accDescr: Auto searches PATH only; always prepends the workspace root;
+    accDescr {
+        Auto searches PATH only; always prepends the workspace root;
         never excludes empty PATH entries; and workspace-recursive searches
         PATH before a bounded recursive workspace search after a miss.
+    }
     A["which or command_available"] --> B{"cwd_mode"}
     B -->|auto| C["Search PATH only"]
     B -->|always| D["Search workspace root, then PATH"]
