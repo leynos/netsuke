@@ -28,7 +28,10 @@ FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
 LINK_PATTERN = re.compile(
     r"!?\[[^\]]*\]\(\s*(?P<target><[^>]*>|[^)\s]+)(?:\s+\"[^\"]*\")?\s*\)"
 )
-REFERENCE_PATTERN = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(?P<target>\S+)")
+REFERENCE_PATTERN = re.compile(
+    r"^ {0,3}\[[^\]]+\]:\s*(?P<target>\S+)"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*$"
+)
 INLINE_CODE_PATTERN = re.compile(r"(`+)[^`]*?\1")
 UPSTREAM_PATTERN = re.compile(
     r"^https://github\.com/leynos/ortho-config/(?P<kind>blob|tree)/"

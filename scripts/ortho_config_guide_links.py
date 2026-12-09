@@ -22,7 +22,8 @@ INLINE_LINK_PATTERN = re.compile(
     r"(?P<prefix>!?\[[^\]]*\]\()(?P<target>[^)\s]+)(?P<suffix>(?:\s+\"[^\"]*\")?\))"
 )
 REFERENCE_PATTERN = re.compile(
-    r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)(?P<suffix>\s*)$"
+    r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)"
+    r"(?P<suffix>(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*)$"
 )
 INLINE_CODE_PATTERN = re.compile(r"(?P<ticks>`+)(?P<body>[^`]*?)(?P=ticks)")
 HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->")
