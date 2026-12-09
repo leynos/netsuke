@@ -213,21 +213,27 @@ proptest! {
     ) {
         let graph = cross_product_graph(output_count, dependency_count);
         let pairs = output_count * dependency_count;
-        prop_assert!(
+        let admitted = GraphView::try_from_build_graph_with_limits(
+            &graph,
+            ProjectionLimits {
+                edges: pairs,
+                bytes: usize::MAX,
+            },
+        )
+        .is_ok();
+        let refused = matches!(
             GraphView::try_from_build_graph_with_limits(
                 &graph,
-                ProjectionLimits { edges: pairs, bytes: usize::MAX },
-            )
-            .is_ok()
-        );
-        prop_assert!(matches!(
-            GraphView::try_from_build_graph_with_limits(
-                &graph,
-                ProjectionLimits { edges: pairs - 1, bytes: usize::MAX },
+                ProjectionLimits {
+                    edges: pairs - 1,
+                    bytes: usize::MAX,
+                },
             ),
             Err(GraphViewError::EdgeBudgetExceeded { required, limit, .. })
                 if required == pairs && limit == pairs - 1
-        ));
+        );
+        prop_assert!(admitted);
+        prop_assert!(refused);
     }
 
     /// Property: the bounded buffer retains every byte it admits and refuses
