@@ -234,6 +234,40 @@ def test_link_after_a_closing_fence_is_rewritten(text: str) -> None:
     assert changed == {3}, "only the prose line should change"
 
 
+def test_list_fence_hides_a_known_destination() -> None:
+    """A fence inside a list item hides its link."""
+    text = "- ~~~\n  [dev](developers-guide.md)\n  ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the list fence was rewritten"
+    assert not changed, "a list fence line was marked as changed"
+
+
+def test_list_fence_hides_an_unknown_destination() -> None:
+    """An unknown link inside a list fence is not diagnosed."""
+    text = "- ~~~\n  [x](mystery.md)\n  ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the list fence was rewritten"
+    assert not changed, "a list fence line was marked as changed"
+
+
+def test_link_after_a_list_fence_is_rewritten() -> None:
+    """A closing list fence is not mistaken for a new opener."""
+    text = "- ~~~\n  [x](mystery.md)\n  ~~~\n[dev](developers-guide.md)\n"
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the link after the list fence was hidden"
+    )
+    assert changed == {3}, "only the prose line should change"
+
+
+def test_quoted_list_fence_hides_its_link() -> None:
+    """A fence in a list item inside a quote hides its link."""
+    text = "> - ~~~\n>   [dev](developers-guide.md)\n>   ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the quoted list fence was rewritten"
+    assert not changed, "a quoted list fence line was marked as changed"
+
+
 def test_unquoted_line_ends_a_quoted_fence() -> None:
     """A line outside the quote is not part of its fence."""
     text = "> ~~~\n[dev](developers-guide.md)\n"
