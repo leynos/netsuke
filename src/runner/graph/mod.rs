@@ -76,14 +76,13 @@ pub(super) fn handle_graph(
     };
     report_pipeline_stage(reporter, PipelineStage::GraphRendering, Some(status_key));
 
-    let rendered = render_artefact(
+    render_and_publish(
         &view,
         args.html,
         cli.locale.as_deref(),
         DEFAULT_MAX_RENDERED_BYTES,
+        |rendered| write_graph_artefact(cli, args.output.as_deref(), rendered),
     )?;
-
-    write_graph_artefact(cli, args.output.as_deref(), &rendered)?;
     reporter.report_complete(status_key);
     Ok(())
 }
@@ -139,6 +138,25 @@ fn render_json_result(content: Option<&str>, limit: usize) -> Result<String> {
     };
     json_result.context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
     Ok(rendered)
+}
+
+/// Render `view` under `limit`, then publish it through `write`.
+///
+/// The publish step runs only after rendering succeeds, so a refusal leaves an
+/// absent or pre-existing destination untouched.
+///
+/// # Errors
+///
+/// Returns an error when rendering or publication fails.
+fn render_and_publish(
+    view: &GraphView,
+    html: bool,
+    locale: Option<&str>,
+    limit: usize,
+    write: impl FnOnce(&str) -> Result<()>,
+) -> Result<()> {
+    let rendered = render_artefact(view, html, locale, limit)?;
+    write(&rendered)
 }
 
 /// Emit one bounded diagnostic when a projection budget refuses a graph.
@@ -236,9 +254,11 @@ fn write_json_result(content: Option<&str>) -> Result<()> {
 mod tests {
     //! Unit tests for the bounded graph publication helpers.
 
+    use std::cell::{Cell, RefCell};
+
     use anyhow::{Result, ensure};
 
-    use super::{render_artefact, render_json_result};
+    use super::{render_and_publish, render_artefact, render_json_result};
     use crate::graph_view::GraphView;
     use crate::graph_view::render::ArtifactBudgetError;
 
@@ -294,6 +314,58 @@ mod tests {
         ensure!(
             json.contains("\"command\": \"graph\""),
             "the admitted envelope must carry the graph command: {json:.80}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn render_and_publish_does_not_touch_the_destination_on_refusal() {
+        let published = Cell::new(false);
+        let result = render_and_publish(&empty_view(), false, None, 8, |_| {
+            published.set(true);
+            Ok(())
+        });
+        assert!(
+            result.is_err(),
+            "an eight-byte ceiling must refuse publication"
+        );
+        assert!(
+            !published.get(),
+            "a refused artefact must not reach the destination"
+        );
+    }
+
+    #[test]
+    fn render_and_publish_publishes_an_admitted_artefact() -> Result<()> {
+        let published = RefCell::new(String::new());
+        render_and_publish(&empty_view(), false, None, 4096, |content| {
+            *published.borrow_mut() = content.to_owned();
+            Ok(())
+        })?;
+        ensure!(
+            published.borrow().starts_with("digraph netsuke {"),
+            "the admitted artefact must reach the destination"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn render_artefact_is_byte_identical_across_runs() -> Result<()> {
+        let first = render_artefact(&empty_view(), false, None, 4096)?;
+        let second = render_artefact(&empty_view(), false, None, 4096)?;
+        ensure!(
+            first == second,
+            "repeated renders must produce byte-identical artefacts"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn render_json_result_escapes_control_and_quote_content() -> Result<()> {
+        let json = render_json_result(Some("line\n\"quoted\""), 1_048_576)?;
+        ensure!(
+            json.contains("line\\n\\\"quoted\\\""),
+            "the envelope must JSON-escape content: {json:.120}"
         );
         Ok(())
     }
