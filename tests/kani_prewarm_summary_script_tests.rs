@@ -1,10 +1,11 @@
 //! Behavioural tests for the Kani prewarm summary script.
 //!
 //! The Make harness proves the recipe survives a real `make`; these tests
-//! drive `scripts/kani-prewarm-summary.sh` directly, with the clock and the
-//! summary-time command injected so every branch stays deterministic.
+//! drive the script directly, with the clock and status command injected.
 
 #![cfg(all(unix, target_os = "linux"))]
+
+mod summary_parser;
 
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};

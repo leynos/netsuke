@@ -9,7 +9,7 @@
 #[cfg(unix)]
 use std::process::Command;
 #[cfg(unix)]
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[cfg(unix)]
 use anyhow::{Context, Result, ensure};
@@ -60,6 +60,7 @@ const fn test_config(
         eof_wait: Duration::from_secs(5),
         artefact_limits: ArtefactLimits::DEFAULT,
         clock: FIXED_CLOCK,
+        monotonic: Instant::now,
     }
 }
 
@@ -183,6 +184,7 @@ fn an_open_grandchild_pipe_makes_the_record_unknown() -> Result<()> {
         eof_wait: Duration::from_millis(100),
         artefact_limits: ArtefactLimits::DEFAULT,
         clock: FIXED_CLOCK,
+        monotonic: Instant::now,
     };
 
     let observed = run_observed(&mut command, &config)?;

@@ -19,6 +19,7 @@ use super::capture::Counters;
 use super::config::{ObserverConfig, RunIdentity};
 use super::heartbeat::Heartbeat;
 use super::publish::RecordPublisher;
+use super::readers::StreamState;
 
 /// A running publication thread and the channel that stops it.
 pub(super) struct Publisher {
@@ -46,15 +47,28 @@ impl Publisher {
     }
 }
 
+/// Everything the publication thread needs besides the configuration.
+pub(super) struct PublicationInputs {
+    /// Counters shared with both reader threads.
+    pub(super) counters: Arc<Mutex<Counters>>,
+    /// Artefact sample taken before the child started.
+    pub(super) baseline: ArtefactSample,
+    /// Identity of the observed run.
+    pub(super) identity: RunIdentity,
+    /// The live stream health the publisher consults.
+    pub(super) streams: StreamState,
+}
+
 /// Spawn the publication thread with owned copies of everything it needs.
 #[must_use]
-pub(super) fn spawn_publisher(
-    config: &ObserverConfig,
-    counters: Arc<Mutex<Counters>>,
-    baseline: ArtefactSample,
-    identity: RunIdentity,
-) -> Publisher {
-    let publisher = RecordPublisher::from_config(config);
+pub(super) fn spawn_publisher(config: &ObserverConfig, inputs: PublicationInputs) -> Publisher {
+    let PublicationInputs {
+        counters,
+        baseline,
+        identity,
+        streams,
+    } = inputs;
+    let publisher = RecordPublisher::new(config, baseline, identity);
     let publish_interval = config.publish_interval;
     let heartbeat = Heartbeat::new(config.heartbeat_interval);
     let (stop, stop_rx) = mpsc::channel();
@@ -62,10 +76,9 @@ pub(super) fn spawn_publisher(
         let mut state = PublishState {
             publisher,
             counters,
-            baseline,
-            identity,
             publish_interval,
             heartbeat,
+            streams,
         };
         publish_loop(&mut state, &stop_rx);
     });
@@ -78,22 +91,21 @@ struct PublishState {
     publisher: RecordPublisher,
     /// Counters shared with both reader threads.
     counters: Arc<Mutex<Counters>>,
-    /// Artefact sample taken before the child started.
-    baseline: ArtefactSample,
-    /// Identity of the observed run.
-    identity: RunIdentity,
     /// How often a running record is published.
     publish_interval: Duration,
     /// Heartbeat cadence and the last event time.
     heartbeat: Heartbeat,
+    /// Live stream health, so a running record can report a known gap.
+    streams: StreamState,
 }
 
 impl PublishState {
     /// Publish one running record, reporting a failure without stopping.
     fn publish_running(&self) {
-        if let Err(error) =
-            self.publisher
-                .publish_running(&self.counters, self.baseline, self.identity)
+        let output_complete = self.streams.is_complete();
+        if let Err(error) = self
+            .publisher
+            .publish_running(&self.counters, output_complete)
         {
             tracing::warn!(
                 failure_kind = "record_publication",

@@ -33,6 +33,7 @@ mod config;
 mod failure;
 mod heartbeat;
 mod publish;
+mod readers;
 mod record;
 mod schedule;
 mod summary;
@@ -46,6 +47,8 @@ mod property_tests;
 #[cfg(test)]
 mod publish_tests;
 #[cfg(test)]
+mod reader_tests;
+#[cfg(test)]
 mod schedule_tests;
 #[cfg(all(test, unix))]
 mod test_support;
@@ -56,22 +59,19 @@ pub(super) use self::config::{ObserverConfig, record_path_from_env};
 pub(super) use self::record::RECORD_PATH_ENV;
 pub(super) use self::summary::print_summary;
 
-use std::io;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
 use self::artefacts::sample;
-use self::capture::{Counters, StreamCapture, StreamOutcome, drain_stream};
+use self::capture::Counters;
 use self::config::RunIdentity;
 use self::failure::failure_text;
 use self::publish::{FinalObservation, RecordPublisher, final_record};
+use self::readers::{StreamState, spawn_readers};
 use self::record::Record;
-use self::schedule::{Publisher, spawn_publisher};
+use self::schedule::{PublicationInputs, Publisher, spawn_publisher};
 
 /// The result of one observed compile.
 pub(super) struct ObservedRun {
@@ -106,19 +106,26 @@ pub(super) struct ObservedRun {
 pub(super) fn run_observed(command: &mut Command, config: &ObserverConfig) -> Result<ObservedRun> {
     let baseline = sample(&config.target_dir, config.artefact_limits);
     let counters = Arc::new(Mutex::new(Counters::default()));
-    let stdout_capture = Arc::new(Mutex::new(StreamCapture::new()));
-    let stderr_capture = Arc::new(Mutex::new(StreamCapture::new()));
+    let streams = StreamState::new();
     let started = (config.clock)().context("read the clock before the observed compile")?;
     let mut child = spawn_child(command)?;
     let identity = RunIdentity {
         pid: child.id(),
         started_unix_seconds: started,
     };
-    let readers = spawn_readers(&mut child, &counters, &stdout_capture, &stderr_capture)?;
-    let publisher = spawn_publisher(config, Arc::clone(&counters), baseline, identity);
+    let readers = spawn_readers(&mut child, &counters, &streams)?;
+    let publisher = spawn_publisher(
+        config,
+        PublicationInputs {
+            counters: Arc::clone(&counters),
+            baseline,
+            identity,
+            streams: streams.clone(),
+        },
+    );
     let status = wait_for_child(&mut child, publisher)?;
     let updated = (config.clock)()?;
-    let output_complete = readers.finish(config.eof_wait);
+    let output_complete = readers.finish(config.eof_wait, config.monotonic);
     let record = final_record(&FinalObservation {
         config,
         counters: &counters,
@@ -128,10 +135,10 @@ pub(super) fn run_observed(command: &mut Command, config: &ObserverConfig) -> Re
         updated_unix_seconds: updated,
         output_complete,
     });
-    let publication_error = RecordPublisher::from_config(config)
+    let publication_error = RecordPublisher::new(config, baseline, identity)
         .publish_final(&record)
         .err();
-    let failure_text = (!status.success()).then(|| failure_text(&stdout_capture, &stderr_capture));
+    let failure_text = (!status.success()).then(|| failure_text(&streams.stdout, &streams.stderr));
     Ok(ObservedRun {
         record,
         failure_text,
@@ -157,113 +164,4 @@ fn spawn_child(command: &mut Command) -> Result<Child> {
         .stderr(Stdio::piped())
         .spawn()
         .context("spawn the observed Kani compile")
-}
-
-/// Handles for the two stream readers and their completion channel.
-struct Readers {
-    /// The stdout reader.
-    stdout: thread::JoinHandle<()>,
-    /// The stderr reader.
-    stderr: thread::JoinHandle<()>,
-    /// One outcome per reader.
-    done: Receiver<StreamOutcome>,
-}
-
-impl Readers {
-    /// Wait for both readers within `budget`, or detach them.
-    ///
-    /// Returns whether both streams reached EOF without a read error. A false
-    /// result means output could be missing, so a classifier must not read
-    /// the absence of progress as evidence.
-    fn finish(self, budget: Duration) -> bool {
-        let complete = wait_for_eof(&self.done, budget);
-        if complete {
-            join_reader(self.stdout);
-            join_reader(self.stderr);
-        } else {
-            // A grandchild may be holding a pipe open. Detaching the readers
-            // keeps the observer from hanging on it; the process exits after
-            // this test.
-            drop(self.stdout);
-            drop(self.stderr);
-        }
-        complete
-    }
-}
-
-/// Spawn both stream readers over the child's piped output.
-fn spawn_readers(
-    child: &mut Child,
-    counters: &Arc<Mutex<Counters>>,
-    stdout_capture: &Arc<Mutex<StreamCapture>>,
-    stderr_capture: &Arc<Mutex<StreamCapture>>,
-) -> Result<Readers> {
-    let stdout_pipe = child
-        .stdout
-        .take()
-        .context("the observed child's stdout was not piped")?;
-    let stderr_pipe = child
-        .stderr
-        .take()
-        .context("the observed child's stderr was not piped")?;
-    let (done_tx, done) = mpsc::channel();
-    let stdout = spawn_reader(
-        stdout_pipe,
-        Arc::clone(stdout_capture),
-        Arc::clone(counters),
-        done_tx.clone(),
-    );
-    let stderr = spawn_reader(
-        stderr_pipe,
-        Arc::clone(stderr_capture),
-        Arc::clone(counters),
-        done_tx,
-    );
-    Ok(Readers {
-        stdout,
-        stderr,
-        done,
-    })
-}
-
-/// Spawn one stream reader that reports completion on `done`.
-#[must_use]
-fn spawn_reader(
-    reader: impl io::Read + Send + 'static,
-    capture: Arc<Mutex<StreamCapture>>,
-    counters: Arc<Mutex<Counters>>,
-    done: mpsc::Sender<StreamOutcome>,
-) -> thread::JoinHandle<()> {
-    thread::spawn(move || drain_stream(reader, &capture, &counters, &done))
-}
-
-/// Wait for both readers to report a clean EOF, or for the budget to expire.
-///
-/// A read error or a timeout returns `false`, because either means a stream's
-/// output may be incomplete.
-#[must_use]
-fn wait_for_eof(done: &Receiver<StreamOutcome>, budget: Duration) -> bool {
-    let deadline = Instant::now() + budget;
-    let mut clean = 0_u8;
-    while clean < 2 {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return false;
-        }
-        match done.recv_timeout(remaining) {
-            Ok(StreamOutcome::Eof) => clean = clean.saturating_add(1),
-            Ok(StreamOutcome::ReadError) | Err(_) => return false,
-        }
-    }
-    true
-}
-
-/// Join a finished reader, warning rather than propagating a panic.
-fn join_reader(handle: thread::JoinHandle<()>) {
-    if handle.join().is_err() {
-        tracing::warn!(
-            failure_kind = "reader_panicked",
-            "a prewarm output reader panicked"
-        );
-    }
 }

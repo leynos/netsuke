@@ -12,7 +12,7 @@ use std::sync::Mutex;
 #[cfg(unix)]
 use std::sync::atomic::Ordering;
 #[cfg(unix)]
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
 use camino::Utf8Path;
@@ -107,7 +107,10 @@ fn a_running_record_is_published_while_the_child_lives() -> Result<()> {
     let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
     let record_path = directory.join("record.json");
     let snapshot_path = directory.join("snapshot.json");
-    let script = format!("sleep 0.5; cp '{record_path}' '{snapshot_path}'; exit 0");
+    let script = format!(
+        "i=0; while [ ! -f '{record_path}' ] && [ \"$i\" -lt 200 ]; do \
+         sleep 0.01; i=$((i+1)); done; cp '{record_path}' '{snapshot_path}'; exit 0"
+    );
     let mut command = Command::new("sh");
     command.args(["-c", script.as_str()]);
     let config = ObserverConfig {
@@ -118,6 +121,7 @@ fn a_running_record_is_published_while_the_child_lives() -> Result<()> {
         eof_wait: Duration::from_secs(5),
         artefact_limits: ArtefactLimits::DEFAULT,
         clock: FIXED_CLOCK,
+        monotonic: Instant::now,
     };
 
     let observed = run_observed(&mut command, &config)?;
@@ -152,8 +156,8 @@ fn a_running_publication_returns_its_failure() -> Result<()> {
         eof_wait: Duration::from_secs(5),
         artefact_limits: ArtefactLimits::DEFAULT,
         clock: FIXED_CLOCK,
+        monotonic: Instant::now,
     };
-    let publisher = RecordPublisher::from_config(&config);
     let counters = Mutex::new(Counters::default());
     let baseline = ArtefactSample {
         files: 0,
@@ -163,11 +167,10 @@ fn a_running_publication_returns_its_failure() -> Result<()> {
         pid: 1,
         started_unix_seconds: 1,
     };
+    let publisher = RecordPublisher::new(&config, baseline, identity);
 
     ensure!(
-        publisher
-            .publish_running(&counters, baseline, identity)
-            .is_err(),
+        publisher.publish_running(&counters, true).is_err(),
         "a record path whose parent is absent must return the publication error"
     );
     Ok(())
@@ -188,6 +191,7 @@ fn a_failed_final_publication_is_returned() -> Result<()> {
         eof_wait: Duration::from_secs(5),
         artefact_limits: ArtefactLimits::DEFAULT,
         clock: FIXED_CLOCK,
+        monotonic: Instant::now,
     };
 
     let observed = run_observed(&mut command, &config)?;
@@ -220,6 +224,7 @@ fn an_injected_clock_sets_the_record_times() -> Result<()> {
         eof_wait: Duration::from_secs(5),
         artefact_limits: ArtefactLimits::DEFAULT,
         clock: STEPPING_CLOCK,
+        monotonic: Instant::now,
     };
 
     let observed = run_observed(&mut command, &config)?;
@@ -238,6 +243,48 @@ fn an_injected_clock_sets_the_record_times() -> Result<()> {
         observed.record.elapsed_seconds == 1,
         "elapsed seconds must follow the injected clock, got {}",
         observed.record.elapsed_seconds
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn an_overlong_line_marks_a_running_record_unknown() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
+    let record_path = directory.join("record.json");
+    let snapshot_path = directory.join("snapshot.json");
+    let script = format!(
+        "awk 'BEGIN {{ for (i = 0; i < 9000; i++) printf \"x\" }}'; \
+         sleep 0.5; cp '{record_path}' '{snapshot_path}'; exit 0"
+    );
+    let mut command = Command::new("sh");
+    command.args(["-c", script.as_str()]);
+    let config = ObserverConfig {
+        record_path: Some(record_path.clone()),
+        target_dir: directory.join("target"),
+        publish_interval: Duration::from_millis(10),
+        heartbeat_interval: Duration::from_millis(20),
+        eof_wait: Duration::from_secs(5),
+        artefact_limits: ArtefactLimits::DEFAULT,
+        clock: FIXED_CLOCK,
+        monotonic: Instant::now,
+    };
+
+    let observed = run_observed(&mut command, &config)?;
+
+    ensure!(
+        observed.failure_text.is_none(),
+        "a zero exit must not be reported as a compile failure"
+    );
+    let snapshot = read_json(&snapshot_path)?;
+    ensure!(
+        snapshot.get("phase").and_then(Value::as_str) == Some("running"),
+        "the snapshot must catch a running record, got {snapshot}"
+    );
+    ensure!(
+        snapshot.get("classification").and_then(Value::as_str) == Some("unknown"),
+        "an overlong discarded line must make the running record unknown, got {snapshot}"
     );
     Ok(())
 }

@@ -32,17 +32,27 @@ pub(super) struct RecordPublisher {
     artefact_limits: ArtefactLimits,
     /// Reads the current Unix time in whole seconds.
     clock: fn() -> Result<u64>,
+    /// Artefact sample taken before the child started.
+    baseline: ArtefactSample,
+    /// Identity of the observed run.
+    identity: RunIdentity,
 }
 
 impl RecordPublisher {
-    /// Build a publisher from the observer configuration.
+    /// Build a publisher for one observed run.
     #[must_use]
-    pub(super) fn from_config(config: &ObserverConfig) -> Self {
+    pub(super) fn new(
+        config: &ObserverConfig,
+        baseline: ArtefactSample,
+        identity: RunIdentity,
+    ) -> Self {
         Self {
             record_path: config.record_path.clone(),
             target_dir: config.target_dir.clone(),
             artefact_limits: config.artefact_limits,
             clock: config.clock,
+            baseline,
+            identity,
         }
     }
 
@@ -55,8 +65,7 @@ impl RecordPublisher {
     pub(super) fn publish_running(
         &self,
         counters: &Mutex<Counters>,
-        baseline: ArtefactSample,
-        identity: RunIdentity,
+        output_complete: bool,
     ) -> Result<()> {
         let Some(path) = self.record_path.as_deref() else {
             return Ok(());
@@ -65,17 +74,17 @@ impl RecordPublisher {
         let observed = sample(&self.target_dir, self.artefact_limits);
         let record = Record::new(
             RecordContext {
-                pid: identity.pid,
-                started_unix_seconds: identity.started_unix_seconds,
+                pid: self.identity.pid,
+                started_unix_seconds: self.identity.started_unix_seconds,
                 updated_unix_seconds: now,
-                elapsed_seconds: now.saturating_sub(identity.started_unix_seconds),
+                elapsed_seconds: now.saturating_sub(self.identity.started_unix_seconds),
                 exit_status: None,
             },
             Phase::Running,
             None,
-            // A running record has no read error to report; the streams are
-            // still open, so its classification stays provisional.
-            &evidence(*lock(counters), baseline, observed, true),
+            // A clean running stream is provisional; a known read error or an
+            // overlong discarded line makes a running record unknown.
+            &evidence(*lock(counters), self.baseline, observed, output_complete),
         );
         publish_record(path, &record)
     }

@@ -80,16 +80,27 @@ unavailable() {
 
 # Parse and validate the flat record.
 #
-# The document must open with `{` and close with `}`; only two-space-indented
-# "key": value lines are read. Every required key must be present, and each
-# value must keep the type the producer emits: strings quoted, numbers
-# unquoted, `null` unquoted, and booleans unquoted. Unknown keys are ignored so
-# the schema may add fields. Any failure is reported as `malformed`; a record
-# that lost its braces must not read as available.
+# The producer renders one member per line in the schema's fixed field order.
+# This parser requires that order and the matching commas, so a dropped
+# separator, duplicate key, or reordered member is malformed rather than
+# silently accepted. Values keep the types the producer emits, numbers are
+# bounded to 20 digits, and member lines are length-bounded, so a hostile
+# record cannot make the summary render an unbounded value. Unknown keys are
+# rejected because the order is the schema. Any failure is reported as
+# `malformed`; a record that lost its braces or a separator must not read as
+# available.
 parse_record() {
     awk '
+        BEGIN {
+            count = split("schema phase outcome classification pid " \
+                "started_unix_seconds updated_unix_seconds elapsed_seconds " \
+                "exit_status admission_wait_events peak_queue_depth " \
+                "package_cache_lock_waits compiling_lines oversized_lines " \
+                "artefacts_baseline artefacts_observed artefacts_completed " \
+                "artefacts_complete", order, " ")
+        }
         function is_number(value) {
-            return value ~ /^[0-9]+$/
+            return value ~ /^[0-9]+$/ && length(value) <= 20
         }
         function trim(value) {
             gsub(/^[ \t]+/, "", value)
@@ -115,32 +126,42 @@ parse_record() {
         {
             line = $0
             trimmed = trim(line)
-            if (trimmed != "") {
-                if (!document_started) {
-                    document_started = 1
-                    if (trimmed != "{") structure_bad = 1
-                }
-                last = trimmed
+            if (trimmed == "") next
+            if (closed) {
+                structure_bad = 1
+                next
             }
-            if (line !~ /^  "/) {
+            if (!document_started) {
+                document_started = 1
+                if (trimmed != "{") structure_bad = 1
+                next
+            }
+            if (trimmed == "}") {
+                if (member_index != count) structure_bad = 1
+                closed = 1
+                next
+            }
+            if (length(line) > 300 || line !~ /^  "/) {
+                structure_bad = 1
                 next
             }
             rest = substr(line, 3)
-            quote = index(rest, "\"")
-            if (quote == 0) {
-                next
-            }
-            # `rest` starts with the opening quote; skip it and read the key
-            # up to the closing quote.
-            fields = substr(rest, quote + 1)
+            fields = substr(rest, 2)
             end_quote = index(fields, "\"")
             if (end_quote == 0) {
+                structure_bad = 1
                 next
             }
             key = substr(fields, 1, end_quote - 1)
             raw = substr(fields, end_quote + 1)
             sub(/^[ \t]*:[ \t]*/, "", raw)
+            has_comma = (raw ~ /,$/)
             sub(/,$/, "", raw)
+            member_index++
+            if (key != order[member_index]) structure_bad = 1
+            if (member_index < count && !has_comma) structure_bad = 1
+            if (member_index >= count && has_comma) structure_bad = 1
+            if (length(raw) > 200) structure_bad = 1
             quoted = (raw ~ /^".*"$/)
             if (quoted) {
                 value = substr(raw, 2, length(raw) - 2)
@@ -204,7 +225,8 @@ parse_record() {
             }
         }
         END {
-            if (!document_started || structure_bad || last != "}" || type_bad) exit 1
+            if (!document_started || !closed || structure_bad) exit 1
+            if (member_index != count) exit 1
             if (schema != "netsuke.kani-prewarm/1") exit 1
             if (phase != "running" && phase != "finished") exit 1
             if (outcome != "success" && outcome != "failure" && outcome != "null") exit 1

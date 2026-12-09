@@ -14,6 +14,7 @@
 use std::borrow::Cow;
 use std::io::{self, Read};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
 use super::config::lock;
@@ -121,6 +122,8 @@ pub(super) struct StreamCapture {
     partial: Vec<u8>,
     /// Whether the current line already exceeded the cap.
     discarding: bool,
+    /// Whether any line exceeded the cap at any point in the stream.
+    compromised: bool,
     /// The bounded prefix retained for failure diagnostics.
     retained: Vec<u8>,
     /// Whether bytes were dropped from the retained prefix.
@@ -134,6 +137,7 @@ impl StreamCapture {
         Self {
             partial: Vec::new(),
             discarding: false,
+            compromised: false,
             retained: Vec::new(),
             retained_truncated: false,
         }
@@ -163,10 +167,21 @@ impl StreamCapture {
     fn push_byte(&mut self, byte: u8) {
         if self.partial.len() >= MAX_LINE_BYTES {
             self.discarding = true;
+            self.compromised = true;
             self.partial.clear();
         } else {
             self.partial.push(byte);
         }
+    }
+
+    /// Whether this stream ever discarded an overlong line.
+    ///
+    /// The flag is sticky: once a line exceeded the cap, the stream may have
+    /// hidden a `Compiling` line, so a running record must not read the
+    /// absence of progress as evidence.
+    #[must_use]
+    pub(super) const fn is_compromised(&self) -> bool {
+        self.compromised
     }
 
     /// Emit the final unterminated line, if any, at end of stream.
@@ -248,6 +263,7 @@ pub(super) fn drain_stream(
     mut reader: impl Read,
     capture: &Mutex<StreamCapture>,
     counters: &Mutex<Counters>,
+    read_error: &AtomicBool,
     done: &mpsc::Sender<StreamOutcome>,
 ) {
     let mut chunk = [0_u8; 8 * 1024];
@@ -257,6 +273,7 @@ pub(super) fn drain_stream(
             Ok(0) => break,
             Ok(read) => {
                 let Some(bytes) = chunk.get(..read) else {
+                    read_error.store(true, Ordering::Relaxed);
                     outcome = StreamOutcome::ReadError;
                     break;
                 };
@@ -265,6 +282,7 @@ pub(super) fn drain_stream(
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(_) => {
+                read_error.store(true, Ordering::Relaxed);
                 outcome = StreamOutcome::ReadError;
                 break;
             }

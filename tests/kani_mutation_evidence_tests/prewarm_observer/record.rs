@@ -21,8 +21,9 @@ use super::capture::Counters;
 
 /// Versioned schema identifier the parent summary validates.
 ///
-/// Bump the version when a field is removed or its meaning changes. Adding an
-/// optional field does not need a bump; the summary ignores unknown keys.
+/// Bump the version when a field is added, removed, or its meaning changes.
+/// The summary validates the exact field order and rejects unknown keys, so a
+/// new field also requires a parser update and a version bump.
 pub(super) const SCHEMA: &str = "netsuke.kani-prewarm/1";
 
 /// Environment variable naming the optional evidence record path.

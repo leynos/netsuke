@@ -6,7 +6,7 @@
 //! summary's 300 s staleness bound, and a 60 s heartbeat.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use camino::Utf8PathBuf;
@@ -35,15 +35,17 @@ pub(crate) struct ObserverConfig {
     /// production installs [`unix_seconds`], and tests install a deterministic
     /// clock so `started`, `updated`, and `elapsed` are checkable.
     pub(super) clock: fn() -> Result<u64>,
+    /// Reads the monotonic clock used for the bounded EOF wait.
+    ///
+    /// Production installs [`Instant::now`]; tests can supply a controlled
+    /// source so the wait's deadline is inspectable without sleeping.
+    pub(super) monotonic: fn() -> Instant,
 }
 
 impl ObserverConfig {
     /// Production settings for the Kani mutation prewarm.
     #[must_use]
-    pub(crate) const fn for_prewarm(
-        record_path: Option<Utf8PathBuf>,
-        target_dir: Utf8PathBuf,
-    ) -> Self {
+    pub(crate) fn for_prewarm(record_path: Option<Utf8PathBuf>, target_dir: Utf8PathBuf) -> Self {
         Self {
             record_path,
             target_dir,
@@ -52,6 +54,7 @@ impl ObserverConfig {
             eof_wait: Duration::from_secs(5),
             artefact_limits: ArtefactLimits::DEFAULT,
             clock: unix_seconds,
+            monotonic: Instant::now,
         }
     }
 }
