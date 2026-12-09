@@ -268,11 +268,16 @@ mod tests {
 
     use std::cell::{Cell, RefCell};
 
+    use std::path::Path;
+
     use anyhow::{Result, ensure};
+    use camino::Utf8PathBuf;
+    use rstest::rstest;
+    use test_support::fs as test_fs;
 
     use super::{ArtefactRequest, render_and_publish, render_artefact, render_json_result};
-    use crate::graph_view::GraphView;
     use crate::graph_view::render::ArtifactBudgetError;
+    use crate::graph_view::{GraphView, NodeKind, NodeView};
 
     /// Return an empty view whose DOT document is a fixed small size.
     fn empty_view() -> GraphView {
@@ -284,26 +289,100 @@ mod tests {
         }
     }
 
-    /// Assert that `result` is the eight-byte budget refusal.
-    fn assert_eight_byte_refusal(result: Result<String>) {
-        let error = result.expect_err("an eight-byte ceiling must refuse output");
+    /// Return a view whose path needs both DOT and HTML escaping.
+    fn escaped_view() -> GraphView {
+        GraphView {
+            default_targets: Vec::new(),
+            nodes: vec![NodeView {
+                path: Utf8PathBuf::from("src/a<b>&c.c"),
+                kind: NodeKind::Source,
+                action_id: None,
+                description: None,
+            }],
+            edges: Vec::new(),
+            limit: None,
+        }
+    }
+
+    /// Assert that `result` is the budget refusal at `limit`.
+    fn assert_budget_refusal(result: Result<String>, limit: usize) {
+        let error = result.expect_err("an undersized ceiling must refuse output");
         let budget = error
             .downcast_ref::<ArtifactBudgetError>()
             .expect("the refusal must retain its budget error");
         assert!(
-            matches!(budget, ArtifactBudgetError::Exceeded { limit: 8, .. }),
-            "the refusal must carry the eight-byte ceiling: {budget:?}"
+            matches!(
+                budget,
+                ArtifactBudgetError::Exceeded { limit: refused, .. } if *refused == limit
+            ),
+            "the refusal must carry the {limit}-byte ceiling: {budget:?}"
         );
     }
 
+    /// Render an empty DOT view under `limit` and write it to `path`.
+    fn publish_to(path: &Path, limit: usize) -> Result<()> {
+        render_and_publish(
+            ArtefactRequest {
+                view: &empty_view(),
+                html: false,
+                locale: None,
+                limit,
+            },
+            |content| {
+                test_fs::write(path, content)?;
+                Ok(())
+            },
+        )
+    }
+
+    /// Which renderer a refusal case drives.
+    #[derive(Clone, Copy)]
+    enum RefusalTarget {
+        /// Plain DOT output.
+        Dot,
+        /// HTML output whose embedded DOT needs escaping.
+        EscapedHtml,
+    }
+
+    #[rstest]
+    #[case::dot(RefusalTarget::Dot, 8)]
+    #[case::escaped_html(RefusalTarget::EscapedHtml, 32)]
+    fn render_artefact_refuses_an_undersized_ceiling(
+        #[case] target: RefusalTarget,
+        #[case] limit: usize,
+    ) {
+        let empty = empty_view();
+        let escaped = escaped_view();
+        let request = match target {
+            RefusalTarget::Dot => ArtefactRequest {
+                view: &empty,
+                html: false,
+                locale: None,
+                limit,
+            },
+            RefusalTarget::EscapedHtml => ArtefactRequest {
+                view: &escaped,
+                html: true,
+                locale: None,
+                limit,
+            },
+        };
+        assert_budget_refusal(render_artefact(request), limit);
+    }
+
     #[test]
-    fn render_artefact_refuses_a_limit_below_the_document() {
-        assert_eight_byte_refusal(render_artefact(ArtefactRequest {
-            view: &empty_view(),
-            html: false,
+    fn render_artefact_escapes_embedded_dot_content() -> Result<()> {
+        let html = render_artefact(ArtefactRequest {
+            view: &escaped_view(),
+            html: true,
             locale: None,
-            limit: 8,
-        }));
+            limit: 1_048_576,
+        })?;
+        ensure!(
+            html.contains("src/a&lt;b&gt;&amp;c.c"),
+            "the embedded DOT must be HTML-escaped in the page: {html:.120}"
+        );
+        Ok(())
     }
 
     #[test]
@@ -321,9 +400,39 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn render_json_result_refuses_a_limit_below_the_envelope() {
-        assert_eight_byte_refusal(render_json_result(Some("graph"), 8));
+    #[rstest]
+    #[case::plain(Some("graph"))]
+    #[case::escaped(Some("line\n\"quoted\""))]
+    fn render_json_result_refuses_an_undersized_ceiling(#[case] content: Option<&str>) {
+        assert_budget_refusal(render_json_result(content, 8), 8);
+    }
+
+    #[rstest]
+    #[case::absent(false)]
+    #[case::preexisting(true)]
+    fn render_and_publish_leaves_the_destination_unchanged(#[case] seed: bool) -> Result<()> {
+        let temp = tempfile::tempdir().context("create publication tempdir")?;
+        let path = temp.path().join("graph.dot");
+        if seed {
+            test_fs::write(&path, "original").context("seed the destination")?;
+        }
+        let result = publish_to(&path, 8);
+        ensure!(
+            result.is_err(),
+            "an eight-byte ceiling must refuse publication"
+        );
+        if seed {
+            ensure!(
+                test_fs::read_to_string(&path).context("read the destination")? == "original",
+                "a refused artefact must not overwrite the destination"
+            );
+        } else {
+            ensure!(
+                !test_fs::exists(&path),
+                "a refused artefact must not create the destination"
+            );
+        }
+        Ok(())
     }
 
     #[test]
