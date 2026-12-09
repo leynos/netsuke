@@ -140,18 +140,23 @@ def _check_generated_path(
     generated_root: pathlib.PurePosixPath,
     context: str,
 ) -> None:
-    """Reject a generated path that sits outside the generated directory.
+    """Reject a generated path that is not a direct child of its directory.
+
+    The generated copies use sibling-relative links and a one-level provenance
+    link, so a nested destination would silently point at the wrong file.
 
     Raises
     ------
     GuideError
-        If ``generated`` traverses upwards or is not below ``generated_root``.
+        If ``generated`` traverses upwards or is not a direct child of
+        ``generated_root``.
     """
     _repository_relative(generated.as_posix(), context, "generated")
-    parents = pathlib.PurePosixPath(generated.as_posix()).parents
-    if generated_root not in parents:
+    parent = pathlib.PurePosixPath(generated.as_posix()).parent
+    if parent != generated_root:
         detail = (
-            f"{context}: generated path {generated} must sit under {generated_root}"
+            f"{context}: generated path {generated} must be a direct child of "
+            f"{generated_root}"
         )
         raise GuideError(detail)
 

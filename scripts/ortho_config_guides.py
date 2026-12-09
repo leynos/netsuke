@@ -79,7 +79,17 @@ def verify_pristine(manifest: Manifest) -> None:
 
 def _ensure_generated_path(manifest: Manifest, destination: pathlib.Path) -> None:
     """Refuse to write outside the generated directory or over an import."""
+    repository_root = manifest.root.resolve()
     generated_root = (manifest.root / manifest.generated_directory).resolve()
+    if (
+        not generated_root.is_relative_to(repository_root)
+        or generated_root == repository_root
+    ):
+        detail = (
+            f"{manifest.generated_directory} resolves outside the repository: "
+            f"{generated_root}"
+        )
+        raise GuideError(detail)
     resolved = destination.resolve()
     if not resolved.is_relative_to(generated_root) or resolved == generated_root:
         detail = (
