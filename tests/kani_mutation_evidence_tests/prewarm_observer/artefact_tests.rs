@@ -7,6 +7,7 @@
 use anyhow::{Context, Result, ensure};
 use camino::Utf8Path;
 use cap_std::{ambient_authority, fs_utf8::Dir};
+use fs_set_times::{SystemTimeSpec, set_mtime};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::artefacts::{ArtefactLimits, sample};
@@ -75,6 +76,13 @@ fn artefact_sampling_counts_only_deps_files() -> Result<()> {
     Ok(())
 }
 
+/// Set one fixture file's modification time to an absolute Unix second.
+fn set_modified(root: &Utf8Path, relative: &str, seconds: u64) -> Result<()> {
+    let time = UNIX_EPOCH + Duration::from_secs(seconds);
+    set_mtime(root.join(relative), SystemTimeSpec::Absolute(time))
+        .context("set the fixture modification time")
+}
+
 #[test]
 fn completion_counts_a_replaced_artefact() -> Result<()> {
     let temp = tempfile::tempdir()?;
@@ -82,8 +90,10 @@ fn completion_counts_a_replaced_artefact() -> Result<()> {
     let directory = Dir::open_ambient_dir(root, ambient_authority())?;
     directory.create_dir_all("debug/deps")?;
     directory.write("debug/deps/a.rlib", b"old")?;
-    let since = SystemTime::now();
+    set_modified(root, "debug/deps/a.rlib", 1_000)?;
+    let since = UNIX_EPOCH + Duration::from_secs(2_000);
     directory.write("debug/deps/a.rlib", b"new")?;
+    set_modified(root, "debug/deps/a.rlib", 3_000)?;
 
     let observed = sample(root, ArtefactLimits::DEFAULT, since);
 
@@ -106,9 +116,12 @@ fn completion_counts_an_addition_offset_by_a_deletion() -> Result<()> {
     directory.create_dir_all("debug/deps")?;
     directory.write("debug/deps/a.rlib", b"a")?;
     directory.write("debug/deps/b.rlib", b"b")?;
-    let since = SystemTime::now();
+    set_modified(root, "debug/deps/a.rlib", 1_000)?;
+    set_modified(root, "debug/deps/b.rlib", 1_000)?;
+    let since = UNIX_EPOCH + Duration::from_secs(2_000);
     directory.remove_file("debug/deps/a.rlib")?;
     directory.write("debug/deps/c.rlib", b"c")?;
+    set_modified(root, "debug/deps/c.rlib", 3_000)?;
 
     let observed = sample(root, ArtefactLimits::DEFAULT, since);
 
