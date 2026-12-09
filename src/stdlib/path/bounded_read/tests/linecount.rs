@@ -185,7 +185,7 @@ fn budget_failure_precedes_invalid_data_in_an_unadmitted_read() -> Result<()> {
 }
 
 /// A pending split sequence is abandoned when the next read exceeds the
-/// budget, because the stream is never finalised.
+/// budget, because the stream is never finalized.
 #[test]
 fn budget_failure_abandons_a_pending_sequence() -> Result<()> {
     const LIMIT: u64 = 8192;
@@ -197,11 +197,11 @@ fn budget_failure_abandons_a_pending_sequence() -> Result<()> {
         &file,
         ReadScope::new(&budget(LIMIT), &ReadingRoot::for_fixture(&file)?),
     )
-    .expect_err("the next read must exceed the budget before the sequence is finalised");
+    .expect_err("the next read must exceed the budget before the sequence is finalized");
     let message = readable(&err.to_string());
     ensure!(
         message.contains("8192 bytes"),
-        "the budget diagnostic must win over finalising the pending sequence: {message}"
+        "the budget diagnostic must win over finalizing the pending sequence: {message}"
     );
     Ok(())
 }

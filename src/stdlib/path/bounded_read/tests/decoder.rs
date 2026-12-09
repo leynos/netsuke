@@ -3,8 +3,8 @@
 //! Each case compares [`StrictUtf8Decoder`] with whole-input
 //! `std::str::from_utf8`, which is the contract the decoder must preserve: a
 //! stream is accepted exactly when its concatenated bytes are valid UTF-8.
-//! While the legacy `Utf8Validator` remains, the same cases check it too, so
-//! the replacement is shown to agree before it is adopted.
+//! `std::str::from_utf8` is an independent oracle rather than a second
+//! incremental implementation, so a shared state-machine bug cannot hide.
 
 use anyhow::{Context, Result, bail, ensure};
 use camino::Utf8Path;
@@ -15,7 +15,7 @@ use super::super::strict_utf8::{
     MAX_OUTPUT_ONLY_STEPS, MIN_SCRATCH_BYTES, OutputFullProgress, PRODUCTION_SCRATCH_BYTES,
     StrictUtf8Decoder, classify_output_full,
 };
-use super::{DECODER_PATH, run_decoder, run_validator};
+use super::{DECODER_PATH, run_decoder};
 
 /// Valid text that crosses two-, three-, and four-byte scalar boundaries.
 ///
@@ -43,10 +43,6 @@ fn every_split_agrees_with_whole_input(#[case] text: &str) -> Result<()> {
                 "valid text was rejected at split {split} with a {scratch_bytes}-byte scratch"
             );
         }
-        ensure!(
-            run_validator(&[head, tail]).is_ok(),
-            "the legacy validator rejected valid text at split {split}"
-        );
     }
     Ok(())
 }
@@ -78,10 +74,6 @@ fn every_two_cut_partition_agrees(#[case] text: &str) -> Result<()> {
                      {scratch_bytes}-byte scratch"
                 );
             }
-            ensure!(
-                run_validator(&[head, middle, tail]).is_ok(),
-                "the legacy validator rejected valid text at cuts {first}/{second}"
-            );
         }
     }
     Ok(())
@@ -151,10 +143,6 @@ fn assert_malformed_split(label: &str, wrapper: &str, payload: &[u8], split: usi
             err.kind()
         );
     }
-    ensure!(
-        run_validator(&[head, tail]).is_err(),
-        "{label} ({wrapper}) was accepted by the legacy validator at split {split}"
-    );
     Ok(())
 }
 
@@ -245,10 +233,6 @@ fn utf16_and_utf32_bom_bytes_are_rejected(#[case] bytes: &[u8]) -> Result<()> {
         err.kind() == ErrorKind::InvalidOperation,
         "expected InvalidOperation but was {:?}",
         err.kind()
-    );
-    ensure!(
-        run_validator(&[bytes]).is_err(),
-        "the legacy validator must reject the BOM bytes too"
     );
     Ok(())
 }
