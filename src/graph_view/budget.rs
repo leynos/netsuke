@@ -10,7 +10,8 @@
 //! The byte ceiling is a model of the expanded work, not an allocator or
 //! resident-set measurement. It charges each projected edge's path payload and
 //! a fixed structural allowance per edge, node, and map key, and it charges a
-//! description once per action because target nodes share that allocation.
+//! description once per edge because that edge's target nodes share the
+//! allocation.
 //! Deduplicated dependencies are charged once per occurrence, so the model
 //! over-counts a graph with repeated input paths and remains an upper bound on
 //! the expanded path and metadata text it models.
