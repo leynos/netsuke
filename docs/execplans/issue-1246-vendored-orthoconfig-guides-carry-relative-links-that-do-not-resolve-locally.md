@@ -174,6 +174,11 @@ same upstream text with its own links rewritten.
   backtick outside a code span could be paired with a later real backtick and
   mask the link between them. Escaped backticks are now excluded as openers,
   with known and unknown destination regressions.
+- [x] (2026-12-09 05:00Z) The next assessment round corrected the escape rule:
+  only an opener may be escaped; inside a span, a backslash is literal and a
+  matching run still closes. Escape handling now applies to opener selection
+  only, with known and unknown destinations inside a span whose closer follows
+  a backslash.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -344,10 +349,13 @@ same upstream text with its own links rewritten.
   Windows path such as `\docs\guide.md` or `D:guide.md` is not absolute on a
   POSIX host but escapes a Windows repository root, so the check must consider
   both path flavours.
-- D26. Ignore backslash-escaped backticks when pairing code-span delimiters.
+- D26. Ignore backslash-escaped backticks when selecting a code-span opener.
   Rationale: an escaped backtick outside a span is literal; pairing it with a
   later real backtick would mask the intervening prose from rewriting and from
   the unknown-destination diagnostic.
+- D27. Do not exclude escaped-looking runs when selecting a closer. Rationale:
+  backslashes are literal inside a code span, so a matching run still closes
+  the span; filtering it would expose the span's content to rewriting.
 
 ## Outcomes & retrospective
 
@@ -568,5 +576,5 @@ Windows-fixture fixes, the fourth round's nested-path and symlink-containment
 fixes, the fifth round's titled-reference and skip-placement fixes, the
 CodeScene-driven decomposition and parameterization, the assessment rounds'
 byte-comparison, escaped-title, fenced-anchor, multi-backtick, Windows-path,
-and escaped-backtick fixes, the draft PR, and the rejected upstream-editorial
-finding.
+escaped-opener, and escaped-closer fixes, the draft PR, and the rejected
+upstream-editorial finding.
