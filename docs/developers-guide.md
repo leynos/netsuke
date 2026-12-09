@@ -14981,12 +14981,14 @@ The configured-shell escaper in `src/cli/config/shells/preview.rs` walks one
 scalar at a time and measures the complete `escape_debug` spelling before it
 appends it. It reserves the frame, keeps the longest whole-unit prefix that
 still leaves three bytes for the marker, and never exceeds the cap or splits
-UTF-8 or an escape sequence. If the cap cannot hold a framed prefix and marker,
-it degrades to a bare marker when three bytes fit, then to an empty string;
-empty quoted input renders as `""` when at least two bytes fit. An exact fit
-gains no marker, and actual omission is marked once. The same module renders
-unknown field names through `bounded` as bare previews, and values and
-declaring paths through `preview` as quoted previews.
+UTF-8 or an escape sequence. When the whole value does not fit and the cap
+cannot hold a framed prefix and marker, it degrades to a bare marker when three
+bytes fit, then to an empty string; a whole escaped value that does fit is
+emitted even below that marker minimum, and empty quoted input renders as `""`
+when at least two bytes fit. An exact fit gains no marker, and actual omission
+is marked once. The same module renders unknown field names through `bounded`
+as bare previews, and values and declaring paths through `preview` as quoted
+previews.
 
 The scalar bound in `src/terminal_text.rs` stays separate because inline
 progress counts display scalars rather than bytes. `terminal_safe` runs first,
