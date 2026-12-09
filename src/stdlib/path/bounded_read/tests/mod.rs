@@ -21,7 +21,6 @@ use minijinja::{Error, ErrorKind};
 use std::io::Seek;
 use tempfile::TempDir;
 
-use super::Utf8Validator;
 use super::strict_utf8::StrictUtf8Decoder;
 use crate::stdlib::path::ReadingRoot;
 use crate::stdlib::path::fs_utils::{FileReadLimits, ReadScope, open_file_checked};
@@ -82,15 +81,6 @@ fn run_decoder(chunks: &[&[u8]], scratch_bytes: usize) -> Result<(), Error> {
         decoder.push(chunk, &mut scratch, Utf8Path::new(DECODER_PATH))?;
     }
     decoder.finish(&mut scratch, Utf8Path::new(DECODER_PATH))
-}
-
-/// Drive the legacy validator over `chunks` as a temporary differential oracle.
-fn run_validator(chunks: &[&[u8]]) -> Result<(), Error> {
-    let mut validator = Utf8Validator::default();
-    for chunk in chunks {
-        validator.push(chunk, Utf8Path::new(DECODER_PATH))?;
-    }
-    validator.finish(Utf8Path::new(DECODER_PATH))
 }
 
 /// The bytes `read` consumed from an over-budget fixture before rejecting it.

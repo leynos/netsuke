@@ -24,7 +24,7 @@ pub(super) const MIN_SCRATCH_BYTES: usize = 4;
 /// Scratch bytes the production caller reserves for discarded decoded output.
 ///
 /// The value is fixed, so retained state cannot grow with the input. It is
-/// large enough to amortise decoder calls over many scalars instead of paying
+/// large enough to amortize decoder calls over many scalars instead of paying
 /// the four-byte minimum's call per character.
 pub(super) const PRODUCTION_SCRATCH_BYTES: usize = 1024;
 
@@ -33,7 +33,7 @@ pub(super) const PRODUCTION_SCRATCH_BYTES: usize = 1024;
 /// `encoding_rs` guarantees that a UTF-8 destination of at least four bytes
 /// lets the decoder consume input whenever it produces output, so a healthy
 /// decoder resets this count on every step that reads. The bound turns a
-/// hypothetical regression into a localised diagnostic instead of an endless
+/// hypothetical regression into a localized diagnostic instead of an endless
 /// loop.
 pub(super) const MAX_OUTPUT_ONLY_STEPS: usize = 8;
 
@@ -85,7 +85,7 @@ pub(super) const fn classify_output_full(
 /// anything the caller still needs.
 #[derive(Clone, Copy)]
 struct DecodeContext<'a> {
-    /// Whether `encoding_rs` should finalise the stream after this input.
+    /// Whether `encoding_rs` should finalize the stream after this input.
     last: bool,
     /// Path quoted by any diagnostic this call raises.
     path: &'a Utf8Path,

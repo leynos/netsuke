@@ -13,7 +13,7 @@ use proptest::prelude::*;
 
 use super::super::strict_utf8::MIN_SCRATCH_BYTES;
 use super::super::{BoundedRead, linecount, read_bounded_chunk};
-use super::{budget as read_limits, fixture, run_decoder, run_validator};
+use super::{budget as read_limits, fixture, run_decoder};
 use crate::stdlib::path::ReadingRoot;
 use crate::stdlib::path::fs_utils::{ReadScope, open_file_checked};
 
@@ -147,12 +147,6 @@ proptest! {
             "strict decoder disagreed with whole-input validation for {:?}",
             whole
         );
-        prop_assert_eq!(
-            run_validator(&views).is_ok(),
-            expected,
-            "legacy validator disagreed with whole-input validation for {:?}",
-            whole
-        );
     }
 
     /// Fragments partitioned at generated cuts agree with whole-input
@@ -177,13 +171,6 @@ proptest! {
             run_decoder(&chunks, scratch_bytes).is_ok(),
             expected,
             "decoder disagreed for {:?} partitioned at {:?}",
-            whole,
-            bounds
-        );
-        prop_assert_eq!(
-            run_validator(&chunks).is_ok(),
-            expected,
-            "legacy validator disagreed for {:?} partitioned at {:?}",
             whole,
             bounds
         );

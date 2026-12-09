@@ -1894,8 +1894,12 @@ Implementation notes:
   `open_file_checked` in `src/stdlib/path/fs_utils.rs` then decide what may be
   opened; `BoundedRead` and `read_bounded_chunk` in
   `src/stdlib/path/bounded_read/mod.rs` stream the bytes and charge the budget
-  as they arrive, so no buffer grows with the length of a line. See the
-  [developer's guide](developers-guide.md#file-reading-filter-boundary).
+  as they arrive, so no buffer grows with the length of a line. `linecount`
+  validates each admitted chunk through `StrictUtf8Decoder` in
+  `src/stdlib/path/bounded_read/strict_utf8.rs`, a private adapter over
+  `encoding_rs`'s no-replacement streaming UTF-8 decoder that writes decoded
+  characters into a fixed scratch buffer and retains only one split scalar. See
+  the [developer's guide](developers-guide.md#file-reading-filter-boundary).
 - The configured ceiling is `DEFAULT_FILE_MAX_READ_BYTES` (8 MiB) in
   `src/stdlib/config_types.rs`, stored as `FileConfig::max_read_bytes` and set
   through `StdlibConfig::with_file_max_read_bytes`; a zero budget is rejected
@@ -1947,7 +1951,13 @@ Implementation notes:
   for the action (the `stdlib.path.io.failed` family) instead of the
   regular-file diagnostic, because the refusal happens while opening.
   `linecount` validates UTF-8 incrementally as it counts, so a file that is not
-  text is rejected rather than silently counted as opaque bytes.
+  text is rejected rather than silently counted as opaque bytes. Validation
+  runs on each chunk the budget admitted, so malformed bytes in an earlier
+  chunk are reported before a later over-limit read, while a read that would
+  itself exceed the budget is rejected without being validated. A leading UTF-8
+  byte-order mark is content, a sequence still incomplete at end of file is
+  rejected, and a decoder that cannot make progress raises the path-bearing
+  `stdlib.path.contents.utf8_decoder_stalled` diagnostic.
 - Each of the four filter closures records its call through
   `src/stdlib/path/read_telemetry/mod.rs`: one sample of the bounded counter
   `netsuke_stdlib_file_read_total`, labelled `filter` (`contents`, `linecount`,

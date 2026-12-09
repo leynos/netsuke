@@ -879,6 +879,12 @@ default byte budget per read. Hosts embedding Netsuke can raise or lower it with
 `StdlibConfig::with_file_max_read_bytes` before registering the standard
 library; a per-call `max_bytes` argument can only narrow that budget.
 
+A read that would itself exceed the budget fails before its bytes are
+validated, so the budget diagnostic wins for an over-limit chunk. `linecount`
+validates each chunk the budget admitted as it arrives, so malformed bytes in
+an earlier chunk are reported even when the file would later exceed the budget;
+newline counting runs only on admitted, validated chunks.
+
 ## Localization
 
 `src/locale/catalogues.rs` is the authoritative registry of shipped catalogues.
@@ -15212,13 +15218,29 @@ share one open-and-read policy under `src/stdlib/path/`:
 - `bounded_read/mod.rs` owns the read boundary built on that open: `BoundedRead`
   tracks the running byte total, `read_bounded_chunk` reads through the budget,
   `read_utf8` reads `contents` as text, and `linecount` counts newlines in
-  fixed chunks while validating UTF-8 incrementally.
+  fixed chunks while validating UTF-8 incrementally through the strict decoder
+  in `bounded_read/strict_utf8.rs`.
 - `hash_utils.rs` owns `hash_stream`, `compute_hash`, and `compute_digest`,
   which stream through the same `open_file_checked` and `BoundedRead` pair
   rather than reading the file whole.
 - `filters.rs` owns registration and the kwarg contract: `path_call_limits`
   resolves `max_bytes` and `follow_symlinks`, and each filter then calls
   `kwargs.assert_all_used()` so an unrecognized keyword is an error.
+
+`linecount` validates through `StrictUtf8Decoder`, a private adapter over
+`encoding_rs`'s no-replacement streaming UTF-8 decoder; the direct dependency
+replaces the handwritten pending-buffer state machine the issue retired. The
+decoder writes decoded characters into a fixed 1 KiB scratch buffer that the
+counter discards, so retained state is one split scalar and no buffer grows
+with the input. A leading UTF-8 byte-order mark is decoded as content, an
+incomplete sequence at end of file is rejected by the finalizing call, and an
+`OutputFull` result resubmits the unread suffix. A pure progress guard rejects
+a step that consumes no input and writes no output, and bounds consecutive
+write-only steps, raising the path-bearing
+`stdlib.path.contents.utf8_decoder_stalled` diagnostic. Correctness depends
+only on the crate's documented contract — the four-byte minimum destination,
+the unconsumed suffix on `OutputFull`, and the `last` flag — not on internal
+buffer arithmetic.
 
 The ceiling starts at `DEFAULT_FILE_MAX_READ_BYTES` (8 MiB) and is overridden
 with the public `StdlibConfig::with_file_max_read_bytes`, which rejects zero.
@@ -15313,9 +15335,10 @@ A capability escape reported while opening the parent or the file is translated
 to the same `outside_workspace_error`, so the wording does not reveal whether a
 lexical check or the capability made the decision. All of them, like the
 invalid-UTF-8 diagnostic that `contents` and `linecount` raise for undecodable
-input, are MiniJinja `InvalidOperation` errors. See
-[Digest rendering](#digest-rendering) for the hashing loop that consumes this
-boundary.
+input and the decoder-stalled diagnostic that `linecount` raises when the
+strict decoder cannot make progress, are MiniJinja `InvalidOperation` errors.
+See [Digest rendering](#digest-rendering) for the hashing loop that consumes
+this boundary.
 
 ### File-read telemetry
 
