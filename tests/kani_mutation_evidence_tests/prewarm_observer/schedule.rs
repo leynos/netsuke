@@ -123,9 +123,9 @@ pub(super) fn snapshot_inputs(
     counters: &Mutex<Counters>,
     streams: &StreamState,
 ) -> (Counters, bool) {
-    let counters = *lock(counters);
+    let snapshot = *lock(counters);
     let output_complete = streams.is_complete();
-    (counters, output_complete)
+    (snapshot, output_complete)
 }
 
 /// Publish running records until the observer stops the loop.
