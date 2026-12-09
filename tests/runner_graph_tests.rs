@@ -258,14 +258,6 @@ fn graph_with_output_dash_writes_to_stdout_and_not_file() -> Result<()> {
     Ok(())
 }
 
-/// A compact manifest must not expand an unbounded dependency-output cross
-/// product just because both lists are independently small enough for the
-/// manifest loader's budgets.
-///
-/// 320 outputs crossed with 640 dependency entries is 204,800 projected edges,
-/// which exceeds the fixed 100,000-edge projection ceiling. The manifest is
-/// under two thousand lines and well inside every loader budget, so only a
-/// graph-projection bound can refuse it.
 /// Write a manifest whose rule description is amplified across many outputs.
 ///
 /// The projection charges the description once per edge, so the modelled
@@ -335,6 +327,14 @@ fn graph_refuses_publication_above_the_render_budget(#[case] leading: &[&str]) -
     Ok(())
 }
 
+/// A compact manifest must not expand an unbounded dependency-output cross
+/// product just because both lists are independently small enough for the
+/// manifest loader's budgets.
+///
+/// 320 outputs crossed with 640 dependency entries is 204,800 projected edges,
+/// which exceeds the fixed 100,000-edge projection ceiling. The manifest is
+/// under two thousand lines and well inside every loader budget, so only a
+/// graph-projection bound can refuse it.
 #[rstest]
 fn graph_refuses_projection_above_the_edge_budget() -> Result<()> {
     let temp = tempfile::tempdir().context("create temporary graph project")?;
