@@ -9,6 +9,7 @@ import pathlib
 import re
 
 import pytest
+from ortho_config_guide_markdown_test_support import anchors, link_targets
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 GUIDE_DIRECTORY = REPO_ROOT / "docs" / "ortho-config"
@@ -24,16 +25,6 @@ V010 = "38812c563e3953a490e3efc202609f37e21a0517"
 BLOB = "https://github.com/leynos/ortho-config/blob"
 TREE = "https://github.com/leynos/ortho-config/tree"
 
-FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
-LINK_PATTERN = re.compile(
-    r"!?\[[^\]]*\]\(\s*(?P<target><[^>]*>|[^)\s]+)"
-    r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*\)"
-)
-REFERENCE_PATTERN = re.compile(
-    r"^ {0,3}\[[^\]]+\]:\s*(?P<target>\S+)"
-    r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*$"
-)
-BACKTICK_RUN_PATTERN = re.compile(r"`+")
 UPSTREAM_PATTERN = re.compile(
     r"^https://github\.com/leynos/ortho-config/(?P<kind>blob|tree)/"
     r"(?P<commit>[0-9a-f]{40})/(?P<path>.+)$"
@@ -136,127 +127,11 @@ EXPECTED_UPSTREAM_URLS = {
 }
 
 
-def _is_escaped(line: str, position: int) -> bool:
-    """Return whether the character at ``position`` is backslash-escaped."""
-    backslashes = 0
-    cursor = position - 1
-    while cursor >= 0 and line[cursor] == "\\":
-        backslashes += 1
-        cursor -= 1
-    return backslashes % 2 == 1
-
-
-def _code_span_ranges(line: str) -> list[tuple[int, int]]:
-    """Return complete code-span ranges using equal-length backtick runs."""
-    runs = [
-        (match.start(), match.end(), match.end() - match.start())
-        for match in BACKTICK_RUN_PATTERN.finditer(line)
-    ]
-    ranges: list[tuple[int, int]] = []
-    index = 0
-    while index < len(runs):
-        start, _end, length = runs[index]
-        if _is_escaped(line, start):
-            index += 1
-            continue
-        closer = next(
-            (
-                position
-                for position in range(index + 1, len(runs))
-                if runs[position][2] == length
-            ),
-            None,
-        )
-        if closer is None:
-            index += 1
-            continue
-        ranges.append((start, runs[closer][1]))
-        index = closer + 1
-    return ranges
-
-
-def _mask_inline(line: str) -> str:
-    """Blank inline code spans while preserving character positions."""
-    characters = list(line)
-    for start, end in _code_span_ranges(line):
-        for index in range(start, end):
-            characters[index] = " "
-    return "".join(characters)
-
-
-def _closes_fence(line: str, opening: str) -> bool:
-    """Return whether a line closes a block opened by ``opening``."""
-    match = FENCE_PATTERN.match(line)
-    if match is None:
-        return False
-    run = match.group("run")
-    if run[0] != opening[0] or len(run) < len(opening):
-        return False
-    return not line[match.end("run") :].strip()
-
-
-def _link_targets(text: str) -> list[str]:
-    """Return inline and reference destinations outside fenced code."""
-    targets: list[str] = []
-    fence_run: str | None = None
-    for line in text.splitlines():
-        if fence_run is not None:
-            if _closes_fence(line, fence_run):
-                fence_run = None
-            continue
-        match = FENCE_PATTERN.match(line)
-        if match is not None:
-            fence_run = match.group("run")
-            continue
-        masked = _mask_inline(line)
-        targets.extend(
-            line[match.start("target") : match.end("target")]
-            for match in LINK_PATTERN.finditer(masked)
-        )
-        reference = REFERENCE_PATTERN.match(masked)
-        if reference is not None:
-            targets.append(line[reference.start("target") : reference.end("target")])
-    return [target.strip("<>") for target in targets]
-
-
-def _slug(heading: str) -> str:
-    """Convert a heading to its GitHub anchor spelling."""
-    heading = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
-    heading = re.sub(r"`([^`]*)`", r"\1", heading)
-    heading = heading.lower()
-    heading = re.sub(r"[^\w\s-]", "", heading)
-    return re.sub(r"\s", "-", heading.strip())
-
-
-def _anchors(text: str) -> set[str]:
-    """Return the GitHub anchors declared outside fenced code."""
-    counts: dict[str, int] = {}
-    anchors: set[str] = set()
-    fence_run: str | None = None
-    for line in text.splitlines():
-        if fence_run is not None:
-            if _closes_fence(line, fence_run):
-                fence_run = None
-            continue
-        fence = FENCE_PATTERN.match(line)
-        if fence is not None:
-            fence_run = fence.group("run")
-            continue
-        match = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
-        if match is None:
-            continue
-        slug = _slug(match.group(2))
-        seen = counts.get(slug, 0)
-        anchors.add(slug if seen == 0 else f"{slug}-{seen}")
-        counts[slug] = seen + 1
-    return anchors
-
-
 def _relative_targets(text: str) -> set[str]:
     """Return the non-absolute, non-anchor destinations in a document."""
     return {
         target
-        for target in _link_targets(text)
+        for target in link_targets(text)
         if not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target)
         and not target.startswith("#")
     }
@@ -266,7 +141,7 @@ def _upstream_targets(text: str) -> set[str]:
     """Return the pinned OrthoConfig URL destinations in a document."""
     return {
         target
-        for target in _link_targets(text)
+        for target in link_targets(text)
         if target.startswith(f"{BLOB}/") or target.startswith(f"{TREE}/")
     }
 
@@ -280,34 +155,40 @@ def test_every_relative_link_resolves(name: str) -> None:
         destination = (source.parent / path).resolve()
         assert destination.exists(), f"{name}: missing target {path}"
         if fragment:
-            anchors = _anchors(destination.read_text(encoding="utf-8"))
-            assert fragment in anchors, f"{name}: missing anchor {target}"
+            declared = anchors(destination.read_text(encoding="utf-8"))
+            assert fragment in declared, f"{name}: missing anchor {target}"
 
 
 def test_link_scanner_treats_escaped_backtick_as_literal() -> None:
     """An escaped backtick does not hide a following link."""
     text = r"Literal \` mark, [guide](./users-guide.md), then `code`." + "\n"
-    assert _link_targets(text) == ["./users-guide.md"], (
+    assert link_targets(text) == ["./users-guide.md"], (
         "the escaped backtick masked the following link"
     )
+
+
+def test_link_scanner_handles_an_escaped_first_backtick() -> None:
+    """A link inside a span opened by the second backtick is hidden."""
+    text = "Example \\``[guide](./users-guide.md)` end.\n"
+    assert link_targets(text) == [], "a code-span link was scanned"
 
 
 def test_link_scanner_honours_a_span_with_an_escaped_closer() -> None:
     """A link inside a span whose closer follows a backslash is hidden."""
     text = "Example `[guide](./users-guide.md)\\` end.\n"
-    assert _link_targets(text) == [], "a code-span link was scanned"
+    assert link_targets(text) == [], "a code-span link was scanned"
 
 
 def test_link_scanner_ignores_code_spans_with_inner_backticks() -> None:
     """A multi-backtick code span hides the link inside it."""
     text = "``[guide](./users-guide.md) ` literal``\n"
-    assert _link_targets(text) == [], "a link inside a code span was scanned"
+    assert link_targets(text) == [], "a link inside a code span was scanned"
 
 
 def test_anchor_collector_ignores_fenced_code() -> None:
     """Headings inside fenced code are not anchors."""
     text = "# Real\n\n```\n# Fake\n```\n\n## Also real\n"
-    assert _anchors(text) == {"real", "also-real"}, (
+    assert anchors(text) == {"real", "also-real"}, (
         "a fenced heading was counted as an anchor"
     )
 
@@ -316,10 +197,10 @@ def test_anchor_collector_ignores_fenced_code() -> None:
 def test_every_same_page_anchor_resolves(name: str) -> None:
     """Anchor-only links resolve to a heading in the same document."""
     text = (GUIDE_DIRECTORY / name).read_text(encoding="utf-8")
-    anchors = _anchors(text)
-    for target in _link_targets(text):
+    declared = anchors(text)
+    for target in link_targets(text):
         if target.startswith("#"):
-            assert target[1:] in anchors, f"{name}: missing anchor {target}"
+            assert target[1:] in declared, f"{name}: missing anchor {target}"
 
 
 @pytest.mark.parametrize("name", GENERATED_FILES)

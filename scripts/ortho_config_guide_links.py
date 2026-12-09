@@ -71,7 +71,8 @@ def _code_span_ranges(line: str) -> list[tuple[int, int]]:
 
     CommonMark closes a code span at the next run of exactly the opener's
     length; shorter and longer runs inside the span are literal content. An
-    escaped backtick outside a span is literal and cannot open one.
+    escaped first backtick outside a span is literal; the remaining backticks
+    in the same run still form an opener.
 
     Returns
     -------
@@ -87,6 +88,9 @@ def _code_span_ranges(line: str) -> list[tuple[int, int]]:
     while index < len(runs):
         start, _end, length = runs[index]
         if _is_escaped(line, start):
+            start += 1
+            length -= 1
+        if length <= 0:
             index += 1
             continue
         closer = next(

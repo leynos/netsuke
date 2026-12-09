@@ -182,6 +182,26 @@ def test_escaped_backtick_does_not_hide_an_unknown_destination() -> None:
         rewrite_links(text, guide, manifest)
 
 
+def test_escaped_first_backtick_leaves_the_rest_as_an_opener() -> None:
+    """A link inside a span opened by the second backtick is preserved."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "Example \\``[dev](developers-guide.md)` end.\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "the code span was rewritten"
+    assert not changed, "the code line was marked as changed"
+
+
+def test_escaped_first_backtick_hides_an_unknown_destination() -> None:
+    """An unknown link inside the span is not diagnosed."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "Example \\``[x](mystery.md)` end.\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "the code span was rewritten"
+    assert not changed, "the code line was marked as changed"
+
+
 def test_code_span_with_escaped_closer_hides_known_destination() -> None:
     """A backslash before the closing run does not reopen the span."""
     manifest = load_manifest(REPO_ROOT)
