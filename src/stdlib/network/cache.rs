@@ -5,7 +5,7 @@
 //! never trust remote input as a path. Consumed by the `fetch` helper in the
 //! parent module.
 
-use std::{io, sync::Arc};
+use std::{cmp::Ordering, fmt, io, sync::Arc};
 
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::fs_utf8::{Dir, File, OpenOptions};
@@ -138,8 +138,64 @@ pub(super) fn read_cached(dir: &Dir, name: &str, limit: u64) -> Result<Option<Ve
 /// already-open descriptor) rather than re-resolving `name` through the
 /// directory, so the limit applies to the exact bytes subsequently consumed and
 /// cannot be bypassed by another process replacing the entry between the stat
-/// and the read.
-fn read_cached_file(name: &str, mut file: File, limit: u64) -> Result<Vec<u8>, Error> {
+/// and the read. An entry that grows through the same inode is caught by the
+/// capped read and one-byte probe in [`read_cached_contents`].
+fn read_cached_file(name: &str, file: File, limit: u64) -> Result<Vec<u8>, Error> {
+    inspect_cached_metadata(name, &file, limit)?;
+    #[cfg(test)]
+    run_after_metadata_hook();
+    read_cached_contents(name, file, limit)
+}
+
+/// Test-only observation point between metadata inspection and the read.
+///
+/// The growth test must append to the entry after the metadata check but
+/// before the bounded read. A one-shot thread-local hook keeps that
+/// interleaving deterministic, and thread-local storage keeps a parallel test
+/// thread from observing it.
+#[cfg(test)]
+type AfterMetadataHook = Box<dyn FnOnce()>;
+
+#[cfg(test)]
+std::thread_local! {
+    static AFTER_METADATA_HOOK: std::cell::RefCell<Option<AfterMetadataHook>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Install a hook that runs once between metadata inspection and reading.
+#[cfg(test)]
+pub(super) fn set_after_metadata_hook(hook: impl FnOnce() + 'static) {
+    AFTER_METADATA_HOOK.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
+}
+
+/// Remove any installed after-metadata hook.
+#[cfg(test)]
+pub(super) fn clear_after_metadata_hook() {
+    AFTER_METADATA_HOOK.with(|slot| *slot.borrow_mut() = None);
+}
+
+/// Run and consume the installed after-metadata hook, if any.
+#[cfg(test)]
+fn run_after_metadata_hook() {
+    // Take the hook out before running it so it cannot observe the borrow.
+    let pending = AFTER_METADATA_HOOK.with(|slot| slot.borrow_mut().take());
+    if let Some(hook) = pending {
+        hook();
+    }
+}
+
+/// Refuse an opened cache entry whose metadata length exceeds `limit`.
+///
+/// Split from [`read_cached_contents`] so a test can observe the entry's
+/// metadata on the opened handle, grow the entry through a second handle, and
+/// then read from the original handle. Production calls the two steps in order
+/// with no work in between.
+///
+/// # Errors
+///
+/// Returns an error when the opened handle's metadata cannot be read, or when
+/// its length exceeds `limit`.
+pub(super) fn inspect_cached_metadata(name: &str, file: &File, limit: u64) -> Result<(), Error> {
     let metadata = file.metadata().map_err(|err| {
         tracing::warn!(key = name, error = %err, "cache read failed");
         io_error(
@@ -151,15 +207,24 @@ fn read_cached_file(name: &str, mut file: File, limit: u64) -> Result<Vec<u8>, E
     if metadata.len() > limit {
         return Err(response_limit_error_from_cache(name, limit));
     }
-    let mut buf = Vec::new();
-    // Cap the read itself, not just the fstat check. The cache writer truncates
-    // and rewrites the same inode, so the entry can grow between the stat above
-    // and this read; reading at most `limit + 1` bytes bounds memory and lets an
-    // over-limit entry be detected rather than silently truncated.
-    file.by_ref()
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut buf)
-        .map_err(|err| {
+    Ok(())
+}
+
+/// Read an opened cache entry after its metadata has been inspected.
+///
+/// The read is capped at `limit` bytes and followed by a one-byte probe when
+/// the cap is reached, so growth observed between the metadata inspection and
+/// the read is refused rather than silently truncated. The entry on disk is
+/// never modified.
+///
+/// # Errors
+///
+/// Returns an error when the entry cannot be read, or when it holds more than
+/// `limit` bytes.
+pub(super) fn read_cached_contents(name: &str, file: File, limit: u64) -> Result<Vec<u8>, Error> {
+    read_bounded_contents(file, limit).map_err(|error| match error {
+        CacheReadError::Exceeded => response_limit_error_from_cache(name, limit),
+        CacheReadError::Io(err) => {
             tracing::warn!(key = name, error = %err, "cache read failed");
             Error::new(
                 ErrorKind::InvalidOperation,
@@ -168,11 +233,95 @@ fn read_cached_file(name: &str, mut file: File, limit: u64) -> Result<Vec<u8>, E
                     .with_arg("details", err.to_string())
                     .to_string(),
             )
-        })?;
-    if u64::try_from(buf.len()).unwrap_or(u64::MAX) > limit {
-        return Err(response_limit_error_from_cache(name, limit));
+        }
+    })
+}
+
+/// Why the bounded cache read was refused.
+#[derive(Debug)]
+pub(super) enum CacheReadError {
+    /// The entry held more bytes than the limit.
+    Exceeded,
+    /// The entry could not be read or probed.
+    Io(io::Error),
+}
+
+impl fmt::Display for CacheReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Exceeded => f.write_str("the cache entry exceeds the response limit"),
+            Self::Io(err) => write!(f, "cache read failed: {err}"),
+        }
     }
-    Ok(buf)
+}
+
+impl std::error::Error for CacheReadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(err) => Some(err),
+            Self::Exceeded => None,
+        }
+    }
+}
+
+/// Read at most `limit` bytes, then prove the reader has reached EOF.
+///
+/// A `take(limit)` read that fills its cap does not mean the underlying reader
+/// is exhausted: it may hold one byte more. The probe distinguishes the two,
+/// accepts a retried [`io::ErrorKind::Interrupted`], and keeps the `limit` cap
+/// representable for every positive `u64`, including [`u64::MAX`].
+///
+/// # Errors
+///
+/// Returns [`CacheReadError::Exceeded`] when the reader holds more than
+/// `limit` bytes or its length cannot be represented as a `u64`, and
+/// [`CacheReadError::Io`] when reading or probing fails.
+pub(super) fn read_bounded_contents<R: Read>(
+    reader: R,
+    limit: u64,
+) -> Result<Vec<u8>, CacheReadError> {
+    let mut buf = Vec::new();
+    let mut bounded = reader.take(limit);
+    bounded.read_to_end(&mut buf).map_err(CacheReadError::Io)?;
+    let read = u64::try_from(buf.len()).map_err(|_| CacheReadError::Exceeded)?;
+    match read.cmp(&limit) {
+        Ordering::Less => return Ok(buf),
+        // `Take` caps the read, so this arm is defensive: an over-limit length
+        // must still fail closed rather than fall through to the EOF probe.
+        Ordering::Greater => return Err(CacheReadError::Exceeded),
+        Ordering::Equal => {}
+    }
+    let mut source = bounded.into_inner();
+    match probe_eof(&mut source).map_err(CacheReadError::Io)? {
+        ProbeOutcome::Eof => Ok(buf),
+        ProbeOutcome::Byte => Err(CacheReadError::Exceeded),
+    }
+}
+
+/// Whether the one-byte probe that follows a full bounded read found EOF.
+enum ProbeOutcome {
+    /// The reader returned no byte.
+    Eof,
+    /// The reader still had a byte past the cap.
+    Byte,
+}
+
+/// Probe `reader` for exactly one byte, retrying interrupted reads.
+///
+/// # Errors
+///
+/// Returns the probe's I/O error when it fails for a reason other than
+/// [`io::ErrorKind::Interrupted`].
+fn probe_eof<R: Read>(reader: &mut R) -> Result<ProbeOutcome, io::Error> {
+    let mut probe = [0_u8; 1];
+    loop {
+        match reader.read(&mut probe) {
+            Ok(0) => return Ok(ProbeOutcome::Eof),
+            Ok(_) => return Ok(ProbeOutcome::Byte),
+            Err(err) if err.kind() != io::ErrorKind::Interrupted => return Err(err),
+            Err(_) => {}
+        }
+    }
 }
 
 /// Open a cache entry for writing, creating and truncating it.

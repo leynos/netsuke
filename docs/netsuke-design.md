@@ -1904,7 +1904,13 @@ Implementation notes:
   `open_file_checked` in `src/stdlib/path/fs_utils.rs` then decide what may be
   opened; `BoundedRead` and `read_bounded_chunk` in
   `src/stdlib/path/bounded_read/mod.rs` stream the bytes and charge the budget
-  as they arrive, so no buffer grows with the length of a line. See the
+  as they arrive, so no buffer grows with the length of a line. The charge goes
+  through the crate-private `charge_bytes` helper in
+  `src/stdlib/resource_bounds/bytes.rs`: a checked addition that refuses both a
+  sum above the inclusive limit and a `u64` overflow, with no saturating
+  arithmetic. The read window asks for at most one byte past the remaining
+  budget; when that sum cannot be represented, the full buffer is the safe cap
+  and the charge still enforces the limit. See the
   [developer's guide](developers-guide.md#file-reading-filter-boundary).
 - The configured ceiling is `DEFAULT_FILE_MAX_READ_BYTES` (8 MiB) in
   `src/stdlib/config_types.rs`, stored as `FileConfig::max_read_bytes` and set
@@ -2177,9 +2183,11 @@ Figure: `cwd_mode` selects a flat PATH or current-directory search, while only
 ```mermaid
 flowchart TD
     accTitle: Executable discovery by cwd_mode
-    accDescr: Auto searches PATH only; always prepends the workspace root;
+    accDescr {
+        Auto searches PATH only; always prepends the workspace root;
         never excludes empty PATH entries; and workspace-recursive searches
         PATH before a bounded recursive workspace search after a miss.
+    }
     A["which or command_available"] --> B{"cwd_mode"}
     B -->|auto| C["Search PATH only"]
     B -->|always| D["Search workspace root, then PATH"]
@@ -2450,10 +2458,22 @@ Implementation details:
   callers can discard memoized renders, while cache hits remain pure and
   preserve memoized renders.
 - `fetch` enforces a configurable response limit (default 8 MiB) and streams
-  cached downloads directly to disk. Exceeding the budget aborts the request
-  with an error that quotes the configured byte cap so template authors can
-  adjust their expectations. Cache reads reuse the same guard, preventing stale
-  oversized entries from leaking unbounded data back into the renderer.
+  cached downloads directly to disk. The limit counts bytes and is inclusive:
+  an empty body and a body exactly at the limit are accepted, one byte more is
+  refused, and every positive `u64`, including `u64::MAX`, is valid. Exceeding
+  the budget aborts the request with an error that quotes the configured byte
+  cap so template authors can adjust their expectations. Each chunk is charged
+  through the shared checked `charge_bytes` helper in
+  `src/stdlib/resource_bounds/bytes.rs` before it is appended or written, and a
+  `u64` overflow is the same refusal as passing the cap, so the accounting
+  never saturates or wraps and a refused chunk never becomes accepted
+  truncation. Cache reads reuse the same guard, preventing stale oversized
+  entries from leaking unbounded data back into the renderer. A cache read caps
+  its bytes with `take(limit)` and, when that cap is reached, probes the
+  underlying handle for exactly one byte, so reaching the cap is not treated as
+  end of file. Metadata is inspected first, and growth observed during the read
+  is refused. Cache reads are not snapshots; an entry can change between the
+  metadata inspection and the read.
 - `fetch` validates URLs against a policy that allows only `https://` by
   default. Operators can expand the allowlist with
   `--fetch-allow-scheme <SCHEME>`, declare explicit host allowlists via
@@ -2674,11 +2694,15 @@ ceiling is stated once and each consumer inherits the same value, the same
 arithmetic, and the same refusal vocabulary.
 
 This is a requirement on integration, not a description of current behaviour:
-no standard-library helper calls the module yet. This change supplies the
-shared API, its kernels, and its evidence. The helpers adopt it as their own
-tasks land (6.1.4 for the domain-error scaffolding, then the combinatorial and
-collecting filters), and until a helper does, that helper's expansion is
-bounded exactly as it was before.
+no standard-library helper calls the public ceiling API yet. This change
+supplies the shared API, its kernels, and its evidence. The helpers adopt it as
+their own tasks land (6.1.4 for the domain-error scaffolding, then the
+combinatorial and collecting filters), and until a helper does, that helper's
+expansion is bounded exactly as it was before. The crate-private `bytes` module
+is a narrower seam: `charge_bytes` carries no ceiling or diagnostic and is
+already used by the bounded file reader and the fetch response loop for checked
+byte accounting. It does not make those helpers consumers of the public
+bounded-materialization API.
 
 The ceilings are the RFC 0006 table 3 defaults, plus the output-content bound
 that six accepted child RFCs require, recorded in

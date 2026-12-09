@@ -22,6 +22,8 @@ use super::{Utf8Validator, linecount, linecount_from, read_utf8_from};
 use crate::stdlib::path::ReadingRoot;
 use crate::stdlib::path::fs_utils::{FileReadLimits, ReadScope, open_file_checked};
 
+mod limits;
+
 /// Name of the fixture file staged inside the temporary directory.
 const FIXTURE_NAME: &str = "payload";
 

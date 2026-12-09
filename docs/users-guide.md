@@ -1781,6 +1781,13 @@ When `cache=true`, the cache entry is identified by the original URL. A cache
 miss applies the same policy checks to every redirect before storing the body;
 a cache hit performs no network request.
 
+The response limit counts bytes and is inclusive: an empty body and a body
+exactly at the limit are accepted, while one byte more is refused. Every
+positive `u64` limit, including `u64::MAX`, is valid. A refusal returns no
+content at all, never a truncated prefix, and a cache read applies the same
+contract. Cache reads are not snapshots: an entry that grows after its checked
+size is still refused when the read observes the growth.
+
 When a Boolean is interpolated into a string field, Netsuke renders it as
 lowercase `true` or `false`. For example, this writes `true` to `status.txt`:
 
@@ -3302,6 +3309,13 @@ The `contents`, `linecount`, `hash`, and `digest` template filters read files
 through a shared byte budget so a checkout entry cannot exhaust Netsuke's
 memory or CPU. The default budget is 8 MiB per read, matching the `fetch()`
 response limit.
+
+The budget counts bytes and is inclusive: an empty file and a file exactly at
+the limit are accepted, while one byte more is refused. Every positive `u64`
+budget, including `u64::MAX`, is valid. A refusal returns no content at all,
+never a truncated prefix. The budget is charged as bytes arrive, and the read
+asks for at most one byte past the remaining budget, so proving a file is over
+budget does not require reading it out.
 
 Every request resolves through the workspace capability rather than the process
 working directory. A relative path is read beneath the configured workspace
