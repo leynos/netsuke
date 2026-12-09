@@ -4,6 +4,7 @@ use anyhow::{Context, Result, ensure};
 use camino::Utf8PathBuf;
 
 use crate::graph_view::render::GraphRenderer;
+use crate::graph_view::render_dot::DotRenderer;
 use crate::graph_view::{EdgeClass, EdgeView, GraphView, NodeKind, NodeView};
 
 use super::HtmlRenderer;
@@ -37,12 +38,56 @@ fn small_view() -> GraphView {
     }
 }
 
+/// Return a view whose path needs HTML escaping.
+fn escaped_view() -> GraphView {
+    GraphView {
+        default_targets: Vec::new(),
+        nodes: vec![NodeView {
+            path: Utf8PathBuf::from("src/a<b>&c.c"),
+            kind: NodeKind::Source,
+            action_id: None,
+            description: None,
+        }],
+        edges: Vec::new(),
+        limit: None,
+    }
+}
+
 fn render(locale: Option<&str>, view: &GraphView) -> Result<String> {
     let mut out = Vec::new();
     HtmlRenderer::new(locale)
         .render(view, &mut out)
         .context("render html")?;
     String::from_utf8(out).context("utf-8")
+}
+
+#[test]
+fn noscript_dot_matches_the_escaped_renderer_output() -> Result<()> {
+    let view = escaped_view();
+    let mut dot = Vec::new();
+    DotRenderer::new()
+        .render(&view, &mut dot)
+        .context("render DOT")?;
+    let dot = String::from_utf8(dot).context("DOT is UTF-8")?;
+    let expected = super::escape::escape_text(&dot);
+    let html = render(None, &view)?;
+    let start = html
+        .find("<pre><code>\n")
+        .context("locate the noscript DOT block")?
+        + "<pre><code>\n".len();
+    let end = html
+        .find("</code></pre>")
+        .context("locate the noscript DOT terminator")?;
+    let embedded = html.get(start..end).context("slice the DOT block")?;
+    ensure!(
+        embedded == expected,
+        "streamed noscript DOT must match text escaping"
+    );
+    ensure!(
+        embedded.contains("src/a&lt;b&gt;&amp;c.c"),
+        "the DOT block must carry the escaped path"
+    );
+    Ok(())
 }
 
 #[test]

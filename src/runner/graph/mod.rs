@@ -76,14 +76,15 @@ pub(super) fn handle_graph(
     };
     report_pipeline_stage(reporter, PipelineStage::GraphRendering, Some(status_key));
 
-    render_and_publish(
+    publish_graph_artefact(
+        cli,
+        args.output.as_deref(),
         ArtefactRequest {
             view: &view,
             html: args.html,
             locale: cli.locale.as_deref(),
             limit: DEFAULT_MAX_RENDERED_BYTES,
         },
-        |rendered| write_graph_artefact(cli, args.output.as_deref(), rendered),
     )?;
     reporter.report_complete(status_key);
     Ok(())
@@ -170,6 +171,21 @@ fn render_and_publish(
 ) -> Result<()> {
     let rendered = render_artefact(request)?;
     write(&rendered)
+}
+
+/// Render a projection and publish it through the production graph sinks.
+///
+/// # Errors
+///
+/// Returns an error when rendering or publication fails.
+fn publish_graph_artefact(
+    cli: &Cli,
+    output: Option<&Path>,
+    request: ArtefactRequest<'_>,
+) -> Result<()> {
+    render_and_publish(request, |rendered| {
+        write_graph_artefact(cli, output, rendered)
+    })
 }
 
 /// Emit one bounded diagnostic when a projection budget refuses a graph.
