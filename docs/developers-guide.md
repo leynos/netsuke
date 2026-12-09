@@ -16051,11 +16051,14 @@ before hashing, because its error detail is not exposed for a byte charge. The
 production numbers reuse `MATCH_COUNT_CEILING`, `NESTING_DEPTH_CEILING`, and
 `OUTPUT_BYTES_CEILING`; `KeyLimits::for_test` is the private exact-threshold
 seam, and `register_filters_with_limits` passes a test allowance through the
-real registration path. A `GroupedValues` lookup creates a fresh budget under
-the same limits and returns no match on refusal, because `Object::get_value`
-cannot report an error. `GroupedValues` stores each group as a sequence `Value`
-and enumerates key/value pairs directly, so hashing the result does not re-hash
-its keys through `get_value`.
+real registration path. A `GroupedValues` lookup goes through the fallible
+`try_lookup` query, which creates a fresh budget under the same limits and
+reports the refusal. The `Object::get_value` adapter converts that error to no
+match, because `MiniJinja` item access cannot report one; a test-only decorator
+counts boundary lookups to prove hashing uses enumeration instead.
+`GroupedValues` stores each group as a sequence `Value` and enumerates
+key/value pairs directly, so hashing the result does not re-hash its keys
+through `get_value`.
 
 The key walk assumes a host object enumerates stably between validation and
 hashing. It cannot interrupt work inside an iterator factory or a single

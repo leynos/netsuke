@@ -79,6 +79,10 @@ fn register_filters_with_limits(
 
 /// Object exposing grouped filter results to templates as a map keyed by the
 /// original group keys.
+///
+/// Callers that need the refusal error use [`GroupedValues::try_lookup`];
+/// [`Object::get_value`] is only the adapter for the engine's infallible item
+/// access.
 #[derive(Debug)]
 struct GroupedValues {
     /// Groups keyed by their original `Value` keys, each already a sequence.
@@ -87,10 +91,6 @@ struct GroupedValues {
     string_groups: IndexMap<String, Value>,
     /// Key ceilings applied to a caller-supplied lookup key.
     key_limits: KeyLimits,
-    /// Test-only count of `get_value` calls, used to prove enumeration does
-    /// not route through lookups.
-    #[cfg(test)]
-    lookups: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl GroupedValues {
@@ -117,9 +117,29 @@ impl GroupedValues {
             groups: stored,
             string_groups,
             key_limits,
-            #[cfg(test)]
-            lookups: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         }
+    }
+
+    /// Resolve `key` to its group, validating the lookup against the key
+    /// allowance.
+    ///
+    /// This is the fallible query that [`Object::get_value`] cannot expose:
+    /// the engine's item access returns only `Option`, so that adapter keeps
+    /// the established missing-key behaviour for a refused lookup. Callers
+    /// that need the refusal itself use this method.
+    ///
+    /// # Errors
+    ///
+    /// Returns the structural key refusal when `key` exceeds the allowance.
+    fn try_lookup(&self, key: &Value) -> Result<Option<Value>, Error> {
+        let mut budget = KeyBudget::new(self.key_limits, CollectionFilter::GroupBy);
+        budget.admit(key)?;
+        if let Some(name) = key.as_str()
+            && let Some(group) = self.string_groups.get(name)
+        {
+            return Ok(Some(group.clone()));
+        }
+        Ok(self.groups.get(key).cloned())
     }
 }
 
@@ -143,17 +163,10 @@ impl Object for GroupedValues {
     }
 
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
-        #[cfg(test)]
-        self.lookups
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut budget = KeyBudget::new(self.key_limits, CollectionFilter::GroupBy);
-        budget.admit(key).ok()?;
-        if let Some(name) = key.as_str()
-            && let Some(group) = self.string_groups.get(name)
-        {
-            return Some(group.clone());
-        }
-        self.groups.get(key).cloned()
+        // `MiniJinja` item access returns only `Option`, so a refused lookup
+        // keeps the established missing-key behaviour at this boundary;
+        // `try_lookup` carries the fallible query.
+        self.try_lookup(key).ok().flatten()
     }
 }
 

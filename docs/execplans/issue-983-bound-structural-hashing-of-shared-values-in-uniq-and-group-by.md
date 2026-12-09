@@ -167,8 +167,11 @@ configuration; prose and guides are documentation.
   CodeRabbit's incremental review raised one Developer Documentation warning:
   the Addendum H bullet had been edited in place and this section said "Pending
   implementation." Both are corrected here: Addendum H is restored verbatim and
-  the clarification lives in Addendum J. Remaining: the fresh review on the
-  next head and the merge.
+  the clarification lives in Addendum J. A later refreshed review raised one
+  Unit Architecture warning: the grouped lookup hid fallibility in
+  `Object::get_value` and the test counter mutated query state. The fallible
+  `try_lookup` query and the test-only lookup decorator address it (D15).
+  Remaining: the fresh review on the next head and the merge.
 
 ## Surprises & discoveries
 
@@ -294,6 +297,15 @@ configuration; prose and guides are documentation.
   was 1,057 net lines against the 1,000 ceiling; the added tests and
   instrumentation bring it to about 1,150. Date/Author: 2026-12-08, ExecPlan
   reassessment and implementer.
+- D15. Decision: expose the grouped lookup as the fallible `try_lookup` query
+  and reduce `Object::get_value` to an `ok().flatten()` adapter; remove the
+  `cfg(test)` lookup counter from the query path and count boundary lookups in
+  a test-only decorator instead. Rationale: the refreshed formal review's Unit
+  Architecture check found that `get_value` hid fallible work behind the
+  engine's infallible item access and that the counter mutated state inside a
+  query. `try_lookup` keeps the refusal inspectable and testable, while the
+  adapter documents the MiniJinja `Option` constraint at the boundary.
+  Date/Author: 2026-12-09, CodeRabbit review and implementer.
 
 ## Outcomes & retrospective
 
@@ -351,12 +363,13 @@ Obligations:
 5. Hashing a grouped result does not re-hash its stored keys during
    enumeration. Method: use a grouped result as a `uniq` member and as a lookup
    subject; assert pair enumeration and deduplication without a refused stored
-   key, and hash a two-group result while counting `GroupedValues::get_value`
-   calls. Non-vacuity: a result with several groups enumerates every pair, and
-   the instrumented lookup counter would record calls if enumeration went
-   through `get_value`.
+   key, and hash a two-group result wrapped in a test-only decorator that
+   counts boundary `get_value` calls. Non-vacuity: a result with several groups
+   enumerates every pair, and the decorator would record calls if the engine
+   took the lookup path instead.
 6. A grouped lookup with an over-budget key returns no match, while an admitted
-   key still resolves. Method: unit test `GroupedValues::get_value` and
+   key still resolves. Method: unit test the fallible
+   `GroupedValues::try_lookup` and its `Object::get_value` adapter, then
    integration test through `grouped[probe]`.
 7. Localized refusals name the filter and the ceiling and carry no key payload.
    Method: unit assertions on error kind and a stable message fragment;

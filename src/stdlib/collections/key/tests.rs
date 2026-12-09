@@ -10,12 +10,18 @@
 use std::{
     collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
-    sync::{Arc, atomic::Ordering as AtomicOrdering},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering as AtomicOrdering},
+    },
 };
 
 use anyhow::{Result, ensure};
 use indexmap::IndexMap;
-use minijinja::{Error, ErrorKind, context, value::Value};
+use minijinja::{
+    Error, ErrorKind, context,
+    value::{Enumerator, Object, ObjectRepr, Value},
+};
 use rstest::rstest;
 
 use super::{CollectionFilter, KeyBudget, KeyLimits};
@@ -130,19 +136,37 @@ fn a_grouped_lookup_refuses_an_over_budget_probe_as_missing() -> Result<()> {
     let mut groups: IndexMap<Value, Vec<Value>> = IndexMap::new();
     groups.insert(probe.clone(), vec![Value::from("group")]);
 
-    let refused = Value::from_object(GroupedValues::new(
-        groups.clone(),
-        KeyLimits::for_test(2, 8, 8),
-    ));
+    let refused = GroupedValues::new(groups.clone(), KeyLimits::for_test(2, 8, 8));
+    let err = refused
+        .try_lookup(&probe)
+        .expect_err("the probe exceeds the occurrence allowance");
     ensure!(
-        refused.get_item(&probe)?.is_undefined(),
+        err.kind() == ErrorKind::InvalidOperation,
+        "the refusal should report InvalidOperation, but was {:?}",
+        err.kind()
+    );
+    ensure!(
+        err.to_string().contains("group_by"),
+        "the refusal should name the charging filter: {err}"
+    );
+    ensure!(
+        Value::from_object(refused).get_item(&probe)?.is_undefined(),
         "a refused lookup must behave like a missing key"
     );
 
-    let admitted = Value::from_object(GroupedValues::new(groups, KeyLimits::for_test(3, 8, 8)));
+    let admitted = GroupedValues::new(groups, KeyLimits::for_test(3, 8, 8));
+    let resolved = admitted
+        .try_lookup(&probe)?
+        .expect("an admitted lookup must resolve the stored group");
     ensure!(
-        !admitted.get_item(&probe)?.is_undefined(),
-        "an admitted lookup must still resolve the stored group"
+        resolved == Value::from(vec![Value::from("group")]),
+        "the lookup should return the stored group, but returned {resolved:?}"
+    );
+    ensure!(
+        !Value::from_object(admitted)
+            .get_item(&probe)?
+            .is_undefined(),
+        "an admitted lookup must still resolve through item access"
     );
     Ok(())
 }
@@ -319,14 +343,47 @@ fn distinct_empty_container_sequences_share_a_hash() -> Result<()> {
     Ok(())
 }
 
+/// A grouped result wrapper that counts item-access lookups.
+///
+/// Hashing must traverse the stored pairs through enumeration, so a nonzero
+/// count proves the engine took the lookup path instead.
+#[derive(Debug)]
+struct LookupCounting {
+    /// The grouped result under test.
+    inner: Arc<GroupedValues>,
+    /// Number of `get_value` calls observed at this boundary.
+    lookups: Arc<AtomicUsize>,
+}
+
+impl Object for LookupCounting {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        self.inner.repr()
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        self.inner.enumerate()
+    }
+
+    fn enumerator_len(self: &Arc<Self>) -> Option<usize> {
+        self.inner.enumerator_len()
+    }
+
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        self.lookups.fetch_add(1, AtomicOrdering::Relaxed);
+        self.inner.get_value(key)
+    }
+}
+
 #[rstest]
 fn hashing_a_grouped_result_does_not_look_up_stored_keys() -> Result<()> {
     let mut groups: IndexMap<Value, Vec<Value>> = IndexMap::new();
     groups.insert(Value::from("kind"), vec![Value::from("tool")]);
     groups.insert(Value::from("class"), vec![Value::from("input")]);
-    let grouped = GroupedValues::new(groups, KeyLimits::DEFAULT);
-    let lookups = Arc::clone(&grouped.lookups);
-    let value = Value::from_object(grouped);
+    let lookups = Arc::new(AtomicUsize::new(0));
+    let value = Value::from_object(LookupCounting {
+        inner: Arc::new(GroupedValues::new(groups, KeyLimits::DEFAULT)),
+        lookups: Arc::clone(&lookups),
+    });
 
     let mut hasher = DefaultHasher::new();
     value.hash(&mut hasher);

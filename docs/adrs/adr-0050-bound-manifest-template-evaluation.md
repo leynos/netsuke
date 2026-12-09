@@ -473,8 +473,9 @@ that number. A refused call can fetch the candidate that breaches the ceiling
 before the occurrence charge fails, and `group_by` also resolves that
 candidate's key before charging it. The allowance does not bound work performed
 before a member is yielded or while a grouping key is resolved. A `group_by`
-result validates a lookup key under the same limits and returns no match when
-the key is refused, because `Object::get_value` cannot report an error.
+result validates a lookup key under the same limits in the fallible
+`try_lookup` query; its `Object::get_value` adapter returns no match when the
+key is refused, because `MiniJinja` item access cannot report an error.
 
 Admitted keys keep `MiniJinja` equality and hashing, so order, typed keys, and
 composite keys are unchanged. The walk assumes the host enumerates stably
