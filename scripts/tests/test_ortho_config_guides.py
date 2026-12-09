@@ -207,13 +207,20 @@ def _invalid_utf8_copy(root: pathlib.Path) -> None:
     (root / "docs" / "ortho-config" / "users-guide.md").write_bytes(b"\xff")
 
 
+def _crlf_copy(root: pathlib.Path) -> None:
+    """Rewrite the generated users guide with CRLF line endings."""
+    path = root / "docs" / "ortho-config" / "users-guide.md"
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+
+
 @pytest.mark.parametrize(
     ("mutate", "match"),
     [
         (_stale_copy, "differs at line"),
         (_missing_copy, "missing"),
         (_modified_import, "SHA-256"),
-        (_invalid_utf8_copy, "cannot be read"),
+        (_invalid_utf8_copy, "differs at line"),
+        (_crlf_copy, "byte content differs"),
     ],
 )
 def test_damaged_guide_tree_is_rejected(
@@ -296,6 +303,39 @@ def test_formatter_override_is_used(tmp_path: pathlib.Path) -> None:
     assert marker.read_text(encoding="utf-8") == "invoked", (
         "the caller's formatter was not invoked"
     )
+
+
+def test_formatted_generation_is_deterministic(tmp_path: pathlib.Path) -> None:
+    """Two formatted generations in separate roots are byte-identical."""
+    _require_mdtablefix()
+    outputs = []
+    for index in range(2):
+        root = tmp_path / f"root{index}"
+        _copy_repository_inputs(root)
+        manifest = load_manifest(root)
+        guides.write_guides(manifest)
+        generated = root / "docs" / "ortho-config"
+        outputs.append({
+            path.name: path.read_bytes() for path in sorted(generated.glob("*.md"))
+        })
+    assert outputs[0] == outputs[1], "formatted generation drifted between roots"
+
+
+def test_changed_destination_changes_generated_output(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The determinism comparison is not vacuous: a link change alters output."""
+    _copy_repository_inputs(tmp_path)
+    manifest = load_manifest(tmp_path)
+    before = generate_copy(manifest.guides[0], manifest)
+    pristine = tmp_path / "docs" / "ortho-config-users-guide.md"
+    text = pristine.read_text(encoding="utf-8").replace(
+        "[v0.12.0 migration guide](v0-12-0-migration-guide.md)",
+        "[v0.12.0 migration guide](v0-9-0-migration-guide.md)",
+    )
+    pristine.write_text(text, encoding="utf-8")
+    after = generate_copy(manifest.guides[0], manifest)
+    assert before != after, "a changed destination did not change the output"
 
 
 def test_generated_copy_inserts_a_provenance_note() -> None:

@@ -26,7 +26,8 @@ TREE = "https://github.com/leynos/ortho-config/tree"
 
 FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
 LINK_PATTERN = re.compile(
-    r"!?\[[^\]]*\]\(\s*(?P<target><[^>]*>|[^)\s]+)(?:\s+\"[^\"]*\")?\s*\)"
+    r"!?\[[^\]]*\]\(\s*(?P<target><[^>]*>|[^)\s]+)"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
 )
 REFERENCE_PATTERN = re.compile(
     r"^ {0,3}\[[^\]]+\]:\s*(?P<target>\S+)"
@@ -233,6 +234,16 @@ def test_every_relative_link_resolves(name: str) -> None:
         if fragment:
             anchors = _anchors(destination.read_text(encoding="utf-8"))
             assert fragment in anchors, f"{name}: missing anchor {target}"
+
+
+@pytest.mark.parametrize("name", GENERATED_FILES)
+def test_every_same_page_anchor_resolves(name: str) -> None:
+    """Anchor-only links resolve to a heading in the same document."""
+    text = (GUIDE_DIRECTORY / name).read_text(encoding="utf-8")
+    anchors = _anchors(text)
+    for target in _link_targets(text):
+        if target.startswith("#"):
+            assert target[1:] in anchors, f"{name}: missing anchor {target}"
 
 
 @pytest.mark.parametrize("name", GENERATED_FILES)

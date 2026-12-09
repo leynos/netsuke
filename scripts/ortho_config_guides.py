@@ -196,7 +196,11 @@ def _stage_guides(
         _ensure_generated_path(manifest, destination)
         path = directory / pathlib.PurePosixPath(guide.generated).name
         try:
-            path.write_text(generate_copy(guide, manifest), encoding="utf-8")
+            path.write_text(
+                generate_copy(guide, manifest),
+                encoding="utf-8",
+                newline="\n",
+            )
         except OSError as error:
             detail = f"cannot stage {guide.generated}: {error}"
             raise GuideError(detail) from error
@@ -269,16 +273,24 @@ def _compare_copy(
         problems.append(f"{guide.generated}: missing; run `make ortho-config-guides`")
         return
     try:
-        actual = destination.read_text(encoding="utf-8")
-        expected = expected_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as error:
+        actual_bytes = destination.read_bytes()
+        expected_bytes = expected_path.read_bytes()
+    except OSError as error:
         problems.append(f"{guide.generated}: cannot be read: {error}")
         return
-    if actual != expected:
-        line = _first_difference(actual, expected)
+    if actual_bytes == expected_bytes:
+        return
+    actual = actual_bytes.decode("utf-8", errors="replace")
+    expected = expected_bytes.decode("utf-8", errors="replace")
+    if actual.splitlines() == expected.splitlines():
         problems.append(
-            f"{guide.generated}: differs at line {line}; run `make ortho-config-guides`"
+            f"{guide.generated}: byte content differs; run `make ortho-config-guides`"
         )
+        return
+    line = _first_difference(actual, expected)
+    problems.append(
+        f"{guide.generated}: differs at line {line}; run `make ortho-config-guides`"
+    )
 
 
 def check(manifest: Manifest, mdtablefix: str = MDFIX) -> None:
