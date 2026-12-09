@@ -308,6 +308,8 @@ fn recipe_fingerprint(texts: &[&str]) -> u64 {
 }
 
 #[cfg(test)]
+mod proptests;
+#[cfg(test)]
 mod stress_tests;
 #[cfg(test)]
 mod tests;

@@ -2209,6 +2209,18 @@ order; `0` disables the limit and reports every finding. Truncation bounds the
 report only: the exit code still reflects every finding, so a run cannot pass
 because the finding that reached the threshold fell outside the limit.
 
+`undeclared-target-input` bounds the cumulative work it spends matching recipe
+text against graph outputs. When a manifest exhausts that budget,
+`netsuke check` reports one manifest-wide finding, "recipe analysis stopped at
+the lint scan budget; targets not yet analysed may hide undeclared inputs", at
+the rule's resolved severity. The notice is anchored at the start of the file
+and sorts ahead of every other finding, so `--limit` cannot drop it. Unlike the
+rule's ordinary findings, a directive attached to a declaration cannot silence
+it; only a file-scoped `netsuke-lint-file` directive that allows
+`undeclared-target-input` can. Treat the notice as a prompt to split the
+manifest or reduce its distinct recipe text: findings for targets analysed
+after the budget ran out are absent rather than clean.
+
 Silence one finding with a comment that names the rules it allows and states a
 reason. A directive on its own line governs the declaration beneath it,
 together with everything indented under that declaration; a directive at the
