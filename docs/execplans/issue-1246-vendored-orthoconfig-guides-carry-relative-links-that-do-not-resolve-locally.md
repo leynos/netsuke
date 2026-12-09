@@ -170,6 +170,10 @@ same upstream text with its own links rewritten.
   Windows-anchored manifest path passed the POSIX-only absolute check. Both are
   fixed with regressions; the code-span masking now pairs equal-length backtick
   runs, and path validation rejects any platform anchor.
+- [x] (2026-12-09 04:30Z) The final assessment round found that an escaped
+  backtick outside a code span could be paired with a later real backtick and
+  mask the link between them. Escaped backticks are now excluded as openers,
+  with known and unknown destination regressions.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -340,6 +344,10 @@ same upstream text with its own links rewritten.
   Windows path such as `\docs\guide.md` or `D:guide.md` is not absolute on a
   POSIX host but escapes a Windows repository root, so the check must consider
   both path flavours.
+- D26. Ignore backslash-escaped backticks when pairing code-span delimiters.
+  Rationale: an escaped backtick outside a span is literal; pairing it with a
+  later real backtick would mask the intervening prose from rewriting and from
+  the unknown-destination diagnostic.
 
 ## Outcomes & retrospective
 
@@ -559,5 +567,6 @@ the second and third rounds' formatter-override, path-traversal, UTF-8, and
 Windows-fixture fixes, the fourth round's nested-path and symlink-containment
 fixes, the fifth round's titled-reference and skip-placement fixes, the
 CodeScene-driven decomposition and parameterization, the assessment rounds'
-byte-comparison, escaped-title, fenced-anchor, multi-backtick, and Windows-path
-fixes, the draft PR, and the rejected upstream-editorial finding.
+byte-comparison, escaped-title, fenced-anchor, multi-backtick, Windows-path,
+and escaped-backtick fixes, the draft PR, and the rejected upstream-editorial
+finding.
