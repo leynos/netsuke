@@ -232,7 +232,7 @@ def generate_copy(guide: Guide, manifest: Manifest) -> str:
     source = manifest.root / guide.pristine
     try:
         text = source.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeError) as error:
         detail = f"cannot read pristine import {guide.pristine}: {error}"
         raise GuideError(detail) from error
     rewritten, _changed = rewrite_links(text, guide, manifest)

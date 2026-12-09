@@ -247,6 +247,36 @@ def _load_guides(
     )
 
 
+def _read_manifest(manifest_path: pathlib.Path) -> dict[str, object]:
+    """Read and decode the manifest JSON object.
+
+    Returns
+    -------
+    dict[str, object]
+        The decoded manifest object.
+
+    Raises
+    ------
+    GuideError
+        If the file is unreadable, not UTF-8, not JSON, or not an object.
+    """
+    try:
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except OSError as error:
+        detail = f"cannot read {manifest_path}: {error}"
+        raise GuideError(detail) from error
+    except UnicodeError as error:
+        detail = f"{manifest_path} is not valid UTF-8: {error}"
+        raise GuideError(detail) from error
+    except json.JSONDecodeError as error:
+        detail = f"{manifest_path} is not valid JSON: {error}"
+        raise GuideError(detail) from error
+    if not isinstance(raw, dict):
+        detail = f"{manifest_path} must contain a JSON object"
+        raise GuideError(detail)
+    return raw
+
+
 def load_manifest(root: pathlib.Path = REPO_ROOT) -> Manifest:
     """Load and validate the guide provenance manifest under ``root``.
 
@@ -266,17 +296,7 @@ def load_manifest(root: pathlib.Path = REPO_ROOT) -> Manifest:
         If the manifest is missing, malformed, or records an invalid value.
     """
     manifest_path = root / MANIFEST_PATH
-    try:
-        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except OSError as error:
-        detail = f"cannot read {manifest_path}: {error}"
-        raise GuideError(detail) from error
-    except json.JSONDecodeError as error:
-        detail = f"{manifest_path} is not valid JSON: {error}"
-        raise GuideError(detail) from error
-    if not isinstance(raw, dict):
-        detail = f"{manifest_path} must contain a JSON object"
-        raise GuideError(detail)
+    raw = _read_manifest(manifest_path)
     generated_directory = _repository_relative(
         _required_string(raw, "generated_directory", str(manifest_path)),
         str(manifest_path),
