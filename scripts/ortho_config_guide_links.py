@@ -56,11 +56,22 @@ def _is_external(path: str) -> bool:
     return path.startswith(("/", "//"))
 
 
+def _is_escaped(line: str, position: int) -> bool:
+    """Return whether the character at ``position`` is backslash-escaped."""
+    backslashes = 0
+    cursor = position - 1
+    while cursor >= 0 and line[cursor] == "\\":
+        backslashes += 1
+        cursor -= 1
+    return backslashes % 2 == 1
+
+
 def _code_span_ranges(line: str) -> list[tuple[int, int]]:
     """Return complete code-span ranges, pairing equal-length backtick runs.
 
     CommonMark closes a code span at the next run of exactly the opener's
-    length; shorter and longer runs inside the span are literal content.
+    length; shorter and longer runs inside the span are literal content. An
+    escaped backtick outside a span is literal and cannot open one.
 
     Returns
     -------
@@ -70,6 +81,7 @@ def _code_span_ranges(line: str) -> list[tuple[int, int]]:
     runs = [
         (match.start(), match.end(), match.end() - match.start())
         for match in BACKTICK_RUN_PATTERN.finditer(line)
+        if not _is_escaped(line, match.start())
     ]
     ranges: list[tuple[int, int]] = []
     index = 0
