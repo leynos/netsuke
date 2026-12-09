@@ -114,20 +114,24 @@ fn a_future_update_is_stale() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn an_invalid_clock_is_reported() -> Result<()> {
-    let text = serde_json::to_string_pretty(&running_record()?).context("render fixture")?;
+/// Run the summary against `record` with no status-command override.
+fn summary_output(record: &Value, status: &str, now: Option<&str>) -> Result<String> {
+    let text = serde_json::to_string_pretty(record).context("render fixture")?;
     let (sandbox, path) = sandbox_with_record(&text)?;
-
-    let output = run_summary(
+    run_summary(
         &sandbox,
         &Invocation {
             record: &path,
-            status: "100",
-            now: Some("08"),
+            status,
+            now,
             status_cmd: None,
         },
-    )?;
+    )
+}
+
+#[test]
+fn an_invalid_clock_is_reported() -> Result<()> {
+    let output = summary_output(&running_record()?, "100", Some("08"))?;
 
     ensure!(
         output.contains("record=unavailable reason=clock"),
@@ -216,18 +220,8 @@ fn structurally_invalid_records_are_malformed(#[case] old: &str, #[case] new: &s
 fn clock_overrides_are_validated(#[case] now: &str, #[case] valid: bool) -> Result<()> {
     let mut record = running_record()?;
     set(&mut record, "updated_unix_seconds", json!(0))?;
-    let text = serde_json::to_string_pretty(&record).context("render fixture")?;
-    let (sandbox, path) = sandbox_with_record(&text)?;
 
-    let output = run_summary(
-        &sandbox,
-        &Invocation {
-            record: &path,
-            status: "100",
-            now: Some(now),
-            status_cmd: None,
-        },
-    )?;
+    let output = summary_output(&record, "100", Some(now))?;
 
     if valid {
         ensure!(
@@ -245,19 +239,9 @@ fn clock_overrides_are_validated(#[case] now: &str, #[case] valid: bool) -> Resu
 
 #[test]
 fn an_overlong_nextest_status_is_unknown() -> Result<()> {
-    let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
-    let (sandbox, path) = sandbox_with_record(&text)?;
     let status = "1".repeat(64);
 
-    let output = run_summary(
-        &sandbox,
-        &Invocation {
-            record: &path,
-            status: &status,
-            now: Some(FIXED_NOW_TEXT),
-            status_cmd: None,
-        },
-    )?;
+    let output = summary_output(&base_record(), &status, Some(FIXED_NOW_TEXT))?;
 
     ensure!(
         output.contains("nextest_status=unknown"),
