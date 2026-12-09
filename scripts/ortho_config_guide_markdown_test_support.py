@@ -17,6 +17,24 @@ REFERENCE_PATTERN = re.compile(
     r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*$"
 )
 BACKTICK_RUN_PATTERN = re.compile(r"`+")
+ATX_HEADING_PATTERN = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
+BLOCK_QUOTE_PATTERN = re.compile(r"^ {0,3}>")
+BLANK_QUOTE_PATTERN = re.compile(r"^ {0,3}>[ \t]*$")
+THEMATIC_BREAK_PATTERN = re.compile(
+    r"^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$"
+)
+BULLET_ITEM_PATTERN = re.compile(r"^ {0,3}[-+*][ \t]+\S")
+ORDERED_ITEM_PATTERN = re.compile(r"^ {0,3}1[.)][ \t]+\S")
+SETEXT_UNDERLINE_PATTERN = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+HTML_BLOCK_PATTERN = re.compile(
+    r"^ {0,3}<(?:!--|\?|!\[CDATA\[|!|/?[A-Za-z][A-Za-z0-9-]*(?:[ \t>]|/>|$))"
+)
+_LEAF_PATTERNS = (
+    ATX_HEADING_PATTERN,
+    THEMATIC_BREAK_PATTERN,
+    SETEXT_UNDERLINE_PATTERN,
+    HTML_BLOCK_PATTERN,
+)
 
 
 def is_escaped(line: str, position: int) -> bool:
@@ -137,16 +155,62 @@ def _flush_block(masked: list[str], block: list[tuple[int, str]]) -> None:
     block.clear()
 
 
+def _block_kind(line: str) -> str:
+    """Return the kind of Markdown block a line begins."""
+    if any(pattern.match(line) is not None for pattern in _LEAF_PATTERNS):
+        return "leaf"
+    if BLOCK_QUOTE_PATTERN.match(line) is not None:
+        return "quote"
+    if (
+        BULLET_ITEM_PATTERN.match(line) is not None
+        or ORDERED_ITEM_PATTERN.match(line) is not None
+    ):
+        return "list"
+    return "paragraph"
+
+
+def _starts_block(kind: str, current: str | None) -> bool:
+    """Return whether a line of ``kind`` starts a new block in ``current``."""
+    if kind in {"leaf", "list"}:
+        return True
+    if kind == "quote":
+        return current != "quote"
+    return current == "leaf"
+
+
+def _ends_block(line: str, *, is_code: bool) -> bool:
+    """Return whether a line flushes the current Markdown block."""
+    if is_code or not line.strip():
+        return True
+    return BLANK_QUOTE_PATTERN.match(line) is not None
+
+
 def mask_code_spans(lines: list[str]) -> list[str]:
-    """Return the lines with every closed multiline code span blanked."""
+    """Return the lines with every closed code span blanked.
+
+    A span may cross line endings within one Markdown block, but never across
+    a block start such as a heading, list item, block quote, thematic break,
+    setext underline, or HTML block.
+
+    Returns
+    -------
+    list[str]
+        The input lines with code-span characters replaced by spaces.
+    """
     masked = list(lines)
     block: list[tuple[int, str]] = []
     fence_run: str | None = None
+    current_kind: str | None = None
     for index, line in enumerate(lines):
         fence_run, is_code = fence_step(line, fence_run)
-        if is_code or not line.strip():
+        if _ends_block(line, is_code=is_code):
             _flush_block(masked, block)
+            current_kind = None
             continue
+        kind = _block_kind(line)
+        if current_kind is None or _starts_block(kind, current_kind):
+            _flush_block(masked, block)
+            current_kind = kind
         block.append((index, line))
     _flush_block(masked, block)
     return masked

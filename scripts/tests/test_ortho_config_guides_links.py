@@ -173,6 +173,21 @@ def test_link_scanner_ignores_multiline_code_spans() -> None:
     assert link_targets(text) == [], "a multiline code-span link was scanned"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Unclosed `literal\n# [dev](developers-guide.md) `literal\n",
+        "Unclosed `literal\n> [dev](developers-guide.md) `literal\n",
+        "Unclosed `literal\n- [dev](developers-guide.md) `literal\n",
+    ],
+)
+def test_link_scanner_respects_block_boundaries(text: str) -> None:
+    """A block start ends the span, so its link is scanned."""
+    assert link_targets(text) == ["developers-guide.md"], (
+        "a block-boundary link was masked"
+    )
+
+
 def test_link_scanner_handles_an_escaped_first_backtick() -> None:
     """A link inside a span opened by the second backtick is hidden."""
     text = "Example \\``[guide](./users-guide.md)` end.\n"

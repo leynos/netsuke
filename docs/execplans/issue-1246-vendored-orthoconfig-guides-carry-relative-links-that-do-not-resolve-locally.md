@@ -197,6 +197,14 @@ same upstream text with its own links rewritten.
   block-wise like the rewriter, and `make check-fmt`, `make lint-python`,
   `make typecheck-python`, and `make test-ci-scripts` (187 passed) pass on
   `883cdf274`.
+- [x] (2026-12-09 07:45Z) Both assessments found that a heading can interrupt
+  a paragraph without a blank line, so the scanners paired backticks across a
+  Markdown block boundary and hid a real heading link. Masking now classifies
+  each line as a leaf block (heading, thematic break, setext underline, HTML
+  block), a container start (block quote, list item), or a paragraph, and only
+  pairs spans within one block; wrapped quote and list-item lines still share
+  their container's block. Heading, quote, and list regressions cover known and
+  unknown destinations, and the generated copies are unchanged.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -264,6 +272,11 @@ same upstream text with its own links rewritten.
   `1856b01ce`, while the hosted job ran the same test against the committed
   single-line oracle and failed. Impact: confirm `git status --porcelain` is
   clean before treating a green local gate as evidence for a pushed head.
+- Observation: block-aware masking needs more than blank lines and fences. A
+  heading, thematic break, setext underline, HTML block, block quote, or list
+  item can start a new block without a preceding blank line. Impact: the mask
+  classifies each line and pairs spans only within one block, while treating
+  wrapped quote and list-item lines as continuations of their container.
 
 ## Decision log
 
