@@ -52,13 +52,14 @@ pub struct NodeView {
     pub kind: NodeKind,
     /// Identifier of the producing action, when [`NodeKind::Target`].
     ///
-    /// Shared by every output of one action so a wide target does not clone
+    /// Shared by every output of one edge so a wide target does not clone
     /// the identifier per output.
     pub action_id: Option<Arc<str>>,
     /// Optional human-readable description carried by the producing action.
     ///
-    /// Shared by every output of one action, so a large description is
-    /// allocated once rather than once per output.
+    /// Shared by every output of one edge, so a large description is
+    /// allocated once per edge rather than once per output. An action reused
+    /// by several edges retains one copy per edge.
     pub description: Option<Arc<str>>,
 }
 
@@ -182,7 +183,7 @@ impl GraphView {
 /// Metadata carried for target nodes while projecting the graph.
 #[derive(Debug, Default, Clone)]
 struct NodeMetadata {
-    /// Identifier of the producing action, shared across its outputs.
+    /// Identifier of the producing action, shared across the edge's outputs.
     action_id: Option<Arc<str>>,
     /// Human-readable description from the producing action, when present.
     description: Option<Arc<str>>,
@@ -228,8 +229,8 @@ fn collect_unique_edges(graph: &BuildGraph) -> impl Iterator<Item = &BuildEdge> 
 /// Record every output of `edge` as a target node with its action metadata.
 ///
 /// The action identifier and description are allocated once and shared by
-/// every output, so a wide target does not clone a large description per
-/// output.
+/// every output of the edge, so a wide target does not clone a large
+/// description per output.
 fn register_outputs(
     graph: &BuildGraph,
     edge: &BuildEdge,
