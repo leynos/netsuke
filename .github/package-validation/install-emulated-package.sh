@@ -27,11 +27,17 @@ if [ ! -f "$package" ]; then
 fi
 
 case "$package" in
-  *.deb) install='dpkg -i' ;;
+  *.deb)
+    format=Debian
+    install='dpkg -i'
+    ;;
   # The RPM image deliberately omits ninja-build, so resolution would fail for
   # a package that correctly declares it. The verifier reads the declared
   # requirements instead.
-  *.rpm) install='rpm -i --nodeps --nosignature' ;;
+  *.rpm)
+    format=RPM
+    install='rpm -i --nodeps --nosignature'
+    ;;
   *)
     printf 'FAIL: %s is neither a .deb nor a .rpm\n' "$package" >&2
     exit 1
@@ -40,6 +46,12 @@ esac
 
 directory=$(cd "$(dirname "$package")" && pwd)
 name=$(basename "$package")
+
+# Lead with the package and image so a release reviewer can attribute the
+# verifier's PASS lines to one format when both run in the same step.
+printf 'Installing %s package: %s\n' "$format" "$name"
+printf '  image: %s\n' "$image"
+printf '  architecture: %s\n' "$arch"
 
 # Install and verify in one container so the installed files are still present
 # when the verifier runs. The image is tagged for this architecture and was

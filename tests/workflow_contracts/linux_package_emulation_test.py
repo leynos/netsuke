@@ -6,36 +6,25 @@ That is the arm64 lane on an x64 release runner, so the workflow's emulation
 step and `install-emulated-package.sh` install and verify the packages the
 action would have skipped.
 
-These tests hold that pair to the job: require both package formats before
-installing anything, choose the install command from the package format, run
-it in the architecture-tagged image that was built for the package, and fail
-loudly rather than passing vacuously. A failing install must also stop the
-verifier from running, so a broken package cannot be reported as verified.
-Run via `make test-workflow-contracts`.
+These tests hold the driver script to the job: choose the install command from
+the package format, run it in the architecture-tagged image that was built for
+the package, and fail loudly rather than passing vacuously. A failing install
+must also stop the verifier from running, so a broken package cannot be
+reported as verified. The workflow step's own both-formats and image-selection
+contracts live in `linux_package_emulation_step_test.py`. Run via
+`make test-workflow-contracts`.
 """
 
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - the script under test is checked in.
 import typing as typ
 
 import pytest
-from workflow_loading import (
-    PACKAGE_WORKFLOW_PATH,
-    REPO_ROOT,
-    job_steps,
-    load_workflow,
-    named_step,
-)
+from workflow_loading import REPO_ROOT
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
 SCRIPT = REPO_ROOT / ".github" / "package-validation" / "install-emulated-package.sh"
-EMULATION_STEP = "Install packages under emulation"
-#: The path the workflow step spells out; it runs from the repository root, so
-#: the step passes this relative path rather than the absolute one above.
-INSTALL_SCRIPT = ".github/package-validation/install-emulated-package.sh"
-DEB_IMAGE = "localhost/netsuke-package-validation-deb:arm64"
-RPM_IMAGE = "localhost/netsuke-package-validation-rpm:arm64"
 
 
 #: A Podman stub that runs the container command instead of recording it. The
@@ -70,12 +59,6 @@ def _write_stub(path: Path, content: str) -> None:
     path.chmod(0o755)
 
 
-def _step_script() -> str:
-    """Return the Linux packaging job's emulation step script."""
-    steps = job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build")
-    return str(named_step(steps, EMULATION_STEP)["run"])
-
-
 def _run_script(
     tmp_path: Path, *args: str
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
@@ -95,7 +78,7 @@ def _run_script(
     log = tmp_path / "podman.log"
     _write_stub(
         bin_dir / "podman",
-        f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n',
+        f'#!/bin/sh\nprintf "podman-run\\n"\nprintf "%s\\n" "$*" >> "{log}"\n',
     )
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the script under test is checked in.
         ["/bin/sh", str(SCRIPT), *args],
@@ -109,14 +92,14 @@ def _run_script(
 
 
 @pytest.mark.parametrize(
-    ("suffix", "install"),
+    ("suffix", "install", "format_name"),
     [
-        (".deb", "dpkg -i"),
-        (".rpm", "rpm -i --nodeps --nosignature"),
+        (".deb", "dpkg -i", "Debian"),
+        (".rpm", "rpm -i --nodeps --nosignature", "RPM"),
     ],
 )
 def test_installs_each_format_in_the_architecture_image(
-    tmp_path: Path, suffix: str, install: str
+    tmp_path: Path, suffix: str, install: str, format_name: str
 ) -> None:
     """Install the package with the format's tool, then run the verifier.
 
@@ -124,7 +107,9 @@ def test_installs_each_format_in_the_architecture_image(
     image would run under an arm64 tag and quietly test the wrong thing. The
     RPM install skips dependency resolution because its image deliberately
     withholds `ninja-build`; the verifier reads the declared requirements
-    instead.
+    instead. The driver must also name the package, image, and architecture it
+    is about to use, because the release log otherwise shows two installs and
+    six identical PASS lines with no way to tell which format produced them.
     """
     package = tmp_path / f"netsuke_0.1.0-1_arm64{suffix}"
     package.write_bytes(b"")
@@ -133,6 +118,23 @@ def test_installs_each_format_in_the_architecture_image(
     assert result.returncode == 0, (
         f"installing {suffix} must succeed, got {result.returncode}: "
         f"{result.stdout}{result.stderr}"
+    )
+    header_lines = (
+        f"Installing {format_name} package: {package.name}",
+        f"  image: {image}",
+        "  architecture: arm64",
+    )
+    header_positions = [result.stdout.find(line) for line in header_lines]
+    install_position = result.stdout.find("podman-run")
+    assert -1 not in header_positions, (
+        f"the driver must print the package header, got {result.stdout!r}"
+    )
+    assert install_position >= 0, (
+        f"the driver must invoke Podman, got {result.stdout!r}"
+    )
+    assert max(header_positions) < install_position, (
+        "the driver must print the package, image, and architecture header "
+        f"before installing, got {result.stdout!r}"
     )
     assert len(calls) == 1, f"the script must run Podman once, got {calls!r}"
     call = calls[0]
@@ -251,105 +253,6 @@ def test_install_status_controls_whether_the_verifier_runs(
         f"{'pass' if installed else 'fail'}, got {result.returncode}: "
         f"{result.stdout}{result.stderr}"
     )
-
-
-@pytest.mark.parametrize(
-    "present",
-    ["netsuke_0.1.0-1_arm64.deb", "netsuke-0.1.0-1.aarch64.rpm"],
-    ids=["only-deb", "only-rpm"],
-)
-def test_workflow_step_requires_both_package_formats(
-    tmp_path: Path, present: str
-) -> None:
-    """Fail the lane when packaging produced only one of the two formats.
-
-    On a cross-architecture lane this step is the only install the packages
-    get, so a single-format `dist` must stop the lane rather than publish the
-    other format having never run. The step exits before it invokes Podman, so
-    this case needs no container tooling.
-    """
-    dist = tmp_path / "dist"
-    dist.mkdir()
-    (dist / present).write_bytes(b"")
-    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the step's own script is under test.
-        ["/bin/bash", "-c", _step_script()],
-        cwd=tmp_path,
-        check=False,
-        capture_output=True,
-        text=True,
-        env={
-            "PATH": "/usr/bin:/bin",
-            "PACKAGE_ARCH": "arm64",
-            "DEB_IMAGE": DEB_IMAGE,
-            "RPM_IMAGE": RPM_IMAGE,
-            "BIN_NAME": "netsuke",
-        },
-    )
-    assert result.returncode == 1, (
-        f"a dist holding only {present!r} must fail the step, got "
-        f"{result.returncode}: {result.stdout}{result.stderr}"
-    )
-    assert "::error title=Missing package format::" in result.stdout, (
-        f"the step must report the missing format, got {result.stdout!r}"
-    )
-
-
-def test_workflow_step_installs_each_format_in_its_own_image(
-    tmp_path: Path,
-) -> None:
-    """Hand each package the image, architecture, and name it needs.
-
-    The step picks the image from the package's extension, so a mapping that
-    swapped them would install a ``.deb`` in the RPM image and surface only on
-    the release runner. Running the step against a recording ``sh`` proves the
-    choice per package, where matching the step's source text would break on a
-    rename while the behaviour stayed correct.
-    """
-    dist = tmp_path / "dist"
-    dist.mkdir()
-    packages = (
-        (dist / "netsuke_0.1.0-1_arm64.deb", DEB_IMAGE),
-        (dist / "netsuke-0.1.0-1.aarch64.rpm", RPM_IMAGE),
-    )
-    for package, _ in packages:
-        package.write_bytes(b"")
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    log = tmp_path / "sh.log"
-    stub = bin_dir / "sh"
-    stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n', encoding="utf-8")
-    stub.chmod(0o755)
-    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - the step's own script is under test.
-        ["/bin/bash", "-c", _step_script()],
-        cwd=tmp_path,
-        check=False,
-        capture_output=True,
-        text=True,
-        env={
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "PACKAGE_ARCH": "arm64",
-            "DEB_IMAGE": DEB_IMAGE,
-            "RPM_IMAGE": RPM_IMAGE,
-            "BIN_NAME": "netsuke",
-        },
-    )
-    assert result.returncode == 0, (
-        f"a dist holding both formats must pass the step, got "
-        f"{result.returncode}: {result.stdout}{result.stderr}"
-    )
-    calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
-    assert len(calls) == len(packages), (
-        f"the step must install each package once, got {calls!r}"
-    )
-    for package, image in packages:
-        matches = [call for call in calls if package.name in call]
-        assert len(matches) == 1, (
-            f"{package.name} must be installed exactly once, got {calls!r}"
-        )
-        for fragment in (INSTALL_SCRIPT, image, "arm64", "netsuke"):
-            assert fragment in matches[0], (
-                f"installing {package.name} must pass {fragment!r}, got {matches[0]!r}"
-            )
 
 
 def test_fails_when_the_package_is_absent(tmp_path: Path) -> None:

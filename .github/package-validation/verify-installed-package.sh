@@ -17,6 +17,10 @@ fi
 
 package_name=$1
 
+# Name the package first so each PASS line is attributable when one step
+# installs and verifies both formats.
+printf 'Verifying installed package: %s\n' "$package_name"
+
 if ! "$package_name" --version; then
     printf 'FAIL: %s --version failed\n' "$package_name" >&2
     exit 1

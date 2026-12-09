@@ -688,6 +688,10 @@ jobs:
             exit 1
           fi
           packages=("${debs[@]}" "${rpms[@]}")
+          # Group the evidence so a release reviewer can see how many packages
+          # of each format this step installs and verifies.
+          printf '::group::Install %d .deb and %d .rpm package(s) under emulation\n' \
+            "${#debs[@]}" "${#rpms[@]}"
           for package in "${packages[@]}"; do
             case "$package" in
               *.deb) image=$DEB_IMAGE ;;
@@ -696,6 +700,9 @@ jobs:
             sh .github/package-validation/install-emulated-package.sh \
               "$image" "$PACKAGE_ARCH" "$package" "$BIN_NAME"
           done
+          printf '::endgroup::\n'
+          printf 'Verified %d .deb and %d .rpm package(s) under emulation\n' \
+            "${#debs[@]}" "${#rpms[@]}"
 
       - name: Build Windows installer package
         if: inputs.platform == 'windows'

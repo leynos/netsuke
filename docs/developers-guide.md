@@ -2621,7 +2621,10 @@ other having never run. It then runs
 the architecture-tagged image under the QEMU binfmt handlers the sandbox step
 registered. The script installs with `dpkg -i` or
 `rpm -i --nodeps --nosignature` and then runs the same verifier, so the arm64
-lane cannot pass without executing the package.
+lane cannot pass without executing the package. It prints the package file,
+format, image, and target architecture before each install, and the step closes
+with a count of the `.deb` and `.rpm` files it verified, so every verifier
+`PASS:` line is attributable to one format in the release log.
 
 For screen readers: the following sequence shows how the workflow builds a
 validation image, hands the package to the shared action, installs it in the
@@ -2689,9 +2692,11 @@ holds the image contents, the Polythene pin, and the target-to-architecture
 mapping with its QEMU setup,
 `tests/workflow_contracts/linux_package_verifier_test.py`, which holds the
 installed-package verifier's pass and fail paths against stubbed package tools,
-and `tests/workflow_contracts/linux_package_emulation_test.py`, which holds the
-both-formats requirement and the emulated installation's per-format,
-image-selection, and failure paths. Run `make test-workflow-contracts`.
+`tests/workflow_contracts/linux_package_emulation_test.py`, which holds the
+emulated installation's per-format, image-selection, and failure paths, and
+`tests/workflow_contracts/linux_package_emulation_step_test.py`, which holds
+the workflow step's both-formats requirement and per-package image selection.
+Run `make test-workflow-contracts`.
 
 ### Windows MSI packaging and upgrade validation
 
