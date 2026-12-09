@@ -76,7 +76,9 @@ fn a_deep_delegation_chain_does_not_overflow_the_stack() {
     for index in 0..depth {
         writeln!(yaml, "  - name: r{index}").expect("writing to a String should succeed");
         if index == 0 {
-            yaml.push_str("    command: \"true\"\n");
+            // Naming the target's output proves the walk reached the bottom
+            // command rather than stopping early.
+            yaml.push_str("    command: \"touch one.txt\"\n");
         } else {
             writeln!(yaml, "    rule: r{}", index - 1).expect("writing to a String should succeed");
         }
@@ -94,9 +96,9 @@ fn a_deep_delegation_chain_does_not_overflow_the_stack() {
     let mut scans = RecipeScans::new(&graph, &manifest, &outputs, usize::MAX);
     let referenced = look_up(&mut scans, first.action_id.as_str());
     assert_eq!(
-        referenced.map(<[&str]>::len),
-        Some(0),
-        "the chain names no output, got {referenced:?}"
+        referenced,
+        Some(["one.txt"].as_slice()),
+        "the walk must reach the bottom command's output, got {referenced:?}"
     );
     assert_eq!(scans.scan_count(), 1, "the deep chain should be scanned");
     assert!(

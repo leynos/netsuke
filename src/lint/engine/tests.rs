@@ -207,6 +207,31 @@ fn a_node_directive_does_not_suppress_a_global_finding() {
     );
 }
 
+/// A directive whose scope could not be resolved never suppresses.
+#[test]
+fn an_unresolved_directive_does_not_suppress_a_finding() {
+    use crate::lint::document::Span;
+    use crate::lint::rule::FindingSink;
+    use crate::lint::suppress::{Directive, Scope};
+
+    let meta = crate::lint::meta_by_name("unused-var").expect("the rule should be registered");
+    let mut findings = Vec::new();
+    let mut sink = FindingSink::new(meta, Severity::Warning, &mut findings);
+    sink.at(Span::new(1, 4), "an ordinary finding");
+    let finding = findings.first().expect("the sink should store the finding");
+    let unresolved = Directive {
+        span: Span::new(0, 4),
+        line: 1,
+        rules: vec![meta.name.to_owned()],
+        reason: Some("under test".to_owned()),
+        scope: Scope::Unresolved,
+    };
+    assert!(
+        !super::is_suppressed(finding, std::slice::from_ref(&unresolved)),
+        "a directive with no resolved scope must not silence a finding"
+    );
+}
+
 proptest! {
     /// Raising a rule's severity must not change which rules report, only how
     /// loudly. A rule whose detection depended on its severity would make the

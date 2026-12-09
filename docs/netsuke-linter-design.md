@@ -350,11 +350,20 @@ never reaches the output.
 
 ### 5.4 Findings and ordering
 
-A finding carries the rule name, the resolved severity, a message, an optional
-span with a label, and an optional list of secondary spans. Findings are sorted
-by span start, then by rule name, then by message, so output is stable across
-runs and across the hash-map iteration orders inside `BuildGraph`. Findings
-without a span sort after findings with one.
+A finding carries the rule name, the resolved severity, a message, and a
+location: a span with a label and optional secondary spans, a symbolic
+identifier when no span can be resolved, or a *global* anchor for a
+manifest-wide notice. A global finding's span is a reporting anchor, not an
+affiliation: a node-scoped directive never suppresses it (section 6), and a
+bounded report cannot drop it ahead of ordinary findings.
+
+Findings are sorted by rank (global first, then spanned, then symbolic), then
+by span start, then by symbolic identifier, then by rule name, then by message,
+so output is stable across runs and across the hash-map iteration orders inside
+`BuildGraph`. Ranking global findings ahead of the others keeps a manifest-wide
+notice ahead of an ordinary finding that shares its byte-zero anchor; within a
+rank, position orders a report top to bottom, and symbolic findings sort after
+every positioned one.
 
 ## 6. Suppression
 
@@ -390,6 +399,12 @@ a reader sees the file:
   fits, because a collection node's reported span can run past its own
   declaration, and an over-wide end should not let a finding escape a directive
   that plainly governs it.
+- A node-scoped directive never suppresses a `Location::Global` finding. Its
+  span is only a reporting anchor, so treating it as an affiliation would let a
+  directive at the anchor hide a manifest-wide notice. Only a file-scoped
+  `netsuke-lint-file` directive that names the rule can suppress one; the
+  incomplete-analysis notice of `undeclared-target-input` is the first finding
+  to rely on this rule.
 
 A `#` inside a quoted or block scalar is not a directive. The scanner knows
 this because it consults the span index from section 4: a `#` inside any

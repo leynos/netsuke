@@ -186,6 +186,26 @@ fn an_indexed_match_finds_a_needle_with_non_word_bytes() {
     );
 }
 
+/// A special needle longer than the text cannot match, and an equal-length
+/// control still does.
+///
+/// The length guard skips the exact search for an impossible needle; the
+/// control pins that a needle matching the whole text is still found.
+#[test]
+fn a_special_needle_longer_than_the_text_never_matches() {
+    let text = "ab:xyz";
+    let long = "ab:xyzlong";
+    let control = "ab:xyz";
+    let needles = Needles::new([long, control]);
+    let mut found = BTreeSet::new();
+    needles.find(text, &mut found);
+    let expected: BTreeSet<&str> = [control].into_iter().collect();
+    assert_eq!(
+        found, expected,
+        "the over-long needle must not match and the equal-length control must"
+    );
+}
+
 /// An empty needle matches nothing, as `find_all` already promises.
 #[test]
 fn an_indexed_match_ignores_an_empty_needle() {

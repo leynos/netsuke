@@ -90,9 +90,15 @@ impl<'a> Needles<'a> {
 }
 
 /// Report whether `needle` occurs in `text` as a shell-active, bounded word.
+///
+/// A needle longer than the text cannot occur, and skipping it avoids paying
+/// the exact search's needle-setup work for candidates that cannot match. The
+/// cumulative cost model charges only text bytes, so this keeps the charged
+/// work a true upper bound on the work performed.
 fn occurs(text: &str, needle: &str, mask: &Mask) -> bool {
-    matches_with_mask(text, needle, mask)
-        .any(|occurrence| is_word_bounded(text, occurrence.start, occurrence.len))
+    needle.len() <= text.len()
+        && matches_with_mask(text, needle, mask)
+            .any(|occurrence| is_word_bounded(text, occurrence.start, occurrence.len))
 }
 
 /// Yield the maximal runs of word bytes that begin at a shell-active byte.

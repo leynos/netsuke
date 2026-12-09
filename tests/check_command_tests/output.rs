@@ -250,3 +250,116 @@ fn every_target_sharing_a_recipe_is_reported() -> Result<()> {
     }
     Ok(())
 }
+
+/// Recipe bytes that exhaust the production 32 MiB scan budget.
+///
+/// The rule charges twice the recipe length for the fingerprint and twice for
+/// the scan, so a recipe a little over 8 MiB is refused at the scan. The
+/// manifest loader's source and rendered-value limits are raised for the test
+/// to admit a manifest this large.
+const BUDGET_RECIPE_BYTES: usize = (8 * 1024 * 1024) + 4096;
+
+/// The raised manifest byte limit passed to the budget runs (12 MiB).
+const RAISED_MANIFEST_BYTES: &str = "12582912";
+
+/// Build a manifest whose single recipe exhausts the scan budget.
+///
+/// The unused variable supplies a second finding so the notice's sort
+/// position can be observed. With `directive`, a file-scoped directive
+/// allows the rule and must silence the notice.
+fn budget_manifest(directive: bool) -> String {
+    let mut yaml = String::with_capacity(BUDGET_RECIPE_BYTES.saturating_add(256));
+    yaml.push_str("netsuke_version: \"1.0.0\"\n");
+    if directive {
+        yaml.push_str("# netsuke-lint-file: allow undeclared-target-input -- budget fixture\n");
+    }
+    yaml.push_str("vars:\n  spare: unused\ntargets:\n  - name: app\n    command: \"true ");
+    yaml.push_str(&"x".repeat(BUDGET_RECIPE_BYTES));
+    yaml.push_str("\"\n");
+    yaml
+}
+
+/// Run `check` with the manifest budgets raised enough to admit the fixture.
+fn run_budget_check(workspace: &Workspace) -> Result<Value> {
+    let run = workspace.run(&[
+        "--json",
+        "--manifest-source-bytes",
+        RAISED_MANIFEST_BYTES,
+        "--manifest-rendered-value-bytes",
+        RAISED_MANIFEST_BYTES,
+        "--manifest-rendered-manifest-bytes",
+        RAISED_MANIFEST_BYTES,
+        "check",
+    ])?;
+    ensure!(
+        run.success,
+        "a warning-only run should succeed: {}",
+        run.stderr
+    );
+    document(&run)
+}
+
+/// The production budget limit reports the manifest-wide notice to the
+/// command boundary, anchored at the start of the source.
+///
+/// The unused variable's finding starts later, so the notice leading the
+/// array proves the global rank orders it ahead of ordinary findings.
+#[test]
+fn an_exhausted_budget_reports_the_global_notice() -> Result<()> {
+    let workspace = Workspace::new(&budget_manifest(false))?;
+    let document = run_budget_check(&workspace)?;
+    let findings = document
+        .pointer("/result/findings")
+        .and_then(Value::as_array)
+        .context("the result should carry a findings array")?;
+    let notice = findings.first().context("the run should report a notice")?;
+    ensure!(
+        notice.pointer("/code").and_then(Value::as_str)
+            == Some("netsuke::lint::undeclared_target_input"),
+        "the first finding should be the budget notice, got {findings:?}"
+    );
+    ensure!(
+        notice
+            .pointer("/message")
+            .and_then(Value::as_str)
+            .is_some_and(
+                |message| message.contains("recipe analysis stopped at the lint scan budget")
+            ),
+        "the notice should name the scan budget, got {notice:?}"
+    );
+    ensure!(
+        notice
+            .pointer("/primary_span/offset")
+            .and_then(Value::as_u64)
+            == Some(0),
+        "the notice should be anchored at offset zero, got {notice:?}"
+    );
+    ensure!(
+        findings
+            .get(1)
+            .and_then(|finding| finding.pointer("/code"))
+            .and_then(Value::as_str)
+            == Some("netsuke::lint::unused_var"),
+        "the unused variable should follow the notice, got {findings:?}"
+    );
+    Ok(())
+}
+
+/// A file-scoped directive silences the budget notice at the process boundary.
+#[test]
+fn a_file_scoped_directive_silences_the_budget_notice() -> Result<()> {
+    let workspace = Workspace::new(&budget_manifest(true))?;
+    let document = run_budget_check(&workspace)?;
+    let findings = document
+        .pointer("/result/findings")
+        .and_then(Value::as_array)
+        .context("the result should carry a findings array")?;
+    ensure!(
+        findings.iter().all(|finding| {
+            finding.pointer("/code").and_then(Value::as_str)
+                != Some("netsuke::lint::undeclared_target_input")
+        }),
+        "the file-scoped directive should silence the notice, got {findings:?}"
+    );
+    Ok(())
+}

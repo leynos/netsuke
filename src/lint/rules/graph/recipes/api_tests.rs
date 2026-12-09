@@ -181,3 +181,79 @@ fn a_refused_scan_is_not_an_empty_analysis() {
         "a repeated call must stay refused"
     );
 }
+
+/// A cached text still pays the lookup charge before the cache is consulted.
+///
+/// The second action's delegated visit and command entry fit, but its text
+/// fingerprint is one byte over the limit, so it is refused even though the
+/// text is already cached. One more byte admits it and reuses the analysis.
+#[test]
+fn a_cache_hit_still_pays_the_text_lookup_charge() {
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: base\n",
+        "    command: \"true\"\n",
+        "  - name: first\n",
+        "    description: First\n",
+        "    rule: base\n",
+        "  - name: second\n",
+        "    description: Second\n",
+        "    rule: base\n",
+        "targets:\n",
+        "  - name: one.txt\n",
+        "    rule: first\n",
+        "  - name: two.txt\n",
+        "    rule: second\n",
+    );
+    let (manifest, graph) = lowered(yaml);
+    let outputs = super::super::file_outputs(&graph);
+    let first = super::super::primary_edge(&graph, Some(&"one.txt".to_owned()))
+        .expect("the first target should lower to an edge");
+    let second = super::super::primary_edge(&graph, Some(&"two.txt".to_owned()))
+        .expect("the second target should lower to an edge");
+    let scan = Needles::new(outputs.iter().copied()).cost("true");
+    let visit = "base".len().saturating_add(1);
+    let fingerprint = "true".len().saturating_mul(2);
+    let first_cost = visit
+        .saturating_add(1)
+        .saturating_add(fingerprint)
+        .saturating_add(scan);
+    let second_cost = visit.saturating_add(1).saturating_add(fingerprint);
+    let refused_limit = first_cost.saturating_add(second_cost).saturating_sub(1);
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, refused_limit);
+    assert_eq!(
+        look_up(&mut scans, first.action_id.as_str()).map(<[&str]>::len),
+        Some(0),
+        "the first action should be admitted"
+    );
+    let refused = look_up(&mut scans, second.action_id.as_str());
+    assert!(
+        refused.is_none(),
+        "the cache hit should still pay its lookup charge, got {refused:?}"
+    );
+    assert!(
+        scans.is_incomplete(),
+        "the refused lookup should be recorded"
+    );
+    assert_eq!(scans.scan_count(), 1, "the cached text should not rescan");
+    let mut control =
+        RecipeScans::new(&graph, &manifest, &outputs, refused_limit.saturating_add(1));
+    look_up(&mut control, first.action_id.as_str())
+        .expect("the control's first action should be admitted");
+    let cached = look_up(&mut control, second.action_id.as_str());
+    assert_eq!(
+        cached.map(<[&str]>::len),
+        Some(0),
+        "one more byte should let the second action reuse the cached analysis"
+    );
+    assert_eq!(
+        control.scan_count(),
+        1,
+        "the second action should reuse the cache"
+    );
+    assert!(
+        !control.is_incomplete(),
+        "the control should not exhaust the budget"
+    );
+}

@@ -1904,6 +1904,20 @@ rule set cheap to grow.
    checks the two against each other in both directions and will fail until
    they agree.
 
+A rule reports through a `FindingSink`. Most findings carry a source span. When
+a finding concerns the manifest as a whole and has no natural owner declaration
+— the incomplete-analysis notice of `undeclared-target-input` is the first —
+call `FindingSink::at_global` with a reporting anchor such as
+`Span::new(0, 0)`. The result is built with `Finding::global`, reports
+`Finding::is_global() == true`, and sorts ahead of every spanned and symbolic
+finding (design section 5.4). Its span is an anchor, not an affiliation:
+`directive_suppresses` in `src/lint/engine/mod.rs` never lets a node-scoped
+directive silence a global finding, while a file-scoped `netsuke-lint-file`
+directive that names the rule still can. Do not use a global finding for an
+ordinary rule result: it is exempt from node-scoped suppression and is
+prioritized in bounded reports, so it should mean "the analysis is incomplete
+or manifest-wide", not "this declaration is wrong".
+
 Every rule ships three tests at minimum, in its category module's `tests.rs`
 (for example `src/lint/rules/hygiene/tests.rs`): a positive case that must
 fire, a negative case that must not, and a suppression case proving a directive

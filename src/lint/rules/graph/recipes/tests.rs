@@ -391,4 +391,10 @@ fn undeclared_target_input_stops_after_a_budget_refusal() {
         "only the first recipe should be scanned before the loop stops"
     );
     assert!(scans.is_incomplete(), "the refusal should be recorded");
+    // A third entry means the loop kept visiting targets after the refusal.
+    assert_eq!(
+        scans.analysed_actions(),
+        2,
+        "target visits should stop once the budget is exhausted"
+    );
 }
