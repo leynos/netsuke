@@ -200,7 +200,11 @@ Missing, stale, or malformed records are reported as `unavailable`, never as
 starvation. The classifications name what was observed, not why it happened.
 The summary also prints a bounded `build-limits-status` snapshot labelled with
 its summary-time provenance when `timeout` is available; that snapshot
-describes the host after the run, not during it.
+describes the host after the run, not during it. A status command that fails or
+times out is reported as `status unavailable (exit N)` rather than omitted.
+Retained failure output is capped at the first 16 MiB per stream, with a
+truncation notice appended when the cap dropped bytes; the full streams would
+be unbounded.
 
 ### Rejected for now
 

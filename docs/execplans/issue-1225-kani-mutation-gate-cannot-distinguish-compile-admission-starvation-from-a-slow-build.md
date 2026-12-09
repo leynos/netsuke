@@ -373,6 +373,14 @@ that names starvation.
       treat unverified completion as progress. The property now requires a
       complete sample with at least one completed file, and the failing seed
       is saved as a proptest regression.
+- [x] (2026-12-09) The reassessment required a precise run start, a
+      completeness check before the queue state, stricter JSON numbers and
+      separators, and reconciliation of the coding-plan deviations. The
+      observer reads a precise start clock and treats same-second pre-existing
+      artefacts as ambiguous; the classifier returns `unknown` before any
+      absence-dependent state; the parser requires colons and rejects leading
+      zeroes and arithmetic-unsafe numbers; and the plan records the queue
+      contract, the bounded diagnostics, and the snapshot failure marker.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -474,13 +482,27 @@ that names starvation.
   clock seam. `snapshot` remains the script's only process execution and runs
   after the record is parsed, classified, and rendered, so the query path stays
   process-free.
+- **Reserve the queue state for a launch without completion.** The coding plan
+  named `compiling-under-admission-queue` for completed artefacts with waits. A
+  completed artefact is already decisive, so this plan reports it as
+  `compiling` and reserves the queue state for a launch with waits and no
+  verified completion. The summary still prints the wait count alongside
+  `compiling`, so admission is visible either way.
+- **Bound the failure diagnostics.** The coding plan asked for full streams;
+  the observer retains the first 16 MiB per stream and appends a truncation
+  notice. Full streams are unbounded and a runaway child could exhaust memory;
+  the bounded prefix is enough to identify the failure, and the notice keeps
+  the loss visible.
+- **Report a failed host snapshot.** The optional summary-time command prints
+  `status unavailable (exit N)` when it fails or times out, rather than
+  disappearing from the report.
 - **Publish every 10 s, not 5 s.** The milestone's first draft said 5 s; the
   implementation uses 10 s. Ten seconds is still 30 times inside the summary's
   300 s staleness bound, halves the temporary-file churn during a cold Kani
   build, and keeps a killed run's last record recent. The milestone text and
   this decision now agree.
 - **Accept the file-count overrun.** The tolerance said to stop above 16
-  non-ExecPlan files; the comparison reports 31. The original estimate predates
+  non-ExecPlan files; the comparison reports 38. The original estimate predates
   the Unit Architecture split and the required test layout, and the task packet
   requires a producer, consumer, Make harness, and boundary tests. The count is
   exceeded deliberately for the same reasons as the code-size tolerance; no
@@ -560,3 +582,15 @@ Revision, 2026-12-09 (fifth). Records the original-issue assessment repairs:
 completion-only progress evidence, the `compiling-under-admission-queue`
 classification, per-file mtime completion, schema `netsuke.kani-prewarm/2`, and
 the waits-without-depth and seconds-since-last-artefact fields.
+
+Revision, 2026-12-09 (sixth). Records the review repairs: the corrected
+successful-launch property, the parser and stale-record cases, the truncation
+notice test, and the observer-units section in the developers' guide.
+
+Revision, 2026-12-09 (seventh). Records the incomplete-sample correction to the
+launch property and its saved regression seed.
+
+Revision, 2026-12-09 (eighth). Records the reassessment repairs: the precise
+run start with same-second ambiguity, completeness before the queue state,
+strict JSON numbers and separators, the documented queue and bounded-diagnostic
+contracts, and the host-snapshot failure marker.

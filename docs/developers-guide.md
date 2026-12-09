@@ -9762,6 +9762,12 @@ otherwise `date`; a failed clock read is reported as
 `build-limits[summary-time]` lines describe the host after the run, not during
 it.
 
+A status command that fails or times out is reported as
+`build-limits[summary-time] status unavailable (exit N)`; the snapshot is
+omitted entirely only when `timeout` or the command itself is absent. Retained
+failure output is capped at 16 MiB per stream, and the failure text announces
+when the cap dropped bytes.
+
 The observer reads its optional record path from `NETSUKE_KANI_PREWARM_RECORD`
 through an injected environment reader. The Make recipe sets that variable only
 for the first Nextest invocation, and the Kani child removes it, so a nested
