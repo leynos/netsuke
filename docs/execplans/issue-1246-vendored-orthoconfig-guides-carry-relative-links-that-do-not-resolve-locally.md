@@ -129,6 +129,17 @@ same upstream text with its own links rewritten.
   fail their digests, and the fence scanner closed a block on any
   same-character run rather than the CommonMark closing rule. Both are fixed,
   with a four-backtick regression case; the affected Python gates pass again.
+- [x] (2026-12-09 01:20Z) CodeRabbit round 2 found four issues: the generator
+  ignored the Makefile's `MDTABLEFIX` override, a generated path containing
+  `..` passed the lexical ancestry check, and both test fence scanners ignored
+  the opening run. All are fixed; the model and loader, and the rewrite tests,
+  were split to stay under the 400-line ceiling.
+- [x] (2026-12-09 01:45Z) CodeRabbit round 3 found three issues. Invalid UTF-8
+  in a manifest or generated copy escaped the `GuideError` handler, and the
+  formatter-override test used a POSIX shebang without a Windows skip; both are
+  fixed with regressions. The third, a claim that the upstream v0.12 guide's
+  profile-metadata link demonstrates the wrong concept, is rejected: the anchor
+  is valid, and the generated copy must preserve the imported prose and link.
 - [ ] CodeRabbit re-review, draft PR, and merge.
 
 ## Surprises & discoveries
@@ -175,6 +186,16 @@ same upstream text with its own links rewritten.
   Impact: a root `.gitattributes` marks the five imports and the generated
   directory as `-text`, and the scanner now applies the CommonMark closing rule
   with a regression case.
+- Observation: later CodeRabbit rounds found plumbing and oracle gaps that the
+  deterministic tests did not exercise: the `MDTABLEFIX` override did not reach
+  the generator, `..` passed the lexical path check, invalid UTF-8 escaped the
+  diagnostic handler, and both test fence scanners repeated the original
+  opener-length bug. Impact: each now has a focused regression or validation.
+- Observation: CodeRabbit also questioned the upstream v0.12 guide's link from
+  the profile-metadata example to the profile-redaction section. The anchor
+  exists and the text is imported byte-for-byte; changing it would break the
+  preservation contract for an upstream editorial concern. The finding is
+  rejected and recorded here rather than edited into a generated copy.
 
 ## Decision log
 
@@ -230,6 +251,20 @@ same upstream text with its own links rewritten.
   character, a run at least as long as the opener, and no trailing text.
   Rationale: a shorter run inside a longer block is code, and treating it as a
   close inverts fence parity for the rest of the file.
+- D12. Pass `$(MDTABLEFIX)` into the generator as `--mdtablefix`, defaulting to
+  `mdtablefix`. Rationale: the Makefile's override is part of the formatter
+  contract, and an absolute path must not require the tool on `PATH`.
+- D13. Reject absolute and `..`-bearing pristine, generated, and directory
+  paths in the manifest. Rationale: a lexical parent check alone accepts
+  `docs/ortho-config/../../README.md`, whose filesystem destination escapes the
+  generated directory.
+- D14. Treat invalid UTF-8 as an unreadable input and report it through
+  `GuideError`. Rationale: `UnicodeDecodeError` is not an `OSError`, so a
+  corrupt file would otherwise print a traceback instead of the documented
+  diagnostic.
+- D15. Do not edit upstream prose to satisfy a reviewer's content concern when
+  the link resolves. Rationale: the imports are byte-for-byte evidence and the
+  generated copies preserve their prose; only link destinations may change.
 
 ## Outcomes & retrospective
 
@@ -444,4 +479,6 @@ destinations abstracted) and fenced code blocks are identical.
 2026-12-09: recorded the completed gate evidence, the upstream URL and
 real-input preservation checks, the removal of the bespoke reflow, and the
 conditional guide guard required by the Markdown behavioural harness. Added the
-first CodeRabbit round's CRLF and fence-closing fixes and their evidence.
+first CodeRabbit round's CRLF and fence-closing fixes and their evidence, then
+the second and third rounds' formatter-override, path-traversal, UTF-8, and
+Windows-fixture fixes, and the rejected upstream-editorial finding.
