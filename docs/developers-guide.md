@@ -9736,8 +9736,8 @@ Read the summary's `classification` as an observation, not a cause:
   warm.
 - `compiling` — at least one artefact completed during the run. A Cargo
   `Compiling` line reports a launch, not admission or completion, so it is
-  context only. A `TIMEOUT` with this classification is a genuinely slow build,
-  or one whose remaining units did not finish.
+  context only. A `TIMEOUT` with this classification shows that at least one
+  unit completed; it does not establish why the remaining work timed out.
 - `compiling-under-admission-queue` — a compilation launched while admission
   waits were seen, but no artefact completed. The run got as far as a launch
   and no further; it is not evidence of a starved queue or of a finished unit.
@@ -9828,10 +9828,11 @@ that once needed 900 s out of the suite.
 The 900 s figure rests on a contention premise as well as a runtime: it was
 measured at about 149 queued `rustc` requests. The gate now prints the observed
 admission waits and peak queue depth, and classifies a no-progress run as
-`admission-starved`, so a timeout on a busier host is attributable without a
-log dive. The allowance itself is unchanged; the ADR-0073 addendum of
-2026-12-08 records the two 900 s timeouts at peak depth 216 that motivated the
-reporting, and why raising the budget was rejected.
+`admission-starved`, so a timeout on a busier host reports the observed
+admission context without a log dive; it remains observational, not proof of
+cause. The allowance itself is unchanged; the ADR-0073 addendum of 2026-12-08
+records the two 900 s timeouts at peak depth 216 that motivated the reporting,
+and why raising the budget was rejected.
 
 The Kani profile gives the sweep 2,400 s, the prewarm 900 s, and each
 invocation a whole-run cap of 2,520 s: the cap exceeds the largest per-test

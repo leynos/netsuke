@@ -386,6 +386,11 @@ that names starvation.
       snapshot, a newline-separated status marker, validated clock overrides,
       baseline-completion ambiguity, a deterministic order test, and an rstest
       table for the malformed records. All are implemented with tests.
+- [x] (2026-12-09) The D-round assessment required the summary to reject a
+      quoted `null` outcome, distinguish an empty clock override from an unset
+      one, accept single-digit seconds, and bound the supplied Nextest status;
+      the guide's causal wording was corrected, and the revised queue and
+      diagnostic contracts are recorded as accepted.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -513,6 +518,17 @@ that names starvation.
   cannot break shell arithmetic; an invalid value is `reason=clock`.
 - **Separate the snapshot marker.** A newline precedes the exit marker so an
   unterminated status line cannot swallow it.
+- **The revised queue and diagnostic contracts are accepted.** The coding
+  plan assigned `compiling-under-admission-queue` to completed artefacts with
+  waits and asked for full failure streams. This change instead reserves the
+  queue state for a launch with waits and no verified completion, and bounds
+  each retained stream at 16 MiB with a truncation notice. Both departures are
+  deliberate and are the contract recorded here: a completed artefact is
+  decisive, and full streams are unbounded.
+- **The summary is the only input-validation boundary.** It validates the
+  supplied Nextest status, the record schema, and the clock override, and
+  reports `unknown`, `malformed`, or `clock` rather than letting an unbounded
+  or octal-like value reach shell arithmetic or the output.
 - **Publish every 10 s, not 5 s.** The milestone's first draft said 5 s; the
   implementation uses 10 s. Ten seconds is still 30 times inside the summary's
   300 s staleness bound, halves the temporary-file churn during a cold Kani
@@ -616,3 +632,7 @@ Revision, 2026-12-09 (ninth). Records the final review repairs: the
 counters-before-health snapshot, baseline-completion ambiguity, clock-override
 validation, the separated status marker, and the parameterized malformed-record
 tests.
+
+Revision, 2026-12-09 (tenth). Records the input-validation repairs: quoted
+`null` rejection, empty-versus-unset clock handling, single-digit seconds, the
+bounded Nextest status, and the observational guide wording.
