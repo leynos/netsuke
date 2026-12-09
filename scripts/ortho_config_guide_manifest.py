@@ -1,142 +1,27 @@
-"""Load the provenance manifest for the vendored OrthoConfig guides.
+"""Load and validate the provenance manifest for the vendored OrthoConfig guides.
 
 The manifest records where each byte-for-byte import came from, which local
 digest protects it, and where a relative link whose target stays upstream must
-point. Keeping this data outside the generator lets a reader audit the mapping
-and lets the tests assert the recorded evidence independently.
+point. This module owns validation and loading; the model it produces lives in
+``ortho_config_guide_model``.
 """
 
-import dataclasses
-import enum
 import json
 import pathlib
 import re
+
+from ortho_config_guide_model import (
+    Guide,
+    GuideError,
+    LinkKind,
+    Manifest,
+    UpstreamDestination,
+)
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFEST_PATH = pathlib.Path("docs/ortho-config/provenance.json")
 COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-
-
-class GuideError(Exception):
-    """Describe an invalid manifest, rejected link, or stale generated copy."""
-
-
-class LinkKind(enum.StrEnum):
-    """Name the upstream URL shape used for a destination.
-
-    Attributes
-    ----------
-    FILE
-        A file uses the ``blob`` URL form.
-    DIRECTORY
-        A directory uses the ``tree`` URL form.
-    """
-
-    FILE = "file"
-    DIRECTORY = "directory"
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class UpstreamDestination:
-    """Describe one relative link whose target stays in the upstream repository.
-
-    Attributes
-    ----------
-    path
-        Repository-relative path of the target in the upstream repository.
-    kind
-        Whether the target is a file or a directory.
-    """
-
-    path: str
-    kind: LinkKind
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class Guide:
-    """Describe one pristine import and the generated copy built from it.
-
-    Attributes
-    ----------
-    pristine
-        Repository-relative path of the byte-for-byte imported guide.
-    generated
-        Repository-relative path of the reader-facing copy.
-    upstream_path
-        Upstream repository-relative path the import was copied from.
-    source_tag
-        Upstream release tag the import was copied from.
-    source_commit
-        Commit that the release tag resolved to when the import was recorded.
-    link_commit
-        Immutable commit used for links to files that stay upstream.
-    upstream_sha256
-        SHA-256 of the upstream document at ``source_commit``.
-    pristine_sha256
-        SHA-256 of the local import; equal to ``upstream_sha256`` unless
-        ``note`` explains a deliberate import-time adaptation.
-    note
-        Optional provenance note for a document that is not byte-for-byte.
-    """
-
-    pristine: pathlib.Path
-    generated: pathlib.Path
-    upstream_path: str
-    source_tag: str
-    source_commit: str
-    link_commit: str
-    upstream_sha256: str
-    pristine_sha256: str
-    note: str | None = None
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class Manifest:
-    """Hold the validated provenance manifest for the vendored guides.
-
-    Attributes
-    ----------
-    root
-        Repository root all relative paths are resolved against.
-    generated_directory
-        Repository-relative directory holding the generated copies.
-    blob_template
-        URL template for a file at an immutable commit.
-    tree_template
-        URL template for a directory at an immutable commit.
-    destinations
-        Relative link to upstream destination mapping.
-    local_aliases
-        Local filename aliases that resolve to a generated guide.
-    guides
-        The five imports and their generated destinations.
-    """
-
-    root: pathlib.Path
-    generated_directory: pathlib.Path
-    blob_template: str
-    tree_template: str
-    destinations: dict[str, UpstreamDestination]
-    local_aliases: dict[str, str]
-    guides: tuple[Guide, ...]
-
-    def local_names(self) -> dict[str, str]:
-        """Map upstream guide filenames to generated filenames.
-
-        Returns
-        -------
-        dict[str, str]
-            Filename mapping including the recorded local aliases.
-        """
-        names = {
-            pathlib.PurePosixPath(guide.upstream_path).name: (
-                pathlib.PurePosixPath(guide.generated).name
-            )
-            for guide in self.guides
-        }
-        names.update(self.local_aliases)
-        return names
 
 
 def _required_string(mapping: object, key: str, context: str) -> str:
@@ -227,6 +112,29 @@ def _required_digest(mapping: object, key: str, context: str) -> str:
     return value
 
 
+def _repository_relative(value: str, context: str, field: str) -> pathlib.Path:
+    """Return a repository-relative path that does not traverse upwards.
+
+    Returns
+    -------
+    pathlib.Path
+        The validated path.
+
+    Raises
+    ------
+    GuideError
+        If the path is absolute or contains a ``..`` component.
+    """
+    path = pathlib.Path(value)
+    pure = pathlib.PurePosixPath(path.as_posix())
+    if path.is_absolute() or ".." in pure.parts:
+        detail = (
+            f"{context}: {field} {value!r} must be repository-relative without '..'"
+        )
+        raise GuideError(detail)
+    return path
+
+
 def _check_generated_path(
     generated: pathlib.Path,
     generated_root: pathlib.PurePosixPath,
@@ -237,8 +145,9 @@ def _check_generated_path(
     Raises
     ------
     GuideError
-        If ``generated`` is not below ``generated_root``.
+        If ``generated`` traverses upwards or is not below ``generated_root``.
     """
+    _repository_relative(generated.as_posix(), context, "generated")
     parents = pathlib.PurePosixPath(generated.as_posix()).parents
     if generated_root not in parents:
         detail = (
@@ -257,8 +166,12 @@ def _load_guide(
     Guide
         The validated guide.
     """
-    pristine = pathlib.Path(_required_string(item, "pristine", context))
-    generated = pathlib.Path(_required_string(item, "generated", context))
+    pristine = _repository_relative(
+        _required_string(item, "pristine", context), context, "pristine"
+    )
+    generated = _repository_relative(
+        _required_string(item, "generated", context), context, "generated"
+    )
     _check_generated_path(generated, generated_root, context)
     return Guide(
         pristine=pristine,
@@ -364,8 +277,10 @@ def load_manifest(root: pathlib.Path = REPO_ROOT) -> Manifest:
     if not isinstance(raw, dict):
         detail = f"{manifest_path} must contain a JSON object"
         raise GuideError(detail)
-    generated_directory = pathlib.Path(
-        _required_string(raw, "generated_directory", str(manifest_path))
+    generated_directory = _repository_relative(
+        _required_string(raw, "generated_directory", str(manifest_path)),
+        str(manifest_path),
+        "generated_directory",
     )
     guides = _load_guides(raw.get("guides"), manifest_path, generated_directory)
     if not guides:

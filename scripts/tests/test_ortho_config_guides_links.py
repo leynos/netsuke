@@ -141,20 +141,29 @@ def _mask_inline(line: str) -> str:
     return "".join(characters)
 
 
+def _closes_fence(line: str, opening: str) -> bool:
+    """Return whether a line closes a block opened by ``opening``."""
+    match = FENCE_PATTERN.match(line)
+    if match is None:
+        return False
+    run = match.group("run")
+    if run[0] != opening[0] or len(run) < len(opening):
+        return False
+    return not line[match.end("run") :].strip()
+
+
 def _link_targets(text: str) -> list[str]:
     """Return inline and reference destinations outside fenced code."""
     targets: list[str] = []
-    fence_character: str | None = None
+    fence_run: str | None = None
     for line in text.splitlines():
-        fence = FENCE_PATTERN.match(line)
-        if fence is not None:
-            run = fence.group("run")
-            if fence_character is None:
-                fence_character = run[0]
-            elif run[0] == fence_character:
-                fence_character = None
+        if fence_run is not None:
+            if _closes_fence(line, fence_run):
+                fence_run = None
             continue
-        if fence_character is not None:
+        match = FENCE_PATTERN.match(line)
+        if match is not None:
+            fence_run = match.group("run")
             continue
         masked = _mask_inline(line)
         targets.extend(

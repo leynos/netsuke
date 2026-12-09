@@ -32,12 +32,8 @@ import sys
 import tempfile
 
 from ortho_config_guide_links import generate_copy
-from ortho_config_guide_manifest import (
-    REPO_ROOT,
-    GuideError,
-    Manifest,
-    load_manifest,
-)
+from ortho_config_guide_manifest import REPO_ROOT, load_manifest
+from ortho_config_guide_model import GuideError, Manifest
 
 #: Formatter pinned by the repository's `check-fmt` gate.
 MDFIX = "mdtablefix"
@@ -96,18 +92,25 @@ def _ensure_generated_path(manifest: Manifest, destination: pathlib.Path) -> Non
             raise GuideError(detail)
 
 
-def format_paths(paths: list[pathlib.Path]) -> None:
-    """Run the repository's pinned Markdown formatter over ``paths``.
+def format_paths(paths: list[pathlib.Path], mdtablefix: str = MDFIX) -> None:
+    """Run the selected Markdown formatter over ``paths``.
+
+    Parameters
+    ----------
+    paths
+        Files to format in place.
+    mdtablefix
+        Formatter executable selected by the caller.
 
     Raises
     ------
     GuideError
-        If ``mdtablefix`` cannot be run or exits non-zero.
+        If the formatter cannot be run, exits non-zero, or times out.
     """
     if not paths:
         return
     command = [
-        MDFIX,
+        mdtablefix,
         "--in-place",
         *MDFIX_OPTIONS,
         *(str(path) for path in paths),
@@ -123,13 +126,13 @@ def format_paths(paths: list[pathlib.Path]) -> None:
             timeout=FORMAT_TIMEOUT_SECONDS,
         )
     except OSError as error:
-        detail = f"cannot run {MDFIX}: {error}; install mdtablefix 0.6.0 or later"
+        detail = f"cannot run {mdtablefix}: {error}; install mdtablefix 0.6.0 or later"
         raise GuideError(detail) from error
     except subprocess.TimeoutExpired as error:
-        detail = f"{MDFIX} did not finish within {FORMAT_TIMEOUT_SECONDS} seconds"
+        detail = f"{mdtablefix} did not finish within {FORMAT_TIMEOUT_SECONDS} seconds"
         raise GuideError(detail) from error
     if result.returncode != 0:
-        detail = f"{MDFIX} failed:\n{result.stderr}"
+        detail = f"{mdtablefix} failed:\n{result.stderr}"
         raise GuideError(detail)
 
 
@@ -162,11 +165,20 @@ def _stage_guides(
     return staged
 
 
-def write_guides(manifest: Manifest) -> tuple[pathlib.Path, ...]:
+def write_guides(
+    manifest: Manifest, mdtablefix: str = MDFIX
+) -> tuple[pathlib.Path, ...]:
     """Write every generated copy and verify the imports stayed unchanged.
 
     The raw output is staged, formatted, and only then moved into place, so a
     formatter failure leaves the tree unchanged.
+
+    Parameters
+    ----------
+    manifest
+        Provenance manifest to generate from.
+    mdtablefix
+        Formatter executable selected by the caller.
 
     Returns
     -------
@@ -183,7 +195,7 @@ def write_guides(manifest: Manifest) -> tuple[pathlib.Path, ...]:
         prefix="ortho-config-guides-", dir=manifest.root
     ) as temporary_directory:
         staged = _stage_guides(manifest, pathlib.Path(temporary_directory))
-        format_paths(list(staged.values()))
+        format_paths(list(staged.values()), mdtablefix)
         verify_pristine(manifest)
         for destination, path in staged.items():
             try:
@@ -207,8 +219,15 @@ def _first_difference(actual: str, expected: str) -> int:
     return min(len(actual_lines), len(expected_lines)) + 1
 
 
-def check(manifest: Manifest) -> None:
+def check(manifest: Manifest, mdtablefix: str = MDFIX) -> None:
     """Raise when an import digest or a generated copy is stale.
+
+    Parameters
+    ----------
+    manifest
+        Provenance manifest to verify.
+    mdtablefix
+        Formatter executable selected by the caller.
 
     Raises
     ------
@@ -222,7 +241,7 @@ def check(manifest: Manifest) -> None:
         prefix="ortho-config-guides-check-", dir=manifest.root
     ) as temporary_directory:
         staged = _stage_guides(manifest, pathlib.Path(temporary_directory))
-        format_paths(list(staged.values()))
+        format_paths(list(staged.values()), mdtablefix)
         for guide in manifest.guides:
             destination = manifest.root / guide.generated
             if not destination.exists():
@@ -269,6 +288,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default=REPO_ROOT,
         help="repository root to read from (testing seam)",
     )
+    parser.add_argument(
+        "--mdtablefix",
+        default=MDFIX,
+        help="Markdown formatter executable (default: mdtablefix)",
+    )
     return parser
 
 
@@ -278,13 +302,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         manifest = load_manifest(args.root)
         if args.write:
-            for path in write_guides(manifest):
+            for path in write_guides(manifest, args.mdtablefix):
                 print(f"wrote {path.relative_to(args.root)}")
         elif args.check_pristine:
             verify_pristine(manifest)
             print("ok: pristine OrthoConfig imports match their digests.")
         else:
-            check(manifest)
+            check(manifest, args.mdtablefix)
             print("ok: OrthoConfig guide copies are current.")
     except GuideError as error:
         print(f"ortho-config-guides: {error}", file=sys.stderr)

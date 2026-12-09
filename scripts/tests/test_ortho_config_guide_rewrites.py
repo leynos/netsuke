@@ -1,0 +1,196 @@
+"""Test link rewriting and fence handling for the OrthoConfig guides.
+
+The cases isolate one rewrite rule at a time: local and upstream destinations,
+reference definitions, fragments, code fences, and unrelated links. A
+real-input contract then proves that only destinations and wrapping differ
+from each pristine import.
+"""
+
+import pathlib
+import re
+
+import pytest
+from ortho_config_guide_links import rewrite_links
+from ortho_config_guide_manifest import load_manifest
+from ortho_config_guide_model import GuideError
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+GENERATED_PAIRS = (
+    ("docs/ortho-config-users-guide.md", "docs/ortho-config/users-guide.md"),
+    (
+        "docs/ortho-config-v0-9-0-migration-guide.md",
+        "docs/ortho-config/v0-9-0-migration-guide.md",
+    ),
+    (
+        "docs/ortho-config-v0-10-0-migration-guide.md",
+        "docs/ortho-config/v0-10-0-migration-guide.md",
+    ),
+    (
+        "docs/ortho-config-v0-11-0-migration-guide.md",
+        "docs/ortho-config/v0-11-0-migration-guide.md",
+    ),
+    (
+        "docs/ortho-config-v0-12-0-migration-guide.md",
+        "docs/ortho-config/v0-12-0-migration-guide.md",
+    ),
+)
+INLINE_LINK_PATTERN = re.compile(
+    r"(?P<prefix>!?\[[^\]]*\]\()(?P<target>[^)\s]+)"
+    r"(?P<suffix>(?:\s+\"[^\"]*\")?\))"
+)
+REFERENCE_PATTERN = re.compile(
+    r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)(?P<suffix>\s*)$",
+    re.MULTILINE,
+)
+GENERATED_NOTE_PATTERN = re.compile(
+    r"(?m)^> \*\*Generated copy\.\*\*.*\n"
+    r"^> `make ortho-config-guides`.*\n"
+    r"^> \[`[^`]+`\]\(\.\./[^)]+\)\.\n\n"
+)
+FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
+
+
+def _normalized_words(text: str) -> list[str]:
+    """Return words with link destinations abstracted and whitespace collapsed."""
+    text = INLINE_LINK_PATTERN.sub(
+        lambda match: f"{match.group('prefix')}DEST{match.group('suffix')}", text
+    )
+    text = REFERENCE_PATTERN.sub(
+        lambda match: f"{match.group('prefix')}DEST{match.group('suffix')}", text
+    )
+    return text.split()
+
+
+def _closes_fence(line: str, opening: str) -> bool:
+    """Return whether a line closes a block opened by ``opening``."""
+    match = FENCE_PATTERN.match(line)
+    if match is None:
+        return False
+    run = match.group("run")
+    if run[0] != opening[0] or len(run) < len(opening):
+        return False
+    return not line[match.end("run") :].strip()
+
+
+def _fenced_blocks(text: str) -> list[str]:
+    """Return fenced code blocks including their delimiters."""
+    blocks: list[str] = []
+    current: list[str] | None = None
+    opening = ""
+    for line in text.splitlines():
+        if current is None:
+            match = FENCE_PATTERN.match(line)
+            if match is not None:
+                opening = match.group("run")
+                current = [line]
+            continue
+        current.append(line)
+        if _closes_fence(line, opening):
+            blocks.append("\n".join(current))
+            current = None
+    return blocks
+
+
+def test_unknown_relative_destination_is_rejected() -> None:
+    """An unrecognized relative link names the source file and target."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    with pytest.raises(GuideError, match=r"mystery\.md"):
+        rewrite_links("[x](mystery.md)\n", guide, manifest)
+
+
+def test_inline_and_reference_links_preserve_fragments() -> None:
+    """Both link styles are rewritten and their fragments survive."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    commit = guide.link_commit
+    text = (
+        "See [local](users-guide.md#target) and "
+        "[upstream](adrs/adr-0004-cargo-external-subcommand-entry-point.md#why).\n"
+        "\n"
+        "[reference]: ortho-config-users-guide.md#other\n"
+    )
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    expected_url = (
+        "https://github.com/leynos/ortho-config/blob/"
+        f"{commit}/docs/adrs/adr-0004-cargo-external-subcommand-entry-point.md#why"
+    )
+    assert "users-guide.md#target" in rewritten, "local fragment was lost"
+    assert expected_url in rewritten, "upstream fragment was lost"
+    assert "[reference]: users-guide.md#other" in rewritten, (
+        "reference definition was not rewritten"
+    )
+    assert len(changed) == 2, "both prose lines should be marked as changed"
+
+
+def test_code_fences_and_inline_code_are_preserved() -> None:
+    """Link-like text inside code never triggers a rewrite or an error."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = (
+        "# Title\n"
+        "\n"
+        "```\n"
+        "[fenced](mystery.md)\n"
+        "```\n"
+        "\n"
+        "Inline `[code](mystery.md)` stays.\n"
+    )
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "code content was rewritten"
+    assert not changed, "code lines were marked as changed"
+
+
+def test_longer_fence_is_not_closed_by_a_shorter_run() -> None:
+    """A four-backtick block keeps a three-backtick line as code."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = (
+        "# Title\n"
+        "\n"
+        "````\n"
+        "```\n"
+        "[inside](mystery.md)\n"
+        "```\n"
+        "````\n"
+        "\n"
+        "[outside](ortho-config-users-guide.md#install-orthoconfig)\n"
+    )
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert "[inside](mystery.md)" in rewritten, (
+        "the shorter run closed the longer fence"
+    )
+    assert "users-guide.md#install-orthoconfig" in rewritten, (
+        "prose after the longer fence was skipped"
+    )
+    assert changed == {8}, "only the prose line should change"
+
+
+def test_unrelated_links_are_preserved() -> None:
+    """Absolute, anchor-only, and scheme links are left alone."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = (
+        "# Title\n"
+        "\n"
+        "[web](https://example.com/page) [anchor](#install) "
+        "[mail](mailto:dev@example.com)\n"
+    )
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "unrelated links were rewritten"
+    assert not changed, "unrelated links were marked as changed"
+
+
+@pytest.mark.parametrize(("pristine", "generated"), GENERATED_PAIRS)
+def test_generated_copy_preserves_prose_and_code(pristine: str, generated: str) -> None:
+    """Only link destinations and wrapping differ from the pristine import."""
+    imported = (REPO_ROOT / pristine).read_text(encoding="utf-8")
+    copied = GENERATED_NOTE_PATTERN.sub(
+        "", (REPO_ROOT / generated).read_text(encoding="utf-8")
+    )
+    assert _normalized_words(copied) == _normalized_words(imported), (
+        f"{generated}: prose changed beyond link destinations"
+    )
+    assert _fenced_blocks(copied) == _fenced_blocks(imported), (
+        f"{generated}: fenced code changed"
+    )

@@ -9,7 +9,7 @@ which owns paragraph wrapping, so this module never guesses at line breaks.
 import dataclasses
 import re
 
-from ortho_config_guide_manifest import (
+from ortho_config_guide_model import (
     Guide,
     GuideError,
     LinkKind,
