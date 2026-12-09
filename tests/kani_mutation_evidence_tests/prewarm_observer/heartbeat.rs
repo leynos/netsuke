@@ -71,11 +71,13 @@ impl Heartbeat {
         self.emit_to(&mut io::stderr().lock(), record, now);
     }
 
-    /// Emit the heartbeat when the cadence is due.
-    pub(super) fn maybe_emit(&mut self, record: &Record) {
+    /// Read the current instant when the next event is due.
+    ///
+    /// Callers check this before building the record, so an expensive snapshot
+    /// is taken only on a due tick rather than on every publication pass.
+    #[must_use]
+    pub(super) fn due(&self) -> Option<Instant> {
         let now = (self.monotonic)();
-        if self.is_due(now) {
-            self.emit(record, now);
-        }
+        self.is_due(now).then_some(now)
     }
 }

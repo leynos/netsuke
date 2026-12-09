@@ -113,10 +113,16 @@ impl PublishState {
     }
 
     /// Emit the bounded heartbeat from a fresh running record.
+    ///
+    /// The cadence is checked first, so the artefact sample and counter
+    /// snapshot are taken only when the event will actually be emitted.
     fn heartbeat(&mut self) {
+        let Some(now) = self.heartbeat.due() else {
+            return;
+        };
         let (counters, output_complete) = snapshot_inputs(&self.counters, &self.streams);
         match self.publisher.running_record(counters, output_complete) {
-            Ok(record) => self.heartbeat.maybe_emit(&record),
+            Ok(record) => self.heartbeat.emit(&record, now),
             Err(error) => tracing::warn!(
                 failure_kind = "heartbeat_record",
                 error = %error,

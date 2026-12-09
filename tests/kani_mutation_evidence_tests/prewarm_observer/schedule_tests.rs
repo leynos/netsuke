@@ -18,11 +18,19 @@ fn a_heartbeat_is_due_at_its_interval() -> Result<()> {
         immediate.is_due(Instant::now()),
         "a zero interval must be due immediately"
     );
+    ensure!(
+        immediate.due().is_some(),
+        "a due heartbeat must supply the instant to emit at"
+    );
 
     let distant = Heartbeat::new(Duration::from_secs(3_600), Instant::now);
     ensure!(
         !distant.is_due(Instant::now()),
         "an hour interval must not be due immediately"
+    );
+    ensure!(
+        distant.due().is_none(),
+        "a heartbeat that is not due must not trigger sampling"
     );
     Ok(())
 }
