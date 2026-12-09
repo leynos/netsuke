@@ -36,7 +36,7 @@ GENERATED_PAIRS = (
 )
 INLINE_LINK_PATTERN = re.compile(
     r"(?P<prefix>!?\[[^\]]*\]\()(?P<target>[^)\s]+)"
-    r"(?P<suffix>(?:\s+\"[^\"]*\")?\))"
+    r"(?P<suffix>(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\))"
 )
 REFERENCE_PATTERN = re.compile(
     r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)"
@@ -124,17 +124,35 @@ def test_inline_and_reference_links_preserve_fragments() -> None:
     assert len(changed) == 2, "both prose lines should be marked as changed"
 
 
-def test_titled_reference_definition_is_rewritten() -> None:
-    """A reference definition with a title keeps the title."""
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[dev](developers-guide.md "Development")\n',
+        "[dev](developers-guide.md 'Development')\n",
+        "[dev](developers-guide.md (Development))\n",
+        '[dev]: developers-guide.md "Development"\n',
+        "[dev]: developers-guide.md 'Development'\n",
+        "[dev]: developers-guide.md (Development)\n",
+    ],
+)
+def test_titled_links_are_rewritten(text: str) -> None:
+    """Inline links and reference definitions keep any CommonMark title."""
     manifest = load_manifest(REPO_ROOT)
     guide = manifest.guides[0]
-    text = '[dev]: developers-guide.md "Development"\n'
     rewritten, changed = rewrite_links(text, guide, manifest)
-    assert '"Development"' in rewritten, "the definition title was lost"
+    assert "Development" in rewritten, "the title was lost"
     assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
-        "the titled definition was not rewritten"
+        "the titled link was not rewritten"
     )
-    assert changed == {0}, "the definition line should change"
+    assert changed == {0}, "the link line should change"
+
+
+def test_titled_unknown_destination_is_rejected() -> None:
+    """A titled link with an unknown destination still fails."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    with pytest.raises(GuideError, match=r"mystery\.md"):
+        rewrite_links("[x](mystery.md 'Missing')\n", guide, manifest)
 
 
 def test_code_fences_and_inline_code_are_preserved() -> None:
