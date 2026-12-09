@@ -22,6 +22,27 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFEST_PATH = pathlib.Path("docs/ortho-config/provenance.json")
 COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+COMMIT_RULE = (COMMIT_PATTERN, "a full lowercase commit SHA")
+DIGEST_RULE = (DIGEST_PATTERN, "a lowercase SHA-256 digest")
+
+
+def _expect_object(mapping: object, context: str) -> dict[str, object]:
+    """Return a JSON object or raise a guide diagnostic.
+
+    Returns
+    -------
+    dict[str, object]
+        The accepted JSON object.
+
+    Raises
+    ------
+    GuideError
+        If the value is not a JSON object.
+    """
+    if not isinstance(mapping, dict):
+        detail = f"{context} must be a JSON object"
+        raise GuideError(detail)
+    return mapping
 
 
 def _required_string(mapping: object, key: str, context: str) -> str:
@@ -37,77 +58,35 @@ def _required_string(mapping: object, key: str, context: str) -> str:
     GuideError
         If the value is missing, not a string, or empty.
     """
-    if not isinstance(mapping, dict):
-        detail = f"{context} must be a JSON object"
-        raise GuideError(detail)
-    value = mapping.get(key)
+    value = _expect_object(mapping, context).get(key)
     if not isinstance(value, str) or not value:
         detail = f"{context}: {key!r} must be a non-empty string"
         raise GuideError(detail)
     return value
 
 
-def _optional_string(mapping: object, key: str, context: str) -> str | None:
-    """Return one optional string from a JSON object.
-
-    Returns
-    -------
-    str | None
-        The string value, or ``None`` when the key is absent.
-
-    Raises
-    ------
-    GuideError
-        If the value is present but not a string.
-    """
-    if not isinstance(mapping, dict):
-        detail = f"{context} must be a JSON object"
-        raise GuideError(detail)
-    value = mapping.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        detail = f"{context}: {key!r} must be a string"
-        raise GuideError(detail)
-    return value
-
-
-def _required_commit(mapping: object, key: str, context: str) -> str:
-    """Return one full lowercase commit SHA from a JSON object.
+def _required_pattern(
+    mapping: object,
+    key: str,
+    context: str,
+    rule: tuple[re.Pattern[str], str],
+) -> str:
+    """Return one required string that matches ``rule``.
 
     Returns
     -------
     str
-        The accepted commit SHA.
+        The accepted value.
 
     Raises
     ------
     GuideError
-        If the value is not a full lowercase commit SHA.
+        If the value does not match the rule's pattern.
     """
+    pattern, description = rule
     value = _required_string(mapping, key, context)
-    if not COMMIT_PATTERN.match(value):
-        detail = f"{context}: {key!r} must be a full lowercase commit SHA"
-        raise GuideError(detail)
-    return value
-
-
-def _required_digest(mapping: object, key: str, context: str) -> str:
-    """Return one lowercase SHA-256 digest from a JSON object.
-
-    Returns
-    -------
-    str
-        The accepted digest.
-
-    Raises
-    ------
-    GuideError
-        If the value is not a lowercase SHA-256 digest.
-    """
-    value = _required_string(mapping, key, context)
-    if not DIGEST_PATTERN.match(value):
-        detail = f"{context}: {key!r} must be a lowercase SHA-256 digest"
+    if not pattern.match(value):
+        detail = f"{context}: {key!r} must be {description}"
         raise GuideError(detail)
     return value
 
@@ -183,12 +162,39 @@ def _load_guide(
         generated=generated,
         upstream_path=_required_string(item, "upstream_path", context),
         source_tag=_required_string(item, "source_tag", context),
-        source_commit=_required_commit(item, "source_commit", context),
-        link_commit=_required_commit(item, "link_commit", context),
-        upstream_sha256=_required_digest(item, "upstream_sha256", context),
-        pristine_sha256=_required_digest(item, "pristine_sha256", context),
-        note=_optional_string(item, "note", context),
+        source_commit=_required_pattern(item, "source_commit", context, COMMIT_RULE),
+        link_commit=_required_pattern(item, "link_commit", context, COMMIT_RULE),
+        upstream_sha256=_required_pattern(
+            item, "upstream_sha256", context, DIGEST_RULE
+        ),
+        pristine_sha256=_required_pattern(
+            item, "pristine_sha256", context, DIGEST_RULE
+        ),
     )
+
+
+def _load_destination(item: object, context: str) -> tuple[str, UpstreamDestination]:
+    """Load and validate one upstream destination entry.
+
+    Returns
+    -------
+    tuple[str, UpstreamDestination]
+        The relative link spelling and its validated target.
+
+    Raises
+    ------
+    GuideError
+        If a field is missing or the kind is unknown.
+    """
+    link = _required_string(item, "link", context)
+    path = _required_string(item, "path", context)
+    kind_value = _required_string(item, "kind", context)
+    try:
+        kind = LinkKind(kind_value)
+    except ValueError as error:
+        detail = f"{context}: unknown kind {kind_value!r}"
+        raise GuideError(detail) from error
+    return link, UpstreamDestination(path=path, kind=kind)
 
 
 def _load_destinations(
@@ -212,18 +218,11 @@ def _load_destinations(
     destinations: dict[str, UpstreamDestination] = {}
     for index, item in enumerate(value):
         item_context = f"{context}: upstream_destinations[{index}]"
-        link = _required_string(item, "link", item_context)
-        path = _required_string(item, "path", item_context)
-        kind_value = _required_string(item, "kind", item_context)
-        try:
-            kind = LinkKind(kind_value)
-        except ValueError as error:
-            detail = f"{item_context}: unknown kind {kind_value!r}"
-            raise GuideError(detail) from error
+        link, destination = _load_destination(item, item_context)
         if link in destinations:
             detail = f"{item_context}: duplicate link {link!r}"
             raise GuideError(detail)
-        destinations[link] = UpstreamDestination(path=path, kind=kind)
+        destinations[link] = destination
     return destinations
 
 
@@ -252,34 +251,69 @@ def _load_guides(
     )
 
 
-def _read_manifest(manifest_path: pathlib.Path) -> dict[str, object]:
-    """Read and decode the manifest JSON object.
+def _read_manifest(manifest_path: pathlib.Path) -> object:
+    """Read and decode the manifest JSON.
 
     Returns
     -------
-    dict[str, object]
-        The decoded manifest object.
+    object
+        The decoded JSON value.
 
     Raises
     ------
     GuideError
-        If the file is unreadable, not UTF-8, not JSON, or not an object.
+        If the file is unreadable, not UTF-8, or not valid JSON.
     """
     try:
-        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except OSError as error:
+        return json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError) as error:
         detail = f"cannot read {manifest_path}: {error}"
-        raise GuideError(detail) from error
-    except UnicodeError as error:
-        detail = f"{manifest_path} is not valid UTF-8: {error}"
         raise GuideError(detail) from error
     except json.JSONDecodeError as error:
         detail = f"{manifest_path} is not valid JSON: {error}"
         raise GuideError(detail) from error
-    if not isinstance(raw, dict):
-        detail = f"{manifest_path} must contain a JSON object"
+
+
+def _load_generated_directory(
+    raw: dict[str, object], manifest_path: pathlib.Path
+) -> pathlib.Path:
+    """Load and validate the generated directory path.
+
+    Returns
+    -------
+    pathlib.Path
+        The repository-relative generated directory.
+    """
+    return _repository_relative(
+        _required_string(raw, "generated_directory", str(manifest_path)),
+        str(manifest_path),
+        "generated_directory",
+    )
+
+
+def _load_aliases(value: object, context: pathlib.Path) -> dict[str, str]:
+    """Load and validate the local filename alias table.
+
+    Returns
+    -------
+    dict[str, str]
+        Alias to generated filename mapping.
+
+    Raises
+    ------
+    GuideError
+        If the table is not an object of string pairs.
+    """
+    if not isinstance(value, dict):
+        detail = f"{context}: 'local_aliases' must be an object"
         raise GuideError(detail)
-    return raw
+    aliases: dict[str, str] = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not isinstance(item, str):
+            detail = f"{context}: 'local_aliases' must map strings to strings"
+            raise GuideError(detail)
+        aliases[key] = item
+    return aliases
 
 
 def load_manifest(root: pathlib.Path = REPO_ROOT) -> Manifest:
@@ -301,26 +335,13 @@ def load_manifest(root: pathlib.Path = REPO_ROOT) -> Manifest:
         If the manifest is missing, malformed, or records an invalid value.
     """
     manifest_path = root / MANIFEST_PATH
-    raw = _read_manifest(manifest_path)
-    generated_directory = _repository_relative(
-        _required_string(raw, "generated_directory", str(manifest_path)),
-        str(manifest_path),
-        "generated_directory",
-    )
+    raw = _expect_object(_read_manifest(manifest_path), str(manifest_path))
+    generated_directory = _load_generated_directory(raw, manifest_path)
     guides = _load_guides(raw.get("guides"), manifest_path, generated_directory)
     if not guides:
         detail = f"{manifest_path}: 'guides' must not be empty"
         raise GuideError(detail)
-    aliases = raw.get("local_aliases", {})
-    if not isinstance(aliases, dict):
-        detail = f"{manifest_path}: 'local_aliases' must be an object"
-        raise GuideError(detail)
-    local_aliases: dict[str, str] = {}
-    for key, value in aliases.items():
-        if not isinstance(key, str) or not isinstance(value, str):
-            detail = f"{manifest_path}: 'local_aliases' must map strings to strings"
-            raise GuideError(detail)
-        local_aliases[key] = value
+    local_aliases = _load_aliases(raw.get("local_aliases", {}), manifest_path)
     return Manifest(
         root=root,
         generated_directory=generated_directory,

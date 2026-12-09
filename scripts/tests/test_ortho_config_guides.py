@@ -10,9 +10,13 @@ import json
 import pathlib
 import shutil
 import sys
+import typing as typ
 
 import ortho_config_guides as guides
 import pytest
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
 from ortho_config_guide_links import generate_copy
 from ortho_config_guide_manifest import load_manifest
 from ortho_config_guide_model import GuideError
@@ -179,41 +183,51 @@ def test_write_and_check_round_trip_in_a_temporary_tree(
     guides.check(manifest)
 
 
-def test_stale_generated_copy_is_rejected(tmp_path: pathlib.Path) -> None:
-    """A modified generated copy fails the check with a line number."""
-    _require_mdtablefix()
-    _copy_repository_inputs(tmp_path)
-    manifest = load_manifest(tmp_path)
-    guides.write_guides(manifest)
-    stale = tmp_path / "docs" / "ortho-config" / "users-guide.md"
+def _stale_copy(root: pathlib.Path) -> None:
+    """Append a line to the generated users guide."""
+    stale = root / "docs" / "ortho-config" / "users-guide.md"
     stale.write_text(f"{stale.read_text(encoding='utf-8')}stale\n", encoding="utf-8")
-    with pytest.raises(GuideError, match="differs at line"):
-        guides.check(manifest)
 
 
-def test_missing_generated_copy_is_rejected(tmp_path: pathlib.Path) -> None:
-    """A missing generated copy fails the check with its path."""
-    _require_mdtablefix()
-    _copy_repository_inputs(tmp_path)
-    manifest = load_manifest(tmp_path)
-    guides.write_guides(manifest)
-    missing = tmp_path / "docs" / "ortho-config" / "v0-9-0-migration-guide.md"
-    missing.unlink()
-    with pytest.raises(GuideError, match="missing"):
-        guides.check(manifest)
+def _missing_copy(root: pathlib.Path) -> None:
+    """Remove the generated v0.9 migration guide."""
+    (root / "docs" / "ortho-config" / "v0-9-0-migration-guide.md").unlink()
 
 
-def test_modified_pristine_import_is_rejected(tmp_path: pathlib.Path) -> None:
-    """Changing an import byte fails the digest guard."""
-    _require_mdtablefix()
-    _copy_repository_inputs(tmp_path)
-    manifest = load_manifest(tmp_path)
-    guides.write_guides(manifest)
-    pristine = tmp_path / "docs" / "ortho-config-users-guide.md"
+def _modified_import(root: pathlib.Path) -> None:
+    """Append a line to the pristine users guide."""
+    pristine = root / "docs" / "ortho-config-users-guide.md"
     pristine.write_text(
         f"{pristine.read_text(encoding='utf-8')}edited\n", encoding="utf-8"
     )
-    with pytest.raises(GuideError, match="SHA-256"):
+
+
+def _invalid_utf8_copy(root: pathlib.Path) -> None:
+    """Replace the generated users guide with invalid UTF-8."""
+    (root / "docs" / "ortho-config" / "users-guide.md").write_bytes(b"\xff")
+
+
+@pytest.mark.parametrize(
+    ("mutate", "match"),
+    [
+        (_stale_copy, "differs at line"),
+        (_missing_copy, "missing"),
+        (_modified_import, "SHA-256"),
+        (_invalid_utf8_copy, "cannot be read"),
+    ],
+)
+def test_damaged_guide_tree_is_rejected(
+    tmp_path: pathlib.Path,
+    mutate: cabc.Callable[[pathlib.Path], None],
+    match: str,
+) -> None:
+    """A stale, missing, modified, or unreadable tree fails the check."""
+    _require_mdtablefix()
+    _copy_repository_inputs(tmp_path)
+    manifest = load_manifest(tmp_path)
+    guides.write_guides(manifest)
+    mutate(tmp_path)
+    with pytest.raises(GuideError, match=match):
         guides.check(manifest)
 
 
@@ -222,20 +236,8 @@ def test_manifest_invalid_utf8_is_reported(tmp_path: pathlib.Path) -> None:
     _copy_repository_inputs(tmp_path)
     manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
     manifest_path.write_bytes(b"\xff")
-    with pytest.raises(GuideError, match="valid UTF-8"):
+    with pytest.raises(GuideError, match="cannot read"):
         load_manifest(tmp_path)
-
-
-def test_unreadable_generated_copy_is_reported(tmp_path: pathlib.Path) -> None:
-    """A generated copy with invalid UTF-8 is reported, not traced back."""
-    _require_mdtablefix()
-    _copy_repository_inputs(tmp_path)
-    manifest = load_manifest(tmp_path)
-    guides.write_guides(manifest)
-    bad = tmp_path / "docs" / "ortho-config" / "users-guide.md"
-    bad.write_bytes(b"\xff")
-    with pytest.raises(GuideError, match="cannot be read"):
-        guides.check(manifest)
 
 
 def test_generated_parent_traversal_is_rejected(tmp_path: pathlib.Path) -> None:
