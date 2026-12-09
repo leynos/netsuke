@@ -18,13 +18,14 @@ REFERENCE_PATTERN = re.compile(
 )
 BACKTICK_RUN_PATTERN = re.compile(r"`+")
 ATX_HEADING_PATTERN = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
-BLOCK_QUOTE_PATTERN = re.compile(r"^ {0,3}>")
-BLANK_QUOTE_PATTERN = re.compile(r"^ {0,3}>[ \t]*$")
+QUOTE_MARKER_PATTERN = re.compile(r"^ {0,3}>[ \t]?")
+LIST_MARKER_PATTERN = re.compile(
+    r"^ {0,3}(?:(?P<bullet>[-+*])|(?P<number>[0-9]{1,9})[.)])"
+    r"[ \t]+(?P<content>\S.*)$"
+)
 THEMATIC_BREAK_PATTERN = re.compile(
     r"^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$"
 )
-BULLET_ITEM_PATTERN = re.compile(r"^ {0,3}[-+*][ \t]+\S")
-ORDERED_ITEM_PATTERN = re.compile(r"^ {0,3}1[.)][ \t]+\S")
 SETEXT_UNDERLINE_PATTERN = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
 HTML_BLOCK_PATTERN = re.compile(
     r"^ {0,3}<(?:!--|\?|!\[CDATA\[|!|/?[A-Za-z][A-Za-z0-9-]*(?:[ \t>]|/>|$))"
@@ -155,42 +156,79 @@ def _flush_block(masked: list[str], block: list[tuple[int, str]]) -> None:
     block.clear()
 
 
-def _block_kind(line: str) -> str:
-    """Return the kind of Markdown block a line begins."""
-    if any(pattern.match(line) is not None for pattern in _LEAF_PATTERNS):
+def _split_quote(line: str) -> tuple[int, str]:
+    """Return the block-quote depth and the content beneath the markers."""
+    depth = 0
+    rest = line
+    while True:
+        match = QUOTE_MARKER_PATTERN.match(rest)
+        if match is None:
+            return depth, rest
+        depth += 1
+        rest = rest[match.end() :]
+
+
+def _content_kind(content: str) -> str:
+    """Return ``leaf`` for a single-line block, otherwise ``paragraph``."""
+    if any(pattern.match(content) is not None for pattern in _LEAF_PATTERNS):
         return "leaf"
-    if BLOCK_QUOTE_PATTERN.match(line) is not None:
-        return "quote"
-    if (
-        BULLET_ITEM_PATTERN.match(line) is not None
-        or ORDERED_ITEM_PATTERN.match(line) is not None
-    ):
-        return "list"
     return "paragraph"
 
 
-def _starts_block(kind: str, current: str | None) -> bool:
-    """Return whether a line of ``kind`` starts a new block in ``current``."""
-    if kind in {"leaf", "list"}:
+def _marker_interrupts(
+    marker: re.Match[str],
+    current_kind: str | None,
+    current_depth: int,
+    depth: int,
+) -> bool:
+    """Return whether a list marker begins a new block."""
+    if marker.group("bullet") is not None or marker.group("number") == "1":
         return True
-    if kind == "quote":
-        return current != "quote"
-    return current == "leaf"
+    if current_kind in {None, "leaf", "list"}:
+        return True
+    return depth != current_depth
 
 
-def _ends_block(line: str, *, is_code: bool) -> bool:
-    """Return whether a line flushes the current Markdown block."""
-    if is_code or not line.strip():
+def _marker_kind(marker: re.Match[str]) -> str:
+    """Return the block kind for a list item's first line."""
+    if _content_kind(marker.group("content")) == "leaf":
+        return "leaf"
+    return "list"
+
+
+def _paragraph_starts_new(
+    current_kind: str | None, current_depth: int, depth: int
+) -> bool:
+    """Return whether a paragraph line begins a new block."""
+    if current_kind in {None, "leaf"}:
         return True
-    return BLANK_QUOTE_PATTERN.match(line) is not None
+    return depth != current_depth
+
+
+def _classify(
+    content: str,
+    current_kind: str | None,
+    current_depth: int,
+    depth: int,
+) -> tuple[str, bool]:
+    """Return the block kind to start and whether a boundary was crossed."""
+    marker = LIST_MARKER_PATTERN.match(content)
+    if marker is not None:
+        if not _marker_interrupts(marker, current_kind, current_depth, depth):
+            return "paragraph", False
+        return _marker_kind(marker), True
+    if _content_kind(content) == "leaf":
+        return "leaf", True
+    return "paragraph", _paragraph_starts_new(current_kind, current_depth, depth)
 
 
 def mask_code_spans(lines: list[str]) -> list[str]:
     """Return the lines with every closed code span blanked.
 
     A span may cross line endings within one Markdown block, but never across
-    a block start such as a heading, list item, block quote, thematic break,
-    setext underline, or HTML block.
+    a block boundary such as a heading, list item, block quote, thematic
+    break, setext underline, or HTML block, including boundaries nested inside
+    a quote or list item.
 
     Returns
     -------
@@ -201,16 +239,20 @@ def mask_code_spans(lines: list[str]) -> list[str]:
     block: list[tuple[int, str]] = []
     fence_run: str | None = None
     current_kind: str | None = None
+    current_depth = 0
     for index, line in enumerate(lines):
         fence_run, is_code = fence_step(line, fence_run)
-        if _ends_block(line, is_code=is_code):
+        depth, content = _split_quote(line)
+        if is_code or not content.strip():
             _flush_block(masked, block)
             current_kind = None
+            current_depth = 0
             continue
-        kind = _block_kind(line)
-        if current_kind is None or _starts_block(kind, current_kind):
+        kind, starts_new = _classify(content, current_kind, current_depth, depth)
+        if starts_new:
             _flush_block(masked, block)
             current_kind = kind
+            current_depth = depth
         block.append((index, line))
     _flush_block(masked, block)
     return masked

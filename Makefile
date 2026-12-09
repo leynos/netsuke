@@ -539,6 +539,7 @@ test-ci-scripts: ## Test the CI helper scripts under scripts/ci with pytest and 
 		scripts/tests/test_ci_support.py \
 		scripts/tests/test_ortho_config_guides.py \
 		scripts/tests/test_ortho_config_guide_rewrites.py \
+		scripts/tests/test_ortho_config_guide_block_boundaries.py \
 		scripts/tests/test_ortho_config_guides_links.py \
 		-c /dev/null --rootdir=. -p no:cacheprovider
 

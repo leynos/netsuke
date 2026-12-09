@@ -1,0 +1,128 @@
+"""Test code spans across line endings and Markdown block boundaries.
+
+A span may cross line endings within one block, but it must not pair across a
+heading, list item, block quote, thematic break, setext underline, HTML block,
+or a boundary nested inside a container. The cases cover known and unknown
+destinations so a masked link is caught both as a missed rewrite and as a
+missed diagnostic.
+"""
+
+import pathlib
+
+import pytest
+from ortho_config_guide_links import rewrite_links
+from ortho_config_guide_manifest import load_manifest
+from ortho_config_guide_model import GuideError
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def _rewrite(text: str) -> tuple[str, frozenset[int]]:
+    """Rewrite ``text`` using the first manifest guide."""
+    manifest = load_manifest(REPO_ROOT)
+    return rewrite_links(text, manifest.guides[0], manifest)
+
+
+def test_multiline_code_span_hides_a_known_destination() -> None:
+    """A link inside a multiline code span is not rewritten."""
+    text = "Example `code begins\n[dev](developers-guide.md)\ncode ends` after.\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the multiline span was rewritten"
+    assert not changed, "a code line was marked as changed"
+
+
+def test_multiline_code_span_hides_an_unknown_destination() -> None:
+    """An unknown link inside a multiline code span is not diagnosed."""
+    text = "Example `code begins\n[x](mystery.md)\ncode ends` after.\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the multiline span was rewritten"
+    assert not changed, "a code line was marked as changed"
+
+
+@pytest.mark.parametrize(
+    "interrupter",
+    [
+        "# [dev](developers-guide.md) `literal",
+        "> [dev](developers-guide.md) `literal",
+        "- [dev](developers-guide.md) `literal",
+    ],
+)
+def test_block_start_ends_a_code_span(interrupter: str) -> None:
+    """A link on a new Markdown block is rewritten, not hidden by a span."""
+    text = f"Unclosed `literal\n{interrupter}\n"
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "a block-boundary link was hidden by a span"
+    )
+    assert changed == {1}, "only the link line should change"
+
+
+@pytest.mark.parametrize(
+    "interrupter",
+    [
+        "# [x](mystery.md) `literal",
+        "> [x](mystery.md) `literal",
+        "- [x](mystery.md) `literal",
+    ],
+)
+def test_block_start_exposes_an_unknown_destination(interrupter: str) -> None:
+    """An unknown destination on a new Markdown block is diagnosed."""
+    text = f"Unclosed `literal\n{interrupter}\n"
+    with pytest.raises(GuideError, match=r"mystery\.md"):
+        _rewrite(text)
+
+
+def test_nested_heading_in_quote_ends_a_code_span() -> None:
+    """A heading inside a block quote hides no link from the next line."""
+    text = "> Unclosed `literal\n> # [dev](developers-guide.md) `literal\n"
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the nested heading link was hidden by a span"
+    )
+    assert changed == {1}, "only the heading line should change"
+
+
+def test_nested_heading_in_quote_exposes_an_unknown_destination() -> None:
+    """An unknown link in a quoted heading is diagnosed."""
+    text = "> Unclosed `literal\n> # [x](mystery.md) `literal\n"
+    with pytest.raises(GuideError, match=r"mystery\.md"):
+        _rewrite(text)
+
+
+def test_subsequent_ordered_item_ends_a_code_span() -> None:
+    """A later ordered-list item begins a new block."""
+    text = "1. Unclosed `literal\n2. [dev](developers-guide.md) `literal\n"
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the second item's link was hidden by a span"
+    )
+    assert changed == {1}, "only the second item should change"
+
+
+def test_subsequent_ordered_item_exposes_an_unknown_destination() -> None:
+    """An unknown link in a later ordered-list item is diagnosed."""
+    text = "1. Unclosed `literal\n2. [x](mystery.md) `literal\n"
+    with pytest.raises(GuideError, match=r"mystery\.md"):
+        _rewrite(text)
+
+
+def test_ordered_marker_other_than_one_does_not_interrupt_a_paragraph() -> None:
+    """A marker that cannot interrupt a paragraph leaves the span intact."""
+    text = "Unclosed `literal\n2. [dev](developers-guide.md) `literal\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the paragraph span was split at a non-item"
+    assert not changed, "a paragraph line was marked as changed"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "> code begins `literal\n> [dev](developers-guide.md)\n> code ends` after.\n",
+        "- code begins `literal\n  [dev](developers-guide.md)\n  code ends` after.\n",
+    ],
+)
+def test_span_crosses_wrapped_container_lines(text: str) -> None:
+    """A span may cross lines within one block quote or list item."""
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the container-aware span was rewritten"
+    assert not changed, "a container code line was marked as changed"

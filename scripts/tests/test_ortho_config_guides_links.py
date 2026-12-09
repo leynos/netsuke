@@ -188,6 +188,26 @@ def test_link_scanner_respects_block_boundaries(text: str) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "> Unclosed `literal\n> # [dev](developers-guide.md) `literal\n",
+        "1. Unclosed `literal\n2. [dev](developers-guide.md) `literal\n",
+    ],
+)
+def test_link_scanner_respects_nested_block_boundaries(text: str) -> None:
+    """A boundary nested in a quote or list item ends the span."""
+    assert link_targets(text) == ["developers-guide.md"], (
+        "a nested block-boundary link was masked"
+    )
+
+
+def test_link_scanner_keeps_a_span_across_a_non_interrupting_marker() -> None:
+    """An ordered marker other than one cannot interrupt a paragraph."""
+    text = "Unclosed `literal\n2. [dev](developers-guide.md) `literal\n"
+    assert link_targets(text) == [], "a paragraph span was split at a non-item"
+
+
 def test_link_scanner_handles_an_escaped_first_backtick() -> None:
     """A link inside a span opened by the second backtick is hidden."""
     text = "Example \\``[guide](./users-guide.md)` end.\n"
