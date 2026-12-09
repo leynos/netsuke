@@ -131,6 +131,23 @@ stderr: 2 lines matching [build-limits]
 [build-limits] prewarm_probe: waiting for a compile slot (154 ahead, 90s)
 ```
 
+The experiment's commands were:
+
+```plaintext
+probe=$HOME/.cache/kani-prewarm-provenance-1225
+mkdir -p "$probe/src"
+printf '[package]\nname = "prewarm-probe"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n' > "$probe/Cargo.toml"
+printf 'fn main() {}\n' > "$probe/src/main.rs"
+cd "$probe"
+timeout 240 cargo build >stdout.log 2>stderr.log
+grep -c '\[build-limits\]' stdout.log stderr.log
+```
+
+The earlier Nextest probe was `cargo nextest run` in a throwaway crate whose
+test spawned a child `cargo build`, drained that child's stderr, and appended
+matching lines to a record file; its profile used a 10 s slow timeout, as the
+`TERMINATING` line shows.
+
 The wait lines are written to the child's standard error, alongside Cargo's
 `Compiling` line. The observer pipes and drains both streams, so its parser
 sees the nested child's admission waits; no separate channel exists. The
@@ -427,6 +444,11 @@ that names starvation.
       and writes separately, and the test fixtures dropped their static tick
       counter. The missing counter, peak, status-removal, and
       seconds-since-artefact tests were added.
+- [x] (2026-12-09) The final architecture round made the environment read
+      fallible, removed the ambient heartbeat constructor and the test's static
+      instant, moved the parser into a sourced helper, split the Make test
+      module, and recorded the provenance commands and the 40-file count. The
+      heartbeat now writes a classified, flushed stderr line.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -569,6 +591,16 @@ that names starvation.
   one boundary. `record` keeps only the schema and classifier, persistence
   lives in `publish` with a publisher-owned sequence, and `summary` splits pure
   rendering from a supplied writer.
+- **The heartbeat is a flushed stderr line.** It carries the running
+  classification and counters every 60 s, independently of tracing and of the
+  record path, so a killed run leaves a visible secondary channel.
+- **The summary parser is a sourced helper.** `scripts/kani-prewarm-record.sh`
+  holds the record parser and validation; the summary script sources it, keeps
+  the rendering/classification/snapshot path, and both files stay under the
+  line limit.
+- **The record path read is fallible.** `record_path_from_env` returns
+  `Result<Option<_>>`; the prewarm propagates an environment-read failure
+  rather than silently disabling publication.
 - **The heartbeat uses the injected clock.** `Heartbeat::new` takes the
   monotonic clock from `ObserverConfig`, so production and tests share the same
   seam; the test fixtures use no static mutable tick counter.
@@ -582,7 +614,7 @@ that names starvation.
   build, and keeps a killed run's last record recent. The milestone text and
   this decision now agree.
 - **Accept the file-count overrun.** The tolerance said to stop above 16
-  non-ExecPlan files; the comparison reports 38. The original estimate predates
+  non-ExecPlan files; the comparison reports 40. The original estimate predates
   the Unit Architecture split and the required test layout, and the task packet
   requires a producer, consumer, Make harness, and boundary tests. The count is
   exceeded deliberately for the same reasons as the code-size tolerance; no
@@ -692,3 +724,7 @@ Revision, 2026-12-09 (twelfth). Records the Unit Architecture refactor:
 fallible sampling with one mapping boundary, the heartbeat's injected clock,
 persistence in `publish` with an owned sequence, split rendering and writing,
 no shared mutable test clock, and the added guarding tests.
+
+Revision, 2026-12-09 (thirteenth). Records the explicit environment-result, the
+classified stderr heartbeat, the sourced parser, the Make-test split, the
+provenance commands, and the 40-file disposition.

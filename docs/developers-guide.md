@@ -9887,8 +9887,9 @@ and the publisher, waits for the child, and builds the final record.
   `Compiling` markers, and counts oversized lines.
 - `config` gathers timing, paths, and the injected environment reader.
 - `failure` formats the retained output for a failed compile.
-- `heartbeat` traces the bounded liveness event through the injected
-  monotonic clock.
+- `heartbeat` writes a bounded, flushed stderr line every 60 s through the
+  injected monotonic clock. The line names the current classification and the
+  counters, and is emitted even when no record path is configured.
 - `publish` owns sampling orchestration, record construction, and atomic
   persistence, including the temporary-name sequence, and returns every
   publication error.
