@@ -68,8 +68,8 @@ fn noscript_dot_matches_the_escaped_renderer_output() -> Result<()> {
     DotRenderer::new()
         .render(&view, &mut dot)
         .context("render DOT")?;
-    let dot = String::from_utf8(dot).context("DOT is UTF-8")?;
-    let expected = super::escape::escape_text(&dot);
+    let dot_text = String::from_utf8(dot).context("DOT is UTF-8")?;
+    let expected = super::escape::escape_text(&dot_text);
     let html = render(None, &view)?;
     let start = html
         .find("<pre><code>\n")
