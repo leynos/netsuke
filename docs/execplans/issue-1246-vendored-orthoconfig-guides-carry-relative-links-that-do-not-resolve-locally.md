@@ -124,7 +124,12 @@ same upstream text with its own links rewritten.
   2-hour background cap killed the first monolithic `make test` while it
   compiled; the documented decomposition into `test-nextest` and `doctest`
   completed.
-- [ ] CodeRabbit review, draft PR, and merge.
+- [x] (2026-12-09 00:35Z) CodeRabbit review round 1 found two issues: a
+  Windows `core.autocrlf=true` checkout could convert the pristine imports and
+  fail their digests, and the fence scanner closed a block on any
+  same-character run rather than the CommonMark closing rule. Both are fixed,
+  with a four-backtick regression case; the affected Python gates pass again.
+- [ ] CodeRabbit re-review, draft PR, and merge.
 
 ## Surprises & discoveries
 
@@ -164,6 +169,12 @@ same upstream text with its own links rewritten.
   a heading in the target file. Every real input also preserves its prose word
   sequence (with destinations abstracted) and its fenced code blocks exactly;
   the new test asserts both.
+- Observation: CodeRabbit found that a Windows checkout with
+  `core.autocrlf=true` would convert the imports and fail the raw-byte digest,
+  and that the fence scanner ignored the opener length and trailing text.
+  Impact: a root `.gitattributes` marks the five imports and the generated
+  directory as `-text`, and the scanner now applies the CommonMark closing rule
+  with a regression case.
 
 ## Decision log
 
@@ -209,6 +220,16 @@ same upstream text with its own links rewritten.
   harness invokes `check-fmt` and `fmt` against a synthetic workspace whose
   purpose is to test the formatter sequence, not the guide inputs; the guide
   freshness check still runs in the real repository and in the pytest suite.
+- D10. Mark the pristine imports and the generated directory as `-text` in
+  `.gitattributes`. Rationale: the digests and the freshness comparison are
+  raw-byte contracts, and no checkout-time line-ending conversion may change
+  those bytes. Rejected: a line-ending-normalizing digest comparison, which
+  weakens the provenance guarantee and cannot tell a conversion from a content
+  change.
+- D11. Close a fenced block only under the CommonMark rule: the same fence
+  character, a run at least as long as the opener, and no trailing text.
+  Rationale: a shorter run inside a longer block is code, and treating it as a
+  close inverts fence parity for the rest of the file.
 
 ## Outcomes & retrospective
 
@@ -422,4 +443,5 @@ destinations abstracted) and fenced code blocks are identical.
 
 2026-12-09: recorded the completed gate evidence, the upstream URL and
 real-input preservation checks, the removal of the bespoke reflow, and the
-conditional guide guard required by the Markdown behavioural harness.
+conditional guide guard required by the Markdown behavioural harness. Added the
+first CodeRabbit round's CRLF and fence-closing fixes and their evidence.
