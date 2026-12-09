@@ -270,7 +270,7 @@ def test_python_quality_targets_run_the_pinned_local_commands() -> None:
         "lint-python": (
             "$(RUFF) check $(PYTHON_SOURCES)",
             "$(PYLINT) -j 0 $(PYLINT_TARGETS)",
-            "$(DF12_PYLINT) $(PYLINT_TARGETS)",
+            "$(DF12_PYLINT) -j $(DF12_PYLINT_JOBS) $(PYLINT_TARGETS)",
             "$(AMBRLEAKS) $(PYTHON_SOURCES)",
         ),
         "typecheck-python": (
