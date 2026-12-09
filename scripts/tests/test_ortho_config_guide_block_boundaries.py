@@ -126,3 +126,29 @@ def test_span_crosses_wrapped_container_lines(text: str) -> None:
     rewritten, changed = _rewrite(text)
     assert rewritten == text, "the container-aware span was rewritten"
     assert not changed, "a container code line was marked as changed"
+
+
+def test_lazy_quote_paragraph_hides_a_known_destination() -> None:
+    """A quoted paragraph continues on a line without a marker."""
+    text = "> Example `code begins\n[dev](developers-guide.md)\ncode ends` after.\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the lazily continued span was rewritten"
+    assert not changed, "a lazily continued line was marked as changed"
+
+
+def test_lazy_quote_paragraph_hides_an_unknown_destination() -> None:
+    """An unknown link in a lazily continued quote is not diagnosed."""
+    text = "> Example `code begins\n[x](mystery.md)\ncode ends` after.\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the lazily continued span was rewritten"
+    assert not changed, "a lazily continued line was marked as changed"
+
+
+def test_shallower_quote_marker_starts_a_new_block() -> None:
+    """An explicit shallower marker ends the nested quote's span."""
+    text = "> > Unclosed `literal\n> [dev](developers-guide.md) `literal\n"
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the outer quote link was hidden by the nested span"
+    )
+    assert changed == {1}, "only the outer quote line should change"
