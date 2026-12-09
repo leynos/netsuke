@@ -148,7 +148,15 @@ same upstream text with its own links rewritten.
 - [x] (2026-12-09 02:40Z) CodeRabbit round 5 found that a titled reference
   definition bypassed the rewriter and that the Windows skip was attached to
   the wrong test. Both are fixed, with a titled-definition regression.
-- [ ] CodeRabbit re-review, draft PR, and merge.
+- [x] (2026-12-09 03:20Z) The local `cs delta` reported introduced
+  duplication, threshold complexity in the path and formatter helpers, mean
+  complexity above the module ceiling, and nested conditionals in the link
+  pass. All were cleared by decomposition and parameterization; a fresh delta
+  reports no findings.
+- [x] (2026-12-09 03:30Z) Draft PR #1285 opened with the `Closes #1246`
+  summary and the Lody reference; hosted CI is running. The CodeRabbit CLI's
+  sixth round hit its review cap and is being retried.
+- [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
 
@@ -204,6 +212,12 @@ same upstream text with its own links rewritten.
   exists and the text is imported byte-for-byte; changing it would break the
   preservation contract for an upstream editorial concern. The finding is
   rejected and recorded here rather than edited into a generated copy.
+- Observation: CodeScene's delta found the new Python concentrated rather than
+  merely large: two helpers at the complexity threshold, a mean above the
+  module ceiling, duplicated validators and test bodies, and nested
+  conditionals in the link pass. Impact: decomposition, a rule tuple, and a
+  parameterized damaged-tree table cleared every finding without a suppression
+  or a threshold change.
 
 ## Decision log
 
@@ -283,6 +297,15 @@ same upstream text with its own links rewritten.
   definition destination. Rationale: otherwise a titled relative definition is
   copied unchanged and no error is raised, so a future import could publish an
   unresolved link.
+- D19. Clear CodeScene findings by decomposition and parameterization, never by
+  suppression or a threshold change. Rationale: the findings described real
+  concentration; splitting the path, formatter, comparison, and mode helpers
+  and table-driving the damaged-tree cases improved the design as well as the
+  metric.
+- D20. Drop the unused manifest `note` field. Rationale:
+  `docs/ortho-config/ README.md` already explains the v0.9 import adaptation,
+  and removing the optional-string helper eliminates a duplicated validator
+  pair.
 
 ## Outcomes & retrospective
 
@@ -500,5 +523,6 @@ conditional guide guard required by the Markdown behavioural harness. Added the
 first CodeRabbit round's CRLF and fence-closing fixes and their evidence, then
 the second and third rounds' formatter-override, path-traversal, UTF-8, and
 Windows-fixture fixes, the fourth round's nested-path and symlink-containment
-fixes, the fifth round's titled-reference and skip-placement fixes, and the
+fixes, the fifth round's titled-reference and skip-placement fixes, the
+CodeScene-driven decomposition and parameterization, the draft PR, and the
 rejected upstream-editorial finding.
