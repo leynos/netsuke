@@ -270,30 +270,6 @@ fn a_failure_without_waits_observes_no_progress() -> Result<()> {
     Ok(())
 }
 
-/// Require the summary to reject `record` as malformed.
-fn assert_malformed(record: &Value) -> Result<()> {
-    let text = summarise(&fixed(record, "100"))?;
-    ensure!(
-        text.contains("record=unavailable reason=malformed"),
-        "a record with an invalid field must be malformed, got: {text}"
-    );
-    Ok(())
-}
-
-#[test]
-fn a_wrong_schema_is_malformed() -> Result<()> {
-    let mut record = base_record();
-    set(&mut record, "schema", json!("netsuke.kani-prewarm/3"))?;
-    assert_malformed(&record)
-}
-
-#[test]
-fn a_quoted_number_is_malformed() -> Result<()> {
-    let mut record = base_record();
-    set(&mut record, "compiling_lines", json!("0"))?;
-    assert_malformed(&record)
-}
-
 #[test]
 fn a_missing_record_is_unavailable() -> Result<()> {
     let sandbox = Sandbox::new()?;

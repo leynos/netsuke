@@ -7,6 +7,7 @@
 
 use anyhow::{Context, Result, ensure};
 
+use rstest::rstest;
 use serde_json::{Value, json};
 
 use crate::{
@@ -29,17 +30,6 @@ fn assert_raw_malformed(text: &str) -> Result<()> {
         "a structurally invalid record must be malformed, got: {output}"
     );
     Ok(())
-}
-
-#[test]
-fn a_missing_member_separator_is_malformed() -> Result<()> {
-    let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
-    let broken = text.replacen("\",\n", "\"\n", 1);
-    ensure!(
-        broken != text,
-        "the fixture must contain a member separator"
-    );
-    assert_raw_malformed(&broken)
 }
 
 #[test]
@@ -70,39 +60,6 @@ fn a_launch_under_waits_observes_the_queue() -> Result<()> {
 /// Render the base record in the producer's pretty-printed shape.
 fn pretty_base() -> Result<String> {
     serde_json::to_string_pretty(&base_record()).context("render the fixture record")
-}
-
-#[test]
-fn members_out_of_order_are_malformed() -> Result<()> {
-    let text = pretty_base()?;
-    let broken = text.replace(
-        "  \"phase\": \"finished\",\n  \"outcome\": \"success\",",
-        "  \"outcome\": \"success\",\n  \"phase\": \"finished\",",
-    );
-    ensure!(
-        broken != text,
-        "the fixture must contain phase then outcome"
-    );
-    assert_raw_malformed(&broken)
-}
-
-#[test]
-fn a_duplicate_member_is_malformed() -> Result<()> {
-    let text = pretty_base()?;
-    let broken = text.replace("  \"pid\": 4242,\n", "  \"pid\": 4242,\n  \"pid\": 4242,\n");
-    ensure!(broken != text, "the fixture must contain the pid member");
-    assert_raw_malformed(&broken)
-}
-
-#[test]
-fn an_unknown_member_is_malformed() -> Result<()> {
-    let text = pretty_base()?;
-    let broken = text.replace(
-        "  \"schema\": \"netsuke.kani-prewarm/2\",\n",
-        "  \"schema\": \"netsuke.kani-prewarm/2\",\n  \"extra\": 1,\n",
-    );
-    ensure!(broken != text, "the fixture must open with schema");
-    assert_raw_malformed(&broken)
 }
 
 #[test]
@@ -179,30 +136,6 @@ fn an_invalid_clock_is_reported() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn a_missing_colon_is_malformed() -> Result<()> {
-    let text = pretty_base()?;
-    let broken = text.replace("  \"pid\": 4242,", "  \"pid\" 4242,");
-    ensure!(broken != text, "the fixture must contain the pid member");
-    assert_raw_malformed(&broken)
-}
-
-#[test]
-fn a_leading_zero_is_malformed() -> Result<()> {
-    let text = pretty_base()?;
-    let broken = text.replace("  \"pid\": 4242,", "  \"pid\": 04242,");
-    ensure!(broken != text, "the fixture must contain the pid member");
-    assert_raw_malformed(&broken)
-}
-
-#[test]
-fn an_out_of_range_number_is_malformed() -> Result<()> {
-    let text = pretty_base()?;
-    let broken = text.replace("  \"pid\": 4242,", "  \"pid\": 9999999999999999999,");
-    ensure!(broken != text, "the fixture must contain the pid member");
-    assert_raw_malformed(&broken)
-}
-
 /// Require a fake status command to supply the given snapshot fragments.
 fn assert_status_snapshot(command: &str, body: &str, expected: &[&str]) -> Result<()> {
     let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
@@ -243,4 +176,30 @@ fn a_failing_status_with_unterminated_output_is_reported() -> Result<()> {
             "status unavailable (exit 3)",
         ],
     )
+}
+
+#[rstest]
+#[case::missing_separator("\",\n", "\"\n")]
+#[case::wrong_schema(
+    "\"schema\": \"netsuke.kani-prewarm/2\"",
+    "\"schema\": \"netsuke.kani-prewarm/3\""
+)]
+#[case::quoted_number("\"compiling_lines\": 372", "\"compiling_lines\": \"372\"")]
+#[case::reordered(
+    "  \"phase\": \"finished\",\n  \"outcome\": \"success\",",
+    "  \"outcome\": \"success\",\n  \"phase\": \"finished\","
+)]
+#[case::duplicate("  \"pid\": 4242,", "  \"pid\": 4242,\n  \"pid\": 4242,")]
+#[case::unknown(
+    "  \"schema\": \"netsuke.kani-prewarm/2\",",
+    "  \"schema\": \"netsuke.kani-prewarm/2\",\n  \"extra\": 1,"
+)]
+#[case::missing_colon("  \"pid\": 4242,", "  \"pid\" 4242,")]
+#[case::leading_zero("  \"pid\": 4242,", "  \"pid\": 04242,")]
+#[case::out_of_range("  \"pid\": 4242,", "  \"pid\": 9999999999999999999,")]
+fn structurally_invalid_records_are_malformed(#[case] old: &str, #[case] new: &str) -> Result<()> {
+    let text = pretty_base()?;
+    let broken = text.replacen(old, new, 1);
+    ensure!(broken != text, "the fixture must contain {old:?}");
+    assert_raw_malformed(&broken)
 }

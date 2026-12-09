@@ -170,7 +170,9 @@ pub(super) fn evidence(
             observed: observed.files,
             completed: observed.completed,
             last_modified_seconds: observed.last_modified.and_then(to_unix_seconds),
-            complete: baseline.complete && observed.complete,
+            // A baseline completion predates the child, so the observed count
+            // cannot attribute it to this run.
+            complete: baseline.complete && observed.complete && baseline.completed == 0,
         },
         output_complete,
     }

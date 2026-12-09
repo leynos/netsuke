@@ -19,13 +19,13 @@ use camino::Utf8Path;
 use cap_std::{ambient_authority, fs_utf8::Dir};
 use serde_json::Value;
 
-#[cfg(unix)]
 use super::artefacts::ArtefactSample;
 use super::capture::Counters;
 #[cfg(unix)]
 use super::config::{RunIdentity, lock};
 #[cfg(unix)]
 use super::publish::RecordPublisher;
+use super::publish::evidence;
 use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext, publish};
 #[cfg(unix)]
 use super::run_observed;
@@ -257,6 +257,30 @@ fn an_overlong_line_marks_a_running_record_unknown() -> Result<()> {
     ensure!(
         snapshot.get("classification").and_then(Value::as_str) == Some("unknown"),
         "an overlong discarded line must make the running record unknown, got {snapshot}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_baseline_completion_is_ambiguous() -> Result<()> {
+    let baseline = ArtefactSample {
+        files: 1,
+        completed: 1,
+        last_modified: None,
+        complete: true,
+    };
+    let observed = ArtefactSample {
+        files: 2,
+        completed: 2,
+        last_modified: None,
+        complete: true,
+    };
+
+    let evidence = evidence(Counters::default(), baseline, observed, true);
+
+    ensure!(
+        !evidence.artefacts.complete,
+        "a completion already present at the baseline must make the sample ambiguous"
     );
     Ok(())
 }

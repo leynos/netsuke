@@ -306,6 +306,9 @@ resolve_now() {
 # Whether a value is a safe decimal Unix second for shell arithmetic.
 valid_seconds() {
     case "$1" in
+        '' | *[!0-9]*) return 1 ;;
+    esac
+    case "$1" in
         0 | [1-9][0-9]*) ;;
         *) return 1 ;;
     esac

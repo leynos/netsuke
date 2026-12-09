@@ -123,7 +123,17 @@ pub(super) fn snapshot_inputs(
     counters: &Mutex<Counters>,
     streams: &StreamState,
 ) -> (Counters, bool) {
+    snapshot_inputs_with(counters, streams, || {})
+}
+
+/// Snapshot with a hook between the counter read and the health read.
+pub(super) fn snapshot_inputs_with<F: FnOnce()>(
+    counters: &Mutex<Counters>,
+    streams: &StreamState,
+    between: F,
+) -> (Counters, bool) {
     let snapshot = *lock(counters);
+    between();
     let output_complete = streams.is_complete();
     (snapshot, output_complete)
 }
