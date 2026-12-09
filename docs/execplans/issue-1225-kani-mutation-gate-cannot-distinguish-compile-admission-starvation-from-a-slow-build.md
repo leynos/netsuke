@@ -21,11 +21,12 @@ After this work, the Kani prewarm publishes a versioned evidence record while
 it runs, and the Make target prints an admission summary after the first
 Nextest invocation even when Nextest kills the test at its 900 s allowance. The
 summary classifies the observed run as `already-warm`, `compiling`,
-`admission-starved`, `no-progress-observed`, or `unknown`, and prints only
-observed counts. A starved run therefore names admission as the cause; a run
-that made progress names compilation. The 900 s allowance, the 2,400 s sweep
-allowance, the Nextest configuration, all 30 mutation patches, and the
-100-minute CI ceiling are unchanged.
+`compiling-under-admission-queue`, `admission-starved`, `no-progress-observed`,
+or `unknown`, and prints only observed counts. A starved run therefore names
+admission as the observed context, not as a cause; a run with a completed
+artefact names compilation. The classification is observational. The 900 s
+allowance, the 2,400 s sweep allowance, the Nextest configuration, all 30
+mutation patches, and the 100-minute CI ceiling are unchanged.
 
 The gate's actual assertion - that every committed mutation patch compiles - is
 out of scope to change. The sweep keeps its current behaviour whenever
@@ -441,12 +442,14 @@ that names starvation.
   contributes admission evidence without inventing a depth.
 - **One flat record, one schema.** The record is flat JSON with one key per
   line, so the POSIX shell can validate it with `awk` rather than embedding a
-  JSON parser. A schema bump is required only when a key is removed or its
-  meaning changes.
-- **Incomplete evidence cannot say "no progress".** Artefact growth counts as
-  progress only when both samples are complete. An output stream that failed or
-  did not reach EOF also forces `unknown` when no positive progress was seen; a
-  `Compiling` line remains positive evidence regardless.
+  JSON parser. The parser requires the exact member order and commas, so
+  adding, removing, or redefining a key needs a schema bump and a parser update.
+- **Incomplete evidence cannot say "no progress".** Artefact completion counts
+  as progress only when the sample is complete. A stream that failed or did not
+  reach EOF, an oversized discarded line, or an ambiguous same-second artefact
+  forces `unknown` before any launch or absence classification. A completed
+  artefact remains positive evidence regardless; a `Compiling` line is launch
+  context, not completion.
 - **Inject the summary clock.** `KANI_PREWARM_NOW` is the staleness test seam;
   production uses `date`. A failed clock read is `unavailable reason=clock` so
   an abandoned record cannot be read as current evidence.
