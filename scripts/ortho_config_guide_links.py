@@ -10,9 +10,9 @@ import dataclasses
 import re
 
 from ortho_config_guide_code_spans import (
-    fence_step,
     mask_code_spans,
     mask_comments,
+    quoted_fence_step,
 )
 from ortho_config_guide_model import (
     Guide,
@@ -171,10 +171,10 @@ def _rewrite_document(
     state: _DocumentState, context: _RewriteContext
 ) -> frozenset[int]:
     """Rewrite every prose line and return the changed indexes."""
-    fence_run: str | None = None
+    open_fence: tuple[int, str] | None = None
     for index, raw in enumerate(state.lines):
         line = raw.rstrip("\n")
-        fence_run, is_code = fence_step(line, fence_run)
+        open_fence, _depth, _content, is_code = quoted_fence_step(line, open_fence)
         if not is_code and line.strip():
             _rewrite_index(state, index, raw, context)
     return frozenset(state.changed)

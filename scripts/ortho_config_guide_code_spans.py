@@ -164,6 +164,35 @@ def _split_quote(line: str) -> tuple[int, str]:
         rest = rest[match.end() :]
 
 
+type _OpenFence = tuple[int, str]
+
+
+def quoted_fence_step(
+    line: str, open_fence: _OpenFence | None
+) -> tuple[_OpenFence | None, int, str, bool]:
+    """Return the fence state after ``line`` with its quote depth and content.
+
+    The markers are stripped first so a fence that sits inside a block quote
+    is recognised. An open fence closes only on a line whose own
+    (marker-stripped) content is a closing run of the same character and
+    length, so other quoted content cannot end it.
+
+    Returns
+    -------
+    tuple[tuple[int, str] | None, int, str, bool]
+        The open fence (its depth and run) after the line, the quote depth, the
+        content beneath the markers, and whether the line is fenced code.
+    """
+    depth, content = _split_quote(line)
+    if open_fence is not None and depth == open_fence[0]:
+        run, _is_code = fence_step(content, open_fence[1])
+        return (None if run is None else open_fence), depth, content, True
+    match = FENCE_PATTERN.match(content)
+    if match is None:
+        return None, depth, content, False
+    return (depth, match.group("run")), depth, content, True
+
+
 def _content_kind(content: str) -> str:
     """Return ``leaf`` for a single-line block, otherwise ``paragraph``."""
     if any(pattern.match(content) is not None for pattern in _LEAF_PATTERNS):
@@ -233,12 +262,11 @@ def mask_code_spans(lines: list[str]) -> list[str]:
     """
     masked = list(lines)
     block: list[tuple[int, str]] = []
-    fence_run: str | None = None
+    open_fence: _OpenFence | None = None
     current_kind: str | None = None
     current_depth = 0
     for index, line in enumerate(lines):
-        fence_run, is_code = fence_step(line, fence_run)
-        depth, content = _split_quote(line)
+        open_fence, depth, content, is_code = quoted_fence_step(line, open_fence)
         if is_code or not content.strip():
             _flush_block(masked, block)
             current_kind = None

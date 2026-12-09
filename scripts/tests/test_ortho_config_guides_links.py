@@ -230,6 +230,18 @@ def test_link_scanner_splits_at_a_deeper_quote_marker() -> None:
     )
 
 
+def test_link_scanner_ignores_quoted_fences() -> None:
+    """A fenced block inside a quote hides its link."""
+    text = "> ~~~\n> [dev](developers-guide.md)\n> ~~~\n"
+    assert link_targets(text) == [], "a quoted fence link was scanned"
+
+
+def test_anchor_scanner_ignores_quoted_fences() -> None:
+    """A heading inside a quoted fence is not an anchor."""
+    text = "> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n"
+    assert anchors(text) == set(), "a quoted fence heading was anchored"
+
+
 def test_link_scanner_handles_an_escaped_first_backtick() -> None:
     """A link inside a span opened by the second backtick is hidden."""
     text = "Example \\``[guide](./users-guide.md)` end.\n"
