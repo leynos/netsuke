@@ -20,8 +20,9 @@
 # after 60s; terminate a test that has run for five warning periods (300s).
 #
 # This is the profile's own allowance, and it governs every test no override
-# matches. The Kani mutation gate has a separate profile so its long compile
-# budget cannot change the ordinary or coverage-suite limits.
+# matches. The Kani mutation gate and the wider exclusion check have separate
+# profiles so their long compile budgets cannot change the ordinary or
+# coverage-suite limits.
 slow-timeout = { period = "60s", terminate-after = 5 }
 
 [test-groups.nested-cargo-builds]
@@ -53,6 +54,15 @@ max-threads = 1
 # serialized child-Cargo group. The dedicated Kani profile below carries its
 # longer timeout; this default override only owns serialization and output.
 filter = 'test(/^compile_guard::every_patched_tree_compiles_under_denied_warnings($|::)/)'
+test-group = "nested-cargo-builds"
+success-output = "immediate"
+
+[[profile.default.overrides]]
+# Runs the ordinary compiler over poisoned scratch trees, so it belongs in
+# the serialized child-Cargo group. Its extended allowance lives in the
+# dedicated `mutation-selection` profile below, which is the only profile the
+# target that runs it selects; the default profile keeps its five periods.
+filter = 'test(/^the_wider_exclusion_guarantee_holds($|::)/)'
 test-group = "nested-cargo-builds"
 success-output = "immediate"
 
@@ -92,6 +102,26 @@ success-output = "immediate"
 # See "Windows temp-file fixture retries" in docs/developers-guide.md.
 filter = 'test(/^runner::process::configure::tests::build_configuration_preserves_argument_order($|::)/) | test(/^runner::process::configure::tests::build_configuration_terminates_multi_target_operands($|::)/) | test(/^runner::process::configure::tests::tool_configuration_preserves_argument_order($|::)/) | test(/^runner::process::configure::tests::temp_file_fixture_creates_a_real_file($|::)/)'
 success-output = "immediate"
+
+[profile.mutation-selection]
+# Used only by `make test-mutation-selection`, never by `make test` or the
+# coverage lanes. The wider exclusion check runs two cold `cargo check` probes
+# over disposable copies of this package's ordinary build; the check took
+# 466.20 s on the two-vCPU CI runner (run 48145020047), beyond the ordinary
+# 300 s allowance. Selecting the profile only from the dedicated target keeps
+# the ordinary, coverage, and Kani limits unchanged. The profile declares no
+# whole-run timeout: the test's own 900 s budget and its 960 s terminate-after
+# below bound it, and the worker's job timeout is the backstop.
+inherits = "default"
+slow-timeout = { period = "60s", terminate-after = 5 }
+
+[[profile.mutation-selection.overrides]]
+# The wider check's 900 s elapsed budget fails the test before this 16-period
+# (960 s) terminate-after allowance does.
+filter = 'test(/^the_wider_exclusion_guarantee_holds($|::)/)'
+test-group = "nested-cargo-builds"
+success-output = "immediate"
+slow-timeout = { period = "60s", terminate-after = 16 }
 
 [profile.ci]
 # The CI-only profile. It exists solely to carry the whole-run budget, and

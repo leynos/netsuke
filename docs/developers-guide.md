@@ -7362,11 +7362,11 @@ the whole `impl` would satisfy the first while destroying the second.
 `edge_id_for_output` and `target_for_output` are shared implementations after
 the #1198 consolidation: their former `cfg(kani)` halves were merged into
 `stored_output` and `edge_entry_for_output`, so all four remain ordinary logic
-the lane must keep mutating. This contract is deliberately narrower than the
-whole exclusion policy: it pins fourteen implementations in one mixed file. An
-`exclude-globs` entry naming some other file is checked for shape but not for
-its effect. The lost whole-set assertion and the wider behavioural guarantee
-are tracked by [#1240](https://github.com/leynos/netsuke/issues/1240).
+the lane must keep mutating. This contract pins fourteen implementations in one
+mixed file; it does not establish the whole exclusion policy. An
+`exclude-globs` entry naming another file, or a skip on another item, is
+outside its subject table and is covered by *The wider exclusion guarantee*
+below.
 
 Those relations, not a total and not a spelling, are the requirement. An
 unrelated mutation appearing elsewhere in the file changes nothing, so the
@@ -7386,6 +7386,126 @@ file-wide lane exclusion, and a name-wide `--exclude-re` — must each be
 rejected for *its own* reason. A crash, a missing tool, or malformed JSON is
 not evidence that over-exclusion was detected, so each control asserts the
 specific violation kind it expects.
+
+#### The wider exclusion guarantee
+
+The fourteen-subject contract answers "did the designated implementations keep
+their status?" The wider guarantee answers the question the lost whole-set
+assertion used to stand in for: "does any effective exclusion suppress a
+mutation the ordinary build can judge?"
+
+The guarantee is stated over three defined terms:
+
+- **Corpus.** The source files `cargo-mutants --list` enumerates for this
+  repository's root package from the repository root with the lane's feature
+  arguments: currently the `netsuke-build` package's `src/` tree. The scheduled
+  lane's changed-file window and a manual run's shards are deliberately not
+  part of the corpus. A scheduled run is a subset, and a guarantee over the
+  subset could be satisfied by an exclusion in a file that run did not touch.
+- **Effective configuration.** Every exclusion the lane actually applies: the
+  caller workflow's `exclude-globs`, the item attributes the pinned tool honours
+  (`mutants::skip`, whether direct or nested in `cfg_attr`), and any exclusion
+  arguments in `extra-args`. Feature arguments and corpus-narrowing arguments
+  are not exclusions.
+- **Ordinary build.** The `cargo test --all-features` build the lane judges
+  mutants with, using the pinned toolchain, the build-standard linker, and the
+  compiler wrapper: the library, binaries, examples, and test targets. Cargo
+  builds examples for a plain `cargo test`, so they are part of the build even
+  when no example target is named. The main probe checks that same target set
+  with `cargo check --locked --all-features --lib --bins --examples --tests`.
+  `make test` builds a superset with `--all-targets`; the narrower set is the
+  one that matches the runner cargo-mutants invokes. A source item this build
+  does not compile cannot change the outcome of any ordinary test, so a
+  mutation in it cannot be judged there.
+
+The guarantee: **every mutation the effective configuration suppresses lies in
+an item the ordinary build does not compile.** Equivalently, no exclusion
+suppresses an ordinary mutation opportunity. The evidence proves soundness, not
+completeness. An unexcluded item that the ordinary build does not compile
+remains visible as a survivor and is triaged by the mutation lane; the wider
+check does not require every unjudgeable item to be excluded.
+
+The observation is the pinned tool plus the ordinary compiler, and nothing else:
+
+1. Ask the pinned `cargo-mutants` for its own file corpus with
+   `--list-files`, and for the full inventory with `--list --json`.
+2. On a disposable copy, rename the `skip` token in every `mutants::skip` path
+   to a same-width token the tool does not recognize. A token is located
+   through its syntax span, so comments and strings are untouched. Renaming
+   rather than deleting keeps every byte offset and newline in place, which is
+   what lets the two inventories be subtracted by source coordinate.
+3. Enumerate the counterfactual inventory on that copy with the lane's
+   non-exclusion arguments, and the effective inventory on the working tree
+   with the lane's own arguments.
+4. Subtract the two multisets. A record in the effective inventory that the
+   counterfactual did not enumerate is an observation error: an exclusion can
+   remove a mutation, never add one.
+5. On a second disposable copy, replace the body of every item that lost a
+   mutation with a reference to a name that does not exist. The replacement
+   preserves the file's length and newline offsets.
+6. Run the ordinary compiler over the main copy. Success proves every main
+   suppressed item is absent from the ordinary build. A failure whose
+   diagnostic names one of the replaced items is a violation and carries the
+   file and the suppressed mutation's coordinates. A failure that names none of
+   them — a missing toolchain, an unrelated compile error, unparsable
+   diagnostics — is an observation error, never evidence of over-exclusion.
+7. Restore the main probe's files in the same disposable copy, poison only the
+   seeded exclusion's records, and run the compiler over the library target
+   set. That build must fail at the seeded file for its own reason. A success
+   means the seed proves nothing, and a failure that reaches no seeded item is
+   again an observation error. Reusing the copy lets the second run inherit the
+   first run's check artefacts instead of paying a second cold check.
+
+No part of this interprets `cfg`, models the tool's selection rules, or
+compares against a copy of the exclusion list. The syntax parse only maps the
+tool's reported span to the body that will be poisoned; it decides nothing
+about selection or compilation. The tool decides what is selected; the compiler
+decides what is compiled.
+
+The check also proves it can fail. It seeds one extra whole-file exclusion for
+the ordinary library module `src/ast/command_isolation.rs`, outside the
+fourteen designated implementations, and requires a separate library-target
+probe to report that file and a mutation coordinate. Keeping the seed in its
+own probe is what makes the main verdict independent: a seeded finding can
+neither mask an unrelated compiler failure nor stand in for a target the main
+build never reached. The seed is constructed inside the observation, not
+committed to the workflow, so the effective lane remains exactly what the
+workflow contract test checks.
+
+The whole observation shares one 900-second elapsed budget, including scratch
+copies, three inventory enumerations, two compiler probes, and cleanup. The
+budget is sized from measurement, not preference: the observation took its
+inventories and copies in about five seconds and then 466.20 s in the two
+compiler probes on the two-vCPU CI runner (run 48145020047). Nine hundred
+seconds leaves roughly 2× headroom. The test runs under the dedicated
+`mutation-selection` nextest profile, whose 960-second terminate-after
+allowance sits above the budget; no other profile selects it, so the ordinary,
+coverage, and Kani limits are unchanged. Every probe runs sequentially, each
+stream is capped at 64 MiB, and a timeout terminates the probe's process group
+on Unix, so compiler grandchildren cannot outlive it (elsewhere only the direct
+child is killed). The main probe uses the ordinary target set; the seeded probe
+uses the library target set alone. The compiler reuses the running test's
+absolute Cargo target directory and inherits `CARGO_HOME` and the compiler
+wrapper, so it does not create a second cache. `make test-mutation-selection`
+reuses Cargo's check artefacts only within check mode: Cargo does not reuse
+`cargo build` metadata for a `cargo check` unit. The target therefore prewarms
+that directory with the same target set and flags before starting nextest. The
+probe's copy is a different package path, so it rebuilds the package's own
+units, but the dependency graph's check artefacts are already there. The check
+runs inside `make test-mutation-selection`, which the existing
+`mutation-selection` CI job already runs; no workflow resource limit or
+schedule changes. The compiler probes live in an `#[ignore]`d test selected
+only by that target, so the default suite still starts no child Cargo build, as
+ADR-0059 requires.
+
+Two configurations are refused rather than guessed: a `.cargo/mutants.toml`,
+which could carry exclusions the observation does not neutralize, and an
+exclusion argument in `extra-args` that the counterfactual cannot strip. Each
+refusal is a setup error: the check says it cannot classify the configuration
+rather than passing on it. A suppressed item nested inside another (a constant
+declared in a function, for example) is refused as unclassified: poisoning both
+bodies would overwrite one, and the outer item's compile status does not decide
+a nested item carrying its own `cfg`.
 
 The version is pinned in
 [`tools/cargo-mutants/VERSION`](../tools/cargo-mutants/VERSION), and the target
@@ -7408,9 +7528,10 @@ mutant with real harness verification and negative controls; that does not
 exist here, and this boundary records its absence rather than papering over it.
 
 `--list` enumerates without compiling or running a mutant, which is what makes
-the check cheap. It therefore says nothing about whether a mutant is *killed*,
-and nothing about any proof; those remain the mutation lane's and the proof
-lane's business respectively.
+the inventory comparison cheap; the wider check adds two compiler probes over
+poisoned copies, bounded as described above. `--list` itself says nothing about
+whether a mutant is *killed*, and nothing about any proof; those remain the
+mutation lane's and the proof lane's business respectively.
 
 The caller does not set `extra-crate-dirs`, the input reserved for crate
 directories outside the Cargo workspace. Netsuke is the only publishable crate,
@@ -7441,7 +7562,8 @@ validates:
 - `exclude-globs` is checked for shape rather than pinned: each entry must be
   one literal, repository-relative `.rs` path, while
   `make test-mutation-selection` observes the lane's actual selection for the
-  fourteen designated implementations in `src/ir/graph/mod.rs`;
+  fourteen designated implementations in `src/ir/graph/mod.rs` and, separately,
+  the wider guarantee over the whole package;
 - that `setup-commands` block also records how the worker resolves its
   linker: `cargo -Zunstable-options config get target` shows the configuration
   the worker discovered, `test -x .cargo/mold-linker` shows the wrapper the
@@ -9756,14 +9878,24 @@ and the failure names nextest's cap rather than the patch that was slow. The
 without a compiler diagnostic, and the prewarm alone was measured at 762.60 s
 on a local host carrying 149+ queued `rustc` requests at load 22 on 6 cores.
 That is evidence for allowing more time, not a stable runtime prediction. Every
-other test uses the 300 s default, because ADR-0059 moved the compiler work
-that once needed 900 s out of the suite.
+test that runs under the default or coverage profile uses the 300 s default,
+because ADR-0059 moved the compiler work that once needed 900 s out of the
+suite; the two dedicated profiles above are the exceptions.
 
 The Kani profile gives the sweep 2,400 s, the prewarm 900 s, and each
 invocation a whole-run cap of 2,520 s: the cap exceeds the largest per-test
 allowance by the default 70-second termination window plus a 50-second margin.
 The ordinary and coverage profiles retain their 300 s per-test allowance and
 the coverage CI run remains 960 s.
+
+The wider exclusion check's allowance lives in the dedicated
+`mutation-selection` profile, which only `make test-mutation-selection`
+selects. Two cold compiler probes over disposable copies of the ordinary build
+measured 466.20 s on the two-vCPU CI runner (run 48145020047), beyond the 300 s
+default, so the test gets sixteen 60-second periods (960 s) and its own 900 s
+elapsed budget. The profile declares no whole-run cap; the worker's 30-minute
+job timeout is the backstop. No other profile selects it, so the ordinary,
+coverage, and Kani limits are unchanged.
 
 The hosted run spent 824 s before nextest started the mutation test and 7 s
 finalizing. The gate runs two nextest invocations, so the ceiling has to
@@ -12233,7 +12365,7 @@ tree therefore binds the shared definition itself:
   through the help-target builder, lint-result documents through the check
   builder, and schema-admission documents through the schema-admission builder.
 - `tests/cli_tests/shells_startup/support.rs` calls
-  `generator_version::redact_generator_version` from `normalised`.
+  `generator_version::redact_generator_version` from `normalized`.
 
 Text catalogue snapshots must continue to use the unfiltered
 `snapshot_settings("help_targets")` builder.

@@ -835,10 +835,10 @@ jobs:
     # an exclusion, which is a pre-merge question.
     #
     # `cargo mutants --list` enumerates without compiling or running a mutant,
-    # so the job is cheap: the run itself takes seconds once the test binary is
-    # built. The binary is the expensive part, which is why the job builds it
-    # rather than adding the contract to `make test`'s lanes, which do not
-    # install the tool.
+    # so the inventory comparison is cheap; the wider guarantee then runs two
+    # bounded compiler probes over poisoned scratch copies. The test binary is
+    # the expensive part, which is why the job builds it rather than adding
+    # the contract to `make test`'s lanes, which do not install the tool.
     #
     # The fork arm falls back to a GitHub-hosted runner, the same rule the
     # other lanes use; the assignment expression is kept at one indent for the
