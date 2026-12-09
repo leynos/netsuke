@@ -67,10 +67,13 @@ snapshot() {
         command -v "$status_cmd" >/dev/null 2>&1; then
         {
             timeout 5 "$status_cmd" 2>&1
-            printf '__kani_status__%s\n' "$?"
+            printf '\n__kani_status__%s\n' "$?"
         } | awk -v prefix="$PROGRAM" '
             /^__kani_status__/ {
                 status = substr($0, 16)
+                next
+            }
+            /^$/ {
                 next
             }
             members < 5 {
@@ -291,13 +294,22 @@ parse_record() {
 # as current evidence.
 resolve_now() {
     if [ -n "${KANI_PREWARM_NOW:-}" ]; then
-        case "$KANI_PREWARM_NOW" in
-            *[!0-9]*) return 1 ;;
-        esac
+        valid_seconds "$KANI_PREWARM_NOW" || return 1
         printf '%s\n' "$KANI_PREWARM_NOW"
         return 0
     fi
-    date +%s 2>/dev/null || return 1
+    now=$(date +%s 2>/dev/null) || return 1
+    valid_seconds "$now" || return 1
+    printf '%s\n' "$now"
+}
+
+# Whether a value is a safe decimal Unix second for shell arithmetic.
+valid_seconds() {
+    case "$1" in
+        0 | [1-9][0-9]*) ;;
+        *) return 1 ;;
+    esac
+    [ "${#1}" -le 18 ]
 }
 
 # Apply the effective-classification policy to the parsed record.

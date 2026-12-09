@@ -129,8 +129,8 @@ fn an_overlong_raw_value_is_malformed() -> Result<()> {
     assert_raw_malformed(&broken)
 }
 
-#[test]
-fn a_future_update_is_stale() -> Result<()> {
+/// A running record with no progress and no admission waits.
+fn running_record() -> Result<Value> {
     let mut record = base_record();
     set(&mut record, "phase", json!("running"))?;
     set(&mut record, "outcome", Value::Null)?;
@@ -140,6 +140,12 @@ fn a_future_update_is_stale() -> Result<()> {
     set(&mut record, "artefacts_observed", json!(0))?;
     set(&mut record, "artefacts_completed", json!(0))?;
     set(&mut record, "seconds_since_last_artefact", Value::Null)?;
+    Ok(record)
+}
+
+#[test]
+fn a_future_update_is_stale() -> Result<()> {
+    let mut record = running_record()?;
     set(&mut record, "updated_unix_seconds", json!(FIXED_NOW + 10))?;
 
     let text = summarise(&fixed(&record, "100"))?;
@@ -147,6 +153,55 @@ fn a_future_update_is_stale() -> Result<()> {
     ensure!(
         text.contains("record=unavailable reason=stale"),
         "a future update must be stale, got: {text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_invalid_clock_is_reported() -> Result<()> {
+    let text = serde_json::to_string_pretty(&running_record()?).context("render fixture")?;
+    let (sandbox, path) = sandbox_with_record(&text)?;
+
+    let output = run_summary(
+        &sandbox,
+        &Invocation {
+            record: &path,
+            status: "100",
+            now: Some("08"),
+            status_cmd: None,
+        },
+    )?;
+
+    ensure!(
+        output.contains("record=unavailable reason=clock"),
+        "an invalid clock must be reported, got: {output}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_failing_status_with_unterminated_output_is_reported() -> Result<()> {
+    let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
+    let (sandbox, path) = sandbox_with_record(&text)?;
+    sandbox.write_fake(&sandbox.bin(), "partial-status", "printf 'partial'; exit 3")?;
+
+    let output = run_summary(
+        &sandbox,
+        &Invocation {
+            record: &path,
+            status: "0",
+            now: Some(FIXED_NOW_TEXT),
+            status_cmd: Some("partial-status"),
+        },
+    )?;
+
+    ensure!(
+        output.contains("build-limits[summary-time] partial"),
+        "the unterminated output must be retained, got: {output}"
+    );
+    ensure!(
+        output.contains("status unavailable (exit 3)"),
+        "the exit status must survive unterminated output, got: {output}"
     );
     Ok(())
 }
@@ -175,11 +230,11 @@ fn an_out_of_range_number_is_malformed() -> Result<()> {
     assert_raw_malformed(&broken)
 }
 
-#[test]
-fn a_failing_status_command_is_reported() -> Result<()> {
+/// Require a fake status command to supply the given snapshot fragments.
+fn assert_status_snapshot(command: &str, body: &str, expected: &[&str]) -> Result<()> {
     let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
     let (sandbox, path) = sandbox_with_record(&text)?;
-    sandbox.write_fake(&sandbox.bin(), "failing-status", "exit 3")?;
+    sandbox.write_fake(&sandbox.bin(), command, body)?;
 
     let output = run_summary(
         &sandbox,
@@ -187,13 +242,32 @@ fn a_failing_status_command_is_reported() -> Result<()> {
             record: &path,
             status: "0",
             now: Some(FIXED_NOW_TEXT),
-            status_cmd: Some("failing-status"),
+            status_cmd: Some(command),
         },
     )?;
 
-    ensure!(
-        output.contains("build-limits[summary-time] status unavailable (exit 3)"),
-        "a failing status command must be reported, got: {output}"
-    );
+    for fragment in expected {
+        ensure!(
+            output.contains(fragment),
+            "the snapshot must contain {fragment:?}, got: {output}"
+        );
+    }
     Ok(())
+}
+
+#[test]
+fn a_failing_status_command_is_reported() -> Result<()> {
+    assert_status_snapshot("failing-status", "exit 3", &["status unavailable (exit 3)"])
+}
+
+#[test]
+fn a_failing_status_with_unterminated_output_is_reported() -> Result<()> {
+    assert_status_snapshot(
+        "partial-status",
+        "printf 'partial'; exit 3",
+        &[
+            "build-limits[summary-time] partial",
+            "status unavailable (exit 3)",
+        ],
+    )
 }

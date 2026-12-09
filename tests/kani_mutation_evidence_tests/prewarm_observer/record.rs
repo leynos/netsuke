@@ -191,13 +191,14 @@ pub(super) const fn classify(
 /// Classify a run with no successful outcome: running or finished failed.
 ///
 /// A completed artefact wins, because it cannot be explained by a starved
-/// queue. A `Compiling` line is launch evidence, not completion: with no
-/// completed artefact it is `compiling-under-admission-queue` when waits were
-/// seen and `unknown` otherwise. Only after those branches does incomplete
-/// evidence force `unknown`; starvation needs complete artefacts, complete
-/// output, no discarded line, and at least one observed admission wait. A
-/// stream that failed or did not reach EOF, or an overlong line that was
-/// discarded, could have hidden the completion that would refute starvation.
+/// queue. Incomplete evidence forces `unknown` before any launch or absence
+/// branch: a stream that failed or did not reach EOF, an overlong discarded
+/// line, or an ambiguous artefact could have hidden the completion that would
+/// refute the classification. With reliable absence, a `Compiling` line is
+/// launch evidence, not completion: it is
+/// `compiling-under-admission-queue` when waits were seen and `unknown`
+/// otherwise. Starvation needs reliable absence and at least one observed
+/// admission wait.
 const fn classify_unfinished(evidence: &Evidence) -> Classification {
     if evidence.shows_progress() {
         return Classification::Compiling;

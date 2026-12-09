@@ -8,8 +8,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
 
-use super::capture::Counters;
+use super::capture::{Counters, MAX_LINE_BYTES};
+use super::config::lock;
 use super::heartbeat::Heartbeat;
+use super::readers::StreamState;
+use super::schedule::snapshot_inputs;
 
 #[test]
 fn a_heartbeat_is_due_at_its_interval() -> Result<()> {
@@ -29,6 +32,29 @@ fn a_heartbeat_is_due_at_its_interval() -> Result<()> {
     ensure!(
         !heartbeat.is_due(start + Duration::from_secs(61)),
         "emitting must restart the cadence"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_stream_gap_is_captured_after_the_counters() -> Result<()> {
+    let counters = Mutex::new(Counters {
+        admission_wait_events: 3,
+        ..Counters::default()
+    });
+    let streams = StreamState::new();
+    let oversized = vec![b'x'; MAX_LINE_BYTES.saturating_add(1)];
+    lock(&streams.stderr).absorb(&oversized, |_| {});
+
+    let (snapshot, complete) = snapshot_inputs(&counters, &streams);
+
+    ensure!(
+        snapshot.admission_wait_events == 3,
+        "the counter snapshot must be preserved"
+    );
+    ensure!(
+        !complete,
+        "a stream gap after the counters must make the snapshot incomplete"
     );
     Ok(())
 }

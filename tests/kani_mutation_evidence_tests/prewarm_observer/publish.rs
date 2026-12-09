@@ -66,11 +66,7 @@ impl RecordPublisher {
     ///
     /// Returns an error when the clock cannot be read or when the atomic
     /// replacement fails. The previous record, if any, stays intact.
-    pub(super) fn publish_running(
-        &self,
-        counters: &Mutex<Counters>,
-        output_complete: bool,
-    ) -> Result<()> {
+    pub(super) fn publish_running(&self, counters: Counters, output_complete: bool) -> Result<()> {
         let Some(path) = self.record_path.as_deref() else {
             return Ok(());
         };

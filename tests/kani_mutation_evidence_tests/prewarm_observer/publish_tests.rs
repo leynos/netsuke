@@ -23,7 +23,7 @@ use serde_json::Value;
 use super::artefacts::ArtefactSample;
 use super::capture::Counters;
 #[cfg(unix)]
-use super::config::RunIdentity;
+use super::config::{RunIdentity, lock};
 #[cfg(unix)]
 use super::publish::RecordPublisher;
 use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext, publish};
@@ -173,7 +173,7 @@ fn a_running_publication_returns_its_failure() -> Result<()> {
     let publisher = RecordPublisher::new(&config, baseline, identity);
 
     ensure!(
-        publisher.publish_running(&counters, true).is_err(),
+        publisher.publish_running(*lock(&counters), true).is_err(),
         "a record path whose parent is absent must return the publication error"
     );
     Ok(())

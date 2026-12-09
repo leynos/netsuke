@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use super::artefacts::ArtefactSample;
 use super::capture::Counters;
-use super::config::{ObserverConfig, RunIdentity};
+use super::config::{ObserverConfig, RunIdentity, lock};
 use super::heartbeat::Heartbeat;
 use super::publish::RecordPublisher;
 use super::readers::StreamState;
@@ -102,11 +102,8 @@ struct PublishState {
 impl PublishState {
     /// Publish one running record, reporting a failure without stopping.
     fn publish_running(&self) {
-        let output_complete = self.streams.is_complete();
-        if let Err(error) = self
-            .publisher
-            .publish_running(&self.counters, output_complete)
-        {
+        let (counters, output_complete) = snapshot_inputs(&self.counters, &self.streams);
+        if let Err(error) = self.publisher.publish_running(counters, output_complete) {
             tracing::warn!(
                 failure_kind = "record_publication",
                 error = %error,
@@ -114,6 +111,21 @@ impl PublishState {
             );
         }
     }
+}
+
+/// Snapshot the counters first and then the stream health.
+///
+/// Reading the health last means a gap that appears between the two reads is
+/// observed, so the record cannot combine stale healthy state with newer
+/// counters.
+#[must_use]
+pub(super) fn snapshot_inputs(
+    counters: &Mutex<Counters>,
+    streams: &StreamState,
+) -> (Counters, bool) {
+    let counters = *lock(counters);
+    let output_complete = streams.is_complete();
+    (counters, output_complete)
 }
 
 /// Publish running records until the observer stops the loop.
