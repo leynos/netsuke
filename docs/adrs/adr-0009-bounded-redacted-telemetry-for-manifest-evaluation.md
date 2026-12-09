@@ -280,9 +280,9 @@ as a same-named global function
 
 At this revision the split is reproducible. Registering the called macro before
 the calling macro leaves the calling body on the imported binding: a plain call
-and a call block both render correctly, and only the template-render counter
-moves. Registering the called macro after the calling macro sends the body
-through the global callback: a plain call succeeds and increments
+and a call block both render correctly, and that direct call emits no
+invocation metric. Registering the called macro after the calling macro sends
+the body through the global callback: a plain call succeeds and increments
 `netsuke_manifest_macro_invocations_total`, while a call block fails with
 `InvalidOperation`. `make_macro_fn` annotates that failure with the localized
 definition-order hint and keeps the engine's "cannot call this macro. template
@@ -295,7 +295,9 @@ differs from the active state's `id`
 `make_macro_fn` renders the called macro's defining template into a fresh
 captured state, so a `caller` value created by the outer render belongs to a
 different state and fails that check when the invoked macro evaluates
-`caller()`. A plain call carries no caller value and is not affected.
+`caller()`. A plain call is unaffected only when it does not pass a state-bound
+macro value; forwarding one, such as a `caller` macro value, lets the callee
+invoke it in the fresh state and fail the same check.
 
 The rejected alternative at lines 136–140 assumes the metrics can answer
 whether a render's macro imports ran or fell back to compiled-expression
