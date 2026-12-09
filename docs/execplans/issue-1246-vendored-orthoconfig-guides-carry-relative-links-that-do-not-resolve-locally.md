@@ -179,6 +179,12 @@ same upstream text with its own links rewritten.
   matching run still closes. Escape handling now applies to opener selection
   only, with known and unknown destinations inside a span whose closer follows
   a backslash.
+- [x] (2026-12-09 05:50Z) The final edge case was an escaped first backtick in
+  an adjacent run: the backslash escapes one backtick, and the rest still open
+  a span. The opener adjustment now drops only the escaped character, with
+  known and unknown destination regressions. The independent Markdown oracle
+  moved to `scripts/ortho_config_guide_markdown_test_support.py` to keep the
+  links test under the line ceiling.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -356,6 +362,15 @@ same upstream text with its own links rewritten.
 - D27. Do not exclude escaped-looking runs when selecting a closer. Rationale:
   backslashes are literal inside a code span, so a matching run still closes
   the span; filtering it would expose the span's content to rewriting.
+- D28. When the first backtick of an adjacent run is escaped, drop only that
+  character and treat the rest as the opener. Rationale: one backslash escapes
+  one character, so a `\`` sequence followed by another backtick still opens a
+  span at the second backtick.
+- D29. Keep the independent Markdown oracle in
+  `scripts/ortho_config_guide_markdown_test_support.py`. Rationale: the links
+  test exceeded the 400-line ceiling, and `scripts` is already on ty's search
+  path; placing it in `scripts/tests` would shadow the workflow-contract
+  `conftest` during typecheck.
 
 ## Outcomes & retrospective
 
@@ -576,5 +591,5 @@ Windows-fixture fixes, the fourth round's nested-path and symlink-containment
 fixes, the fifth round's titled-reference and skip-placement fixes, the
 CodeScene-driven decomposition and parameterization, the assessment rounds'
 byte-comparison, escaped-title, fenced-anchor, multi-backtick, Windows-path,
-escaped-opener, and escaped-closer fixes, the draft PR, and the rejected
-upstream-editorial finding.
+escaped-opener, escaped-closer, and escaped-first-backtick fixes, the shared
+Markdown oracle, the draft PR, and the rejected upstream-editorial finding.
