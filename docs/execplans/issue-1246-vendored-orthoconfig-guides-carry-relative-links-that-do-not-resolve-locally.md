@@ -115,7 +115,16 @@ same upstream text with its own links rewritten.
 - [x] (2026-12-08 11:15Z) `EP-M2` Five generated copies and the directory
   README committed; `docs/contents.md` and `docs/developers-guide.md` route to
   the generated copies.
-- [ ] `EP-M3` Full gates green, CodeRabbit reviewed, draft PR opened and merged.
+- [x] (2026-12-09 00:14Z) `EP-M3` Deterministic gates green on HEAD
+  `711101dc0`: `make check-fmt`, `make lint` (Clippy, Whitaker, Python, and
+  GitHub Actions), `make doc-coverage` (98.44%), `make test-nextest` (7582
+  passed, 15 skipped), `make doctest`, `make markdownlint`,
+  `make test-ci-scripts` (141 passed), `make typecheck-python`,
+  `make test-workflow-contracts` (70 passed), and `make nixie`. The host's
+  2-hour background cap killed the first monolithic `make test` while it
+  compiled; the documented decomposition into `test-nextest` and `doctest`
+  completed.
+- [ ] CodeRabbit review, draft PR, and merge.
 
 ## Surprises & discoveries
 
@@ -140,6 +149,21 @@ same upstream text with its own links rewritten.
   stages its raw output and runs the repository-pinned `mdtablefix` over it
   instead of reimplementing the formatter; generation therefore requires
   `mdtablefix` 0.6.0 or later, which `check-fmt` already requires.
+- Observation: once the pinned formatter owned wrapping, the bespoke spill
+  reflow was dead weight. Removing it left the committed copies byte-identical
+  (`make check-ortho-config-guides` still reports them current) and removed a
+  second, divergent definition of line breaking.
+- Observation: the Markdown behavioural harness runs `make check-fmt` and
+  `make fmt` with `-f` against a synthetic workspace containing only fake
+  formatters. A hard guide-check prerequisite made six `check-fmt` tests fail
+  before their formatters ran. Impact: both guards now run only when
+  `docs/ortho-config/provenance.json` exists; the real worktree verifies the
+  guides, and the synthetic workspace skips inputs it does not contain.
+- Observation: all 14 unique upstream URLs in the generated copies resolve to
+  a `blob` or `tree` object at their pinned commit, and every fragment matches
+  a heading in the target file. Every real input also preserves its prose word
+  sequence (with destinations abstracted) and its fenced code blocks exactly;
+  the new test asserts both.
 
 ## Decision log
 
@@ -172,6 +196,19 @@ same upstream text with its own links rewritten.
   format it, and only then move it into place. Rationale: a formatter failure
   leaves the tracked tree untouched, and the same-filesystem move keeps the
   replacement atomic.
+- D7. Delete the bespoke paragraph reflow and keep only destination rewriting
+  plus note insertion. Rationale: `mdtablefix` is the committed formatter
+  contract, the generated output is unchanged, and a second wrapper can only
+  diverge. Rejected: maintaining two formatters.
+- D8. Bound the formatter subprocess with a 300-second deadline and translate
+  read, staging, and write `OSError`s into `GuideError`. Rationale: a hung
+  formatter must not hold a gate open indefinitely, and a filesystem failure
+  should report as a guide diagnostic rather than a traceback.
+- D9. Run the guide guard in the real worktree only, detected by the presence
+  of `docs/ortho-config/provenance.json`. Rationale: the Markdown behavioural
+  harness invokes `check-fmt` and `fmt` against a synthetic workspace whose
+  purpose is to test the formatter sequence, not the guide inputs; the guide
+  freshness check still runs in the real repository and in the pytest suite.
 
 ## Outcomes & retrospective
 
@@ -349,3 +386,40 @@ b5331aa6cfcc07b3dcd188c620db98d0a1a1f13b0c8ef96d88913d701bca25bf  docs/ortho-con
 b19d19d05c644829585e5e78f7972d7d68487ff35501695890ea4fddad5f98da  docs/ortho-config-v0-11-0-migration-guide.md
 1df1d8a62835f0208af65ea88121fb4c6a8a2c174bfe1e8a679077a9d77447e1  docs/ortho-config-v0-12-0-migration-guide.md
 ```
+
+Generated copy digests:
+
+```plaintext
+7ed0fe906d174c4dca76f46153d342c1266a25e0c9fe8120ae85e8c054e9eb2b  docs/ortho-config/users-guide.md
+6de1a46d8e1f576dbfc322b17440a029df24272a39b5a557bd5b0d911f50e942  docs/ortho-config/v0-9-0-migration-guide.md
+80dae9b63a89d3f7598a56d4d2fee945efca0d59630fd4d66530c325f896c169  docs/ortho-config/v0-10-0-migration-guide.md
+4b0abc7129b41f27531c689569f4051d6ebf7d6a426823407a3a4176c6713453  docs/ortho-config/v0-11-0-migration-guide.md
+cc3c526882b12cac03904fe45f50d0a29822628f1b788add8b53a589e958f172  docs/ortho-config/v0-12-0-migration-guide.md
+```
+
+Gate evidence (logs under `/tmp`):
+
+```plaintext
+check-fmt                     check-fmt-issue-1246-final3.out        exit 0
+lint                          lint-issue-1246-final.out             exit 0
+doc-coverage                  doc-coverage-issue-1246-final2.out    exit 0 (98.44% >= 80%)
+test-nextest                  test-nextest-issue-1246-final3.out    7582 passed, 15 skipped, exit 0
+doctest                       doctest-issue-1246-final.out          exit 0
+markdownlint                  markdownlint-issue-1246-final2.out    exit 0
+test-ci-scripts               test-ci-scripts-issue-1246-final3.out 141 passed, exit 0
+typecheck-python              typecheck-python-issue-1246-final2.out exit 0
+test-workflow-contracts       test-workflow-contracts-issue-1246.out 70 passed, exit 0
+nixie                         nixie-issue-1246.out                  exit 0
+```
+
+Upstream verification: 14 unique `blob` or `tree` URLs checked against
+`git cat-file` and `git show` at the pinned commits; every object exists and
+every fragment matches a heading. Real-input preservation: for all five
+pristine imports, the generated copy's prose word sequence (with link
+destinations abstracted) and fenced code blocks are identical.
+
+## Revision note
+
+2026-12-09: recorded the completed gate evidence, the upstream URL and
+real-input preservation checks, the removal of the bespoke reflow, and the
+conditional guide guard required by the Markdown behavioural harness.
