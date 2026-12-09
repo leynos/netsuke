@@ -368,6 +368,11 @@ that names starvation.
       tests cover reordered, duplicate, unknown, and overlong members and a
       future update, the failure text's truncation notice is tested, and the
       developers' guide documents the observer units and seams.
+- [x] (2026-12-09) The launch property failed on an incomplete artefact sample
+      that still counted completed files: the classifier correctly refuses to
+      treat unverified completion as progress. The property now requires a
+      complete sample with at least one completed file, and the failing seed
+      is saved as a proptest regression.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
