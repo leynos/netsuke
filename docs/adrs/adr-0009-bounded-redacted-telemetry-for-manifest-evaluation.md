@@ -261,11 +261,16 @@ as a same-named global function
   to it directly. A macro body is compiled in its own template, which imports
   no sibling manifest macro, so a call from that body to a manifest macro
   imported later in the prelude also resolves to this global callback. The
-  7.1.3 characterization work pins that route as
-  `argument_shapes::a_later_import_is_reached_through_the_global` and records
-  the engine findings in `ADR-0090`; neither document is present in this
-  revision. [Roadmap item 7.1.3](../roadmap.md#71-seams-and-loader-options) is
-  the spike that produced them.
+  characterization suite pins that route as
+  `binding_order::a_later_import_is_reached_through_the_global` in
+  [`binding_order.rs`](../../src/manifest/tests/macros/binding_order.rs), and
+  [ADR-0092](adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md)
+  records the definition-order limitation. ADR-0092 notes that the `ADR-0090`
+  identifier named by the 7.1.3 work remains on its unmerged branch and is
+  absent from this revision.
+  [Roadmap item 7.1.3](../roadmap.md#71-seams-and-loader-options) is the spike
+  that raised the limitation, and roadmap 7.1.5 defers order-independent
+  binding.
 
 At this revision the split is reproducible. Registering the called macro before
 the calling macro leaves the calling body on the imported binding: a plain call
@@ -273,8 +278,9 @@ and a call block both render correctly, and only the template-render counter
 moves. Registering the called macro after the calling macro sends the body
 through the global callback: a plain call succeeds and increments
 `netsuke_manifest_macro_invocations_total`, while a call block fails with
-`InvalidOperation` and the message "cannot call this macro. template state went
-away."
+`InvalidOperation`. `make_macro_fn` annotates that failure with the localized
+definition-order hint and keeps the engine's "cannot call this macro. template
+state went away." detail as the error source.
 
 The failure follows from MiniJinja's state identity check. In the pinned
 MiniJinja 2.24.0, `Macro::call` rejects a macro whose recorded `state_id`
