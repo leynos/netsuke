@@ -102,15 +102,40 @@ The probe was a throwaway crate outside the checkout. Its test spawned a child
 lines to a record file. The record contained `Compiling` lines written **while
 the test ran**, and the file survived Nextest terminating the test at 10.007 s.
 Nextest exited 100. The probe's stdout showed `(test timed out)`; the record,
-not Nextest's output, carried the admission evidence. This proves the design
-premise: an observer inside the test can publish durable evidence before the
-allowance expires, and the parent shell must read that record because Nextest
-does not replay the test's stderr after a timeout.
+not Nextest's output, carried the durable evidence. The wait lines in the
+displayed output belong to the harness build that preceded the test; the
+nested-child experiment below establishes the child's own channel. This proves
+the design premise: an observer inside the test can publish durable evidence
+before the allowance expires, and the parent shell must read that record
+because Nextest does not replay the test's stderr after a timeout.
 
 Host conditions during the probe: `build-limits-status` reported capacity 4,
 held 4, healthy, and roughly 200 s of waiting requests, including the probe's
 own harness build. The queue depth moved from 277 to 85 ahead during the 3 m 35
 s build.
+
+### Nested-child wait-channel experiment
+
+The earlier probe's wait lines came from the harness build, not from the nested
+Cargo child. A second bounded experiment on 9 December 2026 established the
+child's channel.
+
+```plaintext
+probe=$HOME/.cache/kani-prewarm-provenance-1225
+RUSTC_WRAPPER=$HOME/.local/bin/build-limits-rustc
+start: capacity 4, held 4, healthy; longest wait 127.7 s
+cargo build (no-dependency crate, fresh target): exit 0 in 126 s
+stdout: 0 lines matching [build-limits]
+stderr: 2 lines matching [build-limits]
+[build-limits] prewarm_probe: waiting for a compile slot (327 ahead, 45s)
+[build-limits] prewarm_probe: waiting for a compile slot (154 ahead, 90s)
+```
+
+The wait lines are written to the child's standard error, alongside Cargo's
+`Compiling` line. The observer pipes and drains both streams, so its parser
+sees the nested child's admission waits; no separate channel exists. The
+experiment used a throwaway crate under `$HOME/.cache`, not the checkout or
+`/tmp`, and did not bypass admission.
 
 ## Constraints
 
@@ -391,6 +416,10 @@ that names starvation.
       one, accept single-digit seconds, and bound the supplied Nextest status;
       the guide's causal wording was corrected, and the revised queue and
       diagnostic contracts are recorded as accepted.
+- [x] (2026-12-09) The nested-child wait-channel experiment ran a no-dependency
+      `cargo build` under a full admission pool: exit 0 in 126 s, no wait lines
+      on stdout, and two `[build-limits]` wait lines on stderr. This closes the
+      provenance gap: the observer's stderr capture sees the child's waits.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -518,6 +547,9 @@ that names starvation.
   cannot break shell arithmetic; an invalid value is `reason=clock`.
 - **Separate the snapshot marker.** A newline precedes the exit marker so an
   unterminated status line cannot swallow it.
+- **The `dependabot-automerge` startup failure is unrelated.** It fails on
+  other branches too, and the active rules do not list it as a required check;
+  this change does not modify it.
 - **The revised queue and diagnostic contracts are accepted.** The coding
   plan assigned `compiling-under-admission-queue` to completed artefacts with
   waits and asked for full failure streams. This change instead reserves the
@@ -636,3 +668,7 @@ tests.
 Revision, 2026-12-09 (tenth). Records the input-validation repairs: quoted
 `null` rejection, empty-versus-unset clock handling, single-digit seconds, the
 bounded Nextest status, and the observational guide wording.
+
+Revision, 2026-12-09 (eleventh). Records the nested-child wait-channel
+experiment: the child writes `[build-limits]` waits to stderr, which the
+observer captures.
