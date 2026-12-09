@@ -90,6 +90,7 @@ pub(super) fn handle_graph(
 }
 
 /// One graph artefact render request.
+#[derive(Clone, Copy)]
 struct ArtefactRequest<'a> {
     /// Projection to render.
     view: &'a GraphView,
@@ -270,7 +271,7 @@ mod tests {
 
     use std::path::Path;
 
-    use anyhow::{Result, ensure};
+    use anyhow::{Context, Result, ensure};
     use camino::Utf8PathBuf;
     use rstest::rstest;
     use test_support::fs as test_fs;
