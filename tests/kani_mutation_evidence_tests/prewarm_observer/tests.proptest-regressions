@@ -1,0 +1,4 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any novel cases
+# are generated, to ensure that regressions do not reappear.
+cc 37a8faefa59324d2dc3eaf7d770e3496778b0f4ec53cad1e9a3305ee247564e9

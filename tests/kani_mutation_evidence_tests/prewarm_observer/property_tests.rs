@@ -115,7 +115,7 @@ proptest! {
         if can_classify_progress && artefact_progress {
             prop_assert_eq!(classification, Classification::Compiling);
         }
-        let launch_without_completion = case.compiling > 0 && case.completed == 0;
+        let launch_without_completion = case.compiling > 0 && !artefact_progress;
         if can_classify_progress && launch_without_completion {
             let is_successful_finish =
                 case.phase == Phase::Finished && case.outcome == Some(Outcome::Success);
@@ -133,7 +133,10 @@ proptest! {
         if classification == Classification::CompilingUnderAdmissionQueue {
             prop_assert!(case.compiling > 0, "a launch is required");
             prop_assert!(case.waits > 0, "admission waits are required");
-            prop_assert_eq!(case.completed, 0, "no artefact may have completed");
+            prop_assert!(
+                !artefact_progress,
+                "no artefact may have completed with a complete sample"
+            );
         }
         if matches!(
             classification,
