@@ -262,6 +262,20 @@ def test_link_scanner_reads_a_link_after_a_closing_fence(text: str) -> None:
     )
 
 
+def test_link_scanner_ignores_list_fences() -> None:
+    """A fenced block inside a list item hides its link."""
+    text = "- ~~~\n  [dev](developers-guide.md)\n  ~~~\n"
+    assert link_targets(text) == [], "a list fence link was scanned"
+
+
+def test_link_scanner_reads_a_link_after_a_list_fence() -> None:
+    """A closing list fence is not mistaken for a new opener."""
+    text = "- ~~~\n  [x](mystery.md)\n  ~~~\n[dev](developers-guide.md)\n"
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the link after the list fence was hidden"
+    )
+
+
 def test_anchor_scanner_ignores_quoted_fences() -> None:
     """A heading inside a quoted fence is not an anchor."""
     text = "> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n"

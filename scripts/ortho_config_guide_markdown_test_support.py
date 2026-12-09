@@ -169,36 +169,83 @@ def _split_quote(line: str, limit: int | None = None) -> tuple[int, str]:
     return depth, rest
 
 
-type _OpenFence = tuple[int, str]
+type OpenFence = tuple[int, int | None, str]
 
 
-def quoted_fence_step(
-    line: str, open_fence: _OpenFence | None
-) -> tuple[_OpenFence | None, int, str, bool]:
-    """Return the fence state after ``line`` with its quote depth and content.
+def _list_item(content: str) -> tuple[int, str] | None:
+    """Return a list item's content indentation and text, if any."""
+    marker = LIST_MARKER_PATTERN.match(content)
+    if marker is None:
+        return None
+    return marker.start("content"), marker.group("content")
 
-    A fence belongs to the quote depth that opened it, so only that many
-    markers are stripped while it is open. Any further markers are literal
-    fenced code. A line with fewer markers leaves the enclosing container and
-    ends the fence before it is classified.
 
-    Returns
-    -------
-    tuple[tuple[int, str] | None, int, str, bool]
-        The open fence (depth and run) after the line, the quote depth, the
-        content beneath the markers, and whether the line is fenced code.
-    """
-    if open_fence is not None:
-        limit, run = open_fence
-        depth, content = _split_quote(line, limit)
-        if depth == limit:
-            opened, _is_code = fence_step(content, run)
-            return (None if opened is None else open_fence), depth, content, True
+def _strip_indent(content: str, indent: int) -> tuple[bool, str]:
+    """Return whether the content reaches ``indent`` and its remainder."""
+    leading = len(content) - len(content.lstrip(" "))
+    if leading < indent:
+        return False, content
+    return True, content[indent:]
+
+
+def _continue_fence(
+    line: str, open_fence: OpenFence
+) -> tuple[OpenFence | None, int, str, bool] | None:
+    """Return the continued fence state, or ``None`` if its container ended."""
+    quote_depth, list_indent, run = open_fence
+    depth, content = _split_quote(line, quote_depth)
+    if depth != quote_depth:
+        return None
+    if not content.strip():
+        return open_fence, depth, content, True
+    if list_indent is None:
+        opened, _is_code = fence_step(content, run)
+        return (None if opened is None else open_fence), depth, content, True
+    indented, item_content = _strip_indent(content, list_indent)
+    if not indented:
+        return None
+    opened, _is_code = fence_step(item_content, run)
+    return (None if opened is None else open_fence), depth, content, True
+
+
+def _open_fence(
+    line: str,
+) -> tuple[OpenFence | None, int, str, bool]:
+    """Return the fence state opened by a line outside any open fence."""
     depth, content = _split_quote(line)
+    item = _list_item(content)
+    if item is not None:
+        indent, item_content = item
+        match = FENCE_PATTERN.match(item_content)
+        if match is not None:
+            return (depth, indent, match.group("run")), depth, content, True
     match = FENCE_PATTERN.match(content)
     if match is None:
         return None, depth, content, False
-    return (depth, match.group("run")), depth, content, True
+    return (depth, None, match.group("run")), depth, content, True
+
+
+def quoted_fence_step(
+    line: str, open_fence: OpenFence | None
+) -> tuple[OpenFence | None, int, str, bool]:
+    """Return the fence state after ``line`` with its quote depth and content.
+
+    A fence belongs to the quote depth and list item that opened it, so only
+    the enclosing quote markers and that item's indentation are stripped while
+    it is open. Further markers and indentation are literal fenced code. A line
+    that leaves either container ends the fence before it is classified.
+
+    Returns
+    -------
+    tuple[OpenFence | None, int, str, bool]
+        The open fence after the line, the quote depth, the content beneath the
+        quote markers, and whether the line is fenced code.
+    """
+    if open_fence is not None:
+        continued = _continue_fence(line, open_fence)
+        if continued is not None:
+            return continued
+    return _open_fence(line)
 
 
 def _content_kind(content: str) -> str:
@@ -270,7 +317,7 @@ def mask_code_spans(lines: list[str]) -> list[str]:
     """
     masked = list(lines)
     block: list[tuple[int, str]] = []
-    open_fence: _OpenFence | None = None
+    open_fence: OpenFence | None = None
     current_kind: str | None = None
     current_depth = 0
     for index, line in enumerate(lines):
@@ -307,7 +354,7 @@ def link_targets(text: str) -> list[str]:
     lines = text.splitlines()
     masked = mask_code_spans(lines)
     targets: list[str] = []
-    open_fence: _OpenFence | None = None
+    open_fence: OpenFence | None = None
     for line, masked_line in zip(lines, masked, strict=True):
         open_fence, _depth, _content, is_code = quoted_fence_step(line, open_fence)
         if is_code:
@@ -335,7 +382,7 @@ def anchors(text: str) -> set[str]:
     """Return the GitHub anchors declared outside fenced code."""
     counts: dict[str, int] = {}
     found: set[str] = set()
-    open_fence: _OpenFence | None = None
+    open_fence: OpenFence | None = None
     for line in text.splitlines():
         open_fence, _depth, _content, is_code = quoted_fence_step(line, open_fence)
         anchor = None if is_code else _heading_anchor(line)
