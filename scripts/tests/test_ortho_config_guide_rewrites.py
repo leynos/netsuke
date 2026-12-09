@@ -222,6 +222,26 @@ def test_code_span_with_escaped_closer_hides_unknown_destination() -> None:
     assert not changed, "the code line was marked as changed"
 
 
+def test_multiline_code_span_hides_a_known_destination() -> None:
+    """A link inside a multiline code span is not rewritten."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "Example `code begins\n[dev](developers-guide.md)\ncode ends` after.\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "the multiline span was rewritten"
+    assert not changed, "a code line was marked as changed"
+
+
+def test_multiline_code_span_hides_an_unknown_destination() -> None:
+    """An unknown link inside a multiline code span is not diagnosed."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "Example `code begins\n[x](mystery.md)\ncode ends` after.\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "the multiline span was rewritten"
+    assert not changed, "a code line was marked as changed"
+
+
 def test_code_span_with_inner_backticks_is_preserved() -> None:
     """A code span with a shorter inner run keeps its link untouched."""
     manifest = load_manifest(REPO_ROOT)

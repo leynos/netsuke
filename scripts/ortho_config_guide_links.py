@@ -9,6 +9,11 @@ which owns paragraph wrapping, so this module never guesses at line breaks.
 import dataclasses
 import re
 
+from ortho_config_guide_code_spans import (
+    fence_step,
+    mask_code_spans,
+    mask_comments,
+)
 from ortho_config_guide_model import (
     Guide,
     GuideError,
@@ -17,7 +22,6 @@ from ortho_config_guide_model import (
 )
 
 SCHEME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
 INLINE_LINK_PATTERN = re.compile(
     r"(?P<prefix>!?\[[^\]]*\]\()(?P<target>[^)\s]+)"
     r"(?P<suffix>(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\))"
@@ -26,8 +30,6 @@ REFERENCE_PATTERN = re.compile(
     r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)"
     r"(?P<suffix>(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*)$"
 )
-BACKTICK_RUN_PATTERN = re.compile(r"`+")
-HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->")
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -41,9 +43,10 @@ class _RewriteContext:
 
 @dataclasses.dataclass(slots=True)
 class _DocumentState:
-    """Hold the mutable document lines and changed indexes for one pass."""
+    """Hold the mutable lines, masked lines, and changed indexes for one pass."""
 
     lines: list[str]
+    masked: list[str]
     changed: set[int]
 
 
@@ -54,75 +57,6 @@ def _is_external(path: str) -> bool:
     if SCHEME_PATTERN.match(path) is not None:
         return True
     return path.startswith(("/", "//"))
-
-
-def _is_escaped(line: str, position: int) -> bool:
-    """Return whether the character at ``position`` is backslash-escaped."""
-    backslashes = 0
-    cursor = position - 1
-    while cursor >= 0 and line[cursor] == "\\":
-        backslashes += 1
-        cursor -= 1
-    return backslashes % 2 == 1
-
-
-def _code_span_ranges(line: str) -> list[tuple[int, int]]:
-    """Return complete code-span ranges, pairing equal-length backtick runs.
-
-    CommonMark closes a code span at the next run of exactly the opener's
-    length; shorter and longer runs inside the span are literal content. An
-    escaped first backtick outside a span is literal; the remaining backticks
-    in the same run still form an opener.
-
-    Returns
-    -------
-    list[tuple[int, int]]
-        Character ranges to mask, including both delimiters.
-    """
-    runs = [
-        (match.start(), match.end(), match.end() - match.start())
-        for match in BACKTICK_RUN_PATTERN.finditer(line)
-    ]
-    ranges: list[tuple[int, int]] = []
-    index = 0
-    while index < len(runs):
-        start, _end, length = runs[index]
-        if _is_escaped(line, start):
-            start += 1
-            length -= 1
-        if length <= 0:
-            index += 1
-            continue
-        closer = next(
-            (
-                position
-                for position in range(index + 1, len(runs))
-                if runs[position][2] == length
-            ),
-            None,
-        )
-        if closer is None:
-            index += 1
-            continue
-        ranges.append((start, runs[closer][1]))
-        index = closer + 1
-    return ranges
-
-
-def _blank_range(characters: list[str], start: int, end: int) -> None:
-    """Replace one character range with spaces."""
-    for index in range(start, end):
-        characters[index] = " "
-
-
-def _mask_inline(line: str) -> str:
-    """Blank inline code and HTML comments while preserving line length."""
-    characters = list(line)
-    for start, end in _code_span_ranges(line):
-        _blank_range(characters, start, end)
-    for match in HTML_COMMENT_PATTERN.finditer(line):
-        _blank_range(characters, match.start(), match.end())
-    return "".join(characters)
 
 
 def _rewrite_target(
@@ -163,9 +97,14 @@ def _append_replacement(
         replacements.append((start, end, replacement))
 
 
-def _rewrite_line(line: str, line_number: int, context: _RewriteContext) -> str:
+def _rewrite_line(
+    line: str,
+    line_number: int,
+    context: _RewriteContext,
+    masked: str,
+) -> str:
     """Rewrite every link destination on one non-code line."""
-    masked = _mask_inline(line)
+    masked = mask_comments(masked)
     replacements: list[tuple[int, int, str]] = []
     for match in INLINE_LINK_PATTERN.finditer(masked):
         target = line[match.start("target") : match.end("target")]
@@ -215,10 +154,15 @@ def rewrite_links(
         Rewritten text and the zero-based indexes of changed lines.
     """
     lines = text.splitlines(keepends=True)
+    line_texts = [raw.rstrip("\n") for raw in lines]
     context = _RewriteContext(
         guide=guide, manifest=manifest, local_names=manifest.local_names()
     )
-    state = _DocumentState(lines=lines, changed=set())
+    state = _DocumentState(
+        lines=lines,
+        masked=mask_code_spans(line_texts),
+        changed=set(),
+    )
     changed = _rewrite_document(state, context)
     return "".join(lines), changed
 
@@ -230,7 +174,7 @@ def _rewrite_document(
     fence_run: str | None = None
     for index, raw in enumerate(state.lines):
         line = raw.rstrip("\n")
-        fence_run, is_code = _fence_step(line, fence_run)
+        fence_run, is_code = fence_step(line, fence_run)
         if not is_code and line.strip():
             _rewrite_index(state, index, raw, context)
     return frozenset(state.changed)
@@ -244,46 +188,12 @@ def _rewrite_index(
 ) -> None:
     """Rewrite one prose line in place when a destination changed."""
     line = state.lines[index].rstrip("\n")
-    rewritten = _rewrite_line(line, index + 1, context)
+    rewritten = _rewrite_line(line, index + 1, context, state.masked[index])
     if rewritten == line:
         return
     ending = "\n" if raw.endswith("\n") else ""
     state.lines[index] = f"{rewritten}{ending}"
     state.changed.add(index)
-
-
-def _closes_fence(line: str, match: re.Match[str], opening: str) -> bool:
-    """Return whether a fence line closes the block opened by ``opening``.
-
-    CommonMark closes a fenced block only with the same fence character, a run
-    at least as long as the opener, and no trailing text.
-
-    Returns
-    -------
-    bool
-        Whether the line closes the block.
-    """
-    run = match.group("run")
-    if run[0] != opening[0] or len(run) < len(opening):
-        return False
-    return not line[match.end("run") :].strip()
-
-
-def _fence_step(line: str, opening: str | None) -> tuple[str | None, bool]:
-    """Return the fence state after ``line`` and whether it is code.
-
-    Returns
-    -------
-    tuple[str | None, bool]
-        The opening run still in force, and whether the line is code.
-    """
-    match = FENCE_PATTERN.match(line)
-    if opening is not None:
-        closed = match is not None and _closes_fence(line, match, opening)
-        return (None if closed else opening), True
-    if match is not None:
-        return match.group("run"), True
-    return None, False
 
 
 def _generated_note(guide: Guide) -> list[str]:

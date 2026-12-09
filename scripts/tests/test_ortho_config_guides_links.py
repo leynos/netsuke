@@ -167,6 +167,12 @@ def test_link_scanner_treats_escaped_backtick_as_literal() -> None:
     )
 
 
+def test_link_scanner_ignores_multiline_code_spans() -> None:
+    """A link between two lines of a code span is hidden."""
+    text = "Example `code begins\n[guide](./users-guide.md)\ncode ends` after.\n"
+    assert link_targets(text) == [], "a multiline code-span link was scanned"
+
+
 def test_link_scanner_handles_an_escaped_first_backtick() -> None:
     """A link inside a span opened by the second backtick is hidden."""
     text = "Example \\``[guide](./users-guide.md)` end.\n"
