@@ -151,12 +151,14 @@ def _code_span_ranges(line: str) -> list[tuple[int, int]]:
     runs = [
         (match.start(), match.end(), match.end() - match.start())
         for match in BACKTICK_RUN_PATTERN.finditer(line)
-        if not _is_escaped(line, match.start())
     ]
     ranges: list[tuple[int, int]] = []
     index = 0
     while index < len(runs):
         start, _end, length = runs[index]
+        if _is_escaped(line, start):
+            index += 1
+            continue
         closer = next(
             (
                 position
@@ -288,6 +290,12 @@ def test_link_scanner_treats_escaped_backtick_as_literal() -> None:
     assert _link_targets(text) == ["./users-guide.md"], (
         "the escaped backtick masked the following link"
     )
+
+
+def test_link_scanner_honours_a_span_with_an_escaped_closer() -> None:
+    """A link inside a span whose closer follows a backslash is hidden."""
+    text = "Example `[guide](./users-guide.md)\\` end.\n"
+    assert _link_targets(text) == [], "a code-span link was scanned"
 
 
 def test_link_scanner_ignores_code_spans_with_inner_backticks() -> None:

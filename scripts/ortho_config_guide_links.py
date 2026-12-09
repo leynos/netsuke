@@ -81,12 +81,14 @@ def _code_span_ranges(line: str) -> list[tuple[int, int]]:
     runs = [
         (match.start(), match.end(), match.end() - match.start())
         for match in BACKTICK_RUN_PATTERN.finditer(line)
-        if not _is_escaped(line, match.start())
     ]
     ranges: list[tuple[int, int]] = []
     index = 0
     while index < len(runs):
         start, _end, length = runs[index]
+        if _is_escaped(line, start):
+            index += 1
+            continue
         closer = next(
             (
                 position
