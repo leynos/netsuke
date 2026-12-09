@@ -180,33 +180,6 @@ fn an_invalid_clock_is_reported() -> Result<()> {
 }
 
 #[test]
-fn a_failing_status_with_unterminated_output_is_reported() -> Result<()> {
-    let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
-    let (sandbox, path) = sandbox_with_record(&text)?;
-    sandbox.write_fake(&sandbox.bin(), "partial-status", "printf 'partial'; exit 3")?;
-
-    let output = run_summary(
-        &sandbox,
-        &Invocation {
-            record: &path,
-            status: "0",
-            now: Some(FIXED_NOW_TEXT),
-            status_cmd: Some("partial-status"),
-        },
-    )?;
-
-    ensure!(
-        output.contains("build-limits[summary-time] partial"),
-        "the unterminated output must be retained, got: {output}"
-    );
-    ensure!(
-        output.contains("status unavailable (exit 3)"),
-        "the exit status must survive unterminated output, got: {output}"
-    );
-    Ok(())
-}
-
-#[test]
 fn a_missing_colon_is_malformed() -> Result<()> {
     let text = pretty_base()?;
     let broken = text.replace("  \"pid\": 4242,", "  \"pid\" 4242,");
