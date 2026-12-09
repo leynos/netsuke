@@ -24,50 +24,60 @@
 //! The pass spends a work budget derived from the manifest's rule section:
 //! two units per declaration (indexing and scanning) and two per delegation
 //! entry (collecting and propagating it). A correct pass therefore always
-//! completes; only a traversal that repeats work can exhaust the budget, and
-//! exhaustion stops classification with the positive rules found so far.
-//! Truncation can omit findings for directory targets but cannot report a
-//! directory the full pass would reject.
+//! completes; only a traversal that repeats work can exhaust the budget.
+//! Exhaustion returns [`BudgetExhausted`] with the positive rules found so
+//! far and emits one structured warning, leaving the fallback policy to the
+//! caller. Truncation can omit findings for directory targets but cannot
+//! report a directory the full pass would reject.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Recipe, Rule, StringOrList};
 
-use crate::lint::rules::shellscan;
+use super::budget::{WorkBudget, budget_for};
+use super::directory_recipe::recipe_creates_directory;
 
-use super::scan_counter;
-
-/// Derive the work budget for a rule section from its size.
+/// Observes the work a classification pass performs.
 ///
-/// Each declaration is indexed and then scanned once, and every delegation
-/// entry is inspected once when its edge is collected and at most once more
-/// when propagation follows it. Two units per declaration and two per entry
-/// cover that work, so a correct pass is never truncated; a traversal that
-/// repeats work still exceeds the limit.
-pub(super) fn budget_for(rules: &[Rule]) -> usize {
-    let entries = rules
-        .iter()
-        .map(|rule| delegation_entries(&rule.recipe))
-        .fold(0usize, usize::saturating_add);
-    rules
-        .len()
-        .saturating_mul(2)
-        .saturating_add(entries.saturating_mul(2))
+/// Production passes [`NoScanObserver`]; tests inject a counting
+/// implementation so work bounds are measured without the traversal writing
+/// to test state directly.
+pub(super) trait ScanObserver {
+    /// Record one named-rule recipe inspected.
+    fn rule_scanned(&mut self);
+
+    /// Record one delegation entry inspected.
+    fn delegation_scanned(&mut self);
 }
 
-/// Count the delegation entries a recipe contributes to the rule graph.
-const fn delegation_entries(recipe: &Recipe) -> usize {
-    match recipe {
-        Recipe::Rule { rule } => match rule {
-            StringOrList::Empty => 0,
-            StringOrList::String(_) => 1,
-            StringOrList::List(names) => names.len(),
-        },
-        Recipe::Command { .. } | Recipe::Script { .. } => 0,
+/// A [`ScanObserver`] that discards its observations.
+pub(super) struct NoScanObserver;
+
+impl ScanObserver for NoScanObserver {
+    fn rule_scanned(&mut self) {}
+
+    fn delegation_scanned(&mut self) {}
+}
+
+/// A classification pass that stopped before completing.
+#[derive(Debug)]
+pub(super) struct BudgetExhausted<'a> {
+    /// The positive rules found before the budget ran out.
+    partial: DirectoryRules<'a>,
+}
+
+impl<'a> BudgetExhausted<'a> {
+    /// Take the partial classification.
+    ///
+    /// The partial set is a subset of the true set, so a caller that keeps it
+    /// can miss findings but cannot report a directory the full pass rejects.
+    pub(super) fn into_partial(self) -> DirectoryRules<'a> {
+        self.partial
     }
 }
 
 /// Completed directory classification for every named rule in a manifest.
+#[derive(Debug)]
 pub(super) struct DirectoryRules<'a> {
     /// Names of rules whose recipe resolves to a directory.
     directories: BTreeSet<&'a str>,
@@ -78,17 +88,32 @@ impl<'a> DirectoryRules<'a> {
     ///
     /// Later declarations win over earlier declarations of the same name, as
     /// they do in lowering and in the rest of the linter.
-    pub(super) fn classify(rules: &'a [Rule]) -> Self {
-        Self::classify_with_budget(rules, budget_for(rules))
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BudgetExhausted`] when the derived budget runs out. That is
+    /// not expected for a correct pass; it signals a repeated traversal.
+    pub(super) fn classify(
+        rules: &'a [Rule],
+        observer: &mut dyn ScanObserver,
+    ) -> Result<Self, BudgetExhausted<'a>> {
+        Self::classify_with_budget(rules, budget_for(rules), observer)
     }
 
     /// Classify every named rule with an explicit work budget.
     ///
-    /// Tests use this seam to force exhaustion; production derives the budget
-    /// from the rule section, so a correct pass always completes.
-    pub(super) fn classify_with_budget(rules: &'a [Rule], budget: usize) -> Self {
-        scan_counter::reset();
-        RuleGraph::new(rules, budget).classify()
+    /// Tests use this seam to force exhaustion.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BudgetExhausted`] when `budget` runs out before the pass
+    /// completes.
+    pub(super) fn classify_with_budget(
+        rules: &'a [Rule],
+        budget: usize,
+        observer: &mut dyn ScanObserver,
+    ) -> Result<Self, BudgetExhausted<'a>> {
+        RuleGraph::new(rules, budget).classify(observer)
     }
 
     /// Report whether `recipe` creates a directory.
@@ -108,31 +133,52 @@ struct RuleGraph<'a> {
     delegators: BTreeMap<&'a str, Vec<&'a str>>,
     /// Rules whose own recipe creates a directory.
     directories: BTreeSet<&'a str>,
+    /// Number of indexed rules, retained because scanning moves `recipes` out.
+    rule_count: usize,
     /// Remaining work the pass may spend.
     work: WorkBudget,
+}
+
+/// Immutable inputs shared by the scan methods.
+struct ScanContext<'a, 'b> {
+    /// Indexed rules, used to resolve delegation names.
+    recipes: &'b BTreeMap<&'a str, &'a Recipe>,
+    /// Observer for the work performed.
+    observer: &'b mut dyn ScanObserver,
 }
 
 impl<'a> RuleGraph<'a> {
     /// Build the pass state for `rules` under `budget`.
     fn new(rules: &'a [Rule], budget: usize) -> Self {
+        let recipes: BTreeMap<&'a str, &'a Recipe> = rules
+            .iter()
+            .map(|rule| (rule.name.as_str(), &rule.recipe))
+            .collect();
         Self {
-            recipes: rules
-                .iter()
-                .map(|rule| (rule.name.as_str(), &rule.recipe))
-                .collect(),
+            rule_count: recipes.len(),
+            recipes,
             delegators: BTreeMap::new(),
             directories: BTreeSet::new(),
             work: WorkBudget::new(budget),
         }
     }
 
-    /// Run the pass to completion, or as far as the budget allows.
-    fn classify(mut self) -> DirectoryRules<'a> {
-        if self.scan_rules() {
-            self.propagate();
+    /// Run the pass, reporting whether it completed within the budget.
+    fn classify(
+        mut self,
+        observer: &mut dyn ScanObserver,
+    ) -> Result<DirectoryRules<'a>, BudgetExhausted<'a>> {
+        let mut is_complete = self.scan_rules(observer);
+        if is_complete {
+            is_complete = self.propagate();
         }
-        DirectoryRules {
+        let partial = DirectoryRules {
             directories: self.directories,
+        };
+        if is_complete {
+            Ok(partial)
+        } else {
+            Err(BudgetExhausted { partial })
         }
     }
 
@@ -141,22 +187,29 @@ impl<'a> RuleGraph<'a> {
     /// Returns `false` when the budget ran out. The index is taken out of the
     /// pass because scanning mutates the pass's own maps; it is restored before
     /// returning, so nothing is copied or lost.
-    fn scan_rules(&mut self) -> bool {
+    fn scan_rules(&mut self, observer: &mut dyn ScanObserver) -> bool {
         let recipes = std::mem::take(&mut self.recipes);
-        let complete = self.scan_entries(&recipes);
+        let complete = {
+            let mut scan = ScanContext {
+                recipes: &recipes,
+                observer,
+            };
+            self.scan_entries(&mut scan)
+        };
         self.recipes = recipes;
         complete
     }
 
-    /// Scan the rules in `recipes`.
+    /// Scan the rules in `scan`.
     ///
     /// Returns `false` when the budget ran out.
-    fn scan_entries(&mut self, recipes: &BTreeMap<&'a str, &'a Recipe>) -> bool {
-        for (&name, &recipe) in recipes {
+    fn scan_entries(&mut self, scan: &mut ScanContext<'a, '_>) -> bool {
+        for (&name, &recipe) in scan.recipes {
             if !self.work.spend() {
+                self.report_exhaustion("scan");
                 return false;
             }
-            if !self.scan_rule(recipes, name, recipe) {
+            if !self.scan_rule(scan, name, recipe) {
                 return false;
             }
         }
@@ -169,13 +222,13 @@ impl<'a> RuleGraph<'a> {
     /// delegation entries.
     fn scan_rule(
         &mut self,
-        recipes: &BTreeMap<&'a str, &'a Recipe>,
+        scan: &mut ScanContext<'a, '_>,
         name: &'a str,
         recipe: &Recipe,
     ) -> bool {
-        scan_counter::record_rule_scan();
+        scan.observer.rule_scanned();
         match recipe {
-            Recipe::Rule { rule } => self.collect_edges(recipes, name, rule),
+            Recipe::Rule { rule } => self.collect_edges(scan, name, rule),
             Recipe::Command { .. } | Recipe::Script { .. } => {
                 if recipe_creates_directory(recipe) {
                     self.directories.insert(name);
@@ -191,31 +244,32 @@ impl<'a> RuleGraph<'a> {
     /// inspected.
     fn collect_edges(
         &mut self,
-        recipes: &BTreeMap<&'a str, &'a Recipe>,
+        scan: &mut ScanContext<'a, '_>,
         delegator: &'a str,
         names: &StringOrList,
     ) -> bool {
         match names {
             StringOrList::Empty => true,
-            StringOrList::String(delegate) => self.consider(recipes, delegator, delegate),
+            StringOrList::String(delegate) => self.consider(scan, delegator, delegate),
             StringOrList::List(delegates) => delegates
                 .iter()
-                .all(|delegate| self.consider(recipes, delegator, delegate)),
+                .all(|delegate| self.consider(scan, delegator, delegate)),
         }
     }
 
     /// Record one delegation entry, reporting whether the budget allowed it.
     fn consider(
         &mut self,
-        recipes: &BTreeMap<&'a str, &'a Recipe>,
+        scan: &mut ScanContext<'a, '_>,
         delegator: &'a str,
         delegate: &str,
     ) -> bool {
         if !self.work.spend() {
+            self.report_exhaustion("scan");
             return false;
         }
-        scan_counter::record_delegation_scan();
-        if let Some((&declared, _)) = recipes.get_key_value(delegate) {
+        scan.observer.delegation_scanned();
+        if let Some((&declared, _)) = scan.recipes.get_key_value(delegate) {
             self.delegators.entry(declared).or_default().push(delegator);
         }
         true
@@ -228,16 +282,19 @@ impl<'a> RuleGraph<'a> {
     /// in a cycle. That also means each delegate's reverse edges are consumed
     /// once, so they are removed as they are visited rather than kept alive for
     /// a second pass that cannot happen.
-    fn propagate(&mut self) {
+    ///
+    /// Returns `false` when the budget ran out.
+    fn propagate(&mut self) -> bool {
         let mut queue: Vec<&'a str> = self.directories.iter().copied().collect();
         while let Some(name) = queue.pop() {
             let Some(parents) = self.delegators.remove(name) else {
                 continue;
             };
             if !self.mark_parents(parents, &mut queue) {
-                return;
+                return false;
             }
         }
+        true
     }
 
     /// Mark each delegator in `parents`, queueing the newly marked ones.
@@ -246,6 +303,7 @@ impl<'a> RuleGraph<'a> {
     fn mark_parents(&mut self, parents: Vec<&'a str>, queue: &mut Vec<&'a str>) -> bool {
         for parent in parents {
             if !self.work.spend() {
+                self.report_exhaustion("propagate");
                 return false;
             }
             if self.directories.insert(parent) {
@@ -254,25 +312,20 @@ impl<'a> RuleGraph<'a> {
         }
         true
     }
-}
 
-/// Report whether a rule's own commands create a directory.
-///
-/// A delegating recipe is not terminal and never seeds the propagation.
-fn recipe_creates_directory(recipe: &Recipe) -> bool {
-    match recipe {
-        Recipe::Command { command, .. } => command_creates_directory(command),
-        Recipe::Script { script } => !script.trim().is_empty() && is_mkdir(script),
-        Recipe::Rule { .. } => false,
-    }
-}
-
-/// Report whether every command in the list invokes `mkdir`.
-fn command_creates_directory(command: &StringOrList) -> bool {
-    match command {
-        StringOrList::Empty => false,
-        StringOrList::String(text) => is_mkdir(text),
-        StringOrList::List(texts) => !texts.is_empty() && texts.iter().all(|text| is_mkdir(text)),
+    /// Emit one structured warning when the pass gives up at `stage`.
+    ///
+    /// The event carries bounded counts and no rule names, manifest text, or
+    /// command strings.
+    fn report_exhaustion(&self, stage: &'static str) {
+        tracing::warn!(
+            operation = "directory_rule_classification",
+            budget = self.work.limit(),
+            rules = self.rule_count,
+            classified = self.directories.len(),
+            stage,
+            "directory-rule classification exhausted its work budget"
+        );
     }
 }
 
@@ -284,38 +337,5 @@ fn any_named_rule_is_directory(names: &StringOrList, directories: &BTreeSet<&str
         StringOrList::List(delegates) => delegates
             .iter()
             .any(|name| directories.contains(name.as_str())),
-    }
-}
-
-/// Report whether every segment of `text` invokes `mkdir`.
-fn is_mkdir(text: &str) -> bool {
-    let segments = shellscan::segments(text);
-    let mut words = segments
-        .iter()
-        .filter_map(|(_, segment)| shellscan::leading_word(segment))
-        .map(|(_, word)| word.rsplit('/').next().unwrap_or(word))
-        .peekable();
-    words.peek().is_some() && words.all(|word| word == "mkdir")
-}
-
-/// Remaining classification work, counted in inspected items.
-struct WorkBudget {
-    /// Items the pass may still inspect.
-    remaining: usize,
-}
-
-impl WorkBudget {
-    /// Start a pass that may inspect `limit` items.
-    const fn new(limit: usize) -> Self {
-        Self { remaining: limit }
-    }
-
-    /// Claim one item, reporting whether the budget allowed it.
-    const fn spend(&mut self) -> bool {
-        let Some(remaining) = self.remaining.checked_sub(1) else {
-            return false;
-        };
-        self.remaining = remaining;
-        true
     }
 }

@@ -378,11 +378,18 @@ queue rather than recursion, so delegation depth does not consume the stack.
 
 The pass spends a work budget derived from the rule section: two units per
 declaration and two per delegation entry. A correct pass therefore always
-completes; only a traversal that repeats work can exhaust the budget, and an
-exhausted pass classifies conservatively — rules not yet reached are treated as
-non-directories — which can suppress findings but cannot invent them. The
-budget is a defence against a future traversal regression, not a limit on
-supported manifests.
+completes; only a traversal that repeats work can exhaust the budget. The
+classifier reports exhaustion as an explicit result, and its caller decides the
+fallback: `directory-dep-not-order-only` keeps the positive rules proved so
+far, which can suppress findings but cannot invent them. The budget is a
+defence against a future traversal regression, not a limit on supported
+manifests.
+
+Exhaustion emits one structured `tracing::warn!` event naming the operation,
+budget, rule count, number of rules classified so far, and the stage that
+stopped. The event carries no rule names, manifest text, or command strings. A
+maintainer who sees it should treat the classifier as having regressed into
+repeated traversal and inspect the pass.
 
 ## 6. Suppression
 

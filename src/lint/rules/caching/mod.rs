@@ -12,10 +12,15 @@ use crate::lint::resolve::{self, Provenance};
 use crate::lint::rule::{Category, FindingSink, ManifestContext, ManifestRule, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use classify::DirectoryRules;
+use classify::{DirectoryRules, NoScanObserver};
 
+mod budget;
 mod classify;
+mod directory_recipe;
 mod scan_counter;
+
+#[cfg(test)]
+mod proptests;
 
 /// Register this module's rules.
 #[must_use]
@@ -164,7 +169,14 @@ fn phony_names(manifest: &NetsukeManifest) -> Vec<&str> {
 /// `mkdir` is the signal available. The named rules are classified once for
 /// the whole manifest, so every target reuses the same completed results.
 fn directory_targets(manifest: &NetsukeManifest) -> Vec<&str> {
-    let directory_rules = DirectoryRules::classify(&manifest.rules);
+    let mut observer = NoScanObserver;
+    let directory_rules = match DirectoryRules::classify(&manifest.rules, &mut observer) {
+        Ok(completed) => completed,
+        // A truncated pass keeps only positive rules it already proved, so it
+        // can miss a finding but cannot invent one. The classification emits a
+        // warning when this branch is taken.
+        Err(exhausted) => exhausted.into_partial(),
+    };
     manifest
         .targets
         .iter()

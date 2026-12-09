@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 
 use rstest::rstest;
 
-use super::classify::DirectoryRules;
-use super::scan_counter::{delegation_scans, rule_scans};
+use super::classify::{DirectoryRules, NoScanObserver};
+use super::scan_counter::{self, CountingScanObserver, delegation_scans, rule_scans};
 
 /// Build a manifest whose named-rule delegation graph shares every subgraph.
 ///
@@ -52,7 +52,18 @@ fn shared_branch_manifest(levels: usize, leaf: &str) -> String {
 #[test]
 fn shared_delegation_branches_are_classified_once() {
     let yaml = shared_branch_manifest(4, "echo plain");
-    crate::assert_lint_silent!(&yaml, "directory-dep-not-order-only");
+    let manifest = crate::manifest::from_str(&yaml).expect("fixture manifest should parse");
+    let target = manifest
+        .targets
+        .first()
+        .expect("fixture should declare the selected target");
+    scan_counter::reset();
+    let classified = DirectoryRules::classify(&manifest.rules, &mut CountingScanObserver)
+        .expect("the derived budget should complete");
+    assert!(
+        !classified.creates_directory(&target.recipe),
+        "the echo leaf should not classify as a directory"
+    );
     assert_eq!(
         rule_scans(),
         10,
@@ -129,28 +140,80 @@ fn an_exhausted_budget_cannot_invent_a_directory() {
         .targets
         .first()
         .expect("fixture should declare the selected target");
-    let full = DirectoryRules::classify(&manifest.rules);
+    let full = DirectoryRules::classify(&manifest.rules, &mut NoScanObserver)
+        .expect("the derived budget should complete");
     assert!(
         full.creates_directory(&target.recipe),
         "the full pass should classify the shared graph as a directory"
     );
-    let truncated = DirectoryRules::classify_with_budget(&manifest.rules, 0);
+    let exhausted = DirectoryRules::classify_with_budget(&manifest.rules, 0, &mut NoScanObserver)
+        .expect_err("a zero budget must not complete");
     assert!(
-        !truncated.creates_directory(&target.recipe),
+        !exhausted.into_partial().creates_directory(&target.recipe),
         "an exhausted budget must classify conservatively rather than guess"
     );
 }
 
-/// The derived budget covers indexing, scanning, collecting, and propagation.
+/// A long delegation list still reaches a seed after it, so the derived
+/// budget does not truncate a supported manifest.
 #[test]
-fn the_work_budget_covers_the_rule_section() {
-    let yaml = shared_branch_manifest(4, "echo plain");
+fn a_long_delegation_list_still_reaches_a_later_seed() {
+    let mut delegates = vec!["noise"; 1000];
+    delegates.push("maker");
+    let yaml = format!(
+        concat!(
+            "netsuke_version: \"1.0.0\"\n",
+            "rules:\n",
+            "  - name: noise\n",
+            "    command: \"echo plain\"\n",
+            "  - name: a\n",
+            "    rule: [{}]\n",
+            "  - name: maker\n",
+            "    command: \"mkdir -p build\"\n",
+            "targets:\n",
+            "  - name: build\n",
+            "    rule: a\n",
+            "  - name: build/report.txt\n",
+            "    deps: build\n",
+            "    command: \"report > {{{{ outs }}}}\"\n",
+        ),
+        delegates.join(", ")
+    );
+    crate::assert_lint_fires!(&yaml, "directory-dep-not-order-only", 1);
+}
+
+/// Budget exhaustion emits one structured warning with bounded fields.
+#[test]
+fn budget_exhaustion_emits_a_structured_warning() {
+    use tracing_subscriber::filter::LevelFilter;
+
+    let yaml = shared_branch_manifest(2, "mkdir -p build");
     let manifest = crate::manifest::from_str(&yaml).expect("fixture manifest should parse");
-    let entries = 16;
-    assert_eq!(
-        super::classify::budget_for(&manifest.rules),
-        manifest.rules.len() * 2 + entries * 2,
-        "the derived budget should be two units per rule and two per entry"
+    let captured = crate::test_tracing_capture::with_test_subscriber(LevelFilter::WARN, |events| {
+        let mut observer = NoScanObserver;
+        let result = DirectoryRules::classify_with_budget(&manifest.rules, 0, &mut observer);
+        assert!(result.is_err(), "a zero budget must not complete");
+        events.snapshot()
+    });
+    assert!(
+        captured
+            .iter()
+            .any(|event| event.contains("operation=\"directory_rule_classification\"")),
+        "expected the classification operation in the captured warning: {captured:?}"
+    );
+    assert!(
+        captured
+            .iter()
+            .any(|event| event.contains("stage=\"scan\"")),
+        "expected the scan stage in the captured warning: {captured:?}"
+    );
+    assert!(
+        captured.iter().any(|event| event.contains("budget=0")),
+        "expected the budget in the captured warning: {captured:?}"
+    );
+    assert!(
+        captured.iter().any(|event| event.contains("rules=6")),
+        "expected the rule count in the captured warning: {captured:?}"
     );
 }
 
