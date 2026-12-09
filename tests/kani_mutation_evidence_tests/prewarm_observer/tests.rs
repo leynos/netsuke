@@ -342,7 +342,7 @@ fn record_paths_are_read_from_the_injected_environment() {
         .return_once(|_| Ok("target/kani-mutation-prewarm/record.json".to_owned()));
 
     assert_eq!(
-        record_path_from_env(&env)?,
+        record_path_from_env(&env).expect("the record path must be read"),
         Some(Utf8PathBuf::from(
             "target/kani-mutation-prewarm/record.json"
         )),
@@ -358,7 +358,7 @@ fn an_absent_or_empty_record_path_is_optional(#[case] value: Result<String, std:
     env.expect_raw().return_once(move |_| value);
 
     assert_eq!(
-        record_path_from_env(&env)?,
+        record_path_from_env(&env).expect("the record path must be read"),
         None,
         "an absent or empty record path must not publish"
     );
@@ -371,7 +371,7 @@ fn a_record_path_is_preserved_verbatim() {
         .return_once(|_| Ok(" target/record.json ".to_owned()));
 
     assert_eq!(
-        record_path_from_env(&env)?,
+        record_path_from_env(&env).expect("the record path must be read"),
         Some(Utf8PathBuf::from(" target/record.json ")),
         "a non-empty path must not be trimmed"
     );
@@ -393,7 +393,7 @@ fn a_successful_launch_without_completion_is_unknown() {
 }
 
 #[test]
-fn an_unreadable_record_path_is_an_error() -> Result<()> {
+fn an_unreadable_record_path_is_an_error() {
     let mut env = MockEnv::new();
     env.expect_raw().return_once(|_| {
         Err(std::env::VarError::NotUnicode(std::ffi::OsString::from(
@@ -405,5 +405,4 @@ fn an_unreadable_record_path_is_an_error() -> Result<()> {
         record_path_from_env(&env).is_err(),
         "an unreadable record path must be reported, not treated as absent"
     );
-    Ok(())
 }

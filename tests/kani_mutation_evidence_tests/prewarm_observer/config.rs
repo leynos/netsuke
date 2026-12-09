@@ -95,7 +95,9 @@ pub(super) struct RunIdentity {
 pub(crate) fn record_path_from_env(env: &impl Env) -> Result<Option<Utf8PathBuf>> {
     match env.raw(RECORD_PATH_ENV) {
         Ok(value) if !value.trim().is_empty() => Ok(Some(Utf8PathBuf::from(value))),
-        Ok(_) => Ok(None),
+        // An absent variable means the observer has no durable channel, which
+        // is the documented optional configuration rather than a read failure.
+        Ok(_) | Err(std::env::VarError::NotPresent) => Ok(None),
         Err(error) => Err(error).context("read the prewarm record path"),
     }
 }

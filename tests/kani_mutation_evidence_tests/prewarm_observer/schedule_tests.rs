@@ -3,17 +3,13 @@
 //! The due decision takes an explicit instant, so the cadence is tested
 //! without sleeping or starting the publication thread.
 
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
 
-use super::capture::{Counters, MAX_LINE_BYTES};
-use super::config::lock;
+use super::capture::Counters;
 use super::heartbeat::Heartbeat;
-use super::readers::StreamState;
 use super::record::{ArtefactCounts, Evidence, Phase, Record, RecordContext};
-use super::schedule::snapshot_inputs_with;
 
 #[test]
 fn a_heartbeat_is_due_at_its_interval() -> Result<()> {

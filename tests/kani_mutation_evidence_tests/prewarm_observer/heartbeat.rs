@@ -6,11 +6,8 @@
 //! can be tested without sleeping.
 
 use std::io::{self, Write};
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use super::capture::Counters;
-use super::config::lock;
 use super::record::Record;
 
 /// Heartbeat cadence and the time of the last event.
