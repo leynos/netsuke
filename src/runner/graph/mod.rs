@@ -77,31 +77,46 @@ pub(super) fn handle_graph(
     report_pipeline_stage(reporter, PipelineStage::GraphRendering, Some(status_key));
 
     render_and_publish(
-        &view,
-        args.html,
-        cli.locale.as_deref(),
-        DEFAULT_MAX_RENDERED_BYTES,
+        ArtefactRequest {
+            view: &view,
+            html: args.html,
+            locale: cli.locale.as_deref(),
+            limit: DEFAULT_MAX_RENDERED_BYTES,
+        },
         |rendered| write_graph_artefact(cli, args.output.as_deref(), rendered),
     )?;
     reporter.report_complete(status_key);
     Ok(())
 }
 
-/// Render `view` into a bounded artefact buffer.
+/// One graph artefact render request.
+struct ArtefactRequest<'a> {
+    /// Projection to render.
+    view: &'a GraphView,
+    /// Select HTML instead of DOT.
+    html: bool,
+    /// Page language for the HTML renderer.
+    locale: Option<&'a str>,
+    /// Byte ceiling for the rendered artefact.
+    limit: usize,
+}
+
+/// Render a request into a bounded artefact buffer.
 ///
-/// The ceiling is a parameter so a unit test can prove that an undersized cap
-/// refuses the document instead of silently publishing it.
+/// The ceiling is part of the request so a unit test can prove that an
+/// undersized cap refuses the document instead of silently publishing it.
 ///
 /// # Errors
 ///
-/// Returns an error when rendering fails or the rendered artefact exceeds
-/// `limit`.
-fn render_artefact(
-    view: &GraphView,
-    html: bool,
-    locale: Option<&str>,
-    limit: usize,
-) -> Result<String> {
+/// Returns an error when rendering fails or the rendered artefact exceeds the
+/// request's `limit`.
+fn render_artefact(request: ArtefactRequest<'_>) -> Result<String> {
+    let ArtefactRequest {
+        view,
+        html,
+        locale,
+        limit,
+    } = request;
     let mut buffer = BoundedBuffer::new(limit);
     let render_result = if html {
         HtmlRenderer::new(locale).render(view, &mut buffer)
@@ -140,7 +155,7 @@ fn render_json_result(content: Option<&str>, limit: usize) -> Result<String> {
     Ok(rendered)
 }
 
-/// Render `view` under `limit`, then publish it through `write`.
+/// Render a request, then publish it through `write`.
 ///
 /// The publish step runs only after rendering succeeds, so a refusal leaves an
 /// absent or pre-existing destination untouched.
@@ -149,13 +164,10 @@ fn render_json_result(content: Option<&str>, limit: usize) -> Result<String> {
 ///
 /// Returns an error when rendering or publication fails.
 fn render_and_publish(
-    view: &GraphView,
-    html: bool,
-    locale: Option<&str>,
-    limit: usize,
+    request: ArtefactRequest<'_>,
     write: impl FnOnce(&str) -> Result<()>,
 ) -> Result<()> {
-    let rendered = render_artefact(view, html, locale, limit)?;
+    let rendered = render_artefact(request)?;
     write(&rendered)
 }
 
@@ -258,7 +270,7 @@ mod tests {
 
     use anyhow::{Result, ensure};
 
-    use super::{render_and_publish, render_artefact, render_json_result};
+    use super::{ArtefactRequest, render_and_publish, render_artefact, render_json_result};
     use crate::graph_view::GraphView;
     use crate::graph_view::render::ArtifactBudgetError;
 
@@ -272,10 +284,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn render_artefact_refuses_a_limit_below_the_document() {
-        let error = render_artefact(&empty_view(), false, None, 8)
-            .expect_err("an eight-byte ceiling must refuse DOT output");
+    /// Assert that `result` is the eight-byte budget refusal.
+    fn assert_eight_byte_refusal(result: Result<String>) {
+        let error = result.expect_err("an eight-byte ceiling must refuse output");
         let budget = error
             .downcast_ref::<ArtifactBudgetError>()
             .expect("the refusal must retain its budget error");
@@ -286,8 +297,23 @@ mod tests {
     }
 
     #[test]
+    fn render_artefact_refuses_a_limit_below_the_document() {
+        assert_eight_byte_refusal(render_artefact(ArtefactRequest {
+            view: &empty_view(),
+            html: false,
+            locale: None,
+            limit: 8,
+        }));
+    }
+
+    #[test]
     fn render_artefact_admits_a_document_within_the_limit() -> Result<()> {
-        let dot = render_artefact(&empty_view(), false, None, 4096)?;
+        let dot = render_artefact(ArtefactRequest {
+            view: &empty_view(),
+            html: false,
+            locale: None,
+            limit: 4096,
+        })?;
         ensure!(
             dot.starts_with("digraph netsuke {"),
             "the admitted artefact must be the DOT document: {dot:.40}"
@@ -297,15 +323,7 @@ mod tests {
 
     #[test]
     fn render_json_result_refuses_a_limit_below_the_envelope() {
-        let error = render_json_result(Some("graph"), 8)
-            .expect_err("an eight-byte ceiling must refuse the JSON envelope");
-        let budget = error
-            .downcast_ref::<ArtifactBudgetError>()
-            .expect("the refusal must retain its budget error");
-        assert!(
-            matches!(budget, ArtifactBudgetError::Exceeded { limit: 8, .. }),
-            "the refusal must carry the eight-byte ceiling: {budget:?}"
-        );
+        assert_eight_byte_refusal(render_json_result(Some("graph"), 8));
     }
 
     #[test]
@@ -321,10 +339,18 @@ mod tests {
     #[test]
     fn render_and_publish_does_not_touch_the_destination_on_refusal() {
         let published = Cell::new(false);
-        let result = render_and_publish(&empty_view(), false, None, 8, |_| {
-            published.set(true);
-            Ok(())
-        });
+        let result = render_and_publish(
+            ArtefactRequest {
+                view: &empty_view(),
+                html: false,
+                locale: None,
+                limit: 8,
+            },
+            |_| {
+                published.set(true);
+                Ok(())
+            },
+        );
         assert!(
             result.is_err(),
             "an eight-byte ceiling must refuse publication"
@@ -338,10 +364,18 @@ mod tests {
     #[test]
     fn render_and_publish_publishes_an_admitted_artefact() -> Result<()> {
         let published = RefCell::new(String::new());
-        render_and_publish(&empty_view(), false, None, 4096, |content| {
-            *published.borrow_mut() = content.to_owned();
-            Ok(())
-        })?;
+        render_and_publish(
+            ArtefactRequest {
+                view: &empty_view(),
+                html: false,
+                locale: None,
+                limit: 4096,
+            },
+            |content| {
+                *published.borrow_mut() = content.to_owned();
+                Ok(())
+            },
+        )?;
         ensure!(
             published.borrow().starts_with("digraph netsuke {"),
             "the admitted artefact must reach the destination"
@@ -351,8 +385,18 @@ mod tests {
 
     #[test]
     fn render_artefact_is_byte_identical_across_runs() -> Result<()> {
-        let first = render_artefact(&empty_view(), false, None, 4096)?;
-        let second = render_artefact(&empty_view(), false, None, 4096)?;
+        let first = render_artefact(ArtefactRequest {
+            view: &empty_view(),
+            html: false,
+            locale: None,
+            limit: 4096,
+        })?;
+        let second = render_artefact(ArtefactRequest {
+            view: &empty_view(),
+            html: false,
+            locale: None,
+            limit: 4096,
+        })?;
         ensure!(
             first == second,
             "repeated renders must produce byte-identical artefacts"
