@@ -17,14 +17,9 @@ use crate::lint::rule::{Category, FindingSink, GraphContext, GraphRule, RuleMeta
 use crate::lint::severity::{DefaultSeverity, Severity};
 
 mod recipes;
+pub mod telemetry;
 
 use recipes::{RecipeScans, SCAN_WORK_LIMIT};
-
-/// Stable operation name for the scan-budget refusal event.
-const SCAN_BUDGET_OPERATION: &str = "undeclared_target_input.scan_budget";
-
-/// Counter for recipe analyses stopped by the cumulative budget.
-const INCOMPLETE_SCAN_COUNTER: &str = "netsuke_lint_recipe_scan_incomplete_total";
 
 #[cfg(test)]
 std::thread_local! {
@@ -76,6 +71,7 @@ impl GraphRule for UndeclaredTargetInput {
             .unwrap_or(SCAN_WORK_LIMIT);
         #[cfg(not(test))]
         let limit = SCAN_WORK_LIMIT;
+        // The telemetry adapter has already consumed the outcome at this edge.
         check_with_limit(limit, ctx, sink);
     }
 }
@@ -103,16 +99,37 @@ pub(crate) fn with_scan_limit<T>(limit: usize, action: impl FnOnce() -> T) -> T 
     action()
 }
 
+/// What one scan pass did, handed to the telemetry adapter.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ScanOutcome {
+    /// The configured cumulative work limit.
+    pub(super) limit: usize,
+    /// The work admitted before the refusal.
+    pub(super) charged_bytes: usize,
+    /// The number of targets the rule visited.
+    pub(super) targets_visited: usize,
+    /// Whether the budget refused further work.
+    pub(super) incomplete: bool,
+}
+
 /// Run the rule's analysis under a cumulative scanning budget.
 ///
 /// Production code passes [`SCAN_WORK_LIMIT`]; the parameter exists so tests
 /// can drive an exhausted budget without building a pathological manifest.
 /// Once the budget refuses work, later targets are not visited; findings from
-/// the targets already analysed are kept.
-fn check_with_limit(limit: usize, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>) {
+/// the targets already analysed are kept. The outcome is passed to the
+/// telemetry adapter at this edge, keeping the rule itself free of tracing and
+/// metric vocabulary.
+fn check_with_limit(
+    limit: usize,
+    ctx: &GraphContext<'_>,
+    sink: &mut FindingSink<'_>,
+) -> ScanOutcome {
     let outputs = file_outputs(ctx.graph);
     let mut scans = RecipeScans::new(ctx.graph, ctx.manifest, &outputs, limit);
-    check_targets(&mut scans, ctx, sink);
+    let outcome = check_targets(&mut scans, ctx, sink);
+    telemetry::scan_completed(&outcome);
+    outcome
 }
 
 /// Visit targets until the scanning budget refuses further work.
@@ -120,7 +137,7 @@ fn check_targets<'graph>(
     scans: &mut RecipeScans<'graph>,
     ctx: &GraphContext<'graph>,
     sink: &mut FindingSink<'_>,
-) {
+) -> ScanOutcome {
     let provenance = Provenance::new(ctx.document, ctx.manifest);
     let mut visited = 0usize;
     for (index, target) in ctx.manifest.targets.iter().enumerate() {
@@ -155,23 +172,13 @@ fn check_targets<'graph>(
         }
         .report();
     }
-    if scans.is_incomplete() {
-        // The notice is the user-visible surface; the event and counter give
-        // operators the limit, the work admitted, and how far the walk got
-        // without recording recipe text or paths.
-        tracing::warn!(
-            operation = SCAN_BUDGET_OPERATION,
-            limit = scans.limit(),
-            charged_bytes = scans.spent(),
-            targets_visited = visited,
-            "recipe analysis stopped at the lint scan budget"
-        );
-        metrics::counter!(
-            INCOMPLETE_SCAN_COUNTER,
-            "rule" => "undeclared_target_input",
-            "outcome" => "budget_exhausted"
-        )
-        .increment(1);
+    let outcome = ScanOutcome {
+        limit: scans.limit(),
+        charged_bytes: scans.spent(),
+        targets_visited: visited,
+        incomplete: scans.is_incomplete(),
+    };
+    if outcome.incomplete {
         // Anchor at the document start so the report limit cannot drop the
         // notice behind later findings; a detached finding would sort last.
         // As a global finding it is also exempt from node-scoped suppression.
@@ -183,6 +190,7 @@ fn check_targets<'graph>(
             ),
         );
     }
+    outcome
 }
 
 /// One target's undeclared paths, ready to report.

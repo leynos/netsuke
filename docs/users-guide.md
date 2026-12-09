@@ -2223,6 +2223,11 @@ the notice as a prompt to split the manifest or reduce its distinct recipe
 text: findings for targets analysed after the budget ran out are absent rather
 than clean.
 
+For operators, an exhausted budget also emits one structured warning and
+increments the `netsuke_lint_recipe_scan_incomplete_total` counter with
+`rule="undeclared_target_input"` and `outcome="budget_exhausted"`, so a
+monitoring system can alert on incomplete analyses across many runs.
+
 Silence one finding with a comment that names the rules it allows and states a
 reason. A directive on its own line governs the declaration beneath it,
 together with everything indented under that declaration; a directive at the

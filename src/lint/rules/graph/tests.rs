@@ -259,7 +259,13 @@ fn undeclared_target_input_reports_an_exhausted_scan_budget() {
         "  - name: app\n",
         "    command: \"cc build/main.o -o {{ outs }}\"\n",
     );
-    let findings = findings_with_limit(yaml, 0);
+    let (findings, outcome) = findings_with_limit(yaml, 0);
+    assert!(outcome.incomplete, "the outcome should record the refusal");
+    assert_eq!(outcome.limit, 0, "the outcome should carry the limit");
+    assert!(
+        outcome.targets_visited >= 1,
+        "the outcome should count the targets visited"
+    );
     let messages: Vec<String> = findings
         .iter()
         .map(crate::lint::Finding::display_message)
@@ -312,12 +318,13 @@ fn an_exhausted_budget_emits_telemetry() {
     );
     let recorder = DebuggingRecorder::new();
     let snapshotter = recorder.snapshotter();
-    let events = metrics::with_local_recorder(&recorder, || {
+    let (events, outcome) = metrics::with_local_recorder(&recorder, || {
         with_test_subscriber(LevelFilter::WARN, |captured| {
-            findings_with_limit(yaml, 0);
-            captured.snapshot()
+            let (_, outcome) = findings_with_limit(yaml, 0);
+            (captured.snapshot(), outcome)
         })
     });
+    assert!(outcome.incomplete, "the adapter should receive the refusal");
     assert!(
         events.iter().any(|event| {
             event.contains("recipe analysis stopped at the lint scan budget")
@@ -362,7 +369,10 @@ pub(super) fn lowered(yaml: &str) -> (crate::ast::NetsukeManifest, crate::ir::Bu
 }
 
 /// Run the rule over `yaml` with an explicit cumulative scanning budget.
-fn findings_with_limit(yaml: &str, limit: usize) -> Vec<crate::lint::Finding> {
+fn findings_with_limit(
+    yaml: &str,
+    limit: usize,
+) -> (Vec<crate::lint::Finding>, super::ScanOutcome) {
     use crate::lint::document::Document;
     use crate::lint::rule::{FindingSink, GraphContext, GraphRule};
     use crate::lint::severity::Severity;
@@ -377,6 +387,6 @@ fn findings_with_limit(yaml: &str, limit: usize) -> Vec<crate::lint::Finding> {
         manifest: &manifest,
         document: &document,
     };
-    super::check_with_limit(limit, &context, &mut sink);
-    findings
+    let outcome = super::check_with_limit(limit, &context, &mut sink);
+    (findings, outcome)
 }

@@ -66,3 +66,6 @@ impl<'graph> AnalysisCache<'graph> {
             .map(|analysis| analysis.referenced.as_slice())
     }
 }
+
+#[cfg(test)]
+mod tests;

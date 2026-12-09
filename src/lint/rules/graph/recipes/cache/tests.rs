@@ -5,7 +5,7 @@
 //! fingerprint keep separate answers. These tests force such a collision; the
 //! property tests cannot produce one from real hashes.
 
-use super::cache::AnalysisCache;
+use super::AnalysisCache;
 
 /// Distinct texts under one fingerprint keep separate analyses.
 #[test]
