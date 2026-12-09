@@ -156,16 +156,17 @@ def _flush_block(masked: list[str], block: list[tuple[int, str]]) -> None:
     block.clear()
 
 
-def _split_quote(line: str) -> tuple[int, str]:
-    """Return the block-quote depth and the content beneath the markers."""
+def _split_quote(line: str, limit: int | None = None) -> tuple[int, str]:
+    """Return the block-quote depth, capped at ``limit``, and the content."""
     depth = 0
     rest = line
-    while True:
+    while limit is None or depth < limit:
         match = QUOTE_MARKER_PATTERN.match(rest)
         if match is None:
-            return depth, rest
+            break
         depth += 1
         rest = rest[match.end() :]
+    return depth, rest
 
 
 type _OpenFence = tuple[int, str]
@@ -176,16 +177,24 @@ def quoted_fence_step(
 ) -> tuple[_OpenFence | None, int, str, bool]:
     """Return the fence state after ``line`` with its quote depth and content.
 
+    A fence belongs to the quote depth that opened it, so only that many
+    markers are stripped while it is open. Any further markers are literal
+    fenced code. A line with fewer markers leaves the enclosing container and
+    ends the fence before it is classified.
+
     Returns
     -------
     tuple[tuple[int, str] | None, int, str, bool]
         The open fence (depth and run) after the line, the quote depth, the
         content beneath the markers, and whether the line is fenced code.
     """
+    if open_fence is not None:
+        limit, run = open_fence
+        depth, content = _split_quote(line, limit)
+        if depth == limit:
+            opened, _is_code = fence_step(content, run)
+            return (None if opened is None else open_fence), depth, content, True
     depth, content = _split_quote(line)
-    if open_fence is not None and depth == open_fence[0]:
-        run, _is_code = fence_step(content, open_fence[1])
-        return (None if run is None else open_fence), depth, content, True
     match = FENCE_PATTERN.match(content)
     if match is None:
         return None, depth, content, False

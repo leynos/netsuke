@@ -186,6 +186,54 @@ def test_nested_quoted_fence_hides_its_link() -> None:
     assert not changed, "a nested quoted fence line was marked as changed"
 
 
+def test_fence_content_may_begin_with_a_quote_marker() -> None:
+    """A leading marker inside a top-level fence is literal code."""
+    text = "~~~\n> [dev](developers-guide.md)\n~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the literal marker line was rewritten"
+    assert not changed, "a fenced line was marked as changed"
+
+
+def test_fenced_quote_marker_hides_an_unknown_destination() -> None:
+    """An unknown link after a literal marker inside a fence is not diagnosed."""
+    text = "~~~\n> [x](mystery.md)\n~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the literal marker line was rewritten"
+    assert not changed, "a fenced line was marked as changed"
+
+
+def test_quoted_fence_content_keeps_an_extra_marker() -> None:
+    """An extra marker inside a quoted fence is literal code."""
+    text = "> ~~~\n> > [dev](developers-guide.md)\n> ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the extra-marker line was rewritten"
+    assert not changed, "a quoted fence line was marked as changed"
+
+
+def test_quoted_fence_extra_marker_hides_an_unknown_destination() -> None:
+    """An unknown link after an extra marker is not diagnosed."""
+    text = "> ~~~\n> > [x](mystery.md)\n> ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the extra-marker line was rewritten"
+    assert not changed, "a quoted fence line was marked as changed"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "~~~\n> [x](mystery.md)\n~~~\n[dev](developers-guide.md)\n",
+        "> ~~~\n> > [x](mystery.md)\n> ~~~\n[dev](developers-guide.md)\n",
+    ],
+)
+def test_link_after_a_closing_fence_is_rewritten(text: str) -> None:
+    """A closing fence is not mistaken for a new opener."""
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the link after the closing fence was hidden"
+    )
+    assert changed == {3}, "only the prose line should change"
+
+
 def test_unquoted_line_ends_a_quoted_fence() -> None:
     """A line outside the quote is not part of its fence."""
     text = "> ~~~\n[dev](developers-guide.md)\n"

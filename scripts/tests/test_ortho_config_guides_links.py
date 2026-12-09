@@ -236,6 +236,32 @@ def test_link_scanner_ignores_quoted_fences() -> None:
     assert link_targets(text) == [], "a quoted fence link was scanned"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "~~~\n> [dev](developers-guide.md)\n~~~\n",
+        "> ~~~\n> > [dev](developers-guide.md)\n> ~~~\n",
+    ],
+)
+def test_link_scanner_keeps_literal_markers_inside_fences(text: str) -> None:
+    """Markers beyond the enclosing fence depth are literal code."""
+    assert link_targets(text) == [], "a literal-marker fenced link was scanned"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "~~~\n> [x](mystery.md)\n~~~\n[dev](developers-guide.md)\n",
+        "> ~~~\n> > [x](mystery.md)\n> ~~~\n[dev](developers-guide.md)\n",
+    ],
+)
+def test_link_scanner_reads_a_link_after_a_closing_fence(text: str) -> None:
+    """A closing fence is not mistaken for a new opener."""
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the link after the closing fence was hidden"
+    )
+
+
 def test_anchor_scanner_ignores_quoted_fences() -> None:
     """A heading inside a quoted fence is not an anchor."""
     text = "> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n"
