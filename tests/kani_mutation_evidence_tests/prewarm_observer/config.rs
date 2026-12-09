@@ -35,6 +35,12 @@ pub(crate) struct ObserverConfig {
     /// production installs [`unix_seconds`], and tests install a deterministic
     /// clock so `started`, `updated`, and `elapsed` are checkable.
     pub(super) clock: fn() -> Result<u64>,
+    /// Reads the precise wall clock used as the run start.
+    ///
+    /// Artefact completion compares a file's modification time against this
+    /// start, so whole-second precision would count a file written earlier in
+    /// the start second. Production installs [`SystemTime::now`].
+    pub(super) precise_clock: fn() -> Result<SystemTime>,
     /// Reads the monotonic clock used for the bounded EOF wait.
     ///
     /// Production installs [`Instant::now`]; tests can supply a controlled
@@ -54,6 +60,7 @@ impl ObserverConfig {
             eof_wait: Duration::from_secs(5),
             artefact_limits: ArtefactLimits::DEFAULT,
             clock: unix_seconds,
+            precise_clock: PRECISE_START,
             monotonic: Instant::now,
         }
     }
@@ -66,6 +73,8 @@ pub(super) struct RunIdentity {
     pub(super) pid: u32,
     /// Unix seconds when the observer started.
     pub(super) started_unix_seconds: u64,
+    /// Precise start time, used for artefact completion.
+    pub(super) started_at: SystemTime,
 }
 
 /// Read the optional record path from an injected environment.
@@ -96,6 +105,9 @@ pub(crate) fn record_path_from_env(env: &impl Env) -> Option<Utf8PathBuf> {
         }
     }
 }
+
+/// The production precise start clock.
+const PRECISE_START: fn() -> Result<SystemTime> = || Ok(SystemTime::now());
 
 /// Read the current Unix time in whole seconds.
 pub(super) fn unix_seconds() -> Result<u64> {

@@ -156,8 +156,8 @@ fn incomplete_evidence_never_supports_a_negative_verdict() {
     };
     assert_eq!(
         classify(Phase::Finished, Some(Outcome::Failure), &positive_output),
-        Classification::CompilingUnderAdmissionQueue,
-        "a launch with waits and no completion names the queue, not completion"
+        Classification::Unknown,
+        "a launch on incomplete evidence must be unknown"
     );
 }
 
@@ -198,8 +198,29 @@ fn discarded_lines_never_support_an_absence_verdict() {
             Some(Outcome::Failure),
             &discarded_with_progress
         ),
-        Classification::CompilingUnderAdmissionQueue,
-        "a launch with waits still wins over a discarded line"
+        Classification::Unknown,
+        "a launch on a discarded line must be unknown"
+    );
+
+    let output_gap = Evidence {
+        counters: Counters {
+            admission_wait_events: 3,
+            compiling_lines: 1,
+            ..Counters::default()
+        },
+        artefacts: ArtefactCounts {
+            baseline: 0,
+            observed: 0,
+            completed: 0,
+            last_modified_seconds: None,
+            complete: true,
+        },
+        output_complete: false,
+    };
+    assert_eq!(
+        classify(Phase::Finished, Some(Outcome::Failure), &output_gap),
+        Classification::Unknown,
+        "a launch on a stream that did not reach EOF must be unknown"
     );
 }
 

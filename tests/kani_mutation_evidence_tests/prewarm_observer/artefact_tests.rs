@@ -76,11 +76,15 @@ fn artefact_sampling_counts_only_deps_files() -> Result<()> {
     Ok(())
 }
 
-/// Set one fixture file's modification time to an absolute Unix second.
-fn set_modified(root: &Utf8Path, relative: &str, seconds: u64) -> Result<()> {
-    let time = UNIX_EPOCH + Duration::from_secs(seconds);
+/// Set one fixture file's modification time to an absolute time.
+fn set_modified_at(root: &Utf8Path, relative: &str, time: SystemTime) -> Result<()> {
     set_mtime(root.join(relative), SystemTimeSpec::Absolute(time))
         .context("set the fixture modification time")
+}
+
+/// Set one fixture file's modification time to an absolute Unix second.
+fn set_modified(root: &Utf8Path, relative: &str, seconds: u64) -> Result<()> {
+    set_modified_at(root, relative, UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
 #[test]
@@ -132,6 +136,33 @@ fn completion_counts_an_addition_offset_by_a_deletion() -> Result<()> {
     ensure!(
         observed.completed == 1,
         "the replacement must count even though the total is unchanged, got {observed:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_pre_existing_start_second_artefact_is_ambiguous() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
+    let directory = Dir::open_ambient_dir(root, ambient_authority())?;
+    directory.create_dir_all("debug/deps")?;
+    directory.write("debug/deps/a.rlib", b"old")?;
+    let since = UNIX_EPOCH + Duration::from_secs(2_000);
+    set_modified_at(
+        root,
+        "debug/deps/a.rlib",
+        since - Duration::from_millis(500),
+    )?;
+
+    let observed = sample(root, ArtefactLimits::DEFAULT, since);
+
+    ensure!(
+        observed.files == 1 && observed.completed == 0,
+        "a pre-existing file is not a completion, got {observed:?}"
+    );
+    ensure!(
+        !observed.complete,
+        "a same-second pre-existing artefact is ambiguous, got {observed:?}"
     );
     Ok(())
 }

@@ -11,7 +11,7 @@
 
 use std::process::ExitStatus;
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 use camino::Utf8PathBuf;
@@ -56,7 +56,7 @@ impl RecordPublisher {
             clock: config.clock,
             baseline,
             identity,
-            started: UNIX_EPOCH + Duration::from_secs(identity.started_unix_seconds),
+            started: identity.started_at,
         }
     }
 

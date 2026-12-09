@@ -111,6 +111,8 @@ proptest! {
         let classification = classify(case.phase, case.outcome, &evidence);
         let can_classify_progress = case.phase == Phase::Running || case.outcome.is_some();
         let artefact_progress = case.complete && case.completed > 0;
+        let absence_is_reliable =
+            case.complete && case.output_complete && case.oversized == 0;
 
         if can_classify_progress && artefact_progress {
             prop_assert_eq!(classification, Classification::Compiling);
@@ -119,7 +121,9 @@ proptest! {
         if can_classify_progress && launch_without_completion {
             let is_successful_finish =
                 case.phase == Phase::Finished && case.outcome == Some(Outcome::Success);
-            let expected = if case.waits > 0 && !is_successful_finish {
+            let queue_evidence =
+                absence_is_reliable && case.waits > 0 && !is_successful_finish;
+            let expected = if queue_evidence {
                 Classification::CompilingUnderAdmissionQueue
             } else {
                 Classification::Unknown
@@ -131,6 +135,7 @@ proptest! {
             prop_assert!(case.completed > 0, "compiling requires a completed artefact");
         }
         if classification == Classification::CompilingUnderAdmissionQueue {
+            prop_assert!(absence_is_reliable, "absence must be reliable");
             prop_assert!(case.compiling > 0, "a launch is required");
             prop_assert!(case.waits > 0, "admission waits are required");
             prop_assert!(
@@ -150,8 +155,6 @@ proptest! {
         }
         let is_finished_success =
             case.phase == Phase::Finished && case.outcome == Some(Outcome::Success);
-        let absence_is_reliable =
-            case.complete && case.output_complete && case.oversized == 0;
         let made_no_progress = case.compiling == 0 && case.completed == 0;
         let is_reliable_no_progress = absence_is_reliable && made_no_progress;
         if is_finished_success && is_reliable_no_progress {

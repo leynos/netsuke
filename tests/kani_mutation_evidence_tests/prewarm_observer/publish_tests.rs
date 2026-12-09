@@ -12,7 +12,7 @@ use std::sync::Mutex;
 #[cfg(unix)]
 use std::sync::atomic::Ordering;
 #[cfg(unix)]
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Context, Result, ensure};
 use camino::Utf8Path;
@@ -30,7 +30,7 @@ use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordCont
 #[cfg(unix)]
 use super::run_observed;
 #[cfg(unix)]
-use super::test_support::{CLOCK_TICKS, FIXED_CLOCK, STEPPING_CLOCK, test_config};
+use super::test_support::{CLOCK_TICKS, FIXED_CLOCKS, STEPPING_CLOCKS, test_config};
 
 /// Read a published record as JSON through a capability-scoped handle.
 fn read_json(path: &Utf8Path) -> Result<Value> {
@@ -114,7 +114,7 @@ fn live_snapshot(build: impl FnOnce(&Utf8Path, &Utf8Path) -> String) -> Result<(
     command.args(["-c", script.as_str()]);
     let config = test_config(
         Some(record_path.clone()),
-        FIXED_CLOCK,
+        FIXED_CLOCKS,
         Duration::from_millis(10),
     );
 
@@ -155,7 +155,7 @@ fn a_running_publication_returns_its_failure() -> Result<()> {
     let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
     let config = test_config(
         Some(directory.join("absent/record.json")),
-        FIXED_CLOCK,
+        FIXED_CLOCKS,
         Duration::from_secs(3_600),
     );
     let counters = Mutex::new(Counters::default());
@@ -168,6 +168,7 @@ fn a_running_publication_returns_its_failure() -> Result<()> {
     let identity = RunIdentity {
         pid: 1,
         started_unix_seconds: 1,
+        started_at: UNIX_EPOCH + Duration::from_secs(1),
     };
     let publisher = RecordPublisher::new(&config, baseline, identity);
 
@@ -187,7 +188,7 @@ fn a_failed_final_publication_is_returned() -> Result<()> {
     command.args(["-c", "exit 0"]);
     let config = test_config(
         Some(directory.join("absent/record.json")),
-        FIXED_CLOCK,
+        FIXED_CLOCKS,
         Duration::from_secs(3_600),
     );
 
@@ -215,7 +216,7 @@ fn an_injected_clock_sets_the_record_times() -> Result<()> {
     command.args(["-c", "exit 0"]);
     let config = test_config(
         Some(record_path),
-        STEPPING_CLOCK,
+        STEPPING_CLOCKS,
         Duration::from_secs(3_600),
     );
 

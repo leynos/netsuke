@@ -59,14 +59,32 @@ emit() {
 # The snapshot is labelled with its provenance because it describes the host
 # now, not the host during the observed run. It is read-only and bounded by
 # `timeout`; when either tool is absent the snapshot is omitted rather than run
-# unbounded.
+# unbounded. A command that fails or times out is reported as
+# `status unavailable (exit N)` instead of disappearing.
 snapshot() {
     status_cmd=${KANI_PREWARM_STATUS_CMD:-build-limits-status}
     if command -v timeout >/dev/null 2>&1 &&
         command -v "$status_cmd" >/dev/null 2>&1; then
-        timeout 5 "$status_cmd" 2>&1 |
-            awk -v prefix="$PROGRAM" \
-                'NR <= 5 { printf "%s: build-limits[summary-time] %s\n", prefix, substr($0, 1, 200) }'
+        {
+            timeout 5 "$status_cmd" 2>&1
+            printf '__kani_status__%s\n' "$?"
+        } | awk -v prefix="$PROGRAM" '
+            /^__kani_status__/ {
+                status = substr($0, 16)
+                next
+            }
+            members < 5 {
+                members++
+                lines[members] = substr($0, 1, 200)
+            }
+            END {
+                for (i = 1; i <= members; i++) {
+                    printf "%s: build-limits[summary-time] %s\n", prefix, lines[i]
+                }
+                if (status != "0") {
+                    printf "%s: build-limits[summary-time] status unavailable (exit %s)\n", prefix, status
+                }
+            }'
     fi
 }
 
@@ -101,7 +119,7 @@ parse_record() {
                 "seconds_since_last_artefact artefacts_complete", order, " ")
         }
         function is_number(value) {
-            return value ~ /^[0-9]+$/ && length(value) <= 20
+            return value ~ /^(0|[1-9][0-9]*)$/ && length(value) <= 18
         }
         function trim(value) {
             gsub(/^[ \t]+/, "", value)
@@ -156,6 +174,10 @@ parse_record() {
             }
             key = substr(fields, 1, end_quote - 1)
             raw = substr(fields, end_quote + 1)
+            if (raw !~ /^[ \t]*:/) {
+                structure_bad = 1
+                next
+            }
             sub(/^[ \t]*:[ \t]*/, "", raw)
             has_comma = (raw ~ /,$/)
             sub(/,$/, "", raw)

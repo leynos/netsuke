@@ -202,6 +202,9 @@ const fn classify_unfinished(evidence: &Evidence) -> Classification {
     if evidence.shows_progress() {
         return Classification::Compiling;
     }
+    if !absence_is_reliable(evidence) {
+        return Classification::Unknown;
+    }
     if evidence.counters.compiling_lines > 0 {
         return if evidence.counters.admission_wait_events > 0 {
             Classification::CompilingUnderAdmissionQueue
@@ -210,9 +213,6 @@ const fn classify_unfinished(evidence: &Evidence) -> Classification {
             // unit was admitted or finished.
             Classification::Unknown
         };
-    }
-    if !absence_is_reliable(evidence) {
-        return Classification::Unknown;
     }
     if evidence.counters.admission_wait_events > 0 {
         Classification::AdmissionStarved
@@ -226,17 +226,16 @@ const fn classify_success(evidence: &Evidence) -> Classification {
     if evidence.shows_progress() {
         return Classification::Compiling;
     }
+    if !absence_is_reliable(evidence) {
+        return Classification::Unknown;
+    }
     if evidence.counters.compiling_lines > 0 {
         // Cargo announced a unit but no artefact completed; a build-script
         // unit or a cached fingerprint could explain it, so the success does
         // not establish that the target was already warm.
         return Classification::Unknown;
     }
-    if absence_is_reliable(evidence) {
-        Classification::AlreadyWarm
-    } else {
-        Classification::Unknown
-    }
+    Classification::AlreadyWarm
 }
 
 /// Whether the absence of progress can be trusted.

@@ -9,10 +9,11 @@
 //! `scripts/kani-prewarm-summary.sh`.
 //!
 //! The record contains counts and bounded metadata only: no raw output, crate
-//! names, or paths. Classification is observational. A run with no completed
-//! artefact and at least one observed admission wait is `admission-starved`;
-//! a run with a completed artefact or a `Compiling` line is `compiling`; an
-//! incomplete sample is `unknown`, never starvation.
+//! names, or paths. Classification is observational. A run with a completed
+//! artefact is `compiling`; a launch with admission waits and no verified
+//! completion is `compiling-under-admission-queue`; a run with no progress and
+//! at least one observed admission wait is `admission-starved`; an incomplete
+//! sample is `unknown`, never starvation.
 //!
 //! The observer installs no deadline and signals no process group. The 900 s
 //! allowance belongs to Nextest, and the observer's job is to say what the
@@ -63,7 +64,6 @@ pub(super) use self::summary::print_summary;
 
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 
@@ -107,15 +107,16 @@ pub(super) struct ObservedRun {
 /// Returns an error if the child cannot be spawned or waited for, or if the
 /// injected clock cannot be read before or after the run.
 pub(super) fn run_observed(command: &mut Command, config: &ObserverConfig) -> Result<ObservedRun> {
+    let started_at = (config.precise_clock)().context("read the precise start clock")?;
     let started = (config.clock)().context("read the clock before the observed compile")?;
-    let since = UNIX_EPOCH + Duration::from_secs(started);
-    let baseline = sample(&config.target_dir, config.artefact_limits, since);
+    let baseline = sample(&config.target_dir, config.artefact_limits, started_at);
     let counters = Arc::new(Mutex::new(Counters::default()));
     let streams = StreamState::new();
     let mut child = spawn_child(command)?;
     let identity = RunIdentity {
         pid: child.id(),
         started_unix_seconds: started,
+        started_at,
     };
     let readers = spawn_readers(&mut child, &counters, &streams)?;
     let publisher = spawn_publisher(

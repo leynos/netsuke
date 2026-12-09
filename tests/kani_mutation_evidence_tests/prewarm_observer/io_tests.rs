@@ -24,7 +24,7 @@ use super::capture::{CapturedLine, MAX_LINE_BYTES, RETAINED_BYTES, StreamCapture
 #[cfg(unix)]
 use super::run_observed;
 #[cfg(unix)]
-use super::test_support::{FIXED_CLOCK, test_config};
+use super::test_support::{FIXED_CLOCKS, test_config};
 
 /// Render one captured line for a compact assertion message.
 fn describe(line: &CapturedLine<'_>) -> String {
@@ -108,7 +108,7 @@ fn a_child_is_drained_on_both_streams() -> Result<()> {
     ]);
     let config = test_config(
         Some(record_path.clone()),
-        FIXED_CLOCK,
+        FIXED_CLOCKS,
         Duration::from_millis(10),
     );
 
@@ -162,7 +162,7 @@ fn an_open_grandchild_pipe_makes_the_record_unknown() -> Result<()> {
     ]);
     let mut config = test_config(
         Some(record_path.clone()),
-        FIXED_CLOCK,
+        FIXED_CLOCKS,
         Duration::from_millis(10),
     );
     config.eof_wait = Duration::from_millis(100);
@@ -194,7 +194,7 @@ fn a_nonzero_exit_returns_failure_text_and_starvation() -> Result<()> {
     ]);
     let config = test_config(
         Some(record_path.clone()),
-        FIXED_CLOCK,
+        FIXED_CLOCKS,
         Duration::from_millis(10),
     );
 

@@ -18,7 +18,7 @@
 //! question.
 
 use std::io;
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use camino::Utf8Path;
 use cap_std::{
@@ -89,6 +89,12 @@ pub(super) fn sample(
         }
     }
     walk.state.into_sample()
+}
+
+/// Whether two times fall in the same whole Unix second.
+fn same_whole_second(left: SystemTime, right: SystemTime) -> bool {
+    left.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs())
+        == right.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs())
 }
 
 /// Mutable counters for one bounded walk.
@@ -196,6 +202,12 @@ impl Walk {
                             .last_modified
                             .map_or(modified_std, |last| last.max(modified_std)),
                     );
+                } else if same_whole_second(modified_std, self.since) {
+                    // The file may predate the run or may have been written
+                    // after it within a filesystem that truncates timestamps.
+                    // Neither reading is safe, so the sample cannot support a
+                    // completion or absence verdict.
+                    self.state.complete = false;
                 }
             }
             Err(error) => self.mark_incomplete("artefact_mtime", &error),

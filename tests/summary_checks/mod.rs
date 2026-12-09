@@ -150,3 +150,50 @@ fn a_future_update_is_stale() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn a_missing_colon_is_malformed() -> Result<()> {
+    let text = pretty_base()?;
+    let broken = text.replace("  \"pid\": 4242,", "  \"pid\" 4242,");
+    ensure!(broken != text, "the fixture must contain the pid member");
+    assert_raw_malformed(&broken)
+}
+
+#[test]
+fn a_leading_zero_is_malformed() -> Result<()> {
+    let text = pretty_base()?;
+    let broken = text.replace("  \"pid\": 4242,", "  \"pid\": 04242,");
+    ensure!(broken != text, "the fixture must contain the pid member");
+    assert_raw_malformed(&broken)
+}
+
+#[test]
+fn an_out_of_range_number_is_malformed() -> Result<()> {
+    let text = pretty_base()?;
+    let broken = text.replace("  \"pid\": 4242,", "  \"pid\": 9999999999999999999,");
+    ensure!(broken != text, "the fixture must contain the pid member");
+    assert_raw_malformed(&broken)
+}
+
+#[test]
+fn a_failing_status_command_is_reported() -> Result<()> {
+    let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
+    let (sandbox, path) = sandbox_with_record(&text)?;
+    sandbox.write_fake(&sandbox.bin(), "failing-status", "exit 3")?;
+
+    let output = run_summary(
+        &sandbox,
+        &Invocation {
+            record: &path,
+            status: "0",
+            now: Some(FIXED_NOW_TEXT),
+            status_cmd: Some("failing-status"),
+        },
+    )?;
+
+    ensure!(
+        output.contains("build-limits[summary-time] status unavailable (exit 3)"),
+        "a failing status command must be reported, got: {output}"
+    );
+    Ok(())
+}
