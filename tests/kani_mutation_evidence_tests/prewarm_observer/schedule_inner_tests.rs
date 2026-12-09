@@ -22,7 +22,7 @@ use super::super::readers::StreamState;
 use super::PublishState;
 
 thread_local! {
-    static NOW: Cell<Instant> = const { Cell::new(Instant::now()) };
+    static NOW: Cell<Instant> = Cell::new(Instant::now());
 }
 
 /// Read the test's monotonic clock.
