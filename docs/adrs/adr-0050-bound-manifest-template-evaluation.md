@@ -467,12 +467,14 @@ and separate from `compact`'s member allowance and `flatten`'s traversal
 allowance. Addendum H's statement that `uniq` and `group_by` collect without a
 member bound records that neither filter charges `compact`'s member allowance
 or its manifest-wide allowance. The key allowance still caps members
-indirectly: every candidate charges at least one occurrence, so one call
-processes at most 100,000 subject members, and composite keys reduce that
-number. It does not bound work performed before a member is yielded or while a
-grouping key is resolved. A `group_by` result validates a lookup key under the
-same limits and returns no match when the key is refused, because
-`Object::get_value` cannot report an error.
+indirectly: every candidate charges at least one occurrence, so a successful
+call admits at most 100,000 subject members, and composite keys reduce that
+number. A refused call can fetch the candidate that breaches the ceiling before
+the occurrence charge fails, and `group_by` also resolves that candidate's key
+before charging it. The allowance does not bound work performed before a member
+is yielded or while a grouping key is resolved. A `group_by` result validates a
+lookup key under the same limits and returns no match when the key is refused,
+because `Object::get_value` cannot report an error.
 
 Admitted keys keep `MiniJinja` equality and hashing, so order, typed keys, and
 composite keys are unchanged. The walk assumes the host enumerates stably
