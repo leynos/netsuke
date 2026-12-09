@@ -37,10 +37,10 @@ fn advance(by: Duration) {
 
 #[test]
 fn the_heartbeat_samples_only_when_due() -> Result<()> {
-    let samples = Arc::new(AtomicUsize::new(0));
-    let counter = Arc::clone(&samples);
-    let sampler = Arc::new(move |_: &Utf8Path, _: ArtefactLimits, _: SystemTime| {
-        counter.fetch_add(1, Ordering::Relaxed);
+    let sample_count = Arc::new(AtomicUsize::new(0));
+    let counter_for_sampler = Arc::clone(&sample_count);
+    let record_sampler = Arc::new(move |_: &Utf8Path, _: ArtefactLimits, _: SystemTime| {
+        counter_for_sampler.fetch_add(1, Ordering::Relaxed);
         ArtefactSample::default()
     });
     let config = ObserverConfig::for_prewarm(None, Utf8PathBuf::from("unused"));
@@ -52,7 +52,7 @@ fn the_heartbeat_samples_only_when_due() -> Result<()> {
             started_unix_seconds: 1_000,
             started_at: SystemTime::UNIX_EPOCH + Duration::from_secs(1_000),
         },
-        sampler,
+        record_sampler,
     );
     let mut state = PublishState {
         publisher,
@@ -70,7 +70,7 @@ fn the_heartbeat_samples_only_when_due() -> Result<()> {
         "a heartbeat before its interval must write nothing, got {buffer:?}"
     );
     ensure!(
-        samples.load(Ordering::Relaxed) == 0,
+        sample_count.load(Ordering::Relaxed) == 0,
         "a heartbeat before its interval must not take an artefact sample"
     );
 
@@ -83,9 +83,9 @@ fn the_heartbeat_samples_only_when_due() -> Result<()> {
         "exactly one heartbeat line must be emitted, got {text:?}"
     );
     ensure!(
-        samples.load(Ordering::Relaxed) == 1,
+        sample_count.load(Ordering::Relaxed) == 1,
         "the due heartbeat must take exactly one artefact sample, got {}",
-        samples.load(Ordering::Relaxed)
+        sample_count.load(Ordering::Relaxed)
     );
     Ok(())
 }
