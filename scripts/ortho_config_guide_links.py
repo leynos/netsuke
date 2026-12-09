@@ -38,6 +38,14 @@ class _RewriteContext:
     local_names: dict[str, str]
 
 
+@dataclasses.dataclass(slots=True)
+class _DocumentState:
+    """Hold the mutable document lines and changed indexes for one pass."""
+
+    lines: list[str]
+    changed: set[int]
+
+
 def _is_external(path: str) -> bool:
     """Return whether a destination is absolute and must not be rewritten."""
     if not path:
@@ -84,29 +92,38 @@ def _rewrite_target(
     return f"{url}{separator}{fragment}"
 
 
+def _append_replacement(
+    replacements: list[tuple[int, int, str]],
+    start: int,
+    end: int,
+    replacement: str | None,
+) -> None:
+    """Append a replacement when the rewriter produced one."""
+    if replacement is not None:
+        replacements.append((start, end, replacement))
+
+
 def _rewrite_line(line: str, line_number: int, context: _RewriteContext) -> str:
     """Rewrite every link destination on one non-code line."""
     masked = _mask_inline(line)
     replacements: list[tuple[int, int, str]] = []
     for match in INLINE_LINK_PATTERN.finditer(masked):
         target = line[match.start("target") : match.end("target")]
-        replacement = _rewrite_target(target, line_number, context)
-        if replacement is not None:
-            replacements.append((
-                match.start("target"),
-                match.end("target"),
-                replacement,
-            ))
+        _append_replacement(
+            replacements,
+            match.start("target"),
+            match.end("target"),
+            _rewrite_target(target, line_number, context),
+        )
     reference = REFERENCE_PATTERN.match(masked)
     if reference is not None:
         target = line[reference.start("target") : reference.end("target")]
-        replacement = _rewrite_target(target, line_number, context)
-        if replacement is not None:
-            replacements.append((
-                reference.start("target"),
-                reference.end("target"),
-                replacement,
-            ))
+        _append_replacement(
+            replacements,
+            reference.start("target"),
+            reference.end("target"),
+            _rewrite_target(target, line_number, context),
+        )
     if not replacements:
         return line
     pieces: list[str] = []
@@ -141,26 +158,38 @@ def rewrite_links(
     context = _RewriteContext(
         guide=guide, manifest=manifest, local_names=manifest.local_names()
     )
-    changed: set[int] = set()
+    state = _DocumentState(lines=lines, changed=set())
+    changed = _rewrite_document(state, context)
+    return "".join(lines), changed
+
+
+def _rewrite_document(
+    state: _DocumentState, context: _RewriteContext
+) -> frozenset[int]:
+    """Rewrite every prose line and return the changed indexes."""
     fence_run: str | None = None
-    for index, raw in enumerate(lines):
+    for index, raw in enumerate(state.lines):
         line = raw.rstrip("\n")
-        fence = FENCE_PATTERN.match(line)
-        if fence_run is not None:
-            if fence is not None and _closes_fence(line, fence, fence_run):
-                fence_run = None
-            continue
-        if fence is not None:
-            fence_run = fence.group("run")
-            continue
-        if not line.strip():
-            continue
-        rewritten = _rewrite_line(line, index + 1, context)
-        if rewritten != line:
-            ending = "\n" if raw.endswith("\n") else ""
-            lines[index] = f"{rewritten}{ending}"
-            changed.add(index)
-    return "".join(lines), frozenset(changed)
+        fence_run, is_code = _fence_step(line, fence_run)
+        if not is_code and line.strip():
+            _rewrite_index(state, index, raw, context)
+    return frozenset(state.changed)
+
+
+def _rewrite_index(
+    state: _DocumentState,
+    index: int,
+    raw: str,
+    context: _RewriteContext,
+) -> None:
+    """Rewrite one prose line in place when a destination changed."""
+    line = state.lines[index].rstrip("\n")
+    rewritten = _rewrite_line(line, index + 1, context)
+    if rewritten == line:
+        return
+    ending = "\n" if raw.endswith("\n") else ""
+    state.lines[index] = f"{rewritten}{ending}"
+    state.changed.add(index)
 
 
 def _closes_fence(line: str, match: re.Match[str], opening: str) -> bool:
@@ -178,6 +207,23 @@ def _closes_fence(line: str, match: re.Match[str], opening: str) -> bool:
     if run[0] != opening[0] or len(run) < len(opening):
         return False
     return not line[match.end("run") :].strip()
+
+
+def _fence_step(line: str, opening: str | None) -> tuple[str | None, bool]:
+    """Return the fence state after ``line`` and whether it is code.
+
+    Returns
+    -------
+    tuple[str | None, bool]
+        The opening run still in force, and whether the line is code.
+    """
+    match = FENCE_PATTERN.match(line)
+    if opening is not None:
+        closed = match is not None and _closes_fence(line, match, opening)
+        return (None if closed else opening), True
+    if match is not None:
+        return match.group("run"), True
+    return None, False
 
 
 def _generated_note(guide: Guide) -> list[str]:

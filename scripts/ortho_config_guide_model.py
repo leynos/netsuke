@@ -67,10 +67,8 @@ class Guide:
     upstream_sha256
         SHA-256 of the upstream document at ``source_commit``.
     pristine_sha256
-        SHA-256 of the local import; equal to ``upstream_sha256`` unless
-        ``note`` explains a deliberate import-time adaptation.
-    note
-        Optional provenance note for a document that is not byte-for-byte.
+        SHA-256 of the local import; ``docs/ortho-config/README.md`` records
+        the one import that predates the byte-for-byte refresh.
     """
 
     pristine: pathlib.Path
@@ -81,7 +79,6 @@ class Guide:
     link_commit: str
     upstream_sha256: str
     pristine_sha256: str
-    note: str | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

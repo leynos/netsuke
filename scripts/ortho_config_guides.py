@@ -33,7 +33,7 @@ import tempfile
 
 from ortho_config_guide_links import generate_copy
 from ortho_config_guide_manifest import REPO_ROOT, load_manifest
-from ortho_config_guide_model import GuideError, Manifest
+from ortho_config_guide_model import Guide, GuideError, Manifest
 
 #: Formatter pinned by the repository's `check-fmt` gate.
 MDFIX = "mdtablefix"
@@ -77,8 +77,8 @@ def verify_pristine(manifest: Manifest) -> None:
         raise GuideError("\n".join(mismatches))
 
 
-def _ensure_generated_path(manifest: Manifest, destination: pathlib.Path) -> None:
-    """Refuse to write outside the generated directory or over an import."""
+def _require_contained_generated_root(manifest: Manifest) -> pathlib.Path:
+    """Return the resolved generated directory, confined to the repository."""
     repository_root = manifest.root.resolve()
     generated_root = (manifest.root / manifest.generated_directory).resolve()
     if (
@@ -90,16 +90,60 @@ def _ensure_generated_path(manifest: Manifest, destination: pathlib.Path) -> Non
             f"{generated_root}"
         )
         raise GuideError(detail)
+    return generated_root
+
+
+def _refuse_pristine_overwrite(manifest: Manifest, resolved: pathlib.Path) -> None:
+    """Refuse a destination that names a pristine import."""
+    for guide in manifest.guides:
+        if resolved == (manifest.root / guide.pristine).resolve():
+            detail = f"refusing to overwrite pristine import {guide.pristine}"
+            raise GuideError(detail)
+
+
+def _ensure_generated_path(manifest: Manifest, destination: pathlib.Path) -> None:
+    """Refuse to write outside the generated directory or over an import."""
+    generated_root = _require_contained_generated_root(manifest)
     resolved = destination.resolve()
     if not resolved.is_relative_to(generated_root) or resolved == generated_root:
         detail = (
             f"refusing to write outside {manifest.generated_directory}: {destination}"
         )
         raise GuideError(detail)
-    for guide in manifest.guides:
-        if resolved == (manifest.root / guide.pristine).resolve():
-            detail = f"refusing to overwrite pristine import {guide.pristine}"
-            raise GuideError(detail)
+    _refuse_pristine_overwrite(manifest, resolved)
+
+
+def _run_formatter(
+    command: list[str], mdtablefix: str
+) -> subprocess.CompletedProcess[str]:
+    """Run the formatter and translate process failures into guide errors.
+
+    Returns
+    -------
+    subprocess.CompletedProcess[str]
+        The completed formatter process.
+
+    Raises
+    ------
+    GuideError
+        If the formatter cannot be launched or exceeds its deadline.
+    """
+    try:
+        # The argv is composed from repository-owned paths only, so no
+        # untrusted input reaches the child process.
+        return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - shell is False.
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=FORMAT_TIMEOUT_SECONDS,
+        )
+    except OSError as error:
+        detail = f"cannot run {mdtablefix}: {error}; install mdtablefix 0.6.0 or later"
+        raise GuideError(detail) from error
+    except subprocess.TimeoutExpired as error:
+        detail = f"{mdtablefix} did not finish within {FORMAT_TIMEOUT_SECONDS} seconds"
+        raise GuideError(detail) from error
 
 
 def format_paths(paths: list[pathlib.Path], mdtablefix: str = MDFIX) -> None:
@@ -125,22 +169,7 @@ def format_paths(paths: list[pathlib.Path], mdtablefix: str = MDFIX) -> None:
         *MDFIX_OPTIONS,
         *(str(path) for path in paths),
     ]
-    try:
-        # The argv is composed from repository-owned paths only, so no
-        # untrusted input reaches the child process.
-        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - shell is False.
-            command,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=FORMAT_TIMEOUT_SECONDS,
-        )
-    except OSError as error:
-        detail = f"cannot run {mdtablefix}: {error}; install mdtablefix 0.6.0 or later"
-        raise GuideError(detail) from error
-    except subprocess.TimeoutExpired as error:
-        detail = f"{mdtablefix} did not finish within {FORMAT_TIMEOUT_SECONDS} seconds"
-        raise GuideError(detail) from error
+    result = _run_formatter(command, mdtablefix)
     if result.returncode != 0:
         detail = f"{mdtablefix} failed:\n{result.stderr}"
         raise GuideError(detail)
@@ -229,6 +258,29 @@ def _first_difference(actual: str, expected: str) -> int:
     return min(len(actual_lines), len(expected_lines)) + 1
 
 
+def _compare_copy(
+    guide: Guide,
+    destination: pathlib.Path,
+    expected_path: pathlib.Path,
+    problems: list[str],
+) -> None:
+    """Append a problem when one committed copy is missing or stale."""
+    if not destination.exists():
+        problems.append(f"{guide.generated}: missing; run `make ortho-config-guides`")
+        return
+    try:
+        actual = destination.read_text(encoding="utf-8")
+        expected = expected_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        problems.append(f"{guide.generated}: cannot be read: {error}")
+        return
+    if actual != expected:
+        line = _first_difference(actual, expected)
+        problems.append(
+            f"{guide.generated}: differs at line {line}; run `make ortho-config-guides`"
+        )
+
+
 def check(manifest: Manifest, mdtablefix: str = MDFIX) -> None:
     """Raise when an import digest or a generated copy is stale.
 
@@ -254,23 +306,7 @@ def check(manifest: Manifest, mdtablefix: str = MDFIX) -> None:
         format_paths(list(staged.values()), mdtablefix)
         for guide in manifest.guides:
             destination = manifest.root / guide.generated
-            if not destination.exists():
-                problems.append(
-                    f"{guide.generated}: missing; run `make ortho-config-guides`"
-                )
-                continue
-            try:
-                actual = destination.read_text(encoding="utf-8")
-                expected = staged[destination].read_text(encoding="utf-8")
-            except (OSError, UnicodeError) as error:
-                problems.append(f"{guide.generated}: cannot be read: {error}")
-                continue
-            if actual != expected:
-                line = _first_difference(actual, expected)
-                problems.append(
-                    f"{guide.generated}: differs at line {line}; run "
-                    "`make ortho-config-guides`"
-                )
+            _compare_copy(guide, destination, staged[destination], problems)
     if problems:
         raise GuideError("\n".join(problems))
 
@@ -306,20 +342,24 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _run_mode(args: argparse.Namespace, manifest: Manifest) -> None:
+    """Run the generation or verification mode selected on the command line."""
+    if args.write:
+        for path in write_guides(manifest, args.mdtablefix):
+            print(f"wrote {path.relative_to(args.root)}")
+    elif args.check_pristine:
+        verify_pristine(manifest)
+        print("ok: pristine OrthoConfig imports match their digests.")
+    else:
+        check(manifest, args.mdtablefix)
+        print("ok: OrthoConfig guide copies are current.")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the requested generation or verification mode."""
     args = _build_parser().parse_args(argv)
     try:
-        manifest = load_manifest(args.root)
-        if args.write:
-            for path in write_guides(manifest, args.mdtablefix):
-                print(f"wrote {path.relative_to(args.root)}")
-        elif args.check_pristine:
-            verify_pristine(manifest)
-            print("ok: pristine OrthoConfig imports match their digests.")
-        else:
-            check(manifest, args.mdtablefix)
-            print("ok: OrthoConfig guide copies are current.")
+        _run_mode(args, load_manifest(args.root))
     except GuideError as error:
         print(f"ortho-config-guides: {error}", file=sys.stderr)
         return 1

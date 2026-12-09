@@ -77,8 +77,7 @@
       "source_commit": "9fba1ed061bbfaeecaa1fb0ea81881e55fbac474",
       "link_commit": "00d273c3bf3fa0b8009195c67be354df907c4a41",
       "upstream_sha256": "c174c424f91c055201d6a8ec644b0a3b2c7aa681ffbd052d9d6152d78eb2f49d",
-      "pristine_sha256": "2f0b0f9cd54180c6242a2413f72aa8adf4995bc6ee96362cda19fad71f9d5360",
-      "note": "The import predates the byte-for-byte refresh and prefixes the users-guide link."
+      "pristine_sha256": "2f0b0f9cd54180c6242a2413f72aa8adf4995bc6ee96362cda19fad71f9d5360"
     },
     {
       "pristine": "docs/ortho-config-v0-10-0-migration-guide.md",
