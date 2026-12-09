@@ -147,11 +147,11 @@ fn a_pre_existing_start_second_artefact_is_ambiguous() -> Result<()> {
     let directory = Dir::open_ambient_dir(root, ambient_authority())?;
     directory.create_dir_all("debug/deps")?;
     directory.write("debug/deps/a.rlib", b"old")?;
-    let since = UNIX_EPOCH + Duration::from_secs(2_000);
+    let since = UNIX_EPOCH + Duration::from_secs(2_000) + Duration::from_millis(500);
     set_modified_at(
         root,
         "debug/deps/a.rlib",
-        since - Duration::from_millis(500),
+        UNIX_EPOCH + Duration::from_secs(2_000) + Duration::from_millis(100),
     )?;
 
     let observed = sample(root, ArtefactLimits::DEFAULT, since);
