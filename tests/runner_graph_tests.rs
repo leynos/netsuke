@@ -266,6 +266,75 @@ fn graph_with_output_dash_writes_to_stdout_and_not_file() -> Result<()> {
 /// which exceeds the fixed 100,000-edge projection ceiling. The manifest is
 /// under two thousand lines and well inside every loader budget, so only a
 /// graph-projection bound can refuse it.
+/// Write a manifest whose rule description is amplified across many outputs.
+///
+/// The projection charges the description once per edge, so the modelled
+/// projection stays small while the renderer repeats the description for
+/// every node.
+fn write_render_budget_manifest(
+    manifest_path: &std::path::Path,
+    description_len: usize,
+    outputs: usize,
+) -> Result<()> {
+    let description = "a".repeat(description_len);
+    let mut manifest =
+        String::from("netsuke_version: \"1.0.0\"\nrules:\n  - name: big\n    description: \"");
+    manifest.push_str(&description);
+    manifest.push_str("\"\n    command: \"true\"\ntargets:\n  - name:\n");
+    for index in 0..outputs {
+        writeln!(manifest, "      - \"out/{index:04}\"")?;
+    }
+    manifest.push_str("    rule: big\n");
+    std::fs::write(manifest_path, manifest).with_context(|| {
+        format!(
+            "write render-budget manifest to {}",
+            manifest_path.display()
+        )
+    })
+}
+
+/// A publication-budget refusal must fail before any success payload reaches
+/// stdout.
+///
+/// The shared rule description fits the projection's modelled byte ceiling,
+/// but repeating it across 1,000 output nodes pushes the DOT artefact past the
+/// 64 MiB publication ceiling.
+#[rstest]
+#[case::stdout_text(&[])]
+#[case::json_document(&["--json"])]
+fn graph_refuses_publication_above_the_render_budget(#[case] leading: &[&str]) -> Result<()> {
+    let temp = tempfile::tempdir().context("create temporary graph project")?;
+    let manifest_path = temp.path().join("Netsukefile");
+    write_render_budget_manifest(&manifest_path, 131_072, 1_000)?;
+    let output = assert_cmd::cargo::cargo_bin_cmd!("netsuke")
+        .current_dir(temp.path())
+        .args(leading)
+        .args(["--locale", "en-US"])
+        .arg("--file")
+        .arg(&manifest_path)
+        .arg("graph")
+        .env("PATH", "")
+        .output()
+        .context("run netsuke graph for an oversized artefact")?;
+
+    ensure!(
+        !output.status.success(),
+        "an oversized rendered artefact must be refused; stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    ensure!(
+        stdout.trim().is_empty(),
+        "a publication refusal must emit no success payload: {stdout:.120}"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    ensure!(
+        stderr.contains("rendered graph artefact") && stderr.contains("67108864"),
+        "the refusal should name the render ceiling: {stderr}"
+    );
+    Ok(())
+}
+
 #[rstest]
 fn graph_refuses_projection_above_the_edge_budget() -> Result<()> {
     let temp = tempfile::tempdir().context("create temporary graph project")?;
