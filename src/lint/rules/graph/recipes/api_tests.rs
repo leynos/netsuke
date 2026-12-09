@@ -153,3 +153,31 @@ fn a_repeated_query_charges_nothing() {
         "no budget should remain for an extra byte"
     );
 }
+
+/// A refused scan reports refusal rather than an empty analysis.
+///
+/// The entry charge and the text fingerprint fit; the scan charge does not.
+/// `scan_action` must return `None` and must not cache an empty match set that
+/// a caller could mistake for a clean result.
+#[test]
+fn a_refused_scan_is_not_an_empty_analysis() {
+    let (manifest, graph) = lowered(FIXTURE);
+    let outputs = super::super::file_outputs(&graph);
+    let app = super::super::primary_edge(&graph, Some(&"app".to_owned()))
+        .expect("the app target should lower to an edge");
+    let text = command_text(&graph, app);
+    let limit = text.len().saturating_mul(2).saturating_add(1);
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, limit);
+    assert_eq!(
+        scans.scan_action(app.action_id.as_str()),
+        None,
+        "a refused scan must not return an analysis"
+    );
+    assert!(scans.is_incomplete(), "the refusal should be recorded");
+    assert_eq!(scans.scan_count(), 0, "the refused scan must not run");
+    assert_eq!(
+        scans.scan_action(app.action_id.as_str()),
+        None,
+        "a repeated call must stay refused"
+    );
+}

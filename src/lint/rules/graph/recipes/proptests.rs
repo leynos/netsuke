@@ -104,6 +104,13 @@ fn spec_strategy() -> impl Strategy<Value = Spec> {
 
 /// Render a specification as a Netsukefile.
 fn manifest_yaml(spec: &Spec) -> String {
+    let mut yaml = rules_yaml(spec);
+    yaml.push_str(&targets_yaml(spec));
+    yaml
+}
+
+/// Render the `rules:` block of a specification.
+fn rules_yaml(spec: &Spec) -> String {
     let mut yaml = String::from("netsuke_version: \"1.0.0\"\nrules:\n");
     for (index, body) in spec.rules.iter().enumerate() {
         // Names cycle through the declared range, so every name exists and
@@ -112,31 +119,44 @@ fn manifest_yaml(spec: &Spec) -> String {
         let name_index = index.checked_rem(spec.names).unwrap_or_default();
         let name = format!("r{name_index}");
         writeln!(yaml, "  - name: {name}").expect("writing to a String should succeed");
-        match body {
-            Body::Command(text) => {
-                writeln!(yaml, "    command: \"{text}\"")
-                    .expect("writing to a String should succeed");
-            }
-            Body::Delegate(indices) => {
-                let names: Vec<String> =
-                    indices.iter().map(|target| format!("r{target}")).collect();
-                writeln!(yaml, "    rule: [{}]", names.join(", "))
-                    .expect("writing to a String should succeed");
-            }
-        }
-    }
-    yaml.push_str("targets:\n");
-    for target in &spec.targets {
-        writeln!(yaml, "  - name: {}", target.output).expect("writing to a String should succeed");
-        match target.rule {
-            Some(rule) => {
-                writeln!(yaml, "    rule: r{rule}").expect("writing to a String should succeed");
-            }
-            None => writeln!(yaml, "    command: \"{}\"", target.command)
-                .expect("writing to a String should succeed"),
-        }
+        push_rule_body(&mut yaml, body);
     }
     yaml
+}
+
+/// Append one rule body to the `rules:` block.
+fn push_rule_body(yaml: &mut String, body: &Body) {
+    match body {
+        Body::Command(text) => {
+            writeln!(yaml, "    command: \"{text}\"").expect("writing to a String should succeed");
+        }
+        Body::Delegate(indices) => {
+            let names: Vec<String> = indices.iter().map(|target| format!("r{target}")).collect();
+            writeln!(yaml, "    rule: [{}]", names.join(", "))
+                .expect("writing to a String should succeed");
+        }
+    }
+}
+
+/// Render the `targets:` block of a specification.
+fn targets_yaml(spec: &Spec) -> String {
+    let mut yaml = String::from("targets:\n");
+    for target in &spec.targets {
+        writeln!(yaml, "  - name: {}", target.output).expect("writing to a String should succeed");
+        push_target_body(&mut yaml, target);
+    }
+    yaml
+}
+
+/// Append one target body to the `targets:` block.
+fn push_target_body(yaml: &mut String, target: &Target) {
+    match target.rule {
+        Some(rule) => {
+            writeln!(yaml, "    rule: r{rule}").expect("writing to a String should succeed");
+        }
+        None => writeln!(yaml, "    command: \"{}\"", target.command)
+            .expect("writing to a String should succeed"),
+    }
 }
 
 /// Append the entries of a scalar-or-list value to `texts`.

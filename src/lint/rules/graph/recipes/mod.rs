@@ -120,7 +120,7 @@ pub(super) struct RecipeScans<'graph> {
     /// `None` records that a lookup or scan was refused, so later targets do
     /// not repeat the work.
     actions: HashMap<&'graph str, Option<usize>>,
-    /// How many distinct recipe texts had an analysis attempted.
+    /// How many distinct recipe texts were scanned.
     #[cfg(test)]
     scanned: usize,
     /// How many rule-index lookups the delegation walks performed.
@@ -190,10 +190,10 @@ impl<'graph> RecipeScans<'graph> {
             return None;
         }
         let fingerprint = recipe_fingerprint(&resolved.texts);
-        let index = self
-            .cache
-            .cached(&resolved.texts, fingerprint)
-            .unwrap_or_else(|| self.analyse(resolved.texts, fingerprint));
+        let Some(index) = self.analyse_or_cached(resolved.texts, fingerprint) else {
+            self.actions.insert(action_id, None);
+            return None;
+        };
         self.actions.insert(action_id, Some(index));
         Some(index)
     }
@@ -224,25 +224,38 @@ impl<'graph> RecipeScans<'graph> {
         self.cache.referenced(index)
     }
 
+    /// Reuse a cached analysis or scan a previously unseen recipe text.
+    ///
+    /// Returns `None` when the scan charge is refused. A refusal stores no
+    /// analysis, so callers can never mistake it for an analysis that matched
+    /// nothing.
+    fn analyse_or_cached(&mut self, texts: Vec<&'graph str>, fingerprint: u64) -> Option<usize> {
+        if let Some(index) = self.cache.cached(&texts, fingerprint) {
+            return Some(index);
+        }
+        self.analyse(texts, fingerprint)
+    }
+
     /// Scan a previously unseen recipe text, charging the budget first.
-    fn analyse(&mut self, texts: Vec<&'graph str>, fingerprint: u64) -> usize {
+    fn analyse(&mut self, texts: Vec<&'graph str>, fingerprint: u64) -> Option<usize> {
         let cost = texts.iter().fold(0usize, |total, text| {
             total.saturating_add(self.source.needles.cost(text))
         });
-        let referenced = if self.budget.charge(cost) {
-            let mut referenced = BTreeSet::new();
-            for text in &texts {
-                self.source.needles.find(text, &mut referenced);
-            }
-            referenced.into_iter().collect()
-        } else {
-            Vec::new()
-        };
+        if !self.budget.charge(cost) {
+            return None;
+        }
+        let mut referenced = BTreeSet::new();
+        for text in &texts {
+            self.source.needles.find(text, &mut referenced);
+        }
         #[cfg(test)]
         {
             self.scanned += 1;
         }
-        self.cache.insert(texts, referenced, fingerprint)
+        Some(
+            self.cache
+                .insert(texts, referenced.into_iter().collect(), fingerprint),
+        )
     }
 
     /// Reserve budget for the diagnostic bytes about to be stored.
