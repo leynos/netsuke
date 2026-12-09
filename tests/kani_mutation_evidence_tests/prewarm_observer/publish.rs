@@ -78,9 +78,23 @@ impl RecordPublisher {
         let Some(path) = self.record_path.as_deref() else {
             return Ok(());
         };
+        let record = self.running_record(counters, output_complete)?;
+        publish(path, &record, &self.sequence)
+    }
+
+    /// Build one running record without persisting it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the clock cannot be read.
+    pub(super) fn running_record(
+        &self,
+        counters: Counters,
+        output_complete: bool,
+    ) -> Result<Record> {
         let now = (self.clock)()?;
         let observed = take_sample(&self.target_dir, self.artefact_limits, self.started);
-        let record = Record::new(
+        Ok(Record::new(
             RecordContext {
                 pid: self.identity.pid,
                 started_unix_seconds: self.identity.started_unix_seconds,
@@ -93,8 +107,7 @@ impl RecordPublisher {
             // A clean running stream is provisional; a known read error or an
             // overlong discarded line makes a running record unknown.
             &evidence(counters, self.baseline, observed, output_complete),
-        );
-        publish(path, &record, &self.sequence)
+        ))
     }
 
     /// Publish the finished record, when a path is configured.

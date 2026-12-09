@@ -46,7 +46,8 @@ fn prewarm_kani_mutation_target() -> Result<()> {
     let sandbox = Sandbox::create(manifest_dir())?;
     ensure_sandbox_is_isolated(&sandbox)?;
     let target_dir = manifest_dir().join(SHARED_TARGET_DIR);
-    let config = ObserverConfig::for_prewarm(record_path_from_env(&DefaultEnv), target_dir.clone());
+    let config =
+        ObserverConfig::for_prewarm(record_path_from_env(&DefaultEnv)?, target_dir.clone());
     let observed = run_observed(&mut kani_command(&sandbox, &target_dir), &config)?;
     print_summary(&observed.record);
     if let Some(error) = observed.publication_error {

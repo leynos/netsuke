@@ -279,3 +279,29 @@ fn a_baseline_completion_is_ambiguous() -> Result<()> {
     );
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn a_running_record_is_available_without_a_path() -> Result<()> {
+    let config = test_config(None, FIXED_CLOCKS, Duration::from_millis(10));
+    let baseline = ArtefactSample {
+        files: 0,
+        completed: 0,
+        last_modified: None,
+        complete: true,
+    };
+    let identity = RunIdentity {
+        pid: 1,
+        started_unix_seconds: 1,
+        started_at: UNIX_EPOCH + Duration::from_secs(1),
+    };
+    let publisher = RecordPublisher::new(&config, baseline, identity);
+
+    let record = publisher.running_record(Counters::default(), true)?;
+
+    ensure!(
+        record.phase == Phase::Running,
+        "the heartbeat must be buildable without a record path"
+    );
+    Ok(())
+}

@@ -111,6 +111,19 @@ impl PublishState {
             );
         }
     }
+
+    /// Emit the bounded heartbeat from a fresh running record.
+    fn heartbeat(&mut self) {
+        let (counters, output_complete) = snapshot_inputs(&self.counters, &self.streams);
+        match self.publisher.running_record(counters, output_complete) {
+            Ok(record) => self.heartbeat.maybe_emit(&record),
+            Err(error) => tracing::warn!(
+                failure_kind = "heartbeat_record",
+                error = %error,
+                "could not build the heartbeat record"
+            ),
+        }
+    }
 }
 
 /// Snapshot the counters first and then the stream health.
@@ -145,7 +158,7 @@ fn publish_loop(state: &mut PublishState, stop: &Receiver<()>) {
             Ok(()) | Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {
                 state.publish_running();
-                state.heartbeat.maybe_emit(&state.counters);
+                state.heartbeat();
             }
         }
     }

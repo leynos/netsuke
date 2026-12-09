@@ -5,11 +5,13 @@
 //! the caller, and the due decision takes an explicit instant so the cadence
 //! can be tested without sleeping.
 
+use std::io::{self, Write};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use super::capture::Counters;
 use super::config::lock;
+use super::record::Record;
 
 /// Heartbeat cadence and the time of the last event.
 pub(super) struct Heartbeat {
@@ -22,16 +24,6 @@ pub(super) struct Heartbeat {
 }
 
 impl Heartbeat {
-    /// Start a cadence at `now`.
-    #[must_use]
-    pub(super) const fn at(interval: Duration, now: Instant) -> Self {
-        Self {
-            interval,
-            last: now,
-            monotonic: Instant::now,
-        }
-    }
-
     /// Start a cadence from the injected monotonic clock.
     #[must_use]
     pub(super) fn new(interval: Duration, monotonic: fn() -> Instant) -> Self {
@@ -48,25 +40,45 @@ impl Heartbeat {
         now.saturating_duration_since(self.last) >= self.interval
     }
 
-    /// Emit the counters and restart the cadence at `now`.
-    pub(super) fn emit(&mut self, counters: &Mutex<Counters>, now: Instant) {
+    /// Emit a bounded heartbeat line and restart the cadence at `now`.
+    pub(super) fn emit_to(&mut self, writer: &mut impl Write, record: &Record, now: Instant) {
         self.last = now;
-        let observed = *lock(counters);
-        tracing::info!(
-            admission_wait_events = observed.admission_wait_events,
-            peak_queue_depth = ?observed.peak_queue_depth,
-            package_cache_lock_waits = observed.package_cache_lock_waits,
-            compiling_lines = observed.compiling_lines,
-            oversized_lines = observed.oversized_lines,
-            "kani prewarm observation heartbeat",
+        let peak = record
+            .peak_queue_depth
+            .map_or_else(|| "unknown".to_owned(), |depth| depth.to_string());
+        let line = format!(
+            "prewarm-heartbeat: classification={} admission_waits={} \
+             admission_waits_without_depth={} peak_queue_depth={peak} \
+             lock_waits={} compiling_lines={} oversized_lines={} \
+             artefacts_completed={} artefacts_complete={}",
+            record.classification.as_str(),
+            record.admission_wait_events,
+            record.admission_waits_without_depth,
+            record.package_cache_lock_waits,
+            record.compiling_lines,
+            record.oversized_lines,
+            record.artefacts_completed,
+            record.artefacts_complete,
         );
+        if let Err(error) = writeln!(writer, "{line}").and_then(|()| writer.flush()) {
+            tracing::warn!(
+                failure_kind = "heartbeat_write",
+                error = %error,
+                "could not write the prewarm heartbeat"
+            );
+        }
     }
 
-    /// Emit the counters when the cadence is due.
-    pub(super) fn maybe_emit(&mut self, counters: &Mutex<Counters>) {
+    /// Emit a heartbeat to standard error.
+    pub(super) fn emit(&mut self, record: &Record, now: Instant) {
+        self.emit_to(&mut io::stderr().lock(), record, now);
+    }
+
+    /// Emit the heartbeat when the cadence is due.
+    pub(super) fn maybe_emit(&mut self, record: &Record) {
         let now = (self.monotonic)();
         if self.is_due(now) {
-            self.emit(counters, now);
+            self.emit(record, now);
         }
     }
 }

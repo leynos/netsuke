@@ -87,22 +87,16 @@ pub(super) struct RunIdentity {
 /// A non-empty path is preserved verbatim: a path may legitimately begin or
 /// end with a space, and trimming it would make the observer write somewhere
 /// the caller did not ask for.
-#[must_use]
-pub(crate) fn record_path_from_env(env: &impl Env) -> Option<Utf8PathBuf> {
+///
+/// # Errors
+///
+/// Returns the injected reader's error when the variable cannot be read, so a
+/// publication failure is reported rather than silently disabling the record.
+pub(crate) fn record_path_from_env(env: &impl Env) -> Result<Option<Utf8PathBuf>> {
     match env.raw(RECORD_PATH_ENV) {
-        Ok(value) if !value.trim().is_empty() => Some(Utf8PathBuf::from(value)),
-        Ok(_) => None,
-        Err(error) => {
-            // A value the injected reader cannot render cannot name a path we
-            // can write. Treat it like an absent variable, but keep the reason
-            // diagnosable rather than discarding it silently.
-            tracing::debug!(
-                failure_kind = "record_path_not_read",
-                error = %error,
-                "ignoring an unreadable prewarm record path"
-            );
-            None
-        }
+        Ok(value) if !value.trim().is_empty() => Ok(Some(Utf8PathBuf::from(value))),
+        Ok(_) => Ok(None),
+        Err(error) => Err(error).context("read the prewarm record path"),
     }
 }
 

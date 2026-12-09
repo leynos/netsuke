@@ -20,6 +20,9 @@ use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
 use rstest::rstest;
 use serde_json::{Value, json};
+#[path = "kani_prewarm_summary_make_tests/removal.rs"]
+mod removal;
+
 use test_support::build_tools::{
     MakeInvocation, Sandbox, combined, pinned_mold_version, pinned_toolchain,
 };
@@ -383,38 +386,6 @@ fn a_failing_sweep_fails_the_target_after_the_summary() -> Result<()> {
     ensure!(
         text.contains("classification=compiling"),
         "the summary should still be printed before the sweep: {text}"
-    );
-    Ok(())
-}
-
-/// The record path and the phase log are test fixtures, not tracked files.
-#[test]
-fn the_fixture_paths_are_outside_the_checkout() -> Result<()> {
-    let prepared = Prepared::new()?;
-    let record = Utf8Path::new(prepared.record.as_str());
-    ensure!(
-        record.starts_with(prepared.sandbox.home()),
-        "the record must live in the sandbox home, got {record}"
-    );
-    Ok(())
-}
-
-#[test]
-fn the_recipe_removes_a_prior_record() -> Result<()> {
-    let prepared = prepare(RecordMode::Missing)?;
-    let directory = Dir::open_ambient_dir(prepared.sandbox.home(), ambient_authority())?;
-    directory.write("record.json", b"{\"schema\": \"stale\"}")?;
-
-    let output = prepared.run(RecordMode::Missing, None)?;
-    let text = combined(&output);
-
-    ensure!(
-        directory.read_to_string("record.json").is_err(),
-        "the recipe must remove the prior record"
-    );
-    ensure!(
-        text.contains("record=unavailable reason=missing"),
-        "the summary must report the record as missing, got: {text}"
     );
     Ok(())
 }
