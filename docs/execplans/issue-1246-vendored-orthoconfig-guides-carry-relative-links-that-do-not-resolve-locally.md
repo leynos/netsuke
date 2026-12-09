@@ -212,6 +212,11 @@ same upstream text with its own links rewritten.
   and keep the CommonMark rule that an ordered marker other than `1` cannot
   interrupt a paragraph. Known and unknown regressions cover both cases; the
   code budget was revised to 3,000 net lines in `D32`.
+- [x] (2026-12-09 12:53Z) The reassessment found that a quoted paragraph may
+  continue lazily on lines without a `>` marker. Masking now treats a
+  marker-less line as a continuation of the open quote paragraph, while an
+  explicit marker at a different depth still starts a new block. Known and
+  unknown regressions cover the lazy continuation and the shallower marker.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -290,6 +295,11 @@ same upstream text with its own links rewritten.
   than `1` cannot interrupt a paragraph. Impact: masking strips quote markers
   to a depth, classifies the content beneath them, and only treats an ordered
   marker as a new item when a list is already open or the marker is `1`.
+- Observation: quote depth alone cannot decide a boundary. CommonMark lets a
+  quoted paragraph continue lazily without repeating `>`, so a depth decrease
+  with no marker is a continuation, while an explicit marker at a different
+  depth starts a new block. Impact: the classifier distinguishes the two and
+  keeps legitimate spans across lazy lines.
 
 ## Decision log
 

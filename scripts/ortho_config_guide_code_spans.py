@@ -178,11 +178,11 @@ def _marker_interrupts(
     depth: int,
 ) -> bool:
     """Return whether a list marker begins a new block."""
+    if depth != current_depth and depth > 0:
+        return True
     if marker.group("bullet") is not None or marker.group("number") == "1":
         return True
-    if current_kind in {None, "leaf", "list"}:
-        return True
-    return depth != current_depth
+    return current_kind in {None, "leaf", "list"}
 
 
 def _marker_kind(marker: re.Match[str]) -> str:
@@ -198,7 +198,9 @@ def _paragraph_starts_new(
     """Return whether a paragraph line begins a new block."""
     if current_kind in {None, "leaf"}:
         return True
-    return depth != current_depth
+    if depth == current_depth:
+        return False
+    return depth > 0
 
 
 def _classify(
