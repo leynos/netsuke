@@ -72,7 +72,7 @@ same upstream text with its own links rewritten.
   required by the 400-line ceiling. Recorded in `D21`.
 - Code: revised from 3,200 to 3,300 net lines, counting the generator, tests,
   and Makefile recipe logic. The first implementation reached 1,976 net lines,
-  the second 2,848, the third 3,098, and the fourth 3,205; the growth is the
+  the second 2,848, the third 3,098, and the fourth 3,241; the growth is the
   model/loader split, the independent link, fence, and masking oracles, and the
   regressions added for CodeRabbit and CodeScene findings. Generated copies
   remain excluded because they are derived artefacts, not authored code.
@@ -483,8 +483,8 @@ same upstream text with its own links rewritten.
   instructs that review findings are requirements and that work continues until
   merge, which authorizes the revision.
 - D34. Revise the code budget from 3,200 to 3,300 net lines after the fourth
-  implementation reached 3,177 net Python lines and 28 net Makefile lines
-  (3,205 total). Rationale: the increment is list-item fence support and its
+  implementation reached 3,213 net Python lines and 28 net Makefile lines
+  (3,241 total). Rationale: the increment is list-item fence support and its
   regressions, which the review requires for code preservation; no new scope,
   dependency, or interface was added. The task instructs that review findings
   are requirements and that work continues until merge, which authorizes the
