@@ -3,7 +3,7 @@
 //! The due decision takes an explicit instant, so the cadence is tested
 //! without sleeping or starting the publication thread.
 
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
@@ -54,6 +54,30 @@ fn counters_are_snapshotted_before_stream_health() -> Result<()> {
     ensure!(
         !complete,
         "the health must be read after the interleaved gap"
+    );
+    Ok(())
+}
+
+/// A stable instant so the injected clock can be exercised deterministically.
+fn fixed_instant() -> Instant {
+    *FIXED_INSTANT.get_or_init(Instant::now)
+}
+
+/// The base instant for [`fixed_instant`].
+static FIXED_INSTANT: OnceLock<Instant> = OnceLock::new();
+
+#[test]
+fn a_heartbeat_uses_the_injected_clock() -> Result<()> {
+    let heartbeat = Heartbeat::new(Duration::from_secs(60), fixed_instant);
+    let now = fixed_instant();
+
+    ensure!(
+        !heartbeat.is_due(now + Duration::from_secs(59)),
+        "the cadence must start from the injected instant"
+    );
+    ensure!(
+        heartbeat.is_due(now + Duration::from_secs(60)),
+        "the cadence must become due at the interval"
     );
     Ok(())
 }

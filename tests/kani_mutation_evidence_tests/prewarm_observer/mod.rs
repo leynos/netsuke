@@ -53,6 +53,8 @@ mod publish_tests;
 mod reader_tests;
 #[cfg(test)]
 mod schedule_tests;
+#[cfg(test)]
+mod summary_tests;
 #[cfg(all(test, unix))]
 mod test_support;
 #[cfg(test)]
@@ -67,11 +69,10 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
 
-use self::artefacts::sample;
 use self::capture::Counters;
 use self::config::RunIdentity;
 use self::failure::failure_text;
-use self::publish::{FinalObservation, RecordPublisher, final_record};
+use self::publish::{FinalObservation, RecordPublisher, final_record, take_sample};
 use self::readers::{StreamState, spawn_readers};
 use self::record::Record;
 use self::schedule::{PublicationInputs, Publisher, spawn_publisher};
@@ -109,7 +110,7 @@ pub(super) struct ObservedRun {
 pub(super) fn run_observed(command: &mut Command, config: &ObserverConfig) -> Result<ObservedRun> {
     let started_at = (config.precise_clock)().context("read the precise start clock")?;
     let started = (config.clock)().context("read the clock before the observed compile")?;
-    let baseline = sample(&config.target_dir, config.artefact_limits, started_at);
+    let baseline = take_sample(&config.target_dir, config.artefact_limits, started_at);
     let counters = Arc::new(Mutex::new(Counters::default()));
     let streams = StreamState::new();
     let mut child = spawn_child(command)?;
@@ -131,10 +132,15 @@ pub(super) fn run_observed(command: &mut Command, config: &ObserverConfig) -> Re
     let status = wait_for_child(&mut child, publisher)?;
     let updated = (config.clock)()?;
     let output_complete = readers.finish(config.eof_wait, config.monotonic);
+    let observed = take_sample(
+        &config.target_dir,
+        config.artefact_limits,
+        identity.started_at,
+    );
     let record = final_record(&FinalObservation {
-        config,
         counters: &counters,
         baseline,
+        observed,
         identity,
         status,
         updated_unix_seconds: updated,

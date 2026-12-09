@@ -1,9 +1,14 @@
 //! Persist running and final evidence records.
 //!
-//! This unit owns record construction and persistence for one observed run,
-//! and nothing else. Publication is fallible: the scheduler decides that a
-//! failed running publication is a warning, and the caller inspects the final
-//! publication's error, so no failure is swallowed here.
+//! This unit owns record construction, artefact sampling orchestration, and
+//! atomic persistence for one observed run. Publication is fallible: the
+//! scheduler decides that a failed running publication is a warning, and the
+//! caller inspects the final publication's error, so no failure is swallowed.
+//!
+//! The sampler's I/O failure is mapped to an incomplete sample at the one
+//! [`take_sample`] boundary; the classifier then refuses to read absence from
+//! it. The temporary-name sequence is owned by [`RecordPublisher`], so there is
+//! no process-global mutable state.
 //!
 //! A missing record path is not an error. Without one, publication is a no-op
 //! and the observer still reports on standard error; only the durable channel
@@ -11,17 +16,17 @@
 
 use std::process::ExitStatus;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::Result;
-use camino::Utf8PathBuf;
+use anyhow::{Context, Result};
+use camino::{Utf8Path, Utf8PathBuf};
+use cap_std::{ambient_authority, fs_utf8::Dir};
 
 use super::artefacts::{ArtefactLimits, ArtefactSample, sample};
 use super::capture::Counters;
 use super::config::{ObserverConfig, RunIdentity, lock};
-use super::record::{
-    ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext, publish as publish_record,
-};
+use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext};
 
 /// Persists records for one observed run.
 pub(super) struct RecordPublisher {
@@ -39,6 +44,8 @@ pub(super) struct RecordPublisher {
     identity: RunIdentity,
     /// The run start, against which artefact completion is measured.
     started: SystemTime,
+    /// Sequence for distinct temporary publication names.
+    sequence: AtomicU64,
 }
 
 impl RecordPublisher {
@@ -57,6 +64,7 @@ impl RecordPublisher {
             baseline,
             identity,
             started: identity.started_at,
+            sequence: AtomicU64::new(0),
         }
     }
 
@@ -71,7 +79,7 @@ impl RecordPublisher {
             return Ok(());
         };
         let now = (self.clock)()?;
-        let observed = sample(&self.target_dir, self.artefact_limits, self.started);
+        let observed = take_sample(&self.target_dir, self.artefact_limits, self.started);
         let record = Record::new(
             RecordContext {
                 pid: self.identity.pid,
@@ -86,7 +94,7 @@ impl RecordPublisher {
             // overlong discarded line makes a running record unknown.
             &evidence(counters, self.baseline, observed, output_complete),
         );
-        publish_record(path, &record)
+        publish(path, &record, &self.sequence)
     }
 
     /// Publish the finished record, when a path is configured.
@@ -98,18 +106,41 @@ impl RecordPublisher {
     pub(super) fn publish_final(&self, record: &Record) -> Result<()> {
         self.record_path
             .as_deref()
-            .map_or_else(|| Ok(()), |path| publish_record(path, record))
+            .map_or_else(|| Ok(()), |path| publish(path, record, &self.sequence))
+    }
+}
+
+/// Take one artefact sample, mapping an I/O failure to an incomplete sample.
+///
+/// This is the single boundary where a sampling error becomes evidence. The
+/// classifier then treats the sample as unreliable rather than as an absence.
+#[must_use]
+pub(super) fn take_sample(
+    target: &Utf8Path,
+    limits: ArtefactLimits,
+    since: SystemTime,
+) -> ArtefactSample {
+    match sample(target, limits, since) {
+        Ok(sample) => sample,
+        Err(error) => {
+            tracing::warn!(
+                failure_kind = "artefact_sample",
+                error = %error,
+                "the artefact sample could not cover the target"
+            );
+            ArtefactSample::default()
+        }
     }
 }
 
 /// Everything needed to build the final record.
 pub(super) struct FinalObservation<'a> {
-    /// Timing and paths for the run.
-    pub(super) config: &'a ObserverConfig,
     /// Counters shared with both readers.
     pub(super) counters: &'a Mutex<Counters>,
     /// Artefact sample taken before the child started.
     pub(super) baseline: ArtefactSample,
+    /// Artefact sample taken after the child exited.
+    pub(super) observed: ArtefactSample,
     /// Identity of the observed run.
     pub(super) identity: RunIdentity,
     /// The child's exit status.
@@ -123,15 +154,10 @@ pub(super) struct FinalObservation<'a> {
 /// Build the finished record from the final evidence.
 #[must_use]
 pub(super) fn final_record(observation: &FinalObservation<'_>) -> Record {
-    let observed = sample(
-        &observation.config.target_dir,
-        observation.config.artefact_limits,
-        observation.identity.started_at,
-    );
     let final_evidence = evidence(
         *lock(observation.counters),
         observation.baseline,
-        observed,
+        observation.observed,
         observation.output_complete,
     );
     let outcome = if observation.status.success() {
@@ -175,6 +201,42 @@ pub(super) fn evidence(
             complete: baseline.complete && observed.complete && baseline.completed == 0,
         },
         output_complete,
+    }
+}
+
+/// Atomically replace `path` with `record`'s JSON rendering.
+///
+/// The temporary file is written beside the destination and renamed over it,
+/// so a reader sees either the previous complete record or the new complete
+/// record, never a partial write. The temporary name carries the process id
+/// and the caller-owned publication sequence, so two writers cannot share it.
+///
+/// # Errors
+///
+/// Returns an error when the parent directory cannot be opened, the temporary
+/// file cannot be written, or the rename fails.
+pub(super) fn publish(path: &Utf8Path, record: &Record, sequence: &AtomicU64) -> Result<()> {
+    let directory = path.parent().context("record path has no parent")?;
+    let file_name = path.file_name().context("record path has no file name")?;
+    let parent = Dir::open_ambient_dir(directory, ambient_authority())
+        .with_context(|| format!("open record directory {directory}"))?;
+    let number = sequence.fetch_add(1, Ordering::Relaxed);
+    let temporary = format!(".{file_name}.tmp.{}.{number}", std::process::id());
+    let json = serde_json::to_vec_pretty(record).context("serialize the prewarm record")?;
+    if let Err(error) = parent.write(&temporary, &json) {
+        // A partial temporary must not accumulate across publications; the
+        // previous record is still intact.
+        drop(parent.remove_file(&temporary));
+        return Err(error).with_context(|| format!("write temporary record {temporary}"));
+    }
+    match parent.rename(&temporary, &parent, file_name) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            // A failed rename leaves the previous record intact, which is the
+            // useful state; only the temporary needs removing.
+            drop(parent.remove_file(&temporary));
+            Err(error).with_context(|| format!("replace record {path}"))
+        }
     }
 }
 

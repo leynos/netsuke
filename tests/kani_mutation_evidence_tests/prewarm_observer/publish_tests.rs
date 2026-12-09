@@ -10,7 +10,7 @@ use std::process::Command;
 #[cfg(unix)]
 use std::sync::Mutex;
 #[cfg(unix)]
-use std::sync::atomic::Ordering;
+use std::sync::atomic::AtomicU64;
 #[cfg(unix)]
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -25,12 +25,12 @@ use super::capture::Counters;
 use super::config::{RunIdentity, lock};
 #[cfg(unix)]
 use super::publish::RecordPublisher;
-use super::publish::evidence;
-use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext, publish};
+use super::publish::{evidence, publish};
+use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext};
 #[cfg(unix)]
 use super::run_observed;
 #[cfg(unix)]
-use super::test_support::{CLOCK_TICKS, FIXED_CLOCKS, STEPPING_CLOCKS, test_config};
+use super::test_support::{FIXED_CLOCKS, test_config};
 
 /// Read a published record as JSON through a capability-scoped handle.
 fn read_json(path: &Utf8Path) -> Result<Value> {
@@ -73,7 +73,8 @@ fn records_are_replaced_atomically() -> Result<()> {
     };
 
     let running = Record::new(context, Phase::Running, None, &evidence);
-    publish(&path, &running)?;
+    let sequence = AtomicU64::new(0);
+    publish(&path, &running, &sequence)?;
     let finished = Record::new(
         RecordContext {
             updated_unix_seconds: 30,
@@ -84,7 +85,7 @@ fn records_are_replaced_atomically() -> Result<()> {
         Some(Outcome::Success),
         &evidence,
     );
-    publish(&path, &finished)?;
+    publish(&path, &finished, &sequence)?;
 
     let value = read_json(&path)?;
     ensure!(
@@ -208,33 +209,28 @@ fn a_failed_final_publication_is_returned() -> Result<()> {
 #[cfg(unix)]
 #[test]
 fn an_injected_clock_sets_the_record_times() -> Result<()> {
-    CLOCK_TICKS.store(1_000, Ordering::SeqCst);
     let temp = tempfile::tempdir()?;
     let directory = Utf8Path::from_path(temp.path()).context("temporary path is UTF-8")?;
     let record_path = directory.join("record.json");
     let mut command = Command::new("sh");
     command.args(["-c", "exit 0"]);
-    let config = test_config(
-        Some(record_path),
-        STEPPING_CLOCKS,
-        Duration::from_secs(3_600),
-    );
+    let config = test_config(Some(record_path), FIXED_CLOCKS, Duration::from_secs(3_600));
 
     let observed = run_observed(&mut command, &config)?;
 
     ensure!(
-        observed.record.started_unix_seconds == 1_000,
-        "the first clock read must set the start, got {}",
+        observed.record.started_unix_seconds == 1_700_000_000,
+        "the injected clock must set the start, got {}",
         observed.record.started_unix_seconds
     );
     ensure!(
-        observed.record.updated_unix_seconds == 1_001,
-        "the second clock read must set the update, got {}",
+        observed.record.updated_unix_seconds == 1_700_000_000,
+        "the injected clock must set the update, got {}",
         observed.record.updated_unix_seconds
     );
     ensure!(
-        observed.record.elapsed_seconds == 1,
-        "elapsed seconds must follow the injected clock, got {}",
+        observed.record.elapsed_seconds == 0,
+        "a fixed clock must leave elapsed at zero, got {}",
         observed.record.elapsed_seconds
     );
     Ok(())

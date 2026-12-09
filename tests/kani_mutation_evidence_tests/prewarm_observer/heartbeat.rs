@@ -17,6 +17,8 @@ pub(super) struct Heartbeat {
     interval: Duration,
     /// When the previous event was emitted.
     last: Instant,
+    /// Reads the current monotonic instant.
+    monotonic: fn() -> Instant,
 }
 
 impl Heartbeat {
@@ -26,13 +28,18 @@ impl Heartbeat {
         Self {
             interval,
             last: now,
+            monotonic: Instant::now,
         }
     }
 
-    /// Start a cadence from the current instant.
+    /// Start a cadence from the injected monotonic clock.
     #[must_use]
-    pub(super) fn new(interval: Duration) -> Self {
-        Self::at(interval, Instant::now())
+    pub(super) fn new(interval: Duration, monotonic: fn() -> Instant) -> Self {
+        Self {
+            interval,
+            last: monotonic(),
+            monotonic,
+        }
     }
 
     /// Whether the next event is due at `now`.
@@ -57,7 +64,7 @@ impl Heartbeat {
 
     /// Emit the counters when the cadence is due.
     pub(super) fn maybe_emit(&mut self, counters: &Mutex<Counters>) {
-        let now = Instant::now();
+        let now = (self.monotonic)();
         if self.is_due(now) {
             self.emit(counters, now);
         }

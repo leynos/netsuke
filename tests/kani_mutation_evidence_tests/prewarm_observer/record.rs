@@ -10,11 +10,6 @@
 //! observed", not "admission caused the failure". Incomplete artefact
 //! evidence is `unknown`, never starvation.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
-use anyhow::{Context, Result};
-use camino::Utf8Path;
-use cap_std::{ambient_authority, fs_utf8::Dir};
 use serde::Serialize;
 
 use super::capture::Counters;
@@ -32,25 +27,6 @@ pub(super) const SCHEMA: &str = "netsuke.kani-prewarm/2";
 /// recipe sets it for the first Nextest invocation only. The Kani child never
 /// inherits it.
 pub(crate) const RECORD_PATH_ENV: &str = "NETSUKE_KANI_PREWARM_RECORD";
-
-/// Process-global sequence for temporary publication names.
-///
-/// Two publications can replace the same record within one second, so the
-/// temporary name needs a value that is unique beyond the process id and the
-/// second. The counter is deliberately isolated in a named type: it is the
-/// observer's only process-global mutable state, it holds no record content,
-/// and the classifier never reads it.
-struct PublicationSequence(AtomicU64);
-
-impl PublicationSequence {
-    /// Return the next sequence value.
-    fn next(&self) -> u64 {
-        self.0.fetch_add(1, Ordering::Relaxed)
-    }
-}
-
-/// The observer's only process-global mutable state.
-static PUBLICATIONS: PublicationSequence = PublicationSequence(AtomicU64::new(0));
 
 /// Which part of its life the observed run was in at publication time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -343,42 +319,6 @@ impl Record {
                 .last_modified_seconds
                 .map(|last| context.updated_unix_seconds.saturating_sub(last)),
             artefacts_complete: evidence.artefacts.complete,
-        }
-    }
-}
-
-/// Atomically replace `path` with `record`'s JSON rendering.
-///
-/// The temporary file is written beside the destination and renamed over it,
-/// so a reader sees either the previous complete record or the new complete
-/// record, never a partial write. The temporary name carries the process id
-/// and a publication counter, so two writers cannot share it.
-///
-/// # Errors
-///
-/// Returns an error when the parent directory cannot be opened, the temporary
-/// file cannot be written, or the rename fails.
-pub(super) fn publish(path: &Utf8Path, record: &Record) -> Result<()> {
-    let directory = path.parent().context("record path has no parent")?;
-    let file_name = path.file_name().context("record path has no file name")?;
-    let parent = Dir::open_ambient_dir(directory, ambient_authority())
-        .with_context(|| format!("open record directory {directory}"))?;
-    let sequence = PUBLICATIONS.next();
-    let temporary = format!(".{file_name}.tmp.{}.{sequence}", std::process::id());
-    let json = serde_json::to_vec_pretty(record).context("serialize the prewarm record")?;
-    if let Err(error) = parent.write(&temporary, &json) {
-        // A partial temporary must not accumulate across publications; the
-        // previous record is still intact.
-        drop(parent.remove_file(&temporary));
-        return Err(error).with_context(|| format!("write temporary record {temporary}"));
-    }
-    match parent.rename(&temporary, &parent, file_name) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            // A failed rename leaves the previous record intact, which is the
-            // useful state; only the temporary needs removing.
-            drop(parent.remove_file(&temporary));
-            Err(error).with_context(|| format!("replace record {path}"))
         }
     }
 }

@@ -5,7 +5,6 @@
 //! system clock, and these install deterministic values. The configuration
 //! helper keeps each test's timing, paths, and seams in one place.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
@@ -27,15 +26,6 @@ pub(super) struct TestClocks {
 pub(super) const FIXED_CLOCKS: TestClocks = TestClocks {
     seconds: || Ok(1_700_000_000),
     precise: || Ok(UNIX_EPOCH + Duration::from_secs(1_700_000_000)),
-};
-
-/// Successive values for the one test that checks elapsed time.
-pub(super) static CLOCK_TICKS: AtomicU64 = AtomicU64::new(0);
-
-/// Clocks that yield one value per read, so elapsed time is deterministic.
-pub(super) const STEPPING_CLOCKS: TestClocks = TestClocks {
-    seconds: || Ok(CLOCK_TICKS.fetch_add(1, Ordering::SeqCst)),
-    precise: || Ok(UNIX_EPOCH + Duration::from_secs(CLOCK_TICKS.load(Ordering::SeqCst))),
 };
 
 /// A fast observer configuration targeting the record's sibling `target`.

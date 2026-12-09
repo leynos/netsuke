@@ -398,3 +398,23 @@ fn the_fixture_paths_are_outside_the_checkout() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn the_recipe_removes_a_prior_record() -> Result<()> {
+    let prepared = prepare(RecordMode::Missing)?;
+    let directory = Dir::open_ambient_dir(prepared.sandbox.home(), ambient_authority())?;
+    directory.write("record.json", b"{\"schema\": \"stale\"}")?;
+
+    let output = prepared.run(RecordMode::Missing, None)?;
+    let text = combined(&output);
+
+    ensure!(
+        directory.read_to_string("record.json").is_err(),
+        "the recipe must remove the prior record"
+    );
+    ensure!(
+        text.contains("record=unavailable reason=missing"),
+        "the summary must report the record as missing, got: {text}"
+    );
+    Ok(())
+}

@@ -70,7 +70,7 @@ pub(super) fn spawn_publisher(config: &ObserverConfig, inputs: PublicationInputs
     } = inputs;
     let publisher = RecordPublisher::new(config, baseline, identity);
     let publish_interval = config.publish_interval;
-    let heartbeat = Heartbeat::new(config.heartbeat_interval);
+    let heartbeat = Heartbeat::new(config.heartbeat_interval, config.monotonic);
     let (stop, stop_rx) = mpsc::channel();
     let handle = thread::spawn(move || {
         let mut state = PublishState {
