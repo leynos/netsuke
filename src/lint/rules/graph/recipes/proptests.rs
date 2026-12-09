@@ -105,7 +105,11 @@ fn spec_strategy() -> impl Strategy<Value = Spec> {
 fn manifest_yaml(spec: &Spec) -> String {
     let mut yaml = String::from("netsuke_version: \"1.0.0\"\nrules:\n");
     for (index, body) in spec.rules.iter().enumerate() {
-        let name = format!("r{}", index % spec.names);
+        // Names cycle through the declared range, so every name exists and
+        // declarations beyond the first repeat one. `checked_rem` states the
+        // divisor is non-zero; the project bans the bare `%` operator.
+        let name_index = index.checked_rem(spec.names).unwrap_or_default();
+        let name = format!("r{name_index}");
         writeln!(yaml, "  - name: {name}").expect("writing to a String should succeed");
         match body {
             Body::Command(text) => {
@@ -125,7 +129,7 @@ fn manifest_yaml(spec: &Spec) -> String {
         writeln!(yaml, "  - name: {}", target.output).expect("writing to a String should succeed");
         match target.rule {
             Some(rule) => {
-                writeln!(yaml, "    rule: r{rule}").expect("writing to a String should succeed")
+                writeln!(yaml, "    rule: r{rule}").expect("writing to a String should succeed");
             }
             None => writeln!(yaml, "    command: \"{}\"", target.command)
                 .expect("writing to a String should succeed"),
