@@ -161,6 +161,10 @@ same upstream text with its own links rewritten.
 - [x] (2026-12-09 03:30Z) Draft PR #1285 opened with the `Closes #1246`
   summary and the Lody reference; hosted CI is running. The CodeRabbit CLI's
   sixth round hit its review cap and is being retried.
+- [x] (2026-12-09 03:30Z) The ExecPlan and original-issue assessments found
+  escaped title delimiters bypassing the link patterns and headings inside
+  fenced code inflating the anchor collector. Both are fixed with regressions;
+  the follow-up requests are posted against the new head.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -317,6 +321,13 @@ same upstream text with its own links rewritten.
   splits plus CodeRabbit and CodeScene regressions, not scope growth. The task
   message explicitly instructs implementation, which is the authorization for
   this revision.
+- D22. Accept escaped delimiters inside link titles. Rationale: GitHub Flavoured
+  Markdown permits them, and a pattern that stops at the escaped delimiter
+  would silently copy a relative link unchanged and skip the
+  unknown-destination diagnostic.
+- D23. Exclude fenced code from the anchor collector. Rationale: a heading-like
+  line inside a code sample is not a heading, and counting it could let a
+  broken anchor appear to resolve.
 
 ## Outcomes & retrospective
 
@@ -535,5 +546,6 @@ first CodeRabbit round's CRLF and fence-closing fixes and their evidence, then
 the second and third rounds' formatter-override, path-traversal, UTF-8, and
 Windows-fixture fixes, the fourth round's nested-path and symlink-containment
 fixes, the fifth round's titled-reference and skip-placement fixes, the
-CodeScene-driven decomposition and parameterization, the draft PR, and the
+CodeScene-driven decomposition and parameterization, the assessment rounds'
+byte-comparison, escaped-title, and fenced-anchor fixes, the draft PR, and the
 rejected upstream-editorial finding.
