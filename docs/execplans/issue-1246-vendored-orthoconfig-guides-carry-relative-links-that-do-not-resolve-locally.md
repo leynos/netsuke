@@ -145,6 +145,9 @@ same upstream text with its own links rewritten.
   generated directory could resolve outside the checkout. Generated files are
   now required to be direct children of a directory that resolves inside the
   repository, with regressions for both cases.
+- [x] (2026-12-09 02:40Z) CodeRabbit round 5 found that a titled reference
+  definition bypassed the rewriter and that the Windows skip was attached to
+  the wrong test. Both are fixed, with a titled-definition regression.
 - [ ] CodeRabbit re-review, draft PR, and merge.
 
 ## Surprises & discoveries
@@ -276,6 +279,10 @@ same upstream text with its own links rewritten.
 - D17. Require the resolved generated directory to stay inside the resolved
   repository root. Rationale: lexical checks accept a symlinked directory that
   resolves outside the checkout, so resolution is part of the boundary.
+- D18. Accept an optional quoted or parenthesized title after a reference
+  definition destination. Rationale: otherwise a titled relative definition is
+  copied unchanged and no error is raised, so a future import could publish an
+  unresolved link.
 
 ## Outcomes & retrospective
 
@@ -493,4 +500,5 @@ conditional guide guard required by the Markdown behavioural harness. Added the
 first CodeRabbit round's CRLF and fence-closing fixes and their evidence, then
 the second and third rounds' formatter-override, path-traversal, UTF-8, and
 Windows-fixture fixes, the fourth round's nested-path and symlink-containment
-fixes, and the rejected upstream-editorial finding.
+fixes, the fifth round's titled-reference and skip-placement fixes, and the
+rejected upstream-editorial finding.
