@@ -223,7 +223,7 @@ same upstream text with its own links rewritten.
   a nested quote. Known and unknown regressions cover the partially marked
   continuation and the deeper marker.
 - [x] (2026-12-09 15:57Z) The reassessment found that fenced code inside a
-  block quote was not recognised, because the fence check ran before the quote
+  block quote was not recognized, because the fence check ran before the quote
   markers were stripped. Both scanners now strip the markers first, track an
   open fence together with its quote depth, and close it when the container
   ends. Known and unknown quoted-fence regressions, a nested quote, and an
