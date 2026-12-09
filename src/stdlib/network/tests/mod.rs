@@ -1,4 +1,11 @@
-//! Integration tests for network functions.
+//! Integration tests for the fetch helper and its bounded response reads.
+//!
+//! `bounded_reads` drives the response loop with scripted readers and sinks to
+//! cover the inclusive limit, the one-byte probe and the distinct failure
+//! paths; `cache_growth` grows a cached entry after its metadata was checked
+//! and asserts the refusal leaves both the entry and the template's purity
+//! untouched; `support` supplies the shared fixtures: cache workspaces,
+//! credentialed URLs, fetch contexts and cache assertions.
 
 mod bounded_reads;
 mod cache_growth;

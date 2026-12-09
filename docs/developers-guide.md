@@ -14802,6 +14802,32 @@ closed reason.
 [ADR-0023](adrs/adr-0023-revalidate-every-fetch-redirect.md) records the
 rationale for revalidating every redirect against the policy.
 
+### Fetch cache read boundary
+
+The response loop in
+[`src/stdlib/network/mod.rs`](../src/stdlib/network/mod.rs) charges every chunk
+through the crate-private `charge_bytes` helper before it appends to the body
+or writes to the cache sink, so a refused chunk leaves neither an accepted
+prefix nor a partial cache write behind. The cache path itself lives in
+[`src/stdlib/network/cache.rs`](../src/stdlib/network/cache.rs):
+`inspect_cached_metadata` checks the size of the opened entry, and
+`read_bounded_contents` reads it through a `take(limit)` cap.
+
+A cached entry is not a snapshot: it can grow after its metadata was inspected,
+so reaching the cap is not EOF. `read_bounded_contents` probes the underlying
+reader for a byte past the cap, retries an interrupted read, and refuses any
+byte it observes as `CacheReadError::Exceeded` without returning the truncated
+prefix. Only `Ok(0)` accepts the entry, and any other probe error is
+`CacheReadError::Io`. A limit refusal therefore stays distinct from a read
+failure and from a cache-write failure, and the template's impurity flag is
+left unset when the cached read is refused.
+
+Do not express the probe as `take(limit + 1)` or as a saturating sentinel: the
+addition is unrepresentable at `u64::MAX`, and a saturated cap cannot
+distinguish an entry exactly at the limit from one that grew past it. Use the
+cap-plus-probe shape and charge through `charge_bytes`, so overflow and
+over-limit refusal share one boundary.
+
 ### Configuration discovery module layout
 
 `src/cli/discovery/mod.rs` declares small child modules for diagnostics, path
