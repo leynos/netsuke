@@ -144,11 +144,29 @@ def test_lazy_quote_paragraph_hides_an_unknown_destination() -> None:
     assert not changed, "a lazily continued line was marked as changed"
 
 
-def test_shallower_quote_marker_starts_a_new_block() -> None:
-    """An explicit shallower marker ends the nested quote's span."""
-    text = "> > Unclosed `literal\n> [dev](developers-guide.md) `literal\n"
+def test_partially_marked_lazy_quote_hides_a_known_destination() -> None:
+    """A nested quote's paragraph continues through an outer marker."""
+    text = (
+        "> > Example `code begins\n> [dev](developers-guide.md)\n> code ends` after.\n"
+    )
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the partially marked span was rewritten"
+    assert not changed, "a lazily continued line was marked as changed"
+
+
+def test_partially_marked_lazy_quote_hides_an_unknown_destination() -> None:
+    """An unknown link in a partially marked lazy line is not diagnosed."""
+    text = "> > Example `code begins\n> [x](mystery.md)\n> code ends` after.\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the partially marked span was rewritten"
+    assert not changed, "a lazily continued line was marked as changed"
+
+
+def test_deeper_quote_marker_starts_a_new_block() -> None:
+    """A deeper marker opens a nested quote and ends the paragraph."""
+    text = "> Unclosed `literal\n> > [dev](developers-guide.md) `literal\n"
     rewritten, changed = _rewrite(text)
     assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
-        "the outer quote link was hidden by the nested span"
+        "the nested quote link was hidden by a span"
     )
-    assert changed == {1}, "only the outer quote line should change"
+    assert changed == {1}, "only the nested quote line should change"
