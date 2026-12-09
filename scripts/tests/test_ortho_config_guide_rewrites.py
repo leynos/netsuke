@@ -161,6 +161,27 @@ def test_titled_unknown_destination_is_rejected() -> None:
         rewrite_links("[x](mystery.md 'Missing')\n", guide, manifest)
 
 
+def test_escaped_backtick_does_not_hide_a_link() -> None:
+    """An escaped backtick outside a span cannot mask a following link."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = r"Literal \` mark, [dev](developers-guide.md), then `code`." + "\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the link was hidden by the escaped backtick"
+    )
+    assert changed == {0}, "the link line should change"
+
+
+def test_escaped_backtick_does_not_hide_an_unknown_destination() -> None:
+    """An unknown link after an escaped backtick still fails."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = r"Literal \` mark, [x](mystery.md), then `code`." + "\n"
+    with pytest.raises(GuideError, match=r"mystery\.md"):
+        rewrite_links(text, guide, manifest)
+
+
 def test_code_span_with_inner_backticks_is_preserved() -> None:
     """A code span with a shorter inner run keeps its link untouched."""
     manifest = load_manifest(REPO_ROOT)

@@ -136,11 +136,22 @@ EXPECTED_UPSTREAM_URLS = {
 }
 
 
+def _is_escaped(line: str, position: int) -> bool:
+    """Return whether the character at ``position`` is backslash-escaped."""
+    backslashes = 0
+    cursor = position - 1
+    while cursor >= 0 and line[cursor] == "\\":
+        backslashes += 1
+        cursor -= 1
+    return backslashes % 2 == 1
+
+
 def _code_span_ranges(line: str) -> list[tuple[int, int]]:
     """Return complete code-span ranges using equal-length backtick runs."""
     runs = [
         (match.start(), match.end(), match.end() - match.start())
         for match in BACKTICK_RUN_PATTERN.finditer(line)
+        if not _is_escaped(line, match.start())
     ]
     ranges: list[tuple[int, int]] = []
     index = 0
@@ -269,6 +280,14 @@ def test_every_relative_link_resolves(name: str) -> None:
         if fragment:
             anchors = _anchors(destination.read_text(encoding="utf-8"))
             assert fragment in anchors, f"{name}: missing anchor {target}"
+
+
+def test_link_scanner_treats_escaped_backtick_as_literal() -> None:
+    """An escaped backtick does not hide a following link."""
+    text = r"Literal \` mark, [guide](./users-guide.md), then `code`." + "\n"
+    assert _link_targets(text) == ["./users-guide.md"], (
+        "the escaped backtick masked the following link"
+    )
 
 
 def test_link_scanner_ignores_code_spans_with_inner_backticks() -> None:
