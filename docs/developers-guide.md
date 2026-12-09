@@ -9881,22 +9881,27 @@ spawns the unchanged Kani command with both streams piped, starts the readers
 and the publisher, waits for the child, and builds the final record.
 
 - `artefacts` samples `deps` files and counts completion from each file's
-  modification time relative to the run start.
+  modification time relative to the run start. It returns an error on I/O
+  failure; the publisher maps that to an incomplete sample at one boundary.
 - `capture` assembles bounded lines, recognizes admission, lock, and
   `Compiling` markers, and counts oversized lines.
 - `config` gathers timing, paths, and the injected environment reader.
 - `failure` formats the retained output for a failed compile.
-- `heartbeat` traces the bounded liveness event.
-- `publish` owns record construction and persistence and returns every
+- `heartbeat` traces the bounded liveness event through the injected
+  monotonic clock.
+- `publish` owns sampling orchestration, record construction, and atomic
+  persistence, including the temporary-name sequence, and returns every
   publication error.
 - `readers` owns the reader threads, the shared stream health, and the bounded
   EOF wait.
-- `record` defines the versioned schema and the observational classifier.
+- `record` defines the versioned schema and the observational classifier
+  only; persistence lives in `publish`.
 - `schedule` owns the publication thread and decides that a running-record
   failure is a warning.
-- `summary` renders the stderr line.
+- `summary` renders the line and writes it through a supplied writer, so a
+  write failure stays visible.
 - `test_support` holds the deterministic clocks and the shared test
-  configuration.
+  configuration; it has no shared mutable clock state.
 
 The publisher snapshots the counters before the stream health, so a gap that
 appears between the two reads still makes the running record `unknown`. A

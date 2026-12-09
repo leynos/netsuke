@@ -420,6 +420,13 @@ that names starvation.
       `cargo build` under a full admission pool: exit 0 in 126 s, no wait lines
       on stdout, and two `[build-limits]` wait lines on stderr. This closes the
       provenance gap: the observer's stderr capture sees the child's waits.
+- [x] (2026-12-09) The Unit Architecture check required explicit fallibility
+      and injection: the sampler returns `Result`, the publisher maps failures
+      at one boundary, the heartbeat uses the injected monotonic clock,
+      persistence moved to `publish` with no global sequence, `summary` renders
+      and writes separately, and the test fixtures dropped their static tick
+      counter. The missing counter, peak, status-removal, and
+      seconds-since-artefact tests were added.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -557,6 +564,14 @@ that names starvation.
   each retained stream at 16 MiB with a truncation notice. Both departures are
   deliberate and are the contract recorded here: a completed artefact is
   decisive, and full streams are unbounded.
+- **The sampler is fallible and the summary is split.** `artefacts::sample`
+  returns `Result`; `publish` maps an I/O failure to an incomplete sample at
+  one boundary. `record` keeps only the schema and classifier, persistence
+  lives in `publish` with a publisher-owned sequence, and `summary` splits pure
+  rendering from a supplied writer.
+- **The heartbeat uses the injected clock.** `Heartbeat::new` takes the
+  monotonic clock from `ObserverConfig`, so production and tests share the same
+  seam; the test fixtures use no static mutable tick counter.
 - **The summary is the only input-validation boundary.** It validates the
   supplied Nextest status, the record schema, and the clock override, and
   reports `unknown`, `malformed`, or `clock` rather than letting an unbounded
@@ -672,3 +687,8 @@ bounded Nextest status, and the observational guide wording.
 Revision, 2026-12-09 (eleventh). Records the nested-child wait-channel
 experiment: the child writes `[build-limits]` waits to stderr, which the
 observer captures.
+
+Revision, 2026-12-09 (twelfth). Records the Unit Architecture refactor:
+fallible sampling with one mapping boundary, the heartbeat's injected clock,
+persistence in `publish` with an owned sequence, split rendering and writing,
+no shared mutable test clock, and the added guarding tests.
