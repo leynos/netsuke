@@ -234,7 +234,9 @@ rather than its localized message.
 One amendment is recorded below. It corrects how manifest macros are bound and
 how that binding affects invocation telemetry; it changes neither the telemetry
 policy nor runtime behaviour. No separate ADR amends this record, so the Status
-section carries no `Amended by ADR-nnnn` banner; this dated entry is the record.
+section carries no `Amended by ADR-nnnn` banner; this dated entry is the
+record. This follows the amendment precedent in
+[ADR-0012](adr-0012-bound-dyndep-sidecar-retention.md).
 
 ### Amendment 1: macro binding routes and invocation telemetry (2026-12-05)
 
@@ -253,7 +255,9 @@ as a same-named global function
   `render_template_at` prepends the accumulated prelude to the outer template
   source only. A call written in that outer template resolves to the imported
   binding, which evaluates inside the render call and supports Jinja call
-  blocks.
+  blocks. An import registered before the caller is built is captured in the
+  caller's render state, so the caller body resolves it without the global
+  callback.
 - **Global binding.** The same registration installs a callback built by
   `make_macro_fn`
   ([`invocation.rs`](../../src/manifest/jinja_macros/invocation.rs)) under the
