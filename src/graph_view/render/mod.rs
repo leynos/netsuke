@@ -8,7 +8,7 @@ pub mod dot;
 pub mod html;
 mod limit;
 
-pub(crate) use limit::BoundedBuffer;
+pub(crate) use limit::{ArtifactBudgetError, BoundedBuffer};
 
 use std::io;
 

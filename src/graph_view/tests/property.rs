@@ -1,12 +1,41 @@
 //! Property tests for [`crate::graph_view::GraphView`]: the projected view
 //! and its renderings must be invariant under graph insertion order.
 
+use std::io::Write as _;
+
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 
+use crate::graph_view::GraphView;
+use crate::graph_view::budget::{GraphViewError, ProjectionLimits};
+use crate::graph_view::render::BoundedBuffer;
 use crate::ir::BuildGraph;
 
 use super::support::{EdgeFixture, add_edge, make_action, project, render_dot, render_html};
+
+/// Build one edge whose outputs and inputs multiply to the cross product.
+fn cross_product_graph(output_count: usize, dependency_count: usize) -> BuildGraph {
+    let mut graph = BuildGraph::default();
+    graph.actions.insert("a".into(), make_action(None));
+    let input_names: Vec<String> = (0..dependency_count)
+        .map(|index| format!("in/{index}"))
+        .collect();
+    let output_names: Vec<String> = (0..output_count)
+        .map(|index| format!("out/{index}"))
+        .collect();
+    let inputs: Vec<&str> = input_names.iter().map(String::as_str).collect();
+    let outputs: Vec<&str> = output_names.iter().map(String::as_str).collect();
+    add_edge(
+        &mut graph,
+        EdgeFixture {
+            action_id: "a",
+            inputs: &inputs,
+            explicit_outputs: &outputs,
+            ..EdgeFixture::default()
+        },
+    );
+    graph
+}
 
 #[derive(Debug, Clone)]
 struct EdgeSpec {
@@ -166,5 +195,64 @@ proptest! {
         let html_a = render_html(&view_a).map_err(|err| render_failure(&err))?;
         let html_b = render_html(&view_b).map_err(|err| render_failure(&err))?;
         prop_assert_eq!(html_a, html_b);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 128,
+        .. ProptestConfig::default()
+    })]
+
+    /// Property: the projection admits exactly its lowered edge count and
+    /// refuses one edge less.
+    #[test]
+    fn projection_admits_exactly_the_lowered_edge_ceiling(
+        output_count in 1usize..10,
+        dependency_count in 1usize..10,
+    ) {
+        let graph = cross_product_graph(output_count, dependency_count);
+        let pairs = output_count * dependency_count;
+        prop_assert!(
+            GraphView::try_from_build_graph_with_limits(
+                &graph,
+                ProjectionLimits { edges: pairs, bytes: usize::MAX },
+            )
+            .is_ok()
+        );
+        prop_assert!(matches!(
+            GraphView::try_from_build_graph_with_limits(
+                &graph,
+                ProjectionLimits { edges: pairs - 1, bytes: usize::MAX },
+            ),
+            Err(GraphViewError::EdgeBudgetExceeded { required, limit, .. })
+                if required == pairs && limit == pairs - 1
+        ));
+    }
+
+    /// Property: the bounded buffer retains every byte it admits and refuses
+    /// exactly when the total would cross its ceiling.
+    #[test]
+    fn bounded_buffer_retains_only_within_its_ceiling(
+        limit in 0usize..48,
+        chunks in prop::collection::vec("[a-z]{0,7}", 0..8),
+    ) {
+        let total: usize = chunks.iter().map(String::len).sum();
+        let mut buffer = BoundedBuffer::new(limit);
+        let mut write_failed = false;
+        for chunk in &chunks {
+            if buffer.write_all(chunk.as_bytes()).is_err() {
+                write_failed = true;
+                break;
+            }
+        }
+        prop_assert!(write_failed == (total > limit));
+        match buffer.into_string() {
+            Ok(text) => {
+                prop_assert!(total <= limit);
+                prop_assert_eq!(text, chunks.concat());
+            }
+            Err(_) => prop_assert!(total > limit),
+        }
     }
 }
