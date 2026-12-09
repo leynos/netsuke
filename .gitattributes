@@ -1,0 +1,7 @@
+# The OrthoConfig guide imports are protected by recorded SHA-256 digests, and
+# the generated copies are compared byte-for-byte with fresh output. Disable
+# line-ending conversion so a checkout with core.autocrlf=true cannot change
+# those bytes, while a real content change still fails the digest or the
+# freshness check.
+/docs/ortho-config-*.md -text
+/docs/ortho-config/** -text

@@ -141,18 +141,18 @@ def rewrite_links(
         guide=guide, manifest=manifest, local_names=manifest.local_names()
     )
     changed: set[int] = set()
-    fence_character: str | None = None
+    fence_run: str | None = None
     for index, raw in enumerate(lines):
         line = raw.rstrip("\n")
         fence = FENCE_PATTERN.match(line)
-        if fence is not None:
-            run = fence.group("run")
-            if fence_character is None:
-                fence_character = run[0]
-            elif run[0] == fence_character:
-                fence_character = None
+        if fence_run is not None:
+            if fence is not None and _closes_fence(line, fence, fence_run):
+                fence_run = None
             continue
-        if fence_character is not None or not line.strip():
+        if fence is not None:
+            fence_run = fence.group("run")
+            continue
+        if not line.strip():
             continue
         rewritten = _rewrite_line(line, index + 1, context)
         if rewritten != line:
@@ -160,6 +160,23 @@ def rewrite_links(
             lines[index] = f"{rewritten}{ending}"
             changed.add(index)
     return "".join(lines), frozenset(changed)
+
+
+def _closes_fence(line: str, match: re.Match[str], opening: str) -> bool:
+    """Return whether a fence line closes the block opened by ``opening``.
+
+    CommonMark closes a fenced block only with the same fence character, a run
+    at least as long as the opener, and no trailing text.
+
+    Returns
+    -------
+    bool
+        Whether the line closes the block.
+    """
+    run = match.group("run")
+    if run[0] != opening[0] or len(run) < len(opening):
+        return False
+    return not line[match.end("run") :].strip()
 
 
 def _generated_note(guide: Guide) -> list[str]:
