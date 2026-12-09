@@ -465,10 +465,14 @@ marks invalid is refused before hashing, because its error detail is not
 exposed through the public `Value` API for a byte charge. The limits are fixed
 and separate from `compact`'s member allowance and `flatten`'s traversal
 allowance. Addendum H's statement that `uniq` and `group_by` collect without a
-member bound remains true: this addendum bounds their hash keys, not their
-member counts. A `group_by` result validates a lookup key under the same limits
-and returns no match when the key is refused, because `Object::get_value`
-cannot report an error.
+member bound records that neither filter charges `compact`'s member allowance
+or its manifest-wide allowance. The key allowance still caps members
+indirectly: every candidate charges at least one occurrence, so one call
+processes at most 100,000 subject members, and composite keys reduce that
+number. It does not bound work performed before a member is yielded or while a
+grouping key is resolved. A `group_by` result validates a lookup key under the
+same limits and returns no match when the key is refused, because
+`Object::get_value` cannot report an error.
 
 Admitted keys keep `MiniJinja` equality and hashing, so order, typed keys, and
 composite keys are unchanged. The walk assumes the host enumerates stably
