@@ -136,7 +136,7 @@ runner.io.dyndep.write = Nu s-a putut scrie fișierul dyndep generat la { $path 
 runner.io.dyndep.rename = Nu s-a putut redenumi fișierul dyndep generat la { $path }.
 runner.io.dyndep.corrupt = Fișierul dyndep generat la { $path } nu corespunde conținutului așteptat; eliminați doar acest fișier și încercați din nou.
 runner.io.dyndep.temp_collisions = Nu s-a putut crea un fișier dyndep temporar unic pentru { $path } după coliziuni repetate de nume.
-runner.io.dyndep.too_large = Fișierul dyndep generat la { $path } depășește limita de verificare de { $limit } de octeți.
+runner.io.dyndep.too_large = Fișierul dyndep generat la { $path } depășește limita de verificare de { $limit } octeți.
 
 # Diagnostice ale manifestului.
 manifest.parse = Analiza manifestului a eșuat.
@@ -308,8 +308,8 @@ stdlib.fetch.cache_open_failed = Intrarea din memoria cache „{ $name }” nu a
 stdlib.fetch.response_read_failed = Răspunsul de la „{ $url }” nu a putut fi citit: { $details }.
 stdlib.fetch.response_buffer_overflow = Depășirea memoriei tampon la citirea „{ $url }”.
 stdlib.fetch.cache_write_failed = Memoria cache pentru „{ $url }” nu a putut fi scrisă: { $details }.
-stdlib.fetch.response_limit_exceeded = Răspunsul de la „{ $url }” a depășit limita de { $limit } de octeți.
-stdlib.fetch.cache_limit_exceeded = Răspunsul din memoria cache „{ $name }” a depășit limita de { $limit } de octeți.
+stdlib.fetch.response_limit_exceeded = Răspunsul de la „{ $url }” a depășit limita de { $limit } octeți.
+stdlib.fetch.cache_limit_exceeded = Răspunsul din memoria cache „{ $name }” a depășit limita de { $limit } octeți.
 stdlib.fetch.io_failed = Acțiunea „{ $action }” a eșuat pentru { $path }: { $details }.
 stdlib.fetch.action.sync_cache = sincronizarea memoriei cache fetch
 stdlib.fetch.action.create_cache_dir = crearea directorului memoriei cache fetch
@@ -325,7 +325,7 @@ stdlib.command.closed_input_early = Intrarea s-a închis înainte de terminarea 
 stdlib.command.broken_pipe = Conductă întreruptă la rularea { $location }: { $details }.
 stdlib.command.terminated_by_signal = { $location } a fost oprit de un semnal.
 stdlib.command.exited_with_status = { $location } s-a încheiat cu starea { $status }.
-stdlib.command.output_limit_exceeded = { $location } a depășit limita { $mode } de { $limit } de octeți pentru { $stream }.
+stdlib.command.output_limit_exceeded = { $location } a depășit limita { $mode } de { $limit } octeți pentru { $stream }.
 stdlib.command.timeout = { $location } a depășit limita de timp de { $seconds } secunde.
 stdlib.command.exit_status_suffix = (stare de ieșire { $status })
 stdlib.command.signal_suffix = (oprit de un semnal)
@@ -359,7 +359,7 @@ stdlib.shell.dialect_invalid = Dialect de shell necunoscut { $dialect }; se așt
 stdlib.shell.dialect_not_string = Opțiunea dialect din shell trebuie să fie un șir de caractere, s-a primit { $kind }.
 stdlib.shell.join.not_sequence = shell_join aștepta o secvență, dar a primit { $kind }.
 stdlib.shell.join.item_not_string = Elementul { $index } din shell_join este { $kind }, nu un șir.
-stdlib.shell.join.limit = [netsuke::jinja::shell::join_limit] shell_join ar depăși limita de { $limit } de octeți de ieșire codificată la elementul { $index }. Scurtați secvența unită.
+stdlib.shell.join.limit = [netsuke::jinja::shell::join_limit] shell_join ar depăși limita de { $limit } octeți de ieșire codificată la elementul { $index }. Scurtați secvența unită.
 stdlib.shell.positional_option = { $filter } își preia opțiunile ca cuvinte-cheie; scrieți { $example }.
 
 # Diagnostice ale ajutorului pentru căi.
@@ -409,7 +409,7 @@ stdlib.path.with_suffix.empty_separator = with_suffix necesită un separator car
 stdlib.path.relative_to.mismatch = { $path } nu este relativ la { $root }.
 stdlib.path.expanduser.unsupported = Extinderea lui ~ pentru un anumit utilizator nu este acceptată.
 stdlib.path.expanduser.no_home = Nu se poate extinde ~: nu este setată nicio variabilă de mediu pentru directorul personal.
-stdlib.path.contents.file_too_large = Fișierul „{ $path }” a depășit limita de citire de { $limit } de octeți.
+stdlib.path.contents.file_too_large = Fișierul „{ $path }” a depășit limita de citire de { $limit } octeți.
 stdlib.path.contents.not_regular_file = Fișierul „{ $path }” nu este un fișier normal.
 stdlib.path.contents.outside_workspace = Fișierul „{ $path }” este în afara spațiului de lucru; filtrele de citire a fișierelor citesc doar în rădăcina configurată a spațiului de lucru.
 stdlib.path.contents.unsupported_encoding = Codificare neacceptată „{ $encoding }”.
