@@ -155,6 +155,10 @@ mod tests {
         buffer
             .write_all(b"abcdef")
             .expect_err("a write past the ceiling must be refused");
+        ensure!(
+            buffer.bytes.as_slice() == b"ab",
+            "the buffer must retain only the prefix before the ceiling"
+        );
         let error = buffer
             .into_string()
             .expect_err("the retained prefix must not be published");
