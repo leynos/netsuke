@@ -20,6 +20,7 @@ use crate::lint::rules::shellscan::Needles;
 use super::super::tests::lowered;
 use super::super::{file_outputs, primary_edge};
 use super::RecipeScans;
+use super::tests::look_up;
 
 /// One generated rule body.
 #[derive(Debug, Clone)]
@@ -217,7 +218,7 @@ proptest::proptest! {
         let yaml = manifest_yaml(&spec);
         let (manifest, graph) = lowered(&yaml);
         let outputs = file_outputs(&graph);
-        let mut shared = RecipeScans::with_limit(&outputs, usize::MAX);
+        let mut shared = RecipeScans::new(&graph, &manifest, &outputs, usize::MAX);
         for target in &spec.targets {
             let edge = primary_edge(&graph, Some(&target.output))
                 .expect("every generated target should lower to an edge");
@@ -226,8 +227,8 @@ proptest::proptest! {
                 .get(&edge.action_id)
                 .expect("every generated target should own an action");
             let expected = expected_references(&manifest, &outputs, &action.recipe);
-            let first = shared
-                .referenced(&graph, &manifest, edge.action_id.as_str())
+            let first = look_up(&mut shared, edge.action_id.as_str())
+                .expect("the unlimited budget should admit the scan and replay")
                 .to_vec();
             prop_assert_eq!(
                 &first,
@@ -235,8 +236,8 @@ proptest::proptest! {
                 "shared analysis of {:?} disagreed with the reference",
                 target.output
             );
-            let replay = shared
-                .referenced(&graph, &manifest, edge.action_id.as_str())
+            let replay = look_up(&mut shared, edge.action_id.as_str())
+                .expect("the replay should be admitted")
                 .to_vec();
             prop_assert_eq!(
                 &replay,
@@ -244,9 +245,9 @@ proptest::proptest! {
                 "replaying {:?} through the shared cache disagreed",
                 target.output
             );
-            let mut solo = RecipeScans::with_limit(&outputs, usize::MAX);
-            let fresh = solo
-                .referenced(&graph, &manifest, edge.action_id.as_str())
+            let mut solo = RecipeScans::new(&graph, &manifest, &outputs, usize::MAX);
+            let fresh = look_up(&mut solo, edge.action_id.as_str())
+                .expect("a fresh analysis should be admitted")
                 .to_vec();
             prop_assert_eq!(
                 &fresh,

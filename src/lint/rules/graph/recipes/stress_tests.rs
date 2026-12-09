@@ -3,6 +3,7 @@
 use super::super::tests::lowered;
 use super::super::{file_outputs, primary_edge};
 use super::RecipeScans;
+use super::tests::look_up;
 
 /// A long delegation chain is charged per visited rule.
 #[test]
@@ -45,17 +46,18 @@ fn delegated_rule_visits_are_charged() {
     let limit = visit_cost
         .saturating_add(1)
         .saturating_add(4usize.saturating_mul(4));
-    let mut scans = RecipeScans::with_limit(&outputs, limit);
-    let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
-    assert!(
-        referenced.is_empty(),
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, limit);
+    let referenced = look_up(&mut scans, first.action_id.as_str());
+    assert_eq!(
+        referenced.map(<[&str]>::len),
+        Some(0),
         "the chain names no output, got {referenced:?}"
     );
     assert_eq!(scans.scan_count(), 1, "the first chain should be scanned");
     assert!(!scans.is_incomplete(), "the first chain should fit");
-    let refused = scans.referenced(&graph, &manifest, second.action_id.as_str());
+    let refused = look_up(&mut scans, second.action_id.as_str());
     assert!(
-        refused.is_empty(),
+        refused.is_none(),
         "the refused lookup should return nothing, got {refused:?}"
     );
     assert!(
@@ -89,10 +91,11 @@ fn a_deep_delegation_chain_does_not_overflow_the_stack() {
     let outputs = file_outputs(&graph);
     let first = primary_edge(&graph, Some(&"one.txt".to_owned()))
         .expect("the target should lower to an edge");
-    let mut scans = RecipeScans::with_limit(&outputs, usize::MAX);
-    let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
-    assert!(
-        referenced.is_empty(),
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, usize::MAX);
+    let referenced = look_up(&mut scans, first.action_id.as_str());
+    assert_eq!(
+        referenced.map(<[&str]>::len),
+        Some(0),
         "the chain names no output, got {referenced:?}"
     );
     assert_eq!(scans.scan_count(), 1, "the deep chain should be scanned");
@@ -140,10 +143,11 @@ fn long_delegated_names_are_charged_before_lookup() {
         .saturating_add(1)
         .saturating_add(1)
         .saturating_add(4usize.saturating_mul(4));
-    let mut scans = RecipeScans::with_limit(&outputs, limit);
-    let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
-    assert!(
-        referenced.is_empty(),
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, limit);
+    let referenced = look_up(&mut scans, first.action_id.as_str());
+    assert_eq!(
+        referenced.map(<[&str]>::len),
+        Some(0),
         "the long rule names no output, got {referenced:?}"
     );
     assert_eq!(scans.scan_count(), 1, "the first action should be scanned");
@@ -153,9 +157,9 @@ fn long_delegated_names_are_charged_before_lookup() {
         "the first action should look up its one delegated name"
     );
     assert!(!scans.is_incomplete(), "the first action should fit");
-    let refused = scans.referenced(&graph, &manifest, second.action_id.as_str());
+    let refused = look_up(&mut scans, second.action_id.as_str());
     assert!(
-        refused.is_empty(),
+        refused.is_none(),
         "the refused lookup should return nothing, got {refused:?}"
     );
     assert!(

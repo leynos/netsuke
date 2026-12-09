@@ -75,12 +75,26 @@ impl GraphRule for UndeclaredTargetInput {
 }
 
 /// Run `action` with `limit` as the rule's scan budget.
+///
+/// The previous override is restored when `action` returns and also when it
+/// panics, so a failing test cannot leak the override into a later one.
 #[cfg(test)]
 pub(crate) fn with_scan_limit<T>(limit: usize, action: impl FnOnce() -> T) -> T {
-    SCAN_LIMIT_OVERRIDE.with(|cell| cell.set(Some(limit)));
-    let result = action();
-    SCAN_LIMIT_OVERRIDE.with(|cell| cell.set(None));
-    result
+    /// Restore the previous override when the guarded call ends.
+    struct Restore {
+        /// The override in force before the guarded call.
+        previous: Option<usize>,
+    }
+
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SCAN_LIMIT_OVERRIDE.with(|cell| cell.set(self.previous));
+        }
+    }
+
+    let previous = SCAN_LIMIT_OVERRIDE.with(|cell| cell.replace(Some(limit)));
+    let _restore = Restore { previous };
+    action()
 }
 
 /// Run the rule's analysis under a cumulative scanning budget.
@@ -91,7 +105,7 @@ pub(crate) fn with_scan_limit<T>(limit: usize, action: impl FnOnce() -> T) -> T 
 /// the targets already analysed are kept.
 fn check_with_limit(limit: usize, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>) {
     let outputs = file_outputs(ctx.graph);
-    let mut scans = RecipeScans::with_limit(&outputs, limit);
+    let mut scans = RecipeScans::new(ctx.graph, ctx.manifest, &outputs, limit);
     check_targets(&mut scans, ctx, sink);
 }
 
@@ -109,9 +123,17 @@ fn check_targets<'graph>(
         let Some(edge) = primary_edge(ctx.graph, target.name.to_string_vec().first()) else {
             continue;
         };
+        let Some(analysis) = scans.scan_action(edge.action_id.as_str()) else {
+            continue;
+        };
+        if !scans.replay(analysis) {
+            continue;
+        }
+        let Some(referenced) = scans.referenced(analysis) else {
+            continue;
+        };
         let declared = dependency_closure(ctx.graph, edge);
-        let paths: Vec<&str> = scans
-            .referenced(ctx.graph, ctx.manifest, edge.action_id.as_str())
+        let paths: Vec<&str> = referenced
             .iter()
             .filter(|path| !declared.contains(*path))
             .copied()

@@ -9,18 +9,30 @@
 //! bytes of matched paths it may replay into findings; when the budget refuses
 //! work the rule reports that its analysis was incomplete instead of spending
 //! unbounded time.
+//!
+//! The state is composed from four parts with distinct reasons to change: the
+//! scan source (graph, manifest, and indexed outputs), the first-declaration
+//! rule index, the analysis cache, and the budget. [`RecipeScans`] composes
+//! them at the edge. Its commands ([`RecipeScans::scan_action`] and
+//! [`RecipeScans::replay`]) mutate state and report refusal; its query
+//! ([`RecipeScans::referenced`]) only reads, so no caller can mistake a
+//! refused charge for an empty match set.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
-use crate::ast::{NetsukeManifest, Rule};
+use crate::ast::NetsukeManifest;
 use crate::ir::BuildGraph;
 use crate::lint::rules::shellscan::Needles;
 
+mod cache;
 mod collect;
+mod rule_index;
 
+use cache::AnalysisCache;
 use collect::recipe_texts;
+use rule_index::RuleIndex;
 
 /// Cumulative scanning work one `netsuke check` may spend in this rule.
 ///
@@ -71,45 +83,43 @@ impl Budget {
     }
 }
 
-/// The graph artefacts one action's recipe analysis reads.
-pub(super) struct RecipeSource<'graph> {
-    /// The lowered graph that owns the action.
-    pub(super) graph: &'graph BuildGraph,
-    /// The action whose recipe is analysed.
-    pub(super) action_id: &'graph str,
-}
-
-/// One distinct recipe text and the graph outputs it names.
-struct RecipeAnalysis<'graph> {
-    /// The resolved shell texts, retained to reject fingerprint collisions.
-    texts: Vec<&'graph str>,
-    /// The graph outputs those texts name.
-    referenced: Vec<&'graph str>,
-}
-
-/// Cached recipe analyses with one cumulative budget.
-pub(super) struct RecipeScans<'graph> {
+/// The graph and indexed outputs one check scans.
+struct ScanSource<'graph> {
+    /// The lowered graph whose actions are analysed.
+    graph: &'graph BuildGraph,
     /// Indexed graph outputs to match against recipe text.
     needles: Needles<'graph>,
+}
+
+impl<'graph> ScanSource<'graph> {
+    /// Index `outputs` as the paths to match against `graph`'s recipes.
+    fn new(graph: &'graph BuildGraph, outputs: &[&'graph str]) -> Self {
+        Self {
+            graph,
+            needles: Needles::new(outputs.iter().copied()),
+        }
+    }
+}
+
+/// Per-check recipe analyses with one cumulative budget.
+///
+/// The budgets, the cache, and the rule index are separate types; this struct
+/// composes them for one rule invocation so the rule does not thread four
+/// pieces of state through every call.
+pub(super) struct RecipeScans<'graph> {
+    /// The graph and indexed outputs shared by every analysis.
+    source: ScanSource<'graph>,
+    /// Delegated-rule names indexed at construction.
+    rules: RuleIndex<'graph>,
     /// Remaining scanning work.
     budget: Budget,
+    /// Analyses keyed by their resolved texts.
+    cache: AnalysisCache<'graph>,
     /// Action identifier to the analysis index it resolved to.
     ///
     /// `None` records that a lookup or scan was refused, so later targets do
     /// not repeat the work.
     actions: HashMap<&'graph str, Option<usize>>,
-    /// One analysis per distinct recipe text, in first-seen order.
-    analyses: Vec<RecipeAnalysis<'graph>>,
-    /// Analysis indices grouped by recipe-text fingerprint.
-    index: HashMap<u64, Vec<usize>>,
-    /// Rule definitions indexed by name, built on the first delegation walk.
-    ///
-    /// Reusing one index keeps each delegated-rule visit O(1) rather than a
-    /// linear scan of the manifest's rule list per visit. A duplicated rule
-    /// name keeps its first declaration, matching the linear `find` this
-    /// index replaced; `POL-RULE-PRECEDENCE` records that disagreement with
-    /// the lowering rule and defers its removal.
-    rules: Option<HashMap<&'graph str, &'graph Rule>>,
     /// How many distinct recipe texts had an analysis attempted.
     #[cfg(test)]
     scanned: usize,
@@ -119,19 +129,25 @@ pub(super) struct RecipeScans<'graph> {
 }
 
 impl<'graph> RecipeScans<'graph> {
-    /// Analyse recipes with `limit` bytes of cumulative work.
+    /// Analyse recipes of `graph`'s actions under `manifest`'s rules.
     ///
-    /// Tests drive the exact threshold through this constructor; production
+    /// The graph, manifest, and outputs are fixed for the invocation, so a
+    /// later call cannot silently resolve delegation against another
+    /// manifest. Tests drive the exact threshold through `limit`; production
     /// code passes [`SCAN_WORK_LIMIT`].
     #[must_use]
-    pub(super) fn with_limit(outputs: &[&'graph str], limit: usize) -> Self {
+    pub(super) fn new(
+        graph: &'graph BuildGraph,
+        manifest: &'graph NetsukeManifest,
+        outputs: &[&'graph str],
+        limit: usize,
+    ) -> Self {
         Self {
-            needles: Needles::new(outputs.iter().copied()),
+            source: ScanSource::new(graph, outputs),
+            rules: RuleIndex::new(manifest),
             budget: Budget::new(limit),
+            cache: AnalysisCache::new(),
             actions: HashMap::new(),
-            analyses: Vec::new(),
-            index: HashMap::new(),
-            rules: None,
             #[cfg(test)]
             scanned: 0,
             #[cfg(test)]
@@ -139,66 +155,22 @@ impl<'graph> RecipeScans<'graph> {
         }
     }
 
-    /// Borrow the graph outputs this action's recipe names.
+    /// Resolve, deduplicate, and cache one action's recipe analysis.
     ///
-    /// The first call for a recipe text scans it once; later targets and
-    /// actions with the same resolved text reuse the cached answer. A refused
-    /// scan or replay returns no matches, leaves the cache populated, and
-    /// marks the analysis incomplete.
-    pub(super) fn referenced(
-        &mut self,
-        graph: &'graph BuildGraph,
-        manifest: &'graph NetsukeManifest,
-        action_id: &'graph str,
-    ) -> &[&'graph str] {
-        let resolved = self
-            .actions
-            .get(action_id)
-            .copied()
-            .unwrap_or_else(|| self.analysis_for(graph, manifest, action_id));
-        let Some(index) = resolved else {
-            return &[];
-        };
-        let Some(analysis) = self.analyses.get(index) else {
-            return &[];
-        };
-        // Findings copy each path per target, so charge their bytes rather
-        // than only the number of paths.
-        let replay_cost = analysis.referenced.iter().fold(0usize, |total, path| {
-            total.saturating_add(path.len()).saturating_add(1)
-        });
-        if self.budget.charge(replay_cost) {
-            analysis.referenced.as_slice()
-        } else {
-            &[]
+    /// Returns the analysis identifier, or `None` when the budget refused a
+    /// collection charge, the text fingerprint, or the scan. A refusal is
+    /// sticky and marks the invocation incomplete, which the rule reports as a
+    /// manifest-wide notice. Repeated calls for the same action reuse the
+    /// recorded answer instead of rescanning.
+    pub(super) fn scan_action(&mut self, action_id: &'graph str) -> Option<usize> {
+        if let Some(entry) = self.actions.get(action_id) {
+            return *entry;
         }
-    }
-
-    /// Resolve, deduplicate, and analyse one action's recipe text.
-    ///
-    /// The lookup itself hashes the resolved text and may compare it against a
-    /// cached analysis, so it is charged before it runs. Without that charge,
-    /// many differently described actions delegating to one long recipe could
-    /// repeat the work without consuming the budget.
-    fn analysis_for(
-        &mut self,
-        graph: &'graph BuildGraph,
-        manifest: &'graph NetsukeManifest,
-        action_id: &'graph str,
-    ) -> Option<usize> {
         if self.budget.is_exhausted() {
             self.actions.insert(action_id, None);
             return None;
         }
-        let source = RecipeSource { graph, action_id };
-        let rules = self.rules.get_or_insert_with(|| {
-            let mut index = HashMap::with_capacity(manifest.rules.len());
-            for rule in &manifest.rules {
-                index.entry(rule.name.as_str()).or_insert(rule);
-            }
-            index
-        });
-        let resolved = recipe_texts(&source, rules, &mut self.budget);
+        let resolved = recipe_texts(self.source.graph, action_id, &self.rules, &mut self.budget);
         #[cfg(test)]
         {
             self.lookups = self.lookups.saturating_add(resolved.lookups);
@@ -219,48 +191,58 @@ impl<'graph> RecipeScans<'graph> {
         }
         let fingerprint = recipe_fingerprint(&resolved.texts);
         let index = self
+            .cache
             .cached(&resolved.texts, fingerprint)
             .unwrap_or_else(|| self.analyse(resolved.texts, fingerprint));
         self.actions.insert(action_id, Some(index));
         Some(index)
     }
 
-    /// Find an existing analysis whose resolved texts equal `texts`.
+    /// Charge the bytes of `index`'s paths for one target's findings.
     ///
-    /// The fingerprint narrows the search; the text comparison rejects a
-    /// collision, so a hash clash costs one more scan but cannot return
-    /// another recipe's answer.
+    /// Findings copy each path per target, so their bytes are charged rather
+    /// than only the number of paths. Returns `false` when the identifier is
+    /// unknown or the charge was refused; a refused charge is recorded for the
+    /// final incomplete notice.
+    pub(super) fn replay(&mut self, index: usize) -> bool {
+        let Some(paths) = self.cache.referenced(index) else {
+            return false;
+        };
+        let cost = paths.iter().fold(0usize, |total, path| {
+            total.saturating_add(path.len()).saturating_add(1)
+        });
+        self.budget.charge(cost)
+    }
+
+    /// Borrow the graph outputs analysis `index` names.
+    ///
+    /// The query performs no charging and mutates nothing, so a caller can
+    /// inspect the same analysis repeatedly without spending budget. It
+    /// returns `None` for an unknown identifier rather than an empty set.
     #[must_use]
-    fn cached(&self, texts: &[&'graph str], fingerprint: u64) -> Option<usize> {
-        self.index.get(&fingerprint)?.iter().copied().find(|index| {
-            self.analyses
-                .get(*index)
-                .is_some_and(|analysis| analysis.texts.as_slice() == texts)
-        })
+    pub(super) fn referenced(&self, index: usize) -> Option<&[&'graph str]> {
+        self.cache.referenced(index)
     }
 
     /// Scan a previously unseen recipe text, charging the budget first.
     fn analyse(&mut self, texts: Vec<&'graph str>, fingerprint: u64) -> usize {
         let cost = texts.iter().fold(0usize, |total, text| {
-            total.saturating_add(self.needles.cost(text))
+            total.saturating_add(self.source.needles.cost(text))
         });
         let referenced = if self.budget.charge(cost) {
             let mut referenced = BTreeSet::new();
             for text in &texts {
-                self.needles.find(text, &mut referenced);
+                self.source.needles.find(text, &mut referenced);
             }
             referenced.into_iter().collect()
         } else {
             Vec::new()
         };
-        let index = self.analyses.len();
         #[cfg(test)]
         {
             self.scanned += 1;
         }
-        self.analyses.push(RecipeAnalysis { texts, referenced });
-        self.index.entry(fingerprint).or_default().push(index);
-        index
+        self.cache.insert(texts, referenced, fingerprint)
     }
 
     /// Reserve budget for the diagnostic bytes about to be stored.
@@ -307,6 +289,8 @@ fn recipe_fingerprint(texts: &[&str]) -> u64 {
     hasher.finish()
 }
 
+#[cfg(test)]
+mod api_tests;
 #[cfg(test)]
 mod proptests;
 #[cfg(test)]

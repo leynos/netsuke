@@ -5,11 +5,13 @@
 //! the names through a prebuilt index, charges the budget before each lookup,
 //! and stops a delegation cycle from re-entering a rule it has already read.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
-use crate::ast::{Recipe, Rule, StringOrList};
+use crate::ast::{Recipe, StringOrList};
+use crate::ir::BuildGraph;
 
-use super::{Budget, RecipeSource};
+use super::Budget;
+use super::rule_index::RuleIndex;
 
 /// Resolved shell texts and whether collection stopped for the budget.
 pub(super) struct ResolvedTexts<'graph> {
@@ -27,11 +29,12 @@ pub(super) struct ResolvedTexts<'graph> {
 /// Every command entry, script, and delegated-rule name is charged before its
 /// work runs, so a refusal stops the walk rather than completing it for free.
 pub(super) fn recipe_texts<'graph>(
-    source: &RecipeSource<'graph>,
-    rules: &HashMap<&'graph str, &'graph Rule>,
+    graph: &'graph BuildGraph,
+    action_id: &'graph str,
+    rules: &RuleIndex<'graph>,
     budget: &mut Budget,
 ) -> ResolvedTexts<'graph> {
-    let Some(action) = source.graph.actions.get(source.action_id) else {
+    let Some(action) = graph.actions.get(action_id) else {
         return ResolvedTexts {
             texts: Vec::new(),
             refused: false,
@@ -54,7 +57,7 @@ pub(super) fn recipe_texts<'graph>(
 /// Walker that resolves one recipe's shell texts before charging for them.
 struct Collector<'rules, 'graph, 'budget> {
     /// Rule definitions indexed by name for constant-time delegation lookups.
-    rules: &'rules HashMap<&'graph str, &'graph Rule>,
+    rules: &'rules RuleIndex<'graph>,
     /// The cumulative budget the walk charges before each step.
     budget: &'budget mut Budget,
     /// Delegated rule names already read, so a cycle terminates.
@@ -70,10 +73,7 @@ struct Collector<'rules, 'graph, 'budget> {
 
 impl<'rules, 'graph, 'budget> Collector<'rules, 'graph, 'budget> {
     /// Start a walk over `rules`, charging `budget`.
-    const fn new(
-        rules: &'rules HashMap<&'graph str, &'graph Rule>,
-        budget: &'budget mut Budget,
-    ) -> Self {
+    const fn new(rules: &'rules RuleIndex<'graph>, budget: &'budget mut Budget) -> Self {
         Self {
             rules,
             budget,
@@ -143,7 +143,7 @@ impl<'rules, 'graph, 'budget> Collector<'rules, 'graph, 'budget> {
         {
             self.lookups = self.lookups.saturating_add(1);
         }
-        let Some(referenced) = self.rules.get(name) else {
+        let Some(referenced) = self.rules.lookup(name) else {
             return true;
         };
         if self.visited.insert(referenced.name.as_str()) {

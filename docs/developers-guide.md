@@ -1970,26 +1970,29 @@ rules and policy must remain independent of those concerns.
 rather than with the manifest's declaration count. It indexes the graph's file
 outputs in `src/lint/rules/graph/recipes/mod.rs`, tokenizes each distinct
 recipe text once through `shellscan::Needles`, and replays the resulting set
-for every action and target that resolves to the same text. `RecipeScans` owns
-a cumulative budget of `SCAN_WORK_LIMIT` bytes per rule invocation. It charges
-recipe scans, the recipe-entry and delegated-rule walk and cache lookup that
-deduplicate recipe text, the bytes of matched paths replayed into findings, and
-the target labels and message text stored with each finding; it stops visiting
-targets once a charge is refused. Delegated rules resolve through a rule index
-built once, so each visit is a constant-time lookup rather than a linear scan
-of the rule list. A refused scan or replay leaves the analysis incomplete, and
-the rule reports that through its normal finding sink at the severity the
-policy resolved. The notice is anchored at the document start, is a global
-finding, and sorts ahead of every other finding, so neither the report limit
-nor a node-scoped suppression directive can hide it; only the file-scoped
-`netsuke-lint-file` directive can.
+for every action and target that resolves to the same text. `RecipeScans`
+composes a scan source, a first-declaration rule index built at construction,
+an analysis cache, and a cumulative budget of `SCAN_WORK_LIMIT` bytes per rule
+invocation. Its commands (`scan_action`, `replay`) charge the budget and report
+refusal; its query (`referenced`) only reads, so a refusal is never confused
+with an empty match set. It charges recipe scans, the recipe-entry and
+delegated-rule walk and cache lookup that deduplicate recipe text, the bytes of
+matched paths replayed into findings, and the target labels and message text
+stored with each finding; it stops visiting targets once a charge is refused.
+Delegated rules resolve through the index, so each visit is a constant-time
+lookup rather than a linear scan of the rule list. A refused scan or replay
+leaves the analysis incomplete, and the rule reports that through its normal
+finding sink at the severity the policy resolved. The notice is anchored at the
+document start, is a global finding, and sorts ahead of every other finding, so
+neither the report limit nor a node-scoped suppression directive can hide it;
+only the file-scoped `netsuke-lint-file` directive can.
 
 The budget covers that rule's matching and replay only. Manifest expansion,
 graph lowering, dependency traversal, and every other rule keep their own costs.
-`RecipeScans::with_limit` is `pub(super)` so the rule's threshold tests can
-exhaust the budget at its exact boundary without building a pathological
-manifest; do not add a manifest-visible configuration knob or a second budget
-for the same work.
+`RecipeScans::new` is `pub(super)` so the rule's threshold tests can exhaust
+the budget at its exact boundary without building a pathological manifest; do
+not add a manifest-visible configuration knob or a second budget for the same
+work.
 
 The indexed matcher defers a needle containing a byte outside `is_word_byte`'s
 alphabet to an exact bounded search, because tokenizing such a needle would

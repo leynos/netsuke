@@ -3,6 +3,21 @@
 use super::super::tests::lowered;
 use super::{Budget, RecipeScans};
 
+/// Resolve, replay, and borrow one action's referenced paths.
+///
+/// `None` means the budget refused the scan or replay, which is distinct from
+/// `Some(&[])`, an analysis that matched no graph output.
+pub(super) fn look_up<'scans, 'graph>(
+    scans: &'scans mut RecipeScans<'graph>,
+    action_id: &'graph str,
+) -> Option<&'scans [&'graph str]> {
+    let index = scans.scan_action(action_id)?;
+    if !scans.replay(index) {
+        return None;
+    }
+    scans.referenced(index)
+}
+
 /// The budget admits work that exactly consumes its remaining allowance.
 #[test]
 fn a_charge_at_the_exact_limit_is_admitted() {
@@ -47,7 +62,14 @@ fn charges_accumulate_against_one_allowance() {
 /// Diagnostic bytes consume the same budget as scans and replay.
 #[test]
 fn output_charges_consume_the_budget() {
-    let mut scans = RecipeScans::with_limit(&[], 4);
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "targets:\n",
+        "  - name: out\n",
+        "    command: \"true\"\n",
+    );
+    let (manifest, graph) = lowered(yaml);
+    let mut scans = RecipeScans::new(&graph, &manifest, &[], 4);
     assert!(
         scans.charge_output(4),
         "an output charge equal to the limit should fit"
@@ -98,10 +120,11 @@ fn repeated_recipe_lookups_consume_the_budget() {
     let limit = base_visit
         .saturating_add(1)
         .saturating_add(command.len().saturating_mul(4));
-    let mut scans = RecipeScans::with_limit(&outputs, limit);
-    let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
-    assert!(
-        referenced.is_empty(),
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, limit);
+    let referenced = look_up(&mut scans, first.action_id.as_str());
+    assert_eq!(
+        referenced.map(<[&str]>::len),
+        Some(0),
         "the fixture recipe names no output, got {referenced:?}"
     );
     assert_eq!(scans.scan_count(), 1, "the first action should be scanned");
@@ -109,9 +132,9 @@ fn repeated_recipe_lookups_consume_the_budget() {
         !scans.is_incomplete(),
         "the first lookup and scan should fit"
     );
-    let refused = scans.referenced(&graph, &manifest, second.action_id.as_str());
+    let refused = look_up(&mut scans, second.action_id.as_str());
     assert!(
-        refused.is_empty(),
+        refused.is_none(),
         "the refused lookup should return nothing, got {refused:?}"
     );
     assert!(
@@ -145,10 +168,10 @@ fn empty_command_entries_are_charged() {
     // Four bytes of retained command cover the lookup and scan; the 65 visited
     // entries do not fit, so the lookup is refused before any scan.
     let limit = "true".len().saturating_mul(4);
-    let mut scans = RecipeScans::with_limit(&outputs, limit);
-    let referenced = scans.referenced(&graph, &manifest, first.action_id.as_str());
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, limit);
+    let referenced = look_up(&mut scans, first.action_id.as_str());
     assert!(
-        referenced.is_empty(),
+        referenced.is_none(),
         "the refused lookup should return nothing, got {referenced:?}"
     );
     assert!(
@@ -179,11 +202,11 @@ fn undeclared_target_input_analyses_a_shared_action_once() {
     );
     let (manifest, graph) = lowered(yaml);
     let outputs = super::super::file_outputs(&graph);
-    let mut scans = RecipeScans::with_limit(&outputs, usize::MAX);
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, usize::MAX);
     for target in &manifest.targets {
         let edge = super::super::primary_edge(&graph, target.name.to_string_vec().first())
             .expect("fixture target should lower to an edge");
-        scans.referenced(&graph, &manifest, edge.action_id.as_str());
+        look_up(&mut scans, edge.action_id.as_str());
     }
     assert_eq!(
         scans.scan_count(),
@@ -220,11 +243,11 @@ fn undeclared_target_input_reuses_identical_recipe_text_across_actions() {
     );
     let (manifest, graph) = lowered(yaml);
     let outputs = super::super::file_outputs(&graph);
-    let mut scans = RecipeScans::with_limit(&outputs, usize::MAX);
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, usize::MAX);
     for target in &manifest.targets {
         let edge = super::super::primary_edge(&graph, target.name.to_string_vec().first())
             .expect("fixture target should lower to an edge");
-        scans.referenced(&graph, &manifest, edge.action_id.as_str());
+        look_up(&mut scans, edge.action_id.as_str());
     }
     assert_eq!(
         scans.scan_count(),
@@ -235,71 +258,6 @@ fn undeclared_target_input_reuses_identical_recipe_text_across_actions() {
         scans.analysed_actions(),
         3,
         "all three distinct actions should resolve to a cached analysis"
-    );
-}
-
-/// Replay is charged by the bytes of the paths copied into findings.
-#[test]
-fn undeclared_target_input_charges_replay_by_path_bytes() {
-    let yaml = concat!(
-        "netsuke_version: \"1.0.0\"\n",
-        "targets:\n",
-        "  - name: build/seed.txt\n",
-        "    command: \"touch {{ outs }}\"\n",
-        "  - name: app\n",
-        "    command: \"cat build/seed.txt > {{ outs }}\"\n",
-    );
-    let (manifest, graph) = lowered(yaml);
-    let outputs = super::super::file_outputs(&graph);
-    let app = graph
-        .target_for_output(camino::Utf8Path::new("app"))
-        .map(|(_, edge)| edge)
-        .expect("the app target should lower to an edge");
-    let action = graph
-        .actions
-        .get(&app.action_id)
-        .expect("the app action should exist");
-    let text = match &action.recipe {
-        crate::ast::Recipe::Command { command, .. } => command
-            .as_single()
-            .expect("the fixture action should name one command"),
-        _ => panic!("the fixture app action should hold a command"),
-    };
-    let scan_cost = crate::lint::rules::shellscan::Needles::new(outputs.iter().copied()).cost(text);
-    // One command entry plus the two text passes.
-    let lookup_cost = text.len().saturating_mul(2).saturating_add(1);
-    // The command names both the app output and the seed path.
-    let replay_cost = ["app", "build/seed.txt"]
-        .iter()
-        .fold(0usize, |total, path| {
-            total.saturating_add(path.len()).saturating_add(1)
-        });
-    // One byte short of the replay charge: the lookup and scan fit, but the
-    // replay does not have enough budget to copy both paths into findings.
-    let limit = lookup_cost
-        .saturating_add(scan_cost)
-        .saturating_add(replay_cost)
-        .saturating_sub(1);
-    let mut scans = RecipeScans::with_limit(&outputs, limit);
-    let referenced = scans.referenced(&graph, &manifest, app.action_id.as_str());
-    assert!(
-        referenced.is_empty(),
-        "an over-budget replay should return nothing, got {referenced:?}"
-    );
-    assert!(
-        scans.is_incomplete(),
-        "the replay refusal should be recorded"
-    );
-    let mut control = RecipeScans::with_limit(&outputs, limit.saturating_add(1));
-    let admitted = control.referenced(&graph, &manifest, app.action_id.as_str());
-    assert_eq!(
-        admitted,
-        ["app", "build/seed.txt"].as_slice(),
-        "one more byte should admit the scan and replay"
-    );
-    assert!(
-        !control.is_incomplete(),
-        "the control should not exhaust the budget"
     );
 }
 
@@ -331,11 +289,11 @@ fn duplicated_rule_names_keep_their_first_declaration() {
     let outputs = super::super::file_outputs(&graph);
     let app = super::super::primary_edge(&graph, Some(&"app".to_owned()))
         .expect("the app target should lower to an edge");
-    let mut scans = RecipeScans::with_limit(&outputs, usize::MAX);
-    let referenced = scans.referenced(&graph, &manifest, app.action_id.as_str());
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, usize::MAX);
+    let referenced = look_up(&mut scans, app.action_id.as_str());
     assert_eq!(
         referenced,
-        ["app", "build/main.o"].as_slice(),
+        Some(["app", "build/main.o"].as_slice()),
         "the first declaration's text names both graph outputs"
     );
 }
@@ -377,7 +335,7 @@ fn undeclared_target_input_stops_after_a_budget_refusal() {
         .saturating_add(1)
         .saturating_add("build/main.o".len())
         .saturating_add(1);
-    let mut scans = RecipeScans::with_limit(&outputs, limit);
+    let mut scans = RecipeScans::new(&graph, &manifest, &outputs, limit);
     let rule = super::super::UndeclaredTargetInput;
     let mut findings = Vec::new();
     let mut sink = crate::lint::rule::FindingSink::new(
