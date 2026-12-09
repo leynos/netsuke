@@ -124,9 +124,8 @@ fn a_child_is_drained_on_both_streams() -> Result<()> {
         "the final record must be finished, got {value}"
     );
     ensure!(
-        value.get("classification").and_then(Value::as_str)
-            == Some("compiling-under-admission-queue"),
-        "a launch with waits and no completed artefact names the queue, got {value}"
+        value.get("classification").and_then(Value::as_str) == Some("unknown"),
+        "a successful launch with no completed artefact is unknown, got {value}"
     );
     ensure!(
         value.get("admission_wait_events").and_then(Value::as_u64) == Some(1),
