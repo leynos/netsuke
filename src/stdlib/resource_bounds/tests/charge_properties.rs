@@ -104,7 +104,7 @@ impl Outcome {
 /// branch before it already classifies as overflow, so a conversion failure is
 /// reported as the same refusal rather than as a third state.
 fn oracle(total: u64, chunk_len: usize, limit: u64) -> Result<u64, ByteChargeError> {
-    let sum = u128::from(total) + u128::from(chunk_len);
+    let sum = u128::from(total) + chunk_len as u128;
     if sum > u128::from(u64::MAX) {
         return Err(ByteChargeError::Overflow);
     }
@@ -152,7 +152,7 @@ fn charge_bytes_matches_the_arithmetic_oracle() -> Result<()> {
                 );
                 prop_assert_eq!(
                     u128::from(next),
-                    u128::from(total) + u128::from(chunk_len),
+                    u128::from(total) + chunk_len as u128,
                     "an admitted charge must add exactly the chunk"
                 );
             }
