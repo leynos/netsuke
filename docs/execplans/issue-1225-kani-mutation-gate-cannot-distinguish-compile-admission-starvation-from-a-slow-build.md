@@ -382,6 +382,10 @@ that names starvation.
       absence-dependent state; the parser requires colons and rejects leading
       zeroes and arithmetic-unsafe numbers; and the plan records the queue
       contract, the bounded diagnostics, and the snapshot failure marker.
+- [x] (2026-12-09) The final review round required a consistent counter/health
+      snapshot, a newline-separated status marker, validated clock overrides,
+      baseline-completion ambiguity, a deterministic order test, and an rstest
+      table for the malformed records. All are implemented with tests.
 - [ ] PR #1277 is ready with all CI checks green and the CodeRabbit pre-merge
       findings addressed; the squash merge at equilibrium is the remaining
       action.
@@ -499,6 +503,16 @@ that names starvation.
 - **Report a failed host snapshot.** The optional summary-time command prints
   `status unavailable (exit N)` when it fails or times out, rather than
   disappearing from the report.
+- **Snapshot counters before stream health.** A gap that appears between the
+  counter read and the health read is observed and makes the running record
+  `unknown`; reading health first could pair stale healthy state with newer
+  counters. A baseline completion is likewise ambiguous, because the run cannot
+  claim it.
+- **Validate the clock override.** `KANI_PREWARM_NOW` must be a plain decimal
+  second without leading zeroes and within 18 digits, so a value such as `08`
+  cannot break shell arithmetic; an invalid value is `reason=clock`.
+- **Separate the snapshot marker.** A newline precedes the exit marker so an
+  unterminated status line cannot swallow it.
 - **Publish every 10 s, not 5 s.** The milestone's first draft said 5 s; the
   implementation uses 10 s. Ten seconds is still 30 times inside the summary's
   300 s staleness bound, halves the temporary-file churn during a cold Kani
@@ -597,3 +611,8 @@ Revision, 2026-12-09 (eighth). Records the reassessment repairs: the precise
 run start with same-second ambiguity, completeness before the queue state,
 strict JSON numbers and separators, the documented queue and bounded-diagnostic
 contracts, and the host-snapshot failure marker.
+
+Revision, 2026-12-09 (ninth). Records the final review repairs: the
+counters-before-health snapshot, baseline-completion ambiguity, clock-override
+validation, the separated status marker, and the parameterized malformed-record
+tests.

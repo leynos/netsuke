@@ -9897,12 +9897,18 @@ and the publisher, waits for the child, and builds the final record.
 - `test_support` holds the deterministic clocks and the shared test
   configuration.
 
+The publisher snapshots the counters before the stream health, so a gap that
+appears between the two reads still makes the running record `unknown`. A
+completion already present in the baseline sample is ambiguous for the same
+reason: the current run cannot claim it, so the sample is incomplete rather
+than progress.
+
 `ObserverConfig` carries the injectable seams. `clock` returns whole Unix
 seconds for the record's timestamps; production installs the system clock.
 `monotonic` returns an `Instant` for the EOF deadline; production installs
-`Instant::now`. The Make harness and the fast tests replace both, and the
-summary script has its own `KANI_PREWARM_NOW` seam. Production leaves all of
-them at their defaults.
+`Instant::now`, and the fast tests keep that production clock. The fast tests
+replace `clock` and `precise_clock`, while the Make harness substitutes Cargo
+and sets `KANI_PREWARM_NOW`; it does not run or configure `ObserverConfig`.
 
 The artefact sampling tests use the `fs-set-times` dev-dependency, which is
 already in the dependency graph through `cap-primitives`, to set deterministic
