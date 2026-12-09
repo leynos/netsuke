@@ -13,7 +13,8 @@
 //! `properties` owns the generated cases and their class-coverage tripwires;
 //! `cardinality` owns the named arithmetic witnesses; `admission` owns the
 //! boundary table and the argument that refusal allocation cannot happen;
-//! `bytes` owns the checked byte-charge witnesses; `limits` owns depth,
+//! `bytes` owns the checked byte-charge witnesses and `charge_properties` the
+//! generated law and outcome tripwire for the same helper; `limits` owns depth,
 //! input-length, and running-total boundaries;
 //! `collectors` owns the two match collectors and the pull counts that show
 //! where they stop; `diagnostics` owns the snapshots that pin each refusal's
@@ -30,6 +31,7 @@ use super::*;
 mod admission;
 mod bytes;
 mod cardinality;
+mod charge_properties;
 mod collectors;
 mod diagnostics;
 mod generated;
