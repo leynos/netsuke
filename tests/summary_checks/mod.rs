@@ -197,9 +197,71 @@ fn a_failing_status_with_unterminated_output_is_reported() -> Result<()> {
 #[case::missing_colon("  \"pid\": 4242,", "  \"pid\" 4242,")]
 #[case::leading_zero("  \"pid\": 4242,", "  \"pid\": 04242,")]
 #[case::out_of_range("  \"pid\": 4242,", "  \"pid\": 9999999999999999999,")]
+#[case::quoted_null("\"outcome\": \"success\"", "\"outcome\": \"null\"")]
 fn structurally_invalid_records_are_malformed(#[case] old: &str, #[case] new: &str) -> Result<()> {
     let text = pretty_base()?;
     let broken = text.replacen(old, new, 1);
     ensure!(broken != text, "the fixture must contain {old:?}");
     assert_raw_malformed(&broken)
+}
+
+#[rstest]
+#[case::zero("0", true)]
+#[case::one("1", true)]
+#[case::nine("9", true)]
+#[case::ten("10", true)]
+#[case::leading_zero("08", false)]
+#[case::empty("", false)]
+#[case::over_width("1234567890123456789", false)]
+fn clock_overrides_are_validated(#[case] now: &str, #[case] valid: bool) -> Result<()> {
+    let mut record = running_record()?;
+    set(&mut record, "updated_unix_seconds", json!(0))?;
+    let text = serde_json::to_string_pretty(&record).context("render fixture")?;
+    let (sandbox, path) = sandbox_with_record(&text)?;
+
+    let output = run_summary(
+        &sandbox,
+        &Invocation {
+            record: &path,
+            status: "100",
+            now: Some(now),
+            status_cmd: None,
+        },
+    )?;
+
+    if valid {
+        ensure!(
+            output.contains("record=available"),
+            "clock {now:?} must be accepted, got: {output}"
+        );
+    } else {
+        ensure!(
+            output.contains("record=unavailable reason=clock"),
+            "clock {now:?} must be rejected, got: {output}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn an_overlong_nextest_status_is_unknown() -> Result<()> {
+    let text = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
+    let (sandbox, path) = sandbox_with_record(&text)?;
+    let status = "1".repeat(64);
+
+    let output = run_summary(
+        &sandbox,
+        &Invocation {
+            record: &path,
+            status: &status,
+            now: Some(FIXED_NOW_TEXT),
+            status_cmd: None,
+        },
+    )?;
+
+    ensure!(
+        output.contains("nextest_status=unknown"),
+        "an overlong status must normalise to unknown, got: {output}"
+    );
+    Ok(())
 }

@@ -134,7 +134,10 @@ parse_record() {
                 return !quoted
             }
             if (key == "outcome") {
-                return !quoted && raw != "null"
+                if (quoted) {
+                    return raw != "\"success\"" && raw != "\"failure\""
+                }
+                return raw != "null"
             }
             if (key == "peak_queue_depth" || key == "exit_status" ||
                 key == "seconds_since_last_artefact") {
@@ -293,7 +296,7 @@ parse_record() {
 # the staleness check, because a skipped check could read an abandoned record
 # as current evidence.
 resolve_now() {
-    if [ -n "${KANI_PREWARM_NOW:-}" ]; then
+    if [ "${KANI_PREWARM_NOW+set}" = set ]; then
         valid_seconds "$KANI_PREWARM_NOW" || return 1
         printf '%s\n' "$KANI_PREWARM_NOW"
         return 0
@@ -309,7 +312,7 @@ valid_seconds() {
         '' | *[!0-9]*) return 1 ;;
     esac
     case "$1" in
-        0 | [1-9][0-9]*) ;;
+        0 | [1-9] | [1-9][0-9]*) ;;
         *) return 1 ;;
     esac
     [ "${#1}" -le 18 ]
@@ -391,6 +394,7 @@ status=${2:-unknown}
 # than letting it compare equal to zero in a later test.
 case "$status" in
     '' | *[!0-9]*) status=unknown ;;
+    *) [ "${#status}" -le 3 ] || status=unknown ;;
 esac
 
 [ -n "$record" ] || unavailable no-record-path
