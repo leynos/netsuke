@@ -210,7 +210,7 @@ PYTHON_SOURCES = .github/scripts scripts tests/workflow_contracts
 # imports under docs/. Generation uses the pinned Markdown formatter so the
 # copies match `check-fmt` exactly; `fmt` verifies the imports afterwards.
 ORTHO_CONFIG_GUIDES = $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-	scripts/ortho_config_guides.py
+	scripts/ortho_config_guides.py --mdtablefix "$(MDTABLEFIX)"
 # Every Python file the repository owns, for the docstring-presence gate: the lint
 # sources above plus the package-validation helper under .github.
 INTERROGATE_SOURCES = $(PYTHON_SOURCES) .github/package-validation
@@ -538,6 +538,7 @@ test-ci-scripts: ## Test the CI helper scripts under scripts/ci with pytest and 
 		scripts/tests/test_ci_stage_test_shell.py \
 		scripts/tests/test_ci_support.py \
 		scripts/tests/test_ortho_config_guides.py \
+		scripts/tests/test_ortho_config_guide_rewrites.py \
 		scripts/tests/test_ortho_config_guides_links.py \
 		-c /dev/null --rootdir=. -p no:cacheprovider
 

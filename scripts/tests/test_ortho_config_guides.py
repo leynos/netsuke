@@ -1,18 +1,20 @@
 """Test the reader-facing OrthoConfig guide generator and its guard.
 
-The tests exercise the real five imports, synthetic documents that isolate one
-rewrite rule at a time, and a temporary repository tree that proves stale or
-modified output is rejected without touching the tracked imports.
+The tests exercise the real five imports and a temporary repository tree that
+proves stale or modified output is rejected without touching the tracked
+imports. Link rewriting and fence handling are covered separately in
+``test_ortho_config_guide_rewrites``.
 """
 
+import json
 import pathlib
-import re
 import shutil
 
 import ortho_config_guides as guides
 import pytest
-from ortho_config_guide_links import generate_copy, rewrite_links
-from ortho_config_guide_manifest import GuideError, load_manifest
+from ortho_config_guide_links import generate_copy
+from ortho_config_guide_manifest import load_manifest
+from ortho_config_guide_model import GuideError
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 GUIDE_DIRECTORY = REPO_ROOT / "docs" / "ortho-config"
@@ -23,24 +25,6 @@ PRISTINE_FILES = (
     "docs/ortho-config-v0-11-0-migration-guide.md",
     "docs/ortho-config-v0-12-0-migration-guide.md",
 )
-GENERATED_PAIRS = tuple(
-    (pristine, f"docs/ortho-config/{pristine.removeprefix('docs/ortho-config-')}")
-    for pristine in PRISTINE_FILES
-)
-INLINE_LINK_PATTERN = re.compile(
-    r"(?P<prefix>!?\[[^\]]*\]\()(?P<target>[^)\s]+)"
-    r"(?P<suffix>(?:\s+\"[^\"]*\")?\))"
-)
-REFERENCE_PATTERN = re.compile(
-    r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)(?P<suffix>\s*)$",
-    re.MULTILINE,
-)
-GENERATED_NOTE_PATTERN = re.compile(
-    r"(?m)^> \*\*Generated copy\.\*\*.*\n"
-    r"^> `make ortho-config-guides`.*\n"
-    r"^> \[`[^`]+`\]\(\.\./[^)]+\)\.\n\n"
-)
-FENCE_PATTERN = re.compile(r"^ {0,3}(?:`{3,}|~{3,})")
 EXPECTED_GUIDES = {
     "docs/ortho-config-users-guide.md": {
         "generated": "docs/ortho-config/users-guide.md",
@@ -120,34 +104,6 @@ def _copy_repository_inputs(root: pathlib.Path) -> None:
     manifest_dir = root / "docs" / "ortho-config"
     manifest_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(GUIDE_DIRECTORY / "provenance.json", manifest_dir / "provenance.json")
-
-
-def _normalized_words(text: str) -> list[str]:
-    """Return words with link destinations abstracted and whitespace collapsed."""
-    text = INLINE_LINK_PATTERN.sub(
-        lambda match: f"{match.group('prefix')}DEST{match.group('suffix')}", text
-    )
-    text = REFERENCE_PATTERN.sub(
-        lambda match: f"{match.group('prefix')}DEST{match.group('suffix')}", text
-    )
-    return text.split()
-
-
-def _fenced_blocks(text: str) -> list[str]:
-    """Return fenced code blocks including their delimiters."""
-    blocks: list[str] = []
-    current: list[str] | None = None
-    for line in text.splitlines():
-        if FENCE_PATTERN.match(line) is not None:
-            if current is None:
-                current = [line]
-            else:
-                current.append(line)
-                blocks.append("\n".join(current))
-                current = None
-        elif current is not None:
-            current.append(line)
-    return blocks
 
 
 @pytest.mark.parametrize(("pristine", "expected"), EXPECTED_GUIDES.items())
@@ -260,94 +216,32 @@ def test_modified_pristine_import_is_rejected(tmp_path: pathlib.Path) -> None:
         guides.check(manifest)
 
 
-def test_unknown_relative_destination_is_rejected() -> None:
-    """An unrecognized relative link names the source file and target."""
-    manifest = load_manifest(REPO_ROOT)
-    guide = manifest.guides[0]
-    with pytest.raises(GuideError, match=r"mystery\.md"):
-        rewrite_links("[x](mystery.md)\n", guide, manifest)
+def test_generated_parent_traversal_is_rejected(tmp_path: pathlib.Path) -> None:
+    """A generated path that traverses upwards is rejected at load time."""
+    _copy_repository_inputs(tmp_path)
+    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data["guides"][0]["generated"] = "docs/ortho-config/../../README.md"
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(GuideError, match="repository-relative"):
+        load_manifest(tmp_path)
 
 
-def test_inline_and_reference_links_preserve_fragments() -> None:
-    """Both link styles are rewritten and their fragments survive."""
-    manifest = load_manifest(REPO_ROOT)
-    guide = manifest.guides[0]
-    commit = guide.link_commit
-    text = (
-        "See [local](users-guide.md#target) and "
-        "[upstream](adrs/adr-0004-cargo-external-subcommand-entry-point.md#why).\n"
-        "\n"
-        "[reference]: ortho-config-users-guide.md#other\n"
+def test_formatter_override_is_used(tmp_path: pathlib.Path) -> None:
+    """The formatter executable supplied by the caller is the one invoked."""
+    fake = tmp_path / "fake-mdtablefix"
+    fake.write_text(
+        '#!/bin/sh\nprintf invoked > "$(dirname "$0")/marker"\n',
+        encoding="utf-8",
     )
-    rewritten, changed = rewrite_links(text, guide, manifest)
-    expected_url = (
-        "https://github.com/leynos/ortho-config/blob/"
-        f"{commit}/docs/adrs/adr-0004-cargo-external-subcommand-entry-point.md#why"
+    fake.chmod(0o755)
+    target = tmp_path / "sample.md"
+    target.write_text("# Title\n", encoding="utf-8")
+    guides.format_paths([target], str(fake))
+    marker = tmp_path / "marker"
+    assert marker.read_text(encoding="utf-8") == "invoked", (
+        "the caller's formatter was not invoked"
     )
-    assert "users-guide.md#target" in rewritten, "local fragment was lost"
-    assert expected_url in rewritten, "upstream fragment was lost"
-    assert "[reference]: users-guide.md#other" in rewritten, (
-        "reference definition was not rewritten"
-    )
-    assert len(changed) == 2, "both prose lines should be marked as changed"
-
-
-def test_code_fences_and_inline_code_are_preserved() -> None:
-    """Link-like text inside code never triggers a rewrite or an error."""
-    manifest = load_manifest(REPO_ROOT)
-    guide = manifest.guides[0]
-    text = (
-        "# Title\n"
-        "\n"
-        "```\n"
-        "[fenced](mystery.md)\n"
-        "```\n"
-        "\n"
-        "Inline `[code](mystery.md)` stays.\n"
-    )
-    rewritten, changed = rewrite_links(text, guide, manifest)
-    assert rewritten == text, "code content was rewritten"
-    assert not changed, "code lines were marked as changed"
-
-
-def test_longer_fence_is_not_closed_by_a_shorter_run() -> None:
-    """A four-backtick block keeps a three-backtick line as code."""
-    manifest = load_manifest(REPO_ROOT)
-    guide = manifest.guides[0]
-    text = (
-        "# Title\n"
-        "\n"
-        "````\n"
-        "```\n"
-        "[inside](mystery.md)\n"
-        "```\n"
-        "````\n"
-        "\n"
-        "[outside](ortho-config-users-guide.md#install-orthoconfig)\n"
-    )
-    rewritten, changed = rewrite_links(text, guide, manifest)
-    assert "[inside](mystery.md)" in rewritten, (
-        "the shorter run closed the longer fence"
-    )
-    assert "users-guide.md#install-orthoconfig" in rewritten, (
-        "prose after the longer fence was skipped"
-    )
-    assert changed == {8}, "only the prose line should change"
-
-
-def test_unrelated_links_are_preserved() -> None:
-    """Absolute, anchor-only, and scheme links are left alone."""
-    manifest = load_manifest(REPO_ROOT)
-    guide = manifest.guides[0]
-    text = (
-        "# Title\n"
-        "\n"
-        "[web](https://example.com/page) [anchor](#install) "
-        "[mail](mailto:dev@example.com)\n"
-    )
-    rewritten, changed = rewrite_links(text, guide, manifest)
-    assert rewritten == text, "unrelated links were rewritten"
-    assert not changed, "unrelated links were marked as changed"
 
 
 def test_generated_copy_inserts_a_provenance_note() -> None:
@@ -361,21 +255,6 @@ def test_generated_copy_inserts_a_provenance_note() -> None:
     assert "Generated copy" in note, "the generated note is missing"
     assert "make ortho-config-guides" in note, "the regeneration command is missing"
     assert f"../{guide.pristine.name}" in note, "the pristine link is missing"
-
-
-@pytest.mark.parametrize(("pristine", "generated"), GENERATED_PAIRS)
-def test_generated_copy_preserves_prose_and_code(pristine: str, generated: str) -> None:
-    """Only link destinations and wrapping differ from the pristine import."""
-    imported = (REPO_ROOT / pristine).read_text(encoding="utf-8")
-    copied = GENERATED_NOTE_PATTERN.sub(
-        "", (REPO_ROOT / generated).read_text(encoding="utf-8")
-    )
-    assert _normalized_words(copied) == _normalized_words(imported), (
-        f"{generated}: prose changed beyond link destinations"
-    )
-    assert _fenced_blocks(copied) == _fenced_blocks(imported), (
-        f"{generated}: fenced code changed"
-    )
 
 
 def test_check_pristine_mode_accepts_the_repository() -> None:
