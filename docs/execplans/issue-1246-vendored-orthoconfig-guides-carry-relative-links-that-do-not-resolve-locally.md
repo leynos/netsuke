@@ -213,10 +213,15 @@ same upstream text with its own links rewritten.
   interrupt a paragraph. Known and unknown regressions cover both cases; the
   code budget was revised to 3,000 net lines in `D32`.
 - [x] (2026-12-09 12:53Z) The reassessment found that a quoted paragraph may
-  continue lazily on lines without a `>` marker. Masking now treats a
-  marker-less line as a continuation of the open quote paragraph, while an
-  explicit marker at a different depth still starts a new block. Known and
-  unknown regressions cover the lazy continuation and the shallower marker.
+  continue lazily on lines without a `>` marker. Masking then treated a
+  marker-less line as a continuation of the open quote paragraph; the nested
+  case was corrected in the next round.
+- [x] (2026-12-09 14:28Z) The next reassessment found that a paragraph in a
+  quoted container may continue lazily on lines that repeat only its outer
+  markers. Laziness now applies whenever the marker depth does not increase, so
+  a shallower line continues the open paragraph and only a deeper marker opens
+  a nested quote. Known and unknown regressions cover the partially marked
+  continuation and the deeper marker.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -296,10 +301,11 @@ same upstream text with its own links rewritten.
   to a depth, classifies the content beneath them, and only treats an ordered
   marker as a new item when a list is already open or the marker is `1`.
 - Observation: quote depth alone cannot decide a boundary. CommonMark lets a
-  quoted paragraph continue lazily without repeating `>`, so a depth decrease
-  with no marker is a continuation, while an explicit marker at a different
-  depth starts a new block. Impact: the classifier distinguishes the two and
-  keeps legitimate spans across lazy lines.
+  quoted paragraph continue lazily on any line whose marker depth does not
+  increase, including a line that repeats only outer markers for a nested
+  quote. Impact: only a deeper marker opens a new nested quote; equal or
+  shallower depths continue the open paragraph, so legitimate spans keep their
+  protection.
 
 ## Decision log
 

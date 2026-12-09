@@ -214,11 +214,19 @@ def test_link_scanner_keeps_a_lazy_quote_continuation() -> None:
     assert link_targets(text) == [], "the lazily continued span was scanned"
 
 
-def test_link_scanner_splits_at_an_explicit_shallower_marker() -> None:
-    """An explicit shallower marker ends the nested quote's span."""
-    text = "> > Unclosed `literal\n> [dev](developers-guide.md) `literal\n"
+def test_link_scanner_keeps_a_partially_marked_lazy_continuation() -> None:
+    """A nested quote's span continues through an outer marker."""
+    text = (
+        "> > Example `code begins\n> [dev](developers-guide.md)\n> code ends` after.\n"
+    )
+    assert link_targets(text) == [], "the partially marked span was scanned"
+
+
+def test_link_scanner_splits_at_a_deeper_quote_marker() -> None:
+    """A deeper marker opens a nested quote and ends the span."""
+    text = "> Unclosed `literal\n> > [dev](developers-guide.md) `literal\n"
     assert link_targets(text) == ["developers-guide.md"], (
-        "the outer quote link was masked by the nested span"
+        "the nested quote link was masked by the span"
     )
 
 
