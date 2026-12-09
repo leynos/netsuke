@@ -162,7 +162,7 @@ pub(super) fn final_record(observation: &FinalObservation<'_>) -> Record {
 
 /// Combine counters and samples into the classifier's evidence.
 #[must_use]
-pub(super) const fn evidence(
+pub(super) fn evidence(
     counters: Counters,
     baseline: ArtefactSample,
     observed: ArtefactSample,

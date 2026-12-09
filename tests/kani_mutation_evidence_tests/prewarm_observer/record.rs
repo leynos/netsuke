@@ -313,7 +313,7 @@ pub(crate) struct Record {
 impl Record {
     /// Build a record and classify it from the same evidence.
     #[must_use]
-    pub(super) const fn new(
+    pub(super) fn new(
         context: RecordContext,
         phase: Phase,
         outcome: Option<Outcome>,
