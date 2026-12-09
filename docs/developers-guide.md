@@ -9724,11 +9724,12 @@ publishes a versioned record under `target/kani-mutation-prewarm/record.json`
 keep a harness's record outside the checkout) while it runs, and the Make
 recipe prints `scripts/kani-prewarm-summary.sh`'s report after the first
 Nextest invocation, before exiting with that invocation's status. The record is
-replaced every 10 s and a structured heartbeat is traced every 60 s, so the
-evidence survives the Nextest process-group kill and the report can be produced
+replaced every 10 s, and a classified heartbeat line is written and flushed to
+standard error every 60 s through the injected monotonic clock, so the evidence
+survives the Nextest process-group kill and the report can be produced
 afterwards; a test that wrote only on completion would lose exactly the runs it
-is meant to explain. The summary reads the record's counts, not the tracing
-output, because a killed test's stderr is not replayed by Nextest.
+is meant to explain. The summary reads the record's counts, not the stderr
+heartbeat, because a killed test's stderr is not replayed by Nextest.
 
 Read the summary's `classification` as an observation, not a cause:
 

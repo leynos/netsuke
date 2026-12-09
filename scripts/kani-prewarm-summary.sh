@@ -38,6 +38,12 @@
 #   record=unavailable The record is missing, stale, clock-less, or malformed.
 #                      No classification is invented.
 #
+# A failed final publication needs no separate persisted state: the last
+# running record stays in place, so its age makes it stale, or its running
+# phase shows the run never finished. That is why the stale and missing
+# reasons above are sufficient, and why the observer warns on stderr about the
+# publication failure rather than encoding a new record field.
+#
 # See docs/developers-guide.md and ADR-0073.
 
 set -u

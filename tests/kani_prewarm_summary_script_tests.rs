@@ -176,6 +176,25 @@ fn a_success_record_with_a_failing_status_is_unknown() -> Result<()> {
 }
 
 #[test]
+fn a_failed_run_that_compiled_names_the_observation() -> Result<()> {
+    let mut record = base_record();
+    set(&mut record, "outcome", json!("failure"))?;
+    set(&mut record, "exit_status", json!(100))?;
+
+    let text = summarise(&fixed(&record, "100"))?;
+
+    ensure!(
+        text.contains("classification=compiling"),
+        "a failed run with completed artefacts must stay compiling, got: {text}"
+    );
+    ensure!(
+        text.contains("observation=compiling detail=compilation was observed before the run ended"),
+        "the summary must report the compilation observed before the run ended, got: {text}"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_failure_record_with_a_zero_status_is_unknown() -> Result<()> {
     let mut record = base_record();
     set(&mut record, "outcome", json!("failure"))?;
@@ -372,5 +391,45 @@ fn an_injected_status_command_supplies_the_snapshot() -> Result<()> {
         text.contains("build-limits[summary-time] capacity 2, healthy"),
         "the injected command must supply the snapshot, got: {text}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_long_status_snapshot_is_capped_and_truncated() -> Result<()> {
+    let fixture = serde_json::to_string_pretty(&base_record()).context("render fixture")?;
+    let (sandbox, path) = sandbox_with_record(&fixture)?;
+    sandbox.write_fake(
+        &sandbox.bin(),
+        "long-status",
+        "i=0; while [ \"$i\" -lt 6 ]; do printf '%*s\\n' 220 '' | tr ' ' 'x'; i=$((i+1)); done",
+    )?;
+    let invocation = Invocation {
+        record: &path,
+        status: "0",
+        now: Some(FIXED_NOW_TEXT),
+        status_cmd: Some("long-status"),
+    };
+
+    let text = run_summary(&sandbox, &invocation)?;
+
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("build-limits[summary-time]"))
+        .collect();
+    ensure!(
+        lines.len() == 5,
+        "a long snapshot must be capped at five lines, got {}: {text}",
+        lines.len()
+    );
+    for line in lines {
+        let value = line
+            .split_once("build-limits[summary-time] ")
+            .map_or("", |(_, value)| value);
+        ensure!(
+            value.chars().count() <= 200,
+            "each snapshot value must be truncated to 200 characters, got {} in {line:?}",
+            value.chars().count()
+        );
+    }
     Ok(())
 }

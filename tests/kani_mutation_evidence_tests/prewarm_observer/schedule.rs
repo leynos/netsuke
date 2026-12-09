@@ -9,6 +9,7 @@
 //! the child exits and can inspect its error, so the last write's fallibility
 //! stays visible outside the thread.
 
+use std::io::{self, Write};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -33,16 +34,13 @@ impl Publisher {
     /// Stop publication and wait for the thread to finish.
     pub(super) fn stop(self) {
         if self.stop.send(()).is_err() {
-            tracing::warn!(
-                failure_kind = "publisher_stopped",
-                "the prewarm publisher had already stopped"
+            super::warn::warn_message(
+                "publisher_stopped",
+                "the prewarm publisher had already stopped",
             );
         }
         if self.handle.join().is_err() {
-            tracing::warn!(
-                failure_kind = "publisher_panicked",
-                "the prewarm publisher panicked"
-            );
+            super::warn::warn_message("publisher_panicked", "the prewarm publisher panicked");
         }
     }
 }
@@ -104,30 +102,28 @@ impl PublishState {
     fn publish_running(&self) {
         let (counters, output_complete) = snapshot_inputs(&self.counters, &self.streams);
         if let Err(error) = self.publisher.publish_running(counters, output_complete) {
-            tracing::warn!(
-                failure_kind = "record_publication",
-                error = %error,
-                "could not publish the running prewarm record"
-            );
+            super::warn_stderr("record_publication", &error);
         }
     }
 
     /// Emit the bounded heartbeat from a fresh running record.
+    fn heartbeat(&mut self) {
+        self.heartbeat_with(&mut io::stderr().lock());
+    }
+
+    /// Emit the heartbeat to `writer` when the cadence is due.
     ///
     /// The cadence is checked first, so the artefact sample and counter
-    /// snapshot are taken only when the event will actually be emitted.
-    fn heartbeat(&mut self) {
+    /// snapshot are taken only when the event will actually be emitted. A
+    /// supplied writer keeps that ordering testable without capturing stderr.
+    pub(super) fn heartbeat_with(&mut self, writer: &mut impl Write) {
         let Some(now) = self.heartbeat.due() else {
             return;
         };
         let (counters, output_complete) = snapshot_inputs(&self.counters, &self.streams);
         match self.publisher.running_record(counters, output_complete) {
-            Ok(record) => self.heartbeat.emit(&record, now),
-            Err(error) => tracing::warn!(
-                failure_kind = "heartbeat_record",
-                error = %error,
-                "could not build the heartbeat record"
-            ),
+            Ok(record) => self.heartbeat.emit_to(writer, &record, now),
+            Err(error) => super::warn_stderr("heartbeat_record", &error),
         }
     }
 }
@@ -169,3 +165,7 @@ fn publish_loop(state: &mut PublishState, stop: &Receiver<()>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "schedule_inner_tests.rs"]
+mod inner_tests;

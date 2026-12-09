@@ -591,9 +591,11 @@ that names starvation.
   one boundary. `record` keeps only the schema and classifier, persistence
   lives in `publish` with a publisher-owned sequence, and `summary` splits pure
   rendering from a supplied writer.
-- **The heartbeat is a flushed stderr line.** It carries the running
-  classification and counters every 60 s, independently of tracing and of the
-  record path, so a killed run leaves a visible secondary channel.
+- **The heartbeat is a flushed stderr line while the run is live.** It carries
+  the running classification and counters every 60 s, independently of tracing
+  and of the record path, so an attached reader sees liveness. It is not a
+  post-mortem channel: Nextest does not replay a killed test's stderr, so the
+  published record remains the evidence the parent Make recipe reads.
 - **The summary parser is a sourced helper.** `scripts/kani-prewarm-record.sh`
   holds the record parser and validation; the summary script sources it, keeps
   the rendering/classification/snapshot path, and both files stay under the
@@ -601,6 +603,12 @@ that names starvation.
 - **The record path read is fallible.** `record_path_from_env` returns
   `Result<Option<_>>`; the prewarm propagates an environment-read failure
   rather than silently disabling publication.
+- **Failure warnings share the summary's stderr channel.** The `warn` unit
+  bounds every failure-boundary warning to one line and writes it to standard
+  error as well as tracing, because the test process installs no subscriber.
+  The final-publication warning in `prewarm.rs` uses the same path, and the
+  summary's stale/missing reasons remain sufficient: a failed final write
+  leaves the previous running record and its age.
 - **The heartbeat uses the injected clock.** `Heartbeat::new` takes the
   monotonic clock from `ObserverConfig`, so production and tests share the same
   seam; the test fixtures use no static mutable tick counter.

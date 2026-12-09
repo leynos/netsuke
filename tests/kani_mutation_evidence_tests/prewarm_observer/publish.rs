@@ -15,8 +15,8 @@
 //! is absent.
 
 use std::process::ExitStatus;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
@@ -27,6 +27,13 @@ use super::artefacts::{ArtefactLimits, ArtefactSample, sample};
 use super::capture::Counters;
 use super::config::{ObserverConfig, RunIdentity, lock};
 use super::record::{ArtefactCounts, Evidence, Outcome, Phase, Record, RecordContext};
+
+/// Reads one artefact sample for a publisher.
+///
+/// The sampler is injected so a scheduler test can prove an expensive sample is
+/// not taken on a non-due heartbeat tick; production installs [`take_sample`].
+pub(super) type Sampler =
+    Arc<dyn Fn(&Utf8Path, ArtefactLimits, SystemTime) -> ArtefactSample + Send + Sync>;
 
 /// Persists records for one observed run.
 pub(super) struct RecordPublisher {
@@ -46,6 +53,8 @@ pub(super) struct RecordPublisher {
     started: SystemTime,
     /// Sequence for distinct temporary publication names.
     sequence: AtomicU64,
+    /// Reads one artefact sample.
+    sample: Sampler,
 }
 
 impl RecordPublisher {
@@ -65,7 +74,21 @@ impl RecordPublisher {
             identity,
             started: identity.started_at,
             sequence: AtomicU64::new(0),
+            sample: Arc::new(take_sample),
         }
+    }
+
+    /// Build a publisher whose artefact sampling is observed by a test.
+    #[cfg(test)]
+    pub(super) fn with_sampler(
+        config: &ObserverConfig,
+        baseline: ArtefactSample,
+        identity: RunIdentity,
+        sample: Sampler,
+    ) -> Self {
+        let mut publisher = Self::new(config, baseline, identity);
+        publisher.sample = sample;
+        publisher
     }
 
     /// Publish one running record from the counters shared with the readers.
@@ -93,7 +116,7 @@ impl RecordPublisher {
         output_complete: bool,
     ) -> Result<Record> {
         let now = (self.clock)()?;
-        let observed = take_sample(&self.target_dir, self.artefact_limits, self.started);
+        let observed = (self.sample)(&self.target_dir, self.artefact_limits, self.started);
         Ok(Record::new(
             RecordContext {
                 pid: self.identity.pid,
@@ -136,11 +159,7 @@ pub(super) fn take_sample(
     match sample(target, limits, since) {
         Ok(sample) => sample,
         Err(error) => {
-            tracing::warn!(
-                failure_kind = "artefact_sample",
-                error = %error,
-                "the artefact sample could not cover the target"
-            );
+            super::warn_stderr("artefact_sample", &error);
             ArtefactSample::default()
         }
     }

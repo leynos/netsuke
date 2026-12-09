@@ -23,7 +23,8 @@
 //! samples the target, `record` defines and classifies the evidence, `publish`
 //! persists records and returns every failure, `schedule` owns the publication
 //! thread and decides that a running-publication failure is a warning,
-//! `heartbeat` traces liveness, `summary` renders the stderr line, and
+//! `heartbeat` writes liveness to stderr, `warn` bounds every failure warning
+//! onto that same visible channel, `summary` renders the finished line, and
 //! `failure` formats the retained output. `config` injects the clock and record
 //! path. `run_observed` performs the final publication itself so the caller can
 //! inspect its error rather than receive a swallowed one.
@@ -38,6 +39,7 @@ mod readers;
 mod record;
 mod schedule;
 mod summary;
+mod warn;
 
 #[cfg(test)]
 mod artefact_tests;
@@ -61,10 +63,13 @@ mod summary_tests;
 mod test_support;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod warn_tests;
 
 pub(super) use self::config::{ObserverConfig, record_path_from_env};
 pub(super) use self::record::RECORD_PATH_ENV;
 pub(super) use self::summary::print_summary;
+pub(crate) use self::warn::warn_stderr;
 
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};

@@ -5,7 +5,7 @@
 //! the caller, and the due decision takes an explicit instant so the cadence
 //! can be tested without sleeping.
 
-use std::io::{self, Write};
+use std::io::Write;
 use std::time::{Duration, Instant};
 
 use super::record::Record;
@@ -58,17 +58,8 @@ impl Heartbeat {
             record.artefacts_complete,
         );
         if let Err(error) = writeln!(writer, "{line}").and_then(|()| writer.flush()) {
-            tracing::warn!(
-                failure_kind = "heartbeat_write",
-                error = %error,
-                "could not write the prewarm heartbeat"
-            );
+            super::warn_stderr("heartbeat_write", &error);
         }
-    }
-
-    /// Emit a heartbeat to standard error.
-    pub(super) fn emit(&mut self, record: &Record, now: Instant) {
-        self.emit_to(&mut io::stderr().lock(), record, now);
     }
 
     /// Read the current instant when the next event is due.

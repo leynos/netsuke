@@ -3,13 +3,18 @@
 //! The due decision takes an explicit instant, so the cadence is tested
 //! without sleeping or starting the publication thread.
 
+use std::sync::Mutex;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, ensure};
 
 use super::capture::Counters;
+use super::config::lock;
 use super::heartbeat::Heartbeat;
+use super::readers::StreamState;
 use super::record::{ArtefactCounts, Evidence, Phase, Record, RecordContext};
+use super::schedule::snapshot_inputs_with;
 
 #[test]
 fn a_heartbeat_is_due_at_its_interval() -> Result<()> {
@@ -62,6 +67,35 @@ fn the_heartbeat_line_names_the_classification() -> Result<()> {
     ensure!(
         line.contains("classification=no-progress-observed"),
         "the heartbeat must name the classification, got {line:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_counter_snapshot_precedes_the_stream_health() -> Result<()> {
+    let counters = Mutex::new(Counters {
+        admission_wait_events: 7,
+        ..Counters::default()
+    });
+    let streams = StreamState::new();
+    let streams_for_hook = streams.clone();
+
+    let (snapshot, output_complete) = snapshot_inputs_with(&counters, &streams, || {
+        *lock(&counters) = Counters {
+            admission_wait_events: 99,
+            ..Counters::default()
+        };
+        streams_for_hook.read_error.store(true, Ordering::Relaxed);
+    });
+
+    ensure!(
+        snapshot.admission_wait_events == 7,
+        "counters must be read before the hook, got {}",
+        snapshot.admission_wait_events
+    );
+    ensure!(
+        !output_complete,
+        "stream health must be read after the hook, got complete={output_complete}"
     );
     Ok(())
 }

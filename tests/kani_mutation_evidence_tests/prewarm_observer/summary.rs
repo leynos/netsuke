@@ -58,10 +58,6 @@ pub(super) fn write_summary(writer: &mut impl Write, record: &Record) -> io::Res
 pub(crate) fn print_summary(record: &Record) {
     let mut stderr = io::stderr().lock();
     if let Err(error) = write_summary(&mut stderr, record) {
-        tracing::warn!(
-            failure_kind = "summary_write",
-            error = %error,
-            "could not write the prewarm summary"
-        );
+        super::warn_stderr("summary_write", &error);
     }
 }

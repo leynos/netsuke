@@ -196,9 +196,6 @@ pub(super) fn wait_for_eof(
 /// Join a finished reader, warning rather than propagating a panic.
 fn join_reader(handle: thread::JoinHandle<()>) {
     if handle.join().is_err() {
-        tracing::warn!(
-            failure_kind = "reader_panicked",
-            "a prewarm output reader panicked"
-        );
+        super::warn::warn_message("reader_panicked", "a prewarm output reader panicked");
     }
 }

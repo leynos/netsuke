@@ -16,7 +16,9 @@ use mockable::DefaultEnv;
 
 use super::compile_guard::{SHARED_TARGET_DIR, ensure_sandbox_is_isolated, kani_command};
 use super::discovery::{is_git_work_tree, manifest_dir};
-use super::prewarm_observer::{ObserverConfig, print_summary, record_path_from_env, run_observed};
+use super::prewarm_observer::{
+    ObserverConfig, print_summary, record_path_from_env, run_observed, warn_stderr,
+};
 use super::sandbox::Sandbox;
 
 /// Compile the unpatched sandbox to warm the target for the mutation sweep.
@@ -51,11 +53,7 @@ fn prewarm_kani_mutation_target() -> Result<()> {
     let observed = run_observed(&mut kani_command(&sandbox, &target_dir), &config)?;
     print_summary(&observed.record);
     if let Some(error) = observed.publication_error {
-        tracing::warn!(
-            failure_kind = "record_publication",
-            error = %error,
-            "could not publish the finished prewarm record"
-        );
+        warn_stderr("record_publication", &error);
     }
     if let Some(stderr) = observed.failure_text {
         bail!("the unpatched tree failed its Kani frontend warm-up: {stderr}");
