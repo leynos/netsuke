@@ -185,6 +185,11 @@ same upstream text with its own links rewritten.
   known and unknown destination regressions. The independent Markdown oracle
   moved to `scripts/ortho_config_guide_markdown_test_support.py` to keep the
   links test under the line ceiling.
+- [x] (2026-12-09 06:40Z) The last assessment round found that code spans can
+  cross line endings within a block. Masking now works block-by-block across
+  the document, with known and unknown destination regressions inside a
+  multiline span. The code-span rules moved to their own module to stay within
+  the line ceiling.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -371,6 +376,14 @@ same upstream text with its own links rewritten.
   test exceeded the 400-line ceiling, and `scripts` is already on ty's search
   path; placing it in `scripts/tests` would shadow the workflow-contract
   `conftest` during typecheck.
+- D30. Mask code spans block-by-block across line endings. Rationale: GitHub
+  Flavoured Markdown lets a span cross a line ending within a paragraph, and a
+  line-at-a-time scanner would expose a link inside it to rewriting and to the
+  unknown-destination diagnostic.
+- D31. Keep the CommonMark masking rules in
+  `scripts/ortho_config_guide_code_spans.py`. Rationale: the rewriter module
+  exceeded the 400-line ceiling once multiline support was added, and the split
+  leaves both modules scoring 10.00 in CodeScene.
 
 ## Outcomes & retrospective
 
@@ -591,5 +604,6 @@ Windows-fixture fixes, the fourth round's nested-path and symlink-containment
 fixes, the fifth round's titled-reference and skip-placement fixes, the
 CodeScene-driven decomposition and parameterization, the assessment rounds'
 byte-comparison, escaped-title, fenced-anchor, multi-backtick, Windows-path,
-escaped-opener, escaped-closer, and escaped-first-backtick fixes, the shared
-Markdown oracle, the draft PR, and the rejected upstream-editorial finding.
+escaped-opener, escaped-closer, escaped-first-backtick, and multiline-span
+fixes, the shared Markdown oracle and code-span module, the draft PR, and the
+rejected upstream-editorial finding.
