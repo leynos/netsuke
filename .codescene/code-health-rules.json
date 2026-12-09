@@ -120,6 +120,16 @@
           "weight": 0.0
         }
       ]
+    },
+    {
+      "matching_content_path": "tests/cli_tests/shells_startup/diagnostics.rs",
+      "matching_content_path_doc": "Test-only end-to-end assertions for rejected shell definitions, run through the real netsuke binary. CodeScene measures this module's helpers at 75% string arguments: the definition body, the human diagnostic line, the decoded JSON message, the declaring-path prefix, and the validation key are all text that an assertion parses or compares. Those strings are the subject under test, not a missing domain type; wrapping a diagnostic line or a path prefix in a newtype would put a conversion between the parser and the exact text it pins while enforcing no grammar the test can rely on. The parameterised table already keeps its four independent literals (definition, key, rule, and forbidden echo) as separate case values, which the biomarker does not count; typing every helper parameter would still leave the raw diagnostic text and prefixes that the helpers exist to inspect. The helpers are private to this test binary and each takes one layer of text the caller already owns. Reassess if the module gains production callers or a helper that takes strings for any reason other than parsing or comparing diagnostics.",
+      "rules": [
+        {
+          "name": "String Heavy Function Arguments",
+          "weight": 0.0
+        }
+      ]
     }
   ]
 }

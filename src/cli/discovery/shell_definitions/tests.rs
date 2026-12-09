@@ -2,7 +2,9 @@
 //!
 //! Each case names the exact field key and rule text, so removing or
 //! weakening a shape check fails a test rather than silently widening what
-//! an operator may declare.
+//! an operator may declare. The bounded cases count emitted UTF-8 bytes: an
+//! unknown field name is a bare 64-byte preview, while a declaring path is a
+//! quoted 64-byte preview whose count includes both quotes and the marker.
 
 use super::*;
 use serde_json::json;
@@ -165,5 +167,103 @@ fn rendering_names_the_declaring_file_once() {
     assert_eq!(
         message,
         "must be a list of shell definitions; declared in \"/etc/netsuke/config.toml\""
+    );
+}
+
+/// Bound a rejected unknown field name by emitted bytes rather than characters.
+#[test]
+fn an_unknown_field_name_preview_is_bounded() {
+    let mut entry = well_formed();
+    entry.insert("x".repeat(80), json!(true));
+
+    let (key, _) = single_diagnostic(&declaring(&json!([entry])));
+    let shown = key
+        .strip_prefix("shells[0].")
+        .expect("the diagnostic key should name the unknown field");
+
+    assert_eq!(
+        shown.len(),
+        64,
+        "the bare field preview must fill the 64-byte budget: {shown:?}"
+    );
+    assert!(
+        shown.ends_with('…'),
+        "a bounded field name must state the omission: {shown:?}"
+    );
+}
+
+/// Escape a control character in an unknown field name.
+#[test]
+fn an_unknown_field_name_escapes_controls() {
+    let mut entry = well_formed();
+    entry.insert("odd\u{7}name".to_owned(), json!(true));
+
+    let (key, message) = single_diagnostic(&declaring(&json!([entry])));
+
+    assert_eq!(
+        key, "shells[0].odd\\u{7}name",
+        "the field key should carry the visible escape spelling"
+    );
+    assert_eq!(
+        message, "is not a field of a shell definition; expected name, executable, and args",
+        "the rule text should be unaffected by the field name"
+    );
+}
+
+/// Count the declaring path's quotes and marker inside the byte budget.
+#[test]
+fn a_declaring_path_preview_counts_its_frame() {
+    let long_path = format!("/{}/config.toml", "x".repeat(90));
+    let source = Utf8Path::new(&long_path);
+    let errors = occurrence_errors(&declaring(&json!("dash")), Some(source));
+    let error = errors.first().expect("expected one diagnostic");
+    let (_, message) = validation_parts(error);
+    let clause = message
+        .split_once("declared in ")
+        .map(|(_, clause)| clause)
+        .expect("the message should name the declaring file");
+
+    assert!(
+        clause.len() <= 64,
+        "the quoted path preview must count its quotes within 64 bytes: {clause:?}"
+    );
+    assert!(
+        clause.ends_with("…\""),
+        "the marker must sit inside the closing quote: {clause:?}"
+    );
+}
+
+/// Escape a control character in a declaring path.
+#[test]
+fn a_declaring_path_escapes_controls() {
+    let source = Utf8Path::new("/etc/\u{7}netsuke.toml");
+    let errors = occurrence_errors(&declaring(&json!("dash")), Some(source));
+    let error = errors.first().expect("expected one diagnostic");
+    let (_, message) = validation_parts(error);
+
+    assert!(
+        message.ends_with("declared in \"/etc/\\u{7}netsuke.toml\""),
+        "the declaring path should be escaped inside its frame: {message:?}"
+    );
+    assert!(
+        !message.contains('\u{7}'),
+        "a raw control must never reach the diagnostic: {message:?}"
+    );
+}
+
+/// Omit the declaring clause when the layer has no file.
+#[test]
+fn a_source_less_diagnostic_omits_the_declaring_clause() {
+    let errors = occurrence_errors(&declaring(&json!("dash")), None);
+    let error = errors.first().expect("expected one diagnostic");
+    let (key, message) = validation_parts(error);
+
+    assert_eq!(
+        key, "shells",
+        "the diagnostic key should be the registry key"
+    );
+    assert_eq!(
+        message, "must be a list of shell definitions",
+        "a source-less layer must not fabricate a declaring file"
     );
 }

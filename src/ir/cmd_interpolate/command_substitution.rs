@@ -232,8 +232,9 @@ pub(super) fn reject_unplaced_case(
 /// The recipe is deliberately left out. The rejected text is exactly the text
 /// the scanner could not classify, so quoting it would copy executable shell
 /// syntax into a log line; the character offset is enough to find the boundary
-/// in the source, and it survives the 160-character truncation that the
-/// invalid-command diagnostic applies.
+/// in the source. The invalid-command diagnostic renders a fixed localized
+/// reason and never the rejected command, so the offset survives whatever
+/// preview bound a sibling diagnostic applies.
 fn ambiguous_boundary_error(boundary: &SubstitutionBoundary) -> IrGenError {
     let position = boundary.pos + 1;
     let message = localization::message(keys::IR_AMBIGUOUS_SUBSTITUTION_BOUNDARY)

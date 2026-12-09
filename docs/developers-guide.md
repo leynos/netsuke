@@ -1401,6 +1401,9 @@ candidates are shown, followed by `and N more` when others remain. An absent
 index or unknown fingerprint leaves the existing marker and error text
 unchanged.
 
+The quoted-name ceiling is a per-value contract with its own unit; see
+[Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
+
 Failure attribution is private to Ninja process execution:
 `FailureAttributionWriter` parses only Ninja's stderr. Because Ninja relays a
 failed subcommand's stderr on its own stdout, build runs retain only a fixed
@@ -1642,10 +1645,12 @@ target/action discovery descriptions.
 bounding. Its allowed callers are help output and inline Ninja progress labels;
 other callers need an explicit ownership decision. Callers sanitize before
 localization, apply the progress bound where required, and let the output
-backend perform format-specific escaping afterwards. Ordinary and dyndep edge
-rendering both emit the localized value through `DisplayEdge` as an escaped
-edge-level `description`. Named-rule metadata remains on the rule, where its
-description continues to control progress.
+backend perform format-specific escaping afterwards. The scalar bound is a
+per-value contract with a different unit from the emitted-byte previews; see
+[Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
+Ordinary and dyndep edge rendering both emit the localized value through
+`DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
+remains on the rule, where its description continues to control progress.
 
 `src/ninja_gen/edge_metadata.rs` owns the shared action lookup, rule-name
 selection, `restat` value, escaped progress description, and the phony/always
@@ -11587,9 +11592,10 @@ context. The check over-approximates on purpose: it scans the raw source, so a
 `case` inside quotes or a comment also triggers it, and it does not consult the
 enclosing quote context, because a substitution is parsed as its own script.
 The diagnostic carries the one-based character offset of the closing `)`, which
-is also the zero-based index of the `#` that follows it, and no recipe text, so
-it survives the 160-character snippet truncation and cannot copy executable
-syntax into a log line.
+is also the zero-based index of the `#` that follows it, and no recipe text.
+The invalid-command diagnostic renders a fixed localized reason rather than the
+rejected command, so the offset survives without copying executable syntax into
+a log line.
 
 `CaseNesting` counts a reserved word only in command position, because that is
 the only place the shell reads one: `printf esac` passes `esac` as an argument
@@ -15093,6 +15099,71 @@ Test commands:
   example registry.
 - Focused run:
   `cargo nextest run --workspace --all-targets --all-features -E 'test(configured_shell)'`.
+
+### Diagnostic preview size contracts
+
+A preview quotes one operator- or manifest-controlled value, and each consumer
+promises its own ceiling for that value. The unit differs because the display
+needs differ. No ceiling covers the whole localized message, a JSON document,
+or a line that embeds several previews.
+
+The following table records the per-value ceiling and accounting for each
+consumer.
+
+| Consumer                                               | Ceiling | Unit and accounting                                                                         |
+| ------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------- |
+| Configured-shell value, field name, and declaring path | 64      | Emitted UTF-8 bytes after `char::escape_debug`, including framing quotes and the `…` marker |
+| Inline recipe progress name                            | 80      | Emitted Unicode scalar values after `terminal_safe`, including the `…` marker               |
+| Command-list target name                               | 64      | Emitted UTF-8 bytes after string-debug escaping, including quotes and the `…` marker        |
+
+The configured-shell escaper in `src/cli/config/shells/preview.rs` walks one
+scalar at a time and measures the complete `escape_debug` spelling before it
+appends it. It reserves the frame, keeps the longest whole-unit prefix that
+still leaves three bytes for the marker, and never exceeds the cap or splits
+UTF-8 or an escape sequence. When the whole value does not fit and the cap
+cannot hold a framed prefix and marker, it degrades to a bare marker when three
+bytes fit, then to an empty string; a whole escaped value that does fit is
+emitted even below that marker minimum, and empty quoted input renders as `""`
+when at least two bytes fit. An exact fit gains no marker, and actual omission
+is marked once. The same module renders unknown field names through `bounded`
+as bare previews, and values and declaring paths through `preview` as quoted
+previews.
+
+The scalar bound in `src/terminal_text.rs` stays separate because inline
+progress counts display scalars rather than bytes. `terminal_safe` runs first,
+then `bound_scalars` counts the sanitized scalar values, including the marker.
+That bound may split the ASCII spelling of one escape, leaving a visible
+fragment such as `\u{1`, because an escape spelling is not a scalar in the
+sanitized text. See
+[Inline recipe progress labels](#inline-recipe-progress-labels).
+
+Command-list target names use their own byte-bounded escaper in
+`src/runner/process/command_list_targets.rs`, because they use string-debug
+escaping (an apostrophe stays literal while a double quote is escaped) and are
+formatted as a clause rather than a general preview. See
+[Command and recipe lowering](#command-and-recipe-lowering).
+
+Several other diagnostics carry bounds with different units, and each is per
+value or per operation rather than a ceiling on the message:
+
+- The `which` diagnostic path preview lists at most four searched directories,
+  then a marker when more exist (a count).
+- Rule-selector diagnostics report at most eight names, then `and N more` (a
+  count).
+- The lint `--limit` bounds reported findings, and the omitted count records
+  what the limit withheld (a count).
+- Canonical-value refusals elide the middle of a path beyond eight edges,
+  keeping three edges at each end (an edge count).
+- The startup tracing buffer holds 64 KiB and appends its truncation marker
+  once when it fits (bytes).
+- The cycle missing-dependency log retains at most twice the examined path
+  bytes plus 1 KiB of headroom, dropping later records (bytes).
+
+Escaping and truncation neutralize terminal controls; they are not secret
+redaction. The configured-shell previews extend the terminal-safety work in
+[#1028](https://github.com/leynos/netsuke/issues/1028), [#1026](https://github.com/leynos/netsuke/issues/1026),
+and [#1012](https://github.com/leynos/netsuke/issues/1012), which own their
+specific diagnostic sites; this section owns the shared size contract.
 
 ### Configuration-load observability
 
