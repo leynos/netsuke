@@ -222,6 +222,12 @@ same upstream text with its own links rewritten.
   a shallower line continues the open paragraph and only a deeper marker opens
   a nested quote. Known and unknown regressions cover the partially marked
   continuation and the deeper marker.
+- [x] (2026-12-09 15:57Z) The reassessment found that fenced code inside a
+  block quote was not recognised, because the fence check ran before the quote
+  markers were stripped. Both scanners now strip the markers first, track an
+  open fence together with its quote depth, and close it when the container
+  ends. Known and unknown quoted-fence regressions, a nested quote, and an
+  unquoted line that ends the fence were added.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -306,6 +312,11 @@ same upstream text with its own links rewritten.
   quote. Impact: only a deeper marker opens a new nested quote; equal or
   shallower depths continue the open paragraph, so legitimate spans keep their
   protection.
+- Observation: fences are containers too. A fence inside a block quote starts
+  only after the quote markers are stripped, and an open fence belongs to its
+  quote depth: a line at another depth ends the container and therefore the
+  fence. Impact: the fence state is a (depth, run) pair, and the rewriter, the
+  link scanner, and the anchor scanner all share that rule.
 
 ## Decision log
 
@@ -449,7 +460,29 @@ same upstream text with its own links rewritten.
 
 ## Outcomes & retrospective
 
-To be completed at delivery.
+Delivered `docs/ortho-config/` with five generated reader-facing guides, a
+provenance manifest, a deterministic generator and check, Makefile gates, and
+pytest coverage with an independent Markdown oracle. The pristine imports keep
+their recorded SHA-256 digests; `check-ortho-config-guides` fails on stale,
+missing, or modified output, and the `-text` attributes keep line endings
+stable.
+
+The review loop showed that masking code spans correctly is the hard part:
+equal-length backtick runs, escaped openers, spans across line endings within a
+block, block boundaries including nested quotes and lists, lazy quote
+continuations, and quoted fences. Each rule now has known- and
+unknown-destination regressions in `scripts/tests/test_ortho_config_guide_*.py`.
+
+Lessons: a line-oriented scanner is only as good as its block model. Derive
+boundaries from CommonMark's container rules rather than blank lines alone, and
+keep the test oracle independent of the generator. The code budget was revised
+twice (`D21`, `D32`) because review-driven correctness, not scope growth, added
+lines.
+
+Residual limitations: no formal proofs; formatted-byte identity across
+operating systems rests on LF staging and the `-text` attributes rather than a
+cross-OS test lane; the full local `make lint` Rust leg was not rerun after the
+final Python-only changes, but hosted CI runs the same checks.
 
 ## Context and orientation
 

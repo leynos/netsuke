@@ -162,6 +162,40 @@ def test_partially_marked_lazy_quote_hides_an_unknown_destination() -> None:
     assert not changed, "a lazily continued line was marked as changed"
 
 
+def test_quoted_fence_hides_a_known_destination() -> None:
+    """A fence inside a block quote hides its link."""
+    text = "> ~~~\n> [dev](developers-guide.md)\n> ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the quoted fence was rewritten"
+    assert not changed, "a quoted fence line was marked as changed"
+
+
+def test_quoted_fence_hides_an_unknown_destination() -> None:
+    """An unknown link inside a quoted fence is not diagnosed."""
+    text = "> ~~~\n> [x](mystery.md)\n> ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the quoted fence was rewritten"
+    assert not changed, "a quoted fence line was marked as changed"
+
+
+def test_nested_quoted_fence_hides_its_link() -> None:
+    """A fence in a nested quote hides its link."""
+    text = "> > ~~~\n> > [dev](developers-guide.md)\n> > ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the nested quoted fence was rewritten"
+    assert not changed, "a nested quoted fence line was marked as changed"
+
+
+def test_unquoted_line_ends_a_quoted_fence() -> None:
+    """A line outside the quote is not part of its fence."""
+    text = "> ~~~\n[dev](developers-guide.md)\n"
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the unquoted line was treated as fenced code"
+    )
+    assert changed == {1}, "only the unquoted line should change"
+
+
 def test_deeper_quote_marker_starts_a_new_block() -> None:
     """A deeper marker opens a nested quote and ends the paragraph."""
     text = "> Unclosed `literal\n> > [dev](developers-guide.md) `literal\n"
