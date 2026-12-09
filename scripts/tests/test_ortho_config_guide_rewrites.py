@@ -36,11 +36,11 @@ GENERATED_PAIRS = (
 )
 INLINE_LINK_PATTERN = re.compile(
     r"(?P<prefix>!?\[[^\]]*\]\()(?P<target>[^)\s]+)"
-    r"(?P<suffix>(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\))"
+    r"(?P<suffix>(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\))"
 )
 REFERENCE_PATTERN = re.compile(
     r"^(?P<prefix> {0,3}\[[^\]]+\]:\s*)(?P<target>\S+)"
-    r"(?P<suffix>(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*)$",
+    r"(?P<suffix>(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*)$",
     re.MULTILINE,
 )
 GENERATED_NOTE_PATTERN = re.compile(
@@ -130,9 +130,15 @@ def test_inline_and_reference_links_preserve_fragments() -> None:
         '[dev](developers-guide.md "Development")\n',
         "[dev](developers-guide.md 'Development')\n",
         "[dev](developers-guide.md (Development))\n",
+        r'[dev](developers-guide.md "Developer\"s guide")' + "\n",
+        r"[dev](developers-guide.md 'Developer\'s guide')" + "\n",
+        r"[dev](developers-guide.md (Developer\)s guide))" + "\n",
         '[dev]: developers-guide.md "Development"\n',
         "[dev]: developers-guide.md 'Development'\n",
         "[dev]: developers-guide.md (Development)\n",
+        r'[dev]: developers-guide.md "Developer\"s guide"' + "\n",
+        r"[dev]: developers-guide.md 'Developer\'s guide'" + "\n",
+        r"[dev]: developers-guide.md (Developer\)s guide)" + "\n",
     ],
 )
 def test_titled_links_are_rewritten(text: str) -> None:
@@ -140,7 +146,7 @@ def test_titled_links_are_rewritten(text: str) -> None:
     manifest = load_manifest(REPO_ROOT)
     guide = manifest.guides[0]
     rewritten, changed = rewrite_links(text, guide, manifest)
-    assert "Development" in rewritten, "the title was lost"
+    assert "Develop" in rewritten, "the title was lost"
     assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
         "the titled link was not rewritten"
     )
