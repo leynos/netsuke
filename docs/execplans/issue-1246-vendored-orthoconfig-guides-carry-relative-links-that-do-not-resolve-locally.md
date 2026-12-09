@@ -190,6 +190,13 @@ same upstream text with its own links rewritten.
   the document, with known and unknown destination regressions inside a
   multiline span. The code-span rules moved to their own module to stay within
   the line ceiling.
+- [x] (2026-12-09 07:10Z) Hosted `build-test` failed on head `1856b01ce`:
+  `test_link_scanner_ignores_multiline_code_spans` scanned a link inside a
+  multiline span. The rewriter and the test were committed, but the matching
+  oracle change had been left in the working tree. The oracle now masks
+  block-wise like the rewriter, and `make check-fmt`, `make lint-python`,
+  `make typecheck-python`, and `make test-ci-scripts` (187 passed) pass on
+  `883cdf274`.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -252,6 +259,11 @@ same upstream text with its own links rewritten.
   conditionals in the link pass. Impact: decomposition, a rule tuple, and a
   parameterized damaged-tree table cleared every finding without a suppression
   or a threshold change.
+- Observation: a local gate can pass while the pushed tree fails when the
+  working tree holds the fix. Evidence: `make test-ci-scripts` passed locally on
+  `1856b01ce`, while the hosted job ran the same test against the committed
+  single-line oracle and failed. Impact: confirm `git status --porcelain` is
+  clean before treating a green local gate as evidence for a pushed head.
 
 ## Decision log
 
