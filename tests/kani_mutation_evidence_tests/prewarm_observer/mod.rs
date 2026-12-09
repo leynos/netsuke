@@ -56,6 +56,8 @@ mod publish_tests;
 #[cfg(test)]
 mod reader_tests;
 #[cfg(test)]
+mod record_path_tests;
+#[cfg(test)]
 mod schedule_tests;
 #[cfg(test)]
 mod summary_tests;
