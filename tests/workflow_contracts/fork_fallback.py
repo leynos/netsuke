@@ -52,6 +52,18 @@ DEPENDABOT_GUARD: typ.Final[str] = (
 #: The exact guard a pull-request lane branches on: a fork or Dependabot.
 HOSTED_GUARD: typ.Final[str] = f"({FORK_GUARD} || {DEPENDABOT_GUARD})"
 
+#: The guard of a lane that also runs hosted on a push to ``main``. Such a lane
+#: writes no cache, so nothing a pull request restores depends on the pool.
+PUSH_HOSTED_GUARD: typ.Final[str] = (
+    f"(github.event_name == 'push' || {FORK_GUARD} || {DEPENDABOT_GUARD})"
+)
+
+#: Every guard a pull-request lane may branch on.
+HOSTED_GUARDS: typ.Final[frozenset[str]] = frozenset({
+    HOSTED_GUARD,
+    PUSH_HOSTED_GUARD,
+})
+
 #: The runner a fork's pull request falls back to, for a lane that pins no
 #: particular image. The point of the arm is that it names a runner GitHub
 #: hosts, and `ubuntu-latest` is the one that tracks whatever the estate builds
@@ -138,7 +150,7 @@ def _is_context_path(text: str) -> bool:
 
 def _is_guard(text: str) -> bool:
     """Report whether text is one field reference or the exact hosted guard."""
-    return _is_context_path(text) or text.strip() == HOSTED_GUARD
+    return _is_context_path(text) or text.strip() in HOSTED_GUARDS
 
 
 def _split_operands(declaration: str) -> tuple[str, str, str] | None:
@@ -276,7 +288,7 @@ def _is_well_formed_fallback(placement: Placement | None, expected_fork: str) ->
     """
     return (
         placement is not None
-        and placement.guard == HOSTED_GUARD
+        and placement.guard in HOSTED_GUARDS
         and placement.fork == expected_fork
         and placement.owned.startswith(UBICLOUD_PREFIX)
     )
