@@ -102,13 +102,17 @@ def _repository_relative(value: str, context: str, field: str) -> pathlib.Path:
     Raises
     ------
     GuideError
-        If the path is absolute or contains a ``..`` component.
+        If the path is absolute, carries a platform anchor, or contains a
+        ``..`` component.
     """
     path = pathlib.Path(value)
     pure = pathlib.PurePosixPath(path.as_posix())
-    if path.is_absolute() or ".." in pure.parts:
+    windows = pathlib.PureWindowsPath(value)
+    is_anchored = path.is_absolute() or bool(windows.anchor)
+    if is_anchored or ".." in pure.parts:
         detail = (
-            f"{context}: {field} {value!r} must be repository-relative without '..'"
+            f"{context}: {field} {value!r} must be repository-relative "
+            "without '..' or a platform anchor"
         )
         raise GuideError(detail)
     return path

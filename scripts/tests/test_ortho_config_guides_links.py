@@ -33,7 +33,7 @@ REFERENCE_PATTERN = re.compile(
     r"^ {0,3}\[[^\]]+\]:\s*(?P<target>\S+)"
     r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*$"
 )
-INLINE_CODE_PATTERN = re.compile(r"(`+)[^`]*?\1")
+BACKTICK_RUN_PATTERN = re.compile(r"`+")
 UPSTREAM_PATTERN = re.compile(
     r"^https://github\.com/leynos/ortho-config/(?P<kind>blob|tree)/"
     r"(?P<commit>[0-9a-f]{40})/(?P<path>.+)$"
@@ -136,11 +136,37 @@ EXPECTED_UPSTREAM_URLS = {
 }
 
 
+def _code_span_ranges(line: str) -> list[tuple[int, int]]:
+    """Return complete code-span ranges using equal-length backtick runs."""
+    runs = [
+        (match.start(), match.end(), match.end() - match.start())
+        for match in BACKTICK_RUN_PATTERN.finditer(line)
+    ]
+    ranges: list[tuple[int, int]] = []
+    index = 0
+    while index < len(runs):
+        start, _end, length = runs[index]
+        closer = next(
+            (
+                position
+                for position in range(index + 1, len(runs))
+                if runs[position][2] == length
+            ),
+            None,
+        )
+        if closer is None:
+            index += 1
+            continue
+        ranges.append((start, runs[closer][1]))
+        index = closer + 1
+    return ranges
+
+
 def _mask_inline(line: str) -> str:
     """Blank inline code spans while preserving character positions."""
     characters = list(line)
-    for match in INLINE_CODE_PATTERN.finditer(line):
-        for index in range(match.start(), match.end()):
+    for start, end in _code_span_ranges(line):
+        for index in range(start, end):
             characters[index] = " "
     return "".join(characters)
 
@@ -243,6 +269,12 @@ def test_every_relative_link_resolves(name: str) -> None:
         if fragment:
             anchors = _anchors(destination.read_text(encoding="utf-8"))
             assert fragment in anchors, f"{name}: missing anchor {target}"
+
+
+def test_link_scanner_ignores_code_spans_with_inner_backticks() -> None:
+    """A multi-backtick code span hides the link inside it."""
+    text = "``[guide](./users-guide.md) ` literal``\n"
+    assert _link_targets(text) == [], "a link inside a code span was scanned"
 
 
 def test_anchor_collector_ignores_fenced_code() -> None:

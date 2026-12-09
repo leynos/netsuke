@@ -161,6 +161,16 @@ def test_titled_unknown_destination_is_rejected() -> None:
         rewrite_links("[x](mystery.md 'Missing')\n", guide, manifest)
 
 
+def test_code_span_with_inner_backticks_is_preserved() -> None:
+    """A code span with a shorter inner run keeps its link untouched."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "``[guide](./users-guide.md) ` literal``\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "the code span was rewritten"
+    assert not changed, "the code line was marked as changed"
+
+
 def test_code_fences_and_inline_code_are_preserved() -> None:
     """Link-like text inside code never triggers a rewrite or an error."""
     manifest = load_manifest(REPO_ROOT)

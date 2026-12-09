@@ -258,6 +258,23 @@ def test_generated_parent_traversal_is_rejected(tmp_path: pathlib.Path) -> None:
         load_manifest(tmp_path)
 
 
+@pytest.mark.parametrize(
+    "bad_path",
+    [r"\docs\guide.md", r"D:guide.md", r"C:\repo\guide.md"],
+)
+def test_windows_anchored_paths_are_rejected(
+    tmp_path: pathlib.Path, bad_path: str
+) -> None:
+    """A Windows-anchored path is not repository-relative."""
+    _copy_repository_inputs(tmp_path)
+    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data["guides"][0]["pristine"] = bad_path
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(GuideError, match="repository-relative"):
+        load_manifest(tmp_path)
+
+
 def test_nested_generated_path_is_rejected(tmp_path: pathlib.Path) -> None:
     """A nested generated destination would break sibling-relative links."""
     _copy_repository_inputs(tmp_path)
