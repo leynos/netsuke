@@ -310,6 +310,31 @@ def test_code_fences_and_inline_code_are_preserved() -> None:
     assert not changed, "code lines were marked as changed"
 
 
+def test_longer_fence_is_not_closed_by_a_shorter_run() -> None:
+    """A four-backtick block keeps a three-backtick line as code."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = (
+        "# Title\n"
+        "\n"
+        "````\n"
+        "```\n"
+        "[inside](mystery.md)\n"
+        "```\n"
+        "````\n"
+        "\n"
+        "[outside](ortho-config-users-guide.md#install-orthoconfig)\n"
+    )
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert "[inside](mystery.md)" in rewritten, (
+        "the shorter run closed the longer fence"
+    )
+    assert "users-guide.md#install-orthoconfig" in rewritten, (
+        "prose after the longer fence was skipped"
+    )
+    assert changed == {8}, "only the prose line should change"
+
+
 def test_unrelated_links_are_preserved() -> None:
     """Absolute, anchor-only, and scheme links are left alone."""
     manifest = load_manifest(REPO_ROOT)
