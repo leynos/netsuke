@@ -346,7 +346,7 @@ that names starvation.
       output gaps were not propagated into running records, the summary parser
       accepted a missing separator and unbounded numbers, the publication
       cadence and file-count tolerance differed from the plan, and the
-      developers' guide and live-publication test needed synchronisation. The
+      developers' guide and live-publication test needed synchronization. The
       observer now shares stream health with the publisher, the parser requires
       the exact member order and bounded values, the plan records the 10 s
       cadence and the file-count overrun, the guide documents both environment
