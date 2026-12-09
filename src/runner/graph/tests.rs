@@ -32,10 +32,10 @@ fn empty_view() -> GraphView {
 
 /// Build a CLI that resolves graph output inside `directory`.
 fn cli_for(directory: &Path) -> Result<Cli> {
-    let directory = Utf8PathBuf::from_path_buf(directory.to_path_buf())
+    let utf8_directory = Utf8PathBuf::from_path_buf(directory.to_path_buf())
         .map_err(|path| anyhow::anyhow!("temp directory is not UTF-8: {}", path.display()))?;
     Ok(Cli {
-        directory: Some(directory),
+        directory: Some(utf8_directory),
         command: Some(Commands::Graph(GraphArgs::default())),
         ..Cli::default()
     })
@@ -174,7 +174,7 @@ fn render_artefact_refuses_inside_escaped_embedded_dot() -> Result<()> {
         dot.contains("src/a&lt;b&gt;&amp;c.c"),
         "the DOT block must carry the escaped path: {dot:.120}"
     );
-    let mid = dot_start + (dot_end - dot_start) / 2;
+    let mid = dot_start.midpoint(dot_end);
     assert_budget_refusal(
         render_artefact(ArtefactRequest {
             view: &escaped_view(),
