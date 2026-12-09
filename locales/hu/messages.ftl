@@ -499,7 +499,7 @@ graph.html.outline.no_inputs = Nincs bemenet
 graph.html.noscript.notice = A JavaScript ki van kapcsolva. A fenti szöveges vázlat a teljes gráfot tartalmazza; alább a DOT-forrás következik.
 graph.projection.edge_budget_exceeded = A gráfvetítéshez { $required } függőség-kimenet él szükséges, de a korlát { $limit }.
 graph.projection.byte_budget_exceeded = A gráfvetítéshez körülbelül { $required } bájt szükséges, de a korlát { $limit }.
-graph.render.budget_exceeded = A renderelt gráf-összetevő meghaladja a(z) { $limit } bájtos korlátot.
+graph.render.budget_exceeded = A renderelt gráftermék meghaladja a(z) { $limit } bájtos korlátot.
 
 # Jelentéstani előtagok az akadálymentes kimenethez.
 semantic.prefix.error = Hiba:
