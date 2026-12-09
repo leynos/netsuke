@@ -158,13 +158,13 @@ fn spawn_reader(
     thread::spawn(move || {
         drain_stream(
             reader,
-            DrainTargets {
+            &DrainTargets {
                 capture: &capture,
                 counters: &counters,
                 read_error: &read_error,
                 done: &done,
             },
-        )
+        );
     })
 }
 

@@ -50,7 +50,7 @@ fn a_read_error_marks_the_stream_incomplete() -> Result<()> {
 
     drain_stream(
         reader,
-        DrainTargets {
+        &DrainTargets {
             capture: &capture,
             counters: &counters,
             read_error: &read_error,

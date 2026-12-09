@@ -33,8 +33,7 @@ pub(super) fn test_config(
     let target_dir = record_path
         .as_ref()
         .and_then(|path| path.parent())
-        .map(|parent| parent.join("target"))
-        .unwrap_or_default();
+        .map_or_else(Utf8PathBuf::default, |parent| parent.join("target"));
     ObserverConfig {
         record_path,
         target_dir,
