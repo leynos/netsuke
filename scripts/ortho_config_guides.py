@@ -252,7 +252,7 @@ def check(manifest: Manifest, mdtablefix: str = MDFIX) -> None:
             try:
                 actual = destination.read_text(encoding="utf-8")
                 expected = staged[destination].read_text(encoding="utf-8")
-            except OSError as error:
+            except (OSError, UnicodeError) as error:
                 problems.append(f"{guide.generated}: cannot be read: {error}")
                 continue
             if actual != expected:

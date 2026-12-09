@@ -9,6 +9,7 @@ imports. Link rewriting and fence handling are covered separately in
 import json
 import pathlib
 import shutil
+import sys
 
 import ortho_config_guides as guides
 import pytest
@@ -216,6 +217,27 @@ def test_modified_pristine_import_is_rejected(tmp_path: pathlib.Path) -> None:
         guides.check(manifest)
 
 
+def test_manifest_invalid_utf8_is_reported(tmp_path: pathlib.Path) -> None:
+    """A manifest that is not valid UTF-8 produces a guide diagnostic."""
+    _copy_repository_inputs(tmp_path)
+    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
+    manifest_path.write_bytes(b"\xff")
+    with pytest.raises(GuideError, match="valid UTF-8"):
+        load_manifest(tmp_path)
+
+
+def test_unreadable_generated_copy_is_reported(tmp_path: pathlib.Path) -> None:
+    """A generated copy with invalid UTF-8 is reported, not traced back."""
+    _require_mdtablefix()
+    _copy_repository_inputs(tmp_path)
+    manifest = load_manifest(tmp_path)
+    guides.write_guides(manifest)
+    bad = tmp_path / "docs" / "ortho-config" / "users-guide.md"
+    bad.write_bytes(b"\xff")
+    with pytest.raises(GuideError, match="cannot be read"):
+        guides.check(manifest)
+
+
 def test_generated_parent_traversal_is_rejected(tmp_path: pathlib.Path) -> None:
     """A generated path that traverses upwards is rejected at load time."""
     _copy_repository_inputs(tmp_path)
@@ -227,6 +249,7 @@ def test_generated_parent_traversal_is_rejected(tmp_path: pathlib.Path) -> None:
         load_manifest(tmp_path)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX shell script")
 def test_formatter_override_is_used(tmp_path: pathlib.Path) -> None:
     """The formatter executable supplied by the caller is the one invoked."""
     fake = tmp_path / "fake-mdtablefix"
