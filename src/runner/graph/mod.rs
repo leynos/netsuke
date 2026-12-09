@@ -11,14 +11,14 @@ pub(super) mod generation;
 
 use anyhow::{Context, Result};
 use std::path::Path;
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::cli::{Cli, GraphArgs};
-use crate::graph_view::GraphView;
 use crate::graph_view::budget::{DEFAULT_MAX_JSON_RESULT_BYTES, DEFAULT_MAX_RENDERED_BYTES};
-use crate::graph_view::render::{BoundedBuffer, GraphRenderer};
+use crate::graph_view::render::{ArtifactBudgetError, BoundedBuffer, GraphRenderer};
 use crate::graph_view::render_dot::DotRenderer;
 use crate::graph_view::render_html::HtmlRenderer;
+use crate::graph_view::{GraphView, GraphViewError};
 use crate::localization::{self, keys};
 use crate::result_json;
 use crate::status::{LocalizationKey, PipelineStage, report_pipeline_stage};
@@ -61,8 +61,13 @@ pub(super) fn handle_graph(
     let manifest = load_manifest_with_stage_reporting(&manifest_path, &inputs, reporter)?;
     report_pipeline_stage(reporter, PipelineStage::IrGenerationValidation, None);
     let graph = build_generation::build_graph(&manifest, &inputs.budget_limits)?;
-    let view = GraphView::try_from_build_graph(&graph)
-        .context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    let view = match GraphView::try_from_build_graph(&graph) {
+        Ok(view) => view,
+        Err(error) => {
+            log_projection_refusal(&error);
+            return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
+        }
+    };
 
     let status_key: LocalizationKey = if args.html {
         keys::STATUS_TOOL_GRAPH_HTML.into()
@@ -71,20 +76,112 @@ pub(super) fn handle_graph(
     };
     report_pipeline_stage(reporter, PipelineStage::GraphRendering, Some(status_key));
 
-    let mut buffer = BoundedBuffer::new(DEFAULT_MAX_RENDERED_BYTES);
-    let render_result = if args.html {
-        HtmlRenderer::new(cli.locale.as_deref()).render(&view, &mut buffer)
-    } else {
-        DotRenderer::new().render(&view, &mut buffer)
-    };
-    let rendered = buffer
-        .into_string()
-        .context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
-    render_result.context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    let rendered = render_artefact(
+        &view,
+        args.html,
+        cli.locale.as_deref(),
+        DEFAULT_MAX_RENDERED_BYTES,
+    )?;
 
     write_graph_artefact(cli, args.output.as_deref(), &rendered)?;
     reporter.report_complete(status_key);
     Ok(())
+}
+
+/// Render `view` into a bounded artefact buffer.
+///
+/// The ceiling is a parameter so a unit test can prove that an undersized cap
+/// refuses the document instead of silently publishing it.
+///
+/// # Errors
+///
+/// Returns an error when rendering fails or the rendered artefact exceeds
+/// `limit`.
+fn render_artefact(
+    view: &GraphView,
+    html: bool,
+    locale: Option<&str>,
+    limit: usize,
+) -> Result<String> {
+    let mut buffer = BoundedBuffer::new(limit);
+    let render_result = if html {
+        HtmlRenderer::new(locale).render(view, &mut buffer)
+    } else {
+        DotRenderer::new().render(view, &mut buffer)
+    };
+    let rendered = match buffer.into_string() {
+        Ok(rendered) => rendered,
+        Err(error) => {
+            log_artefact_refusal(&error, "dot_html");
+            return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
+        }
+    };
+    render_result.context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    Ok(rendered)
+}
+
+/// Serialize the graph JSON result under `limit`.
+///
+/// The ceiling is a parameter for the same reason as [`render_artefact`].
+///
+/// # Errors
+///
+/// Returns an error when serialization fails or the envelope exceeds `limit`.
+fn render_json_result(content: Option<&str>, limit: usize) -> Result<String> {
+    let mut buffer = BoundedBuffer::new(limit);
+    let json_result = result_json::write_result_json("graph", content, &mut buffer);
+    let rendered = match buffer.into_string() {
+        Ok(rendered) => rendered,
+        Err(error) => {
+            log_artefact_refusal(&error, "json_result");
+            return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
+        }
+    };
+    json_result.context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    Ok(rendered)
+}
+
+/// Emit one bounded diagnostic when a projection budget refuses a graph.
+fn log_projection_refusal(error: &GraphViewError) {
+    match error {
+        GraphViewError::EdgeBudgetExceeded {
+            required, limit, ..
+        } => warn!(
+            target: "netsuke::graph",
+            reason = "projection_edge_budget",
+            required = *required,
+            limit = *limit,
+            "Graph projection exceeded its edge budget"
+        ),
+        GraphViewError::ByteBudgetExceeded {
+            required, limit, ..
+        } => warn!(
+            target: "netsuke::graph",
+            reason = "projection_byte_budget",
+            required = *required,
+            limit = *limit,
+            "Graph projection exceeded its byte budget"
+        ),
+    }
+}
+
+/// Emit one bounded diagnostic when a publication ceiling refuses an artefact.
+fn log_artefact_refusal(error: &ArtifactBudgetError, surface: &'static str) {
+    match error {
+        ArtifactBudgetError::Exceeded { limit, .. } => warn!(
+            target: "netsuke::graph",
+            reason = "artefact_budget",
+            surface,
+            limit = *limit,
+            "Graph artefact exceeded its byte budget"
+        ),
+        ArtifactBudgetError::NotUtf8 { .. } => warn!(
+            target: "netsuke::graph",
+            reason = "artefact_encoding",
+            surface,
+            "Graph artefact was not valid UTF-8"
+        ),
+    }
 }
 
 /// Write the rendered graph to stdout, an output file, or a JSON envelope.
@@ -131,11 +228,73 @@ fn write_json_graph_artefact(cli: &Cli, output: Option<&Path>, content: &str) ->
 ///
 /// Returns an error when JSON serialization or the stdout write fails.
 fn write_json_result(content: Option<&str>) -> Result<()> {
-    let mut buffer = BoundedBuffer::new(DEFAULT_MAX_JSON_RESULT_BYTES);
-    let json_result = result_json::write_result_json("graph", content, &mut buffer);
-    let rendered = buffer
-        .into_string()
-        .context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
-    json_result.context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    let rendered = render_json_result(content, DEFAULT_MAX_JSON_RESULT_BYTES)?;
     process::write_text_stdout(&rendered)
+}
+
+#[cfg(test)]
+mod tests {
+    //! Unit tests for the bounded graph publication helpers.
+
+    use anyhow::{Result, ensure};
+
+    use super::{render_artefact, render_json_result};
+    use crate::graph_view::GraphView;
+    use crate::graph_view::render::ArtifactBudgetError;
+
+    /// Return an empty view whose DOT document is a fixed small size.
+    fn empty_view() -> GraphView {
+        GraphView {
+            default_targets: Vec::new(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            limit: None,
+        }
+    }
+
+    #[test]
+    fn render_artefact_refuses_a_limit_below_the_document() {
+        let error = render_artefact(&empty_view(), false, None, 8)
+            .expect_err("an eight-byte ceiling must refuse DOT output");
+        let budget = error
+            .downcast_ref::<ArtifactBudgetError>()
+            .expect("the refusal must retain its budget error");
+        assert!(
+            matches!(budget, ArtifactBudgetError::Exceeded { limit: 8, .. }),
+            "the refusal must carry the eight-byte ceiling: {budget:?}"
+        );
+    }
+
+    #[test]
+    fn render_artefact_admits_a_document_within_the_limit() -> Result<()> {
+        let dot = render_artefact(&empty_view(), false, None, 4096)?;
+        ensure!(
+            dot.starts_with("digraph netsuke {"),
+            "the admitted artefact must be the DOT document: {dot:.40}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn render_json_result_refuses_a_limit_below_the_envelope() {
+        let error = render_json_result(Some("graph"), 8)
+            .expect_err("an eight-byte ceiling must refuse the JSON envelope");
+        let budget = error
+            .downcast_ref::<ArtifactBudgetError>()
+            .expect("the refusal must retain its budget error");
+        assert!(
+            matches!(budget, ArtifactBudgetError::Exceeded { limit: 8, .. }),
+            "the refusal must carry the eight-byte ceiling: {budget:?}"
+        );
+    }
+
+    #[test]
+    fn render_json_result_admits_an_envelope_within_the_limit() -> Result<()> {
+        let json = render_json_result(Some("graph"), 1_048_576)?;
+        ensure!(
+            json.contains("\"command\": \"graph\""),
+            "the admitted envelope must carry the graph command: {json:.80}"
+        );
+        Ok(())
+    }
 }
