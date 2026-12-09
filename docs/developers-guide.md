@@ -14806,21 +14806,26 @@ rationale for revalidating every redirect against the policy.
 
 The response loop in
 [`src/stdlib/network/mod.rs`](../src/stdlib/network/mod.rs) charges every chunk
-through the crate-private `charge_bytes` helper before it appends to the body
-or writes to the cache sink, so a refused chunk leaves neither an accepted
-prefix nor a partial cache write behind. The cache path itself lives in
+through the crate-private `charge_bytes` helper before it appends that chunk to
+the body or writes it to the cache sink, so the refused chunk itself is never
+appended or written. Earlier chunks may already be in the body buffer and in
+the cache file; a refusal returns an error instead of the partial body, and the
+caller discards the partial cache entry. That cleanup is best-effort: a removal
+failure other than `NotFound` is logged and does not replace the limit error.
+The cache path itself lives in
 [`src/stdlib/network/cache.rs`](../src/stdlib/network/cache.rs):
 `inspect_cached_metadata` checks the size of the opened entry, and
 `read_bounded_contents` reads it through a `take(limit)` cap.
 
 A cached entry is not a snapshot: it can grow after its metadata was inspected,
-so reaching the cap is not EOF. `read_bounded_contents` probes the underlying
-reader for a byte past the cap, retries an interrupted read, and refuses any
-byte it observes as `CacheReadError::Exceeded` without returning the truncated
-prefix. Only `Ok(0)` accepts the entry, and any other probe error is
-`CacheReadError::Io`. A limit refusal therefore stays distinct from a read
-failure and from a cache-write failure, and the template's impurity flag is
-left unset when the cached read is refused.
+so reaching the cap is not EOF. A read shorter than the cap is accepted without
+a probe. Only a read that fills the cap is probed: `read_bounded_contents` asks
+the underlying reader for one byte, retries an interrupted read, and refuses
+any byte it observes as `CacheReadError::Exceeded` without returning the
+truncated prefix. Only `Ok(0)` accepts a full-cap entry, and any other probe
+error is `CacheReadError::Io`. A limit refusal therefore stays distinct from a
+read failure and from a cache-write failure, and the template's impurity flag
+is left unset when the cached read is refused.
 
 Do not express the probe as `take(limit + 1)` or as a saturating sentinel: the
 addition is unrepresentable at `u64::MAX`, and a saturated cap cannot
