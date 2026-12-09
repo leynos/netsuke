@@ -40,6 +40,39 @@ def closes_fence(line: str, opening: str) -> bool:
     return not line[match.end("run") :].strip()
 
 
+def fence_step(line: str, opening: str | None) -> tuple[str | None, bool]:
+    """Return the fence state after ``line`` and whether it is code."""
+    match = FENCE_PATTERN.match(line)
+    if opening is not None:
+        closed = match is not None and closes_fence(line, opening)
+        return (None if closed else opening), True
+    if match is not None:
+        return match.group("run"), True
+    return None, False
+
+
+def _run_start(line: str, run: tuple[int, int, int]) -> tuple[int, int]:
+    """Return the effective opener start and length for one backtick run."""
+    start, _end, length = run
+    if is_escaped(line, start):
+        return start + 1, length - 1
+    return start, length
+
+
+def _next_closer(
+    runs: list[tuple[int, int, int]], index: int, length: int
+) -> int | None:
+    """Return the next run index with ``length`` backticks, if any."""
+    return next(
+        (
+            position
+            for position in range(index + 1, len(runs))
+            if runs[position][2] == length
+        ),
+        None,
+    )
+
+
 def code_span_ranges(line: str) -> list[tuple[int, int]]:
     """Return complete code-span ranges using equal-length backtick runs.
 
@@ -55,21 +88,8 @@ def code_span_ranges(line: str) -> list[tuple[int, int]]:
     ranges: list[tuple[int, int]] = []
     index = 0
     while index < len(runs):
-        start, _end, length = runs[index]
-        if is_escaped(line, start):
-            start += 1
-            length -= 1
-        if length <= 0:
-            index += 1
-            continue
-        closer = next(
-            (
-                position
-                for position in range(index + 1, len(runs))
-                if runs[position][2] == length
-            ),
-            None,
-        )
+        start, length = _run_start(line, runs[index])
+        closer = _next_closer(runs, index, length) if length > 0 else None
         if closer is None:
             index += 1
             continue
@@ -87,27 +107,28 @@ def mask_inline(line: str) -> str:
     return "".join(characters)
 
 
+def _line_targets(line: str) -> list[str]:
+    """Return the inline and reference destinations on one prose line."""
+    masked = mask_inline(line)
+    targets = [
+        line[match.start("target") : match.end("target")]
+        for match in LINK_PATTERN.finditer(masked)
+    ]
+    reference = REFERENCE_PATTERN.match(masked)
+    if reference is not None:
+        targets.append(line[reference.start("target") : reference.end("target")])
+    return targets
+
+
 def link_targets(text: str) -> list[str]:
     """Return inline and reference destinations outside fenced code."""
     targets: list[str] = []
     fence_run: str | None = None
     for line in text.splitlines():
-        if fence_run is not None:
-            if closes_fence(line, fence_run):
-                fence_run = None
+        fence_run, is_code = fence_step(line, fence_run)
+        if is_code:
             continue
-        match = FENCE_PATTERN.match(line)
-        if match is not None:
-            fence_run = match.group("run")
-            continue
-        masked = mask_inline(line)
-        targets.extend(
-            line[match.start("target") : match.end("target")]
-            for match in LINK_PATTERN.finditer(masked)
-        )
-        reference = REFERENCE_PATTERN.match(masked)
-        if reference is not None:
-            targets.append(line[reference.start("target") : reference.end("target")])
+        targets.extend(_line_targets(line))
     return [target.strip("<>") for target in targets]
 
 
@@ -120,24 +141,22 @@ def slug(heading: str) -> str:
     return re.sub(r"\s", "-", heading.strip())
 
 
+def _heading_anchor(line: str) -> str | None:
+    """Return the anchor for a heading line, or ``None`` for other lines."""
+    match = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
+    return slug(match.group(2)) if match is not None else None
+
+
 def anchors(text: str) -> set[str]:
     """Return the GitHub anchors declared outside fenced code."""
     counts: dict[str, int] = {}
     found: set[str] = set()
     fence_run: str | None = None
     for line in text.splitlines():
-        if fence_run is not None:
-            if closes_fence(line, fence_run):
-                fence_run = None
+        fence_run, is_code = fence_step(line, fence_run)
+        anchor = None if is_code else _heading_anchor(line)
+        if anchor is None:
             continue
-        fence = FENCE_PATTERN.match(line)
-        if fence is not None:
-            fence_run = fence.group("run")
-            continue
-        match = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
-        if match is None:
-            continue
-        anchor = slug(match.group(2))
         seen = counts.get(anchor, 0)
         found.add(anchor if seen == 0 else f"{anchor}-{seen}")
         counts[anchor] = seen + 1
