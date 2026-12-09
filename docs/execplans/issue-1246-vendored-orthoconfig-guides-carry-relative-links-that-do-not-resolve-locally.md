@@ -140,6 +140,11 @@ same upstream text with its own links rewritten.
   fixed with regressions. The third, a claim that the upstream v0.12 guide's
   profile-metadata link demonstrates the wrong concept, is rejected: the anchor
   is valid, and the generated copy must preserve the imported prose and link.
+- [x] (2026-12-09 02:10Z) CodeRabbit round 4 found two path gaps: a nested
+  generated destination would break sibling-relative links, and a symlinked
+  generated directory could resolve outside the checkout. Generated files are
+  now required to be direct children of a directory that resolves inside the
+  repository, with regressions for both cases.
 - [ ] CodeRabbit re-review, draft PR, and merge.
 
 ## Surprises & discoveries
@@ -265,6 +270,12 @@ same upstream text with its own links rewritten.
 - D15. Do not edit upstream prose to satisfy a reviewer's content concern when
   the link resolves. Rationale: the imports are byte-for-byte evidence and the
   generated copies preserve their prose; only link destinations may change.
+- D16. Require each generated destination to be a direct child of the generated
+  directory. Rationale: `local_names` and the provenance note assume one
+  directory level; a nested destination would silently point at the wrong file.
+- D17. Require the resolved generated directory to stay inside the resolved
+  repository root. Rationale: lexical checks accept a symlinked directory that
+  resolves outside the checkout, so resolution is part of the boundary.
 
 ## Outcomes & retrospective
 
@@ -481,4 +492,5 @@ real-input preservation checks, the removal of the bespoke reflow, and the
 conditional guide guard required by the Markdown behavioural harness. Added the
 first CodeRabbit round's CRLF and fence-closing fixes and their evidence, then
 the second and third rounds' formatter-override, path-traversal, UTF-8, and
-Windows-fixture fixes, and the rejected upstream-editorial finding.
+Windows-fixture fixes, the fourth round's nested-path and symlink-containment
+fixes, and the rejected upstream-editorial finding.
