@@ -127,11 +127,10 @@ pub(super) struct FinalObservation<'a> {
 /// Build the finished record from the final evidence.
 #[must_use]
 pub(super) fn final_record(observation: &FinalObservation<'_>) -> Record {
-    let started = UNIX_EPOCH + Duration::from_secs(observation.identity.started_unix_seconds);
     let observed = sample(
         &observation.config.target_dir,
         observation.config.artefact_limits,
-        started,
+        observation.identity.started_at,
     );
     let final_evidence = evidence(
         *lock(observation.counters),
