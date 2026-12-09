@@ -250,6 +250,35 @@ def test_generated_parent_traversal_is_rejected(tmp_path: pathlib.Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX shell script")
+def test_nested_generated_path_is_rejected(tmp_path: pathlib.Path) -> None:
+    """A nested generated destination would break sibling-relative links."""
+    _copy_repository_inputs(tmp_path)
+    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data["guides"][0]["generated"] = "docs/ortho-config/history/users-guide.md"
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(GuideError, match="direct child"):
+        load_manifest(tmp_path)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a directory symlink")
+def test_generated_directory_symlink_outside_repository_is_rejected(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A generated directory that resolves outside the checkout is refused."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    root = tmp_path / "repo"
+    _copy_repository_inputs(root)
+    manifest_dir = root / "docs" / "ortho-config"
+    shutil.move(manifest_dir / "provenance.json", outside / "provenance.json")
+    shutil.rmtree(manifest_dir)
+    manifest_dir.symlink_to(outside, target_is_directory=True)
+    manifest = load_manifest(root)
+    with pytest.raises(GuideError, match="outside the repository"):
+        guides.write_guides(manifest)
+
+
 def test_formatter_override_is_used(tmp_path: pathlib.Path) -> None:
     """The formatter executable supplied by the caller is the one invoked."""
     fake = tmp_path / "fake-mdtablefix"
