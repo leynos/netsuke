@@ -98,23 +98,67 @@ def code_span_ranges(line: str) -> list[tuple[int, int]]:
     return ranges
 
 
-def mask_inline(line: str) -> str:
-    """Blank inline code spans while preserving character positions."""
-    characters = list(line)
-    for start, end in code_span_ranges(line):
-        for index in range(start, end):
-            characters[index] = " "
-    return "".join(characters)
+def _blank_range(characters: list[str], start: int, end: int) -> None:
+    """Replace one character range with spaces."""
+    for index in range(start, end):
+        characters[index] = " "
+
+
+def _blank_span(
+    masked: list[str],
+    block: list[tuple[int, str]],
+    offsets: list[int],
+    span: tuple[int, int],
+) -> None:
+    """Blank a code-span range across the lines it covers."""
+    start, end = span
+    for (index, line), line_start in zip(block, offsets, strict=True):
+        line_end = line_start + len(line)
+        if end <= line_start or start >= line_end:
+            continue
+        left = max(start, line_start) - line_start
+        right = min(end, line_end) - line_start
+        blank = " " * (right - left)
+        masked[index] = f"{masked[index][:left]}{blank}{masked[index][right:]}"
+
+
+def _flush_block(masked: list[str], block: list[tuple[int, str]]) -> None:
+    """Mask the code spans in one block and clear the block."""
+    if not block:
+        return
+    text = "\n".join(line for _, line in block)
+    offsets: list[int] = []
+    position = 0
+    for _, line in block:
+        offsets.append(position)
+        position += len(line) + 1
+    for span in code_span_ranges(text):
+        _blank_span(masked, block, offsets, span)
+    block.clear()
+
+
+def mask_code_spans(lines: list[str]) -> list[str]:
+    """Return the lines with every closed multiline code span blanked."""
+    masked = list(lines)
+    block: list[tuple[int, str]] = []
+    fence_run: str | None = None
+    for index, line in enumerate(lines):
+        fence_run, is_code = fence_step(line, fence_run)
+        if is_code or not line.strip():
+            _flush_block(masked, block)
+            continue
+        block.append((index, line))
+    _flush_block(masked, block)
+    return masked
 
 
 def _line_targets(line: str) -> list[str]:
-    """Return the inline and reference destinations on one prose line."""
-    masked = mask_inline(line)
+    """Return the inline and reference destinations on one masked line."""
     targets = [
         line[match.start("target") : match.end("target")]
-        for match in LINK_PATTERN.finditer(masked)
+        for match in LINK_PATTERN.finditer(line)
     ]
-    reference = REFERENCE_PATTERN.match(masked)
+    reference = REFERENCE_PATTERN.match(line)
     if reference is not None:
         targets.append(line[reference.start("target") : reference.end("target")])
     return targets
@@ -122,13 +166,15 @@ def _line_targets(line: str) -> list[str]:
 
 def link_targets(text: str) -> list[str]:
     """Return inline and reference destinations outside fenced code."""
+    lines = text.splitlines()
+    masked = mask_code_spans(lines)
     targets: list[str] = []
     fence_run: str | None = None
-    for line in text.splitlines():
+    for line, masked_line in zip(lines, masked, strict=True):
         fence_run, is_code = fence_step(line, fence_run)
         if is_code:
             continue
-        targets.extend(_line_targets(line))
+        targets.extend(_line_targets(masked_line))
     return [target.strip("<>") for target in targets]
 
 
