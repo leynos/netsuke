@@ -84,7 +84,7 @@ impl RecordPublisher {
             None,
             // A clean running stream is provisional; a known read error or an
             // overlong discarded line makes a running record unknown.
-            &evidence(*lock(counters), self.baseline, observed, output_complete),
+            &evidence(counters, self.baseline, observed, output_complete),
         );
         publish_record(path, &record)
     }
