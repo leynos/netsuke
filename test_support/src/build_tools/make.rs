@@ -24,6 +24,9 @@ use std::fmt::Display;
 pub struct MakeInvocation {
     /// The Make target the invocation runs.
     target: String,
+    /// Raw Make arguments inserted before variable overrides, for options
+    /// such as `-o` and their operands.
+    arguments: Vec<String>,
     /// Command-line `NAME=value` overrides, outranking `?=` defaults.
     variables: Vec<(String, String)>,
     /// Environment entries the Make process inherits.
@@ -36,9 +39,21 @@ impl MakeInvocation {
     pub fn new(target: &str) -> Self {
         Self {
             target: target.to_owned(),
+            arguments: Vec::new(),
             variables: Vec::new(),
             environment: Vec::new(),
         }
+    }
+
+    /// Add one raw Make argument before the variable overrides and target.
+    ///
+    /// Use this for options that are not variable assignments, such as `-o`
+    /// and the target it marks old. Keeping the operand separate lets a caller
+    /// pass a value that is not a valid Make variable.
+    #[must_use]
+    pub fn argument(mut self, argument: impl Into<String>) -> Self {
+        self.arguments.push(argument.into());
+        self
     }
 
     /// Override a Make variable on the command line, outranking any `?=`
@@ -60,6 +75,11 @@ impl MakeInvocation {
     /// The target this invocation runs.
     pub(super) fn target(&self) -> &str {
         &self.target
+    }
+
+    /// Raw Make arguments in the order they were recorded.
+    pub(super) fn argument_entries(&self) -> impl Iterator<Item = &str> + '_ {
+        self.arguments.iter().map(String::as_str)
     }
 
     /// Variable overrides rendered as `NAME=value` command-line arguments.

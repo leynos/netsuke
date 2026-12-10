@@ -166,6 +166,9 @@ def _case_violations(
     rendered_family = rendered.get(case.family)
     if rendered_family is None:
         return [Violation("missing-renderer-output", case.family)]
+    found: list[Violation] = []
+    if _step_index(steps, renderer) > _step_index(steps, restore):
+        found.append(Violation("restore-before-renderer", case.detail))
     match renderer.get("id"):
         case str() as step_id if step_id.strip():
             renderer_id = step_id
@@ -174,8 +177,17 @@ def _case_violations(
             # the renderer needs no step identifier for this connection.
             renderer_id = ""
         case _:
-            return [Violation("missing-renderer-step-id", case.detail)]
-    return _field_violations(case, renderer_id, inputs(restore), rendered_family)
+            found.append(Violation("missing-renderer-step-id", case.detail))
+            return found
+    found.extend(_field_violations(case, renderer_id, inputs(restore), rendered_family))
+    return found
+
+
+def _step_index(
+    steps: cabc.Sequence[dict[str, object]], step: dict[str, object]
+) -> int:
+    """Return the position of one named step in its definition's step list."""
+    return next(index for index, candidate in enumerate(steps) if candidate is step)
 
 
 def _field_violations(

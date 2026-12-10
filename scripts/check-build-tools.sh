@@ -88,16 +88,24 @@ check_toolchain() {
   # the reason, such as `(directory override for '/repo')`. Keep the whole line
   # in the diagnostic so the override source travels with the mismatch.
   active=${active%%$'\n'*}
-  local active_channel=${active%% *}
+  local active_channel=${active%% *} suffix=''
   case $active_channel in
-    "$toolchain" | "$toolchain"-*) ;;
-    *)
-      note "active toolchain does not match the pin: expected $toolchain, found $active"
-      note 'check for a stale override with: rustup override list'
-      note 'and for an inherited RUSTUP_TOOLCHAIN environment variable'
-      return 1
-      ;;
+    "$toolchain") ;;
+    "$toolchain"-*) suffix=${active_channel#"$toolchain"} ;;
   esac
+  # Rustup may append the host triple; an arbitrary suffix such as `-local`
+  # names no host and must not pass as the pin. A host triple has three or
+  # four hyphen-separated components.
+  if [ -n "$suffix" ] &&
+    [[ ! $suffix =~ ^-[A-Za-z0-9_]+(-[A-Za-z0-9_]+){2,3}$ ]]; then
+    suffix=''
+  fi
+  if [ "$active_channel" != "$toolchain" ] && [ -z "$suffix" ]; then
+    note "active toolchain does not match the pin: expected $toolchain, found $active"
+    note 'check for a stale override with: rustup override list'
+    note 'and for an inherited RUSTUP_TOOLCHAIN environment variable'
+    return 1
+  fi
   note "toolchain $toolchain active"
 }
 

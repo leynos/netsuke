@@ -3371,7 +3371,15 @@ enforces all twelve callers. For each one it asserts:
   comments, whitespace, trailing comments, components arrays and CRLF resolve
   to one channel, while a missing file, duplicate table or channel, another
   table's channel, a dotted key, bad quoting or an undated/invalid channel make
-  all three fail without the action exporting anything.
+  all three fail without the action exporting anything. A `proptest` case in
+  the same module generates every two-digit month and day, writes the dated
+  channel, and requires acceptance exactly when the documented month and day
+  ranges contain them. Generated documents assembled from comments, quoted
+  strings, escapes, brackets and other tables must either be refused or print
+  the channel the `toml` crate sees, and the resolver must agree with the
+  reader and `pinned_toolchain` on every one. The `doc-coverage` recipe's
+  explicit-override, reader-fallback and refusal branches are exercised through
+  a fake `uv` in `tests/makefile_test_target/doc_coverage_toolchain.rs`.
 
 The workflow cache identities are held by a second, executable contract.
 `tests/workflow_contracts/toolchain_data_flow_test.py` runs the resolver with
@@ -3388,9 +3396,10 @@ restore field, and a renamed renderer identifier — and require the named
 violation. The restore checks resolve each actual `key` and `restore-keys`
 expression from the renderer step's declared identifier and decoded output
 scope, so a reference to a renamed step or the wrong output is reported rather
-than compared as text. The two-channel run is what makes a matching hardcoded
-literal detectable: it passes for the channel it was copied from and fails for
-the next one.
+than compared as text. They also require the renderer to precede the restore
+step; a reversed-order control is named. The two-channel run is what makes a
+matching hardcoded literal detectable: it passes for the channel it was copied
+from and fails for the next one.
 
 The same test carries the two toolchain-level assertions: that the pinned
 channel is a dated nightly at or after 2026-08-04, the first nightly on which
@@ -8203,12 +8212,13 @@ and a missing or malformed toolchain file through the shared reader's
   action and the doc-coverage recipe invoke. The reader accepts a flat
   `[toolchain]` table with one double-quoted dated-nightly `channel`, ignores
   other keys, arrays and other tables, and refuses a duplicate table or
-  channel, a dotted key, bad quoting, an undated channel, or a month or day
-  outside its range. The build standard deliberately shares the repository's
-  own dated nightly rather than pinning a second one, keeping the accelerated
-  loop and the gates on the same toolchain. `make install-build-tools` installs
-  that toolchain and adds no component to it: the standard needs none, because
-  it names no codegen backend.
+  channel, a dotted key, bad quoting, a multiline string (checked before an
+  array continuation is skipped), an undated channel, or a month or day outside
+  its range. The build standard deliberately shares the repository's own dated
+  nightly rather than pinning a second one, keeping the accelerated loop and
+  the gates on the same toolchain. `make install-build-tools` installs that
+  toolchain and adds no component to it: the standard needs none, because it
+  names no codegen backend.
 - `tools/mold/VERSION` holds the `mold` release tag.
 - `tools/mold/SHA256SUMS` holds the SHA-256 checksum of each supported `mold`
   release artefact. `make install-build-tools` refuses to install an artefact
@@ -8230,8 +8240,9 @@ would let the linker actually in use stop matching what the repository claims.
 
 The toolchain half checks more than installation. After confirming the pin is
 installed, it runs `RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain` from
-the repository root and accepts only the pin or the pin with a host-triple
-suffix. A stale directory override, an inherited `RUSTUP_TOOLCHAIN`, or a
+the repository root and accepts only the pin or the pin with a validated three-
+or four-component host-triple suffix; an arbitrary suffix such as `-local` is a
+mismatch. A stale directory override, an inherited `RUSTUP_TOOLCHAIN`, or a
 restored `RUSTUP_HOME` can leave a different compiler active beside an
 installed pin; accepting only "installed" would report success one line before
 Cargo rejected the nightly-only flags. On a mismatch the diagnostic names both

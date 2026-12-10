@@ -123,6 +123,18 @@ pub const MULTILINE_STRING: Option<&str> = Some(concat!(
     "# \"\"\"\n",
 ));
 
+/// A multiline string inside an ignored array, whose contents could close the
+/// array early and expose a channel-looking line.
+pub const MULTILINE_STRING_IN_ARRAY: Option<&str> = Some(concat!(
+    "[toolchain]\n",
+    "components = [\n",
+    "  \"\"\"\n",
+    "  ]\n",
+    "  channel = \"nightly-2030-01-02\"\n",
+    "  \"\"\",\n",
+    "]\n",
+));
+
 /// A dotted key, which this reader does not model.
 pub const DOTTED_KEY: Option<&str> = Some("[toolchain]\nchannel.value = \"nightly-2030-01-02\"\n");
 
@@ -145,8 +157,17 @@ pub const UNDATED_NIGHTLY: Option<&str> = Some("[toolchain]\nchannel = \"nightly
 pub const MONTH_OUT_OF_RANGE: Option<&str> =
     Some("[toolchain]\nchannel = \"nightly-2030-13-02\"\n");
 
+/// A month of zero, outside 01-12.
+pub const MONTH_ZERO: Option<&str> = Some("[toolchain]\nchannel = \"nightly-2030-00-02\"\n");
+
 /// A day outside 01-31.
 pub const DAY_OUT_OF_RANGE: Option<&str> = Some("[toolchain]\nchannel = \"nightly-2030-01-32\"\n");
+
+/// A day of zero, outside 01-31.
+pub const DAY_ZERO: Option<&str> = Some("[toolchain]\nchannel = \"nightly-2030-01-00\"\n");
+
+/// The last month and day the reader accepts.
+pub const LAST_VALID_DATE: Option<&str> = Some("[toolchain]\nchannel = \"nightly-2030-12-31\"\n");
 
 /// Text after the closing quote.
 pub const TRAILING_TEXT: Option<&str> =

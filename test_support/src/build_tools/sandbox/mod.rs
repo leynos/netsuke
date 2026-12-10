@@ -312,6 +312,9 @@ impl Sandbox {
         for (name, value) in invocation.environment_entries() {
             command.env(name, value);
         }
+        for argument in invocation.argument_entries() {
+            command.arg(argument);
+        }
         for argument in invocation.variable_arguments() {
             command.arg(argument);
         }

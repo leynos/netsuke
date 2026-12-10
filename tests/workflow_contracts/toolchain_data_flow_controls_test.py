@@ -157,6 +157,31 @@ def test_a_disconnected_renderer_id_is_named(tmp_path: pathlib.Path) -> None:
     ), f"the renamed renderer identifier must be named: {found}"
 
 
+def test_a_restore_before_its_renderer_is_named(tmp_path: pathlib.Path) -> None:
+    """A restore step ordered before the renderer cannot read its outputs."""
+    definitions = load_definitions()
+    action = typ.cast("dict[str, object]", definitions["linux-gate-cache"])
+    runs = typ.cast("dict[str, object]", action["runs"])
+    steps = typ.cast("list[dict[str, object]]", runs["steps"])
+    renderer = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Render cache keys"
+    )
+    restore = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Restore Cargo download store"
+    )
+    steps[renderer], steps[restore] = steps[restore], steps[renderer]
+    rendered = render_all(tmp_path, render_request(definitions, CHANNEL_A))
+    found = check_restore_wiring(definitions, rendered)
+    assert any(
+        v.name == "restore-before-renderer" and v.detail.startswith("linux-gate-cache")
+        for v in found
+    ), f"the reversed renderer and restore order must be named: {found}"
+
+
 def _hardcoded_scripts(
     definitions: dict[str, object], renderers: cabc.Iterable[str]
 ) -> dict[str, str]:

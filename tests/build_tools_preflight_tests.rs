@@ -13,7 +13,7 @@
 #![cfg(all(unix, target_os = "linux"))]
 
 use anyhow::{Result, ensure};
-use rstest::rstest;
+use rstest::{fixture, rstest};
 use test_support::build_tools::{
     MakeInvocation, RecordingCargo, Sandbox, combined, pinned_mold_version, pinned_toolchain,
 };
@@ -56,21 +56,59 @@ fn rejects_an_installed_pin_that_is_not_active() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn an_inactive_pin_stops_the_test_build_before_cargo() -> Result<()> {
+/// Which way the active toolchain is made to differ from the installed pin.
+#[derive(Clone, Copy)]
+enum OverrideSource {
+    /// An installed pin with a different active selection.
+    InactivePin,
+    /// The pin installed and selected, but an inherited environment override.
+    Inherited,
+}
+
+impl OverrideSource {
+    /// Arrange the fake rustup and return the Make invocation for `target`.
+    fn invocation(self, sandbox: &Sandbox, pin: &str, target: &str) -> Result<MakeInvocation> {
+        match self {
+            Self::InactivePin => {
+                sandbox.write_rustup_active(
+                    pin,
+                    "stable-x86_64-unknown-linux-gnu (directory override for '/srv/checkout')",
+                )?;
+                Ok(MakeInvocation::new(target))
+            }
+            Self::Inherited => {
+                sandbox.write_rustup(pin)?;
+                Ok(MakeInvocation::new(target)
+                    .environment("RUSTUP_TOOLCHAIN", "nightly-1970-01-01"))
+            }
+        }
+    }
+}
+
+/// Supply each boundary case with a sandbox holding the pinned mold.
+#[fixture]
+fn preflight_sandbox() -> Result<Sandbox> {
     let sandbox = Sandbox::new()?;
-    let pin = pinned_toolchain()?;
     install_pinned_mold(&sandbox)?;
-    sandbox.write_rustup_active(
-        &pin,
-        "stable-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
-    )?;
+    Ok(sandbox)
+}
+
+#[rstest]
+#[case::inactive_pin(OverrideSource::InactivePin)]
+#[case::inherited_override(OverrideSource::Inherited)]
+fn a_mismatched_toolchain_stops_the_test_build_before_cargo(
+    #[case] source: OverrideSource,
+    #[from(preflight_sandbox)] sandbox_res: Result<Sandbox>,
+) -> Result<()> {
+    let sandbox = sandbox_res?;
+    let pin = pinned_toolchain()?;
     // Cargo is installed and recording rather than absent: an empty `PATH`
     // would also explain why Cargo never ran, and would hide a recipe that
     // invoked it and swallowed the failure.
     let cargo = RecordingCargo::install(&sandbox)?;
-
-    let invocation = MakeInvocation::new("test-nextest").variable("CARGO", cargo.executable());
+    let invocation = source
+        .invocation(&sandbox, &pin, "test-nextest")?
+        .variable("CARGO", cargo.executable());
     let output = sandbox.run_make(&invocation)?;
     let text = combined(&output);
 
@@ -89,23 +127,23 @@ fn an_inactive_pin_stops_the_test_build_before_cargo() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn an_inactive_pin_stops_the_lint_before_whitaker() -> Result<()> {
-    let sandbox = Sandbox::new()?;
+#[rstest]
+#[case::inactive_pin(OverrideSource::InactivePin)]
+#[case::inherited_override(OverrideSource::Inherited)]
+fn a_mismatched_toolchain_stops_the_lint_before_whitaker(
+    #[case] source: OverrideSource,
+    #[from(preflight_sandbox)] sandbox_res: Result<Sandbox>,
+) -> Result<()> {
+    let sandbox = sandbox_res?;
     let pin = pinned_toolchain()?;
-    install_pinned_mold(&sandbox)?;
-    sandbox.write_rustup_active(
-        &pin,
-        "stable-x86_64-unknown-linux-gnu (directory override for '/srv/checkout')",
-    )?;
     let whitaker_marker = sandbox.home().join("whitaker-ran");
     sandbox.write_fake(
         &sandbox.bin(),
         "whitaker",
         &format!(": > '{whitaker_marker}'"),
     )?;
-
-    let output = sandbox.make("lint-whitaker")?;
+    let invocation = source.invocation(&sandbox, &pin, "lint-whitaker")?;
+    let output = sandbox.run_make(&invocation)?;
     let text = combined(&output);
 
     ensure!(!output.status.success(), "the lint must fail, got `{text}`");
@@ -116,6 +154,47 @@ fn an_inactive_pin_stops_the_lint_before_whitaker() -> Result<()> {
     ensure!(
         !whitaker_marker.as_std_path().exists(),
         "the lint gate must not reach Whitaker"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn accepts_the_host_qualified_pin(
+    #[from(preflight_sandbox)] sandbox_res: Result<Sandbox>,
+) -> Result<()> {
+    let sandbox = sandbox_res?;
+    let pin = pinned_toolchain()?;
+    // The fake's default active line is the pin with the Linux host triple.
+    sandbox.write_rustup(&pin)?;
+    let output = sandbox.make("check-build-tools")?;
+    let text = combined(&output);
+    ensure!(
+        output.status.success(),
+        "a host-qualified pin must pass the gate: {text}"
+    );
+    ensure!(
+        text.contains(&format!("toolchain {pin} active")),
+        "the gate must report the selected pin: {text}"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn rejects_an_arbitrary_suffix_on_the_active_toolchain(
+    #[from(preflight_sandbox)] sandbox_res: Result<Sandbox>,
+) -> Result<()> {
+    let sandbox = sandbox_res?;
+    let pin = pinned_toolchain()?;
+    sandbox.write_rustup_active(&pin, &format!("{pin}-local"))?;
+    let output = sandbox.make("check-build-tools")?;
+    let text = combined(&output);
+    ensure!(
+        !output.status.success(),
+        "an arbitrary suffix must not pass as the pin: {text}"
+    );
+    ensure!(
+        text.contains("does not match the pin"),
+        "the failure must be the active-toolchain mismatch: {text}"
     );
     Ok(())
 }
