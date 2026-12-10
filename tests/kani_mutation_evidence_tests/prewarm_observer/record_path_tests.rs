@@ -52,12 +52,16 @@ fn an_absent_empty_or_whitespace_record_path_is_optional(
 fn lock_recovers_a_poisoned_mutex() {
     let mutex = Arc::new(Mutex::new(7_u32));
     let held = Arc::clone(&mutex);
-    let _ = std::thread::spawn(move || {
+    let joined = std::thread::spawn(move || {
         let _guard = held.lock().expect("the test mutex starts unpoisoned");
         panic!("poison the mutex while the guard is held");
     })
     .join();
 
+    assert!(
+        joined.is_err(),
+        "the poisoning thread must panic, otherwise the mutex is not poisoned"
+    );
     assert_eq!(
         *lock(&mutex),
         7,
