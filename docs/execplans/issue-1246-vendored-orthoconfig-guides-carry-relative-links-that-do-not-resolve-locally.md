@@ -319,6 +319,13 @@ same upstream text with its own links rewritten.
   table gains the nested-list and nested-quote cases. The retrospective's
   revision count is corrected to seven, and the calibration moved to the
   renderer test module to keep the scanner tests under 400 lines.
+- [x] (2026-12-10 11:17Z) The reassessment found that leaving two nested items
+  popped only the inner context, so a top-level fence had the outer indent
+  sliced from its opening run. The indentation check now pops every context the
+  line has left before fence detection. Regressions cover the top-level fence
+  with known and unknown destinations, and the requested unknown destination in
+  the outer item's prose after an inner fence; the calibrated table gains the
+  two-item case.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -426,6 +433,10 @@ same upstream text with its own links rewritten.
   the same accumulated value is the fence indent at that quote depth. Impact:
   two nested `-` items no longer collapse to the same indent, so a fence in the
   inner item ends when a line returns to the outer item.
+- Observation: leaving several nested items must pop every context the line
+  has left, not just the innermost. Impact: a line at column zero after two
+  nested items starts a top-level fence from its full text, rather than having
+  an outer indent sliced from the opening run.
 - Observation: a blank line ends a quoted container even when it contains
   spaces, but a blank line inside a deeper quote can still belong to an outer
   list item. Impact: blank and non-blank lines share one directional scope
@@ -635,8 +646,8 @@ same upstream text with its own links rewritten.
   `lint-python` Pylint environment, `typecheck-python`, and `test-ci-scripts`;
   it adds no product dependency or public interface.
 - D39. Revise the code budget from 3,800 to 4,000 net lines after the seventh
-  implementation reached 3,872 net Python lines and 34 net Makefile lines
-  (3,906 total). Rationale: the increment is nested-quote fence context and the
+  implementation reached 3,909 net Python lines and 34 net Makefile lines
+  (3,943 total). Rationale: the increment is nested-quote fence context and the
   renderer test-support module required by the 400-line ceiling, plus their
   regressions; no new scope or product dependency was added. The task instructs
   that review findings are requirements and that work continues until merge,

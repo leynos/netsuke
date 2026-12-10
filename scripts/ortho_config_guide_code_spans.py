@@ -83,12 +83,13 @@ def _item_content(
     """Return the content at the active item and its fence indentation."""
     contexts = state.list_contexts
     _prune_lists(contexts, depth, line)
-    if contexts:
+    while contexts:
         quote_depth, indent = contexts[-1]
         _depth, after_outer = _split_quote(line, quote_depth)
         leading = len(after_outer) - len(after_outer.lstrip(" "))
-        if leading < indent:
-            contexts.pop()
+        if leading >= indent:
+            break
+        contexts.pop()
     if not contexts:
         return content, None
     quote_depth, indent = contexts[-1]

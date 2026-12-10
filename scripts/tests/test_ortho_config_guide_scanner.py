@@ -245,6 +245,24 @@ def test_link_scanner_reads_a_link_after_a_nested_list_fence() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- outer\n  - inner\n    text\n\n~~~\n[dev](developers-guide.md)\n~~~\n",
+        "- outer\n  - inner\n    text\n\n~~~\n[x](mystery.md)\n~~~\n",
+    ],
+)
+def test_link_scanner_ignores_a_fence_after_leaving_two_items(text: str) -> None:
+    """A top-level fence after leaving both items hides its link."""
+    assert link_targets(text) == [], "the top-level fence link was scanned"
+
+
+def test_link_scanner_reads_an_unknown_outer_item_link() -> None:
+    """An unknown link in the outer item remains a destination."""
+    text = "- outer\n  - inner\n    ~~~\n    code\n  [x](mystery.md)\n"
+    assert link_targets(text) == ["mystery.md"], "the outer-item link was hidden"
+
+
 def test_link_scanner_keeps_a_quoted_outer_list() -> None:
     """A nested quote inside a quoted list keeps the outer item."""
     text = (
