@@ -129,8 +129,8 @@ impl PublishState {
                     .running_record_incomplete(counters, output_complete)
                 {
                     Ok(record) => Some(record),
-                    Err(error) => {
-                        super::warn_stderr("record_publication", &error);
+                    Err(fallback_error) => {
+                        super::warn_stderr("running_record", &fallback_error);
                         None
                     }
                 }
