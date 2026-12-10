@@ -9883,21 +9883,29 @@ and the publisher, waits for the child, and builds the final record.
 
 - `artefacts` samples `deps` files and counts completion from each file's
   modification time relative to the run start. It returns an error on I/O
-  failure; the publisher maps that to an incomplete sample at one boundary.
-- `capture` assembles bounded lines, recognizes admission, lock, and
-  `Compiling` markers, and counts oversized lines.
+  failure; the scheduler and `run_observed` warn once and record an incomplete
+  sample rather than reading the failure as an absence.
+- `assemble` builds bounded lines and retains the diagnostic prefix.
+- `recognise` recognizes admission, lock, and `Compiling` markers and owns the
+  counters, including oversized lines.
+- `drain` reads one stream into its capture and the shared counters.
 - `config` gathers timing, paths, and the injected environment reader.
+- `evidence` assembles running and final records from counters and samples,
+  without I/O.
 - `failure` formats the retained output for a failed compile.
 - `heartbeat` writes a bounded, flushed stderr line every 60 s through the
   injected monotonic clock. The line names the current classification and the
   counters, and is emitted even when no record path is configured.
-- `publish` owns sampling orchestration, record construction, and atomic
-  persistence, including the temporary-name sequence, and returns every
-  publication error.
+- `persist` performs the atomic replacement, including the temporary-name
+  sequence, and returns every publication error.
+- `publish` orchestrates evidence assembly, sampling, and persistence; a
+  sampling failure propagates so the scheduler chooses the incomplete-sample
+  fallback.
 - `readers` owns the reader threads, the shared stream health, and the bounded
   EOF wait.
-- `record` defines the versioned schema and the observational classifier
-  only; persistence lives in `publish`.
+- `record` defines the versioned schema and the observational classifier;
+  sampling lives in `sampling` and persistence in `persist`.
+- `sampling` owns the fallible sampler and keeps its I/O error intact.
 - `schedule` owns the publication thread and decides that a running-record
   failure is a warning.
 - `summary` renders the line and writes it through a supplied writer, so a
