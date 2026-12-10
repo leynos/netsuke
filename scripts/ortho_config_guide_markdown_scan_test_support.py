@@ -77,11 +77,10 @@ def _prune_lists(contexts: list[ListContext], depth: int, line: str) -> None:
         contexts.pop()
 
 
-def _item_content(
-    state: _ScanState, depth: int, content: str, line: str
-) -> tuple[str, int | None]:
-    """Return the content at the active item and its fence indentation."""
-    contexts = state.list_contexts
+def _surviving_contexts(
+    contexts: list[ListContext], depth: int, line: str
+) -> list[ListContext]:
+    """Drop every context the line has left and return the survivors."""
     _prune_lists(contexts, depth, line)
     while contexts:
         quote_depth, indent = contexts[-1]
@@ -90,6 +89,13 @@ def _item_content(
         if leading >= indent:
             break
         contexts.pop()
+    return contexts
+
+
+def _relative_content(
+    content: str, contexts: list[ListContext], line: str
+) -> tuple[str, int | None]:
+    """Return the content at the innermost surviving item and its fence indent."""
     if not contexts:
         return content, None
     quote_depth, indent = contexts[-1]
@@ -97,6 +103,14 @@ def _item_content(
     item_content = after_outer[indent:]
     inner_depth, inner = _split_quote(item_content)
     return inner, indent if inner_depth == 0 else 0
+
+
+def _item_content(
+    state: _ScanState, depth: int, content: str, line: str
+) -> tuple[str, int | None]:
+    """Return the content at the active item and its fence indentation."""
+    contexts = _surviving_contexts(state.list_contexts, depth, line)
+    return _relative_content(content, contexts, line)
 
 
 def _strip_indent(content: str, indent: int) -> tuple[bool, str]:
@@ -288,7 +302,9 @@ def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
         return False
     if depth == quote_depth and _reaches_indent(line, quote_depth, indent):
         return False
-    return _is_prose(content)
+    survivors = _surviving_contexts(list(contexts), depth, line)
+    inner, _base = _relative_content(content, survivors, line)
+    return _is_prose(inner)
 
 
 def _scan_line(

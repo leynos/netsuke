@@ -116,6 +116,20 @@ UNCHANGED_CASES: tuple[tuple[str, str], ...] = (
         "> - item\n\n  ~~~\n  code\n[x](mystery.md)\n~~~\n",
     ),
     (
+        "outer-heading-nested-list-known",
+        (
+            "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"
+            "      code\n    [dev](developers-guide.md)\n      ~~~\n"
+        ),
+    ),
+    (
+        "outer-heading-nested-list-unknown",
+        (
+            "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"
+            "      code\n    [x](mystery.md)\n      ~~~\n"
+        ),
+    ),
+    (
         "lazy-nested-list-fence-known",
         (
             "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
