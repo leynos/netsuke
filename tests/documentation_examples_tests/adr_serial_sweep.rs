@@ -10,7 +10,7 @@ use super::adr_serial_sweep_output::{
     LATER_FILE, ONE_FILE, SHARED, SHARED_FILE, SerialPath, SweepOutput, TWO_FILE,
 };
 use super::*;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use tempfile::{TempDir, tempdir};
 
 /// The stable identifier of the sweep fence in the documentation style guide.
@@ -146,8 +146,8 @@ fn unique_fixture() -> Result<TempDir> {
     Ok(workspace)
 }
 
-/// Run the published sweep and return its standard output.
-fn sweep_stdout(repository: &Path) -> Result<String> {
+/// Run the published sweep and return its raw process output.
+fn run_sweep(repository: &Path) -> Result<Output> {
     let example = documented_example(SWEEP_ID)?;
     ensure!(
         example.language == "sh",
@@ -163,9 +163,14 @@ fn sweep_stdout(repository: &Path) -> Result<String> {
         .env_remove("ENV")
         .stdin(Stdio::null());
     isolate_git(&mut command);
-    let output = command
+    command
         .output()
-        .context("run the documented ADR serial sweep")?;
+        .context("run the documented ADR serial sweep")
+}
+
+/// Run the published sweep and return its standard output.
+fn sweep_stdout(repository: &Path) -> Result<String> {
+    let output = run_sweep(repository)?;
     ensure!(
         output.status.success(),
         "the documented sweep should succeed: {}",
@@ -299,6 +304,39 @@ fn documented_sweep_reports_no_collisions_for_unique_serials() -> Result<()> {
         output.text().contains("highest-visible\t0043\n"),
         "the highest visible serial should be 0043:\n{}",
         output.text()
+    );
+    Ok(())
+}
+
+/// A failing Git command aborts the sweep without allocation evidence.
+#[test]
+fn documented_sweep_fails_when_a_ref_cannot_be_listed() -> Result<()> {
+    let workspace = unique_fixture()?;
+    let root = workspace.path();
+    let broken_ref = root.join(".git/refs/remotes/origin/broken");
+    test_fs::create_dir_all(
+        broken_ref
+            .parent()
+            .context("broken ref should have a parent directory")?,
+    )
+    .context("create broken ref directory")?;
+    test_fs::write(&broken_ref, "0123456789012345678901234567890123456789\n")
+        .context("write broken ref")?;
+
+    let output = run_sweep(root)?;
+    ensure!(
+        !output.status.success(),
+        "a sweep over an unlistable ref should fail"
+    );
+    ensure!(
+        output.stdout.is_empty(),
+        "a failed sweep must not print allocation evidence: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    ensure!(
+        String::from_utf8_lossy(&output.stderr).contains("adr sweep: cannot list"),
+        "the sweep should name the failing Git command: {}",
+        String::from_utf8_lossy(&output.stderr)
     );
     Ok(())
 }

@@ -563,64 +563,98 @@ Run the following POSIX `sh` sweep from the repository root. It enumerates
 
 <!-- tested-example: adr-serial-sweep -->
 ```sh
-git for-each-ref --format='%(refname)%09%(symref)' refs/heads refs/remotes |
-while read -r ref symref; do
-  [ -z "$symref" ] || continue
-  git ls-tree -r --name-only "$ref" -- docs/adrs/ |
-  grep -E '^docs/adrs/adr-[0-9]{4}-[a-z0-9-]+\.md$' |
-  while IFS= read -r path; do
-    name=${path##*/}
-    serial=${name#adr-}
-    serial=${serial%%-*}
-    printf '%s\t%s\t%s\n' "$serial" "$path" "$ref"
-  done
-done |
-LC_ALL=C sort -k1,1n -k2,2 -k3,3 |
-awk -F '\t' '
-  BEGIN { highest = -1 }
-  function flush() {
-    if (row != "") {
-      print row
-      row = ""
+set -f
+LC_ALL=C
+export LC_ALL
+fail=0
+refs=$(git for-each-ref --format='%(refname)%09%(symref)' refs/heads refs/remotes) || {
+  printf 'adr sweep: cannot enumerate refs\n' >&2
+  fail=1
+}
+if [ "$fail" -eq 0 ]; then
+  rows=
+  while IFS='	' read -r ref symref; do
+    [ -n "$ref" ] || continue
+    [ -z "$symref" ] || continue
+    paths=$(git ls-tree -r --name-only "$ref" -- docs/adrs/) || {
+      printf 'adr sweep: cannot list %s\n' "$ref" >&2
+      fail=1
+      break
     }
-  }
-  {
-    key = $1 "\t" $2
-    if (key != previous) {
-      flush()
-      previous = key
-      paths[$1] = paths[$1] (paths[$1] == "" ? "" : " ") $2
-      pairs[$1]++
-      row = $1 "\t" $2 "\t" $3
-    } else {
-      row = row " " $3
-    }
-    value = $1
-    sub(/^0+/, "", value)
-    if (value == "") value = 0
-    if (value + 0 > highest) highest = value + 0
-  }
-  END {
-    flush()
-    for (number = 0; number <= highest; number++) {
-      serial = sprintf("%04d", number)
-      if (pairs[serial] > 1) {
-        printf "collision\t%s\t%s\n", serial, paths[serial]
+    matches=$(printf '%s\n' "$paths" | grep -E '^docs/adrs/adr-[0-9]{4}-[a-z0-9-]+\.md$')
+    status=$?
+    if [ "$status" -gt 1 ]; then
+      printf 'adr sweep: cannot filter paths for %s\n' "$ref" >&2
+      fail=1
+      break
+    fi
+    while IFS= read -r path; do
+      [ -n "$path" ] || continue
+      name=${path##*/}
+      serial=${name#adr-}
+      serial=${serial%%-*}
+      rows="$rows$serial	$path	$ref
+"
+    done <<EOF
+$matches
+EOF
+  done <<EOF
+$refs
+EOF
+fi
+if [ "$fail" -ne 0 ]; then
+  false
+else
+  printf '%s' "$rows" |
+  sort -k1,1n -k2,2 -k3,3 |
+  awk -F '\t' '
+    BEGIN { highest = -1 }
+    function flush() {
+      if (row != "") {
+        print row
+        row = ""
       }
     }
-    if (highest < 0) {
-      print "highest-visible\tnone"
-    } else {
-      printf "highest-visible\t%04d\n", highest
+    {
+      key = $1 "\t" $2
+      if (key != previous) {
+        flush()
+        previous = key
+        paths[$1] = paths[$1] (paths[$1] == "" ? "" : " ") $2
+        pairs[$1]++
+        row = $1 "\t" $2 "\t" $3
+      } else {
+        row = row " " $3
+      }
+      value = $1
+      sub(/^0+/, "", value)
+      if (value == "") value = 0
+      if (value + 0 > highest) highest = value + 0
     }
-  }
-'
+    END {
+      flush()
+      for (number = 0; number <= highest; number++) {
+        serial = sprintf("%04d", number)
+        if (pairs[serial] > 1) {
+          printf "collision\t%s\t%s\n", serial, paths[serial]
+        }
+      }
+      if (highest < 0) {
+        print "highest-visible\tnone"
+      } else {
+        printf "highest-visible\t%04d\n", highest
+      }
+    }
+  '
+fi
 ```
 
 Each output row names a serial, one path, and every ref holding that path. A
 `collision` row appears only when one serial has more than one distinct path.
 The final `highest-visible` row names the highest serial any ref contains. The
-sweep prints `highest-visible	none` when no ADR is visible.
+sweep prints `highest-visible	none` when no ADR is visible. It exits non-zero
+and prints nothing to standard output if a Git command fails, so partial
+allocation evidence is never mistaken for a complete sweep.
 
 The sweep is evidence, not proof. It sees only refs present in the local
 repository, so a branch, fork, or remote that has never been fetched is
