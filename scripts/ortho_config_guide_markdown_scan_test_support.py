@@ -77,16 +77,25 @@ def _prune_lists(contexts: list[ListContext], depth: int, line: str) -> None:
         contexts.pop()
 
 
-def _list_base(content: str, contexts: list[ListContext], depth: int, line: str) -> int:
-    """Return the item content start, dropping contexts the line leaves."""
+def _item_content(
+    state: _ScanState, depth: int, content: str, line: str
+) -> tuple[str, int | None]:
+    """Return the content at the active item and its fence indentation."""
+    contexts = state.list_contexts
     _prune_lists(contexts, depth, line)
-    content_leading = len(content) - len(content.lstrip(" "))
-    while contexts:
+    if contexts:
         quote_depth, indent = contexts[-1]
-        if quote_depth != depth or content_leading >= indent:
-            break
-        contexts.pop()
-    return contexts[-1][1] if contexts else 0
+        _depth, after_outer = _split_quote(line, quote_depth)
+        leading = len(after_outer) - len(after_outer.lstrip(" "))
+        if leading < indent:
+            contexts.pop()
+    if not contexts:
+        return content, None
+    quote_depth, indent = contexts[-1]
+    _depth, after_outer = _split_quote(line, quote_depth)
+    item_content = after_outer[indent:]
+    inner_depth, inner = _split_quote(item_content)
+    return inner, indent if inner_depth == 0 else 0
 
 
 def _strip_indent(content: str, indent: int) -> tuple[bool, str]:
@@ -224,11 +233,9 @@ def _push_item(contexts: list[ListContext], depth: int, indent: int) -> None:
         contexts.append((depth, indent))
 
 
-def _advance_item(
-    state: _ScanState, depth: int, base: int, marker: re.Match[str]
-) -> bool:
+def _advance_item(state: _ScanState, depth: int, marker: re.Match[str]) -> bool:
     """Record a list item; return whether its first line opens a fence."""
-    item_indent = base + marker.start("content")
+    item_indent = marker.start("content")
     _push_item(state.list_contexts, depth, item_indent)
     run = _fence_run(marker.group("content"))
     if run is not None:
@@ -240,19 +247,16 @@ def _advance(
     state: _ScanState, depth: int, content: str, line: str
 ) -> tuple[str, bool]:
     """Return the item-relative content and whether a fence opened."""
-    base = _list_base(content, state.list_contexts, depth, line)
-    remaining = content[base:]
-    marker = LIST_MARKER_PATTERN.match(remaining)
+    inner, fence_indent = _item_content(state, depth, content, line)
+    marker = LIST_MARKER_PATTERN.match(inner)
     if marker is not None and _marker_interrupts(
         marker, state.current_kind, state.current_depth, depth
     ):
-        return remaining, _advance_item(state, depth, base, marker)
-    run = _fence_run(remaining)
+        return inner, _advance_item(state, depth, marker)
+    run = _fence_run(inner)
     if run is not None:
-        contexts = state.list_contexts
-        list_indent = contexts[-1][1] if contexts else None
-        state.open_fence = (depth, list_indent, run)
-    return remaining, run is not None
+        state.open_fence = (depth, fence_indent, run)
+    return inner, run is not None
 
 
 def _is_lazy(state: _ScanState, content: str, depth: int) -> bool:

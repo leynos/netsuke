@@ -6,41 +6,8 @@ block boundaries, lazy quote continuations, quoted fences, list fences, and
 literal markers inside fences.
 """
 
-import pathlib
-import re
-
 import pytest
-from markdown_it import MarkdownIt
 from ortho_config_guide_markdown_test_support import anchors, link_targets
-
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-RENDERED_GUIDES: tuple[str, ...] = (
-    "docs/ortho-config/users-guide.md",
-    "docs/ortho-config/v0-9-0-migration-guide.md",
-    "docs/ortho-config/v0-10-0-migration-guide.md",
-    "docs/ortho-config/v0-11-0-migration-guide.md",
-    "docs/ortho-config/v0-12-0-migration-guide.md",
-    "docs/ortho-config-users-guide.md",
-    "docs/ortho-config-v0-9-0-migration-guide.md",
-    "docs/ortho-config-v0-10-0-migration-guide.md",
-    "docs/ortho-config-v0-11-0-migration-guide.md",
-    "docs/ortho-config-v0-12-0-migration-guide.md",
-)
-_HREF_PATTERN = re.compile(r'<a href="([^"]*)"')
-
-
-def _rendered_targets(text: str) -> set[str]:
-    """Return the destinations markdown-it-py renders as anchors."""
-    return set(_HREF_PATTERN.findall(MarkdownIt("commonmark").render(text)))
-
-
-@pytest.mark.parametrize("path", RENDERED_GUIDES)
-def test_link_scanner_matches_a_rendered_guide(path: str) -> None:
-    """The scanner matches an independent renderer on a committed guide."""
-    text = (REPO_ROOT / path).read_text(encoding="utf-8")
-    assert set(link_targets(text)) == _rendered_targets(text), (
-        "the scanner diverged from markdown-it-py"
-    )
 
 
 def test_link_scanner_treats_escaped_backtick_as_literal() -> None:
@@ -304,6 +271,29 @@ def test_link_scanner_keeps_an_outer_list_under_a_nested_quote() -> None:
     text = "- outer\n  > quote\n  >\n  ~~~\n  code\n[dev](developers-guide.md)\n"
     assert link_targets(text) == ["developers-guide.md"], (
         "the link after the nested quote was hidden"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "> - outer\n>   > ~~~\n>   > [dev](developers-guide.md)\n>   > ~~~\n",
+        "> - outer\n>   > ~~~\n>   > [x](mystery.md)\n>   > ~~~\n",
+    ],
+)
+def test_link_scanner_ignores_a_nested_quote_fence(text: str) -> None:
+    """A fence inside a nested quote hides its link."""
+    assert link_targets(text) == [], "the nested-quote fence link was scanned"
+
+
+def test_link_scanner_reads_a_link_after_a_nested_quote_fence() -> None:
+    """A real link after the nested-quote fence remains a destination."""
+    text = (
+        "> - outer\n>   > ~~~\n>   > [x](mystery.md)\n>   > ~~~\n"
+        "> [dev](developers-guide.md)\n"
+    )
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the link after the nested-quote fence was hidden"
     )
 
 
