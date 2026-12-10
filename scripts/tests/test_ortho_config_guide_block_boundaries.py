@@ -116,6 +116,20 @@ UNCHANGED_CASES: tuple[tuple[str, str], ...] = (
         "> - item\n\n  ~~~\n  code\n[x](mystery.md)\n~~~\n",
     ),
     (
+        "lazy-nested-list-fence-known",
+        (
+            "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
+            "    [dev](developers-guide.md)\n    ~~~\n"
+        ),
+    ),
+    (
+        "lazy-nested-list-fence-unknown",
+        (
+            "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
+            "    [x](mystery.md)\n    ~~~\n"
+        ),
+    ),
+    (
         "left-two-items-fence-known",
         "- outer\n  - inner\n    text\n\n~~~\n[dev](developers-guide.md)\n~~~\n",
     ),
@@ -225,6 +239,14 @@ REWRITTEN_CASES: tuple[tuple[str, str, int], ...] = (
         4,
     ),
     (
+        "lazy-nested-list-fence-then-outer-prose",
+        (
+            "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
+            "    [x](mystery.md)\n    ~~~\n  [dev](developers-guide.md)\n"
+        ),
+        7,
+    ),
+    (
         "nested-list-fence-then-outer-prose",
         "- outer\n  - inner\n    ~~~\n    code\n  [dev](developers-guide.md)\n",
         4,
@@ -274,6 +296,13 @@ UNKNOWN_CASES: tuple[tuple[str, str], ...] = (
     (
         "quoted-outer-list-unknown",
         "> - outer\n>   > quote\n>   >\n>   ~~~\n>   code\n> [x](mystery.md)\n",
+    ),
+    (
+        "lazy-nested-list-outer-prose-unknown",
+        (
+            "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
+            "    [x](mystery.md)\n    ~~~\n  [x](mystery.md)\n"
+        ),
     ),
     (
         "nested-list-outer-prose-unknown",

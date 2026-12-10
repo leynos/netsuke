@@ -262,18 +262,33 @@ def _advance(
     return inner, run is not None
 
 
-def _is_lazy(state: _ScanState, content: str, depth: int) -> bool:
-    """Return whether a shallower line continues an open paragraph."""
-    if state.current_kind not in {"paragraph", "list"}:
-        return False
-    contexts = state.list_contexts
-    if not contexts or depth >= contexts[-1][0]:
-        return False
+def _reaches_indent(line: str, quote_depth: int, indent: int) -> bool:
+    """Return whether the line's content after its quotes reaches ``indent``."""
+    _depth, after_outer = _split_quote(line, quote_depth)
+    leading = len(after_outer) - len(after_outer.lstrip(" "))
+    return leading >= indent
+
+
+def _is_prose(content: str) -> bool:
+    """Return whether the content is paragraph continuation text."""
     if _content_kind(content) == "leaf":
         return False
     if _fence_run(content) is not None:
         return False
     return LIST_MARKER_PATTERN.match(content) is None
+
+
+def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
+    """Return whether a line continues an open paragraph without its indent."""
+    contexts = state.list_contexts
+    if state.current_kind not in {"paragraph", "list"} or not contexts:
+        return False
+    quote_depth, indent = contexts[-1]
+    if depth > quote_depth:
+        return False
+    if depth == quote_depth and _reaches_indent(line, quote_depth, indent):
+        return False
+    return _is_prose(content)
 
 
 def _scan_line(
@@ -291,7 +306,7 @@ def _scan_line(
         _prune_lists(state.list_contexts, depth, line)
         _reset_scan(state, masked, block)
         return True
-    if _is_lazy(state, content, depth):
+    if _is_lazy(state, content, depth, line):
         kind, starts_new = _classify(
             content, state.current_kind, state.current_depth, depth
         )
