@@ -1,4 +1,16 @@
-"""Shared vocabulary for the toolchain data-flow contracts.
+"""Shared value types and constants for the toolchain data-flow contracts.
+
+``Violation`` names one defect and the workflow, job or step that owns it.
+``Rendered`` keeps a renderer's ``GITHUB_OUTPUT`` values separate from its
+``GITHUB_ENV`` values so a restore expression is checked against the scope it
+actually reads. ``RenderOptions`` carries per-request renderer overrides,
+``WindowsInputs`` the composite action's inputs, and ``RenderRequest`` one
+complete renderer execution. ``DefinitionShapeError`` reports a malformed
+workflow or action fixture as a setup error rather than a contract violation.
+
+The consumers are ``toolchain_renderers.py``, ``toolchain_data_flow.py``,
+``toolchain_restore_wiring.py``, ``toolchain_rendered_keys.py``,
+``toolchain_steps.py`` and the matching ``*_test.py`` modules.
 
 Run via ``make test-workflow-contracts``.
 """

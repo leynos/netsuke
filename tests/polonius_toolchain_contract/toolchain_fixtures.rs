@@ -135,6 +135,15 @@ pub const MULTILINE_STRING_IN_ARRAY: Option<&str> = Some(concat!(
     "]\n",
 ));
 
+/// A triple-quote sequence inside an ordinary quoted string, which is data.
+pub const TRIPLE_QUOTE_IN_STRING: Option<&str> = Some(concat!(
+    "[toolchain]\n",
+    "channel = \"nightly-2030-01-02\"\n",
+    "notes = [\n",
+    "  \"'''\",\n",
+    "]\n",
+));
+
 /// A dotted key, which this reader does not model.
 pub const DOTTED_KEY: Option<&str> = Some("[toolchain]\nchannel.value = \"nightly-2030-01-02\"\n");
 

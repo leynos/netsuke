@@ -31,7 +31,7 @@ use toolchain_fixtures::{
     DUPLICATE_TABLE, EMPTY, ESCAPED_QUOTE_COMMENT, LAST_VALID_DATE, MALFORMED_HEADER,
     MALFORMED_VALUE, MISSING, MONTH_OUT_OF_RANGE, MONTH_ZERO, MULTILINE_STRING,
     MULTILINE_STRING_IN_ARRAY, NO_TOOLCHAIN_TABLE, OTHER_KEYS, PLAIN, QUOTED_BRACKETS,
-    SINGLE_QUOTED, STABLE, TRAILING_TEXT, UNDATED_NIGHTLY, UNQUOTED,
+    SINGLE_QUOTED, STABLE, TRAILING_TEXT, TRIPLE_QUOTE_IN_STRING, UNDATED_NIGHTLY, UNQUOTED,
 };
 
 /// The resolver body read from its composite action.
@@ -136,6 +136,7 @@ pub(super) fn consumer_outputs(document: Option<&str>) -> Result<Vec<(&'static s
 #[case::crlf(CRLF)]
 #[case::channel_in_another_table(CHANNEL_IN_ANOTHER_TABLE)]
 #[case::quoted_brackets(QUOTED_BRACKETS)]
+#[case::triple_quote_in_string(TRIPLE_QUOTE_IN_STRING)]
 #[case::escaped_quote_comment(ESCAPED_QUOTE_COMMENT)]
 #[case::other_keys(OTHER_KEYS)]
 fn every_consumer_resolves_a_valid_document(#[case] document: &str) -> Result<()> {

@@ -109,6 +109,37 @@ bracket_delta() {
   printf '%s' "$delta"
 }
 
+# Detect a triple-quote delimiter outside ordinary quoted strings. A single-line
+# value such as `"'''"` is data, not a multiline string, and must not be
+# rejected; a delimiter outside quotes starts a string the subset cannot model.
+has_multiline_delimiter() {
+  local text=$1 char quote='' escaped=0 index
+  for ((index = 0; index < ${#text}; index++)); do
+    char=${text:index:1}
+    if [ "$escaped" -eq 1 ]; then
+      escaped=0
+      continue
+    fi
+    if [ -n "$quote" ]; then
+      if [ "$quote" = '"' ] && [ "$char" = "\\" ]; then
+        escaped=1
+        continue
+      fi
+      [ "$char" != "$quote" ] || quote=''
+      continue
+    fi
+    case $char in
+      '"' | "'")
+        if [ "${text:index:3}" = "$char$char$char" ]; then
+          return 0
+        fi
+        quote=$char
+        ;;
+    esac
+  done
+  return 1
+}
+
 # `-f` also rejects a directory or a device, which a reader pretending to parse
 # TOML must not accept.
 [ -f "$file" ] || fail "cannot read toolchain file: $file"
@@ -128,12 +159,12 @@ while IFS= read -r line || [ -n "$line" ]; do
   content=$(strip_comment "$line")
 
   # A multiline string can contain declarations and comment-looking text.
-  # The subset has no multiline strings, so refuse the delimiter before the
-  # array branch can treat a continuation line as ignorable data rather than
-  # tracking string state across lines.
-  case $content in
-    *'"""'* | *"'''"*) fail "multiline strings are not supported in $file" ;;
-  esac
+  # The subset has no multiline strings, so refuse a delimiter outside ordinary
+  # quotes before the array branch can treat a continuation line as ignorable
+  # data rather than tracking string state across lines.
+  if has_multiline_delimiter "$content"; then
+    fail "multiline strings are not supported in $file"
+  fi
 
   # While an array is open, continuation lines are data for a key the reader
   # ignores. Track only bracket depth; the strings inside are not inspected.
