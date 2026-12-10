@@ -201,6 +201,7 @@ TY_VERSION ?= 0.0.74
 # declare, so no single resolution could satisfy both.
 CYCLOPTS_VERSION ?= 4.25.3
 CUPRUM_VERSION ?= 0.1.0
+MARKDOWN_IT_VERSION ?= 4.2.0
 CI_SCRIPT_DEPS = --with cyclopts==$(CYCLOPTS_VERSION) --with cuprum==$(CUPRUM_VERSION)
 # Every Python source the repository owns. Ruff and Pylint resolve their own
 # configuration and exclusions from pyproject.toml, so these paths only bound
@@ -221,6 +222,7 @@ PYLINT_PYTHON ?= $(PYTHON_BASELINE)
 PYLINT_VERSION ?= 4.0.9
 PYLINT_TARGETS ?= $(PYTHON_SOURCES)
 PYLINT = $(UV_ENV) $(UV) tool run --managed-python --python $(PYLINT_PYTHON) \
+	--with 'markdown-it-py==$(MARKDOWN_IT_VERSION)' \
 	--from 'pylint==$(PYLINT_VERSION)' pylint --load-plugins=
 # The df12 house lints need CPython 3.14: they parse syntax PyPy's 3.11
 # runtime cannot, and the baseline-gated messages (R9112, C9112) key off the
@@ -526,6 +528,7 @@ test-linux-package-metadata: ## Test Linux package metadata reading and validati
 test-ci-scripts: ## Test the CI helper scripts under scripts/ci with pytest and cmd-mox
 	@PYTHONPATH=scripts/ci:scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
 		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with cmd-mox==0.2.0 --with hypothesis==6.151.9 \
+		--with 'markdown-it-py==$(MARKDOWN_IT_VERSION)' \
 		$(CI_SCRIPT_DEPS) \
 		python -m pytest $(PYTEST_XDIST_ARGS) -p cmd_mox.pytest_plugin \
 		scripts/tests/test_ci_archive.py \
@@ -912,6 +915,7 @@ typecheck-python: ## Typecheck the Python sources with ty
 		--from ty==$(TY_VERSION) --with pytest==9.0.2 --with pytest-cov==7.0.0 \
 		--with 'pyyaml>=6' --with 'hypothesis>=6' --with 'cmd-mox==0.2.0' \
 		--with 'cyclopts>=4.25.3,<5' --with 'cuprum>=0.1.0,<0.2.0' \
+		--with 'markdown-it-py==$(MARKDOWN_IT_VERSION)' \
 		ty check --python-version $(PYTHON_BASELINE) \
 		--extra-search-path scripts/ci --extra-search-path scripts \
 		--extra-search-path .github/scripts \

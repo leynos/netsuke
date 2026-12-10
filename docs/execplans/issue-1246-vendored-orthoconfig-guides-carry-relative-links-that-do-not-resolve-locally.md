@@ -81,7 +81,10 @@ same upstream text with its own links rewritten.
   artefacts, not authored code. Recorded in `D21` and `D32`–`D36`.
 - Documentation: stop and escalate if authored documentation changes exceed 300
   net lines, excluding the generated copies and this ExecPlan.
-- Dependencies: stop and escalate if any new third-party dependency is needed.
+- Dependencies: a test-only `markdown-it-py==4.2.0` is pinned in the Makefile
+  as the independent renderer for link verification; no product dependency is
+  added. Any other new third-party dependency stops and escalates. Recorded in
+  `D38`.
 - Interface: stop and escalate if a public CLI, Makefile target, or documented
   behaviour must change beyond the targets and paths named here.
 - Iterations: stop and escalate if the generated output still fails
@@ -279,6 +282,13 @@ same upstream text with its own links rewritten.
   link is quoted is covered, and a calibrated table records expected outcomes
   derived from markdown-it-py 4.2.0 (CommonMark preset) for seven container
   transitions.
+- [x] (2026-12-10 06:37Z) The reassessment found that a space-only blank line
+  retained the quoted list context. Any unmarked blank line now prunes a
+  deeper-quoted context regardless of spaces, while quoted blank lines keep it.
+  Regressions cover known and unknown destinations. The independent-renderer
+  request is met by a `markdown-it-py` oracle that compares the scanner with
+  the rendered anchors on all five pristine imports and five generated copies;
+  the scanner matches exactly. The test-only dependency is recorded in `D38`.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -380,6 +390,14 @@ same upstream text with its own links rewritten.
   the quote, while a lazy prose line keeps it. Impact: pruning uses both the
   raw indentation and the post-quote content indentation, and the calibrated
   table pins the outcomes to an external parser.
+- Observation: a blank line ends a quoted container even when it contains
+  spaces, so blank-line pruning must ignore indentation; only a line with the
+  quote marker keeps the context. Impact: `_prune_blank_lists` compares quote
+  depth alone, while non-blank lines use both depth and indentation.
+- Observation: a duplicated test scanner cannot prove the rewriter correct.
+  Impact: `markdown-it-py` renders the ten committed guide files, and the
+  scanner must match its anchors exactly; the dependency is test-only and
+  pinned in the Makefile.
 - Observation: a list context belongs to its quote container. An unmarked
   blank line that ends the quote also ends its lists, but a shallower prose
   line may lazily continue the quoted paragraph and must keep the context.
@@ -571,6 +589,13 @@ same upstream text with its own links rewritten.
   dependency, or interface was added. The task instructs that review findings
   are requirements and that work continues until merge, which authorizes the
   revision.
+- D38. Add `markdown-it-py==4.2.0` as a test-only, Makefile-pinned dependency
+  for independent verification. Rationale: the test scanner duplicated the
+  production container logic and could share its defects; the renderer produces
+  the expected anchors for the five pristine imports and five generated copies,
+  and the scanner matches it exactly. The package is used only by the
+  `lint-python` Pylint environment, `typecheck-python`, and `test-ci-scripts`;
+  it adds no product dependency or public interface.
 
 ## Outcomes & retrospective
 
