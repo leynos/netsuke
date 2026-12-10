@@ -193,6 +193,11 @@ REWRITTEN_CASES: tuple[tuple[str, str, int], ...] = (
         5,
     ),
     (
+        "nested-quote-outer-list-known",
+        "- outer\n  > quote\n  >\n  ~~~\n  code\n[dev](developers-guide.md)\n",
+        5,
+    ),
+    (
         "lazy-quoted-prose",
         (
             "> - item\nlazy continuation\n>\n>   ~~~\n>   code\n"
@@ -220,6 +225,10 @@ UNKNOWN_CASES: tuple[tuple[str, str], ...] = (
     (
         "second-ordered-item",
         "1. Unclosed `literal\n2. [x](mystery.md) `literal\n",
+    ),
+    (
+        "nested-quote-outer-list-unknown",
+        "- outer\n  > quote\n  >\n  ~~~\n  code\n[x](mystery.md)\n",
     ),
     (
         "lazy-list",

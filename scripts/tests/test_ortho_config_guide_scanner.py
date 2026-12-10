@@ -299,6 +299,14 @@ def test_link_scanner_ends_a_quoted_list_on_a_space_only_blank() -> None:
     assert link_targets(text) == [], "the fenced link was scanned"
 
 
+def test_link_scanner_keeps_an_outer_list_under_a_nested_quote() -> None:
+    """A nested quote's blank line does not drop the outer list."""
+    text = "- outer\n  > quote\n  >\n  ~~~\n  code\n[dev](developers-guide.md)\n"
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the link after the nested quote was hidden"
+    )
+
+
 def test_link_scanner_keeps_the_lazy_quoted_list_context() -> None:
     """A quoted lazy line keeps the item's fence and quoted prose link."""
     text = (

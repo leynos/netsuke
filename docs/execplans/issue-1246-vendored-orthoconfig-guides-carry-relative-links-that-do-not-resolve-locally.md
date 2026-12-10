@@ -58,9 +58,10 @@ same upstream text with its own links rewritten.
 - Generated Markdown must pass `make check-fmt`, `make markdownlint`,
   `make spelling`, and the Python gates without changing the imports.
 - The new Python follows the repository's Python 3.14, Ruff, Pylint,
-  Interrogate, ty, and pytest conventions. No third-party Python dependency is
-  added; tests use pytest only. Generation invokes the repository-pinned
-  `mdtablefix` 0.6.0 or later, which `make check-fmt` already requires.
+  Interrogate, ty, and pytest conventions. Tests use pytest, plus the pinned,
+  test-only `markdown-it-py==4.2.0` renderer authorized by `D38`; no product
+  dependency is added. Generation invokes the repository-pinned `mdtablefix`
+  0.6.0 or later, which `make check-fmt` already requires.
 - Completed execplans and archived roadmaps are historical documents and are
   not retroactively rewritten.
 
@@ -289,6 +290,12 @@ same upstream text with its own links rewritten.
   request is met by a `markdown-it-py` oracle that compares the scanner with
   the rendered anchors on all five pristine imports and five generated copies;
   the scanner matches exactly. The test-only dependency is recorded in `D38`.
+- [x] (2026-12-10 07:43Z) The reassessment found that a blank line inside a
+  nested quote dropped the outer list context. Scope is now directional: a
+  shallower line always ends the quote, while a deeper quoted blank line keeps
+  the outer list only when the raw line reaches the item indent. Known and
+  unknown regressions cover the nested-quote fence and the link after it. The
+  Constraints section now records the test-only renderer dependency.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -384,12 +391,12 @@ same upstream text with its own links rewritten.
   the items whose indentation the line no longer reaches. Impact: an open fence
   records the innermost surviving item's indent, and a line at column zero ends
   both the item and its fence.
-- Observation: container scope is two-dimensional: quote depth and
-  indentation. A context owns a line when the quote depth matches, or when the
-  raw line is indented into the item (a nested quote). A shallower marker ends
-  the quote, while a lazy prose line keeps it. Impact: pruning uses both the
-  raw indentation and the post-quote content indentation, and the calibrated
-  table pins the outcomes to an external parser.
+- Observation: container scope is directional. A context owns a line at the
+  same quote depth, or at a deeper depth only when the raw line is indented
+  into the item (a nested quote); a shallower line always ends the quote, even
+  when it contains spaces. A lazy prose line is the exception that keeps the
+  context. Impact: pruning compares depth direction first and indentation
+  second, and the calibrated table pins the outcomes to an external parser.
 - Observation: a blank line ends a quoted container even when it contains
   spaces, so blank-line pruning must ignore indentation; only a line with the
   quote marker keeps the context. Impact: `_prune_blank_lists` compares quote
