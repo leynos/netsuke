@@ -3016,9 +3016,10 @@ runs on `ubuntu-latest` outright and has no arm to pin.
 `main` as well, and so test `github.event_name == 'push'` first
 (`PUSH_HOSTED_GUARD` in `fork_fallback.py`). Neither writes a cache, so nothing
 a pull request restores depends on the pool, and nobody waits on a post-merge
-run (#1264). `build-test`, `kani-smoke` and `mutation-selection` stay on
-Ubicloud for a push, because each compiles Rust and so writes the sccache that
-pull requests restore.
+run (#1264). `build-test` and `mutation-selection` stay on Ubicloud for a push,
+because each compiles Rust and so writes the sccache that pull requests restore;
+`kani-smoke` stays because, with sccache off, the push publishes the Kani
+generation that pull requests restore.
 
 The fork arm is pinned per lane rather than shared, and `FORK_FALLBACK_RUNNERS`
 in `tests/workflow_contracts/fork_fallback.py` records which label each takes.
