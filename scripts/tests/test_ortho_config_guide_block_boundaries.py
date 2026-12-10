@@ -116,6 +116,14 @@ UNCHANGED_CASES: tuple[tuple[str, str], ...] = (
         "> - item\n\n  ~~~\n  code\n[x](mystery.md)\n~~~\n",
     ),
     (
+        "nested-list-fence-known",
+        "- outer\n  - inner\n    ~~~\n    [dev](developers-guide.md)\n    ~~~\n",
+    ),
+    (
+        "nested-list-fence-unknown",
+        "- outer\n  - inner\n    ~~~\n    [x](mystery.md)\n    ~~~\n",
+    ),
+    (
         "nested-quote-fence-known",
         "> - outer\n>   > ~~~\n>   > [dev](developers-guide.md)\n>   > ~~~\n",
     ),
@@ -206,6 +214,11 @@ REWRITTEN_CASES: tuple[tuple[str, str, int], ...] = (
             "> - outer\n>   > ~~~\n>   > [x](mystery.md)\n>   > ~~~\n"
             "> [dev](developers-guide.md)\n"
         ),
+        4,
+    ),
+    (
+        "nested-list-fence-then-outer-prose",
+        "- outer\n  - inner\n    ~~~\n    code\n  [dev](developers-guide.md)\n",
         4,
     ),
     (

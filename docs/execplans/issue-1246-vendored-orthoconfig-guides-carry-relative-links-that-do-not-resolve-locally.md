@@ -311,6 +311,14 @@ same upstream text with its own links rewritten.
   the real link after it. The renderer oracle moved to its own test module to
   keep the scanner tests under 400 lines; the budget is revised to 4,000 in
   `D39`.
+- [x] (2026-12-10 10:29Z) The reassessment found that two nested list items
+  recorded the same relative indent, so an inner fence retained the outer
+  item's indent and treated the outer item's prose link as code. New items now
+  accumulate the parent indent at the same quote depth. Known and unknown
+  regressions cover the inner fence and the outer-item link, and the calibrated
+  table gains the nested-list and nested-quote cases. The retrospective's
+  revision count is corrected to seven, and the calibration moved to the
+  renderer test module to keep the scanner tests under 400 lines.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -413,6 +421,11 @@ same upstream text with its own links rewritten.
   is the exception that keeps the context. Impact: pruning compares depth
   direction first and quote-relative indentation second, and the calibrated
   table pins the outcomes to an external parser.
+- Observation: nested item indents accumulate. A marker found inside the
+  active item's content starts at the parent indent plus its own offset, and
+  the same accumulated value is the fence indent at that quote depth. Impact:
+  two nested `-` items no longer collapse to the same indent, so a fence in the
+  inner item ends when a line returns to the outer item.
 - Observation: a blank line ends a quoted container even when it contains
   spaces, but a blank line inside a deeper quote can still belong to an outer
   list item. Impact: blank and non-blank lines share one directional scope
@@ -622,8 +635,8 @@ same upstream text with its own links rewritten.
   `lint-python` Pylint environment, `typecheck-python`, and `test-ci-scripts`;
   it adds no product dependency or public interface.
 - D39. Revise the code budget from 3,800 to 4,000 net lines after the seventh
-  implementation reached 3,817 net Python lines and 34 net Makefile lines
-  (3,851 total). Rationale: the increment is nested-quote fence context and the
+  implementation reached 3,872 net Python lines and 34 net Makefile lines
+  (3,906 total). Rationale: the increment is nested-quote fence context and the
   renderer test-support module required by the 400-line ceiling, plus their
   regressions; no new scope or product dependency was added. The task instructs
   that review findings are requirements and that work continues until merge,
@@ -647,7 +660,7 @@ unknown-destination regressions in `scripts/tests/test_ortho_config_guide_*.py`.
 Lessons: a line-oriented scanner is only as good as its block model. Derive
 boundaries from CommonMark's container rules rather than blank lines alone, and
 keep the test oracle independent of the generator. The code budget was revised
-six times (`D21`, `D32`–`D36`) because review-driven correctness, not scope
+seven times (`D21`, `D32`–`D39`) because review-driven correctness, not scope
 growth, added lines.
 
 Residual limitations: no formal proofs; formatted-byte identity across

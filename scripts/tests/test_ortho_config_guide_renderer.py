@@ -41,3 +41,93 @@ def test_link_scanner_matches_a_rendered_guide(path: str) -> None:
     assert set(link_targets(text)) == _rendered_targets(text), (
         "the scanner diverged from markdown-it-py"
     )
+
+
+# Outcomes calibrated with markdown-it-py 4.2.0 using its CommonMark preset on
+# 2026-12-10. A destination is listed only when the renderer produced an anchor,
+# never when the same text rendered as inline or fenced code.
+CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (
+        "nested-list-fence",
+        "- outer\n  - inner\n    ~~~\n    [dev](developers-guide.md)\n    ~~~\n",
+        (),
+    ),
+    (
+        "nested-list-fence-then-outer-prose",
+        "- outer\n  - inner\n    ~~~\n    code\n  [dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "nested-quote-fence",
+        (
+            "> - outer\n>   > ~~~\n>   > [x](mystery.md)\n>   > ~~~\n"
+            "> [dev](developers-guide.md)\n"
+        ),
+        ("developers-guide.md",),
+    ),
+    (
+        "lazy-quoted-prose",
+        (
+            "> - item\nlazy continuation\n>\n>   ~~~\n>   code\n"
+            "> [dev](developers-guide.md)\n"
+        ),
+        ("developers-guide.md",),
+    ),
+    (
+        "shallower-ordered-marker",
+        "> - item\n2. prose\n>   ~~~\n>   code\n> [x](mystery.md)\n> ~~~\n",
+        (),
+    ),
+    (
+        "space-only-blank-ends-quote",
+        "> - item\n  \n  ~~~\n  code\n[x](mystery.md)\n~~~\n",
+        (),
+    ),
+    (
+        "unmarked-blank-ends-quote",
+        "> - item\n\n  ~~~\n  code\n[x](mystery.md)\n~~~\n",
+        (),
+    ),
+    (
+        "nested-outer-fence",
+        (
+            "- outer\n  - inner\n    text\n\n  ~~~\n  [x](mystery.md)\n"
+            "[dev](developers-guide.md)\n"
+        ),
+        ("developers-guide.md",),
+    ),
+    (
+        "quoted-list-fence",
+        "> - ~~~\n>   [dev](developers-guide.md)\n>   ~~~\n",
+        (),
+    ),
+    (
+        "deferred-list-fence",
+        "- item\n\n    ~~~\n    [x](mystery.md)\n    ~~~\n",
+        (),
+    ),
+    (
+        "lazy-unquoted-link",
+        (
+            "> - item\nlazy continuation\n>\n>   ~~~\n>   code\n"
+            "[dev](developers-guide.md)\n"
+        ),
+        ("developers-guide.md",),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(text, expected, id=case)
+        for case, text, expected in CALIBRATED_CASES
+    ],
+)
+def test_link_scanner_matches_calibrated_parser(
+    text: str, expected: tuple[str, ...]
+) -> None:
+    """Container transitions match the independent renderer's anchors."""
+    assert tuple(link_targets(text)) == expected, (
+        "the scanner diverged from the calibrated parser"
+    )
