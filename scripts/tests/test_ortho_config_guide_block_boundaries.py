@@ -304,6 +304,37 @@ def test_non_interrupting_ordered_fence_marker_is_prose() -> None:
     assert changed == {2}, "only the link line should change"
 
 
+def test_outer_list_fence_survives_leaving_an_inner_item() -> None:
+    """A line that leaves an inner item stays in the outer item's fence."""
+    text = (
+        "- outer\n  - inner\n    text\n\n  ~~~\n  [dev](developers-guide.md)\n  ~~~\n"
+    )
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the outer list fence was rewritten"
+    assert not changed, "an outer list fence line was marked as changed"
+
+
+def test_outer_list_fence_hides_an_unknown_destination() -> None:
+    """An unknown link in the outer item's fence is not diagnosed."""
+    text = "- outer\n  - inner\n    text\n\n  ~~~\n  [x](mystery.md)\n  ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the outer list fence was rewritten"
+    assert not changed, "an outer list fence line was marked as changed"
+
+
+def test_link_after_outer_list_fence_is_rewritten() -> None:
+    """A line that leaves every item ends the outer fence."""
+    text = (
+        "- outer\n  - inner\n    text\n\n  ~~~\n  [x](mystery.md)\n  ~~~\n"
+        "[dev](developers-guide.md)\n"
+    )
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the link after the outer list fence was hidden"
+    )
+    assert changed == {7}, "only the prose line should change"
+
+
 def test_unquoted_line_ends_a_quoted_fence() -> None:
     """A line outside the quote is not part of its fence."""
     text = "> ~~~\n[dev](developers-guide.md)\n"

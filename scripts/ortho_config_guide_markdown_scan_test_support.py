@@ -166,14 +166,12 @@ def _split_quote(line: str, limit: int | None = None) -> tuple[int, str]:
 type OpenFence = tuple[int, int | None, str]
 
 
-def _list_base(content: str, list_indent: int | None) -> tuple[int, int | None]:
-    """Return the item content start and the list indent that still applies."""
-    if list_indent is None:
-        return 0, None
+def _list_base(content: str, list_indents: list[int]) -> int:
+    """Return the item content start, dropping items the line leaves."""
     leading = len(content) - len(content.lstrip(" "))
-    if leading < list_indent:
-        return 0, None
-    return list_indent, list_indent
+    while list_indents and leading < list_indents[-1]:
+        list_indents.pop()
+    return list_indents[-1] if list_indents else 0
 
 
 def _strip_indent(content: str, indent: int) -> tuple[bool, str]:
@@ -271,7 +269,7 @@ class _ScanState:
     """Track the open containers and block kind while scanning lines."""
 
     open_fence: OpenFence | None = None
-    list_indent: int | None = None
+    list_indents: list[int] = dataclasses.field(default_factory=list)
     current_kind: str | None = None
     current_depth: int = 0
     index: int = 0
@@ -298,26 +296,33 @@ def _fence_line(state: _ScanState, line: str) -> bool:
     return True
 
 
+def _advance_item(
+    state: _ScanState, depth: int, base: int, marker: re.Match[str]
+) -> bool:
+    """Record a list item; return whether its first line opens a fence."""
+    item_indent = base + marker.start("content")
+    if not state.list_indents or item_indent > state.list_indents[-1]:
+        state.list_indents.append(item_indent)
+    run = _fence_run(marker.group("content"))
+    if run is not None:
+        state.open_fence = (depth, item_indent, run)
+    return run is not None
+
+
 def _advance(state: _ScanState, depth: int, content: str) -> tuple[str, bool]:
     """Return the item-relative content and whether a fence opened."""
-    base, state.list_indent = _list_base(content, state.list_indent)
+    base = _list_base(content, state.list_indents)
     remaining = content[base:]
     marker = LIST_MARKER_PATTERN.match(remaining)
     if marker is not None and _marker_interrupts(
         marker, state.current_kind, state.current_depth, depth
     ):
-        item_indent = base + marker.start("content")
-        run = _fence_run(marker.group("content"))
-        state.list_indent = item_indent
-        if run is not None:
-            state.open_fence = (depth, item_indent, run)
-            return remaining, True
-        return remaining, False
+        return remaining, _advance_item(state, depth, base, marker)
     run = _fence_run(remaining)
     if run is not None:
-        state.open_fence = (depth, state.list_indent, run)
-        return remaining, True
-    return remaining, False
+        list_indent = state.list_indents[-1] if state.list_indents else None
+        state.open_fence = (depth, list_indent, run)
+    return remaining, run is not None
 
 
 def _scan_line(
