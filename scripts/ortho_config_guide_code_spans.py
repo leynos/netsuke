@@ -239,6 +239,23 @@ def _advance(state: _ScanState, depth: int, content: str) -> tuple[str, bool]:
     return remaining, run is not None
 
 
+def _is_lazy(state: _ScanState, content: str, depth: int) -> bool:
+    """Return whether a shallower line continues an open paragraph."""
+    if state.current_kind not in {"paragraph", "list"}:
+        return False
+    contexts = state.list_contexts
+    if not contexts or depth >= contexts[-1][0]:
+        return False
+    if _content_kind(content) == "leaf":
+        return False
+    if _fence_run(content) is not None:
+        return False
+    marker = LIST_MARKER_PATTERN.match(content)
+    if marker is None:
+        return True
+    return marker.group("bullet") is None and marker.group("number") != "1"
+
+
 def _scan_line(
     state: _ScanState,
     masked: list[str],
@@ -250,10 +267,21 @@ def _scan_line(
         _reset_scan(state, masked, block)
         return True
     depth, content = _split_quote(line)
-    _prune_lists(state.list_contexts, depth)
     if not content.strip():
+        _prune_lists(state.list_contexts, depth)
         _reset_scan(state, masked, block)
         return True
+    if _is_lazy(state, content, depth):
+        kind, starts_new = _classify(
+            content, state.current_kind, state.current_depth, depth
+        )
+        if starts_new:
+            flush_span_block(masked, block)
+            state.current_kind = kind
+            state.current_depth = depth
+        block.append((state.index, line))
+        return False
+    _prune_lists(state.list_contexts, depth)
     remaining, opened = _advance(state, depth, content)
     if opened:
         _reset_scan(state, masked, block)

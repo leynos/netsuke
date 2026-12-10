@@ -66,10 +66,12 @@ same upstream text with its own links rewritten.
 
 ## Tolerances (exception triggers)
 
-- Files: revised from 12 to 20 non-ExecPlan files, excluding the five generated
+- Files: revised from 20 to 24 non-ExecPlan files, excluding the generated
   copies. The first implementation reached 15 files; the extra modules are the
-  extracted model, the CodeScene-driven helper splits, and two test modules
-  required by the 400-line ceiling. Recorded in `D21`.
+  extracted model, the CodeScene-driven helper splits, and the scanner and
+  masking test-support modules required by the 400-line ceiling. The provider
+  counted 22 files at head `94a7e09a6`, and the local diff counts 20. Recorded
+  in `D21` and `D37`.
 - Code: revised from 3,600 to 3,800 net lines, counting the generator, tests,
   and Makefile recipe logic. The first implementation reached 1,976 net lines,
   the second 2,848, the third 3,098, the fourth 3,241, the fifth 3,485, and the
@@ -263,6 +265,13 @@ same upstream text with its own links rewritten.
   when the quote ends; the exact unclosed outer-fence example is covered. The
   code-span masking helpers moved to their own modules to keep every file under
   400 lines; the budget is revised to 3,800 in `D36`.
+- [x] (2026-12-10 04:57Z) The reassessment found that a lazy continuation line
+  pruned a quoted list context too early. A shallower prose line now continues
+  the open paragraph and keeps its list and quote context, while an unmarked
+  blank line still ends the quote. Regressions cover the lazy line with a known
+  and an unknown destination. The hosted CodeScene gate had flagged duplication
+  in the block-boundary tests; they are now named parameterized tables with
+  shared assertions, scoring 10.00. The file budget is revised to 24 in `D37`.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -358,11 +367,12 @@ same upstream text with its own links rewritten.
   the items whose indentation the line no longer reaches. Impact: an open fence
   records the innermost surviving item's indent, and a line at column zero ends
   both the item and its fence.
-- Observation: a list context belongs to its quote container. A blank line
-  that ends the quote also ends its lists, while a blank line inside the quote
-  keeps them. Impact: each context carries its quote depth and is pruned when a
-  line reaches a shallower depth, so a later top-level fence cannot inherit a
-  quoted item's indentation.
+- Observation: a list context belongs to its quote container. An unmarked
+  blank line that ends the quote also ends its lists, but a shallower prose
+  line may lazily continue the quoted paragraph and must keep the context.
+  Impact: pruning happens only after the line is shown not to be a lazy
+  continuation, so a later top-level fence cannot inherit a quoted item's
+  indentation and a lazy line neither loses nor splits the item.
 - Observation: fences are containers too. A fence inside a block quote starts
   only after the quote markers are stripped, and an open fence belongs to its
   quote depth and, inside a list item, to that item's content indentation. A
@@ -541,6 +551,13 @@ same upstream text with its own links rewritten.
   regressions; no new scope, dependency, or interface was added. The task
   instructs that review findings are requirements and that work continues until
   merge, which authorizes the revision.
+- D37. Revise the file budget from 20 to 24 non-ExecPlan files after the
+  provider counted 22 at head `94a7e09a6` (the local diff counts 20, excluding
+  the ExecPlan and generated copies). The additional files are the masking and
+  scanner test-support modules required by the 400-line ceiling. No new scope,
+  dependency, or interface was added. The task instructs that review findings
+  are requirements and that work continues until merge, which authorizes the
+  revision.
 
 ## Outcomes & retrospective
 
