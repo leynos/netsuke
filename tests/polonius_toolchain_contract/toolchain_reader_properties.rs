@@ -36,13 +36,18 @@ fn generated_document(month: u32, day: u32, extras: &[u8]) -> String {
         format!("channel = \"nightly-2030-{month:02}-{day:02}\""),
     ];
     let mut seen = [false; EXTRAS.len()];
-    for index in extras {
-        let index = usize::from(*index) % EXTRAS.len();
-        if !seen[index] {
-            seen[index] = true;
-            lines.push(EXTRAS[index].to_owned());
+    for raw in extras {
+        if let Some(flag) = seen.get_mut(usize::from(*raw)) {
+            *flag = true;
         }
     }
+    lines.extend(
+        EXTRAS
+            .iter()
+            .zip(seen)
+            .filter(|(_, selected)| *selected)
+            .map(|(extra, _)| (*extra).to_owned()),
+    );
     lines.push(String::new());
     lines.join("\n")
 }
@@ -114,8 +119,11 @@ proptest! {
             .expect("run the resolver over a generated document");
         let outputs = consumer_outputs(Some(&document))
             .expect("run the two directory-based consumers");
-        let reader_ok = outputs[0].1.status.success();
-        let pinned_ok = outputs[1].1.status.success();
+        let [reader, pinned] = outputs.as_slice() else {
+            panic!("consumer_outputs should return the reader and pinned_toolchain");
+        };
+        let reader_ok = reader.1.status.success();
+        let pinned_ok = pinned.1.status.success();
         assert_eq!(
             resolver_ok, reader_ok,
             "resolver and reader disagree on `{document}` (exported `{exported}`)"

@@ -78,9 +78,10 @@ impl DocCoverageHarness {
     fn ensure_toolchain(&self, expected: &str) -> Result<()> {
         let arguments = self.uv_arguments()?;
         ensure!(
-            arguments
-                .windows(2)
-                .any(|pair| pair[0] == "--toolchain" && pair[1] == expected),
+            arguments.windows(2).any(|pair| match pair {
+                [flag, value] => flag.as_str() == "--toolchain" && value.as_str() == expected,
+                _ => false,
+            }),
             "the recipe should pass --toolchain {expected:?}, got {arguments:?}"
         );
         Ok(())

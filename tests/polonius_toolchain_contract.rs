@@ -19,6 +19,8 @@ mod makefile;
 pub mod shared_actions;
 #[path = "polonius_toolchain_contract/toolchain_reader.rs"]
 mod toolchain_reader;
+/// The property module imports the Unix-only reader test module.
+#[cfg(unix)]
 #[path = "polonius_toolchain_contract/toolchain_reader_properties.rs"]
 mod toolchain_reader_properties;
 #[path = "polonius_toolchain_contract/toolchain_wiring.rs"]
