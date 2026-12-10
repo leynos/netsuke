@@ -349,7 +349,7 @@ proptest: check-build-tools ## Run the property-test suites alone
 	$(GATE_RUSTFLAGS) $(CARGO) nextest run --workspace --all-targets --all-features --no-tests fail -E '$(PROPTEST_FILTER)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
 
 test-documentation-contracts: check-build-tools ## Validate marked documentation examples and semantic contracts
-	$(GATE_RUSTFLAGS) $(CARGO) nextest run --test documentation_examples_loader_tests --test documentation_examples_tests --all-features --no-tests fail -E 'test(malformed_documented_examples_are_rejected) | test(every_documented_fence_has_a_known_unique_identifier) | test(help_targets_edges_example_matches_live_schema) | test(release_wix_extension)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
+	$(GATE_RUSTFLAGS) $(CARGO) nextest run --test documentation_examples_loader_tests --test documentation_examples_tests --all-features --no-tests fail -E 'test(malformed_documented_examples_are_rejected) | test(every_documented_fence_has_a_known_unique_identifier) | test(adr_serial_sweep) | test(help_targets_edges_example_matches_live_schema) | test(release_wix_extension)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
 
 # The file-reading filters share one symlink and file-type boundary, so its
 # tests are selected as one set: a policy enforced on only some entry points

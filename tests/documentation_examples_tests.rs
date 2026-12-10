@@ -5,6 +5,11 @@ mod documentation_examples;
 #[path = "documentation_examples/assertions.rs"]
 mod documentation_example_assertions;
 
+// The sweep is POSIX sh, and its fixture runs `sh` and `git`.
+#[cfg(unix)]
+#[path = "documentation_examples_tests/adr_serial_sweep.rs"]
+mod adr_serial_sweep;
+
 #[path = "documentation_examples_tests/cli_examples.rs"]
 mod cli_examples;
 
@@ -31,6 +36,7 @@ use test_support::fs as test_fs;
 use test_support::netsuke::{NetsukeRun, run_netsuke_in, run_netsuke_in_with_env};
 
 const EXPECTED_EXAMPLE_IDS: &[&str] = &[
+    "adr-serial-sweep",
     "devguide-clock-snippet",
     "devguide-env-reader-snippet",
     "devguide-ninja-request-snippet",
