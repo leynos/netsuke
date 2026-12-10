@@ -177,6 +177,17 @@ def test_link_scanner_reads_a_link_after_an_unclosed_outer_list_fence() -> None:
     )
 
 
+def test_link_scanner_keeps_a_lazy_quoted_list_context() -> None:
+    """A lazy line does not end a quoted list item's fence."""
+    text = (
+        "> - item\nlazy continuation\n>\n>   ~~~\n>   code\n"
+        "[dev](developers-guide.md)\n"
+    )
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the link after the lazy list context was hidden"
+    )
+
+
 def test_link_scanner_reads_a_link_after_a_list_fence() -> None:
     """A closing list fence is not mistaken for a new opener."""
     text = "- ~~~\n  [x](mystery.md)\n  ~~~\n[dev](developers-guide.md)\n"
