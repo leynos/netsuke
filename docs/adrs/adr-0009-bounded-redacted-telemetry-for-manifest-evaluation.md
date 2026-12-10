@@ -295,9 +295,9 @@ differs from the active state's `id`
 `make_macro_fn` renders the called macro's defining template into a fresh
 captured state, so a `caller` value created by the outer render belongs to a
 different state and fails that check when the invoked macro evaluates
-`caller()`. A plain call is unaffected only when it does not pass a state-bound
-macro value; forwarding one, such as a `caller` macro value, lets the callee
-invoke it in the fresh state and fail the same check.
+`caller()`. A plain call is unaffected when it passes no state-bound macro
+value. Passing one, such as a `caller` macro value, is safe only if the callee
+does not invoke it; invoking it from the fresh state fails the same check.
 
 The rejected alternative at lines 136–140 assumes the metrics can answer
 whether a render's macro imports ran or fell back to compiled-expression
