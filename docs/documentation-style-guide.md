@@ -541,6 +541,161 @@ Name ADR files using the pattern `adrs/adr-nnnn-title-slug.md`, relative to the
   number)" under its title, and update every inbound link, including
   number-only references.
 
+The sweep and tie-break that decide "first appearance" are in
+[ADR serial procedure](#allocating-and-renumbering-adr-serials).
+
+### Allocating and renumbering ADR serials
+
+An ADR serial is a namespace every open branch draws from. Writing the file
+does not reserve the serial: every ref that contains the path holds it. Before
+allocating a serial, after every rebase, and immediately before publication,
+sweep every local and remote-tracking ref. A sweep over stale refs is invalid,
+so refresh them first:
+
+```sh
+git fetch --all --prune
+```
+
+Run the following POSIX `sh` sweep from the repository root. It enumerates
+`refs/heads/` and `refs/remotes/`, skips symbolic refs such as
+`refs/remotes/origin/HEAD`, and retains only paths matching
+`^docs/adrs/adr-[0-9]{4}-[a-z0-9-]+\.md$`:
+
+<!-- tested-example: adr-serial-sweep -->
+```sh
+git for-each-ref --format='%(refname)%09%(symref)' refs/heads refs/remotes |
+while read -r ref symref; do
+  [ -z "$symref" ] || continue
+  git ls-tree -r --name-only "$ref" -- docs/adrs/ |
+  grep -E '^docs/adrs/adr-[0-9]{4}-[a-z0-9-]+\.md$' |
+  while IFS= read -r path; do
+    name=${path##*/}
+    serial=${name#adr-}
+    serial=${serial%%-*}
+    printf '%s\t%s\t%s\n' "$serial" "$path" "$ref"
+  done
+done |
+LC_ALL=C sort -k1,1n -k2,2 -k3,3 |
+awk -F '\t' '
+  BEGIN { highest = -1 }
+  function flush() {
+    if (row != "") {
+      print row
+      row = ""
+    }
+  }
+  {
+    key = $1 "\t" $2
+    if (key != previous) {
+      flush()
+      previous = key
+      paths[$1] = paths[$1] (paths[$1] == "" ? "" : " ") $2
+      pairs[$1]++
+      row = $1 "\t" $2 "\t" $3
+    } else {
+      row = row " " $3
+    }
+    value = $1
+    sub(/^0+/, "", value)
+    if (value == "") value = 0
+    if (value + 0 > highest) highest = value + 0
+  }
+  END {
+    flush()
+    for (number = 0; number <= highest; number++) {
+      serial = sprintf("%04d", number)
+      if (pairs[serial] > 1) {
+        printf "collision\t%s\t%s\n", serial, paths[serial]
+      }
+    }
+    if (highest < 0) {
+      print "highest-visible\tnone"
+    } else {
+      printf "highest-visible\t%04d\n", highest
+    }
+  }
+'
+```
+
+Each output row names a serial, one path, and every ref holding that path. A
+`collision` row appears only when one serial has more than one distinct path.
+The final `highest-visible` row names the highest serial any ref contains. The
+sweep prints `highest-visible	none` when no ADR is visible.
+
+The sweep is evidence, not proof. It sees only refs present in the local
+repository, so a branch, fork, or remote that has never been fetched is
+invisible. An empty collision list is evidence that the fetched refs agree; it
+does not establish global uniqueness, and it does not excuse a re-run after
+another branch lands or the base advances.
+
+#### Deciding which claimant renumbers
+
+The earlier claimant keeps the serial, and the later claimant renumbers to the
+next free serial. "Earlier" is decided by the first appearance in history, in
+this order:
+
+1. **Ancestry.** Find the first commit that adds each path. When one first-add
+   commit is an ancestor of the other, the ancestor's ADR appeared first, and
+   its claimant keeps the serial regardless of dates.
+2. **Author date.** When the first-add commits are divergent, the earlier
+   author date wins. Compare author dates, not committer dates: a rebase,
+   cherry-pick, or squash rewrites the committer date.
+3. **Title order.** When both ADRs first appear in the same commit, the ADR
+   whose title sorts later alphabetically renumbers.
+
+If divergent first-add commits share an author date, the ordered rule does not
+distinguish them; record the collision and resolve it by voluntary yield rather
+than by a remembered or secondary signal.
+
+Use `git log` to find each path's first addition. The command prints newest
+first, so the last line is the earliest addition:
+
+```sh
+git log --diff-filter=A --no-renames --format='%H %aI %cI' <ref> -- <path>
+```
+
+`--no-renames` is required. Rename detection would report the commit that moved
+a file to the path as a rename rather than an addition, hiding the commit that
+first introduced the path this sweep compares.
+
+Compare the two first-add commits in both directions:
+
+```sh
+git merge-base --is-ancestor <commit-a> <commit-b>
+git merge-base --is-ancestor <commit-b> <commit-a>
+```
+
+The first command exits `0` when `<commit-a>` is an ancestor of `<commit-b>`.
+Test both directions because the relation is not symmetric.
+
+To compare titles in the same-commit case, read the title from each ADR heading
+(`# Architectural decision record (ADR) nnnn: <title>`) and sort the two titles
+bytewise, for example with `LC_ALL=C sort`.
+
+The following evidence must not decide the comparison:
+
+- the order in which branches were pushed, opened, or reviewed;
+- pull-request numbers, branch names, or branch creation dates;
+- committer dates, reflog timestamps, or the observer's memory of which branch
+  came first;
+- the serial a branch currently holds, or which branch is easier to change.
+
+If the paths were added, deleted, and re-added, compare the earliest addition,
+not the latest. If a shallow clone cannot show the earliest addition, run
+`git fetch --unshallow` before deciding; a shallow clone may omit the first add
+entirely and can make `git merge-base --is-ancestor` fail or give an incomplete
+answer. Do not decide a tie-break from a shallow clone.
+
+A branch may yield a serial voluntarily, for example to unblock its own
+publication. Record that the branch yielded for publication; do not describe
+the yielding claimant as the later claimant, because that inverts the rule.
+
+Continuous integration (CI) or pull-request-template enforcement is not part of
+this procedure. Normal CI sees one commit or one pull request, not every open
+branch or fork, so it cannot decide the namespace. The sweep is a contributor
+gate run before allocation, after each rebase, and immediately before
+publication.
+
 ### Required sections
 
 Every ADR must include the following sections in order:
