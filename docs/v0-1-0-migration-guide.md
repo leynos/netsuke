@@ -424,7 +424,11 @@ returns no match rather than an error.
 
 These ceilings apply to each filter call and are separate from the `compact` and
 `flatten` allowances. Group by a smaller attribute value, or split the work
-across manifests. See [resource budgets](users-guide.md#resource-budgets).
+across manifests. Splitting does not preserve global semantics by concatenating
+the results: a key can recur in several partitions, so merge the partitions and
+deduplicate or regroup them before use. The ceiling is fixed, so an input that
+exceeds it needs a smaller key or preprocessing rather than a larger limit. See
+[resource budgets](users-guide.md#resource-budgets).
 
 ## Bound `extends` chains
 

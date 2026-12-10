@@ -170,7 +170,12 @@ configuration; prose and guides are documentation.
   the clarification lives in Addendum J. A later refreshed review raised one
   Unit Architecture warning: the grouped lookup hid fallibility in
   `Object::get_value` and the test counter mutated query state. The fallible
-  `try_lookup` query and the test-only lookup decorator address it (D15).
+  `try_lookup` query and the test-only lookup decorator address it (D15). Two
+  earlier review threads remained unresolved: the migration section lacked the
+  cross-partition merge caveat, and this module's tests duplicated the
+  integration suite's shared-graph fixture and threshold cases. The migration
+  guide now explains merging partitions, and the duplicate unit-test copies are
+  removed; the registered-filter integration table retains those cases.
   Remaining: the fresh review on the next head and the merge.
 
 ## Surprises & discoveries

@@ -1,7 +1,8 @@
 //! Unit tests for the stdlib collection helpers and the traversal allowances.
 //!
 //! The flatten cases use [`FlattenLimits::for_test`]; `key::tests` pins each key
-//! ceiling exactly, and the shared-graph cases here use production key ceilings.
+//! ceiling exactly, and the registered-filter integration suite exercises the
+//! shared-graph cases at the production key ceilings.
 
 use super::flatten::{FlattenBudget, FlattenLimits, flatten_filter};
 use super::key::KeyLimits;
@@ -342,58 +343,6 @@ fn group_by_filter_clusters_items_and_preserves_key_types() -> Result<()> {
     ensure!(
         labelled_group == 1,
         "expected labelled group length 1 but observed {labelled_group}"
-    );
-    Ok(())
-}
-
-/// Build a shared two-child chain with `2^(levels + 2) - 3` occurrences.
-///
-/// Fourteen levels sit below the 100,000 occurrence ceiling; fifteen cross it.
-fn shared_pair_graph(levels: usize) -> Value {
-    (0..levels).fold(Value::from(Vec::<Value>::new()), |inner, _| {
-        Value::from(vec![inner.clone(), inner])
-    })
-}
-
-/// Build the filter subject for one shared-graph case.
-fn shared_graph_subject(levels: usize, is_grouped: bool) -> Value {
-    let graph = shared_pair_graph(levels);
-    if is_grouped {
-        context! { values => vec![context!(kind => graph)] }
-    } else {
-        context! { values => vec![graph] }
-    }
-}
-
-#[rstest]
-#[case::uniq("values | uniq | length", false, "uniq")]
-#[case::group_by("values | group_by('kind') | list | length", true, "group_by")]
-fn filters_refuse_a_shared_graph_above_the_occurrence_ceiling(
-    #[case] expression: &str,
-    #[case] is_grouped: bool,
-    #[case] filter: &str,
-) -> Result<()> {
-    let ctx = shared_graph_subject(15, is_grouped);
-    let err = match render_filter(expression, ctx) {
-        Ok(rendered) => bail!("{filter} should refuse the shared graph but rendered {rendered:?}"),
-        Err(err) => err,
-    };
-    ensure_limit_error(&err, filter)?;
-    ensure_limit_error(&err, "value occurrences")
-}
-
-#[rstest]
-#[case::uniq("values | uniq | length", false)]
-#[case::group_by("values | group_by('kind') | list | length", true)]
-fn filters_admit_a_shared_graph_below_the_occurrence_ceiling(
-    #[case] expression: &str,
-    #[case] is_grouped: bool,
-) -> Result<()> {
-    let ctx = shared_graph_subject(14, is_grouped);
-    let rendered = render_filter(expression, ctx)?;
-    ensure!(
-        format!("{rendered}") == "1",
-        "the admitted graph should render one entry, but rendered {rendered:?}"
     );
     Ok(())
 }
