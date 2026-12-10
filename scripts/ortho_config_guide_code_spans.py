@@ -233,9 +233,11 @@ def _push_item(contexts: list[ListContext], depth: int, indent: int) -> None:
         contexts.append((depth, indent))
 
 
-def _advance_item(state: _ScanState, depth: int, marker: re.Match[str]) -> bool:
+def _advance_item(
+    state: _ScanState, depth: int, base: int, marker: re.Match[str]
+) -> bool:
     """Record a list item; return whether its first line opens a fence."""
-    item_indent = marker.start("content")
+    item_indent = base + marker.start("content")
     _push_item(state.list_contexts, depth, item_indent)
     run = _fence_run(marker.group("content"))
     if run is not None:
@@ -252,7 +254,7 @@ def _advance(
     if marker is not None and _marker_interrupts(
         marker, state.current_kind, state.current_depth, depth
     ):
-        return inner, _advance_item(state, depth, marker)
+        return inner, _advance_item(state, depth, fence_indent or 0, marker)
     run = _fence_run(inner)
     if run is not None:
         state.open_fence = (depth, fence_indent, run)
