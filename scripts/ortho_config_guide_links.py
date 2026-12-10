@@ -9,7 +9,8 @@ which owns paragraph wrapping, so this module never guesses at line breaks.
 import dataclasses
 import re
 
-from ortho_config_guide_code_spans import mask_comments, scan_lines
+from ortho_config_guide_code_span_masking import mask_comments
+from ortho_config_guide_code_spans import scan_lines
 from ortho_config_guide_model import (
     Guide,
     GuideError,

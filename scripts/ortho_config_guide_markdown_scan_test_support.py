@@ -9,8 +9,12 @@ block boundaries, and multiline spans. The link and anchor helpers in
 import dataclasses
 import re
 
-FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
-BACKTICK_RUN_PATTERN = re.compile(r"`+")
+from ortho_config_guide_markdown_code_span_test_support import (
+    FENCE_PATTERN,
+    fence_step,
+    flush_span_block,
+)
+
 ATX_HEADING_PATTERN = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 QUOTE_MARKER_PATTERN = re.compile(r"^ {0,3}>[ \t]?")
 LIST_MARKER_PATTERN = re.compile(
@@ -32,124 +36,6 @@ _LEAF_PATTERNS = (
 )
 
 
-def is_escaped(line: str, position: int) -> bool:
-    """Return whether the character at ``position`` is backslash-escaped."""
-    backslashes = 0
-    cursor = position - 1
-    while cursor >= 0 and line[cursor] == "\\":
-        backslashes += 1
-        cursor -= 1
-    return backslashes % 2 == 1
-
-
-def closes_fence(line: str, opening: str) -> bool:
-    """Return whether a line closes a block opened by ``opening``."""
-    match = FENCE_PATTERN.match(line)
-    if match is None:
-        return False
-    run = match.group("run")
-    if run[0] != opening[0] or len(run) < len(opening):
-        return False
-    return not line[match.end("run") :].strip()
-
-
-def fence_step(line: str, opening: str | None) -> tuple[str | None, bool]:
-    """Return the fence state after ``line`` and whether it is code."""
-    match = FENCE_PATTERN.match(line)
-    if opening is not None:
-        closed = match is not None and closes_fence(line, opening)
-        return (None if closed else opening), True
-    if match is not None:
-        return match.group("run"), True
-    return None, False
-
-
-def _run_start(line: str, run: tuple[int, int, int]) -> tuple[int, int]:
-    """Return the effective opener start and length for one backtick run."""
-    start, _end, length = run
-    if is_escaped(line, start):
-        return start + 1, length - 1
-    return start, length
-
-
-def _next_closer(
-    runs: list[tuple[int, int, int]], index: int, length: int
-) -> int | None:
-    """Return the next run index with ``length`` backticks, if any."""
-    return next(
-        (
-            position
-            for position in range(index + 1, len(runs))
-            if runs[position][2] == length
-        ),
-        None,
-    )
-
-
-def code_span_ranges(line: str) -> list[tuple[int, int]]:
-    """Return complete code-span ranges using equal-length backtick runs.
-
-    Returns
-    -------
-    list[tuple[int, int]]
-        Character ranges to mask, including both delimiters.
-    """
-    runs = [
-        (match.start(), match.end(), match.end() - match.start())
-        for match in BACKTICK_RUN_PATTERN.finditer(line)
-    ]
-    ranges: list[tuple[int, int]] = []
-    index = 0
-    while index < len(runs):
-        start, length = _run_start(line, runs[index])
-        closer = _next_closer(runs, index, length) if length > 0 else None
-        if closer is None:
-            index += 1
-            continue
-        ranges.append((start, runs[closer][1]))
-        index = closer + 1
-    return ranges
-
-
-def _blank_range(characters: list[str], start: int, end: int) -> None:
-    """Replace one character range with spaces."""
-    for index in range(start, end):
-        characters[index] = " "
-
-
-def _blank_span(
-    masked: list[str],
-    block: list[tuple[int, str]],
-    offsets: list[int],
-    span: tuple[int, int],
-) -> None:
-    """Blank a code-span range across the lines it covers."""
-    start, end = span
-    for (index, line), line_start in zip(block, offsets, strict=True):
-        line_end = line_start + len(line)
-        if end <= line_start or start >= line_end:
-            continue
-        left = max(start, line_start) - line_start
-        right = min(end, line_end) - line_start
-        blank = " " * (right - left)
-        masked[index] = f"{masked[index][:left]}{blank}{masked[index][right:]}"
-
-
-def _flush_block(masked: list[str], block: list[tuple[int, str]]) -> None:
-    """Mask the code spans in one block and clear the block."""
-    if not block:
-        return
-    text = "\n".join(line for _, line in block)
-    offsets: list[int] = []
-    position = 0
-    for _, line in block:
-        offsets.append(position)
-        position += len(line) + 1
-    for span in code_span_ranges(text):
-        _blank_span(masked, block, offsets, span)
-    block.clear()
-
-
 def _split_quote(line: str, limit: int | None = None) -> tuple[int, str]:
     """Return the block-quote depth, capped at ``limit``, and the content."""
     depth = 0
@@ -166,12 +52,27 @@ def _split_quote(line: str, limit: int | None = None) -> tuple[int, str]:
 type OpenFence = tuple[int, int | None, str]
 
 
-def _list_base(content: str, list_indents: list[int]) -> int:
-    """Return the item content start, dropping items the line leaves."""
+type ListContext = tuple[int, int]
+
+
+def _context_ended(context: ListContext, depth: int, leading: int) -> bool:
+    """Return whether a list context no longer contains the line."""
+    quote_depth, indent = context
+    return quote_depth > depth or leading < indent
+
+
+def _list_base(content: str, contexts: list[ListContext], depth: int) -> int:
+    """Return the item content start, dropping contexts the line leaves."""
     leading = len(content) - len(content.lstrip(" "))
-    while list_indents and leading < list_indents[-1]:
-        list_indents.pop()
-    return list_indents[-1] if list_indents else 0
+    while contexts and _context_ended(contexts[-1], depth, leading):
+        contexts.pop()
+    return contexts[-1][1] if contexts else 0
+
+
+def _prune_lists(contexts: list[ListContext], depth: int) -> None:
+    """Drop list contexts whose quote container has ended."""
+    while contexts and contexts[-1][0] > depth:
+        contexts.pop()
 
 
 def _strip_indent(content: str, indent: int) -> tuple[bool, str]:
@@ -269,7 +170,7 @@ class _ScanState:
     """Track the open containers and block kind while scanning lines."""
 
     open_fence: OpenFence | None = None
-    list_indents: list[int] = dataclasses.field(default_factory=list)
+    list_contexts: list[ListContext] = dataclasses.field(default_factory=list)
     current_kind: str | None = None
     current_depth: int = 0
     index: int = 0
@@ -279,7 +180,7 @@ def _reset_scan(
     state: _ScanState, masked: list[str], block: list[tuple[int, str]]
 ) -> None:
     """Flush the span block and clear the open block state."""
-    _flush_block(masked, block)
+    flush_span_block(masked, block)
     state.current_kind = None
     state.current_depth = 0
 
@@ -296,13 +197,25 @@ def _fence_line(state: _ScanState, line: str) -> bool:
     return True
 
 
+def _push_item(contexts: list[ListContext], depth: int, indent: int) -> None:
+    """Record a new item unless it is a sibling at the same level."""
+    if not contexts:
+        contexts.append((depth, indent))
+        return
+    quote_depth, current = contexts[-1]
+    if depth > quote_depth:
+        contexts.append((depth, indent))
+        return
+    if depth == quote_depth and indent > current:
+        contexts.append((depth, indent))
+
+
 def _advance_item(
     state: _ScanState, depth: int, base: int, marker: re.Match[str]
 ) -> bool:
     """Record a list item; return whether its first line opens a fence."""
     item_indent = base + marker.start("content")
-    if not state.list_indents or item_indent > state.list_indents[-1]:
-        state.list_indents.append(item_indent)
+    _push_item(state.list_contexts, depth, item_indent)
     run = _fence_run(marker.group("content"))
     if run is not None:
         state.open_fence = (depth, item_indent, run)
@@ -311,7 +224,7 @@ def _advance_item(
 
 def _advance(state: _ScanState, depth: int, content: str) -> tuple[str, bool]:
     """Return the item-relative content and whether a fence opened."""
-    base = _list_base(content, state.list_indents)
+    base = _list_base(content, state.list_contexts, depth)
     remaining = content[base:]
     marker = LIST_MARKER_PATTERN.match(remaining)
     if marker is not None and _marker_interrupts(
@@ -320,7 +233,8 @@ def _advance(state: _ScanState, depth: int, content: str) -> tuple[str, bool]:
         return remaining, _advance_item(state, depth, base, marker)
     run = _fence_run(remaining)
     if run is not None:
-        list_indent = state.list_indents[-1] if state.list_indents else None
+        contexts = state.list_contexts
+        list_indent = contexts[-1][1] if contexts else None
         state.open_fence = (depth, list_indent, run)
     return remaining, run is not None
 
@@ -336,6 +250,7 @@ def _scan_line(
         _reset_scan(state, masked, block)
         return True
     depth, content = _split_quote(line)
+    _prune_lists(state.list_contexts, depth)
     if not content.strip():
         _reset_scan(state, masked, block)
         return True
@@ -347,7 +262,7 @@ def _scan_line(
         remaining, state.current_kind, state.current_depth, depth
     )
     if starts_new:
-        _flush_block(masked, block)
+        flush_span_block(masked, block)
         state.current_kind = kind
         state.current_depth = depth
     block.append((state.index, line))
@@ -374,7 +289,7 @@ def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
     for index, line in enumerate(lines):
         state.index = index
         fenced[index] = _scan_line(state, masked, block, line)
-    _flush_block(masked, block)
+    flush_span_block(masked, block)
     return masked, fenced
 
 
