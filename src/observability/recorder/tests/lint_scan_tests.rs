@@ -1,7 +1,7 @@
 //! Verify the bounded lint scan-budget counter registration.
 
 use super::*;
-use netsuke::lint::rules::graph::telemetry::INCOMPLETE_SCAN_COUNTER;
+use netsuke::lint::telemetry::INCOMPLETE_SCAN_COUNTER;
 
 /// Retain only the exact bounded label pair for the lint scan counter.
 #[test]

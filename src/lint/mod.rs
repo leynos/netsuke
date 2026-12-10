@@ -23,6 +23,7 @@ pub mod rules;
 mod scalar_span;
 pub mod severity;
 pub mod suppress;
+pub mod telemetry;
 #[cfg(test)]
 pub mod test_support;
 

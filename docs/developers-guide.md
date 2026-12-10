@@ -2003,13 +2003,15 @@ only the file-scoped `netsuke-lint-file` directive can.
 
 The rule itself contains no tracing or metrics calls. `check_targets` returns a
 plain `ScanOutcome` (limit, admitted bytes, targets visited, incomplete) and
-keeps the domain notice; the adapter in `src/lint/rules/graph/telemetry.rs`
-translates that outcome into one structured warning
-(`operation="undeclared_target_input.scan_budget"`) and the
+keeps the domain notice. The engine drives graph rules through
+`GraphRule::check_reporting`, which returns a `RuleReport`; the adapter in
+`src/lint/telemetry.rs` translates an incomplete report into one structured
+warning (`operation="undeclared_target_input.scan_budget"`) and the
 `netsuke_lint_recipe_scan_incomplete_total` counter with the fixed `rule` and
-`outcome` labels. The binary's `ConfigMetricsRecorder` admits exactly that name
-and label pair, so the series is retained by the production recorder and not
-just by a test-local one.
+`outcome` labels. A rule without telemetry uses the default hook, which runs
+`check` and reports nothing. The binary's `ConfigMetricsRecorder` admits
+exactly that name and label pair, so the series is retained by the production
+recorder and not just by a test-local one.
 
 The budget covers that rule's matching and replay only. Manifest expansion,
 graph lowering, dependency traversal, and every other rule keep their own costs.

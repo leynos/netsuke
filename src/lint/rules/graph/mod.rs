@@ -13,11 +13,12 @@ use crate::ir::{BuildEdge, BuildGraph};
 use crate::lint::document::Span;
 use crate::lint::registry::Registered;
 use crate::lint::resolve::{self, Provenance};
-use crate::lint::rule::{Category, FindingSink, GraphContext, GraphRule, RuleMeta, Stage};
+use crate::lint::rule::{
+    Category, FindingSink, GraphContext, GraphRule, RuleMeta, RuleReport, ScanOutcome, Stage,
+};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
 mod recipes;
-pub mod telemetry;
 
 use recipes::{RecipeScans, SCAN_WORK_LIMIT};
 
@@ -65,15 +66,44 @@ impl GraphRule for UndeclaredTargetInput {
     /// Only paths the graph itself declares as outputs are searched for, and
     /// only on word boundaries, so ordinary command text cannot match.
     fn check(&self, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>) {
-        #[cfg(test)]
-        let limit = SCAN_LIMIT_OVERRIDE
-            .with(std::cell::Cell::get)
-            .unwrap_or(SCAN_WORK_LIMIT);
-        #[cfg(not(test))]
-        let limit = SCAN_WORK_LIMIT;
-        // The telemetry adapter has already consumed the outcome at this edge.
-        check_with_limit(limit, ctx, sink);
+        // A direct call reports findings only. The engine drives the rule
+        // through `check_reporting`, which also hands the outcome to the
+        // telemetry adapter.
+        check_with_limit(scan_limit(), ctx, sink);
     }
+
+    /// Run the scan and report an incomplete analysis to the adapter.
+    ///
+    /// The rule never emits tracing or metrics itself; the engine passes the
+    /// report to `crate::lint::telemetry`, which owns that vocabulary.
+    fn check_reporting(
+        &self,
+        ctx: &GraphContext<'_>,
+        sink: &mut FindingSink<'_>,
+    ) -> Option<RuleReport> {
+        let outcome = check_with_limit(scan_limit(), ctx, sink);
+        outcome
+            .incomplete
+            .then_some(RuleReport::ScanIncomplete(outcome))
+    }
+}
+
+/// The scan budget for this invocation.
+///
+/// Production code passes [`SCAN_WORK_LIMIT`].
+#[cfg(not(test))]
+const fn scan_limit() -> usize {
+    SCAN_WORK_LIMIT
+}
+
+/// The scan budget for this invocation, honouring the test override.
+///
+/// Tests may override the budget through [`with_scan_limit`].
+#[cfg(test)]
+fn scan_limit() -> usize {
+    SCAN_LIMIT_OVERRIDE
+        .with(std::cell::Cell::get)
+        .unwrap_or(SCAN_WORK_LIMIT)
 }
 
 /// Run `action` with `limit` as the rule's scan budget.
@@ -99,27 +129,13 @@ pub(crate) fn with_scan_limit<T>(limit: usize, action: impl FnOnce() -> T) -> T 
     action()
 }
 
-/// What one scan pass did, handed to the telemetry adapter.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct ScanOutcome {
-    /// The configured cumulative work limit.
-    pub(super) limit: usize,
-    /// The work admitted before the refusal.
-    pub(super) charged_bytes: usize,
-    /// The number of targets the rule visited.
-    pub(super) targets_visited: usize,
-    /// Whether the budget refused further work.
-    pub(super) incomplete: bool,
-}
-
 /// Run the rule's analysis under a cumulative scanning budget.
 ///
 /// Production code passes [`SCAN_WORK_LIMIT`]; the parameter exists so tests
 /// can drive an exhausted budget without building a pathological manifest.
 /// Once the budget refuses work, later targets are not visited; findings from
-/// the targets already analysed are kept. The outcome is passed to the
-/// telemetry adapter at this edge, keeping the rule itself free of tracing and
-/// metric vocabulary.
+/// the targets already analysed are kept. The returned outcome is the only
+/// signalling channel: the rule neither logs nor records metrics itself.
 fn check_with_limit(
     limit: usize,
     ctx: &GraphContext<'_>,
@@ -127,9 +143,7 @@ fn check_with_limit(
 ) -> ScanOutcome {
     let outputs = file_outputs(ctx.graph);
     let mut scans = RecipeScans::new(ctx.graph, ctx.manifest, &outputs, limit);
-    let outcome = check_targets(&mut scans, ctx, sink);
-    telemetry::scan_completed(&outcome);
-    outcome
+    check_targets(&mut scans, ctx, sink)
 }
 
 /// Visit targets until the scanning budget refuses further work.

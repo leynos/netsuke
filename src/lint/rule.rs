@@ -154,6 +154,44 @@ pub trait GraphRule: Sync {
     fn meta(&self) -> &'static RuleMeta;
     /// Inspect `ctx` and report findings.
     fn check(&self, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>);
+
+    /// Run the rule and report adapter-facing telemetry, if it has any.
+    ///
+    /// The engine drives rules through this method so a rule can hand
+    /// structured facts to the telemetry boundary without emitting tracing or
+    /// metrics itself. The default runs [`check`](Self::check) and reports
+    /// nothing, which suits every rule without a telemetry adapter.
+    fn check_reporting(
+        &self,
+        ctx: &GraphContext<'_>,
+        sink: &mut FindingSink<'_>,
+    ) -> Option<RuleReport> {
+        self.check(ctx, sink);
+        None
+    }
+}
+
+/// Structured facts a graph rule hands to the telemetry adapter.
+///
+/// A report is produced by [`GraphRule::check_reporting`] and consumed by the
+/// engine's adapter; the rule never interprets it as output.
+#[derive(Debug, Clone, Copy)]
+pub enum RuleReport {
+    /// The rule stopped at its cumulative scan budget.
+    ScanIncomplete(ScanOutcome),
+}
+
+/// What one scan pass did, reported for telemetry.
+#[derive(Debug, Clone, Copy)]
+pub struct ScanOutcome {
+    /// The configured cumulative work limit.
+    pub limit: usize,
+    /// The work admitted before the refusal.
+    pub charged_bytes: usize,
+    /// The number of targets the rule visited.
+    pub targets_visited: usize,
+    /// Whether the budget refused further work.
+    pub incomplete: bool,
 }
 
 /// What a manifest-stage rule may inspect.

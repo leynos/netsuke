@@ -172,6 +172,37 @@ fn an_exhausted_notice_survives_a_first_line_directive_and_truncation() {
     );
 }
 
+/// The engine drives the rule's reporting hook into the telemetry adapter.
+///
+/// The rule itself contains no tracing or metrics calls; this asserts the
+/// engine boundary passes the incomplete outcome to the adapter.
+#[test]
+fn an_exhausted_budget_reaches_the_telemetry_adapter() {
+    use tracing_subscriber::filter::LevelFilter;
+
+    use crate::test_tracing_capture::with_test_subscriber;
+
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "targets:\n",
+        "  - name: build/main.o\n",
+        "    command: \"cc -c src/main.c -o {{ outs }}\"\n",
+        "  - name: app\n",
+        "    command: \"cc build/main.o -o {{ outs }}\"\n",
+    );
+    let events = with_test_subscriber(LevelFilter::WARN, |captured| {
+        crate::lint::rules::graph::with_scan_limit(0, || crate::lint_fixture!(yaml));
+        captured.snapshot()
+    });
+    assert!(
+        events.iter().any(|event| {
+            event.contains("recipe analysis stopped at the lint scan budget")
+                && event.contains("targets_visited=1")
+        }),
+        "expected the adapter warning from the engine path, got {events:?}"
+    );
+}
+
 /// A manifest-wide finding is exempt from node-scoped directives, while the
 /// file-scoped form still silences it.
 #[test]
