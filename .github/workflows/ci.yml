@@ -537,9 +537,9 @@ jobs:
       # The failure this prevents is an abort, not a silent fallback.
       # `GATE_RUSTFLAGS` unconditionally appends the nightly-only `-Zthreads=8`
       # and stable rejects it before a single patch compiles.
-      # `check-build-tools` cannot catch it: it asserts the pin is *installed*,
-      # not *active*, so it can report `toolchain <pin> available`
-      # one line before the gate aborts on stable.
+      # `check-build-tools` now asks rustup which toolchain is *active* as well
+      # as installed, from the repository root, so it reports the same mismatch
+      # this input prevents rather than stopping one line short of it.
       #
       # With `cargo kani` the value would not matter, because it resolves its
       # own bundled toolchain. Do not drop it on the grounds that the harnesses

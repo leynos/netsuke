@@ -13,12 +13,19 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        toolchain="$(
-          sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
-            rust-toolchain.toml | head -n 1
-        )"
-        if [ -z "${toolchain}" ]; then
-          echo "::error title=Resolve the pinned toolchain::rust-toolchain.toml declares no channel" >&2
+        # The step runs in the workspace checkout. `$PWD` is the POSIX path
+        # Git Bash uses; `GITHUB_WORKSPACE` is a Windows path there, and mixing
+        # its separators into an argument is needless risk.
+        repo="$PWD"
+        # One strict reader serves this action, the build-tools scripts and
+        # the doc-coverage recipe, so every consumer accepts or rejects the
+        # same file the same way. It prints its own `toolchain:` diagnostic on
+        # failure; the annotation below adds the step context without
+        # inventing a fallback value.
+        if ! toolchain="$(
+          bash "$repo/scripts/read-toolchain-channel.sh" "$repo/rust-toolchain.toml"
+        )"; then
+          echo "::error title=Resolve the pinned toolchain::rust-toolchain.toml does not declare a usable channel" >&2
           exit 1
         fi
         printf 'NETSUKE_RUST_TOOLCHAIN=%s\n' "${toolchain}" >> "$GITHUB_ENV"

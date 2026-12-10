@@ -6,10 +6,14 @@ RUST_TOOLCHAIN_FILE ?= rust-toolchain.toml
 export RUST_TOOLCHAIN_FILE
 # Threshold and toolchain for the Rustdoc doc-comment coverage gate. The
 # threshold mirrors the 80% bar stated in AGENTS.md; the toolchain recollects
-# the channel from rust-toolchain.toml the same way the build-tools variables do,
-# so overriding either stays independent.
+# the channel from rust-toolchain.toml through the repository's one strict
+# reader, so overriding either stays independent. The default is deliberately
+# empty: the recipe runs the reader, which refuses a missing or malformed file
+# with the same `toolchain:` diagnostic every other consumer gives. A parse-time
+# `$(shell ...)` probe would swallow that failure and hand the script an empty
+# channel, which it would then silently re-derive for itself.
 DOC_COVERAGE_THRESHOLD ?= 80
-DOC_COVERAGE_TOOLCHAIN ?= $(shell awk -F'"' '/^[[:space:]]*channel[[:space:]]*=/ { print $$2; exit }' "$$RUST_TOOLCHAIN_FILE")
+DOC_COVERAGE_TOOLCHAIN ?=
 # Exported rather than interpolated into the recipe line. Passing the values
 # through the environment means a toolchain or threshold containing a quote
 # cannot inject commands into the shell command line; the child script reads
@@ -842,9 +846,15 @@ github-actions-lint: ## Validate GitHub Actions workflows
 
 doc-coverage: doc-coverage-test ## Verify aggregate Rustdoc doc-comment coverage meets the threshold
 	# Runs under the uv-pinned baseline interpreter, not the system python3:
-	# the scripts target Python 3.14 syntax and semantics.
-	@$(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
-		scripts/doc-coverage.py --toolchain "$$DOC_COVERAGE_TOOLCHAIN" --threshold "$$DOC_COVERAGE_THRESHOLD"
+	# the scripts target Python 3.14 syntax and semantics. An explicit
+	# DOC_COVERAGE_TOOLCHAIN still wins; otherwise the repository's one strict
+	# reader supplies the channel and fails the target before Python runs.
+	@toolchain="$$DOC_COVERAGE_TOOLCHAIN"; \
+	if [ -z "$$toolchain" ]; then \
+		toolchain="$$(bash scripts/read-toolchain-channel.sh "$$RUST_TOOLCHAIN_FILE")" || exit $$?; \
+	fi; \
+	$(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
+		scripts/doc-coverage.py --toolchain "$$toolchain" --threshold "$$DOC_COVERAGE_THRESHOLD"
 
 doc-coverage-test: ## Run documentation-coverage pytest modules
 	@PYTHONPATH=scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
@@ -991,15 +1001,14 @@ kani-ir: kani-full ## Run the IR Kani verification suite
 # tests/kani_scope_wrapper_e2e_tests.rs for the prerequisites.
 #
 # It takes `KANI_RUSTFLAGS`, not `GATE_RUSTFLAGS`, and declares no
-# `check-build-tools` prerequisite. Both would be wrong here: the lane that runs
-# this is `kani-smoke`, which builds on the stable toolchain, so `-Zthreads` is
-# rejected outright and the capability check would fail before a single scenario
-# ran. The suite is an ordinary test binary with no need for the build standard's
-# linker or frontend, so it takes the same flags the Kani targets do. The lane
-# does install the build standard, because every Linux job that runs the nextest
-# suite must -- but that is `nextest_lane_mold_test.py`'s rule about the lane,
-# not a prerequisite of this target, and this target must stay reachable on a
-# host that has only `rustup`.
+# `check-build-tools` prerequisite. Both are deliberate: the suite is an
+# ordinary test binary that needs neither the build standard's linker nor the
+# parallel frontend, and the target must stay reachable on a host that has only
+# `rustup`. The lane that runs it, `kani-smoke`, does provision the pinned
+# nightly -- its `Setup Rust` step passes the resolved channel -- and installs
+# the build standard because every Linux job that runs the nextest suite must.
+# That is `nextest_lane_mold_test.py`'s rule about the lane, not a prerequisite
+# of this target.
 KANI_SCOPE_WRAPPER_STRICT ?= 1
 test-kani-scope-wrapper: ## Verify the Kani scope wrapper end to end
 	NETSUKE_KANI_SCOPE_WRAPPER_STRICT=$(KANI_SCOPE_WRAPPER_STRICT) \
@@ -1009,8 +1018,9 @@ test-kani-scope-wrapper: ## Verify the Kani scope wrapper end to end
 # as part of `make test`, but a host that forbids unprivileged user namespaces
 # reports it as a skip, and a lane that skipped it would read as green. The
 # strict variable turns that skip into a failure, exactly as the scope wrapper
-# target above does. It takes `KANI_RUSTFLAGS` for the same reason: this lane
-# builds on the stable toolchain, which rejects `-Zthreads`.
+# target above does. It takes `KANI_RUSTFLAGS` for the same reason: the suite is
+# an ordinary test binary that needs neither the build standard's linker nor its
+# parallel-frontend flag, and the target stays reachable with only `rustup`.
 KANI_CHECK_ISOLATION_STRICT ?= 1
 test-kani-check-isolation: ## Verify the kani-check boundary inside a read-only sandbox
 	NETSUKE_KANI_CHECK_SANDBOX_STRICT=$(KANI_CHECK_ISOLATION_STRICT) \

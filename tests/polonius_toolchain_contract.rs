@@ -17,6 +17,12 @@
 mod makefile;
 #[path = "support/shared_actions.rs"]
 pub mod shared_actions;
+#[path = "polonius_toolchain_contract/toolchain_reader.rs"]
+mod toolchain_reader;
+/// The property module imports the Unix-only reader test module.
+#[cfg(unix)]
+#[path = "polonius_toolchain_contract/toolchain_reader_properties.rs"]
+mod toolchain_reader_properties;
 #[path = "polonius_toolchain_contract/toolchain_wiring.rs"]
 mod toolchain_wiring;
 
@@ -44,9 +50,11 @@ enum ToolchainPin {
     /// The job runs [`RESOLVE_TOOLCHAIN_ACTION`] before the shared action, which
     /// exports `NETSUKE_RUST_TOOLCHAIN`, and passes [`ENV_TOOLCHAIN_INPUT`] to
     /// the shared action. The job declares no channel of its own.
+    ///
+    /// Every application-toolchain consumer now has this shape, including
+    /// release packaging: there is no exemption left to encode as a second
+    /// arm, and an absent pin would be a regression rather than a policy.
     FromFile,
-    /// The job neither declares nor reads the pin.
-    Absent,
 }
 
 /// Build-configuration surfaces that could reintroduce the retired directive.
@@ -57,11 +65,12 @@ enum ToolchainPin {
 /// skipped when absent: a file that has gone missing would otherwise take its
 /// flags out of this contract silently, which is the regression the contract
 /// exists to catch.
-const BUILD_CONFIGURATION_FILES: [&str; 7] = [
+const BUILD_CONFIGURATION_FILES: [&str; 8] = [
     "Makefile",
     ".cargo/config.toml",
     "scripts/build-tools-common.sh",
     ".github/workflows/ci.yml",
+    ".github/workflows/ci-windows.yml",
     ".github/workflows/netsukefile-test.yml",
     ".github/workflows/coverage-main.yml",
     ".github/workflows/build-and-package.yml",
@@ -103,9 +112,33 @@ const CI_KANI_SMOKE_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
     rustflags: None,
     pin: ToolchainPin::FromFile,
 };
+/// The ordinary mutation selection job, which builds the test binary.
+const CI_MUTATION_SELECTION_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
+    path: ".github/workflows/ci.yml",
+    job: "mutation-selection",
+    action: SETUP_RUST_ACTION,
+    rustflags: Some(DENY_WARNINGS_RUSTFLAGS),
+    pin: ToolchainPin::FromFile,
+};
 const CI_WINDOWS_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
     path: ".github/workflows/ci-windows.yml",
     job: "build-test-windows",
+    action: SETUP_RUST_ACTION,
+    rustflags: Some(DENY_WARNINGS_RUSTFLAGS),
+    pin: ToolchainPin::FromFile,
+};
+/// The Windows lint half, which provisions the same application nightly.
+const CI_WINDOWS_LINT_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
+    path: ".github/workflows/ci-windows.yml",
+    job: "lint-windows",
+    action: SETUP_RUST_ACTION,
+    rustflags: Some(DENY_WARNINGS_RUSTFLAGS),
+    pin: ToolchainPin::FromFile,
+};
+/// The macOS read-policy lane, which resolves the channel itself.
+const CI_MACOS_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
+    path: ".github/workflows/ci-macos.yml",
+    job: "read-policy",
     action: SETUP_RUST_ACTION,
     rustflags: Some(DENY_WARNINGS_RUSTFLAGS),
     pin: ToolchainPin::FromFile,
@@ -138,18 +171,39 @@ const PACKAGING_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
     job: "build",
     action: RUST_BUILD_RELEASE_ACTION,
     rustflags: None,
-    pin: ToolchainPin::Absent,
+    pin: ToolchainPin::FromFile,
+};
+/// The crate-packaging job, which now resolves the candidate's channel too.
+const CRATE_PACKAGING_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
+    path: ".github/workflows/release.yml",
+    job: "package-crate",
+    action: SETUP_RUST_ACTION,
+    rustflags: None,
+    pin: ToolchainPin::FromFile,
+};
+/// The release smoke job, which provisions the application nightly on Windows.
+const RELEASE_SMOKE_WORKFLOW: WorkflowExpectation = WorkflowExpectation {
+    path: ".github/workflows/release.yml",
+    job: "windows-native-recipe-smoke",
+    action: SETUP_RUST_ACTION,
+    rustflags: Some(DENY_WARNINGS_RUSTFLAGS),
+    pin: ToolchainPin::FromFile,
 };
 
 /// Every workflow under the shared-action toolchain contract.
-const WORKFLOW_EXPECTATIONS: [WorkflowExpectation; 7] = [
+const WORKFLOW_EXPECTATIONS: [WorkflowExpectation; 12] = [
     CI_WORKFLOW,
     CI_KANI_SMOKE_WORKFLOW,
+    CI_MUTATION_SELECTION_WORKFLOW,
     CI_WINDOWS_WORKFLOW,
+    CI_WINDOWS_LINT_WORKFLOW,
+    CI_MACOS_WORKFLOW,
     CI_DEFAULT_FEATURES_WORKFLOW,
     NETSUKEFILE_WORKFLOW,
     COVERAGE_WORKFLOW,
     PACKAGING_WORKFLOW,
+    CRATE_PACKAGING_WORKFLOW,
+    RELEASE_SMOKE_WORKFLOW,
 ];
 
 /// Returns the single shared-actions commit SHA the checked toolchain actions
@@ -244,11 +298,16 @@ fn build_configuration_does_not_restate_the_retired_polonius_flag() -> Result<()
 #[rstest]
 #[case::ci(CI_WORKFLOW)]
 #[case::ci_kani_smoke(CI_KANI_SMOKE_WORKFLOW)]
+#[case::ci_mutation_selection(CI_MUTATION_SELECTION_WORKFLOW)]
 #[case::ci_default_features(CI_DEFAULT_FEATURES_WORKFLOW)]
 #[case::ci_windows(CI_WINDOWS_WORKFLOW)]
+#[case::ci_windows_lint(CI_WINDOWS_LINT_WORKFLOW)]
+#[case::ci_macos(CI_MACOS_WORKFLOW)]
 #[case::netsukefile(NETSUKEFILE_WORKFLOW)]
 #[case::coverage(COVERAGE_WORKFLOW)]
 #[case::packaging(PACKAGING_WORKFLOW)]
+#[case::crate_packaging(CRATE_PACKAGING_WORKFLOW)]
+#[case::release_smoke(RELEASE_SMOKE_WORKFLOW)]
 fn workflows_agree_with_the_pinned_toolchain(
     #[case] expectation: WorkflowExpectation,
 ) -> Result<()> {
@@ -289,76 +348,4 @@ fn workflows_agree_with_the_pinned_toolchain(
         },
         pin,
     )
-}
-
-// The script is bash for Linux and Windows runners alike; the Windows jobs run
-// it under Git Bash, which a Windows test host cannot count on finding as
-// `bash`, so the behaviour is exercised where bash is the system shell.
-#[cfg(unix)]
-#[test]
-fn resolve_toolchain_action_exports_the_channel_from_the_toolchain_file() -> Result<()> {
-    let path = ".github/actions/resolve-toolchain/action.yml";
-    let action: YamlValue = serde_yaml::from_str(&read_repo_file(Utf8Path::new(path))?)
-        .with_context(|| format!("parse {path}"))?;
-    let steps = action
-        .get("runs")
-        .and_then(|runs| runs.get("steps"))
-        .and_then(YamlValue::as_sequence)
-        .with_context(|| format!("{path} should declare composite steps"))?;
-    let script = steps
-        .iter()
-        .find_map(|step| yaml_str(step, &["run"]))
-        .with_context(|| format!("{path} should run a script"))?;
-    // Run the real script against throwaway toolchain files and read what it
-    // exports, rather than matching its text.
-    for channel in ["nightly-2030-01-02", "nightly-2031-03-04"] {
-        let toolchain = format!("[toolchain]\nchannel = \"{channel}\"\n");
-        let (succeeded, exported) = run_resolver(script, Some(&toolchain))?;
-        ensure!(succeeded, "{path} should succeed for {channel}");
-        ensure!(
-            exported == format!("NETSUKE_RUST_TOOLCHAIN={channel}\n"),
-            "{path} exported {exported:?} for {channel}"
-        );
-    }
-    // A missing, empty or channel-less file must fail and export nothing, so a
-    // later step cannot read a half-resolved value.
-    for broken in [
-        None,
-        Some(""),
-        Some("[toolchain]\ncomponents = []\n"),
-        Some("[toolchain]\nchannel = \"\"\n"),
-    ] {
-        let (succeeded, exported) = run_resolver(script, broken)?;
-        ensure!(
-            !succeeded && exported.is_empty(),
-            "{path} should fail and export nothing for {broken:?}, exported {exported:?}"
-        );
-    }
-    Ok(())
-}
-
-/// Runs the resolver script under bash in a scratch directory holding
-/// `toolchain` as `rust-toolchain.toml` (or no file at all for `None`).
-/// Returns whether it succeeded and what it appended to `GITHUB_ENV`, read
-/// after failures too.
-#[cfg(unix)]
-fn run_resolver(script: &str, toolchain: Option<&str>) -> Result<(bool, String)> {
-    let scratch = tempfile::tempdir().context("create a scratch directory")?;
-    let dir = cap_std::fs_utf8::Dir::open_ambient_dir(
-        Utf8Path::from_path(scratch.path()).context("scratch path should be UTF-8")?,
-        cap_std::ambient_authority(),
-    )
-    .context("open the scratch directory")?;
-    if let Some(contents) = toolchain {
-        dir.write("rust-toolchain.toml", contents)?;
-    }
-    dir.write("github-env", "")?;
-    let status = std::process::Command::new("bash")
-        .arg("-c")
-        .arg(script)
-        .current_dir(scratch.path())
-        .env("GITHUB_ENV", scratch.path().join("github-env"))
-        .status()
-        .context("run the resolver with bash")?;
-    Ok((status.success(), dir.read_to_string("github-env")?))
 }

@@ -2403,28 +2403,47 @@ affected workflow passes it through the relevant shared action's
 job-level override would win over the action's exported value and silently drop
 whatever the action set.
 
-Six CI jobs across five workflows carry the contract.
+Twelve jobs across eight workflows carry the contract.
 
 Table: CI jobs and their shared Rust setup.
 
-| Workflow                                                              | Job                  | Shared action        | `with.rustflags`            |
-| --------------------------------------------------------------------- | -------------------- | -------------------- | --------------------------- |
-| [`ci.yml`](../.github/workflows/ci.yml)                               | `build-test`         | `setup-rust`         | `-D warnings`               |
-| [`ci-windows.yml`](../.github/workflows/ci-windows.yml)               | `lint-windows`       | `setup-rust`         | `-D warnings`               |
-| [`ci-windows.yml`](../.github/workflows/ci-windows.yml)               | `build-test-windows` | `setup-rust`         | `-D warnings`               |
-| [`coverage-main.yml`](../.github/workflows/coverage-main.yml)         | `coverage-upload`    | `setup-rust`         | `-D warnings`               |
-| [`netsukefile-test.yml`](../.github/workflows/netsukefile-test.yml)   | `netsukefile`        | `setup-rust`         | *(omitted; action default)* |
-| [`build-and-package.yml`](../.github/workflows/build-and-package.yml) | `build`              | `rust-build-release` | *(omitted; action default)* |
+| Workflow                                                                  | Job                           | Shared action        | `with.rustflags`            |
+| ------------------------------------------------------------------------- | ----------------------------- | -------------------- | --------------------------- |
+| [`ci.yml`](../.github/workflows/ci.yml)                                   | `build-test`                  | `setup-rust`         | `-D warnings`               |
+| [`ci.yml`](../.github/workflows/ci.yml)                                   | `kani-smoke`                  | `setup-rust`         | *(omitted; action default)* |
+| [`ci.yml`](../.github/workflows/ci.yml)                                   | `mutation-selection`          | `setup-rust`         | `-D warnings`               |
+| [`ci-default-features.yml`](../.github/workflows/ci-default-features.yml) | `default-features`            | `setup-rust`         | `-D warnings`               |
+| [`ci-windows.yml`](../.github/workflows/ci-windows.yml)                   | `lint-windows`                | `setup-rust`         | `-D warnings`               |
+| [`ci-windows.yml`](../.github/workflows/ci-windows.yml)                   | `build-test-windows`          | `setup-rust`         | `-D warnings`               |
+| [`ci-macos.yml`](../.github/workflows/ci-macos.yml)                       | `read-policy`                 | `setup-rust`         | `-D warnings`               |
+| [`coverage-main.yml`](../.github/workflows/coverage-main.yml)             | `coverage-upload`             | `setup-rust`         | `-D warnings`               |
+| [`netsukefile-test.yml`](../.github/workflows/netsukefile-test.yml)       | `netsukefile`                 | `setup-rust`         | *(omitted; action default)* |
+| [`release.yml`](../.github/workflows/release.yml)                         | `windows-native-recipe-smoke` | `setup-rust`         | `-D warnings`               |
+| [`release.yml`](../.github/workflows/release.yml)                         | `package-crate`               | `setup-rust`         | *(omitted; action default)* |
+| [`build-and-package.yml`](../.github/workflows/build-and-package.yml)     | `build`                       | `rust-build-release` | *(omitted; action default)* |
 
-The CI jobs and coverage pass `-D warnings` explicitly because those jobs gate
-on a warning-free build — on Windows that is what surfaces findings in the
+The gating jobs pass `-D warnings` explicitly because they gate on a
+warning-free build — on Windows that is what surfaces findings in the
 `#[cfg(windows)]` tree at all. The pinned shared actions also apply
 `-D warnings` by default when `with.rustflags` is omitted, so an upstream
-compiler warning can fail both the Netsukefile and packaging jobs. Their
-omitted inputs are intentional and remain distinct from jobs that explicitly
-pass `with.rustflags: -D warnings`; neither job supplies an explicit empty
+compiler warning can fail the Netsukefile, Kani-smoke and crate-packaging jobs.
+Their omitted inputs are intentional and remain distinct from jobs that
+explicitly pass `with.rustflags: -D warnings`; none supplies an explicit empty
 value. The coverage action's `cargo-llvm-cov` invocation inherits the flags
 `setup-rust` exports and appends its own instrumentation flags.
+
+Every job obtains its channel the same way: `resolve-toolchain` reads the
+repository's one strict reader (`scripts/read-toolchain-channel.sh`), exports
+`NETSUKE_RUST_TOOLCHAIN` through `GITHUB_ENV`, and the shared action receives
+the exported expression through `with.toolchain`. The reader models a flat
+subset of TOML — exactly one `[toolchain]` table and one double-quoted dated
+nightly — and refuses anything else with a `toolchain:` diagnostic naming the
+file. Release packaging is no longer an exception: `build-and-package.yml`
+passes the resolved channel to `rust-build-release`, which forwards it to its
+nested `setup-rust` with `override: true`, and `release.yml`'s `package-crate`
+job passes it to `setup-rust` directly. A literal YAML channel is a contract
+failure even when it equals today's pin, because it will not follow the next
+one.
 
 No `setup-rust` call passes a `components` input. The shared action is not
 declared to accept one and installs rustfmt and clippy itself, so passing it
@@ -3406,35 +3425,69 @@ satisfied by a binary an earlier run left behind. A missing binary is a CI
 failure, not permission to compile a tool from source.
 
 `NETSUKE_RUST_TOOLCHAIN` follows a separate rule. No workflow declares it: the
-`resolve-toolchain` composite action reads the channel from
-`rust-toolchain.toml` and exports it through `GITHUB_ENV`, and each job that
-provisions the dated nightly explicitly runs that action after checkout and
-before the step that reads the variable (the Kani job runs it after its scope
-decision, under the same guard as its other proof steps). The value is always a
-non-empty explicit channel, so `setup-rust` keeps its explicit-toolchain arm.
-Packaging selects its toolchain through its own action and leaves the variable
-unset. The `default-features` lane is a reusable workflow that resolves the
-channel itself rather than receiving it from `ci.yml`. The channel therefore
-has exactly one source, `rust-toolchain.toml`, and Dependabot's bumps reach
-every job. The action fails with an annotation when the file declares no
-channel.
+`resolve-toolchain` composite action runs the shared reader against
+`rust-toolchain.toml` and exports the channel through `GITHUB_ENV`, and every
+job that provisions the application toolchain runs that action after checkout
+and before the step that reads the variable. The Kani job runs it after its
+scope decision, under the same guard as its other proof steps. The value is
+always a non-empty explicit channel, so `setup-rust` keeps its
+explicit-toolchain arm. Release packaging resolves the candidate's own file too:
+`build-and-package.yml` passes the channel to `rust-build-release`, and
+`package-crate` passes it to `setup-rust`. The `default-features` lane is a
+reusable workflow that resolves the channel itself rather than receiving it from
+`ci.yml`. The channel therefore has exactly one source, `rust-toolchain.toml`,
+and Dependabot's bumps reach every job. The action adds an annotation when the
+reader refuses the file, so a missing, malformed or channel-less document fails
+the job before any shared action runs.
 
 [`tests/polonius_toolchain_contract.rs`](../tests/polonius_toolchain_contract.rs)
-enforces all seven callers. For each one it asserts:
+enforces all twelve callers. For each one it asserts:
 
 - the job uses the expected shared-action reference — path *and* pinned
   revision, the latter derived from the checked workflows themselves rather
   than restated in the test (see "Workflow pins and Dependabot" below for why
   the revision is asserted here);
 - the `with.rustflags` value matches the table above exactly, including the
-  two jobs that must pass no `rustflags` input at all;
+  jobs that must pass no `rustflags` input at all;
 - the job declares no `env.RUSTFLAGS`;
-- the `NETSUKE_RUST_TOOLCHAIN` policy above — no job declares a channel, the
-  `resolve-toolchain` action runs before the shared action that reads it (for
-  the CI jobs, Netsukefile, the default-feature lane and coverage), and
-  packaging leaves it absent. A separate test runs the action's script against
-  throwaway toolchain files and checks what it exports and that it fails on a
-  missing or empty channel.
+- the `NETSUKE_RUST_TOOLCHAIN` policy above — no job declares a channel, and
+  the `resolve-toolchain` action runs before the shared action that reads it.
+  The upstream fixture matrix in
+  `tests/polonius_toolchain_contract/toolchain_reader.rs` runs the action's
+  body, the shared reader and `pinned_toolchain` over the same documents: valid
+  comments, whitespace, trailing comments, components arrays and CRLF resolve
+  to one channel, while a missing file, duplicate table or channel, another
+  table's channel, a dotted key, bad quoting or an undated/invalid channel make
+  all three fail without the action exporting anything. A `proptest` case in
+  the same module generates four-digit years and every two-digit month and day,
+  writes the dated channel, and requires acceptance exactly when the documented
+  month and day ranges contain them. Generated documents assembled from
+  comments, quoted strings, escapes, brackets and other tables must either be
+  refused or print the channel the `toml` crate sees, and the resolver must
+  agree with the reader and `pinned_toolchain` on every one. The `doc-coverage`
+  recipe's explicit-override, reader-fallback and refusal branches are
+  exercised through a fake `uv` in
+  `tests/makefile_test_target/doc_coverage_toolchain.rs`.
+
+The workflow cache identities are held by a second, executable contract.
+`tests/workflow_contracts/toolchain_data_flow_test.py` runs the resolver with
+two channels, executes the Linux, Windows (gate, lint and smoke), coverage and
+Netsukefile renderers for each, and requires every restored prefix and key to
+carry the channel that was supplied. It keeps `Cargo.lock` and
+`rust-toolchain.toml` byte-identical while varying an unrelated renderer
+variable, then changes only `Cargo.lock` and requires the full key to move
+while the prefix stays put; the Linux gate and coverage keys and prefixes must
+match each other. Negative controls rewrite copies of the real definitions with
+`replace_once` — a setup literal, a Windows cache-input literal, a release
+smoke cache literal, a hardcoded Linux or coverage prefix, a disconnected
+restore field, and a renamed renderer identifier — and require the named
+violation. The restore checks resolve each actual `key` and `restore-keys`
+expression from the renderer step's declared identifier and decoded output
+scope, so a reference to a renamed step or the wrong output is reported rather
+than compared as text. They also require the renderer to precede the restore
+step; a reversed-order control is named. The two-channel run is what makes a
+matching hardcoded literal detectable: it passes for the channel it was copied
+from and fails for the next one.
 
 The same test carries the two toolchain-level assertions: that the pinned
 channel is a dated nightly at or after 2026-08-04, the first nightly on which
@@ -6963,7 +7016,7 @@ so pinning the SHA in a test buys nothing and costs a manual edit per bump.
 
 ### Exception: the Polonius shared-action contract
 
-The four workflows described under
+The workflows described under
 [Polonius CI shared-action contract](#polonius-ci-shared-action-contract) do
 depend on a specific revision. The `rustflags` input they rely on was
 introduced at a known commit in `leynos/shared-actions`. A revision that
@@ -7350,7 +7403,7 @@ detection window, so quiet days are cheap no-ops. A **manual dispatch** (the
 Actions "Run workflow" control) mutates every target, fanned out across shards;
 select a branch in that control to exercise a feature branch.
 
-The caller passes two configuration inputs, each carrying intent:
+The caller passes five inputs: four configure the run, and one pins the tool.
 
 - `exclude-globs` — `src/ir/cycle/verification.rs`,
   `src/ir/from_manifest/verification.rs`, `src/ir/graph/kani_map.rs`,
@@ -7365,6 +7418,50 @@ The caller passes two configuration inputs, each carrying intent:
 - `extra-args` — `--all-features`, so the mutation run matches the `make test`
   CI baseline; a mismatch would report feature-gated code (the `legacy-digests`
   feature) as untested.
+- `cargo-mutants-version` — `27.1.0`: the release `tools/cargo-mutants/VERSION`
+  also records it, and the selection contract verifies the installed tool
+  matches that file.
+- `install-mold` — the string `"true"`, which asks the shared worker to install
+  the pinned `mold`; every build target the worker runs is gated on
+  `check-build-tools`, which refuses to run without it.
+- `setup-commands` — the commands the worker runs before the baseline. It
+  re-runs `make check-build-tools`, so the failure is reported as a preflight
+  diagnostic rather than an opaque linker error, and prints the linker and flag
+  variables so the run log proves which selection the worker used.
+
+### Toolchain validation before the worker
+
+The shared workflow this caller delegates to has no `toolchain` input and no
+hook that runs before its `setup-rust` step. That step reads
+`rust-toolchain.toml` from its own checkout with `override: false`, and a
+missing file falls back to `stable`. Both behaviours are silent from here, so a
+missing or malformed file could mutate and compile on a compiler this
+repository never selected.
+
+The caller therefore declares a local `validate-toolchain` job, and the
+`mutation` job depends on it. The job runs on the lightweight locally owned
+runner, checks out `github.sha` with `persist-credentials: false`, rejects an
+event SHA that is not a full lowercase 40-character identifier, and compares
+`git rev-parse HEAD` with it. It then rejects a root-level `rust-toolchain`
+file, which rustup would prefer over the TOML, and finally runs
+`scripts/read-toolchain-channel.sh`. It installs no Rust, uv or Python and sets
+no `continue-on-error`.
+
+This is a gate, not a same-job guarantee. The mutation job shares the same
+`github.sha` context, but the external workflow checks out the run's ref on its
+own, and the file it reads is the one at that checkout. Closing the remaining
+window needs an upstream `toolchain` input (forwarded to `setup-rust` as an
+explicit channel) or a hook that runs before provisioning. Until then the
+worker also re-runs `make check-build-tools` through `setup-commands`; that
+second check runs after provisioning and verifies the *active* toolchain, so a
+worker that ignored the file is caught before the baseline compiles.
+
+`tests/workflow_contracts/mutation_validation_contract.py` holds the shape,
+`mutation_validation_mutations_test.py` proves each named violation with
+`replace_once` controls, and `mutation_toolchain_validation_execution_test.py`
+executes the real shell bodies in temporary Git repositories: the valid file
+passes every step, while a missing, channel-less, stable or malformed file, the
+legacy file and a mismatched HEAD each fail the step that owns them.
 
 ### Ordinary selection and proof-specific verification
 
@@ -8318,15 +8415,23 @@ The scripts locate these files relative to their own path, so the Make targets,
 a direct `scripts/check-build-tools.sh`, and a run from any working directory
 all resolve the same committed pins. Setting `MOLD_VERSION_FILE`,
 `MOLD_SHA256SUMS_FILE`, or `RUST_TOOLCHAIN_FILE` overrides the corresponding
-default; the tests use that to point the scripts at fixtures. Either way a
-missing or empty file is reported as `build-tools: missing version pin: <path>`
-rather than silently becoming an empty version.
+default; the tests use that to point the scripts at fixtures. A missing or
+malformed mold pin is reported as `build-tools: missing version pin: <path>`,
+and a missing or malformed toolchain file through the shared reader's
+`toolchain:` diagnostic, rather than either silently becoming an empty value.
 
-- `rust-toolchain.toml` supplies the toolchain. The build standard deliberately
-  shares the repository's own dated nightly rather than pinning a second one,
-  keeping the accelerated loop and the gates on the same toolchain.
-  `make install-build-tools` installs that toolchain and adds no component to
-  it: the standard needs none, because it names no codegen backend.
+- `rust-toolchain.toml` supplies the toolchain through
+  `scripts/read-toolchain-channel.sh`, the same strict reader the resolver
+  action and the doc-coverage recipe invoke. The reader accepts a flat
+  `[toolchain]` table with one double-quoted dated-nightly `channel`, ignores
+  other keys, arrays and other tables, and refuses a duplicate table or
+  channel, a dotted key, bad quoting, a multiline string (checked before an
+  array continuation is skipped), an undated channel, or a month or day outside
+  its range. The build standard deliberately shares the repository's own dated
+  nightly rather than pinning a second one, keeping the accelerated loop and
+  the gates on the same toolchain. `make install-build-tools` installs that
+  toolchain and adds no component to it: the standard needs none, because it
+  names no codegen backend.
 - `tools/mold/VERSION` holds the `mold` release tag.
 - `tools/mold/SHA256SUMS` holds the SHA-256 checksum of each supported `mold`
   release artefact. `make install-build-tools` refuses to install an artefact
@@ -8345,6 +8450,20 @@ check, as does a missing `mold` or one that cannot report its version; run
 `make install-build-tools` to install the pinned release ahead of any
 distribution `mold` on `PATH`. An advisory pin is not a pin: tolerating drift
 would let the linker actually in use stop matching what the repository claims.
+
+The toolchain half checks more than installation. After confirming the pin is
+installed, it runs `RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain` from
+the repository root and accepts only the pin or the pin qualified by the
+default host `rustup show` reports; a linked custom name with a host-shaped
+suffix such as `-fake-host-triple`, and an arbitrary suffix such as `-local`,
+are mismatches. A stale directory override, an inherited `RUSTUP_TOOLCHAIN`, or
+a restored `RUSTUP_HOME` can leave a different compiler active beside an
+installed pin; accepting only "installed" would report success one line before
+Cargo rejected the nightly-only flags. On a mismatch the diagnostic names both
+values and the reported override source. The remedies are
+`rustup override unset` (or `rustup override list` to find the stale directory)
+and clearing an inherited `RUSTUP_TOOLCHAIN`; `make install-build-tools`
+additionally installs and selects the pin on a fresh host.
 
 For screen readers: the following flowchart traces `make install-build-tools`
 from start to exit. It reads the pinned linker version, then branches on the
@@ -8821,13 +8940,20 @@ test run no faster), so there is no case for adopting it.
 
 ### Testing the tooling
 
-Eight suites cover the tooling's observable behaviour. All are hermetic — no
+Nine suites cover the tooling's observable behaviour. All are hermetic — no
 network, and no real `mold`, `rustup`, or Cargo — so they run as part of
 `make test` on any Linux host.
 
 - `tests/build_tools_check_tests.rs`: the capability gate. Which diagnostic each
   failure mode emits, exit status, and the non-Linux path, where the linker is
-  skipped and the toolchain half still runs `rustup toolchain install`.
+  skipped while the toolchain half still lists the installed channels and
+  queries the active selection, without installing anything.
+- `tests/build_tools_preflight_tests.rs`: the active-toolchain check. That an
+  installed pin which is not active fails with both values and the override
+  source, that an inherited `RUSTUP_TOOLCHAIN` is named, that the gate stops
+  the test build and Whitaker before either runs, and that four invalid
+  toolchain files (`missing`, channel-less, `stable`, malformed) are refused by
+  the reader before rustup is invoked and with the file named.
 - `tests/build_tools_pin_tests.rs`: pin resolution. Which file each pin is read
   from, that boundary whitespace is trimmed, that an explicit override wins,
   that the committed pins are the fallback rather than an empty string, and

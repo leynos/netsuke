@@ -331,6 +331,9 @@ mod rustflags;
 #[path = "makefile_test_target/rustdocflags.rs"]
 mod rustdocflags;
 
+#[path = "makefile_test_target/doc_coverage_toolchain.rs"]
+mod doc_coverage_toolchain;
+
 #[cfg(unix)]
 #[path = "makefile_test_target/markdown_recipe_harness.rs"]
 mod markdown_recipe_harness;
