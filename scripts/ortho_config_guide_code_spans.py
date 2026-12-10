@@ -58,13 +58,11 @@ type ListContext = tuple[int, int]
 def _context_in_scope(context: ListContext, depth: int, leading: int) -> bool:
     """Return whether the line can still belong to the list context."""
     quote_depth, indent = context
-    return quote_depth == depth or leading >= indent
-
-
-def _prune_blank_lists(contexts: list[ListContext], depth: int) -> None:
-    """Drop list contexts whose quote container a blank line ends."""
-    while contexts and contexts[-1][0] != depth:
-        contexts.pop()
+    if quote_depth > depth:
+        return False
+    if quote_depth < depth:
+        return leading >= indent
+    return True
 
 
 def _prune_lists(contexts: list[ListContext], depth: int, leading: int) -> None:
@@ -280,7 +278,7 @@ def _scan_line(
     depth, content = _split_quote(line)
     leading = len(line) - len(line.lstrip(" "))
     if not content.strip():
-        _prune_blank_lists(state.list_contexts, depth)
+        _prune_lists(state.list_contexts, depth, leading)
         _reset_scan(state, masked, block)
         return True
     if _is_lazy(state, content, depth):
