@@ -338,6 +338,10 @@ same upstream text with its own links rewritten.
   content at the surviving item, not the quote-stripped line. Known and unknown
   regressions cover the outer-heading fence, the calibrated table gains the
   case, and the retrospective records eight revisions (`D21`, `D32`–`D40`).
+- [x] (2026-12-10 14:58Z) The final assessment round found no code defect; it
+  requested the known-destination variant of the outer-heading case in the
+  calibrated renderer table. That case is added, the calibrated table now
+  covers both destinations, and all suites pass.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

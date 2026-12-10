@@ -48,6 +48,14 @@ def test_link_scanner_matches_a_rendered_guide(path: str) -> None:
 # never when the same text rendered as inline or fenced code.
 CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
+        "outer-heading-nested-list-known",
+        (
+            "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"
+            "      code\n    [dev](developers-guide.md)\n      ~~~\n"
+        ),
+        (),
+    ),
+    (
         "outer-heading-nested-list",
         (
             "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"
