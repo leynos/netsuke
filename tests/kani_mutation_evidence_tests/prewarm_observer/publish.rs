@@ -87,6 +87,7 @@ impl RecordPublisher {
     ///
     /// Returns a sampling or clock error before publication, or the atomic
     /// replacement's error. The previous record, if any, stays intact.
+    #[cfg(unix)]
     pub(super) fn publish_running(&self, counters: Counters, output_complete: bool) -> Result<()> {
         if self.record_path.is_none() {
             return Ok(());
