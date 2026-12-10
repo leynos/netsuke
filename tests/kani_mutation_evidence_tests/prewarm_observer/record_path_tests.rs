@@ -1,13 +1,17 @@
 //! Tests for the optional prewarm record path environment seam.
 //!
-//! An absent or empty variable disables the durable channel; any other read
-//! failure is reported. These tests keep that distinction explicit.
+//! An absent, empty, or whitespace-only variable disables the durable channel;
+//! any other read failure is reported. These tests keep that distinction
+//! explicit, and cover the poisoned-mutex recovery the observer relies on.
+
+use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use camino::Utf8PathBuf;
 use mockable::MockEnv;
 use rstest::rstest;
 
+use super::config::lock;
 use super::record::RECORD_PATH_ENV;
 use super::record_path_from_env;
 
@@ -30,14 +34,34 @@ fn record_paths_are_read_from_the_injected_environment() {
 #[rstest]
 #[case::absent(Err(std::env::VarError::NotPresent))]
 #[case::empty(Ok(String::new()))]
-fn an_absent_or_empty_record_path_is_optional(#[case] value: Result<String, std::env::VarError>) {
+#[case::whitespace(Ok(" ".to_owned()))]
+fn an_absent_empty_or_whitespace_record_path_is_optional(
+    #[case] value: Result<String, std::env::VarError>,
+) {
     let mut env = MockEnv::new();
     env.expect_raw().return_once(move |_| value);
 
     assert_eq!(
         record_path_from_env(&env).expect("the record path must be read"),
         None,
-        "an absent or empty record path must not publish"
+        "an absent, empty, or whitespace-only record path must not publish"
+    );
+}
+
+#[test]
+fn lock_recovers_a_poisoned_mutex() {
+    let mutex = Arc::new(Mutex::new(7_u32));
+    let held = Arc::clone(&mutex);
+    let _ = std::thread::spawn(move || {
+        let _guard = held.lock().expect("the test mutex starts unpoisoned");
+        panic!("poison the mutex while the guard is held");
+    })
+    .join();
+
+    assert_eq!(
+        *lock(&mutex),
+        7,
+        "a poisoned mutex must still yield the value recorded before the panic"
     );
 }
 
