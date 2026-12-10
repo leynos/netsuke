@@ -21,6 +21,7 @@ use super::heartbeat::Heartbeat;
 use super::publish::RecordPublisher;
 use super::readers::StreamState;
 use super::recognise::Counters;
+use super::record::Record;
 
 /// A running publication thread and the channel that stops it.
 pub(super) struct Publisher {

@@ -19,7 +19,7 @@ use camino::Utf8PathBuf;
 
 use super::artefacts::ArtefactSample;
 use super::config::{ObserverConfig, RunIdentity};
-use super::evidence::running_record;
+use super::evidence::{RunningObservation, running_record};
 use super::persist::publish;
 use super::recognise::Counters;
 use super::record::Record;
@@ -108,14 +108,14 @@ impl RecordPublisher {
     ) -> Result<Record> {
         let now = (self.clock)()?;
         let observed = (self.sample)(&self.target_dir, self.artefact_limits, self.started)?;
-        Ok(running_record(
+        Ok(running_record(&RunningObservation {
             now,
-            &self.identity,
+            identity: &self.identity,
             counters,
-            self.baseline,
+            baseline: self.baseline,
             observed,
             output_complete,
-        ))
+        }))
     }
 
     /// Build one running record with an incomplete artefact sample.
@@ -133,14 +133,14 @@ impl RecordPublisher {
         output_complete: bool,
     ) -> Result<Record> {
         let now = (self.clock)()?;
-        Ok(running_record(
+        Ok(running_record(&RunningObservation {
             now,
-            &self.identity,
+            identity: &self.identity,
             counters,
-            self.baseline,
-            ArtefactSample::default(),
+            baseline: self.baseline,
+            observed: ArtefactSample::default(),
             output_complete,
-        ))
+        }))
     }
 
     /// Publish an already-built record, when a path is configured.

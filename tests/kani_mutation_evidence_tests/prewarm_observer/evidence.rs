@@ -63,27 +63,44 @@ pub(super) fn final_record(observation: &FinalObservation<'_>) -> Record {
     )
 }
 
+/// Everything needed to build one running record.
+pub(super) struct RunningObservation<'a> {
+    /// Unix seconds when the sample was taken.
+    pub(super) now: u64,
+    /// Identity of the observed run.
+    pub(super) identity: &'a RunIdentity,
+    /// Counters read before the sample.
+    pub(super) counters: Counters,
+    /// Artefact sample taken before the child started.
+    pub(super) baseline: ArtefactSample,
+    /// Artefact sample for this pass.
+    pub(super) observed: ArtefactSample,
+    /// Whether both output streams are still trustworthy.
+    pub(super) output_complete: bool,
+}
+
 /// Build one running record from an already-taken sample.
 #[must_use]
-pub(super) fn running_record(
-    now: u64,
-    identity: &RunIdentity,
-    counters: Counters,
-    baseline: ArtefactSample,
-    observed: ArtefactSample,
-    output_complete: bool,
-) -> Record {
+pub(super) fn running_record(observation: &RunningObservation<'_>) -> Record {
+    let identity = observation.identity;
     Record::new(
         RecordContext {
             pid: identity.pid,
             started_unix_seconds: identity.started_unix_seconds,
-            updated_unix_seconds: now,
-            elapsed_seconds: now.saturating_sub(identity.started_unix_seconds),
+            updated_unix_seconds: observation.now,
+            elapsed_seconds: observation
+                .now
+                .saturating_sub(identity.started_unix_seconds),
             exit_status: None,
         },
         Phase::Running,
         None,
-        &evidence(counters, baseline, observed, output_complete),
+        &evidence(
+            observation.counters,
+            observation.baseline,
+            observation.observed,
+            observation.output_complete,
+        ),
     )
 }
 
