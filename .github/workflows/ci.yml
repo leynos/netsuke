@@ -855,12 +855,11 @@ jobs:
     # The nightly schedule exists for the Kani proofs alone, so this lane runs
     # on pull requests, main pushes, and manual dispatches instead.
     if: github.event_name != 'schedule'
-    # A push to `main` runs on a GitHub-hosted runner: the job writes no
-    # cache, so nothing a pull request restores depends on the pool, and
-    # nobody waits on it (leynos/netsuke#1264).
+    # A push to `main` stays on Ubicloud: the job compiles Rust through
+    # sccache, so the push populates the cache that pull requests restore
+    # (leynos/netsuke#1264).
     runs-on: >-
-      ${{ (github.event_name == 'push'
-      || github.event.pull_request.head.repo.fork
+      ${{ (github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
       && 'ubuntu-latest' || 'ubicloud-standard-2-ubuntu-2404' }}
     timeout-minutes: 30

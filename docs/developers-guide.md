@@ -2947,13 +2947,13 @@ the Ubicloud arm.
 The `default-features` lane is not a required check and nothing needs it, so it
 runs on `ubuntu-latest` outright and has no arm to pin.
 
-`python-contracts`, `release-admission` and `mutation-selection` take the
-hosted arm on a push to `main` as well, and so test
-`github.event_name == 'push'` first (`PUSH_HOSTED_GUARD` in
-`fork_fallback.py`). None of them writes a cache, so nothing a pull request
-restores depends on the pool, and nobody waits on a post-merge run (#1264).
-`build-test` and `kani-smoke` stay on Ubicloud for a push, because the trunk
-run is the cold cache writer.
+`python-contracts` and `release-admission` take the hosted arm on a push to
+`main` as well, and so test `github.event_name == 'push'` first
+(`PUSH_HOSTED_GUARD` in `fork_fallback.py`). Neither writes a cache, so nothing
+a pull request restores depends on the pool, and nobody waits on a post-merge
+run (#1264). `build-test`, `kani-smoke` and `mutation-selection` stay on
+Ubicloud for a push, because each compiles Rust and so writes the sccache that
+pull requests restore.
 
 The fork arm is pinned per lane rather than shared, and `FORK_FALLBACK_RUNNERS`
 in `tests/workflow_contracts/fork_fallback.py` records which label each takes.
