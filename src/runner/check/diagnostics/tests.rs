@@ -69,6 +69,32 @@ fn a_spanned_finding_carries_the_rule_metadata() {
     assert!(label.primary(), "the span should be the primary label");
 }
 
+/// A manifest-wide finding gets help for the degraded analysis, not the
+/// rule's path-specific remediation.
+#[test]
+fn a_global_finding_carries_incomplete_analysis_help() {
+    let meta = meta!();
+    let report = report(vec![Finding::global(
+        meta,
+        Severity::Warning,
+        "analysis stopped",
+        Span::new(0, 0),
+    )]);
+    let diagnostics = report.diagnostics();
+    let diagnostic = diagnostics
+        .first()
+        .expect("the report should produce one diagnostic");
+    assert_eq!(
+        diagnostic.help().map(|help| help.to_string()),
+        Some(super::MANIFEST_WIDE_HELP.to_owned()),
+        "the notice names no path, so the path remediation would mislead"
+    );
+    assert!(
+        diagnostic.source_code().is_some(),
+        "the notice still carries its document-start anchor"
+    );
+}
+
 /// Avoid claiming source code for a finding without a resolved span.
 #[test]
 fn a_detached_finding_carries_no_source() {

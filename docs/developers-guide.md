@@ -1980,26 +1980,27 @@ rules and policy must remain independent of those concerns.
 
 ### Bounded recipe scanning
 
-`undeclared-target-input` is the first rule whose cost grows with recipe text
-rather than with the manifest's declaration count. It indexes the graph's file
-outputs in `src/lint/rules/graph/recipes/mod.rs`, tokenizes each distinct
-recipe text once through `shellscan::Needles`, and replays the resulting set
-for every action and target that resolves to the same text. `RecipeScans`
-composes a scan source, a first-declaration rule index built at construction,
-an analysis cache, and a cumulative budget of `SCAN_WORK_LIMIT` bytes per rule
-invocation. Its commands (`scan_action`, `replay`) charge the budget and report
-refusal; its query (`referenced`) only reads, so a refusal is never confused
-with an empty match set. It charges recipe scans, the recipe-entry and
-delegated-rule walk and cache lookup that deduplicate recipe text, the bytes of
-matched paths replayed into findings, and the target labels and message text
-stored with each finding; it stops visiting targets once a charge is refused.
-Delegated rules resolve through the index, so each visit is a constant-time
-lookup rather than a linear scan of the rule list. A refused scan or replay
-leaves the analysis incomplete, and the rule reports that through its normal
-finding sink at the severity the policy resolved. The notice is anchored at the
-document start, is a global finding, and sorts ahead of every other finding, so
-neither the report limit nor a node-scoped suppression directive can hide it;
-only the file-scoped `netsuke-lint-file` directive can.
+`undeclared-target-input` matches every graph output against every distinct
+recipe text, so its cost grows with outputs multiplied by recipe text rather
+than with the manifest's declaration count. It indexes the graph's file outputs
+in `src/lint/rules/graph/recipes/mod.rs`, tokenizes each distinct recipe text
+once through `shellscan::Needles`, and replays the resulting set for every
+action and target that resolves to the same text. `RecipeScans` composes a scan
+source, a first-declaration rule index built at construction, an analysis
+cache, and a cumulative budget of `SCAN_WORK_LIMIT` bytes per rule invocation.
+Its commands (`scan_action`, `replay`) charge the budget and report refusal;
+its query (`referenced`) only reads, so a refusal is never confused with an
+empty match set. It charges recipe scans, the recipe-entry and delegated-rule
+walk and cache lookup that deduplicate recipe text, the bytes of matched paths
+replayed into findings, and the target labels and message text stored with each
+finding; it stops visiting targets once a charge is refused. Delegated rules
+resolve through the index, so each visit is a constant-time lookup rather than
+a linear scan of the rule list. A refused scan or replay leaves the analysis
+incomplete, and the rule reports that through its normal finding sink at the
+severity the policy resolved. The notice is anchored at the document start, is
+a global finding, and sorts ahead of every other finding, so neither the report
+limit nor a node-scoped suppression directive can hide it; only the file-scoped
+`netsuke-lint-file` directive can.
 
 The rule itself contains no tracing or metrics calls. `check_targets` returns a
 plain `ScanOutcome` (limit, admitted bytes, targets visited, incomplete) and
