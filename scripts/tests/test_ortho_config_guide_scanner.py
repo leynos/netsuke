@@ -263,6 +263,50 @@ def test_link_scanner_reads_an_unknown_outer_item_link() -> None:
     assert link_targets(text) == ["mystery.md"], "the outer-item link was hidden"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        (
+            "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
+            "    [dev](developers-guide.md)\n    ~~~\n"
+        ),
+        (
+            "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
+            "    [x](mystery.md)\n    ~~~\n"
+        ),
+    ],
+)
+def test_link_scanner_ignores_a_lazy_nested_list_fence(text: str) -> None:
+    """A lazy line keeps the nested item's fence context."""
+    assert link_targets(text) == [], "the lazy nested-list fence link was scanned"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            (
+                "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
+                "    [x](mystery.md)\n    ~~~\n  [dev](developers-guide.md)\n"
+            ),
+            ["developers-guide.md"],
+        ),
+        (
+            (
+                "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
+                "    [x](mystery.md)\n    ~~~\n  [x](mystery.md)\n"
+            ),
+            ["mystery.md"],
+        ),
+    ],
+)
+def test_link_scanner_reads_a_link_after_a_lazy_nested_fence(
+    text: str, expected: list[str]
+) -> None:
+    """A link in the outer item after the lazy fence is a destination."""
+    assert link_targets(text) == expected, "the outer-item link was hidden"
+
+
 def test_link_scanner_keeps_a_quoted_outer_list() -> None:
     """A nested quote inside a quoted list keeps the outer item."""
     text = (

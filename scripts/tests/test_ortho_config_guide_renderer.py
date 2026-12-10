@@ -48,6 +48,14 @@ def test_link_scanner_matches_a_rendered_guide(path: str) -> None:
 # never when the same text rendered as inline or fenced code.
 CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
+        "lazy-nested-list-fence",
+        (
+            "- outer\n  - inner\nlazy continuation\n\n    ~~~\n"
+            "    [x](mystery.md)\n    ~~~\n  [dev](developers-guide.md)\n"
+        ),
+        ("developers-guide.md",),
+    ),
+    (
         "left-two-items-fence",
         "- outer\n  - inner\n    text\n\n~~~\n[x](mystery.md)\n~~~\n",
         (),
