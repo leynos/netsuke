@@ -205,7 +205,12 @@ src/lint/
 ├── resolve/        best-effort span resolution for stages 2 and 3
 ├── suppress/       directive scanning and block scoping
 ├── report/         bounding, counting, and threshold summaries
+├── telemetry/      tracing and metrics adapter for rule reports
 └── rules/          one module per category, rules colocated with their tests
+    ├── graph/      graph-stage rules
+    │   └── recipes/  recipe-scan cache, scan budget, and delegation index
+    └── shellscan/  quote-aware shell matching
+        └── needles.rs  one-pass matcher over indexed candidate needles
 ```
 
 Each directory module keeps its tests in a `tests.rs` beside its `mod.rs`.
@@ -217,12 +222,22 @@ group-by-feature convention.
 
 `src/lint/finding/mod.rs` is framework-neutral: it owns the linter's finding,
 location, and presentation data without depending on a diagnostic or
-publication framework. `src/runner/check/diagnostics/mod.rs` is the runner-owned
-`miette` adapter that combines those findings with the manifest source for
-human diagnostics. `src/runner/check/documentation/mod.rs` alone owns the
-published rule-reference URL and derives section links from the stable rule
-names retained by the lint domain. Runner output adapters may use this helper;
-the lint domain exposes no public URL API or publication details.
+publication framework.
+
+`src/lint/telemetry/` is the one exception to that neutrality: it is the
+adapter that translates a rule's plain `RuleReport` into a structured `tracing`
+warning and a bounded `metrics` counter. The decision is deliberate: rules
+never emit telemetry, the engine hands each report to the adapter, and the rest
+of the lint core — findings, policy, the engine's control flow, and the
+suppression model — continues to name no reporting framework. Keeping the
+adapter in the lint domain, rather than in the runner, lets every rule's
+telemetry share one closed vocabulary and one set of bounded labels.
+`src/runner/check/diagnostics/mod.rs` is the runner-owned `miette` adapter that
+combines those findings with the manifest source for human diagnostics.
+`src/runner/check/documentation/mod.rs` alone owns the published rule-reference
+URL and derives section links from the stable rule names retained by the lint
+domain. Runner output adapters may use this helper; the lint domain exposes no
+public URL API or publication details.
 
 ## 4. Source provenance
 
@@ -328,6 +343,14 @@ pub trait ManifestRule: Sync {
 pub trait GraphRule: Sync {
     fn meta(&self) -> &'static RuleMeta;
     fn check(&self, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>);
+    fn check_reporting(
+        &self,
+        ctx: &GraphContext<'_>,
+        sink: &mut FindingSink<'_>,
+    ) -> Option<RuleReport> {
+        self.check(ctx, sink);
+        None
+    }
 }
 
 pub trait DirectiveRule: Sync {
@@ -338,8 +361,12 @@ pub trait DirectiveRule: Sync {
 
 `FindingSink` is bound to one rule for the duration of that rule's `check`, so
 a rule cannot attribute a finding to a different rule, and the engine — not the
-rule — stamps the severity resolved from policy. A rule states what it found
-and where; it does not decide how loudly to say it.
+rule — stamps the severity resolved from policy. `GraphRule::check_reporting`
+is the defaulted reporting hook: a rule returns findings through the sink and
+may additionally return a `RuleReport` carrying a `ScanOutcome` (limit,
+admitted bytes, targets visited, incomplete). The engine passes the report to
+the telemetry adapter; rules never call `tracing` or `metrics` themselves. A
+rule states what it found and where; it does not decide how loudly to say it.
 
 `ManifestContext` and `GraphContext` carry the artefact plus the span resolver
 and the authored document, so a stage-2 or stage-3 rule can offer source

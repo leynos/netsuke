@@ -3707,9 +3707,9 @@ the freeze.
 **Success criterion:** every shipped rule has a recorded disposition drawn from
 manifests its authors did not write; a finding's prose is localized while its
 identifiers are not; findings from expanded manifests carry source spans; the
-lint core names no reporting framework and the command reports its own
-telemetry; and the JSON documents, exit classes, and rule-name guarantees are
-snapshotted, published, and stable enough that a downstream consumer can depend
-on them.
+lint core names no reporting framework outside the lint telemetry adapter, and
+the command reports its own telemetry; and the JSON documents, exit classes,
+and rule-name guarantees are snapshotted, published, and stable enough that a
+downstream consumer can depend on them.
 
 [schema-admission]: adrs/adr-0075-manifest-schema-versions-and-admission.md
