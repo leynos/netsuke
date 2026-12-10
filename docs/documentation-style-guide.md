@@ -647,16 +647,22 @@ If divergent first-add commits share an author date, the ordered rule does not
 distinguish them; record the collision and resolve it by voluntary yield rather
 than by a remembered or secondary signal.
 
-Use `git log` to find each path's first addition. The command prints newest
-first, so the last line is the earliest addition:
+Use `git log` to find each path's first addition. `--full-history` keeps every
+matching addition; Git's default history simplification can prune a side-branch
+addition and make a later merge look like the first:
 
 ```sh
-git log --diff-filter=A --no-renames --format='%H %aI %cI' <ref> -- <path>
+git log --full-history --diff-filter=A --no-renames --format='%H %aI %cI' <ref> -- <path>
 ```
 
 `--no-renames` is required. Rename detection would report the commit that moved
 a file to the path as a rename rather than an addition, hiding the commit that
 first introduced the path this sweep compares.
+
+The command prints newest first, so the last line is the earliest addition
+among the commits it lists. If it lists more than one addition, compare those
+candidates explicitly rather than assuming the last line is the only one; a
+linear add, delete, and re-add is the control case for that check.
 
 Compare the two first-add commits in both directions:
 
