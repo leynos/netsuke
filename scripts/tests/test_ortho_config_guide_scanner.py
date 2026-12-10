@@ -160,6 +160,23 @@ def test_link_scanner_reads_a_link_after_an_outer_list_fence() -> None:
     )
 
 
+def test_link_scanner_keeps_a_quoted_list_context_in_its_quote() -> None:
+    """A list inside a quote ends when the quote does."""
+    text = "> - item\n\n  ~~~\n  code\n[dev](developers-guide.md)\n~~~\n"
+    assert link_targets(text) == [], "the top-level fence link was scanned"
+
+
+def test_link_scanner_reads_a_link_after_an_unclosed_outer_list_fence() -> None:
+    """A line that leaves every item ends an unclosed outer fence."""
+    text = (
+        "- outer\n  - inner\n    text\n\n  ~~~\n  [x](mystery.md)\n"
+        "[dev](developers-guide.md)\n"
+    )
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the link after the unclosed outer fence was hidden"
+    )
+
+
 def test_link_scanner_reads_a_link_after_a_list_fence() -> None:
     """A closing list fence is not mistaken for a new opener."""
     text = "- ~~~\n  [x](mystery.md)\n  ~~~\n[dev](developers-guide.md)\n"

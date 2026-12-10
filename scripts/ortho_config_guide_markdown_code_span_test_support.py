@@ -1,0 +1,130 @@
+"""Mask fenced spans and code spans for the guide tests.
+
+This module owns the low-level CommonMark rules used by the independent
+scanner: fenced runs, escaped backticks, equal-length backtick spans, and the
+blank-line blocks that bound them. The container scan in
+``ortho_config_guide_markdown_scan_test_support`` decides where they apply.
+"""
+
+import re
+
+FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
+BACKTICK_RUN_PATTERN = re.compile(r"`+")
+
+
+def is_escaped(line: str, position: int) -> bool:
+    """Return whether the character at ``position`` is backslash-escaped."""
+    backslashes = 0
+    cursor = position - 1
+    while cursor >= 0 and line[cursor] == "\\":
+        backslashes += 1
+        cursor -= 1
+    return backslashes % 2 == 1
+
+
+def closes_fence(line: str, opening: str) -> bool:
+    """Return whether a line closes a block opened by ``opening``."""
+    match = FENCE_PATTERN.match(line)
+    if match is None:
+        return False
+    run = match.group("run")
+    if run[0] != opening[0] or len(run) < len(opening):
+        return False
+    return not line[match.end("run") :].strip()
+
+
+def fence_step(line: str, opening: str | None) -> tuple[str | None, bool]:
+    """Return the fence state after ``line`` and whether it is code."""
+    match = FENCE_PATTERN.match(line)
+    if opening is not None:
+        closed = match is not None and closes_fence(line, opening)
+        return (None if closed else opening), True
+    if match is not None:
+        return match.group("run"), True
+    return None, False
+
+
+def _run_start(line: str, run: tuple[int, int, int]) -> tuple[int, int]:
+    """Return the effective opener start and length for one backtick run."""
+    start, _end, length = run
+    if is_escaped(line, start):
+        return start + 1, length - 1
+    return start, length
+
+
+def _next_closer(
+    runs: list[tuple[int, int, int]], index: int, length: int
+) -> int | None:
+    """Return the next run index with ``length`` backticks, if any."""
+    return next(
+        (
+            position
+            for position in range(index + 1, len(runs))
+            if runs[position][2] == length
+        ),
+        None,
+    )
+
+
+def code_span_ranges(line: str) -> list[tuple[int, int]]:
+    """Return complete code-span ranges using equal-length backtick runs.
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        Character ranges to mask, including both delimiters.
+    """
+    runs = [
+        (match.start(), match.end(), match.end() - match.start())
+        for match in BACKTICK_RUN_PATTERN.finditer(line)
+    ]
+    ranges: list[tuple[int, int]] = []
+    index = 0
+    while index < len(runs):
+        start, length = _run_start(line, runs[index])
+        closer = _next_closer(runs, index, length) if length > 0 else None
+        if closer is None:
+            index += 1
+            continue
+        ranges.append((start, runs[closer][1]))
+        index = closer + 1
+    return ranges
+
+
+def _blank_range(characters: list[str], start: int, end: int) -> None:
+    """Replace one character range with spaces."""
+    for index in range(start, end):
+        characters[index] = " "
+
+
+def _blank_span(
+    masked: list[str],
+    block: list[tuple[int, str]],
+    offsets: list[int],
+    span: tuple[int, int],
+) -> None:
+    """Blank a code-span range across the lines it covers."""
+    start, end = span
+    for (index, line), line_start in zip(block, offsets, strict=True):
+        line_end = line_start + len(line)
+        if end <= line_start or start >= line_end:
+            continue
+        left = max(start, line_start) - line_start
+        right = min(end, line_end) - line_start
+        blank = " " * (right - left)
+        masked[index] = f"{masked[index][:left]}{blank}{masked[index][right:]}"
+
+
+def flush_span_block(masked: list[str], block: list[tuple[int, str]]) -> None:
+    """Mask the code spans in one block and clear the block."""
+    if not block:
+        return
+    text = "\n".join(line for _, line in block)
+    offsets: list[int] = []
+    position = 0
+    for _, line in block:
+        offsets.append(position)
+        position += len(line) + 1
+    for span in code_span_ranges(text):
+        _blank_span(masked, block, offsets, span)
+    block.clear()
