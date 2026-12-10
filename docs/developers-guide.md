@@ -2005,7 +2005,7 @@ The rule itself contains no tracing or metrics calls. `check_targets` returns a
 plain `ScanOutcome` (limit, admitted bytes, targets visited, incomplete) and
 keeps the domain notice. The engine drives graph rules through
 `GraphRule::check_reporting`, which returns a `RuleReport`; the adapter in
-`src/lint/telemetry.rs` translates an incomplete report into one structured
+`src/lint/telemetry/mod.rs` translates an incomplete report into one structured
 warning (`operation="undeclared_target_input.scan_budget"`) and the
 `netsuke_lint_recipe_scan_incomplete_total` counter with the fixed `rule` and
 `outcome` labels. A rule without telemetry uses the default hook, which runs
