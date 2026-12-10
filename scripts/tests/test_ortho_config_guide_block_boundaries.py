@@ -100,6 +100,14 @@ UNCHANGED_CASES: tuple[tuple[str, str], ...] = (
         "> - item\n2. prose\n>   ~~~\n>   code\n> [x](mystery.md)\n> ~~~\n",
     ),
     (
+        "space-only-blank-known",
+        "> - item\n  \n  ~~~\n  code\n[dev](developers-guide.md)\n~~~\n",
+    ),
+    (
+        "space-only-blank-unknown",
+        "> - item\n  \n  ~~~\n  code\n[x](mystery.md)\n~~~\n",
+    ),
+    (
         "quoted-list-ended-known",
         "> - item\n\n  ~~~\n  code\n[dev](developers-guide.md)\n~~~\n",
     ),

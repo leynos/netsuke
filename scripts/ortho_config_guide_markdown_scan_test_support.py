@@ -61,6 +61,12 @@ def _context_in_scope(context: ListContext, depth: int, leading: int) -> bool:
     return quote_depth == depth or leading >= indent
 
 
+def _prune_blank_lists(contexts: list[ListContext], depth: int) -> None:
+    """Drop list contexts whose quote container a blank line ends."""
+    while contexts and contexts[-1][0] != depth:
+        contexts.pop()
+
+
 def _prune_lists(contexts: list[ListContext], depth: int, leading: int) -> None:
     """Drop list contexts the line can no longer belong to."""
     while contexts and not _context_in_scope(contexts[-1], depth, leading):
@@ -274,7 +280,7 @@ def _scan_line(
     depth, content = _split_quote(line)
     leading = len(line) - len(line.lstrip(" "))
     if not content.strip():
-        _prune_lists(state.list_contexts, depth, leading)
+        _prune_blank_lists(state.list_contexts, depth)
         _reset_scan(state, masked, block)
         return True
     if _is_lazy(state, content, depth):

@@ -6,8 +6,41 @@ block boundaries, lazy quote continuations, quoted fences, list fences, and
 literal markers inside fences.
 """
 
+import pathlib
+import re
+
 import pytest
+from markdown_it import MarkdownIt
 from ortho_config_guide_markdown_test_support import anchors, link_targets
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+RENDERED_GUIDES: tuple[str, ...] = (
+    "docs/ortho-config/users-guide.md",
+    "docs/ortho-config/v0-9-0-migration-guide.md",
+    "docs/ortho-config/v0-10-0-migration-guide.md",
+    "docs/ortho-config/v0-11-0-migration-guide.md",
+    "docs/ortho-config/v0-12-0-migration-guide.md",
+    "docs/ortho-config-users-guide.md",
+    "docs/ortho-config-v0-9-0-migration-guide.md",
+    "docs/ortho-config-v0-10-0-migration-guide.md",
+    "docs/ortho-config-v0-11-0-migration-guide.md",
+    "docs/ortho-config-v0-12-0-migration-guide.md",
+)
+_HREF_PATTERN = re.compile(r'<a href="([^"]*)"')
+
+
+def _rendered_targets(text: str) -> set[str]:
+    """Return the destinations markdown-it-py renders as anchors."""
+    return set(_HREF_PATTERN.findall(MarkdownIt("commonmark").render(text)))
+
+
+@pytest.mark.parametrize("path", RENDERED_GUIDES)
+def test_link_scanner_matches_a_rendered_guide(path: str) -> None:
+    """The scanner matches an independent renderer on a committed guide."""
+    text = (REPO_ROOT / path).read_text(encoding="utf-8")
+    assert set(link_targets(text)) == _rendered_targets(text), (
+        "the scanner diverged from markdown-it-py"
+    )
 
 
 def test_link_scanner_treats_escaped_backtick_as_literal() -> None:
@@ -206,6 +239,11 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (),
     ),
     (
+        "space-only-blank-ends-quote",
+        "> - item\n  \n  ~~~\n  code\n[x](mystery.md)\n~~~\n",
+        (),
+    ),
+    (
         "unmarked-blank-ends-quote",
         "> - item\n\n  ~~~\n  code\n[x](mystery.md)\n~~~\n",
         (),
@@ -253,6 +291,12 @@ def test_link_scanner_matches_calibrated_parser(
     assert tuple(link_targets(text)) == expected, (
         "the scanner diverged from the calibrated parser"
     )
+
+
+def test_link_scanner_ends_a_quoted_list_on_a_space_only_blank() -> None:
+    """A space-only blank line still ends the quoted list context."""
+    text = "> - item\n  \n  ~~~\n  code\n[x](mystery.md)\n~~~\n"
+    assert link_targets(text) == [], "the fenced link was scanned"
 
 
 def test_link_scanner_keeps_the_lazy_quoted_list_context() -> None:
