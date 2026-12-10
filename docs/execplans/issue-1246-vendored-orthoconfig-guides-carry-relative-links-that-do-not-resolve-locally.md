@@ -76,11 +76,11 @@ same upstream text with its own links rewritten.
 - Code: revised from 4,000 to 4,200 net lines, counting the generator, tests,
   and Makefile recipe logic. The first implementation reached 1,976 net lines,
   the second 2,848, the third 3,098, the fourth 3,241, the fifth 3,485, the
-  sixth 3,622, and the seventh 3,851; the growth is the model/loader split, the
-  independent link, fence, and masking oracles, and the regressions added for
-  CodeRabbit and CodeScene findings. Generated copies remain excluded because
-  they are derived artefacts, not authored code. Recorded in `D21` and
-  `D32`–`D40`.
+  sixth 3,622, the seventh 3,943, and the eighth 4,108; the growth is the
+  model/loader split, the independent link, fence, and masking oracles, and the
+  regressions added for CodeRabbit and CodeScene findings. Generated copies
+  remain excluded because they are derived artefacts, not authored code.
+  Recorded in `D21` and `D32`–`D40`.
 - Documentation: stop and escalate if authored documentation changes exceed 300
   net lines, excluding the generated copies and this ExecPlan.
 - Dependencies: a test-only `markdown-it-py==4.2.0` is pinned in the Makefile
@@ -332,6 +332,12 @@ same upstream text with its own links rewritten.
   block starts still pop every exited context. Known and unknown regressions
   cover the lazy nested-list fence and the outer-item link, and the calibrated
   table gains the case. The budget is revised to 4,200 in `D40`.
+- [x] (2026-12-10 13:10Z) The reassessment found that a heading indented past
+  the syntax pattern was treated as lazy prose, so an inner item survived and a
+  later fence inherited its indent. Block starts are now classified on the
+  content at the surviving item, not the quote-stripped line. Known and unknown
+  regressions cover the outer-heading fence, the calibrated table gains the
+  case, and the retrospective records eight revisions (`D21`, `D32`–`D40`).
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -447,6 +453,11 @@ same upstream text with its own links rewritten.
   prose line at the same quote depth also continues a paragraph inside a list
   item. Impact: `_is_lazy` checks prose and indentation separately, so a lazy
   line keeps every list context while a real block start still pops them.
+- Observation: block starts must be classified relative to the surviving
+  item, not the quote-stripped line. A heading indented four spaces can sit in
+  a middle item even though the raw line has more indentation than the heading
+  pattern accepts. Impact: prose checks run on the content after the surviving
+  item's indent, so a heading ends the inner item instead of continuing it.
 - Observation: a blank line ends a quoted container even when it contains
   spaces, but a blank line inside a deeper quote can still belong to an outer
   list item. Impact: blank and non-blank lines share one directional scope
@@ -664,11 +675,12 @@ same upstream text with its own links rewritten.
   which authorizes the revision.
 
 - D40. Revise the code budget from 4,000 to 4,200 net lines after the eighth
-  implementation reached 4,020 net Python lines and 34 net Makefile lines
-  (4,054 total). Rationale: the increment is same-depth lazy continuation and
-  its regressions; no new scope or product dependency was added. The task
-  instructs that review findings are requirements and that work continues until
-  merge, which authorizes the revision.
+  implementation reached 4,074 net Python lines and 34 net Makefile lines
+  (4,108 total). Rationale: the increment is same-depth lazy continuation,
+  block-start classification relative to the surviving item, and their
+  regressions; no new scope or product dependency was added. The task instructs
+  that review findings are requirements and that work continues until merge,
+  which authorizes the revision.
 
 ## Outcomes & retrospective
 
@@ -688,7 +700,7 @@ unknown-destination regressions in `scripts/tests/test_ortho_config_guide_*.py`.
 Lessons: a line-oriented scanner is only as good as its block model. Derive
 boundaries from CommonMark's container rules rather than blank lines alone, and
 keep the test oracle independent of the generator. The code budget was revised
-seven times (`D21`, `D32`–`D39`) because review-driven correctness, not scope
+eight times (`D21`, `D32`–`D40`) because review-driven correctness, not scope
 growth, added lines.
 
 Residual limitations: no formal proofs; formatted-byte identity across
