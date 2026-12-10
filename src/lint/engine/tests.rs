@@ -5,6 +5,7 @@ use proptest::prelude::*;
 use crate::lint::finding::Finding;
 use crate::lint::policy::Policy;
 use crate::lint::severity::Severity;
+use crate::lint::{Bounds, FailOn, Report};
 
 /// A manifest that trips several rules at more than one severity.
 const NOISY: &str = concat!(
@@ -118,6 +119,148 @@ fn severity_counts_add_up() {
         .map(|severity| outcome.count_at(severity))
         .sum();
     assert_eq!(total, outcome.findings.len());
+}
+
+/// Exhaustion, a first-line node directive, and truncation compose: the
+/// manifest-wide notice survives both the directive and a one-finding report.
+///
+/// The unused variable supplies the second finding the report limit truncates,
+/// so the test establishes its own truncation precondition rather than relying
+/// on another rule's incidental output.
+#[test]
+fn an_exhausted_notice_survives_a_first_line_directive_and_truncation() {
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\" # netsuke-lint: allow undeclared-target-input\n",
+        "vars:\n",
+        "  spare: unused\n",
+        "targets:\n",
+        "  - name: build/main.o\n",
+        "    command: \"cc -c src/main.c -o {{ outs }}\"\n",
+        "  - name: app\n",
+        "    command: \"cc build/main.o -o {{ outs }}\"\n",
+    );
+    let outcome = crate::lint::rules::graph::with_scan_limit(0, || crate::lint_fixture!(yaml));
+    assert!(
+        outcome.findings.iter().any(Finding::is_global),
+        "the exhausted notice should survive the node directive, got {:?}",
+        outcome
+            .findings
+            .iter()
+            .map(Finding::display_message)
+            .collect::<Vec<_>>()
+    );
+    let report = Report::new(
+        outcome,
+        Bounds {
+            limit: 1,
+            threshold: FailOn::Error,
+        },
+    );
+    assert!(
+        report.truncated() > 0,
+        "the one-finding limit should exclude at least one finding, got {}",
+        report.truncated()
+    );
+    assert!(
+        report.findings().first().is_some_and(Finding::is_global),
+        "the report limit should keep the global notice, got {:?}",
+        report
+            .findings()
+            .iter()
+            .map(Finding::display_message)
+            .collect::<Vec<_>>()
+    );
+}
+
+/// The engine drives the rule's reporting hook into the telemetry adapter.
+///
+/// The rule itself contains no tracing or metrics calls; this asserts the
+/// engine boundary passes the incomplete outcome to the adapter.
+#[test]
+fn an_exhausted_budget_reaches_the_telemetry_adapter() {
+    use tracing_subscriber::filter::LevelFilter;
+
+    use crate::test_tracing_capture::with_test_subscriber;
+
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "targets:\n",
+        "  - name: build/main.o\n",
+        "    command: \"cc -c src/main.c -o {{ outs }}\"\n",
+        "  - name: app\n",
+        "    command: \"cc build/main.o -o {{ outs }}\"\n",
+    );
+    let events = with_test_subscriber(LevelFilter::WARN, |captured| {
+        crate::lint::rules::graph::with_scan_limit(0, || crate::lint_fixture!(yaml));
+        captured.snapshot()
+    });
+    assert!(
+        events.iter().any(|event| {
+            event.contains("recipe analysis stopped at the lint scan budget")
+                && event.contains("targets_visited=1")
+        }),
+        "expected the adapter warning from the engine path, got {events:?}"
+    );
+}
+
+/// A manifest-wide finding is exempt from node-scoped directives, while the
+/// file-scoped form still silences it.
+#[test]
+fn a_node_directive_does_not_suppress_a_global_finding() {
+    use crate::lint::document::Span;
+    use crate::lint::rule::FindingSink;
+    use crate::lint::suppress::{Directive, Scope};
+
+    let meta = crate::lint::meta_by_name("undeclared-target-input")
+        .expect("the rule should be registered");
+    let mut findings = Vec::new();
+    let mut sink = FindingSink::new(meta, Severity::Warning, &mut findings);
+    sink.at_global(Span::new(0, 0), "analysis stopped");
+    let global = findings.first().expect("the sink should store the notice");
+    let node = Directive {
+        span: Span::new(0, 4),
+        line: 1,
+        rules: vec![meta.name.to_owned()],
+        reason: Some("under test".to_owned()),
+        scope: Scope::Node(Span::new(0, 40)),
+    };
+    assert!(
+        !super::is_suppressed(global, std::slice::from_ref(&node)),
+        "a node-scoped directive must not hide a global finding"
+    );
+    let file = Directive {
+        scope: Scope::File,
+        ..node
+    };
+    assert!(
+        super::is_suppressed(global, &[file]),
+        "the file-scoped directive should still silence it"
+    );
+}
+
+/// A directive whose scope could not be resolved never suppresses.
+#[test]
+fn an_unresolved_directive_does_not_suppress_a_finding() {
+    use crate::lint::document::Span;
+    use crate::lint::rule::FindingSink;
+    use crate::lint::suppress::{Directive, Scope};
+
+    let meta = crate::lint::meta_by_name("unused-var").expect("the rule should be registered");
+    let mut findings = Vec::new();
+    let mut sink = FindingSink::new(meta, Severity::Warning, &mut findings);
+    sink.at(Span::new(1, 4), "an ordinary finding");
+    let finding = findings.first().expect("the sink should store the finding");
+    let unresolved = Directive {
+        span: Span::new(0, 4),
+        line: 1,
+        rules: vec![meta.name.to_owned()],
+        reason: Some("under test".to_owned()),
+        scope: Scope::Unresolved,
+    };
+    assert!(
+        !super::is_suppressed(finding, std::slice::from_ref(&unresolved)),
+        "a directive with no resolved scope must not silence a finding"
+    );
 }
 
 proptest! {

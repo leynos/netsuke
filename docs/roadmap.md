@@ -3703,7 +3703,7 @@ the freeze.
     text.
   - Success: a check run emits one counter and one histogram observation, and
     the label vocabulary is enumerated in a test.
-- [ ] 31.5.3. Scan each recipe once when matching graph outputs.
+- [x] 31.5.3. Scan each recipe once when matching graph outputs.
   - `undeclared-target-input` rebuilds the shell-active mask for every
     (recipe, output) pair, so its cost grows with targets multiplied by
     outputs.
@@ -3712,13 +3712,17 @@ the freeze.
   - Success: the rule reports exactly what it does now on the example
     manifests, and its cost grows with the manifest's size rather than with its
     square.
+  - Implemented in `src/lint/rules/graph/recipes/mod.rs`, with the indexed
+    matcher
+    in `src/lint/rules/shellscan`. A cumulative scan budget reports incomplete
+    analysis rather than scanning without bound.
 
 **Success criterion:** every shipped rule has a recorded disposition drawn from
 manifests its authors did not write; a finding's prose is localized while its
 identifiers are not; findings from expanded manifests carry source spans; the
-lint core names no reporting framework and the command reports its own
-telemetry; and the JSON documents, exit classes, and rule-name guarantees are
-snapshotted, published, and stable enough that a downstream consumer can depend
-on them.
+lint core names no reporting framework outside the lint telemetry adapter, and
+the command reports its own telemetry; and the JSON documents, exit classes,
+and rule-name guarantees are snapshotted, published, and stable enough that a
+downstream consumer can depend on them.
 
 [schema-admission]: adrs/adr-0075-manifest-schema-versions-and-admission.md

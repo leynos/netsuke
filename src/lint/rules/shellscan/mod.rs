@@ -7,6 +7,10 @@
 //! skips Jinja delimiters, so a `|` inside `{{ items | join(' ') }}` is a
 //! template filter rather than a pipeline.
 
+mod needles;
+
+pub use needles::Needles;
+
 /// One shell-active occurrence of a scanned pattern.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Match {
@@ -45,6 +49,12 @@ pub struct Mask {
     active: Vec<bool>,
 }
 
+#[cfg(test)]
+std::thread_local! {
+    /// Number of masks built on this test thread.
+    static MASK_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Mask {
     /// Build the mask for `text`.
     #[must_use]
@@ -57,6 +67,8 @@ impl Mask {
                 characters.next();
             }
         }
+        #[cfg(test)]
+        MASK_BUILDS.with(|count| count.set(count.get().saturating_add(1)));
         Self {
             active: state.active,
         }
@@ -67,6 +79,18 @@ impl Mask {
     pub fn is_active(&self, offset: usize) -> bool {
         self.active.get(offset).copied().unwrap_or_default()
     }
+}
+
+/// Report how many masks this test thread has built.
+#[cfg(test)]
+pub(super) fn mask_builds() -> usize {
+    MASK_BUILDS.with(std::cell::Cell::get)
+}
+
+/// Reset this test thread's mask-build count.
+#[cfg(test)]
+pub(super) fn reset_mask_builds() {
+    MASK_BUILDS.with(|count| count.set(0));
 }
 
 /// Mutable state of one mask-building pass.
@@ -174,10 +198,18 @@ pub fn find_all(text: &str, needle: &str) -> Vec<Match> {
         return Vec::new();
     }
     let mask = Mask::new(text);
+    matches_with_mask(text, needle, &mask).collect()
+}
+
+/// Find every occurrence of `needle` that starts at a shell-active byte.
+fn matches_with_mask<'text>(
+    text: &'text str,
+    needle: &'text str,
+    mask: &'text Mask,
+) -> impl Iterator<Item = Match> + 'text {
     text.match_indices(needle)
-        .filter(|(start, _)| mask.is_active(*start))
+        .filter(move |(start, _)| mask.is_active(*start))
         .map(|(start, matched)| Match::new(start, matched.len()))
-        .collect()
 }
 
 /// Find every shell-active occurrence of `needle` bounded by non-word bytes.

@@ -205,7 +205,12 @@ src/lint/
 ├── resolve/        best-effort span resolution for stages 2 and 3
 ├── suppress/       directive scanning and block scoping
 ├── report/         bounding, counting, and threshold summaries
+├── telemetry/      tracing and metrics adapter for rule reports
 └── rules/          one module per category, rules colocated with their tests
+    ├── graph/      graph-stage rules
+    │   └── recipes/  recipe-scan cache, scan budget, and delegation index
+    └── shellscan/  quote-aware shell matching
+        └── needles.rs  one-pass matcher over indexed candidate needles
 ```
 
 Each directory module keeps its tests in a `tests.rs` beside its `mod.rs`.
@@ -217,12 +222,22 @@ group-by-feature convention.
 
 `src/lint/finding/mod.rs` is framework-neutral: it owns the linter's finding,
 location, and presentation data without depending on a diagnostic or
-publication framework. `src/runner/check/diagnostics/mod.rs` is the runner-owned
-`miette` adapter that combines those findings with the manifest source for
-human diagnostics. `src/runner/check/documentation/mod.rs` alone owns the
-published rule-reference URL and derives section links from the stable rule
-names retained by the lint domain. Runner output adapters may use this helper;
-the lint domain exposes no public URL API or publication details.
+publication framework.
+
+`src/lint/telemetry/` is the one exception to that neutrality: it is the
+adapter that translates a rule's plain `RuleReport` into a structured `tracing`
+warning and a bounded `metrics` counter. The decision is deliberate: rules
+never emit telemetry, the engine hands each report to the adapter, and the rest
+of the lint core — findings, policy, the engine's control flow, and the
+suppression model — continues to name no reporting framework. Keeping the
+adapter in the lint domain, rather than in the runner, lets every rule's
+telemetry share one closed vocabulary and one set of bounded labels.
+`src/runner/check/diagnostics/mod.rs` is the runner-owned `miette` adapter that
+combines those findings with the manifest source for human diagnostics.
+`src/runner/check/documentation/mod.rs` alone owns the published rule-reference
+URL and derives section links from the stable rule names retained by the lint
+domain. Runner output adapters may use this helper; the lint domain exposes no
+public URL API or publication details.
 
 ## 4. Source provenance
 
@@ -328,6 +343,14 @@ pub trait ManifestRule: Sync {
 pub trait GraphRule: Sync {
     fn meta(&self) -> &'static RuleMeta;
     fn check(&self, ctx: &GraphContext<'_>, sink: &mut FindingSink<'_>);
+    fn check_reporting(
+        &self,
+        ctx: &GraphContext<'_>,
+        sink: &mut FindingSink<'_>,
+    ) -> Option<RuleReport> {
+        self.check(ctx, sink);
+        None
+    }
 }
 
 pub trait DirectiveRule: Sync {
@@ -338,8 +361,12 @@ pub trait DirectiveRule: Sync {
 
 `FindingSink` is bound to one rule for the duration of that rule's `check`, so
 a rule cannot attribute a finding to a different rule, and the engine — not the
-rule — stamps the severity resolved from policy. A rule states what it found
-and where; it does not decide how loudly to say it.
+rule — stamps the severity resolved from policy. `GraphRule::check_reporting`
+is the defaulted reporting hook: a rule returns findings through the sink and
+may additionally return a `RuleReport` carrying a `ScanOutcome` (limit,
+admitted bytes, targets visited, incomplete). The engine passes the report to
+the telemetry adapter; rules never call `tracing` or `metrics` themselves. A
+rule states what it found and where; it does not decide how loudly to say it.
 
 `ManifestContext` and `GraphContext` carry the artefact plus the span resolver
 and the authored document, so a stage-2 or stage-3 rule can offer source
@@ -350,11 +377,20 @@ never reaches the output.
 
 ### 5.4 Findings and ordering
 
-A finding carries the rule name, the resolved severity, a message, an optional
-span with a label, and an optional list of secondary spans. Findings are sorted
-by span start, then by rule name, then by message, so output is stable across
-runs and across the hash-map iteration orders inside `BuildGraph`. Findings
-without a span sort after findings with one.
+A finding carries the rule name, the resolved severity, a message, and a
+location: a span with a label and optional secondary spans, a symbolic
+identifier when no span can be resolved, or a *global* anchor for a
+manifest-wide notice. A global finding's span is a reporting anchor, not an
+affiliation: a node-scoped directive never suppresses it (section 6), and a
+bounded report cannot drop it ahead of ordinary findings.
+
+Findings are sorted by rank (global first, then spanned, then symbolic), then
+by span start, then by symbolic identifier, then by rule name, then by message,
+so output is stable across runs and across the hash-map iteration orders inside
+`BuildGraph`. Ranking global findings ahead of the others keeps a manifest-wide
+notice ahead of an ordinary finding that shares its byte-zero anchor; within a
+rank, position orders a report top to bottom, and symbolic findings sort after
+every positioned one.
 
 ## 6. Suppression
 
@@ -390,6 +426,12 @@ a reader sees the file:
   fits, because a collection node's reported span can run past its own
   declaration, and an over-wide end should not let a finding escape a directive
   that plainly governs it.
+- A node-scoped directive never suppresses a `Location::Global` finding. Its
+  span is only a reporting anchor, so treating it as an affiliation would let a
+  directive at the anchor hide a manifest-wide notice. Only a file-scoped
+  `netsuke-lint-file` directive that names the rule can suppress one; the
+  incomplete-analysis notice of `undeclared-target-input` is the first finding
+  to rely on this rule.
 
 A `#` inside a quoted or block scalar is not a directive. The scanner knows
 this because it consults the span index from section 4: a `#` inside any
@@ -653,6 +695,26 @@ table and adding a rule touches the table, one category module, the rule
 reference, and three tests. Nothing about adding a rule requires touching the
 CLI, the output schema, or the localization catalogues, which is the property
 that keeps the growth cheap.
+
+**Recipe scanning is bounded.** `undeclared-target-input` indexes the graph's
+file outputs once, tokenizes each distinct recipe text once, and replays that
+answer for every action and target that resolves to the same text. A cumulative
+budget bounds the bytes one check may scan, the bytes of matched paths it may
+replay into findings, and the labels and message text it stores; a refusal
+stops further target visits. When the budget is exhausted, the rule anchors an
+incomplete-analysis notice at the document start, so a bounded report cannot
+drop it, rather than continuing. The notice is a global finding and sorts ahead
+of every other finding, so neither a node-scoped suppression directive nor a
+bounded report can hide it; only the file-scoped `netsuke-lint-file` directive
+can. The budget covers that rule's matching and replay only: manifest
+expansion, graph lowering, dependency traversal, and every other rule have
+their own costs.
+
+Delegated rule names are resolved through an index built once per check rather
+than a linear scan per visit, and each visit's name bytes are charged before
+the lookup. A duplicated rule name keeps its first declaration, preserving the
+behaviour the characterization suite pins; `POL-RULE-PRECEDENCE` records that
+disagreement with lowering and defers its removal.
 
 ## 13. Rejected alternatives
 

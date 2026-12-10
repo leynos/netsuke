@@ -74,6 +74,12 @@ pub struct FindingDiagnostic {
     label: &'static str,
 }
 
+/// Help text for a manifest-wide finding that names no path.
+const MANIFEST_WIDE_HELP: &str = concat!(
+    "Reduce the manifest's distinct recipe text, or split it into smaller ",
+    "manifests, to complete the recipe analysis."
+);
+
 impl FindingDiagnostic {
     /// Adapt `finding` into a diagnostic backed by `source`.
     fn new(finding: &Finding, source: &Arc<NamedSource<String>>) -> Self {
@@ -81,7 +87,11 @@ impl FindingDiagnostic {
             message: finding.display_message(),
             code: finding.meta.code(),
             severity: miette_severity(finding.severity),
-            help: finding.meta.remediation.to_owned(),
+            help: if finding.is_global() {
+                MANIFEST_WIDE_HELP.to_owned()
+            } else {
+                finding.meta.remediation.to_owned()
+            },
             url: rule_documentation_url(finding.meta.name),
             manifest_source: Arc::clone(source),
             span: finding.span().map(source_span),

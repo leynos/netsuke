@@ -14,7 +14,8 @@ use super::policy::Policy;
 use super::registry::{self, Registered};
 use super::rule::{DirectiveContext, FindingSink, GraphContext, ManifestContext};
 use super::severity::Severity;
-use super::suppress::{self, Directive};
+use super::suppress::{self, Directive, Scope};
+use super::telemetry;
 
 /// The artefacts one lint run inspects.
 pub struct Analysis<'a> {
@@ -103,7 +104,10 @@ fn run_stage_rules(analysis: &Analysis<'_>, policy: &Policy) -> Vec<Finding> {
         match entry {
             Registered::Document(rule) => rule.check(analysis.document, &mut sink),
             Registered::Manifest(rule) => rule.check(&manifest_ctx, &mut sink),
-            Registered::Graph(rule) => rule.check(&graph_ctx, &mut sink),
+            Registered::Graph(rule) => {
+                let report = rule.check_reporting(&graph_ctx, &mut sink);
+                telemetry::emit(report);
+            }
             Registered::Directive(_) => {}
         }
     }
@@ -169,9 +173,7 @@ fn usage_counts(findings: &[Finding], directives: &[Directive]) -> Vec<usize> {
         .map(|directive| {
             findings
                 .iter()
-                .filter(|finding| {
-                    directive.names(finding.meta.name) && directive.covers(finding.span())
-                })
+                .filter(|finding| directive_suppresses(directive, finding))
                 .count()
         })
         .collect()
@@ -181,7 +183,25 @@ fn usage_counts(findings: &[Finding], directives: &[Directive]) -> Vec<usize> {
 fn is_suppressed(finding: &Finding, directives: &[Directive]) -> bool {
     directives
         .iter()
-        .any(|directive| directive.names(finding.meta.name) && directive.covers(finding.span()))
+        .any(|directive| directive_suppresses(directive, finding))
+}
+
+/// Report whether `directive` silences `finding`.
+///
+/// A global finding is exempt from node-scoped directives: its span is a
+/// reporting anchor rather than a declaration, so a directive governing the
+/// first line must not silence a manifest-wide notice. The file-scoped form
+/// still applies.
+fn directive_suppresses(directive: &Directive, finding: &Finding) -> bool {
+    if !directive.names(finding.meta.name) {
+        return false;
+    }
+    match directive.scope {
+        Scope::File => true,
+        Scope::Unresolved => false,
+        Scope::Node(_) if finding.is_global() => false,
+        Scope::Node(_) => directive.covers(finding.span()),
+    }
 }
 
 #[cfg(test)]

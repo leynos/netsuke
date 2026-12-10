@@ -78,6 +78,67 @@ fn a_limit_bounds_the_report_and_records_what_it_dropped(
     assert_eq!(built.truncated(), truncated);
 }
 
+/// A manifest-wide notice anchored at the document start survives a report
+/// that keeps only one finding.
+#[test]
+fn a_global_notice_survives_truncation() {
+    use crate::lint::document::Span;
+
+    let meta =
+        registry::meta_by_name("undeclared-target-input").expect("the rule should be registered");
+    let mut findings: Vec<Finding> = (0..5)
+        .map(|index| {
+            Finding::detached(
+                meta,
+                Severity::Warning,
+                "detached",
+                format!("target `{index}`"),
+            )
+        })
+        .collect();
+    findings.push(Finding::global(
+        meta,
+        Severity::Warning,
+        "analysis stopped",
+        Span::new(0, 0),
+    ));
+    // A first-line directive can produce a finding at the same anchor whose
+    // rule name sorts earlier; the global notice must still come first.
+    let competing =
+        registry::meta_by_name("background-job").expect("the rule should be registered");
+    findings.push(Finding::spanned(
+        competing,
+        Severity::Warning,
+        "first-line directive without a reason",
+        Span::new(0, 1),
+    ));
+    findings.sort_by(Finding::compare);
+    let built = Report::new(
+        Outcome {
+            findings,
+            suppressed: 0,
+        },
+        Bounds {
+            limit: 1,
+            threshold: FailOn::Error,
+        },
+    );
+    assert_eq!(
+        built.findings().len(),
+        1,
+        "the limit should keep one finding"
+    );
+    assert!(
+        built.findings().first().is_some_and(Finding::is_global),
+        "the global notice should be the retained finding"
+    );
+    assert_eq!(
+        built.truncated(),
+        6,
+        "the competing findings should be omitted"
+    );
+}
+
 /// The verdict must survive truncation.
 ///
 /// Findings are ordered by source position, not severity, so with `--limit 1`

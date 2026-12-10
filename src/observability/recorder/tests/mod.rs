@@ -44,6 +44,10 @@ mod schema_admission_tests;
 #[cfg(feature = "lint")]
 mod check_tests;
 
+/// Cover the bounded lint scan-budget counter, which exists only with `lint`.
+#[cfg(feature = "lint")]
+mod lint_scan_tests;
+
 /// Cover bounded CLI path-validation metric registrations separately.
 mod path_validation_tests;
 /// Cover the bounded `which` resolver counter series separately.

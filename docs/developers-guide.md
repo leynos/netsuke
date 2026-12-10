@@ -1912,6 +1912,20 @@ rule set cheap to grow.
    checks the two against each other in both directions and will fail until
    they agree.
 
+A rule reports through a `FindingSink`. Most findings carry a source span. When
+a finding concerns the manifest as a whole and has no natural owner declaration
+— the incomplete-analysis notice of `undeclared-target-input` is the first —
+call `FindingSink::at_global` with a reporting anchor such as
+`Span::new(0, 0)`. The result is built with `Finding::global`, reports
+`Finding::is_global() == true`, and sorts ahead of every spanned and symbolic
+finding (design section 5.4). Its span is an anchor, not an affiliation:
+`directive_suppresses` in `src/lint/engine/mod.rs` never lets a node-scoped
+directive silence a global finding, while a file-scoped `netsuke-lint-file`
+directive that names the rule still can. Do not use a global finding for an
+ordinary rule result: it is exempt from node-scoped suppression and is
+prioritized in bounded reports, so it should mean "the analysis is incomplete
+or manifest-wide", not "this declaration is wrong".
+
 Every rule ships three tests at minimum, in its category module's `tests.rs`
 (for example `src/lint/rules/hygiene/tests.rs`): a positive case that must
 fire, a negative case that must not, and a suppression case proving a directive
@@ -1971,6 +1985,57 @@ bounded findings into source-backed diagnostics, while the JSON adapter uses
 the same per-finding data in both result and failure documents. Keep command
 parsing, output streams, and reporter construction at the runner boundary;
 rules and policy must remain independent of those concerns.
+
+### Bounded recipe scanning
+
+`undeclared-target-input` matches every graph output against every distinct
+recipe text, so its cost grows with outputs multiplied by recipe text rather
+than with the manifest's declaration count. It indexes the graph's file outputs
+in `src/lint/rules/graph/recipes/mod.rs`, tokenizes each distinct recipe text
+once through `shellscan::Needles`, and replays the resulting set for every
+action and target that resolves to the same text. `RecipeScans` composes a scan
+source, a first-declaration rule index built at construction, an analysis
+cache, and a cumulative budget of `SCAN_WORK_LIMIT` bytes per rule invocation.
+Its commands (`scan_action`, `replay`) charge the budget and report refusal;
+its query (`referenced`) only reads, so a refusal is never confused with an
+empty match set. It charges recipe scans, the recipe-entry and delegated-rule
+walk and cache lookup that deduplicate recipe text, the bytes of matched paths
+replayed into findings, and the target labels and message text stored with each
+finding; it stops visiting targets once a charge is refused. Delegated rules
+resolve through the index, so each visit is a constant-time lookup rather than
+a linear scan of the rule list. A refused scan or replay leaves the analysis
+incomplete, and the rule reports that through its normal finding sink at the
+severity the policy resolved. The notice is anchored at the document start, is
+a global finding, and sorts ahead of every other finding, so neither the report
+limit nor a node-scoped suppression directive can hide it; only the file-scoped
+`netsuke-lint-file` directive can.
+
+The rule itself contains no tracing or metrics calls. `check_targets` returns a
+plain `ScanOutcome` (limit, admitted bytes, targets visited, incomplete) and
+keeps the domain notice. The engine drives graph rules through
+`GraphRule::check_reporting`, which returns a `RuleReport`; the adapter in
+`src/lint/telemetry/mod.rs` translates an incomplete report into one structured
+warning (`operation="undeclared_target_input.scan_budget"`) and the
+`netsuke_lint_recipe_scan_incomplete_total` counter with the fixed `rule` and
+`outcome` labels. A rule without telemetry uses the default hook, which runs
+`check` and reports nothing. The binary's `ConfigMetricsRecorder` admits
+exactly that name and label pair, so the series is retained by the production
+recorder and not just by a test-local one.
+
+The budget covers that rule's matching and replay only. Manifest expansion,
+graph lowering, dependency traversal, and every other rule keep their own costs.
+`RecipeScans::new` is `pub(super)` so the rule's threshold tests can exhaust
+the budget at its exact boundary without building a pathological manifest; do
+not add a manifest-visible configuration knob or a second budget for the same
+work.
+
+The indexed matcher defers a needle containing a byte outside `is_word_byte`'s
+alphabet to an exact bounded search, because tokenizing such a needle would
+change its meaning. The `shellscan` property test holds both paths to
+`find_words`' result for generated text, so changing either matcher must keep
+that oracle green. `one_indexed_pass_builds_one_mask_for_many_needles` counts
+mask builds on both APIs, so the affected operation — one mask per recipe text
+rather than one per candidate path — stays measured.
 
 ### Check-command telemetry
 
