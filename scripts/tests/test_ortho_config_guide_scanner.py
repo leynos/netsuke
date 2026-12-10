@@ -188,6 +188,90 @@ def test_link_scanner_keeps_a_lazy_quoted_list_context() -> None:
     )
 
 
+# Outcomes calibrated with markdown-it-py 4.2.0 using its CommonMark preset on
+# 2026-12-10. A destination is listed only when the renderer produced an anchor,
+# never when the same text rendered as inline or fenced code.
+CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (
+        "lazy-quoted-prose",
+        (
+            "> - item\nlazy continuation\n>\n>   ~~~\n>   code\n"
+            "> [dev](developers-guide.md)\n"
+        ),
+        ("developers-guide.md",),
+    ),
+    (
+        "shallower-ordered-marker",
+        "> - item\n2. prose\n>   ~~~\n>   code\n> [x](mystery.md)\n> ~~~\n",
+        (),
+    ),
+    (
+        "unmarked-blank-ends-quote",
+        "> - item\n\n  ~~~\n  code\n[x](mystery.md)\n~~~\n",
+        (),
+    ),
+    (
+        "nested-outer-fence",
+        (
+            "- outer\n  - inner\n    text\n\n  ~~~\n  [x](mystery.md)\n"
+            "[dev](developers-guide.md)\n"
+        ),
+        ("developers-guide.md",),
+    ),
+    (
+        "quoted-list-fence",
+        "> - ~~~\n>   [dev](developers-guide.md)\n>   ~~~\n",
+        (),
+    ),
+    (
+        "deferred-list-fence",
+        "- item\n\n    ~~~\n    [x](mystery.md)\n    ~~~\n",
+        (),
+    ),
+    (
+        "lazy-unquoted-link",
+        (
+            "> - item\nlazy continuation\n>\n>   ~~~\n>   code\n"
+            "[dev](developers-guide.md)\n"
+        ),
+        ("developers-guide.md",),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(text, expected, id=case)
+        for case, text, expected in CALIBRATED_CASES
+    ],
+)
+def test_link_scanner_matches_calibrated_parser(
+    text: str, expected: tuple[str, ...]
+) -> None:
+    """Container transitions match the independent renderer's anchors."""
+    assert tuple(link_targets(text)) == expected, (
+        "the scanner diverged from the calibrated parser"
+    )
+
+
+def test_link_scanner_keeps_the_lazy_quoted_list_context() -> None:
+    """A quoted lazy line keeps the item's fence and quoted prose link."""
+    text = (
+        "> - item\nlazy continuation\n>\n>   ~~~\n>   code\n"
+        "> [dev](developers-guide.md)\n"
+    )
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the quoted prose link was hidden"
+    )
+
+
+def test_link_scanner_splits_a_shallower_ordered_marker() -> None:
+    """A shallower ordered marker ends the quoted list context."""
+    text = "> - item\n2. prose\n>   ~~~\n>   code\n> [x](mystery.md)\n> ~~~\n"
+    assert link_targets(text) == [], "the fenced link was scanned"
+
+
 def test_link_scanner_reads_a_link_after_a_list_fence() -> None:
     """A closing list fence is not mistaken for a new opener."""
     text = "- ~~~\n  [x](mystery.md)\n  ~~~\n[dev](developers-guide.md)\n"

@@ -272,6 +272,13 @@ same upstream text with its own links rewritten.
   and an unknown destination. The hosted CodeScene gate had flagged duplication
   in the block-boundary tests; they are now named parameterized tables with
   shared assertions, scoring 10.00. The file budget is revised to 24 in `D37`.
+- [x] (2026-12-10 05:51Z) The reassessment found that a shallower ordered marker
+  was treated as lazy, retaining the quoted list context. A context is now in
+  scope only at the same quote depth or when the line is indented into the
+  item; any shallower marker ends the quote. The exact lazy example whose final
+  link is quoted is covered, and a calibrated table records expected outcomes
+  derived from markdown-it-py 4.2.0 (CommonMark preset) for seven container
+  transitions.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -367,6 +374,12 @@ same upstream text with its own links rewritten.
   the items whose indentation the line no longer reaches. Impact: an open fence
   records the innermost surviving item's indent, and a line at column zero ends
   both the item and its fence.
+- Observation: container scope is two-dimensional: quote depth and
+  indentation. A context owns a line when the quote depth matches, or when the
+  raw line is indented into the item (a nested quote). A shallower marker ends
+  the quote, while a lazy prose line keeps it. Impact: pruning uses both the
+  raw indentation and the post-quote content indentation, and the calibrated
+  table pins the outcomes to an external parser.
 - Observation: a list context belongs to its quote container. An unmarked
   blank line that ends the quote also ends its lists, but a shallower prose
   line may lazily continue the quoted paragraph and must keep the context.

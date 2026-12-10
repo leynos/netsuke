@@ -92,6 +92,14 @@ UNCHANGED_CASES: tuple[tuple[str, str], ...] = (
         "- outer\n  - inner\n    text\n\n  ~~~\n  [x](mystery.md)\n  ~~~\n",
     ),
     (
+        "shallower-ordered-marker-known",
+        "> - item\n2. prose\n>   ~~~\n>   code\n> [dev](developers-guide.md)\n> ~~~\n",
+    ),
+    (
+        "shallower-ordered-marker-unknown",
+        "> - item\n2. prose\n>   ~~~\n>   code\n> [x](mystery.md)\n> ~~~\n",
+    ),
+    (
         "quoted-list-ended-known",
         "> - item\n\n  ~~~\n  code\n[dev](developers-guide.md)\n~~~\n",
     ),
@@ -173,6 +181,14 @@ REWRITTEN_CASES: tuple[tuple[str, str, int], ...] = (
         (
             "> - item\nlazy continuation\n>\n>   ~~~\n>   code\n"
             "[dev](developers-guide.md)\n"
+        ),
+        5,
+    ),
+    (
+        "lazy-quoted-prose",
+        (
+            "> - item\nlazy continuation\n>\n>   ~~~\n>   code\n"
+            "> [dev](developers-guide.md)\n"
         ),
         5,
     ),

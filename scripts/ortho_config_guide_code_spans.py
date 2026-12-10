@@ -55,24 +55,30 @@ type OpenFence = tuple[int, int | None, str]
 type ListContext = tuple[int, int]
 
 
-def _context_ended(context: ListContext, depth: int, leading: int) -> bool:
-    """Return whether a list context no longer contains the line."""
+def _context_in_scope(context: ListContext, depth: int, leading: int) -> bool:
+    """Return whether the line can still belong to the list context."""
     quote_depth, indent = context
-    return quote_depth > depth or leading < indent
+    return quote_depth == depth or leading >= indent
 
 
-def _list_base(content: str, contexts: list[ListContext], depth: int) -> int:
+def _prune_lists(contexts: list[ListContext], depth: int, leading: int) -> None:
+    """Drop list contexts the line can no longer belong to."""
+    while contexts and not _context_in_scope(contexts[-1], depth, leading):
+        contexts.pop()
+
+
+def _list_base(
+    content: str, contexts: list[ListContext], depth: int, leading: int
+) -> int:
     """Return the item content start, dropping contexts the line leaves."""
-    leading = len(content) - len(content.lstrip(" "))
-    while contexts and _context_ended(contexts[-1], depth, leading):
+    _prune_lists(contexts, depth, leading)
+    content_leading = len(content) - len(content.lstrip(" "))
+    while contexts:
+        quote_depth, indent = contexts[-1]
+        if quote_depth != depth or content_leading >= indent:
+            break
         contexts.pop()
     return contexts[-1][1] if contexts else 0
-
-
-def _prune_lists(contexts: list[ListContext], depth: int) -> None:
-    """Drop list contexts whose quote container has ended."""
-    while contexts and contexts[-1][0] > depth:
-        contexts.pop()
 
 
 def _strip_indent(content: str, indent: int) -> tuple[bool, str]:
@@ -222,9 +228,11 @@ def _advance_item(
     return run is not None
 
 
-def _advance(state: _ScanState, depth: int, content: str) -> tuple[str, bool]:
+def _advance(
+    state: _ScanState, depth: int, content: str, leading: int
+) -> tuple[str, bool]:
     """Return the item-relative content and whether a fence opened."""
-    base = _list_base(content, state.list_contexts, depth)
+    base = _list_base(content, state.list_contexts, depth, leading)
     remaining = content[base:]
     marker = LIST_MARKER_PATTERN.match(remaining)
     if marker is not None and _marker_interrupts(
@@ -250,10 +258,7 @@ def _is_lazy(state: _ScanState, content: str, depth: int) -> bool:
         return False
     if _fence_run(content) is not None:
         return False
-    marker = LIST_MARKER_PATTERN.match(content)
-    if marker is None:
-        return True
-    return marker.group("bullet") is None and marker.group("number") != "1"
+    return LIST_MARKER_PATTERN.match(content) is None
 
 
 def _scan_line(
@@ -267,8 +272,9 @@ def _scan_line(
         _reset_scan(state, masked, block)
         return True
     depth, content = _split_quote(line)
+    leading = len(line) - len(line.lstrip(" "))
     if not content.strip():
-        _prune_lists(state.list_contexts, depth)
+        _prune_lists(state.list_contexts, depth, leading)
         _reset_scan(state, masked, block)
         return True
     if _is_lazy(state, content, depth):
@@ -281,8 +287,8 @@ def _scan_line(
             state.current_depth = depth
         block.append((state.index, line))
         return False
-    _prune_lists(state.list_contexts, depth)
-    remaining, opened = _advance(state, depth, content)
+    _prune_lists(state.list_contexts, depth, leading)
+    remaining, opened = _advance(state, depth, content, leading)
     if opened:
         _reset_scan(state, masked, block)
         return True
