@@ -9,12 +9,7 @@ which owns paragraph wrapping, so this module never guesses at line breaks.
 import dataclasses
 import re
 
-from ortho_config_guide_code_spans import (
-    OpenFence,
-    mask_code_spans,
-    mask_comments,
-    quoted_fence_step,
-)
+from ortho_config_guide_code_spans import mask_comments, scan_lines
 from ortho_config_guide_model import (
     Guide,
     GuideError,
@@ -44,10 +39,11 @@ class _RewriteContext:
 
 @dataclasses.dataclass(slots=True)
 class _DocumentState:
-    """Hold the mutable lines, masked lines, and changed indexes for one pass."""
+    """Hold the lines, their masks and code flags, and changed indexes."""
 
     lines: list[str]
     masked: list[str]
+    code: list[bool]
     changed: set[int]
 
 
@@ -159,9 +155,11 @@ def rewrite_links(
     context = _RewriteContext(
         guide=guide, manifest=manifest, local_names=manifest.local_names()
     )
+    masked, code = scan_lines(line_texts)
     state = _DocumentState(
         lines=lines,
-        masked=mask_code_spans(line_texts),
+        masked=masked,
+        code=code,
         changed=set(),
     )
     changed = _rewrite_document(state, context)
@@ -172,11 +170,9 @@ def _rewrite_document(
     state: _DocumentState, context: _RewriteContext
 ) -> frozenset[int]:
     """Rewrite every prose line and return the changed indexes."""
-    open_fence: OpenFence | None = None
     for index, raw in enumerate(state.lines):
         line = raw.rstrip("\n")
-        open_fence, _depth, _content, is_code = quoted_fence_step(line, open_fence)
-        if not is_code and line.strip():
+        if not state.code[index] and line.strip():
             _rewrite_index(state, index, raw, context)
     return frozenset(state.changed)
 

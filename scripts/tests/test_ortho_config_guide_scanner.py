@@ -1,0 +1,181 @@
+"""Test the guide tests' Markdown scanner against CommonMark cases.
+
+The cases pair the independent scanner with the container, fence, and
+code-span rules in the guide rewriter: escaped delimiters, multiline spans,
+block boundaries, lazy quote continuations, quoted fences, list fences, and
+literal markers inside fences.
+"""
+
+import pytest
+from ortho_config_guide_markdown_test_support import anchors, link_targets
+
+
+def test_link_scanner_treats_escaped_backtick_as_literal() -> None:
+    """An escaped backtick does not hide a following link."""
+    text = r"Literal \` mark, [guide](./users-guide.md), then `code`." + "\n"
+    assert link_targets(text) == ["./users-guide.md"], (
+        "the escaped backtick masked the following link"
+    )
+
+
+def test_link_scanner_ignores_multiline_code_spans() -> None:
+    """A link between two lines of a code span is hidden."""
+    text = "Example `code begins\n[guide](./users-guide.md)\ncode ends` after.\n"
+    assert link_targets(text) == [], "a multiline code-span link was scanned"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Unclosed `literal\n# [dev](developers-guide.md) `literal\n",
+        "Unclosed `literal\n> [dev](developers-guide.md) `literal\n",
+        "Unclosed `literal\n- [dev](developers-guide.md) `literal\n",
+    ],
+)
+def test_link_scanner_respects_block_boundaries(text: str) -> None:
+    """A block start ends the span, so its link is scanned."""
+    assert link_targets(text) == ["developers-guide.md"], (
+        "a block-boundary link was masked"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "> Unclosed `literal\n> # [dev](developers-guide.md) `literal\n",
+        "1. Unclosed `literal\n2. [dev](developers-guide.md) `literal\n",
+    ],
+)
+def test_link_scanner_respects_nested_block_boundaries(text: str) -> None:
+    """A boundary nested in a quote or list item ends the span."""
+    assert link_targets(text) == ["developers-guide.md"], (
+        "a nested block-boundary link was masked"
+    )
+
+
+def test_link_scanner_keeps_a_span_across_a_non_interrupting_marker() -> None:
+    """An ordered marker other than one cannot interrupt a paragraph."""
+    text = "Unclosed `literal\n2. [dev](developers-guide.md) `literal\n"
+    assert link_targets(text) == [], "a paragraph span was split at a non-item"
+
+
+def test_link_scanner_keeps_a_lazy_quote_continuation() -> None:
+    """A span continues across a quoted paragraph's lazy line."""
+    text = "> Example `code begins\n[dev](developers-guide.md)\ncode ends` after.\n"
+    assert link_targets(text) == [], "the lazily continued span was scanned"
+
+
+def test_link_scanner_keeps_a_partially_marked_lazy_continuation() -> None:
+    """A nested quote's span continues through an outer marker."""
+    text = (
+        "> > Example `code begins\n> [dev](developers-guide.md)\n> code ends` after.\n"
+    )
+    assert link_targets(text) == [], "the partially marked span was scanned"
+
+
+def test_link_scanner_splits_at_a_deeper_quote_marker() -> None:
+    """A deeper marker opens a nested quote and ends the span."""
+    text = "> Unclosed `literal\n> > [dev](developers-guide.md) `literal\n"
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the nested quote link was masked by the span"
+    )
+
+
+def test_link_scanner_ignores_quoted_fences() -> None:
+    """A fenced block inside a quote hides its link."""
+    text = "> ~~~\n> [dev](developers-guide.md)\n> ~~~\n"
+    assert link_targets(text) == [], "a quoted fence link was scanned"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "~~~\n> [dev](developers-guide.md)\n~~~\n",
+        "> ~~~\n> > [dev](developers-guide.md)\n> ~~~\n",
+    ],
+)
+def test_link_scanner_keeps_literal_markers_inside_fences(text: str) -> None:
+    """Markers beyond the enclosing fence depth are literal code."""
+    assert link_targets(text) == [], "a literal-marker fenced link was scanned"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "~~~\n> [x](mystery.md)\n~~~\n[dev](developers-guide.md)\n",
+        "> ~~~\n> > [x](mystery.md)\n> ~~~\n[dev](developers-guide.md)\n",
+    ],
+)
+def test_link_scanner_reads_a_link_after_a_closing_fence(text: str) -> None:
+    """A closing fence is not mistaken for a new opener."""
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the link after the closing fence was hidden"
+    )
+
+
+def test_link_scanner_ignores_list_fences() -> None:
+    """A fenced block inside a list item hides its link."""
+    text = "- ~~~\n  [dev](developers-guide.md)\n  ~~~\n"
+    assert link_targets(text) == [], "a list fence link was scanned"
+
+
+def test_link_scanner_ignores_a_deferred_list_fence() -> None:
+    """A fence opened after a blank line still belongs to its list item."""
+    text = "- item\n\n    ~~~\n    [dev](developers-guide.md)\n    ~~~\n"
+    assert link_targets(text) == [], "a deferred list fence link was scanned"
+
+
+def test_link_scanner_reads_a_link_after_an_unclosed_list_fence() -> None:
+    """A line that leaves the list ends its fence."""
+    text = "- item\n\n  ~~~\n  [x](mystery.md)\n[dev](developers-guide.md)\n"
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the link after the unclosed list fence was hidden"
+    )
+
+
+def test_link_scanner_keeps_a_non_interrupting_ordered_fence_as_prose() -> None:
+    """A marker that cannot interrupt a paragraph opens no fence."""
+    text = "paragraph\n2. ~~~\n   [dev](developers-guide.md)\n   ~~~\n"
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the paragraph link was treated as fenced code"
+    )
+
+
+def test_link_scanner_reads_a_link_after_a_list_fence() -> None:
+    """A closing list fence is not mistaken for a new opener."""
+    text = "- ~~~\n  [x](mystery.md)\n  ~~~\n[dev](developers-guide.md)\n"
+    assert link_targets(text) == ["developers-guide.md"], (
+        "the link after the list fence was hidden"
+    )
+
+
+def test_anchor_scanner_ignores_quoted_fences() -> None:
+    """A heading inside a quoted fence is not an anchor."""
+    text = "> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n"
+    assert anchors(text) == set(), "a quoted fence heading was anchored"
+
+
+def test_link_scanner_handles_an_escaped_first_backtick() -> None:
+    """A link inside a span opened by the second backtick is hidden."""
+    text = "Example \\``[guide](./users-guide.md)` end.\n"
+    assert link_targets(text) == [], "a code-span link was scanned"
+
+
+def test_link_scanner_honours_a_span_with_an_escaped_closer() -> None:
+    """A link inside a span whose closer follows a backslash is hidden."""
+    text = "Example `[guide](./users-guide.md)\\` end.\n"
+    assert link_targets(text) == [], "a code-span link was scanned"
+
+
+def test_link_scanner_ignores_code_spans_with_inner_backticks() -> None:
+    """A multi-backtick code span hides the link inside it."""
+    text = "``[guide](./users-guide.md) ` literal``\n"
+    assert link_targets(text) == [], "a link inside a code span was scanned"
+
+
+def test_anchor_collector_ignores_fenced_code() -> None:
+    """Headings inside fenced code are not anchors."""
+    text = "# Real\n\n```\n# Fake\n```\n\n## Also real\n"
+    assert anchors(text) == {"real", "also-real"}, (
+        "a fenced heading was counted as an anchor"
+    )

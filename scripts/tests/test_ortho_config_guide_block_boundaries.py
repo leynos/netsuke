@@ -268,6 +268,42 @@ def test_quoted_list_fence_hides_its_link() -> None:
     assert not changed, "a quoted list fence line was marked as changed"
 
 
+def test_fence_opened_later_in_a_list_item_hides_a_known_destination() -> None:
+    """A fence opened after a blank line still belongs to its list item."""
+    text = "- item\n\n    ~~~\n    [dev](developers-guide.md)\n    ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the deferred list fence was rewritten"
+    assert not changed, "a deferred list fence line was marked as changed"
+
+
+def test_fence_opened_later_in_a_list_item_hides_an_unknown_destination() -> None:
+    """An unknown link in a deferred list fence is not diagnosed."""
+    text = "- item\n\n    ~~~\n    [x](mystery.md)\n    ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert rewritten == text, "the deferred list fence was rewritten"
+    assert not changed, "a deferred list fence line was marked as changed"
+
+
+def test_link_after_an_unclosed_list_fence_is_rewritten() -> None:
+    """A line that leaves the list ends its fence."""
+    text = "- item\n\n  ~~~\n  [x](mystery.md)\n[dev](developers-guide.md)\n"
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the link after the unclosed list fence was hidden"
+    )
+    assert changed == {4}, "only the prose line should change"
+
+
+def test_non_interrupting_ordered_fence_marker_is_prose() -> None:
+    """A marker that cannot interrupt a paragraph opens no fence."""
+    text = "paragraph\n2. ~~~\n   [dev](developers-guide.md)\n   ~~~\n"
+    rewritten, changed = _rewrite(text)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the paragraph link was treated as fenced code"
+    )
+    assert changed == {2}, "only the link line should change"
+
+
 def test_unquoted_line_ends_a_quoted_fence() -> None:
     """A line outside the quote is not part of its fence."""
     text = "> ~~~\n[dev](developers-guide.md)\n"

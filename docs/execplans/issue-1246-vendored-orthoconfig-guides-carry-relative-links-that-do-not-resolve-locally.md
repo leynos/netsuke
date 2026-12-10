@@ -243,6 +243,14 @@ same upstream text with its own links rewritten.
   ends the fence. Regressions cover plain and quoted list fences with known and
   unknown destinations and a real link after the closing fence; the code budget
   was revised to 3,300 lines in `D34`.
+- [x] (2026-12-10 00:13Z) The reassessment found that a fence opened later in
+  a list item lost its container, and that a non-interrupting `2.` marker could
+  open a false fence. The scan now carries the active list indent across lines
+  and applies the ordered-marker interruption rule before opening a fence;
+  fence detection and span masking share one traversal, and the rewriter
+  consumes its per-line code flags. Known and unknown regressions cover the
+  deferred fence, the unclosed-fence exit, and the false marker. The unified
+  scan reduced the final diff to 2,860 net lines, within `D34`.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -327,6 +335,12 @@ same upstream text with its own links rewritten.
   quote. Impact: only a deeper marker opens a new nested quote; equal or
   shallower depths continue the open paragraph, so legitimate spans keep their
   protection.
+- Observation: fence detection and span masking must share one traversal. A
+  list context outlives a blank line, and opening a fence later in the item
+  needs that context; a separate fence pass cannot apply the ordered-marker
+  interruption rule, which depends on the open paragraph. Impact: `scan_lines`
+  is the single source of the masked lines and the per-line code flags, and the
+  rewriter skips exactly the lines it marks.
 - Observation: fences are containers too. A fence inside a block quote starts
   only after the quote markers are stripped, and an open fence belongs to its
   quote depth and, inside a list item, to that item's content indentation. A
