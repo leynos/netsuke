@@ -423,6 +423,10 @@ stdlib.collections.flatten.visit_limit = A flatten túllépte a(z) { $limit } be
 stdlib.collections.compact.not_sequence = A compact sorozatot várt, de ezt találta: { $kind }.
 stdlib.collections.group_by.empty_attribute = A group_by nem üres attribútumot igényel.
 stdlib.collections.group_by.unresolved = A group_by nem találta a(z) „{ $attr }” attribútumot a(z) { $kind } típusú elemen.
+stdlib.collections.key.invalid_value = { $filter } elutasított egy értéket, amelyet a motor érvénytelennek jelölt.
+stdlib.collections.key.occurrence_limit = { $filter } elutasított egy kulcsot, mert a strukturális kivonatolás { $limit } értékelőfordulásos kerete kimerült.
+stdlib.collections.key.depth_limit = { $filter } elutasított egy kulcsot, amely mélyebben van beágyazva, mint { $limit } szint.
+stdlib.collections.key.byte_limit = { $filter } elutasított egy kulcsot, mert a strukturális kivonatolás { $limit } bájtos kerete kimerült.
 
 # Az időkezelő segédfüggvények diagnosztikája.
 stdlib.time.offset.invalid = A now eltolása („{ $offset }”) érvénytelen: „+HH:MM[:SS]” vagy „Z” formátum szükséges.

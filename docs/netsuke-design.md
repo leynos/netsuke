@@ -2392,6 +2392,16 @@ Implementation notes for collection filters:
   `IndexSet` and still compares them through MiniJinja's own equality. The
   canonical key and equality relation below is a separate foundation that
   standard-library helpers may adopt, and no existing filter was migrated to it.
+- `uniq` and `group_by` validate each candidate key with the bounded walk in
+  `src/stdlib/collections/key/` before a native hash table sees it. The walk
+  mirrors `MiniJinja`'s pair enumeration, charges every occurrence (including
+  repeated shared descendants, map keys and values, and synthetic sequence
+  indices), string and byte payload lengths, and depth, and refuses beyond
+  100,000 occurrences, depth 128, or 8 MiB per call. A value the engine marks
+  invalid is refused before hashing. A grouped-result lookup uses a fresh
+  budget under the same limits and returns no match on refusal. `GroupedValues`
+  stores each group as a sequence `Value` and enumerates key/value pairs
+  directly, so hashing the result does not re-hash its keys through `get_value`.
 - `flatten` recurses through nested sequences and iterables; scalars raise an
   `InvalidOperation` error to avoid silently iterating over strings or other
   unintended inputs.

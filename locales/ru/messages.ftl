@@ -427,6 +427,10 @@ stdlib.collections.flatten.visit_limit = flatten превысил предел �
 stdlib.collections.compact.not_sequence = compact ожидал последовательность, но обнаружил { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by требует непустой атрибут.
 stdlib.collections.group_by.unresolved = group_by не смог найти «{ $attr }» у элемента типа { $kind }.
+stdlib.collections.key.invalid_value = { $filter } отклонил значение, помеченное движком как недопустимое.
+stdlib.collections.key.occurrence_limit = { $filter } отклонил ключ, поскольку лимит структурного хеширования в { $limit } вхождений значений исчерпан.
+stdlib.collections.key.depth_limit = { $filter } отклонил ключ, вложенный глубже чем на { $limit } уровней.
+stdlib.collections.key.byte_limit = { $filter } отклонил ключ, поскольку лимит структурного хеширования в { $limit } байт исчерпан.
 
 # Диагностика помощников для времени.
 stdlib.time.offset.invalid = Смещение now «{ $offset }» некорректно: ожидалось «+HH:MM[:SS]» или «Z».

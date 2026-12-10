@@ -446,8 +446,52 @@ Residual constraints:
 - The counter and warning are emitted after lowering fails, so a refused query
   or build does not expose how many targets were processed before the charge.
 
+## Addendum J: Structural key validation for `uniq` and `group_by` (2026-12-07)
+
+[#983](https://github.com/leynos/netsuke/issues/983) reported that `uniq` and
+`group_by` insert manifest-authored values into native hash tables without
+bounding the structural walking `MiniJinja`'s `Value` hash performs. Cloning a
+value shares its host object, so a compact graph can describe an exponential
+number of occurrences: a depth-20 two-child chain is a few kilobytes of host
+objects and over two million hash visits.
+
+Both filters now validate every candidate key with a bounded walk under
+`src/stdlib/collections/key/` before insertion or entry lookup. The walk uses
+the same object pair enumeration as `MiniJinja` hashing, charges the root and
+every descendant occurrence (map keys, map values, and synthetic sequence
+indices), charges string and byte payload lengths, and refuses beyond 100,000
+occurrences, depth 128, or 8 MiB of content in one call. A value the engine
+marks invalid is refused before hashing, because its error detail is not
+exposed through the public `Value` API for a byte charge. The limits are fixed
+and separate from `compact`'s member allowance and `flatten`'s traversal
+allowance. Addendum H's statement that `uniq` and `group_by` collect without a
+member bound records that neither filter charges `compact`'s member allowance
+or its manifest-wide allowance. The key allowance still caps members
+indirectly: every candidate charges at least one occurrence, so a successful
+call admits at most 100,000 subject members; keys with descendants can reduce
+that number. A refused call can fetch the candidate that breaches the ceiling
+before the occurrence charge fails, and `group_by` also resolves that
+candidate's key before charging it. The allowance does not bound work performed
+before a member is yielded or while a grouping key is resolved. A `group_by`
+result validates a lookup key under the same limits in the fallible
+`try_lookup` query; its `Object::get_value` adapter returns no match when the
+key is refused, because `MiniJinja` item access cannot report an error.
+
+Admitted keys keep `MiniJinja` equality and hashing, so order, typed keys, and
+composite keys are unchanged. The walk assumes the host enumerates stably
+between validation and hashing and cannot interrupt work inside an iterator
+factory or a single `next()` call, nor does it bound arbitrary work inside a
+custom host object's methods. The allowance bounds structural hashing, not
+equality comparisons between distinct keys that collide in the native table;
+`MiniJinja` hashes empty sequences and empty maps identically, so equal-length
+chains of either share one hash. The per-call allowance is not a manifest-wide
+CPU budget. These residuals and the traversal contract must be rechecked on a
+`MiniJinja` upgrade.
+
 ## References
 
+- [#983](https://github.com/leynos/netsuke/issues/983): structural hashing of
+  shared values in `uniq` and `group_by` (Addendum J).
 - [#651](https://github.com/leynos/netsuke/issues/651) and
   [#670](https://github.com/leynos/netsuke/pull/670): original budget work and
   investigation.

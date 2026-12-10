@@ -1,11 +1,11 @@
-//! Unit tests for the stdlib collection helpers and the flatten allowance.
+//! Unit tests for the stdlib collection helpers and the traversal allowances.
 //!
-//! The allowance cases use the private [`FlattenLimits::for_test`] seam so each
-//! ceiling is proven at its exact threshold and one past it. A default-sized
-//! graph would only show that *some* limit fires; these prove which limit fires
-//! and where.
+//! The flatten cases use [`FlattenLimits::for_test`]; `key::tests` pins each key
+//! ceiling exactly, and the registered-filter integration suite exercises the
+//! shared-graph cases at the production key ceilings.
 
 use super::flatten::{FlattenBudget, FlattenLimits, flatten_filter};
+use super::key::KeyLimits;
 use super::*;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use minijinja::context;
@@ -299,7 +299,12 @@ fn flatten_loop_through_registration_shares_one_budget(
     #[case] fragment: &str,
 ) -> Result<()> {
     let mut env = Environment::new();
-    register_filters_with_limits(&mut env, limits, &CollectionAllowance::standalone());
+    register_filters_with_limits(
+        &mut env,
+        limits,
+        KeyLimits::DEFAULT,
+        &CollectionAllowance::standalone(),
+    );
     // One empty list is one visit and no leaf per call.
     let ctx = context! { ns => Value::from(Vec::<Value>::new()) };
     let err = match env.render_str(template, ctx) {

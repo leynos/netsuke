@@ -16293,8 +16293,8 @@ counter. The new vocabulary is `collection` and `collection_aggregate` for
 `ManifestBudgetStage`, and `collection_call_items` and `collection_items` for
 `ManifestBudgetKind`. The charge precedes the append in the same iteration, so
 a call examines at most `limit + 1` members (the pull that discovers
-exhaustion) and retains at most `limit`. `uniq` and `group_by` remain
-unaccounted; `flatten` has its own visit, leaf, and depth allowance described by
+exhaustion) and retains at most `limit`. `flatten` has its own visit, leaf, and
+depth allowance described by
 [ADR-0087](adrs/adr-0087-shared-resource-bounds-for-stdlib-helpers.md). Four
 engine paths sit outside a per-member charge and are recorded in ADR-0050
 Addendum H and tracked in
@@ -16304,6 +16304,37 @@ of an empty sequence performs in one `next()`, the same scan inside
 reverse slice performs in the factory `try_iter()` invokes, and the unchecked
 `len * n` size hint, which cannot be trusted to detect an empty repetition. The
 allowance bounds yielded members only.
+
+`uniq` and `group_by` bound their hash keys through
+`src/stdlib/collections/key/`. Each filter call creates one `KeyBudget` and
+shares it across every candidate, including duplicates, so many small keys
+cannot multiply the work. The walk mirrors `MiniJinja`'s `Value` hash by using
+the object pair enumeration: a map contributes its key and value, and a
+sequence contributes its synthetic index and item. It charges one occurrence
+per visit (a shared descendant is charged per occurrence), the UTF-8 and byte
+length of every payload, and the nesting depth, and refuses beyond 100,000
+occurrences, depth 128, or 8 MiB. A value the engine marks invalid is refused
+before hashing, because its error detail is not exposed for a byte charge. The
+production numbers reuse `MATCH_COUNT_CEILING`, `NESTING_DEPTH_CEILING`, and
+`OUTPUT_BYTES_CEILING`; `KeyLimits::for_test` is the private exact-threshold
+seam, and `register_filters_with_limits` passes a test allowance through the
+real registration path. A `GroupedValues` lookup goes through the fallible
+`try_lookup` query, which creates a fresh budget under the same limits and
+reports the refusal. The `Object::get_value` adapter converts that error to no
+match, because `MiniJinja` item access cannot report one; a test-only decorator
+counts boundary lookups to prove hashing uses enumeration instead.
+`GroupedValues` stores each group as a sequence `Value` and enumerates
+key/value pairs directly, so hashing the result does not re-hash its keys
+through `get_value`.
+
+The key walk assumes a host object enumerates stably between validation and
+hashing. It cannot interrupt work inside an iterator factory or a single
+`next()` call, and it does not bound arbitrary work inside a custom host
+object's methods. It bounds structural hashing, not equality comparisons
+between distinct keys that collide in the native table; `MiniJinja` hashes
+empty sequences and empty maps identically, so equal-length chains of either
+share one hash. It is a per-call bound rather than a manifest-wide CPU budget.
+Recheck the traversal contract when the `MiniJinja` pin moves.
 
 The translation branches must preserve typed exhaustion. A native callback
 reports its exhausted counter as `OutOfFuel`, so `evaluate_with_state`,

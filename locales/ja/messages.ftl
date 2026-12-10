@@ -421,6 +421,10 @@ stdlib.collections.flatten.visit_limit = flatten は走査訪問数上限 { $lim
 stdlib.collections.compact.not_sequence = compact は列を期待しましたが、{ $kind } が見つかりました。
 stdlib.collections.group_by.empty_attribute = group_by には空でない属性が必要です。
 stdlib.collections.group_by.unresolved = group_by は種別 { $kind } の要素で「{ $attr }」を解決できませんでした。
+stdlib.collections.key.invalid_value = { $filter } は、エンジンが無効とマークした値を拒否しました。
+stdlib.collections.key.occurrence_limit = { $filter } は、構造的ハッシュの { $limit } 個の値出現の割り当てを使い果たしたため、キーを拒否しました。
+stdlib.collections.key.depth_limit = { $filter } は、{ $limit } レベルより深くネストされたキーを拒否しました。
+stdlib.collections.key.byte_limit = { $filter } は、構造的ハッシュの { $limit } バイトの割り当てを使い果たしたため、キーを拒否しました。
 
 # 時刻ヘルパーの診断。
 stdlib.time.offset.invalid = now のオフセット「{ $offset }」は無効です。「+HH:MM[:SS]」または「Z」が必要です。

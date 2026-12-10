@@ -4,20 +4,25 @@
 //! template environment, and every registration path — full manifest
 //! rendering, discovery, and the manifest-query surface — goes through it.
 //! The `flatten` traversal and its resource allowance live in the [`flatten`]
-//! child module so the bound has one owner; the remaining filters stay here.
+//! child module, and the collection-key walk and its allowance live in the
+//! [`key`] child module, so each bound has one owner; the remaining filters
+//! stay here.
 
 use indexmap::{IndexMap, IndexSet};
 use std::sync::Arc;
 
 use minijinja::{
     Environment, Error, ErrorKind,
-    value::{Enumerator, Object, ObjectRepr, Value, ValueKind},
+    value::{Enumerator, Object, ObjectExt, ObjectRepr, Value, ValueKind},
 };
 
 use crate::localization::{self, keys};
 use crate::manifest::CollectionAllowance;
 
 mod flatten;
+mod key;
+
+use self::key::{CollectionFilter, KeyBudget, KeyLimits};
 
 #[cfg(test)]
 mod tests;
@@ -30,68 +35,111 @@ mod tests;
 /// allowance. An environment is built once per manifest load, which is the
 /// scope the manifest budget uses. The `compact` allowance arrives from that
 /// same manifest budget, so both filters charge the load's shared counters.
+/// The `uniq` and `group_by` key ceilings are fixed per call instead, so each
+/// call creates its own [`KeyBudget`].
 pub(crate) fn register_filters(
     env: &mut Environment<'_>,
     collection_allowance: &CollectionAllowance,
 ) {
-    register_filters_with_limits(env, flatten::FlattenLimits::DEFAULT, collection_allowance);
+    register_filters_with_limits(
+        env,
+        flatten::FlattenLimits::DEFAULT,
+        KeyLimits::DEFAULT,
+        collection_allowance,
+    );
 }
 
-/// Register the collection filters under an explicit flatten allowance.
+/// Register the collection filters under explicit flatten and key ceilings.
 ///
 /// This is the single registration implementation; [`register_filters`] passes
-/// the production ceilings. The extra parameter is what lets the sibling
-/// `tests` module drive the *registration* path — not just the filter — with
-/// ceilings small enough that a cumulative breach is reached in a few calls.
+/// the production ceilings. The extra parameters let the sibling `tests`
+/// module drive the *registration* path — not just a filter — with ceilings
+/// small enough that a breach is reached in a few calls.
 fn register_filters_with_limits(
     env: &mut Environment<'_>,
     limits: flatten::FlattenLimits,
+    key_limits: KeyLimits,
     collection_allowance: &CollectionAllowance,
 ) {
     let flatten_budget = Arc::new(flatten::FlattenBudget::new(limits));
     let compact_allowance = collection_allowance.clone();
-    env.add_filter("uniq", |values: Value| uniq_filter(&values));
+    env.add_filter("uniq", move |values: Value| {
+        uniq_filter(&values, key_limits)
+    });
     env.add_filter("flatten", move |values: Value| {
         flatten::flatten_filter(&values, &flatten_budget)
     });
     env.add_filter("compact", move |values: Value| {
         compact_filter(&values, &compact_allowance)
     });
-    env.add_filter("group_by", |values: Value, attr: String| {
-        group_by_filter(&values, &attr)
+    env.add_filter("group_by", move |values: Value, attr: String| {
+        group_by_filter(&values, &attr, key_limits)
     });
 }
 
 /// Object exposing grouped filter results to templates as a map keyed by the
 /// original group keys.
+///
+/// Callers that need the refusal error use [`GroupedValues::try_lookup`];
+/// [`Object::get_value`] is only the adapter for the engine's infallible item
+/// access.
 #[derive(Debug)]
 struct GroupedValues {
-    /// Groups keyed by their original `Value` keys.
-    groups: IndexMap<Value, Vec<Value>>,
-    /// String labels mapped to their canonical group keys for template access.
-    string_keys: IndexMap<String, Value>,
+    /// Groups keyed by their original `Value` keys, each already a sequence.
+    groups: IndexMap<Value, Value>,
+    /// String labels mapped directly to their group value for attribute access.
+    string_groups: IndexMap<String, Value>,
+    /// Key ceilings applied to a caller-supplied lookup key.
+    key_limits: KeyLimits,
 }
 
 impl GroupedValues {
-    /// Construct the object, indexing string keys for attribute access while
-    /// preserving the original key types.
-    fn new(groups: IndexMap<Value, Vec<Value>>) -> Self {
-        let mut string_keys = IndexMap::new();
-        // POLONIUS-REFUSED(miss-dominant): group keys are unique, so this
+    /// Construct the object, materializing each group as a sequence value and
+    /// indexing string labels for attribute access while preserving the
+    /// original key types.
+    fn new(groups: IndexMap<Value, Vec<Value>>, key_limits: KeyLimits) -> Self {
+        let mut stored = IndexMap::with_capacity(groups.len());
+        let mut string_groups = IndexMap::new();
+        // POLONIUS-REFUSED(miss-dominant): group labels are unique, so this
         // first-wins registration almost always inserts; the owned-key
         // `entry` form pays nothing on the rare duplicate-label hit and a
         // borrow-returning accessor would buy nothing here.
-        for key in groups.keys() {
+        for (key, items) in groups {
+            let group = Value::from_serialize(items);
             if let Some(label) = key.as_str() {
-                string_keys
+                string_groups
                     .entry(label.to_owned())
-                    .or_insert_with(|| key.clone());
+                    .or_insert_with(|| group.clone());
             }
+            stored.insert(key, group);
         }
         Self {
-            groups,
-            string_keys,
+            groups: stored,
+            string_groups,
+            key_limits,
         }
+    }
+
+    /// Resolve `key` to its group, validating the lookup against the key
+    /// allowance.
+    ///
+    /// This is the fallible query that [`Object::get_value`] cannot expose:
+    /// the engine's item access returns only `Option`, so that adapter keeps
+    /// the established missing-key behaviour for a refused lookup. Callers
+    /// that need the refusal itself use this method.
+    ///
+    /// # Errors
+    ///
+    /// Returns the structural key refusal when `key` exceeds the allowance.
+    fn try_lookup(&self, key: &Value) -> Result<Option<Value>, Error> {
+        let mut budget = KeyBudget::new(self.key_limits, CollectionFilter::GroupBy);
+        budget.admit(key)?;
+        if let Some(name) = key.as_str()
+            && let Some(group) = self.string_groups.get(name)
+        {
+            return Ok(Some(group.clone()));
+        }
+        Ok(self.groups.get(key).cloned())
     }
 }
 
@@ -101,36 +149,47 @@ impl Object for GroupedValues {
     }
 
     fn enumerate(self: &Arc<Self>) -> Enumerator {
-        let keys: Vec<Value> = self.groups.keys().cloned().collect();
-        Enumerator::Values(keys)
+        self.mapped_key_value_enumerator(|this| {
+            Box::new(
+                this.groups
+                    .iter()
+                    .map(|(key, group)| (key.clone(), group.clone())),
+            )
+        })
+    }
+
+    fn enumerator_len(self: &Arc<Self>) -> Option<usize> {
+        Some(self.groups.len())
     }
 
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
-        if let Some(name) = key.as_str()
-            && let Some(actual_key) = self.string_keys.get(name)
-        {
-            return self
-                .groups
-                .get(actual_key)
-                .map(|items| Value::from_serialize(items.clone()));
-        }
-
-        self.groups
-            .get(key)
-            .map(|items| Value::from_serialize(items.clone()))
+        // `MiniJinja` item access returns only `Option`, so a refused lookup
+        // keeps the established missing-key behaviour at this boundary;
+        // `try_lookup` carries the fallible query.
+        self.try_lookup(key).ok().flatten()
     }
 }
 
 /// Deduplicate sequence items, preserving first-seen order.
 ///
+/// Every candidate is validated against `key_limits` before insertion, so the
+/// native hash work that follows is bounded by the same allowance. Equality
+/// comparisons between distinct keys that collide remain outside it, as the
+/// collision residual documents. A duplicate is validated too: the allowance
+/// covers the work the insertion attempt would perform, whether or not it adds
+/// a member.
+///
 /// # Errors
 ///
-/// Returns an error when a non-sequence value cannot be iterated.
-fn uniq_filter(values: &Value) -> Result<Value, Error> {
+/// Returns an error when a non-sequence value cannot be iterated, or when a
+/// candidate key exceeds the structural key allowance.
+fn uniq_filter(values: &Value, key_limits: KeyLimits) -> Result<Value, Error> {
     let iter = values.try_iter()?;
+    let mut budget = KeyBudget::new(key_limits, CollectionFilter::Uniq);
     let mut uniques: IndexSet<Value> = IndexSet::new();
 
     for item in iter {
+        budget.admit(&item)?;
         uniques.insert(item);
     }
 
@@ -212,11 +271,15 @@ fn compact_filter(values: &Value, allowance: &CollectionAllowance) -> Result<Val
 /// Cluster items of `values` by the resolved value of `attr`, preserving
 /// first-key-seen order.
 ///
+/// The key is resolved before it is validated, so an empty or unresolved
+/// attribute keeps its existing diagnostic precedence. Every resolved key is
+/// charged to one per-call allowance, including a duplicate key.
+///
 /// # Errors
 ///
-/// Returns an error when `attr` is empty or an item has no resolvable value
-/// for it.
-fn group_by_filter(values: &Value, attr: &str) -> Result<Value, Error> {
+/// Returns an error when `attr` is empty, an item has no resolvable value for
+/// it, or a resolved key exceeds the structural key allowance.
+fn group_by_filter(values: &Value, attr: &str, key_limits: KeyLimits) -> Result<Value, Error> {
     if attr.trim().is_empty() {
         return Err(Error::new(
             ErrorKind::InvalidOperation,
@@ -225,14 +288,16 @@ fn group_by_filter(values: &Value, attr: &str) -> Result<Value, Error> {
     }
 
     let mut groups: IndexMap<Value, Vec<Value>> = IndexMap::new();
+    let mut budget = KeyBudget::new(key_limits, CollectionFilter::GroupBy);
     let iter = values.try_iter()?;
 
     for item in iter {
         let key_value = resolve_group_key(&item, attr)?;
+        budget.admit(&key_value)?;
         groups.entry(key_value).or_default().push(item);
     }
 
-    Ok(Value::from_object(GroupedValues::new(groups)))
+    Ok(Value::from_object(GroupedValues::new(groups, key_limits)))
 }
 
 /// Resolve the grouping key for an item, trying attribute access and

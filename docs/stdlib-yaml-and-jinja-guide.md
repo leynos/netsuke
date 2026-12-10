@@ -252,6 +252,23 @@ work performed inside a native filter. One cost stays unbounded: a single
 object's implementation chooses. The traversal bounds how many items it asks
 for, not the cost of one item.
 
+`uniq` and `group_by` bound the keys they hash. Each call may traverse at most
+100,000 value occurrences, reach a key depth of 128, and its validation walk
+may charge at most 8 MiB of string and byte payload across its candidates. An
+admitted key can still be hashed more than once by the native table. A value
+the engine marks invalid is refused rather than hashed, because its error
+detail is not exposed for a byte charge. The walk counts every occurrence,
+including a descendant shared by two parents and the synthetic index a sequence
+yields, because those are the nodes `MiniJinja` hashing visits. A breach raises
+an `InvalidOperation` error naming the filter and the ceiling. A lookup on a
+`group_by` result is checked under the same ceilings and returns no match when
+its key is refused. The ceilings are per call, fixed, and separate from the
+`compact` and `flatten` allowances. The walk assumes stable enumeration and
+cannot interrupt work inside an iterator factory or a single `next()` call. It
+bounds structural hashing, not equality comparisons between distinct keys that
+collide in the native table; equal-length sequences built from empty sequences
+and maps share one hash.
+
 The following complete manifest exercises every path and collection filter. Its
 filesystem inputs are created by the documentation test before Netsuke is run.
 

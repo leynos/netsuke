@@ -423,6 +423,10 @@ stdlib.collections.flatten.visit_limit = flatten overskred gjennomgangsgrensen p
 stdlib.collections.compact.not_sequence = compact ventet en sekvens, men fant { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by krever et attributt som ikke er tomt.
 stdlib.collections.group_by.unresolved = group_by kunne ikke slå opp «{ $attr }» på et element av typen { $kind }.
+stdlib.collections.key.invalid_value = { $filter } avviste en verdi som motoren har markert som ugyldig.
+stdlib.collections.key.occurrence_limit = { $filter } avviste en nøkkel fordi den strukturelle hashningstillatelsen på { $limit } verdiforekomster er brukt opp.
+stdlib.collections.key.depth_limit = { $filter } avviste en nøkkel som er nestet dypere enn { $limit } nivåer.
+stdlib.collections.key.byte_limit = { $filter } avviste en nøkkel fordi den strukturelle hashningstillatelsen på { $limit } byte er brukt opp.
 
 # Diagnostikk for tidshjelpere.
 stdlib.time.offset.invalid = Forskyvningen for now «{ $offset }» er ugyldig: ventet «+HH:MM[:SS]» eller «Z».

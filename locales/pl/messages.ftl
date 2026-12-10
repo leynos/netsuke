@@ -427,6 +427,15 @@ stdlib.collections.flatten.visit_limit = flatten przekroczył limit przejść { 
 stdlib.collections.compact.not_sequence = compact oczekiwał sekwencji; typ otrzymanej wartości: { $kind }.
 stdlib.collections.group_by.empty_attribute = group_by wymaga niepustego atrybutu.
 stdlib.collections.group_by.unresolved = group_by nie zdołał odnaleźć „{ $attr }” w elemencie typu { $kind }.
+stdlib.collections.key.invalid_value = { $filter } odrzucił wartość oznaczoną przez silnik jako nieprawidłową.
+stdlib.collections.key.occurrence_limit = { $filter } odrzucił klucz, ponieważ wyczerpano limit wystąpień wartości podczas haszowania strukturalnego ({ $limit }).
+stdlib.collections.key.depth_limit = { $limit ->
+    [one] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziom.
+    [few] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomy.
+    [many] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomów.
+   *[other] { $filter } odrzucił klucz zagnieżdżony głębiej niż { $limit } poziomu.
+}
+stdlib.collections.key.byte_limit = { $filter } odrzucił klucz, ponieważ wyczerpano limit bajtów podczas haszowania strukturalnego ({ $limit }).
 
 # Diagnostyka pomocników czasu.
 stdlib.time.offset.invalid = Przesunięcie now „{ $offset }” jest nieprawidłowe: oczekiwano „+HH:MM[:SS]” albo „Z”.
