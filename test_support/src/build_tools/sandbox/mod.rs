@@ -197,6 +197,7 @@ impl Sandbox {
                 "    else\n",
                 "      echo '{active}'\n",
                 "    fi ;;\n",
+                "  'show ') echo 'Default host: x86_64-unknown-linux-gnu' ;;\n",
                 "  *) exit 0 ;;\n",
                 "esac"
             ),

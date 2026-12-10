@@ -3372,14 +3372,15 @@ enforces all twelve callers. For each one it asserts:
   to one channel, while a missing file, duplicate table or channel, another
   table's channel, a dotted key, bad quoting or an undated/invalid channel make
   all three fail without the action exporting anything. A `proptest` case in
-  the same module generates every two-digit month and day, writes the dated
-  channel, and requires acceptance exactly when the documented month and day
-  ranges contain them. Generated documents assembled from comments, quoted
-  strings, escapes, brackets and other tables must either be refused or print
-  the channel the `toml` crate sees, and the resolver must agree with the
-  reader and `pinned_toolchain` on every one. The `doc-coverage` recipe's
-  explicit-override, reader-fallback and refusal branches are exercised through
-  a fake `uv` in `tests/makefile_test_target/doc_coverage_toolchain.rs`.
+  the same module generates four-digit years and every two-digit month and day,
+  writes the dated channel, and requires acceptance exactly when the documented
+  month and day ranges contain them. Generated documents assembled from
+  comments, quoted strings, escapes, brackets and other tables must either be
+  refused or print the channel the `toml` crate sees, and the resolver must
+  agree with the reader and `pinned_toolchain` on every one. The `doc-coverage`
+  recipe's explicit-override, reader-fallback and refusal branches are
+  exercised through a fake `uv` in
+  `tests/makefile_test_target/doc_coverage_toolchain.rs`.
 
 The workflow cache identities are held by a second, executable contract.
 `tests/workflow_contracts/toolchain_data_flow_test.py` runs the resolver with
@@ -8240,10 +8241,11 @@ would let the linker actually in use stop matching what the repository claims.
 
 The toolchain half checks more than installation. After confirming the pin is
 installed, it runs `RUSTUP_AUTO_INSTALL=0 rustup show active-toolchain` from
-the repository root and accepts only the pin or the pin with a validated three-
-or four-component host-triple suffix; an arbitrary suffix such as `-local` is a
-mismatch. A stale directory override, an inherited `RUSTUP_TOOLCHAIN`, or a
-restored `RUSTUP_HOME` can leave a different compiler active beside an
+the repository root and accepts only the pin or the pin qualified by the
+default host `rustup show` reports; a linked custom name with a host-shaped
+suffix such as `-fake-host-triple`, and an arbitrary suffix such as `-local`,
+are mismatches. A stale directory override, an inherited `RUSTUP_TOOLCHAIN`, or
+a restored `RUSTUP_HOME` can leave a different compiler active beside an
 installed pin; accepting only "installed" would report success one line before
 Cargo rejected the nightly-only flags. On a mismatch the diagnostic names both
 values and the reported override source. The remedies are

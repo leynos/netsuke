@@ -88,19 +88,23 @@ check_toolchain() {
   # the reason, such as `(directory override for '/repo')`. Keep the whole line
   # in the diagnostic so the override source travels with the mismatch.
   active=${active%%$'\n'*}
-  local active_channel=${active%% *} suffix=''
-  case $active_channel in
-    "$toolchain") ;;
-    "$toolchain"-*) suffix=${active_channel#"$toolchain"} ;;
-  esac
-  # Rustup may append the host triple; an arbitrary suffix such as `-local`
-  # names no host and must not pass as the pin. A host triple has three or
-  # four hyphen-separated components.
-  if [ -n "$suffix" ] &&
-    [[ ! $suffix =~ ^-[A-Za-z0-9_]+(-[A-Za-z0-9_]+){2,3}$ ]]; then
-    suffix=''
-  fi
-  if [ "$active_channel" != "$toolchain" ] && [ -z "$suffix" ]; then
+  local active_channel=${active%% *} host=''
+  # Rustup may append the host triple to the channel. That suffix is not an
+  # arbitrary label: a linked custom toolchain named with a host-shaped suffix
+  # must not pass as the pin. Ask rustup for the default host and accept only
+  # the exact pin or the pin qualified by that host.
+  host=$(
+    cd -- "$BUILD_TOOLS_REPO_ROOT" &&
+      RUSTUP_AUTO_INSTALL=0 rustup show 2>/dev/null
+  ) || host=''
+  host=$(printf '%s\n' "$host" |
+    sed -n '/^Default host: /{s/^Default host: //p;q;}') || true
+  host=${host%$'\r'}
+  if [ "$active_channel" = "$toolchain" ]; then
+    :
+  elif [ -n "$host" ] && [ "$active_channel" = "$toolchain-$host" ]; then
+    :
+  else
     note "active toolchain does not match the pin: expected $toolchain, found $active"
     note 'check for a stale override with: rustup override list'
     note 'and for an inherited RUSTUP_TOOLCHAIN environment variable'

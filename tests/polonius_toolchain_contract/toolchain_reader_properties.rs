@@ -29,11 +29,11 @@ const EXTRAS: [&str; 10] = [
 ///
 /// A repeated index is included once, so the guess list can draw duplicates
 /// without making the generated TOML invalid by repeating a key or table.
-fn generated_document(month: u32, day: u32, extras: &[u8]) -> String {
+fn generated_document(year: u32, month: u32, day: u32, extras: &[u8]) -> String {
     let mut lines = vec![
         "# generated".to_owned(),
         "[toolchain]".to_owned(),
-        format!("channel = \"nightly-2030-{month:02}-{day:02}\""),
+        format!("channel = \"nightly-{year:04}-{month:02}-{day:02}\""),
     ];
     let mut seen = [false; EXTRAS.len()];
     for raw in extras {
@@ -78,14 +78,29 @@ fn the_reader_accepts_octal_looking_month_and_day() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn the_reader_accepts_boundary_four_digit_years() -> Result<()> {
+    for year in ["0000", "0001", "9999"] {
+        let channel = format!("nightly-{year}-01-02");
+        let document = format!("[toolchain]\nchannel = \"{channel}\"\n");
+        let accepted = accepted_channel(&document)?;
+        ensure!(
+            accepted.as_deref() == Some(channel.as_str()),
+            "the reader should accept the four-digit year {year}, got {accepted:?}"
+        );
+    }
+    Ok(())
+}
+
 proptest! {
     #[test]
     fn the_reader_extracts_the_toml_channel_for_generated_documents(
+        year in 0u32..10000,
         month in 1u32..13,
         day in 1u32..32,
         extras in proptest::collection::vec(0u8..10, 0..6),
     ) {
-        let document = generated_document(month, day, &extras);
+        let document = generated_document(year, month, day, &extras);
         let channel = accepted_channel(&document)
             .expect("run the reader")
             .expect("the reader should accept a supported document");
@@ -105,12 +120,13 @@ proptest! {
 
     #[test]
     fn the_three_consumers_agree_on_generated_documents(
+        year in 0u32..10000,
         month in 0u32..100,
         day in 0u32..100,
         extras in proptest::collection::vec(0u8..10, 0..6),
         duplicate in any::<bool>(),
     ) {
-        let mut document = generated_document(month, day, &extras);
+        let mut document = generated_document(year, month, day, &extras);
         if duplicate {
             document.push_str("[toolchain]\nchannel = \"nightly-2031-03-04\"\n");
         }

@@ -180,17 +180,20 @@ fn accepts_the_host_qualified_pin(
 }
 
 #[rstest]
+#[case::local_suffix("local")]
+#[case::host_shaped_suffix("fake-host-triple")]
 fn rejects_an_arbitrary_suffix_on_the_active_toolchain(
+    #[case] suffix: &str,
     #[from(preflight_sandbox)] sandbox_res: Result<Sandbox>,
 ) -> Result<()> {
     let sandbox = sandbox_res?;
     let pin = pinned_toolchain()?;
-    sandbox.write_rustup_active(&pin, &format!("{pin}-local"))?;
+    sandbox.write_rustup_active(&pin, &format!("{pin}-{suffix}"))?;
     let output = sandbox.make("check-build-tools")?;
     let text = combined(&output);
     ensure!(
         !output.status.success(),
-        "an arbitrary suffix must not pass as the pin: {text}"
+        "a {suffix:?} suffix must not pass as the pin: {text}"
     );
     ensure!(
         text.contains("does not match the pin"),

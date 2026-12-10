@@ -282,13 +282,14 @@ fn the_reader_agrees_with_the_committed_toml_document() -> Result<()> {
 
 proptest! {
     /// The reader accepts a dated channel exactly when its month and day are
-    /// inside the ranges the subset documents.
+    /// inside the ranges the subset documents, across four-digit years.
     #[test]
-    fn the_reader_accepts_exactly_in_range_month_and_day_values(
+    fn the_reader_accepts_exactly_in_range_year_month_and_day_values(
+        year in 0u32..10000,
         month in 0u32..100,
         day in 0u32..100,
     ) {
-        let channel = format!("nightly-2030-{month:02}-{day:02}");
+        let channel = format!("nightly-{year:04}-{month:02}-{day:02}");
         let document = format!("[toolchain]\nchannel = \"{channel}\"\n");
         let expected = (1..=12).contains(&month) && (1..=31).contains(&day);
         let output = run_consumer(
