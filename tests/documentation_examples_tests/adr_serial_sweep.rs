@@ -16,40 +16,34 @@ use tempfile::{TempDir, tempdir};
 /// The stable identifier of the sweep fence in the documentation style guide.
 const SWEEP_ID: &str = "adr-serial-sweep";
 
-/// Apply an isolated Git environment to `command`.
+/// Build a child command with only the environment a fixture needs.
 ///
-/// A fixture must not inherit the host's Git configuration, object store,
-/// executable lookup, or identity. The environment is set on the child process
-/// only, which keeps the isolation within the subprocess exemption for
-/// environment mutation.
-fn isolate_git(command: &mut Command) {
+/// The child starts from an empty environment, so host Git configuration,
+/// template hooks, object-store overrides, and shell shims cannot reach it.
+/// Only the fixed `PATH`, the fixture `HOME`, and the locale and identity
+/// values below are set.
+fn isolated_command(program: &str, repository: &Path) -> Command {
+    let mut command = Command::new(program);
     command
+        .current_dir(repository)
+        .env_clear()
+        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+        .env("HOME", repository)
+        .env("LC_ALL", "C")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_AUTHOR_NAME", "test")
         .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
         .env("GIT_COMMITTER_NAME", "test")
         .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env_remove("GIT_CONFIG")
-        .env_remove("GIT_CONFIG_COUNT")
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_OBJECT_DIRECTORY")
-        .env_remove("GIT_ALTERNATE_OBJECT_DIRECTORIES")
-        .env_remove("GIT_COMMON_DIR")
-        .env_remove("GIT_NAMESPACE")
-        .env_remove("GIT_QUARANTINE_PATH")
-        .env_remove("GIT_EXEC_PATH");
+        .env("GIT_TERMINAL_PROMPT", "0");
+    command
 }
 
 /// Run `git` in `repository` with a fixed identity and no host configuration.
 fn git(repository: &Path, arguments: &[&str]) -> Result<()> {
-    let mut command = Command::new("git");
-    command.current_dir(repository).args(arguments);
-    isolate_git(&mut command);
-    let output = command
+    let output = isolated_command("git", repository)
+        .args(arguments)
         .output()
         .with_context(|| format!("run git {arguments:?}"))?;
     ensure!(
@@ -153,17 +147,10 @@ fn run_sweep(repository: &Path) -> Result<Output> {
         example.language == "sh",
         "the ADR serial sweep should be a POSIX sh fence"
     );
-    let mut command = Command::new("sh");
-    command
+    isolated_command("/bin/sh", repository)
         .arg("-c")
         .arg(&example.body)
-        .current_dir(repository)
-        .env("LC_ALL", "C")
-        .env_remove("BASH_ENV")
-        .env_remove("ENV")
-        .stdin(Stdio::null());
-    isolate_git(&mut command);
-    command
+        .stdin(Stdio::null())
         .output()
         .context("run the documented ADR serial sweep")
 }

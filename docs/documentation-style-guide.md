@@ -682,16 +682,19 @@ distinguish them; record the collision and resolve it by voluntary yield rather
 than by a remembered or secondary signal.
 
 Use `git log` to find each path's first addition. `--full-history` keeps every
-matching addition; Git's default history simplification can prune a side-branch
-addition and make a later merge look like the first:
+matching addition, and `-m` shows merge diffs so an ADR introduced by a merge
+is listed; Git's default history simplification can otherwise prune a
+side-branch addition and make a later merge look like the first:
 
 ```sh
-git log --full-history --diff-filter=A --no-renames --format='%H %aI %cI' <ref> -- <path>
+git log --full-history -m --diff-filter=A --no-renames --format='%H %aI %cI' <ref> -- <path>
 ```
 
-`--no-renames` is required. Rename detection would report the commit that moved
-a file to the path as a rename rather than an addition, hiding the commit that
-first introduced the path this sweep compares.
+`-m` and `--no-renames` are required. Without `-m`, a path that first appears
+in a merge commit whose parents do not contain it is omitted from the addition
+filter. Rename detection would report the commit that moved a file to the path
+as a rename rather than an addition, hiding the commit that first introduced
+the path this sweep compares.
 
 The command prints newest first, so the last line is the earliest addition
 among the commits it lists. If it lists more than one addition, compare those
