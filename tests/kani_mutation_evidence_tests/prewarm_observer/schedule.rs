@@ -100,7 +100,14 @@ struct PublishState {
 
 impl PublishState {
     /// Publish one running record, reporting a failure without stopping.
+    ///
+    /// A missing record path disables only running-record publication; the
+    /// due heartbeat still samples, because it remains a visible liveness
+    /// channel without a record.
     fn publish_running(&self) {
+        if !self.publisher.is_publishing() {
+            return;
+        }
         let (counters, output_complete) = snapshot_inputs(&self.counters, &self.streams);
         let Some(record) = self.record_with_fresh_sample(counters, output_complete) else {
             return;

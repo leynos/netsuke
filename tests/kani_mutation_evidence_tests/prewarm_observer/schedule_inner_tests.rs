@@ -97,6 +97,25 @@ fn the_heartbeat_samples_only_when_due() -> Result<()> {
 }
 
 #[test]
+fn publishing_without_a_record_path_skips_sampling() -> Result<()> {
+    let sample_count = Arc::new(AtomicUsize::new(0));
+    let counter_for_sampler = Arc::clone(&sample_count);
+    let record_sampler = Arc::new(move |_: &Utf8Path, _: ArtefactLimits, _: SystemTime| {
+        counter_for_sampler.fetch_add(1, Ordering::Relaxed);
+        Ok(ArtefactSample::default())
+    });
+    let mut state = state_with(record_sampler, Duration::from_secs(60));
+
+    state.publish_running();
+
+    ensure!(
+        sample_count.load(Ordering::Relaxed) == 0,
+        "a disabled record path must not take an artefact sample"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_sampling_error_yields_an_incomplete_heartbeat() -> Result<()> {
     let failing = Arc::new(|_: &Utf8Path, _: ArtefactLimits, _: SystemTime| {
         Err(anyhow::anyhow!("the target cannot be opened"))

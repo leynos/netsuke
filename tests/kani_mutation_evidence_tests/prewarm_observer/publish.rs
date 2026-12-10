@@ -81,6 +81,12 @@ impl RecordPublisher {
         publisher
     }
 
+    /// Whether a record path is configured.
+    #[must_use]
+    pub(super) fn is_publishing(&self) -> bool {
+        self.record_path.is_some()
+    }
+
     /// Publish one running record from the counters shared with the readers.
     ///
     /// # Errors
@@ -89,7 +95,7 @@ impl RecordPublisher {
     /// replacement's error. The previous record, if any, stays intact.
     #[cfg(unix)]
     pub(super) fn publish_running(&self, counters: Counters, output_complete: bool) -> Result<()> {
-        if self.record_path.is_none() {
+        if !self.is_publishing() {
             return Ok(());
         }
         let record = self.running_record(counters, output_complete)?;
