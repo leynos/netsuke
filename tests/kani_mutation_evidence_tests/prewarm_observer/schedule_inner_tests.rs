@@ -104,7 +104,7 @@ fn publishing_without_a_record_path_skips_sampling() -> Result<()> {
         counter_for_sampler.fetch_add(1, Ordering::Relaxed);
         Ok(ArtefactSample::default())
     });
-    let mut state = state_with(record_sampler, Duration::from_secs(60));
+    let state = state_with(record_sampler, Duration::from_secs(60));
 
     state.publish_running();
 
