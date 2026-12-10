@@ -296,6 +296,12 @@ same upstream text with its own links rewritten.
   the outer list only when the raw line reaches the item indent. Known and
   unknown regressions cover the nested-quote fence and the link after it. The
   Constraints section now records the test-only renderer dependency.
+- [x] (2026-12-10 09:35Z) The reassessment found that a nested quote inside a
+  quoted list measured indentation from the raw line, dropping the outer item.
+  Scope now measures indentation after the context's own quote markers, so
+  `>   > quote` remains in the item opened by `> - outer`. Known and unknown
+  regressions cover the quoted outer-list fence and the link after it. The
+  stale blank-line observation is corrected to the shared directional rule.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -398,9 +404,11 @@ same upstream text with its own links rewritten.
   context. Impact: pruning compares depth direction first and indentation
   second, and the calibrated table pins the outcomes to an external parser.
 - Observation: a blank line ends a quoted container even when it contains
-  spaces, so blank-line pruning must ignore indentation; only a line with the
-  quote marker keeps the context. Impact: `_prune_blank_lists` compares quote
-  depth alone, while non-blank lines use both depth and indentation.
+  spaces, but a blank line inside a deeper quote can still belong to an outer
+  list item. Impact: blank and non-blank lines share one directional scope
+  rule: a shallower line ends the quote, while a deeper quoted line keeps the
+  outer list only when its indentation after that quote's markers reaches the
+  item.
 - Observation: a duplicated test scanner cannot prove the rewriter correct.
   Impact: `markdown-it-py` renders the ten committed guide files, and the
   scanner must match its anchors exactly; the dependency is test-only and
