@@ -5,6 +5,10 @@
 //! keeps the documented path shape, ref selection, ordering, and output format
 //! tied to a test rather than to a sweep someone remembers to copy.
 
+use super::adr_serial_sweep_output::{
+    ALPHA, ALPHA_FILE, AdrFile, BETA, BETA_FILE, FOUNDATION, FOUNDATION_FILE, GroupedRow, LATER,
+    LATER_FILE, ONE_FILE, SHARED, SHARED_FILE, SerialPath, SweepOutput, TWO_FILE,
+};
 use super::*;
 use std::process::{Command, Stdio};
 use tempfile::{TempDir, tempdir};
@@ -57,11 +61,13 @@ fn initialise(repository: &Path) -> Result<()> {
 }
 
 /// Write an ADR-shaped file under `docs/adrs/`.
-fn write_adr(repository: &Path, filename: &str, title: &str) -> Result<()> {
-    let contents =
-        format!("# Architectural decision record (ADR) nnnn: {title}\n\n## Status\n\nProposed.\n");
-    test_fs::write(repository.join("docs/adrs").join(filename), contents)
-        .with_context(|| format!("write {filename}"))
+fn write_adr(repository: &Path, adr: AdrFile<'_>) -> Result<()> {
+    let contents = format!(
+        "# Architectural decision record (ADR) nnnn: {}\n\n## Status\n\nProposed.\n",
+        adr.title
+    );
+    test_fs::write(repository.join("docs/adrs").join(adr.filename), contents)
+        .with_context(|| format!("write {}", adr.filename))
 }
 
 /// Commit every worktree change.
@@ -86,28 +92,28 @@ fn colliding_fixture() -> Result<TempDir> {
     let workspace = tempdir().context("create colliding sweep fixture")?;
     let root = workspace.path();
     initialise(root)?;
-    write_adr(root, "adr-0009-foundation.md", "Foundation")?;
-    write_adr(root, "adr-0085-shared.md", "Shared")?;
+    write_adr(root, FOUNDATION_FILE)?;
+    write_adr(root, SHARED_FILE)?;
     test_fs::write(root.join("docs/adr-083-old.md"), "# Old path shape\n")
         .context("write the old-path decoy")?;
     commit(root, "seed")?;
     point_at_head(root, "refs/remotes/origin/main")?;
 
     git(root, &["switch", "--quiet", "-c", "branch-a", "main"])?;
-    write_adr(root, "adr-0084-alpha.md", "Alpha")?;
+    write_adr(root, ALPHA_FILE)?;
     commit(root, "alpha")?;
     point_at_head(root, "refs/remotes/origin/branch-a")?;
 
     git(root, &["switch", "--quiet", "main"])?;
     git(root, &["switch", "--quiet", "-c", "branch-b", "main"])?;
-    write_adr(root, "adr-0084-beta.md", "Beta")?;
+    write_adr(root, BETA_FILE)?;
     commit(root, "beta")?;
     point_at_head(root, "refs/remotes/adr-reservation/branch-b")?;
     git(root, &["switch", "--quiet", "main"])?;
     git(root, &["branch", "--quiet", "-D", "branch-b"])?;
 
     git(root, &["switch", "--quiet", "-c", "release-0100", "main"])?;
-    write_adr(root, "adr-0100-later.md", "Later")?;
+    write_adr(root, LATER_FILE)?;
     commit(root, "later")?;
     git(root, &["switch", "--quiet", "main"])?;
     git(
@@ -126,8 +132,8 @@ fn unique_fixture() -> Result<TempDir> {
     let workspace = tempdir().context("create unique sweep fixture")?;
     let root = workspace.path();
     initialise(root)?;
-    write_adr(root, "adr-0042-one.md", "One")?;
-    write_adr(root, "adr-0043-two.md", "Two")?;
+    write_adr(root, ONE_FILE)?;
+    write_adr(root, TWO_FILE)?;
     commit(root, "seed")?;
     point_at_head(root, "refs/remotes/origin/main")?;
     Ok(workspace)
@@ -161,74 +167,35 @@ fn sweep_stdout(repository: &Path) -> Result<String> {
     String::from_utf8(output.stdout).context("the sweep output should be UTF-8")
 }
 
-/// Return the grouped rows: lines that begin with a serial.
-fn serial_rows(stdout: &str) -> Vec<&str> {
-    stdout
-        .lines()
-        .filter(|line| line.chars().next().is_some_and(|ch| ch.is_ascii_digit()))
-        .collect()
-}
-
-/// Return the collision rows in the order they were printed.
-fn collision_rows(stdout: &str) -> Vec<&str> {
-    stdout
-        .lines()
-        .filter(|line| line.starts_with("collision\t"))
-        .collect()
-}
-
-/// Return the one grouped row for `serial` and `path`.
-fn grouped_row<'a>(stdout: &'a str, serial: &str, path: &str) -> Result<&'a str> {
-    let prefix = format!("{serial}\t{path}\t");
-    let mut matches = stdout
-        .lines()
-        .filter(|line| line.starts_with(prefix.as_str()));
-    let row = matches
-        .next()
-        .with_context(|| format!("missing grouped row for {serial} {path} in:\n{stdout}"))?;
-    ensure!(
-        matches.next().is_none(),
-        "expected one grouped row for {serial} {path}, found duplicates"
-    );
-    Ok(row)
-}
-
 /// Assert that a grouped row names exactly `expected` holder refs.
-fn assert_holders(row: &str, expected: &[&str]) -> Result<()> {
-    let mut fields = row.split('\t');
-    let serial = fields.next().context("row should name its serial")?;
-    let path = fields.next().context("row should name its path")?;
-    let refs = fields.next().context("row should name its holders")?;
-    ensure!(
-        fields.next().is_none(),
-        "grouped row should have three fields: {row}"
-    );
-    let mut holders: Vec<&str> = refs.split(' ').collect();
-    holders.sort_unstable();
+fn assert_holders(row: GroupedRow<'_>, expected: &[&str]) -> Result<()> {
+    let holders = row.holders();
     let mut sorted_expected = expected.to_vec();
     sorted_expected.sort_unstable();
     ensure!(
         holders == sorted_expected,
-        "{serial} {path} holders should be {sorted_expected:?}, got {holders:?}"
+        "{} {} holders should be {sorted_expected:?}, got {holders:?}",
+        row.serial,
+        row.path
     );
     Ok(())
 }
 
-/// Return the position of the row starting with `prefix`.
-fn row_position(rows: &[&str], prefix: &str) -> Result<usize> {
+/// Return the position of `pair` in `rows`.
+fn row_position(rows: &[GroupedRow<'_>], pair: SerialPath<'_>) -> Result<usize> {
     rows.iter()
-        .position(|row| row.starts_with(prefix))
-        .with_context(|| format!("missing row starting with {prefix:?}"))
+        .position(|row| row.pair() == pair)
+        .with_context(|| format!("missing row for {} {}", pair.serial, pair.path))
 }
 
 /// Assert that the colliding fixture's rows name exactly their holders.
-fn assert_colliding_holders(stdout: &str) -> Result<()> {
+fn assert_colliding_holders(output: &SweepOutput<'_>) -> Result<()> {
     assert_holders(
-        grouped_row(stdout, "0084", "docs/adrs/adr-0084-alpha.md")?,
+        output.row(ALPHA)?,
         &["refs/heads/branch-a", "refs/remotes/origin/branch-a"],
     )?;
     assert_holders(
-        grouped_row(stdout, "0084", "docs/adrs/adr-0084-beta.md")?,
+        output.row(BETA)?,
         &["refs/remotes/adr-reservation/branch-b"],
     )?;
     let shared_holders = [
@@ -239,21 +206,15 @@ fn assert_colliding_holders(stdout: &str) -> Result<()> {
         "refs/remotes/origin/branch-a",
         "refs/remotes/origin/main",
     ];
-    for (serial, path) in [
-        ("0009", "docs/adrs/adr-0009-foundation.md"),
-        ("0085", "docs/adrs/adr-0085-shared.md"),
-    ] {
-        assert_holders(grouped_row(stdout, serial, path)?, &shared_holders)?;
+    for pair in [FOUNDATION, SHARED] {
+        assert_holders(output.row(pair)?, &shared_holders)?;
     }
-    assert_holders(
-        grouped_row(stdout, "0100", "docs/adrs/adr-0100-later.md")?,
-        &["refs/heads/release-0100"],
-    )
+    assert_holders(output.row(LATER)?, &["refs/heads/release-0100"])
 }
 
 /// Assert that serial 0084 is the only collision.
-fn assert_only_0084_collides(stdout: &str) -> Result<()> {
-    let collisions = collision_rows(stdout);
+fn assert_only_0084_collides(output: &SweepOutput<'_>) -> Result<()> {
+    let collisions = output.collisions();
     ensure!(
         collisions
             == ["collision\t0084\tdocs/adrs/adr-0084-alpha.md \
@@ -264,24 +225,26 @@ fn assert_only_0084_collides(stdout: &str) -> Result<()> {
 }
 
 /// Assert the row order and the highest visible serial.
-fn assert_sweep_order(stdout: &str) -> Result<()> {
-    let rows = serial_rows(stdout);
+fn assert_sweep_order(output: &SweepOutput<'_>) -> Result<()> {
+    let rows = output.rows()?;
     let ordered = [
-        row_position(&rows, "0009\t")?,
-        row_position(&rows, "0084\tdocs/adrs/adr-0084-alpha.md")?,
-        row_position(&rows, "0084\tdocs/adrs/adr-0084-beta.md")?,
-        row_position(&rows, "0085\t")?,
-        row_position(&rows, "0100\t")?,
+        row_position(&rows, FOUNDATION)?,
+        row_position(&rows, ALPHA)?,
+        row_position(&rows, BETA)?,
+        row_position(&rows, SHARED)?,
+        row_position(&rows, LATER)?,
     ];
     ensure!(
         ordered
             .windows(2)
             .all(|pair| matches!(pair, [earlier, later] if earlier < later)),
-        "rows should be ordered numerically by serial, then by path:\n{stdout}"
+        "rows should be ordered numerically by serial, then by path:\n{}",
+        output.text()
     );
     ensure!(
-        stdout.contains("highest-visible\t0100\n"),
-        "the highest visible serial should be 0100:\n{stdout}"
+        output.text().contains("highest-visible\t0100\n"),
+        "the highest visible serial should be 0100:\n{}",
+        output.text()
     );
     Ok(())
 }
@@ -291,18 +254,21 @@ fn assert_sweep_order(stdout: &str) -> Result<()> {
 fn documented_sweep_reports_collisions() -> Result<()> {
     let workspace = colliding_fixture()?;
     let stdout = sweep_stdout(workspace.path())?;
+    let output = SweepOutput::new(&stdout);
 
     ensure!(
-        !stdout.contains("refs/remotes/origin/HEAD"),
-        "the sweep must skip symbolic refs:\n{stdout}"
+        !output.text().contains("refs/remotes/origin/HEAD"),
+        "the sweep must skip symbolic refs:\n{}",
+        output.text()
     );
     ensure!(
-        !stdout.contains("docs/adr-083-old.md"),
-        "the sweep must ignore the retired path shape:\n{stdout}"
+        !output.text().contains("docs/adr-083-old.md"),
+        "the sweep must ignore the retired path shape:\n{}",
+        output.text()
     );
-    assert_colliding_holders(&stdout)?;
-    assert_only_0084_collides(&stdout)?;
-    assert_sweep_order(&stdout)
+    assert_colliding_holders(&output)?;
+    assert_only_0084_collides(&output)?;
+    assert_sweep_order(&output)
 }
 
 /// The documented sweep reports no collision when every serial is unique.
@@ -310,18 +276,22 @@ fn documented_sweep_reports_collisions() -> Result<()> {
 fn documented_sweep_reports_no_collisions_for_unique_serials() -> Result<()> {
     let workspace = unique_fixture()?;
     let stdout = sweep_stdout(workspace.path())?;
+    let output = SweepOutput::new(&stdout);
 
     ensure!(
-        collision_rows(&stdout).is_empty(),
-        "unique serials should produce no collision rows:\n{stdout}"
+        output.collisions().is_empty(),
+        "unique serials should produce no collision rows:\n{}",
+        output.text()
     );
     ensure!(
-        serial_rows(&stdout).len() == 2,
-        "the unique fixture should group two rows:\n{stdout}"
+        output.rows()?.len() == 2,
+        "the unique fixture should group two rows:\n{}",
+        output.text()
     );
     ensure!(
-        stdout.contains("highest-visible\t0043\n"),
-        "the highest visible serial should be 0043:\n{stdout}"
+        output.text().contains("highest-visible\t0043\n"),
+        "the highest visible serial should be 0043:\n{}",
+        output.text()
     );
     Ok(())
 }

@@ -7,6 +7,10 @@ mod documentation_example_assertions;
 
 // The sweep is POSIX sh, and its fixture runs `sh` and `git`.
 #[cfg(unix)]
+#[path = "documentation_examples_tests/adr_serial_sweep_output.rs"]
+mod adr_serial_sweep_output;
+
+#[cfg(unix)]
 #[path = "documentation_examples_tests/adr_serial_sweep.rs"]
 mod adr_serial_sweep;
 
