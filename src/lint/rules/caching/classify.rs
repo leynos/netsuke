@@ -16,10 +16,10 @@
 //! enter it, and the pass is bounded by the size of the manifest's rule
 //! section rather than by the number of paths through it.
 //!
-//! Propagation is iterative, so delegation depth consumes heap queue entries
-//! rather than stack frames. Cycles need no special case: a rule already in
-//! the set is not queued again, and a cycle that reaches no seed contributes
-//! nothing.
+//! Propagation is iterative, so delegation depth consumes work-stack entries
+//! rather than call-stack frames. Cycles need no special case: a rule already
+//! in the set is not pushed again, and a cycle that reaches no seed
+//! contributes nothing.
 //!
 //! The pass spends a work budget derived from the manifest's rule section:
 //! two units per declaration (indexing and scanning) and two per delegation
@@ -277,37 +277,37 @@ impl<'a> RuleGraph<'a> {
 
     /// Mark every delegator whose delegate already resolves to a directory.
     ///
-    /// This is a reverse breadth-first search from the seeds. The directory
-    /// set doubles as the visited set, so each rule is queued at most once even
-    /// in a cycle. That also means each delegate's reverse edges are consumed
-    /// once, so they are removed as they are visited rather than kept alive for
-    /// a second pass that cannot happen.
+    /// This is a reverse traversal from the seeds using an explicit work stack.
+    /// The directory set doubles as the visited set, so each rule is pushed at
+    /// most once even in a cycle. That also means each delegate's reverse edges
+    /// are consumed once, so they are removed as they are visited rather than
+    /// kept alive for a second pass that cannot happen.
     ///
     /// Returns `false` when the budget ran out.
     fn propagate(&mut self) -> bool {
-        let mut queue: Vec<&'a str> = self.directories.iter().copied().collect();
-        while let Some(name) = queue.pop() {
+        let mut stack: Vec<&'a str> = self.directories.iter().copied().collect();
+        while let Some(name) = stack.pop() {
             let Some(parents) = self.delegators.remove(name) else {
                 continue;
             };
-            if !self.mark_parents(parents, &mut queue) {
+            if !self.mark_parents(parents, &mut stack) {
                 return false;
             }
         }
         true
     }
 
-    /// Mark each delegator in `parents`, queueing the newly marked ones.
+    /// Mark each delegator in `parents`, pushing the newly marked ones.
     ///
     /// Returns `false` when the budget ran out before every parent was marked.
-    fn mark_parents(&mut self, parents: Vec<&'a str>, queue: &mut Vec<&'a str>) -> bool {
+    fn mark_parents(&mut self, parents: Vec<&'a str>, stack: &mut Vec<&'a str>) -> bool {
         for parent in parents {
             if !self.work.spend() {
                 self.report_exhaustion("propagate");
                 return false;
             }
             if self.directories.insert(parent) {
-                queue.push(parent);
+                stack.push(parent);
             }
         }
         true

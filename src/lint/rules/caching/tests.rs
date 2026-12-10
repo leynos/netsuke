@@ -182,41 +182,6 @@ fn a_long_delegation_list_still_reaches_a_later_seed() {
     crate::assert_lint_fires!(&yaml, "directory-dep-not-order-only", 1);
 }
 
-/// Budget exhaustion emits one structured warning with bounded fields.
-#[test]
-fn budget_exhaustion_emits_a_structured_warning() {
-    use tracing_subscriber::filter::LevelFilter;
-
-    let yaml = shared_branch_manifest(2, "mkdir -p build");
-    let manifest = crate::manifest::from_str(&yaml).expect("fixture manifest should parse");
-    let captured = crate::test_tracing_capture::with_test_subscriber(LevelFilter::WARN, |events| {
-        let mut observer = NoScanObserver;
-        let result = DirectoryRules::classify_with_budget(&manifest.rules, 0, &mut observer);
-        assert!(result.is_err(), "a zero budget must not complete");
-        events.snapshot()
-    });
-    assert!(
-        captured
-            .iter()
-            .any(|event| event.contains("operation=\"directory_rule_classification\"")),
-        "expected the classification operation in the captured warning: {captured:?}"
-    );
-    assert!(
-        captured
-            .iter()
-            .any(|event| event.contains("stage=\"scan\"")),
-        "expected the scan stage in the captured warning: {captured:?}"
-    );
-    assert!(
-        captured.iter().any(|event| event.contains("budget=0")),
-        "expected the budget in the captured warning: {captured:?}"
-    );
-    assert!(
-        captured.iter().any(|event| event.contains("rules=6")),
-        "expected the rule count in the captured warning: {captured:?}"
-    );
-}
-
 #[rstest]
 #[case("    deps: schema\n")]
 #[case("    sources: schema\n")]

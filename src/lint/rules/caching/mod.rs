@@ -22,6 +22,9 @@ mod scan_counter;
 #[cfg(test)]
 mod proptests;
 
+#[cfg(test)]
+mod warning_tests;
+
 /// Register this module's rules.
 #[must_use]
 pub fn rules() -> Vec<Registered> {

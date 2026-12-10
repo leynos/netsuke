@@ -374,7 +374,8 @@ classified once regardless of how many delegation paths enter it, and a
 negative answer is final only when propagation drains: while any branch
 remains, the answer could still flip. Cycles need no special case because the
 result set is also the visited set, and the reverse search uses an explicit
-queue rather than recursion, so delegation depth does not consume the stack.
+work stack rather than recursion, so delegation depth does not consume the call
+stack.
 
 The pass spends a work budget derived from the rule section: two units per
 declaration and two per delegation entry. A correct pass therefore always
@@ -389,7 +390,10 @@ Exhaustion emits one structured `tracing::warn!` event naming the operation,
 budget, rule count, number of rules classified so far, and the stage that
 stopped. The event carries no rule names, manifest text, or command strings. A
 maintainer who sees it should treat the classifier as having regressed into
-repeated traversal and inspect the pass.
+repeated traversal and inspect the pass. The derived budget means a correct
+pass cannot emit it, so no supported manifest triggers the warning; tests drive
+the event through the same registry, level filter, and formatting layer the
+binary installs to verify its collection path.
 
 ## 6. Suppression
 
