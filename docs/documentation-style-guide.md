@@ -603,11 +603,16 @@ EOF
 $refs
 EOF
 fi
+if [ "$fail" -eq 0 ]; then
+  sorted=$(printf '%s' "$rows" | sort -k1,1n -k2,2 -k3,3) || {
+    printf 'adr sweep: cannot sort rows\n' >&2
+    fail=1
+  }
+fi
 if [ "$fail" -ne 0 ]; then
   false
 else
-  printf '%s' "$rows" |
-  sort -k1,1n -k2,2 -k3,3 |
+  printf '%s' "$sorted" |
   awk -F '\t' '
     BEGIN { highest = -1 }
     function flush() {
@@ -655,9 +660,10 @@ Each output row names a serial, one path, and every ref holding that path. A
 `collision` row appears only when one serial has more than one distinct path.
 The final `highest-visible` row names the highest serial any ref contains. The
 sweep prints `highest-visible	none` when no ADR is visible. It exits non-zero
-and prints nothing to standard output if a Git command fails, so partial
-allocation evidence is never mistaken for a complete sweep. The sweep runs in a
-subshell, so `set -f` and `LC_ALL` do not leak into the caller's shell.
+and prints nothing to standard output if a Git command or the sort fails, so
+partial allocation evidence is never mistaken for a complete sweep. The sweep
+runs in a subshell, so `set -f` and `LC_ALL` do not leak into the caller's
+shell.
 
 The sweep is evidence, not proof. It sees only refs present in the local
 repository, so a branch, fork, or remote that has never been fetched is
