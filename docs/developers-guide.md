@@ -3609,15 +3609,24 @@ The same workflow also declares `workflow_dispatch`, so a maintainer can
 rehearse a chosen candidate on demand:
 
 ```sh
-gh workflow run release-dry-run.yml --ref main -f candidate-ref=auto
+make release-rehearsal RELEASE_REF=main
 ```
 
-The Actions UI's **Run workflow** control is equivalent. The workflow file must
-exist on the default branch for GitHub to offer the trigger; the dispatch may
-then target another branch or tag with `--ref`, with `main` the recommended
+The target passes the same explicit pushed ref to both `--ref` and
+`candidate-ref`, and refuses a missing, blank or `auto` value. The
+[release admission guide](release-admission-canaries.md#verifying-a-rehearsal)
+holds the full checklist for confirming that the dispatched SHA, the resolved
+canary SHA and the admission evidence name one commit.
+
+The Actions UI's **Run workflow** control is equivalent only when its
+`candidate-ref` input is set to the same ref as the dispatch. The workflow file
+must exist on the default branch for GitHub to offer the trigger; the dispatch
+may then target another branch or tag with `--ref`, with `main` the recommended
 base. The `candidate-ref` input defaults to `auto`, which selects the newest
 `-rcN` tag while it is also the newest version tag and otherwise `main`; an
-explicit tag or branch rehearses that candidate. The shared
+explicit tag or branch rehearses that candidate. That default is for direct
+dispatches and the Actions UI: an admission rehearsal must set `candidate-ref`
+to the dispatch ref, as `release-rehearsal` does. The shared
 `determine-release-modes` resolver treats a dispatch as a forced dry run and
 refuses a contradictory `publish` or `dry-run` request, so a dispatch never
 publishes and never uploads workflow artefacts:

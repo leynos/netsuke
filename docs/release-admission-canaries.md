@@ -70,23 +70,46 @@ The candidate is resolved once per run by `release-candidate`, using
   the RC for that version. Admission reports another candidate's canaries as
   failures in observation mode. Publishing runs use the run's own commit.
 
-A maintainer starts a rehearsal with:
+### Rehearsing one ref
+
+A maintainer starts a rehearsal through the `release-rehearsal` Make target:
 
 ```sh
-gh workflow run release-dry-run.yml --ref main -f candidate-ref=auto
+make release-rehearsal RELEASE_REF=main
+make release-rehearsal RELEASE_REF=release/v0.1.0
 ```
+
+The target requires an authenticated GitHub CLI and one explicit,
+already-pushed branch or tag in `leynos/netsuke`, and passes it unchanged to
+both workflow inputs. It is equivalent to:
+
+```sh
+gh workflow run release-dry-run.yml -R leynos/netsuke \
+  --ref "$RELEASE_REF" -f candidate-ref="$RELEASE_REF"
+```
+
+A missing or blank value, the reserved `auto`, or a value containing whitespace
+fails before `gh` runs: `auto` can select an RC other than the dispatched ref,
+which is the split this target exists to prevent. The target only dispatches.
+It does not push, tag or publish, and it leaves `make release` as the local
+binary build.
 
 The workflow file must exist on the default branch for GitHub to offer the
 trigger; `main` is the recommended dispatch base, and `--ref` may name another
-branch or tag. The Actions UI's **Run workflow** control offers the same input.
-`candidate-ref` defaults to `auto`; any other value is an explicit tag or
-branch to benchmark. A dispatch is always a dry run and never publishes, and it
-runs its own Windows native smoke because `ci.yml` does not run for a dispatch.
-The smoke and the staging release build the dispatched ref's `github.sha`,
-while the canaries build the selected candidate. A candidate other than
-`github.sha` yields evidence that cannot admit a release: admission is
-report-only on a dispatch, and the evidence producer records the canaries that
-built a different commit as failures.
+branch or tag. The Actions UI's **Run workflow** control is equivalent only when
+`candidate-ref` is set to the same ref the workflow runs on. For a direct
+dispatch or the Actions UI, `candidate-ref` defaults to `auto`; any other value
+is an explicit tag or branch to benchmark, and `auto` is not a rehearsal of the
+dispatch ref. A dispatch is always a dry run and never publishes, and it runs
+its own Windows native smoke because `ci.yml` does not run for a dispatch.
+
+The smoke, the staging release build and packaging use the dispatched ref's
+`github.sha`, while the canaries build `candidate-ref`. One ref in both inputs
+keeps those commits equal while the ref does not move, but the workflow still
+resolves them at different moments: `--ref` when the workflow starts, and
+`candidate-ref` when the canary jobs resolve it. Hold the ref still until the
+run finishes; a push in between makes the resolutions disagree. See
+[Verifying a rehearsal](#verifying-a-rehearsal) for the checklist.
 
 The canaries run on every tag release. On a pull request they run only when the
 pull request is marked ready for review or reopened, since each canary compiles
@@ -208,6 +231,50 @@ job or mismatched record yields a failure. A successful job without a record
 leaves the evidence missing. The verifier applies its 24-hour default freshness
 window to each original observation, including when GitHub reuses a successful
 job's output on a rerun of failed jobs.
+
+## Verifying a rehearsal
+
+A successful dispatch is not admission evidence, and neither is a green
+report-only workflow. On a dispatch, admission is non-enforcing: the
+`release-admission-canaries` job reports a failed admission in its summary
+while the step still succeeds. A green run whose admission summary says
+`Outcome: failure` admits nothing.
+
+Hold the candidate ref still until the run finishes, then check all of the
+following against the same commit:
+
+1. **Dispatched commit.** Read it with
+   `gh run view <run-id> -R leynos/netsuke --json headSha,conclusion`. The
+   `headSha` must name the commit intended for the rehearsal. This is the
+   workflow's `github.sha`, which packaging and the Windows native smoke build,
+   and which the staging release validates.
+2. **Resolved canary commit.** The `release-candidate` job's
+   `Resolve the release candidate` step prints
+   `release candidate <commit> <version> (<source>)`. Each
+   `downstream-canaries (<canary>)` job summary names the Netsuke revision the
+   canary built, and its provenance artefact carries the full
+   `netsuke_revision`. Every one must equal the dispatched commit.
+3. **Admission evidence.** Download it with
+   `gh run download <run-id> -n release-admission-evidence -D <directory>`. The
+   `evidence.json` `commit` must be the dispatched commit, its
+   `workflow_run_id` must identify this run, and every `results` entry must
+   report `outcome: success`, including `release_candidate` and `history_scan`.
+4. **Admission summary.** The `Release-admission gate` section of the
+   `release-admission-canaries` job summary must say `Outcome: success`. A
+   green step with `Outcome: failure` is the report-only case.
+5. **Packaging, staging and Windows smoke.** The `build-linux`, `build-windows`,
+   `build-macos`, `package-crate`, `release` and `windows-native-recipe-smoke`
+   jobs must all succeed in the same run. The packaging jobs build the
+   dispatched `github.sha`, and `release` stages and validates their artefacts.
+   A failure there is not redeemed by a green canary lane. Treat a skipped or
+   missing required job or artefact as incomplete, not as a pass.
+
+The evidence producer declares a canary that built a different commit as a
+failure, so a moved ref normally yields failures rather than a false pass. That
+does not make the run useful: a report-only workflow stays green while the
+evidence is unusable, and a green job with a failed gate summary is easy to
+misread. Treat the checklist as the admission decision; the workflow's colour
+is not one.
 
 ## Deliberate migration boundaries
 
