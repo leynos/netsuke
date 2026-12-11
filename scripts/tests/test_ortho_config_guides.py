@@ -144,14 +144,6 @@ def test_committed_copies_are_current() -> None:
     guides.check(load_manifest(REPO_ROOT))
 
 
-def test_generation_is_deterministic() -> None:
-    """Generating the same imports twice produces identical content."""
-    manifest = load_manifest(REPO_ROOT)
-    first = [generate_copy(guide, manifest) for guide in manifest.guides]
-    second = [generate_copy(guide, manifest) for guide in manifest.guides]
-    assert first == second, "generation must not depend on ambient state"
-
-
 def test_generation_does_not_modify_pristine_imports() -> None:
     """Generating copies reads the imports without rewriting them."""
     manifest = load_manifest(REPO_ROOT)
@@ -247,67 +239,75 @@ def test_manifest_invalid_utf8_is_reported(tmp_path: pathlib.Path) -> None:
         load_manifest(tmp_path)
 
 
-def test_generated_parent_traversal_is_rejected(tmp_path: pathlib.Path) -> None:
-    """A generated path that traverses upwards is rejected at load time."""
-    _copy_repository_inputs(tmp_path)
-    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
-    data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    data["guides"][0]["generated"] = "docs/ortho-config/../../README.md"
-    manifest_path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(GuideError, match="repository-relative"):
-        load_manifest(tmp_path)
-
-
-@pytest.mark.parametrize(
-    "bad_path",
-    [r"\docs\guide.md", r"D:guide.md", r"C:\repo\guide.md"],
-)
-def test_windows_anchored_paths_are_rejected(
-    tmp_path: pathlib.Path, bad_path: str
+def _write_manifest_mutation(
+    root: pathlib.Path, mutate: cabc.Callable[[dict[str, typ.Any]], None]
 ) -> None:
-    """A Windows-anchored path is not repository-relative."""
-    _copy_repository_inputs(tmp_path)
-    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
+    """Apply a mutation to the guide manifest and write it back."""
+    manifest_path = root / "docs" / "ortho-config" / "provenance.json"
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    data["guides"][0]["pristine"] = bad_path
+    mutate(data)
     manifest_path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(GuideError, match="repository-relative"):
-        load_manifest(tmp_path)
 
 
-def test_nested_generated_path_is_rejected(tmp_path: pathlib.Path) -> None:
-    """A nested generated destination would break sibling-relative links."""
-    _copy_repository_inputs(tmp_path)
-    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
-    data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    data["guides"][0]["generated"] = "docs/ortho-config/history/users-guide.md"
-    manifest_path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(GuideError, match="direct child"):
-        load_manifest(tmp_path)
+def _first_guide_update(**values: str) -> cabc.Callable[[dict[str, typ.Any]], None]:
+    """Return a mutation that updates fields on the first guide."""
+    return lambda data: data["guides"][0].update(values)
 
 
-@pytest.mark.parametrize("field", ["link_commit", "source_commit", "pristine_sha256"])
-def test_trailing_newline_in_a_commit_or_digest_is_rejected(
-    tmp_path: pathlib.Path, field: str
+def _trailing_newline(field: str) -> cabc.Callable[[dict[str, typ.Any]], None]:
+    """Return a mutation that appends a newline to one guide field."""
+    return lambda data: data["guides"][0].update({
+        field: f"{data['guides'][0][field]}\n"
+    })
+
+
+MANIFEST_MUTATIONS = [
+    pytest.param(
+        _first_guide_update(generated="docs/ortho-config/../../README.md"),
+        "repository-relative",
+        id="generated-parent-traversal",
+    ),
+    *(
+        pytest.param(
+            _first_guide_update(pristine=path),
+            "repository-relative",
+            id=f"windows-path-{index}",
+        )
+        for index, path in enumerate((
+            r"\docs\guide.md",
+            "D:guide.md",
+            r"C:\repo\guide.md",
+        ))
+    ),
+    pytest.param(
+        _first_guide_update(generated="docs/ortho-config/history/users-guide.md"),
+        "direct child",
+        id="nested-generated-path",
+    ),
+    *(
+        pytest.param(_trailing_newline(field), "must be", id=f"{field}-newline")
+        for field in ("link_commit", "source_commit", "pristine_sha256")
+    ),
+    pytest.param(
+        lambda data: data["guides"][1].update({
+            "generated": data["guides"][0]["generated"]
+        }),
+        "share generated",
+        id="duplicate-generated",
+    ),
+]
+
+
+@pytest.mark.parametrize(("mutate", "match"), MANIFEST_MUTATIONS)
+def test_invalid_manifest_value_is_rejected(
+    tmp_path: pathlib.Path,
+    mutate: cabc.Callable[[dict[str, typ.Any]], None],
+    match: str,
 ) -> None:
-    """A trailing newline cannot extend a commit or digest value."""
+    """An invalid manifest value is rejected at load time."""
     _copy_repository_inputs(tmp_path)
-    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
-    data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    data["guides"][0][field] = f"{data['guides'][0][field]}\n"
-    manifest_path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(GuideError, match="must be"):
-        load_manifest(tmp_path)
-
-
-def test_duplicate_generated_destination_is_rejected(tmp_path: pathlib.Path) -> None:
-    """Two guides may not stage the same generated file."""
-    _copy_repository_inputs(tmp_path)
-    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
-    data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    data["guides"][1]["generated"] = data["guides"][0]["generated"]
-    manifest_path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(GuideError, match="share generated"):
+    _write_manifest_mutation(tmp_path, mutate)
+    with pytest.raises(GuideError, match=match):
         load_manifest(tmp_path)
 
 

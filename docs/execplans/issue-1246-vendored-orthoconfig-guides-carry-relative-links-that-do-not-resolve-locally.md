@@ -358,6 +358,15 @@ same upstream text with its own links rewritten.
   `make test-ci-scripts` (348 passed), `make check-fmt`,
   `make check-ortho-config-guides`, `make markdownlint`, and `make spelling`
   all pass. The budget is revised to 4,600 in `D41`.
+- [x] (2026-12-11 00:19Z) The CodeScene review of `20426659b` reported nested
+  complexity in both `mask_comments_lines` implementations and four
+  structurally similar manifest tests. Comment masking now delegates each line
+  to `_mask_comment_line` and `_close_comment`, and the manifest tests share a
+  parametrized `MANIFEST_MUTATIONS` table with one assertion body; the
+  redundant in-memory determinism test is removed because formatted two-root
+  determinism and the committed-copy check already cover it. `make lint-python`,
+  `make test-ci-scripts` (347 passed), `make check-fmt`,
+  `make check-ortho-config-guides`, and `make typecheck-python` pass.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
