@@ -23,7 +23,7 @@ use anyhow::{Result, ensure};
 use minijinja::value::{Value, ValueKind};
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
-use proptest::test_runner::{FileFailurePersistence, TestRunner};
+use proptest::test_runner::{Config, FileFailurePersistence, RngAlgorithm, RngSeed, TestRunner};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -329,17 +329,43 @@ proptest! {
     }
 }
 
+/// Cases the pinned corpus-coverage sample draws, above the law batteries.
+const CORPUS_CASES: u32 = 512;
+
+/// Fixed seed for that sample; its draws must reach nesting and sharing.
+const CORPUS_SEED: u64 = 0x612;
+
 /// The corpus reaches nesting and sharing, so the properties are not vacuous.
 ///
-/// Without this the properties could hold over a corpus that only ever drew
-/// scalars or flat lists, and say nothing about the graphs the ceilings exist
-/// for. It also confirms the shared arm is reachable, so the combined-charge
-/// property is exercised rather than assumed.
+/// The four `subject()` properties — reference expansion and the visit, leaf,
+/// and depth boundaries — could otherwise hold over scalar-only corpora,
+/// leaving the shared arm unexercised. The runner is pinned to [`CORPUS_SEED`]
+/// over [`CORPUS_CASES`] cases and draws from the same `subject()`. An earlier
+/// unseeded, 96-case draw failed required CI on 2026-11-29 solely because its
+/// seed drew no shared container, though the generator had not changed;
+/// coverage is a claim about the generator, so the sample is fixed.
+///
+/// Removing or disconnecting the shared arm, forcing `share` to false, or
+/// dropping flag propagation makes the sharing assertion fail deterministically.
+/// A future failure can therefore mean a generator change or a proptest
+/// RNG-stream change; verify that the shared arm still feeds `subject()` before
+/// choosing another seed, rather than rotating it blindly.
+///
+/// `shared_container` is construction metadata, not an independent identity check.
 #[test]
 fn the_generated_corpus_reaches_nesting_and_sharing() -> Result<()> {
-    let mut runner = TestRunner::new(config(96));
-    // `TestRunner::run` takes an `Fn`, so the tallies live in a `Cell`. The
-    // tuple is `(nested, shared_container, deepest)`.
+    // Explicit `cases`, `rng_seed`, `rng_algorithm`, `fork`, and `timeout`
+    // override `PROPTEST_*`; `None` persistence stops a recorded failure replay.
+    let mut runner = TestRunner::new(Config {
+        cases: CORPUS_CASES,
+        rng_seed: RngSeed::Fixed(CORPUS_SEED),
+        rng_algorithm: RngAlgorithm::ChaCha,
+        fork: false,
+        timeout: 0,
+        failure_persistence: None,
+        ..Config::default()
+    });
+    // `TestRunner::run` takes an `Fn`, so the tallies live in a `Cell`.
     let tallies: Cell<(bool, bool, usize)> = Cell::new((false, false, 0));
     runner
         .run(&subject(), |generated| {
@@ -347,11 +373,8 @@ fn the_generated_corpus_reaches_nesting_and_sharing() -> Result<()> {
             let depth = reference_counts(&generated.value).1;
             tallies.set((
                 nested || depth >= 2,
-                // The flag is set where the repeated child is built, and only
-                // for a repeated container. Comparing values instead would
-                // count two equal, independently drawn leaves as sharing, so
-                // the corpus could report the expanding shape exercised when
-                // only scalars were duplicated.
+                // Only the shared arm sets this, and only for a repeated
+                // container; two equal leaves are not sharing.
                 shared_container || generated.shared_container,
                 deepest.max(depth),
             ));
@@ -361,7 +384,13 @@ fn the_generated_corpus_reaches_nesting_and_sharing() -> Result<()> {
     let (saw_nested, saw_shared_container, deepest) = tallies.get();
     ensure!(
         saw_nested,
-        "the corpus must reach a graph nested at least two levels deep; deepest was {deepest}"
+        concat!(
+            "the corpus must reach a graph nested at least two levels deep; ",
+            "deepest was {}, seed {:#x} over {} cases"
+        ),
+        deepest,
+        CORPUS_SEED,
+        CORPUS_CASES
     );
     ensure!(
         saw_shared_container,
