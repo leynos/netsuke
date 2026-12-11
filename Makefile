@@ -1,4 +1,19 @@
-.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
+.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release release-rehearsal lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
+
+# `release-rehearsal` hands the caller's literal ref to the recipe through the
+# environment. This must be defined before the first `$(shell ...)` call: Make
+# expands automatically exported command-line variables in a shell function's
+# environment, so a ref containing an unterminated `$(` would stop Make before
+# the target runs. `$(value ...)` reads the text without expanding it, and
+# `override` replaces the recursive command-line value with that literal. The
+# conditional keeps the variable out of every other goal. It is not a
+# target-specific assignment: macOS ships GNU Make 3.81, which rejects the
+# `private` and `override` target-specific modifiers with "multiple target
+# patterns".
+ifeq ($(filter release-rehearsal,$(MAKECMDGOALS)),release-rehearsal)
+override RELEASE_REF := $(value RELEASE_REF)
+export RELEASE_REF
+endif
 
 RUST_TOOLCHAIN_FILE ?= rust-toolchain.toml
 # Export this path before shell probes expand it, so Make does not interpolate
@@ -289,6 +304,39 @@ build: target/debug/$(APP) ## Build debug binary
 release: target/release/$(APP) ## Build release binary
 
 all: release ## Default target builds release binary
+
+# A manual Release Dry Run has two independent refs: the dispatched workflow's
+# own SHA drives packaging and the Windows native recipe smoke, while
+# `candidate-ref` drives the downstream migration canaries. The same literal ref
+# in both inputs is necessary but not sufficient: the ref can move between the
+# two resolutions, and a report-only run can stay green while admission fails.
+# Hold the ref still and verify the SHAs and admission evidence before treating
+# the run as evidence. The workflow's `auto` default may select an RC other than
+# the dispatch ref. The literal ref is exported near the top of this file,
+# before the first `$(shell ...)` call, and read below as `$$RELEASE_REF`.
+release-rehearsal: ## Dispatch Release Dry Run for one explicit pushed ref
+	@case "$$RELEASE_REF" in \
+	  '') \
+	    printf '%s\n' \
+	      'release-rehearsal: RELEASE_REF is required' \
+	      'usage: make release-rehearsal RELEASE_REF=<branch-or-tag>' >&2; \
+	    exit 2 \
+	    ;; \
+	  auto) \
+	    printf '%s\n' \
+	      'release-rehearsal: RELEASE_REF=auto is reserved; name one pushed ref' \
+	      'usage: make release-rehearsal RELEASE_REF=<branch-or-tag>' >&2; \
+	    exit 2 \
+	    ;; \
+	  *[[:space:]]*) \
+	    printf '%s\n' \
+	      'release-rehearsal: RELEASE_REF must not contain whitespace' \
+	      'usage: make release-rehearsal RELEASE_REF=<branch-or-tag>' >&2; \
+	    exit 2 \
+	    ;; \
+	esac; \
+	exec gh workflow run release-dry-run.yml -R leynos/netsuke \
+	  --ref "$$RELEASE_REF" -f candidate-ref="$$RELEASE_REF"
 
 clean: ## Remove build artefacts
 	$(CARGO) clean
