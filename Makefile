@@ -297,13 +297,19 @@ all: release ## Default target builds release binary
 # the workflow's `auto` default may select an RC other than the dispatch ref.
 #
 # `$(value ...)` reads the caller's text without expanding it, and the
-# target-specific export hands that text to the recipe through the environment.
+# conditional export hands that text to the recipe through the environment.
 # `override` is required because a command-line variable otherwise outranks a
-# target-specific one; exporting that recursive value would expand `$H` in a
-# ref instead of passing it through. The recipe therefore never interpolates
-# user input into shell source: a ref containing a quote, a dollar sign, or a
-# semicolon reaches `gh` unchanged and inert.
-release-rehearsal: private override export RELEASE_REF := $(value RELEASE_REF)
+# makefile assignment; exporting that recursive value would expand `$H` in a
+# ref instead of passing it through. The block is conditional on this target so
+# no other goal sees the variable. It is deliberately not a target-specific
+# assignment: macOS ships GNU Make 3.81, which rejects the `private` and
+# `override` target-specific modifiers with "multiple target patterns". The
+# recipe never interpolates user input into shell source: a ref containing a
+# quote, a dollar sign, or a semicolon reaches `gh` unchanged and inert.
+ifeq ($(filter release-rehearsal,$(MAKECMDGOALS)),release-rehearsal)
+override RELEASE_REF := $(value RELEASE_REF)
+export RELEASE_REF
+endif
 release-rehearsal: ## Dispatch Release Dry Run for one explicit pushed ref
 	@case "$$RELEASE_REF" in \
 	  '') \
