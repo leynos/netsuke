@@ -307,11 +307,13 @@ all: release ## Default target builds release binary
 
 # A manual Release Dry Run has two independent refs: the dispatched workflow's
 # own SHA drives packaging and the Windows native recipe smoke, while
-# `candidate-ref` drives the downstream migration canaries. Passing one literal
-# ref to both inputs is what makes a green run evidence about a single commit;
-# the workflow's `auto` default may select an RC other than the dispatch ref.
-# The literal ref is exported near the top of this file, before the first
-# `$(shell ...)` call, and read below as `$$RELEASE_REF`.
+# `candidate-ref` drives the downstream migration canaries. The same literal ref
+# in both inputs is necessary but not sufficient: the ref can move between the
+# two resolutions, and a report-only run can stay green while admission fails.
+# Hold the ref still and verify the SHAs and admission evidence before treating
+# the run as evidence. The workflow's `auto` default may select an RC other than
+# the dispatch ref. The literal ref is exported near the top of this file,
+# before the first `$(shell ...)` call, and read below as `$$RELEASE_REF`.
 release-rehearsal: ## Dispatch Release Dry Run for one explicit pushed ref
 	@case "$$RELEASE_REF" in \
 	  '') \
