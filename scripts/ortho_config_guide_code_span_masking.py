@@ -125,6 +125,40 @@ def _blank_range(characters: list[str], start: int, end: int) -> None:
         characters[index] = " "
 
 
+def _close_comment(characters: list[str], line: str, index: int) -> int:
+    """Blank an open comment's tail; return the next index or ``-1``."""
+    end = line.find("-->", index)
+    if end == -1:
+        _blank_range(characters, index, len(line))
+        return -1
+    _blank_range(characters, index, end + 3)
+    return end + 3
+
+
+def _mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
+    """Blank every comment part on one line and report an open comment."""
+    characters = list(line)
+    index = 0
+    while index < len(line):
+        if in_comment:
+            closed = _close_comment(characters, line, index)
+            if closed < 0:
+                return "".join(characters), True
+            in_comment = False
+            index = closed
+            continue
+        start = line.find("<!--", index)
+        if start == -1:
+            break
+        end = line.find("-->", start + 4)
+        if end == -1:
+            _blank_range(characters, start, len(line))
+            return "".join(characters), True
+        _blank_range(characters, start, end + 3)
+        index = end + 3
+    return "".join(characters), False
+
+
 def mask_comments_lines(lines: list[str]) -> list[str]:
     """Blank HTML comments across lines while preserving line lengths.
 
@@ -136,29 +170,8 @@ def mask_comments_lines(lines: list[str]) -> list[str]:
     masked: list[str] = []
     in_comment = False
     for line in lines:
-        characters = list(line)
-        index = 0
-        while index < len(line):
-            if in_comment:
-                end = line.find("-->", index)
-                if end == -1:
-                    _blank_range(characters, index, len(line))
-                    break
-                _blank_range(characters, index, end + 3)
-                in_comment = False
-                index = end + 3
-                continue
-            start = line.find("<!--", index)
-            if start == -1:
-                break
-            end = line.find("-->", start + 4)
-            if end == -1:
-                _blank_range(characters, start, len(line))
-                in_comment = True
-                break
-            _blank_range(characters, start, end + 3)
-            index = end + 3
-        masked.append("".join(characters))
+        masked_line, in_comment = _mask_comment_line(line, in_comment=in_comment)
+        masked.append(masked_line)
     return masked
 
 
