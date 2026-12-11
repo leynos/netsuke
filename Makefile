@@ -1,4 +1,4 @@
-.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
+.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion ortho-config-guides check-ortho-config-guides check-ortho-config-guides-pristine
 
 RUST_TOOLCHAIN_FILE ?= rust-toolchain.toml
 # Export this path before shell probes expand it, so Make does not interpolate
@@ -205,11 +205,17 @@ TY_VERSION ?= 0.0.74
 # declare, so no single resolution could satisfy both.
 CYCLOPTS_VERSION ?= 4.25.3
 CUPRUM_VERSION ?= 0.1.0
+MARKDOWN_IT_VERSION ?= 4.2.0
 CI_SCRIPT_DEPS = --with cyclopts==$(CYCLOPTS_VERSION) --with cuprum==$(CUPRUM_VERSION)
 # Every Python source the repository owns. Ruff and Pylint resolve their own
 # configuration and exclusions from pyproject.toml, so these paths only bound
 # the walk.
 PYTHON_SOURCES = .github/scripts scripts tests/workflow_contracts
+# Reader-facing OrthoConfig guide copies are generated from the pristine
+# imports under docs/. Generation uses the pinned Markdown formatter so the
+# copies match `check-fmt` exactly; `fmt` verifies the imports afterwards.
+ORTHO_CONFIG_GUIDES = $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
+	scripts/ortho_config_guides.py --mdtablefix "$(MDTABLEFIX)"
 # Every Python file the repository owns, for the docstring-presence gate: the lint
 # sources above plus the package-validation helper under .github.
 INTERROGATE_SOURCES = $(PYTHON_SOURCES) .github/package-validation
@@ -220,6 +226,7 @@ PYLINT_PYTHON ?= $(PYTHON_BASELINE)
 PYLINT_VERSION ?= 4.0.9
 PYLINT_TARGETS ?= $(PYTHON_SOURCES)
 PYLINT = $(UV_ENV) $(UV) tool run --managed-python --python $(PYLINT_PYTHON) \
+	--with 'markdown-it-py==$(MARKDOWN_IT_VERSION)' \
 	--from 'pylint==$(PYLINT_VERSION)' pylint --load-plugins=
 # The df12 house lints need CPython 3.14: they parse syntax PyPy's 3.11
 # runtime cannot, and the baseline-gated messages (R9112, C9112) key off the
@@ -537,6 +544,7 @@ test-linux-package-metadata: ## Test Linux package metadata reading and validati
 test-ci-scripts: ## Test the CI helper scripts under scripts/ci with pytest and cmd-mox
 	@PYTHONPATH=scripts/ci:scripts $(UV_ENV) $(UV) run --no-project --python $(PYTHON_BASELINE) \
 		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with cmd-mox==0.2.0 --with hypothesis==6.151.9 \
+		--with 'markdown-it-py==$(MARKDOWN_IT_VERSION)' \
 		$(CI_SCRIPT_DEPS) \
 		python -m pytest $(PYTEST_XDIST_ARGS) -p cmd_mox.pytest_plugin \
 		scripts/tests/test_ci_archive.py \
@@ -548,6 +556,13 @@ test-ci-scripts: ## Test the CI helper scripts under scripts/ci with pytest and 
 		scripts/tests/test_ci_scripts_metadata.py \
 		scripts/tests/test_ci_stage_test_shell.py \
 		scripts/tests/test_ci_support.py \
+		scripts/tests/test_ortho_config_guides.py \
+		scripts/tests/test_ortho_config_guide_rewrites.py \
+		scripts/tests/test_ortho_config_guide_block_boundaries.py \
+		scripts/tests/test_ortho_config_guide_scanner.py \
+		scripts/tests/test_ortho_config_guide_renderer.py \
+		scripts/tests/test_ortho_config_guide_markdown_properties.py \
+		scripts/tests/test_ortho_config_guides_links.py \
 		-c /dev/null --rootdir=. -p no:cacheprovider
 
 test-prover-tools-integration: ## Exercise the pinned prover-tools Verus CLI with a fake verifier
@@ -879,11 +894,30 @@ fmt: ## Format Rust, Python, and Markdown sources
 	$(RUFF) check --select I --fix $(PYTHON_SOURCES)
 	$(MDTABLEFIX) --in-place $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
 	@unset FORCE_COLOR; $(MDLINT) --fix "**/*.md"
+	# The Markdown behavioural harness runs this target against a synthetic
+	# workspace that has no vendored guides; verify the real tree only.
+	@if [ -f docs/ortho-config/provenance.json ]; then \
+	  $(ORTHO_CONFIG_GUIDES) --check-pristine; \
+	fi
 
 check-fmt: ## Verify formatting
+	# The Markdown behavioural harness runs this target against a synthetic
+	# workspace that has no vendored guides; verify the real tree only.
+	@if [ -f docs/ortho-config/provenance.json ]; then \
+	  $(ORTHO_CONFIG_GUIDES) --check; \
+	fi
 	$(CARGO) fmt --all -- --check
 	$(RUFF) format --check $(PYTHON_SOURCES)
 	$(MDTABLEFIX) --check $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
+
+ortho-config-guides: ## Regenerate the reader-facing OrthoConfig guide copies
+	$(ORTHO_CONFIG_GUIDES) --write
+
+check-ortho-config-guides: ## Verify the generated OrthoConfig guides and pristine digests
+	$(ORTHO_CONFIG_GUIDES) --check
+
+check-ortho-config-guides-pristine: ## Verify the pristine OrthoConfig imports are unchanged
+	$(ORTHO_CONFIG_GUIDES) --check-pristine
 
 typecheck: check-build-tools typecheck-python ## Typecheck all targets and features
 	$(GATE_RUSTFLAGS) $(CARGO) check --workspace --all-targets --all-features $(BUILD_JOBS)
@@ -906,6 +940,7 @@ typecheck-python: ## Typecheck the Python sources with ty
 		--from ty==$(TY_VERSION) --with pytest==9.0.2 --with pytest-cov==7.0.0 \
 		--with 'pyyaml>=6' --with 'hypothesis>=6' --with 'cmd-mox==0.2.0' \
 		--with 'cyclopts>=4.25.3,<5' --with 'cuprum>=0.1.0,<0.2.0' \
+		--with 'markdown-it-py==$(MARKDOWN_IT_VERSION)' \
 		ty check --python-version $(PYTHON_BASELINE) \
 		--extra-search-path scripts/ci --extra-search-path scripts \
 		--extra-search-path .github/scripts \

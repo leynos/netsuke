@@ -1,0 +1,216 @@
+"""Mask fenced spans, comments, and code spans in Markdown text.
+
+This module owns the low-level CommonMark rules for code: fenced runs, HTML
+comments, escaped backticks, and equal-length backtick spans. The container
+scan in ``ortho_config_guide_code_spans`` decides which lines those rules
+apply to.
+"""
+
+import re
+
+FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
+BACKTICK_RUN_PATTERN = re.compile(r"`+")
+HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->")
+
+QUOTE_MARKER_PATTERN = re.compile(r"^ {0,3}>[ \t]?")
+
+
+def split_quote(line: str, limit: int | None = None) -> tuple[int, str]:
+    """Return the block-quote depth, capped at ``limit``, and the content."""
+    depth = 0
+    rest = line
+    while limit is None or depth < limit:
+        match = QUOTE_MARKER_PATTERN.match(rest)
+        if match is None:
+            break
+        depth += 1
+        rest = rest[match.end() :]
+    return depth, rest
+
+
+def quote_relative_indent(line: str, count: int) -> int:
+    """Return the indentation after ``count`` block-quote markers."""
+    _depth, content = split_quote(line, count)
+    return len(content) - len(content.lstrip(" "))
+
+
+def _is_escaped(line: str, position: int) -> bool:
+    """Return whether the character at ``position`` is backslash-escaped."""
+    backslashes = 0
+    cursor = position - 1
+    while cursor >= 0 and line[cursor] == "\\":
+        backslashes += 1
+        cursor -= 1
+    return backslashes % 2 == 1
+
+
+def _closes_fence(line: str, match: re.Match[str], opening: str) -> bool:
+    """Return whether a fence line closes the block opened by ``opening``."""
+    run = match.group("run")
+    if run[0] != opening[0] or len(run) < len(opening):
+        return False
+    return not line[match.end("run") :].strip()
+
+
+def fence_opener(line: str) -> str | None:
+    """Return the valid opening run, or ``None`` for a non-opener."""
+    match = FENCE_PATTERN.match(line)
+    if match is None:
+        return None
+    run = match.group("run")
+    if run[0] == "`" and "`" in line[match.end() :]:
+        return None
+    return run
+
+
+def fence_step(line: str, opening: str | None) -> tuple[str | None, bool]:
+    """Return the fence state after ``line`` and whether it is code."""
+    match = FENCE_PATTERN.match(line)
+    if opening is not None:
+        closed = match is not None and _closes_fence(line, match, opening)
+        return (None if closed else opening), True
+    run = fence_opener(line)
+    if run is not None:
+        return run, True
+    return None, False
+
+
+def _code_span_ranges(text: str) -> list[tuple[int, int]]:
+    """Return complete code-span ranges, pairing equal-length backtick runs.
+
+    CommonMark closes a code span at the next run of exactly the opener's
+    length; shorter and longer runs inside the span are literal content. An
+    escaped first backtick outside a span is literal; the remaining backticks
+    in the same run still form an opener. A span may cross line endings within
+    its block.
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        Character ranges to mask, including both delimiters.
+    """
+    runs = [
+        (match.start(), match.end(), match.end() - match.start())
+        for match in BACKTICK_RUN_PATTERN.finditer(text)
+    ]
+    ranges: list[tuple[int, int]] = []
+    index = 0
+    while index < len(runs):
+        start, _end, length = runs[index]
+        if _is_escaped(text, start):
+            start += 1
+            length -= 1
+        if length <= 0:
+            index += 1
+            continue
+        closer = next(
+            (
+                position
+                for position in range(index + 1, len(runs))
+                if runs[position][2] == length
+            ),
+            None,
+        )
+        if closer is None:
+            index += 1
+            continue
+        ranges.append((start, runs[closer][1]))
+        index = closer + 1
+    return ranges
+
+
+def _blank_range(characters: list[str], start: int, end: int) -> None:
+    """Replace one character range with spaces."""
+    for index in range(start, end):
+        characters[index] = " "
+
+
+def _close_comment(characters: list[str], line: str, index: int) -> int:
+    """Blank an open comment's tail; return the next index or ``-1``."""
+    end = line.find("-->", index)
+    if end == -1:
+        _blank_range(characters, index, len(line))
+        return -1
+    _blank_range(characters, index, end + 3)
+    return end + 3
+
+
+def _mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
+    """Blank every comment part on one line and report an open comment."""
+    characters = list(line)
+    index = 0
+    while index < len(line):
+        if in_comment:
+            closed = _close_comment(characters, line, index)
+            if closed < 0:
+                return "".join(characters), True
+            in_comment = False
+            index = closed
+            continue
+        start = line.find("<!--", index)
+        if start == -1:
+            break
+        end = line.find("-->", start + 4)
+        if end == -1:
+            _blank_range(characters, start, len(line))
+            return "".join(characters), True
+        _blank_range(characters, start, end + 3)
+        index = end + 3
+    return "".join(characters), False
+
+
+def mask_comments_lines(lines: list[str]) -> list[str]:
+    """Blank HTML comments across lines while preserving line lengths.
+
+    Returns
+    -------
+    list[str]
+        The input lines with comment characters replaced by spaces.
+    """
+    masked: list[str] = []
+    in_comment = False
+    for line in lines:
+        masked_line, in_comment = _mask_comment_line(line, in_comment=in_comment)
+        masked.append(masked_line)
+    return masked
+
+
+def mask_comments(line: str) -> str:
+    """Blank HTML comments while preserving line length."""
+    characters = list(line)
+    for match in HTML_COMMENT_PATTERN.finditer(line):
+        _blank_range(characters, match.start(), match.end())
+    return "".join(characters)
+
+
+def _blank_span(
+    masked: list[str],
+    block: list[tuple[int, str]],
+    offsets: list[int],
+    span: tuple[int, int],
+) -> None:
+    """Blank a code-span range across the lines it covers."""
+    start, end = span
+    for (index, line), line_start in zip(block, offsets, strict=True):
+        line_end = line_start + len(line)
+        if end <= line_start or start >= line_end:
+            continue
+        left = max(start, line_start) - line_start
+        right = min(end, line_end) - line_start
+        blank = " " * (right - left)
+        masked[index] = f"{masked[index][:left]}{blank}{masked[index][right:]}"
+
+
+def flush_span_block(masked: list[str], block: list[tuple[int, str]]) -> None:
+    """Mask the code spans in one block and clear the block."""
+    if not block:
+        return
+    text = "\n".join(line for _, line in block)
+    offsets: list[int] = []
+    position = 0
+    for _, line in block:
+        offsets.append(position)
+        position += len(line) + 1
+    for start, end in _code_span_ranges(text):
+        _blank_span(masked, block, offsets, (start, end))
+    block.clear()

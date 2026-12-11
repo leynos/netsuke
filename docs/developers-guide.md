@@ -7822,6 +7822,31 @@ manages the pin alongside the other actions. It reads
 globs as the Makefile, so the local and CI gates agree on rules and coverage.
 Spelling stays in `make spelling`, which CI runs as its own step.
 
+### OrthoConfig guide copies
+
+The five OrthoConfig guides under `docs/ortho-config-*.md` are byte-for-byte
+imports, and their reader-facing copies live under `docs/ortho-config/`.
+`make ortho-config-guides` regenerates the copies from the manifest,
+`make check-ortho-config-guides` verifies that the copies are current and that
+every import still matches its recorded SHA-256 digest, and
+`make check-ortho-config-guides-pristine` checks only the imports. `make fmt`
+and `make check-fmt` run the guide checks when
+`docs/ortho-config/provenance.json` exists, so a stale copy or a modified
+import fails the ordinary formatting gate. The `-text` rules in
+`.gitattributes` keep line endings stable across checkouts.
+
+Generation stages the raw output, formats it with the pinned `mdtablefix`, and
+only then moves the files into place, so a formatter failure leaves the tree
+unchanged. The rewriter touches only relative links that have a local
+destination or a manifest-recorded upstream destination; an unknown relative
+link fails with a diagnostic naming the file, line, and destination.
+
+The tests under `scripts/tests/test_ortho_config_guide*.py` include an
+independent Markdown scanner and a `markdown-it-py` 4.2.0 oracle that compares
+destination sets for the five imports and five copies. `markdown-it-py` is a
+test-only dependency pinned as `MARKDOWN_IT_VERSION` in the Makefile; it is not
+a product dependency.
+
 ### Markdown lint ignore baseline
 
 `.markdownlint-cli2.jsonc` is JSONC, and it is the single configuration both
@@ -7964,7 +7989,7 @@ The adapter is also where generated metadata is reconciled with the parser
 Netsuke actually ships. It replaces every `help_id` with the corresponding key
 from `src/localization/keys.rs`, which is why the OrthoConfig v0.10.0
 identifier re-keying described in
-[the imported migration guide](ortho-config-v0-10-0-migration-guide.md) does
+[the imported migration guide](ortho-config/v0-10-0-migration-guide.md) does
 not reach Netsuke's catalogues: no generated identifier survives to be looked
 up.
 
