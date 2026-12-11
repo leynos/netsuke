@@ -9,7 +9,7 @@ which owns paragraph wrapping, so this module never guesses at line breaks.
 import dataclasses
 import re
 
-from ortho_config_guide_code_span_masking import mask_comments
+from ortho_config_guide_code_span_masking import mask_comments_lines
 from ortho_config_guide_code_spans import scan_lines
 from ortho_config_guide_model import (
     Guide,
@@ -44,6 +44,7 @@ class _DocumentState:
 
     lines: list[str]
     masked: list[str]
+    comments: list[str]
     code: list[bool]
     changed: set[int]
 
@@ -57,11 +58,18 @@ def _is_external(path: str) -> bool:
     return path.startswith(("/", "//"))
 
 
-def _rewrite_target(
-    target: str, line_number: int, context: _RewriteContext
+def _split_angle(target: str) -> tuple[str, str, str]:
+    """Return the destination and its angle delimiters."""
+    if target.startswith("<") and target.endswith(">"):
+        return target[1:-1], "<", ">"
+    return target, "", ""
+
+
+def _rewrite_inner(
+    inner: str, line_number: int, context: _RewriteContext
 ) -> str | None:
-    """Return the rewritten destination, or ``None`` when it must not change."""
-    path, separator, fragment = target.partition("#")
+    """Return the rewritten inner destination, or ``None`` to keep it."""
+    path, separator, fragment = inner.partition("#")
     if _is_external(path):
         return None
     path = path.removeprefix("./")
@@ -72,7 +80,7 @@ def _rewrite_target(
     if destination is None:
         detail = (
             f"{context.guide.pristine}:{line_number}: no rewrite rule for "
-            f"relative link {target!r}"
+            f"relative link {inner!r}"
         )
         raise GuideError(detail)
     template = (
@@ -82,6 +90,17 @@ def _rewrite_target(
     )
     url = template.format(commit=context.guide.link_commit, path=destination.path)
     return f"{url}{separator}{fragment}"
+
+
+def _rewrite_target(
+    target: str, line_number: int, context: _RewriteContext
+) -> str | None:
+    """Return the rewritten destination, or ``None`` when it must not change."""
+    inner, opening, closing = _split_angle(target)
+    rewritten = _rewrite_inner(inner, line_number, context)
+    if rewritten is None:
+        return None
+    return f"{opening}{rewritten}{closing}"
 
 
 def _append_replacement(
@@ -102,7 +121,6 @@ def _rewrite_line(
     masked: str,
 ) -> str:
     """Rewrite every link destination on one non-code line."""
-    masked = mask_comments(masked)
     replacements: list[tuple[int, int, str]] = []
     for match in INLINE_LINK_PATTERN.finditer(masked):
         target = line[match.start("target") : match.end("target")]
@@ -160,6 +178,7 @@ def rewrite_links(
     state = _DocumentState(
         lines=lines,
         masked=masked,
+        comments=mask_comments_lines(line_texts),
         code=code,
         changed=set(),
     )
@@ -178,6 +197,14 @@ def _rewrite_document(
     return frozenset(state.changed)
 
 
+def _merge_masks(span_mask: str, comment_mask: str) -> str:
+    """Blank every position masked by either scanner."""
+    return "".join(
+        " " if left == " " or right == " " else left
+        for left, right in zip(span_mask, comment_mask, strict=True)
+    )
+
+
 def _rewrite_index(
     state: _DocumentState,
     index: int,
@@ -186,7 +213,8 @@ def _rewrite_index(
 ) -> None:
     """Rewrite one prose line in place when a destination changed."""
     line = state.lines[index].rstrip("\n")
-    rewritten = _rewrite_line(line, index + 1, context, state.masked[index])
+    masked = _merge_masks(state.masked[index], state.comments[index])
+    rewritten = _rewrite_line(line, index + 1, context, masked)
     if rewritten == line:
         return
     ending = "\n" if raw.endswith("\n") else ""

@@ -8,6 +8,7 @@ imports the code under test.
 
 import re
 
+from ortho_config_guide_markdown_code_span_test_support import mask_comments_lines
 from ortho_config_guide_markdown_scan_test_support import scan_lines
 
 LINK_PATTERN = re.compile(
@@ -18,6 +19,14 @@ REFERENCE_PATTERN = re.compile(
     r"^ {0,3}\[[^\]]+\]:\s*(?P<target>\S+)"
     r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*$"
 )
+
+
+def merge_masks(span_mask: str, comment_mask: str) -> str:
+    """Blank every position masked by either scanner."""
+    return "".join(
+        " " if left == " " or right == " " else left
+        for left, right in zip(span_mask, comment_mask, strict=True)
+    )
 
 
 def _line_targets(line: str) -> list[str]:
@@ -36,11 +45,12 @@ def link_targets(text: str) -> list[str]:
     """Return inline and reference destinations outside fenced code."""
     lines = text.splitlines()
     masked, code = scan_lines(lines)
+    comments = mask_comments_lines(lines)
     targets: list[str] = []
-    for masked_line, is_code in zip(masked, code, strict=True):
+    for masked_line, comment_line, is_code in zip(masked, comments, code, strict=True):
         if is_code:
             continue
-        targets.extend(_line_targets(masked_line))
+        targets.extend(_line_targets(merge_masks(masked_line, comment_line)))
     return [target.strip("<>") for target in targets]
 
 
@@ -65,8 +75,9 @@ def anchors(text: str) -> set[str]:
     found: set[str] = set()
     lines = text.splitlines()
     _masked, code = scan_lines(lines)
-    for line, is_code in zip(lines, code, strict=True):
-        anchor = None if is_code else _heading_anchor(line)
+    comments = mask_comments_lines(lines)
+    for line, comment_line, is_code in zip(lines, comments, code, strict=True):
+        anchor = None if is_code else _heading_anchor(merge_masks(line, comment_line))
         if anchor is None:
             continue
         seen = counts.get(anchor, 0)

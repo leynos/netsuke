@@ -222,6 +222,80 @@ def test_code_span_with_escaped_closer_hides_unknown_destination() -> None:
     assert not changed, "the code line was marked as changed"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[dev](<developers-guide.md>)\n",
+        "[dev]: <developers-guide.md>\n",
+    ],
+)
+def test_angle_delimited_destination_is_rewritten(text: str) -> None:
+    """An angle-delimited destination keeps its delimiters around the URL."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert "<https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the angle-delimited destination was not wrapped"
+    )
+    assert changed == {0}, "the link line should change"
+
+
+def test_backtick_in_a_fence_info_string_prevents_the_fence() -> None:
+    """A backtick fence whose info string contains a backtick is not a fence."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "```a`b\n[dev](developers-guide.md)\n```\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the malformed fence hid the following link"
+    )
+    assert changed == {1}, "only the link line should change"
+
+
+def test_indented_code_hides_a_link() -> None:
+    """A link in an indented code block is not rewritten or diagnosed."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "\n    [x](mystery.md)\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "the indented code was rewritten"
+    assert not changed, "an indented code line was marked as changed"
+
+
+def test_indented_paragraph_continuation_is_prose() -> None:
+    """An indented line continuing a paragraph is still prose."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "paragraph\n    [dev](developers-guide.md)\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the indented paragraph link was hidden"
+    )
+    assert changed == {1}, "only the continuation line should change"
+
+
+def test_multiline_comment_hides_a_link() -> None:
+    """A link on an interior comment line is not rewritten or diagnosed."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "<!--\n[x](mystery.md)\n-->\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "the multiline comment was rewritten"
+    assert not changed, "a comment line was marked as changed"
+
+
+def test_same_line_comment_leaves_surrounding_prose() -> None:
+    """A same-line comment hides its own link but not the prose before it."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "[dev](developers-guide.md) <!-- [x](mystery.md) -->\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+        "the prose link was hidden by the comment"
+    )
+    assert changed == {0}, "the prose line should change"
+
+
 def test_code_span_with_inner_backticks_is_preserved() -> None:
     """A code span with a shorter inner run keeps its link untouched."""
     manifest = load_manifest(REPO_ROOT)

@@ -10,13 +10,14 @@ import dataclasses
 import re
 
 from ortho_config_guide_markdown_code_span_test_support import (
-    FENCE_PATTERN,
+    fence_opener,
     fence_step,
     flush_span_block,
+    quote_relative_indent,
+    split_quote,
 )
 
 ATX_HEADING_PATTERN = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
-QUOTE_MARKER_PATTERN = re.compile(r"^ {0,3}>[ \t]?")
 LIST_MARKER_PATTERN = re.compile(
     r"^ {0,3}(?:(?P<bullet>[-+*])|(?P<number>[0-9]{1,9})[.)])"
     r"[ \t]+(?P<content>\S.*)$"
@@ -28,6 +29,8 @@ SETEXT_UNDERLINE_PATTERN = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
 HTML_BLOCK_PATTERN = re.compile(
     r"^ {0,3}<(?:!--|\?|!\[CDATA\[|!|/?[A-Za-z][A-Za-z0-9-]*(?:[ \t>]|/>|$))"
 )
+INDENTED_CODE_INDENT = 4
+
 _LEAF_PATTERNS = (
     ATX_HEADING_PATTERN,
     THEMATIC_BREAK_PATTERN,
@@ -36,29 +39,10 @@ _LEAF_PATTERNS = (
 )
 
 
-def _split_quote(line: str, limit: int | None = None) -> tuple[int, str]:
-    """Return the block-quote depth, capped at ``limit``, and the content."""
-    depth = 0
-    rest = line
-    while limit is None or depth < limit:
-        match = QUOTE_MARKER_PATTERN.match(rest)
-        if match is None:
-            break
-        depth += 1
-        rest = rest[match.end() :]
-    return depth, rest
-
-
 type OpenFence = tuple[int, int | None, str]
 
 
 type ListContext = tuple[int, int]
-
-
-def _quote_relative_indent(line: str, count: int) -> int:
-    """Return the indentation after ``count`` block-quote markers."""
-    _depth, content = _split_quote(line, count)
-    return len(content) - len(content.lstrip(" "))
 
 
 def _context_in_scope(context: ListContext, depth: int, line: str) -> bool:
@@ -67,7 +51,7 @@ def _context_in_scope(context: ListContext, depth: int, line: str) -> bool:
     if quote_depth > depth:
         return False
     if quote_depth < depth:
-        return _quote_relative_indent(line, quote_depth) >= indent
+        return quote_relative_indent(line, quote_depth) >= indent
     return True
 
 
@@ -84,7 +68,7 @@ def _surviving_contexts(
     _prune_lists(contexts, depth, line)
     while contexts:
         quote_depth, indent = contexts[-1]
-        _depth, after_outer = _split_quote(line, quote_depth)
+        _depth, after_outer = split_quote(line, quote_depth)
         leading = len(after_outer) - len(after_outer.lstrip(" "))
         if leading >= indent:
             break
@@ -99,9 +83,9 @@ def _relative_content(
     if not contexts:
         return content, None
     quote_depth, indent = contexts[-1]
-    _depth, after_outer = _split_quote(line, quote_depth)
+    _depth, after_outer = split_quote(line, quote_depth)
     item_content = after_outer[indent:]
-    inner_depth, inner = _split_quote(item_content)
+    inner_depth, inner = split_quote(item_content)
     return inner, indent if inner_depth == 0 else 0
 
 
@@ -126,7 +110,7 @@ def _continue_fence(
 ) -> tuple[OpenFence | None, int, str, bool] | None:
     """Return the continued fence state, or ``None`` if its container ended."""
     quote_depth, list_indent, run = open_fence
-    depth, content = _split_quote(line, quote_depth)
+    depth, content = split_quote(line, quote_depth)
     if depth != quote_depth:
         return None
     if not content.strip():
@@ -139,14 +123,6 @@ def _continue_fence(
         return None
     opened, _is_code = fence_step(item_content, run)
     return (None if opened is None else open_fence), depth, content, True
-
-
-def _fence_run(content: str) -> str | None:
-    """Return the fence run opened by the content, if any."""
-    match = FENCE_PATTERN.match(content)
-    if match is None:
-        return None
-    return match.group("run")
 
 
 def _content_kind(content: str) -> str:
@@ -203,6 +179,15 @@ def _classify(
     return "paragraph", _paragraph_starts_new(current_kind, current_depth, depth)
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class _ProseLine:
+    """One source line with its de-indented content and container depth."""
+
+    line: str
+    content: str
+    depth: int
+
+
 @dataclasses.dataclass(slots=True)
 class _ScanState:
     """Track the open containers and block kind while scanning lines."""
@@ -212,15 +197,23 @@ class _ScanState:
     current_kind: str | None = None
     current_depth: int = 0
     index: int = 0
+    indented: bool = False
 
 
-def _reset_scan(
-    state: _ScanState, masked: list[str], block: list[tuple[int, str]]
-) -> None:
+def _reset_scan(scan: _Scan) -> None:
     """Flush the span block and clear the open block state."""
-    flush_span_block(masked, block)
-    state.current_kind = None
-    state.current_depth = 0
+    flush_span_block(scan.masked, scan.block)
+    scan.state.current_kind = None
+    scan.state.current_depth = 0
+
+
+@dataclasses.dataclass(slots=True)
+class _Scan:
+    """Hold one scan's line buffers and mutable container state."""
+
+    masked: list[str]
+    block: list[tuple[int, str]] = dataclasses.field(default_factory=list)
+    state: _ScanState = dataclasses.field(default_factory=_ScanState)
 
 
 def _fence_line(state: _ScanState, line: str) -> bool:
@@ -254,31 +247,30 @@ def _advance_item(
     """Record a list item; return whether its first line opens a fence."""
     item_indent = base + marker.start("content")
     _push_item(state.list_contexts, depth, item_indent)
-    run = _fence_run(marker.group("content"))
+    run = fence_opener(marker.group("content"))
     if run is not None:
         state.open_fence = (depth, item_indent, run)
     return run is not None
 
 
 def _advance(
-    state: _ScanState, depth: int, content: str, line: str
-) -> tuple[str, bool]:
-    """Return the item-relative content and whether a fence opened."""
-    inner, fence_indent = _item_content(state, depth, content, line)
+    state: _ScanState, depth: int, inner: str, fence_indent: int | None
+) -> bool:
+    """Record a fence or list opener on the item-relative content."""
     marker = LIST_MARKER_PATTERN.match(inner)
     if marker is not None and _marker_interrupts(
         marker, state.current_kind, state.current_depth, depth
     ):
-        return inner, _advance_item(state, depth, fence_indent or 0, marker)
-    run = _fence_run(inner)
+        return _advance_item(state, depth, fence_indent or 0, marker)
+    run = fence_opener(inner)
     if run is not None:
         state.open_fence = (depth, fence_indent, run)
-    return inner, run is not None
+    return run is not None
 
 
 def _reaches_indent(line: str, quote_depth: int, indent: int) -> bool:
     """Return whether the line's content after its quotes reaches ``indent``."""
-    _depth, after_outer = _split_quote(line, quote_depth)
+    _depth, after_outer = split_quote(line, quote_depth)
     leading = len(after_outer) - len(after_outer.lstrip(" "))
     return leading >= indent
 
@@ -287,7 +279,7 @@ def _is_prose(content: str) -> bool:
     """Return whether the content is paragraph continuation text."""
     if _content_kind(content) == "leaf":
         return False
-    if _fence_run(content) is not None:
+    if fence_opener(content) is not None:
         return False
     return LIST_MARKER_PATTERN.match(content) is None
 
@@ -307,44 +299,65 @@ def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
     return _is_prose(inner)
 
 
-def _scan_line(
-    state: _ScanState,
-    masked: list[str],
-    block: list[tuple[int, str]],
-    line: str,
-) -> bool:
-    """Apply one line; return whether it is fenced code or blank."""
-    if _fence_line(state, line):
-        _reset_scan(state, masked, block)
-        return True
-    depth, content = _split_quote(line)
-    if not content.strip():
-        _prune_lists(state.list_contexts, depth, line)
-        _reset_scan(state, masked, block)
-        return True
-    if _is_lazy(state, content, depth, line):
-        kind, starts_new = _classify(
-            content, state.current_kind, state.current_depth, depth
-        )
-        if starts_new:
-            flush_span_block(masked, block)
-            state.current_kind = kind
-            state.current_depth = depth
-        block.append((state.index, line))
+def _indented(scan: _Scan, leading: int) -> bool:
+    """Return whether the line belongs to an indented code block."""
+    state = scan.state
+    if state.indented:
+        if leading >= INDENTED_CODE_INDENT:
+            return True
+        state.indented = False
         return False
-    _prune_lists(state.list_contexts, depth, line)
-    remaining, opened = _advance(state, depth, content, line)
-    if opened:
-        _reset_scan(state, masked, block)
+    if state.current_kind in {None, "leaf"} and leading >= INDENTED_CODE_INDENT:
+        state.indented = True
+        _reset_scan(scan)
         return True
+    return False
+
+
+def _blank_line(scan: _Scan, prose: _ProseLine) -> None:
+    """Apply a blank line, keeping an open indented code block."""
+    if scan.state.indented:
+        return
+    _prune_lists(scan.state.list_contexts, prose.depth, prose.line)
+    _reset_scan(scan)
+
+
+def _append_prose(scan: _Scan, prose: _ProseLine) -> None:
+    """Classify and append one prose line to the span block."""
+    state = scan.state
     kind, starts_new = _classify(
-        remaining, state.current_kind, state.current_depth, depth
+        prose.content, state.current_kind, state.current_depth, prose.depth
     )
     if starts_new:
-        flush_span_block(masked, block)
+        flush_span_block(scan.masked, scan.block)
         state.current_kind = kind
-        state.current_depth = depth
-    block.append((state.index, line))
+        state.current_depth = prose.depth
+    scan.block.append((state.index, prose.line))
+
+
+def _scan_line(scan: _Scan, line: str) -> bool:
+    """Apply one line; return whether it is code or blank."""
+    state = scan.state
+    if _fence_line(state, line):
+        state.indented = False
+        _reset_scan(scan)
+        return True
+    depth, content = split_quote(line)
+    prose = _ProseLine(line, content, depth)
+    if not content.strip():
+        _blank_line(scan, prose)
+        return True
+    if _is_lazy(state, content, depth, line):
+        _append_prose(scan, prose)
+        return False
+    inner, fence_indent = _item_content(state, depth, content, line)
+    leading = len(inner) - len(inner.lstrip(" "))
+    if _indented(scan, leading):
+        return True
+    if _advance(state, depth, inner, fence_indent):
+        _reset_scan(scan)
+        return True
+    _append_prose(scan, _ProseLine(line, inner, depth))
     return False
 
 
@@ -361,23 +374,15 @@ def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
     tuple[list[str], list[bool]]
         The masked lines and a flag per line that marks fenced code.
     """
-    masked = list(lines)
+    scan = _Scan(masked=list(lines))
     fenced = [False] * len(lines)
-    block: list[tuple[int, str]] = []
-    state = _ScanState()
     for index, line in enumerate(lines):
-        state.index = index
-        fenced[index] = _scan_line(state, masked, block, line)
-    flush_span_block(masked, block)
-    return masked, fenced
+        scan.state.index = index
+        fenced[index] = _scan_line(scan, line)
+    flush_span_block(scan.masked, scan.block)
+    return scan.masked, fenced
 
 
 def mask_code_spans(lines: list[str]) -> list[str]:
-    """Return the lines with every closed code span blanked.
-
-    Returns
-    -------
-    list[str]
-        The input lines with code-span characters replaced by spaces.
-    """
+    """Return the lines with every closed code span blanked."""
     return scan_lines(lines)[0]

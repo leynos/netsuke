@@ -85,7 +85,7 @@ def _required_pattern(
     """
     pattern, description = rule
     value = _required_string(mapping, key, context)
-    if not pattern.match(value):
+    if not pattern.fullmatch(value):
         detail = f"{context}: {key!r} must be {description}"
         raise GuideError(detail)
     return value
@@ -249,10 +249,21 @@ def _load_guides(
         detail = f"{context}: 'guides' must be a list"
         raise GuideError(detail)
     generated_root = pathlib.PurePosixPath(generated_directory.as_posix())
-    return tuple(
+    guides = tuple(
         _load_guide(item, f"{context}: guides[{index}]", generated_root)
         for index, item in enumerate(value)
     )
+    seen: dict[pathlib.Path, pathlib.Path] = {}
+    for guide in guides:
+        earlier = seen.get(guide.generated)
+        if earlier is not None:
+            detail = (
+                f"{context}: {guide.pristine} and {earlier} share generated "
+                f"path {guide.generated.as_posix()!r}"
+            )
+            raise GuideError(detail)
+        seen[guide.generated] = guide.pristine
+    return guides
 
 
 def _read_manifest(manifest_path: pathlib.Path) -> object:
