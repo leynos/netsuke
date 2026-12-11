@@ -273,8 +273,10 @@ The evidence producer declares a canary that built a different commit as a
 failure, so a moved ref normally yields failures rather than a false pass. That
 does not make the run useful: a report-only workflow stays green while the
 evidence is unusable, and a green job with a failed gate summary is easy to
-misread. Treat the checklist as the admission decision; the workflow's colour
-is not one.
+misread. Treat the checklist as the rehearsal's evidence check, not as
+publication authority: a rehearsal is report-only and does not admit a release
+or authorize publication. The publishing workflow separately requires an
+enforced, candidate-matched admission.
 
 ## Deliberate migration boundaries
 
