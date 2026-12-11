@@ -1,5 +1,20 @@
 .PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release release-rehearsal lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
 
+# `release-rehearsal` hands the caller's literal ref to the recipe through the
+# environment. This must be defined before the first `$(shell ...)` call: Make
+# expands automatically exported command-line variables in a shell function's
+# environment, so a ref containing an unterminated `$(` would stop Make before
+# the target runs. `$(value ...)` reads the text without expanding it, and
+# `override` replaces the recursive command-line value with that literal. The
+# conditional keeps the variable out of every other goal. It is not a
+# target-specific assignment: macOS ships GNU Make 3.81, which rejects the
+# `private` and `override` target-specific modifiers with "multiple target
+# patterns".
+ifeq ($(filter release-rehearsal,$(MAKECMDGOALS)),release-rehearsal)
+override RELEASE_REF := $(value RELEASE_REF)
+export RELEASE_REF
+endif
+
 RUST_TOOLCHAIN_FILE ?= rust-toolchain.toml
 # Export this path before shell probes expand it, so Make does not interpolate
 # an override into the shell command line.
@@ -295,21 +310,8 @@ all: release ## Default target builds release binary
 # `candidate-ref` drives the downstream migration canaries. Passing one literal
 # ref to both inputs is what makes a green run evidence about a single commit;
 # the workflow's `auto` default may select an RC other than the dispatch ref.
-#
-# `$(value ...)` reads the caller's text without expanding it, and the
-# conditional export hands that text to the recipe through the environment.
-# `override` is required because a command-line variable otherwise outranks a
-# makefile assignment; exporting that recursive value would expand `$H` in a
-# ref instead of passing it through. The block is conditional on this target so
-# no other goal sees the variable. It is deliberately not a target-specific
-# assignment: macOS ships GNU Make 3.81, which rejects the `private` and
-# `override` target-specific modifiers with "multiple target patterns". The
-# recipe never interpolates user input into shell source: a ref containing a
-# quote, a dollar sign, or a semicolon reaches `gh` unchanged and inert.
-ifeq ($(filter release-rehearsal,$(MAKECMDGOALS)),release-rehearsal)
-override RELEASE_REF := $(value RELEASE_REF)
-export RELEASE_REF
-endif
+# The literal ref is exported near the top of this file, before the first
+# `$(shell ...)` call, and read below as `$$RELEASE_REF`.
 release-rehearsal: ## Dispatch Release Dry Run for one explicit pushed ref
 	@case "$$RELEASE_REF" in \
 	  '') \

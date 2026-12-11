@@ -57,6 +57,7 @@ class TestReleaseRehearsal:
             pytest.param("v0.1.0", id="tag"),
             pytest.param("release/$HOME-candidate", id="literal-dollar"),
             pytest.param("release/$(id)", id="literal-make-function"),
+            pytest.param("release/$(", id="unterminated-make-variable"),
             pytest.param("release/a;b", id="literal-semicolon"),
         ],
     )
