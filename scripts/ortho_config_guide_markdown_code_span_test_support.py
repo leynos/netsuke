@@ -11,6 +11,27 @@ import re
 FENCE_PATTERN = re.compile(r"^ {0,3}(?P<run>`{3,}|~{3,})")
 BACKTICK_RUN_PATTERN = re.compile(r"`+")
 
+QUOTE_MARKER_PATTERN = re.compile(r"^ {0,3}>[ \t]?")
+
+
+def split_quote(line: str, limit: int | None = None) -> tuple[int, str]:
+    """Return the block-quote depth, capped at ``limit``, and the content."""
+    depth = 0
+    rest = line
+    while limit is None or depth < limit:
+        match = QUOTE_MARKER_PATTERN.match(rest)
+        if match is None:
+            break
+        depth += 1
+        rest = rest[match.end() :]
+    return depth, rest
+
+
+def quote_relative_indent(line: str, count: int) -> int:
+    """Return the indentation after ``count`` block-quote markers."""
+    _depth, content = split_quote(line, count)
+    return len(content) - len(content.lstrip(" "))
+
 
 def is_escaped(line: str, position: int) -> bool:
     """Return whether the character at ``position`` is backslash-escaped."""
@@ -33,14 +54,26 @@ def closes_fence(line: str, opening: str) -> bool:
     return not line[match.end("run") :].strip()
 
 
+def fence_opener(line: str) -> str | None:
+    """Return the valid opening run, or ``None`` for a non-opener."""
+    match = FENCE_PATTERN.match(line)
+    if match is None:
+        return None
+    run = match.group("run")
+    if run[0] == "`" and "`" in line[match.end() :]:
+        return None
+    return run
+
+
 def fence_step(line: str, opening: str | None) -> tuple[str | None, bool]:
     """Return the fence state after ``line`` and whether it is code."""
     match = FENCE_PATTERN.match(line)
     if opening is not None:
         closed = match is not None and closes_fence(line, opening)
         return (None if closed else opening), True
-    if match is not None:
-        return match.group("run"), True
+    run = fence_opener(line)
+    if run is not None:
+        return run, True
     return None, False
 
 
@@ -128,3 +161,40 @@ def flush_span_block(masked: list[str], block: list[tuple[int, str]]) -> None:
     for span in code_span_ranges(text):
         _blank_span(masked, block, offsets, span)
     block.clear()
+
+
+def mask_comments_lines(lines: list[str]) -> list[str]:
+    """Blank HTML comments across lines while preserving line lengths.
+
+    Returns
+    -------
+    list[str]
+        The input lines with comment characters replaced by spaces.
+    """
+    masked: list[str] = []
+    in_comment = False
+    for line in lines:
+        characters = list(line)
+        index = 0
+        while index < len(line):
+            if in_comment:
+                end = line.find("-->", index)
+                if end == -1:
+                    _blank_range(characters, index, len(line))
+                    break
+                _blank_range(characters, index, end + 3)
+                in_comment = False
+                index = end + 3
+                continue
+            start = line.find("<!--", index)
+            if start == -1:
+                break
+            end = line.find("-->", start + 4)
+            if end == -1:
+                _blank_range(characters, start, len(line))
+                in_comment = True
+                break
+            _blank_range(characters, start, end + 3)
+            index = end + 3
+        masked.append("".join(characters))
+    return masked

@@ -286,6 +286,31 @@ def test_nested_generated_path_is_rejected(tmp_path: pathlib.Path) -> None:
         load_manifest(tmp_path)
 
 
+@pytest.mark.parametrize("field", ["link_commit", "source_commit", "pristine_sha256"])
+def test_trailing_newline_in_a_commit_or_digest_is_rejected(
+    tmp_path: pathlib.Path, field: str
+) -> None:
+    """A trailing newline cannot extend a commit or digest value."""
+    _copy_repository_inputs(tmp_path)
+    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data["guides"][0][field] = f"{data['guides'][0][field]}\n"
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(GuideError, match="must be"):
+        load_manifest(tmp_path)
+
+
+def test_duplicate_generated_destination_is_rejected(tmp_path: pathlib.Path) -> None:
+    """Two guides may not stage the same generated file."""
+    _copy_repository_inputs(tmp_path)
+    manifest_path = tmp_path / "docs" / "ortho-config" / "provenance.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data["guides"][1]["generated"] = data["guides"][0]["generated"]
+    manifest_path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(GuideError, match="share generated"):
+        load_manifest(tmp_path)
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="needs a directory symlink")
 def test_generated_directory_symlink_outside_repository_is_rejected(
     tmp_path: pathlib.Path,

@@ -73,14 +73,14 @@ same upstream text with its own links rewritten.
   masking test-support modules required by the 400-line ceiling. The provider
   counted 22 files at head `94a7e09a6`, and the local diff counts 20. Recorded
   in `D21` and `D37`.
-- Code: revised from 4,000 to 4,200 net lines, counting the generator, tests,
+- Code: revised from 4,000 to 4,600 net lines, counting the generator, tests,
   and Makefile recipe logic. The first implementation reached 1,976 net lines,
   the second 2,848, the third 3,098, the fourth 3,241, the fifth 3,485, the
-  sixth 3,622, the seventh 3,943, and the eighth 4,108; the growth is the
-  model/loader split, the independent link, fence, and masking oracles, and the
-  regressions added for CodeRabbit and CodeScene findings. Generated copies
-  remain excluded because they are derived artefacts, not authored code.
-  Recorded in `D21` and `D32`–`D40`.
+  sixth 3,622, the seventh 3,943, the eighth 4,108, and the ninth 4,509; the
+  growth is the model/loader split, the independent link, fence, and masking
+  oracles, and the regressions and container rules added for CodeRabbit and
+  CodeScene findings. Generated copies remain excluded because they are derived
+  artefacts, not authored code. Recorded in `D21` and `D32`–`D41`.
 - Documentation: stop and escalate if authored documentation changes exceed 300
   net lines, excluding the generated copies and this ExecPlan.
 - Dependencies: a test-only `markdown-it-py==4.2.0` is pinned in the Makefile
@@ -342,6 +342,22 @@ same upstream text with its own links rewritten.
   requested the known-destination variant of the outer-heading case in the
   calibrated renderer table. That case is added, the calibrated table now
   covers both destinations, and all suites pass.
+- [x] (2026-12-10 17:51Z) The formal CodeRabbit review returned six findings,
+  all repaired: manifest commit and digest patterns now full-match, backtick
+  info strings cannot open a fence, four-space indentation opens indented code,
+  multiline HTML comments hide links, angle-delimited destinations keep their
+  delimiters, and duplicate generated paths are rejected at load. Each fix has
+  named regressions plus six calibrated renderer cases, and a Hypothesis module
+  (`test_ortho_config_guide_markdown_properties.py`) pins masking lengths,
+  idempotence, and comment/fence/indent exclusions.
+- [x] (2026-12-10 17:51Z) Lint after the review fixes forced a structural
+  cleanup inside the 400-line ceiling: `_Scan` now bundles the masked lines,
+  span block, and container state; the block-quote split and relative-indent
+  primitives moved to both masking modules; and the oracle's mask merger moved
+  to its consumer. Gate results: `make lint-python`, `make typecheck-python`,
+  `make test-ci-scripts` (348 passed), `make check-fmt`,
+  `make check-ortho-config-guides`, `make markdownlint`, and `make spelling`
+  all pass. The budget is revised to 4,600 in `D41`.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -686,6 +702,16 @@ same upstream text with its own links rewritten.
   that review findings are requirements and that work continues until merge,
   which authorizes the revision.
 
+- D41. Revise the code budget from 4,200 to 4,600 net lines after the ninth
+  measurement reached 4,446 tracked lines plus 63 untracked property-test lines
+  (4,509 total). Rationale: the formal-review round adds full-match manifest
+  validation, fence info-string and indented-code rules, multiline comment
+  masking, angle-delimited destinations, duplicate-path rejection, their
+  regressions, and the `_Scan` context refactor required by the 400-line
+  ceiling; no new scope or product dependency was added. The task instructs
+  that review findings are requirements and that work continues until merge,
+  which authorizes the revision.
+
 ## Outcomes & retrospective
 
 Delivered `docs/ortho-config/` with five generated reader-facing guides, a
@@ -704,7 +730,7 @@ unknown-destination regressions in `scripts/tests/test_ortho_config_guide_*.py`.
 Lessons: a line-oriented scanner is only as good as its block model. Derive
 boundaries from CommonMark's container rules rather than blank lines alone, and
 keep the test oracle independent of the generator. The code budget was revised
-eight times (`D21`, `D32`–`D40`) because review-driven correctness, not scope
+nine times (`D21`, `D32`–`D41`) because review-driven correctness, not scope
 growth, added lines.
 
 Residual limitations: no formal proofs; formatted-byte identity across

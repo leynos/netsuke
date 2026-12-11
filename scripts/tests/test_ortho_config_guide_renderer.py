@@ -48,6 +48,36 @@ def test_link_scanner_matches_a_rendered_guide(path: str) -> None:
 # never when the same text rendered as inline or fenced code.
 CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
+        "fence-info-backtick",
+        "```a`b\n[dev](developers-guide.md)\n```\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "indented-code",
+        "\n    [x](mystery.md)\n",
+        (),
+    ),
+    (
+        "indented-paragraph-continuation",
+        "paragraph\n    [dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "multiline-comment",
+        "<!--\n[x](mystery.md)\n-->\n",
+        (),
+    ),
+    (
+        "angle-destination",
+        "[dev](<developers-guide.md>)\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "same-line-comment",
+        "[dev](developers-guide.md) <!-- [x](mystery.md) -->\n",
+        ("developers-guide.md",),
+    ),
+    (
         "outer-heading-nested-list-known",
         (
             "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"
