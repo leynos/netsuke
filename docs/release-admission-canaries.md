@@ -255,8 +255,9 @@ following against the same commit:
    canary built, and its provenance artefact carries the full
    `netsuke_revision`. Every one must equal the dispatched commit.
 3. **Admission evidence.** Download it with
-   `gh run download <run-id> -n release-admission-evidence -D <directory>`. The
-   `evidence.json` `commit` must be the dispatched commit, its
+   `gh run download <run-id> -R leynos/netsuke -n release-admission-evidence
+   -D <directory>`.
+   The `evidence.json` `commit` must be the dispatched commit, its
    `workflow_run_id` must identify this run, and every `results` entry must
    report `outcome: success`, including `release_candidate` and `history_scan`.
 4. **Admission summary.** The `Release-admission gate` section of the
