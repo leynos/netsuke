@@ -22,7 +22,7 @@ const SWEEP_ID: &str = "adr-serial-sweep";
 /// template hooks, object-store overrides, and shell shims cannot reach it.
 /// Only the fixed `PATH`, the fixture `HOME`, and the locale and identity
 /// values below are set.
-fn isolated_command(program: &str, repository: &Path) -> Command {
+pub(super) fn isolated_command(program: &str, repository: &Path) -> Command {
     let mut command = Command::new(program);
     command
         .current_dir(repository)
@@ -41,7 +41,7 @@ fn isolated_command(program: &str, repository: &Path) -> Command {
 }
 
 /// Run `git` in `repository` with a fixed identity and no host configuration.
-fn git(repository: &Path, arguments: &[&str]) -> Result<()> {
+pub(super) fn git(repository: &Path, arguments: &[&str]) -> Result<()> {
     let output = isolated_command("git", repository)
         .args(arguments)
         .output()
@@ -55,7 +55,7 @@ fn git(repository: &Path, arguments: &[&str]) -> Result<()> {
 }
 
 /// Create a repository whose initial branch is deterministically `main`.
-fn initialise(repository: &Path) -> Result<()> {
+pub(super) fn initialise(repository: &Path) -> Result<()> {
     git(repository, &["init", "--quiet"])?;
     git(repository, &["symbolic-ref", "HEAD", "refs/heads/main"])?;
     test_fs::create_dir_all(repository.join("docs/adrs")).context("create docs/adrs")

@@ -563,6 +563,7 @@ Run the following POSIX `sh` sweep from the repository root. It enumerates
 
 <!-- tested-example: adr-serial-sweep -->
 ```sh
+(
 set -f
 LC_ALL=C
 export LC_ALL
@@ -647,6 +648,7 @@ else
     }
   '
 fi
+)
 ```
 
 Each output row names a serial, one path, and every ref holding that path. A
@@ -654,13 +656,16 @@ Each output row names a serial, one path, and every ref holding that path. A
 The final `highest-visible` row names the highest serial any ref contains. The
 sweep prints `highest-visible	none` when no ADR is visible. It exits non-zero
 and prints nothing to standard output if a Git command fails, so partial
-allocation evidence is never mistaken for a complete sweep.
+allocation evidence is never mistaken for a complete sweep. The sweep runs in a
+subshell, so `set -f` and `LC_ALL` do not leak into the caller's shell.
 
 The sweep is evidence, not proof. It sees only refs present in the local
 repository, so a branch, fork, or remote that has never been fetched is
-invisible. An empty collision list is evidence that the fetched refs agree; it
-does not establish global uniqueness, and it does not excuse a re-run after
-another branch lands or the base advances.
+invisible. A serial named in a plan, issue, or review comment is not a
+reservation: only a ref that contains the path holds it. A sweep is a snapshot,
+so an allocation made after it is invisible. An empty collision list is
+evidence that the fetched refs agree; it does not establish global uniqueness,
+and it does not excuse a re-run after another branch lands or the base advances.
 
 #### Deciding which claimant renumbers
 
@@ -696,10 +701,11 @@ filter. Rename detection would report the commit that moved a file to the path
 as a rename rather than an addition, hiding the commit that first introduced
 the path this sweep compares.
 
-The command prints newest first, so the last line is the earliest addition
-among the commits it lists. If it lists more than one addition, compare those
-candidates explicitly rather than assuming the last line is the only one; a
-linear add, delete, and re-add is the control case for that check.
+The command's order follows the commits it walks, not the author dates that
+decide a divergent tie. If it lists more than one addition, compare those
+candidates with the ancestry and author-date rules above; do not treat the
+first or last line as the earliest claimant. A linear add, delete, and re-add
+is the control case for a repeated addition.
 
 Compare the two first-add commits in both directions:
 
@@ -721,6 +727,7 @@ The following evidence must not decide the comparison:
 - pull-request numbers, branch names, or branch creation dates;
 - committer dates, reflog timestamps, or the observer's memory of which branch
   came first;
+- the ADR `Date` field or any publication date;
 - the serial a branch currently holds, or which branch is easier to change.
 
 If the paths were added, deleted, and re-added, compare the earliest addition,

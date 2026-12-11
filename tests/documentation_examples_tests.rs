@@ -14,6 +14,10 @@ mod adr_serial_sweep_output;
 #[path = "documentation_examples_tests/adr_serial_sweep.rs"]
 mod adr_serial_sweep;
 
+#[cfg(unix)]
+#[path = "documentation_examples_tests/adr_serial_sweep_tiebreak.rs"]
+mod adr_serial_sweep_tiebreak;
+
 #[path = "documentation_examples_tests/cli_examples.rs"]
 mod cli_examples;
 
