@@ -1,4 +1,4 @@
-.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
+.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release release-rehearsal lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
 
 RUST_TOOLCHAIN_FILE ?= rust-toolchain.toml
 # Export this path before shell probes expand it, so Make does not interpolate
@@ -289,6 +289,44 @@ build: target/debug/$(APP) ## Build debug binary
 release: target/release/$(APP) ## Build release binary
 
 all: release ## Default target builds release binary
+
+# A manual Release Dry Run has two independent refs: the dispatched workflow's
+# own SHA drives packaging and the Windows native recipe smoke, while
+# `candidate-ref` drives the downstream migration canaries. Passing one literal
+# ref to both inputs is what makes a green run evidence about a single commit;
+# the workflow's `auto` default may select an RC other than the dispatch ref.
+#
+# `$(value ...)` reads the caller's text without expanding it, and the
+# target-specific export hands that text to the recipe through the environment.
+# `override` is required because a command-line variable otherwise outranks a
+# target-specific one; exporting that recursive value would expand `$H` in a
+# ref instead of passing it through. The recipe therefore never interpolates
+# user input into shell source: a ref containing a quote, a dollar sign, or a
+# semicolon reaches `gh` unchanged and inert.
+release-rehearsal: private override export RELEASE_REF := $(value RELEASE_REF)
+release-rehearsal: ## Dispatch Release Dry Run for one explicit pushed ref
+	@case "$$RELEASE_REF" in \
+	  '') \
+	    printf '%s\n' \
+	      'release-rehearsal: RELEASE_REF is required' \
+	      'usage: make release-rehearsal RELEASE_REF=<branch-or-tag>' >&2; \
+	    exit 2 \
+	    ;; \
+	  auto) \
+	    printf '%s\n' \
+	      'release-rehearsal: RELEASE_REF=auto is reserved; name one pushed ref' \
+	      'usage: make release-rehearsal RELEASE_REF=<branch-or-tag>' >&2; \
+	    exit 2 \
+	    ;; \
+	  *[[:space:]]*) \
+	    printf '%s\n' \
+	      'release-rehearsal: RELEASE_REF must not contain whitespace' \
+	      'usage: make release-rehearsal RELEASE_REF=<branch-or-tag>' >&2; \
+	    exit 2 \
+	    ;; \
+	esac; \
+	exec gh workflow run release-dry-run.yml -R leynos/netsuke \
+	  --ref "$$RELEASE_REF" -f candidate-ref="$$RELEASE_REF"
 
 clean: ## Remove build artefacts
 	$(CARGO) clean
