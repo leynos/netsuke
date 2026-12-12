@@ -8107,10 +8107,15 @@ invalid.
 
 Shell completions are generated separately by `build.rs` through the shared
 configured command factory for Bash, Elvish, Fish, PowerShell, and Zsh. Release
-staging copies these portable completion sidecars into each standalone archive
-under `completions/<shell>/`. They remain separate files for users to copy into
-the completion location documented by their shell; package installation does
-not claim to install them.
+staging supplies the binary and the five files to
+`scripts/package_completions.py`. It rebuilds the target archive from those six
+inputs and replaces its SHA-256 sidecar before producer provenance is recorded.
+The release declaration still names the archive and checksum. Linux and macOS
+consume the staged Bash, Zsh, and Fish files through `additional-files`. Linux
+destinations are absolute. macOS destinations are relative to `/usr/local`. WiX
+reads `NETSUKE_STAGE` for the module, localized help, and PowerShell
+completion. The module loads the completion script after the generator
+registers its placeholder.
 
 Keep `[package.metadata.ortho_config]` in `Cargo.toml` aligned with the CLI
 when adding, renaming, or removing user-facing options. Changes to CLI

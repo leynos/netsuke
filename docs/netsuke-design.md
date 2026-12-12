@@ -5076,21 +5076,22 @@ every verifier result to one package. Validation therefore precedes upload in
 both the native and emulated cases.
 
 Windows and macOS builds use the same staging composite from
-`leynos/shared-actions`; Windows staging also carries the PowerShell help files
-as release artefacts alongside the MSI package. Every standalone release
-archive also carries the generated shell completion sidecars under
-`completions/<shell>/`. The composite shells out to a Cyclopts-driven script
-that reads the `.github/release-staging.toml` configuration (Tom's Obvious,
-Minimal Language (TOML)), merges the `[common]` configuration with the
-target-specific overrides, and copies the configured artefacts into a fresh
-`dist/{bin}_{platform}_{arch}` directory. It installs Astral's Python package
-manager (uv) with `astral-sh/setup-uv`, double-checks the tool is present, and
-only then launches the Python entry point so workflows stay declarative. The
-helper writes SHA-256 sums for every staged file and exports a JSON map of the
-artefact outputs, allowing the workflow to hydrate downstream steps without
-hard-coded path logic. Figure 8.1 summarizes the configuration entities,
-including optional keys reserved for templated directories and explicit
-artefact destinations that the helper can adopt without breaking compatibility.
+`leynos/shared-actions`; the MSI embeds the staged PowerShell module and
+completion script. Linux and macOS packages install the staged Bash, Zsh, and
+Fish scripts. Every standalone release archive also carries the generated shell
+completion sidecars under `completions/<shell>/`. The composite shells out to a
+Cyclopts-driven script that reads the `.github/release-staging.toml`
+configuration (Tom's Obvious, Minimal Language (TOML)), merges the `[common]`
+configuration with the target-specific overrides, and copies the configured
+artefacts into a fresh `dist/{bin}_{platform}_{arch}` directory. It installs
+Astral's Python package manager (uv) with `astral-sh/setup-uv`, double-checks
+the tool is present, and only then launches the Python entry point so workflows
+stay declarative. The helper writes SHA-256 sums for every staged file and
+exports a JSON map of the artefact outputs, allowing the workflow to hydrate
+downstream steps without hard-coded path logic. Figure 8.1 summarizes the
+configuration entities, including optional keys reserved for templated
+directories and explicit artefact destinations that the helper can adopt
+without breaking compatibility.
 
 Figure 8.1: Entity relationship for the staging configuration schema.
 
@@ -5149,8 +5150,8 @@ the minimal UI appropriate for a CLI tool. The package installs under
 add that directory manually if they want global command resolution. The Unix
 manual page remains in the staged artefacts for parity with the other platforms
 but is not bundled into the installer to avoid shipping an inaccessible help
-format. Windows PowerShell help is staged as sidecar release artefacts in the
-`Netsuke` module layout so users can inspect it with `Get-Help Netsuke -Full`.
+format. The MSI installs Windows PowerShell help in the `Netsuke` module layout
+so users can inspect it with `Get-Help Netsuke -Full`.
 
 The MSI keeps a stable WiX `UpgradeCode` for the release family while WiX
 generates a fresh `ProductCode` for each package. Since Windows Installer
