@@ -14,9 +14,6 @@ ifeq ($(filter release-rehearsal,$(MAKECMDGOALS)),release-rehearsal)
 override RELEASE_REF := $(value RELEASE_REF)
 export RELEASE_REF
 endif
-||||||| parent of 4ee5f64f2 (Generate navigable OrthoConfig guide copies (#1246))
-.PHONY: help all clean fetch test test-nextest proptest test-documentation-contracts doctest test-default-features lint-default-features test-kani-mutations test-mutation-selection test-workflow-contracts test-read-policy test-windows-msi-release-rank test-release-admission test-downstream-canary test-coverage-artifact test-linux-package-metadata test-ci-scripts test-prover-tools-integration test-package-verify test-release-publication build release lint lint-clippy lint-whitaker lint-python interrogate lint-workflow-scripts github-actions-lint doc-coverage doc-coverage-test validate-coverage-artifact fmt check-fmt typecheck typecheck-python markdownlint spelling nixie install-kani kani-check kani-full kani-ir test-kani-scope-wrapper test-kani-check-isolation test-verus-e2e install-verus verus formal-pr install-build-tools check-build-tools bench-build bench-config-load bench-glob-expansion
-
 RUST_TOOLCHAIN_FILE ?= rust-toolchain.toml
 # Export this path before shell probes expand it, so Make does not interpolate
 # an override into the shell command line.

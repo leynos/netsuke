@@ -389,6 +389,14 @@ same upstream text with its own links rewritten.
   `make lint-python`, `make test-ci-scripts` (359 passed),
   `make typecheck-python`, `make check-fmt`, and
   `make check-ortho-config-guides` pass; code net is 4,590 lines.
+- [x] (2026-12-12 23:09Z) Rebased the 63 branch commits onto `origin/main` at
+  `84a76c870` after the PR merge state turned DIRTY. The only conflict was the
+  Makefile `.PHONY` header; the resolution keeps main's `release-rehearsal`
+  entries and appends the three guide targets, and removes a diff3 ancestor
+  block the first resolution left behind. Post-rebase gates pass:
+  `make check-fmt`, `make lint-python`, `make typecheck-python`,
+  `make test-ci-scripts` (359), `make markdownlint`, `make spelling`, and
+  `make check-ortho-config-guides`. Code net is 4,589 lines.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
