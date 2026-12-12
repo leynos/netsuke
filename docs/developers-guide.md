@@ -3062,14 +3062,14 @@ letting it compile cold. `setup_rust_sccache_test.py` derives each lane's value
 from its placement, so moving `coverage-upload` onto a fork arm fails the
 contract until its value moves too.
 
-The pin is `6cec89ba` (shared-actions #546), which gives the sccache server a
-60 s startup timeout and makes a start that still fails fall back to an
-uncached build, reporting `sccache-status` as `fallback` (a `sccache-fallback`
-annotation and a summary line accompany it). A server that never started has no
-statistics; with no server `sccache --show-stats` prints empty defaults rather
-than starting one, which would read as a broken integration. So the
-`Show sccache statistics` step in `ci.yml`, `coverage-main.yml` and
-`netsukefile-test.yml` runs under
+The pin is `a84a9e93` (it includes shared-actions #546), which gives the
+sccache server a 60 s startup timeout and makes a start that still fails fall
+back to an uncached build, reporting `sccache-status` as `fallback` (a
+`sccache-fallback` annotation and a summary line accompany it). A server that
+never started has no statistics; with no server `sccache --show-stats` prints
+empty defaults rather than starting one, which would read as a broken
+integration. So the `Show sccache statistics` step in `ci.yml`,
+`coverage-main.yml` and `netsukefile-test.yml` runs under
 `always() && steps.setup-rust.outputs.sccache-status != 'fallback'`.
 `setup_rust_sccache_test.py` holds that condition's text on each, and
 `sccache_statistics_condition_test.py` evaluates it the way a runner would for
@@ -3320,12 +3320,12 @@ than GitHub with `ubi gh leynos/netsuke list-cache-entries`. That command only
 works once the Ubicloud GitHub App covers this repository; see "GitHub Actions
 runner placement" for that prerequisite.
 
-`setup-rust` is pinned to `6cec89bac47a21cf756d68d638a9a510998e57f8`, the merge
-of leynos/shared-actions#546, which sits on #523 (it makes `setup-rust` choose
-sccache's backend from the runner) and adds a 60 s server startup timeout with
-a fail-open start; every `setup-rust` reference, including the one
-`rust-build-release` nests, holds that one pin. Most other
-`leynos/shared-actions` references are pinned to
+`setup-rust` is pinned to `a84a9e93fef3e4698bc736833c0900e52a9fc3a1`, which
+includes the merge of leynos/shared-actions#546 and the Windows `unzip` shim
+(#758). #546 sits on #523 (it makes `setup-rust` choose sccache's backend from
+the runner) and adds a 60 s server startup timeout with a fail-open start; every
+`setup-rust` reference, including the one `rust-build-release` nests, holds
+that one pin. Most other `leynos/shared-actions` references are pinned to
 `e041cb75c35c3524201a32d5e57c87408fbd5874`. That revision introduces
 `cache-provider: external`; installs `whitaker-installer` and `cargo-nextest`
 from checksum-verified official releases with no source fallback; adds the

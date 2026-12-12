@@ -166,7 +166,7 @@ jobs:
       - name: Setup Rust
         id: setup-rust
         # Pinned to the shared-actions revision that adds `cache-provider`.
-        uses: leynos/shared-actions/.github/actions/setup-rust@6cec89bac47a21cf756d68d638a9a510998e57f8
+        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
         with:
           # The channel rust-toolchain.toml pins: the tree needs the
           # nightly-default Polonius borrow checker (see
