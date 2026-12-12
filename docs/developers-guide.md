@@ -10874,22 +10874,22 @@ Netsuke uses a mixed strategy:
 - Behavioural test discovery is defined in `tests/bdd_tests.rs`.
 - Dependabot configuration lives in `.github/dependabot.yml`, with
   `tests/dependabot_config_tests.rs` validating the Cargo, GitHub Actions, and
-  `rust-toolchain` update policies, including their daily schedules, labels,
-  directories, and open pull request limits where applicable. Each ecosystem
-  has one trailing catch-all group limited to minor and patch updates, so
-  majors arrive one per pull request; `group_policy.rs` under
-  `tests/dependabot_test_support/` owns that check. The only other groups are
-  the GitHub Actions `shared-actions` group (`GITHUB_ACTIONS_LOCKSTEP_GROUPS`),
-  which takes every `leynos/shared-actions` pin bump in one pull request
-  because a SHA-to-SHA bump has no semver level, and the cargo lockstep
-  families listed in `CARGO_LOCKSTEP_GROUPS`: `rustcrypto`, `rstest-bdd` and
-  `ortho-config-fluent`. The last takes `ortho_config` and `fluent-bundle`
-  together, because `fluent-bundle` is constrained to the version
-  `ortho_config` resolves or their `FluentValue` types would differ. Each such
-  group precedes the catch-all, as Dependabot uses the first group that
-  matches. The contract requires each with exactly its patterns and no
-  `update-types` limit. Group options that narrow a group's reach
-  (`exclude-patterns`, `applies-to`, `group-by`) are refused.
+  `rust-toolchain` update policies, including their schedules (the toolchain
+  entry runs weekly on Thursday), labels, directories, and open pull request
+  limits where applicable. Each ecosystem has one trailing catch-all group
+  limited to minor and patch updates, so majors arrive one per pull request;
+  `group_policy.rs` under `tests/dependabot_test_support/` owns that check. The
+  only other groups are the GitHub Actions `shared-actions` group
+  (`GITHUB_ACTIONS_LOCKSTEP_GROUPS`), which takes every `leynos/shared-actions`
+  pin bump in one pull request because a SHA-to-SHA bump has no semver level,
+  and the cargo lockstep families listed in `CARGO_LOCKSTEP_GROUPS`:
+  `rustcrypto`, `rstest-bdd` and `ortho-config-fluent`. The last takes
+  `ortho_config` and `fluent-bundle` together, because `fluent-bundle` is
+  constrained to the version `ortho_config` resolves or their `FluentValue`
+  types would differ. Each such group precedes the catch-all, as Dependabot
+  uses the first group that matches. The contract requires each with exactly
+  its patterns and no `update-types` limit. Group options that narrow a group's
+  reach (`exclude-patterns`, `applies-to`, `group-by`) are refused.
 
 - **Property-based tests** use `proptest` and take two shapes: some live in
   `*_tests.rs` modules adjacent to the code under test, included via

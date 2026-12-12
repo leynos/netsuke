@@ -35,6 +35,9 @@ struct DependabotUpdate {
 #[derive(Debug, Deserialize)]
 struct DependabotSchedule {
     interval: String,
+    day: Option<String>,
+    time: Option<String>,
+    timezone: Option<String>,
 }
 /// GitHub Actions groups that precede the catch-all. A bump of a
 /// `leynos/shared-actions` pin moves one commit SHA to another and has no
@@ -366,11 +369,21 @@ fn dependabot_updates_have_expected_policy() -> Result<()> {
     assert_update_policy(cargo_update, "daily", &["dependencies", "cargo"], 5);
     assert_group_policy("cargo", &cargo_update.groups, CARGO_LOCKSTEP_GROUPS)?;
     let rust_toolchain_update = update_for(&config, "rust-toolchain")?;
+    // The estate moves nightly pins only to Thursday-dated nightlies. The
+    // Thursday nightly is published by about 01:15 UTC, so 09:00 UTC leaves
+    // hours of margin.
     assert_update_policy(
         rust_toolchain_update,
-        "daily",
+        "weekly",
         &["dependencies", "rust-toolchain"],
         5,
+    );
+    let schedule = &rust_toolchain_update.schedule;
+    ensure!(
+        schedule.day.as_deref() == Some("thursday")
+            && schedule.time.as_deref() == Some("09:00")
+            && schedule.timezone.as_deref() == Some("Etc/UTC"),
+        "rust-toolchain updates should run on Thursday at 09:00 UTC"
     );
     assert_group_policy("rust-toolchain", &rust_toolchain_update.groups, &[])?;
     ensure!(
