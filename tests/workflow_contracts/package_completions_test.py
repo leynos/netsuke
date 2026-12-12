@@ -109,10 +109,17 @@ def test_windows_module() -> None:
         sources["$(env.NETSUKE_STAGE)/completions/powershell/_netsuke.ps1"]
         == "ModuleFolder"
     ), "Install the completer beside the module"
-    assert any(
-        ". (Join-Path $PSScriptRoot '_netsuke.ps1')" in str(step.get("run"))
-        for step in STEPS[: STEPS.index(named_step(STEPS, "Stage artefacts"))]
-    ), "Load the native completer before staging the module"
+    prepare = named_step(STEPS, "Prepare the PowerShell module for the MSI")
+    assert STEPS.index(prepare) < STEPS.index(named_step(STEPS, "Stage artefacts")), (
+        "Prepare the module before staging"
+    )
+    assert (
+        "[version]::Parse((Import-PowerShellDataFile $manifest).ModuleVersion)"
+        in prepare["run"]
+    ), "Reject module versions PowerShell cannot parse"
+    assert ". (Join-Path $PSScriptRoot '_netsuke.ps1')" in prepare["run"], (
+        "Load the native completer after the generated placeholder"
+    )
 
 
 @pytest.mark.parametrize("binary", ["netsuke", "netsuke.exe"])

@@ -440,13 +440,19 @@ jobs:
             "target/orthohelp/$TARGET/release" \
             "$HELP_MODULE_NAME"
 
-      - name: Load native completion after the generated PowerShell placeholder
+      - name: Prepare the PowerShell module for the MSI
         if: inputs.platform == 'windows'
         shell: pwsh
         env:
           TARGET: ${{ inputs.target }}
         run: |
           $module = "target/orthohelp/$env:TARGET/release/powershell/Netsuke/Netsuke.psm1"
+          # PowerShell requires a numeric ModuleVersion even for prerelease builds.
+          $manifest = [IO.Path]::ChangeExtension($module, 'psd1')
+          $text = Get-Content -LiteralPath $manifest -Raw
+          $pattern = "(?m)^(\s*ModuleVersion\s*=\s*'\d+\.\d+\.\d+)[-+][^']+(?=')"
+          Set-Content -LiteralPath $manifest -Value ($text -replace $pattern, '$1') -NoNewline
+          [version]::Parse((Import-PowerShellDataFile $manifest).ModuleVersion) | Out-Null
           Add-Content -LiteralPath $module -Value @'
 
           . (Join-Path $PSScriptRoot '_netsuke.ps1')
@@ -681,6 +687,7 @@ jobs:
           packages-dir: dist
           expected-paths: /usr/share/man/man1/netsuke.1.gz
           verify-command: /usr/local/bin/verify-installed-package ${{ inputs['bin-name'] }}
+          refresh-base-images: 'false'
           deb-base-image: ${{ steps.validation_deb_image.outputs.image }}
           rpm-base-image: ${{ steps.validation_rpm_image.outputs.image }}
           # The shared action's own Polythene revision predates its local-image
@@ -702,6 +709,7 @@ jobs:
           packages-dir: dist
           expected-paths: /usr/share/man/man1/netsuke.1.gz
           verify-command: /usr/local/bin/verify-installed-package ${{ inputs['bin-name'] }}
+          refresh-base-images: 'false'
           deb-base-image: ${{ steps.validation_deb_image.outputs.image }}
           rpm-base-image: ${{ steps.validation_rpm_image.outputs.image }}
           polythene-path: ${{ github.workspace }}/.github/package-validation/polythene_cli.py

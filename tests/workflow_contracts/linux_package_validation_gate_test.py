@@ -189,6 +189,9 @@ def test_validation_installs_the_packages_the_lane_built(
         f"{step_name!r} must use the {package_format}-normalised version, not "
         "the Cargo spelling"
     )
+    assert validation["refresh-base-images"] == "false", (
+        f"{step_name} must not pull the locally built sandbox from a registry"
+    )
     assert validation["deb-base-image"] == (
         "${{ steps.validation_deb_image.outputs.image }}"
     ), "the Debian sandbox must be the image this lane built"
