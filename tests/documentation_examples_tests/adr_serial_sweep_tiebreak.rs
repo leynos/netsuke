@@ -8,6 +8,9 @@ use super::adr_serial_sweep::{git, initialise, isolated_command};
 use super::*;
 use tempfile::{TempDir, tempdir};
 
+/// The documented first-addition lookup example.
+const LOOKUP_ID: &str = "adr-first-addition-lookup";
+
 /// A commit message and the dates that govern its lookup order.
 #[derive(Clone, Copy)]
 struct DatedCommit<'a> {
@@ -122,20 +125,26 @@ fn divergent_fixture() -> Result<DivergentFixture> {
 #[test]
 fn documented_first_addition_lookup_lists_divergent_additions() -> Result<()> {
     let fixture = divergent_fixture()?;
-    let lookup = git_stdout(
-        fixture.workspace.path(),
-        &[
-            "log",
-            "--full-history",
-            "-m",
-            "--diff-filter=A",
-            "--no-renames",
-            "--format=%H %aI",
-            "HEAD",
-            "--",
-            "docs/adrs/adr-0001-shared.md",
-        ],
-    )?;
+    let example = documented_example(LOOKUP_ID)?;
+    ensure!(
+        example.language == "sh",
+        "the first-addition lookup should be a sh fence"
+    );
+    let command = example
+        .body
+        .replace("<ref>", "HEAD")
+        .replace("<path>", "docs/adrs/adr-0001-shared.md");
+    let output = isolated_command("/bin/sh", fixture.workspace.path())
+        .arg("-c")
+        .arg(&command)
+        .output()
+        .context("run the documented first-addition lookup")?;
+    ensure!(
+        output.status.success(),
+        "the documented lookup should succeed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let lookup = String::from_utf8(output.stdout).context("the lookup output should be UTF-8")?;
     ensure!(
         lookup.contains(&fixture.earlier) && lookup.contains(&fixture.later),
         "the lookup should list both divergent additions: {lookup}"

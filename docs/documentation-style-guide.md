@@ -700,6 +700,7 @@ matching addition, and `-m` shows merge diffs so an ADR introduced by a merge
 is listed; Git's default history simplification can otherwise prune a
 side-branch addition and make a later merge look like the first:
 
+<!-- tested-example: adr-first-addition-lookup -->
 ```sh
 git log --full-history -m --diff-filter=A --no-renames --format='%H %aI %cI' <ref> -- <path>
 ```

@@ -44,6 +44,7 @@ use test_support::fs as test_fs;
 use test_support::netsuke::{NetsukeRun, run_netsuke_in, run_netsuke_in_with_env};
 
 const EXPECTED_EXAMPLE_IDS: &[&str] = &[
+    "adr-first-addition-lookup",
     "adr-serial-sweep",
     "devguide-clock-snippet",
     "devguide-env-reader-snippet",
