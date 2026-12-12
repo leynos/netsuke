@@ -17,34 +17,23 @@ use super::{
 use crate::stdlib::path::ReadingRoot;
 use crate::stdlib::path::fs_utils::ReadScope;
 
+/// Count the lines of `payload` and compare with the reference count.
+///
+/// The BOM cases share the table because a byte-order mark is content: it must
+/// count like any other non-LF byte rather than being stripped, and it forms a
+/// line of its own when nothing terminates it.
 #[rstest]
-#[case::empty("", 0)]
-#[case::no_terminator("alpha", 1)]
-#[case::single_terminator("alpha\n", 1)]
-#[case::blank_line("alpha\n\n", 2)]
-#[case::two_terminated_lines("alpha\nbeta\n", 2)]
-#[case::trailing_fragment("alpha\nbeta", 2)]
-fn linecount_counts_the_reference_lines(#[case] text: &str, #[case] expected: usize) -> Result<()> {
-    let (_dir, file) = fixture(text.as_bytes())?;
-    let counted = linecount(
-        &file,
-        ReadScope::new(&UNBOUNDED, &ReadingRoot::for_fixture(&file)?),
-    )?;
-    ensure!(
-        counted == expected,
-        "expected {expected} lines for {text:?} but counted {counted}"
-    );
-    Ok(())
-}
-
-/// A byte-order mark is content, not a stripped prefix: it forms a line of its
-/// own when nothing terminates it.
-#[rstest]
+#[case::empty(b"", 0)]
+#[case::no_terminator(b"alpha", 1)]
+#[case::single_terminator(b"alpha\n", 1)]
+#[case::blank_line(b"alpha\n\n", 2)]
+#[case::two_terminated_lines(b"alpha\nbeta\n", 2)]
+#[case::trailing_fragment(b"alpha\nbeta", 2)]
 #[case::bom_only(b"\xef\xbb\xbf", 1)]
 #[case::bom_then_terminated_line(b"\xef\xbb\xbfa\n", 1)]
 #[case::bom_then_fragment(b"\xef\xbb\xbfa", 1)]
 #[case::bom_then_two_lines(b"\xef\xbb\xbfa\nb\n", 2)]
-fn linecount_treats_a_bom_as_content(
+fn linecount_counts_the_reference_lines(
     #[case] payload: &[u8],
     #[case] expected: usize,
 ) -> Result<()> {
