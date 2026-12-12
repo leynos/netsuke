@@ -325,6 +325,30 @@ fn documented_sweep_reports_an_empty_namespace() -> Result<()> {
     Ok(())
 }
 
+/// The documented sweep tolerates `set -e` with an empty namespace.
+#[test]
+fn documented_sweep_tolerates_errexit_with_an_empty_namespace() -> Result<()> {
+    let workspace = empty_fixture()?;
+    let example = documented_example(SWEEP_ID)?;
+    let script = format!("set -e\n{}", example.body);
+    let output = isolated_command("/bin/sh", workspace.path())
+        .arg("-c")
+        .arg(&script)
+        .output()
+        .context("run the sweep under set -e")?;
+    ensure!(
+        output.status.success(),
+        "the sweep should tolerate set -e: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    ensure!(
+        stdout.contains("highest-visible\tnone"),
+        "the sweep should report an empty namespace under set -e: {stdout}"
+    );
+    Ok(())
+}
+
 /// A failing Git command aborts the sweep without allocation evidence.
 #[test]
 fn documented_sweep_fails_when_a_ref_cannot_be_listed() -> Result<()> {

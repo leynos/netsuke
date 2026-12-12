@@ -582,8 +582,11 @@ if [ "$fail" -eq 0 ]; then
       fail=1
       break
     }
-    matches=$(printf '%s\n' "$paths" | grep -E '^docs/adrs/adr-[0-9]{4}-[a-z0-9-]+\.md$')
-    status=$?
+    if matches=$(printf '%s\n' "$paths" | grep -E '^docs/adrs/adr-[0-9]{4}-[a-z0-9-]+\.md$'); then
+      status=0
+    else
+      status=$?
+    fi
     if [ "$status" -gt 1 ]; then
       printf 'adr sweep: cannot filter paths for %s\n' "$ref" >&2
       fail=1
@@ -666,7 +669,7 @@ sweep prints `highest-visible	none` when no ADR is visible. It exits non-zero
 and prints nothing to standard output if a Git command or the sort fails, so
 partial allocation evidence is never mistaken for a complete sweep. The sweep
 runs in a subshell, so `set -f` and `LC_ALL` do not leak into the caller's
-shell.
+shell, and it tolerates a caller with `set -e` when a ref holds no ADR path.
 
 The sweep is evidence, not proof. It sees only refs present in the local
 repository, so a branch, fork, or remote that has never been fetched is
