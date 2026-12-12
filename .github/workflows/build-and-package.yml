@@ -191,7 +191,7 @@ jobs:
         uses: ./.github/actions/resolve-toolchain
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           python-version: ${{ inputs['python-version'] }}
 
@@ -495,7 +495,7 @@ jobs:
 
       - name: Install Python 3.14 for Linux package metadata validation
         if: inputs.platform == 'linux'
-        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           python-version: '3.14'
           enable-cache: false
