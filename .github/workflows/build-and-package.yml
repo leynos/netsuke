@@ -467,6 +467,28 @@ jobs:
           ps-module-name: ${{ inputs.platform == 'windows' && 'Netsuke' || '' }}
           normalize-windows-paths: ${{ inputs.platform == 'windows' }}
 
+      - name: Exercise the staged MSI module in PowerShell
+        if: inputs.platform == 'windows'
+        shell: pwsh
+        env:
+          STAGE: ${{ steps.stage.outputs['artifact-dir'] }}
+        run: |
+          # Reproduce the WiX layout without changing any staged bytes or digests.
+          $root = [IO.Directory]::CreateTempSubdirectory('netsuke-msi-')
+          try {
+            Copy-Item -LiteralPath (Join-Path $env:STAGE 'Netsuke') -Destination $root.FullName -Recurse
+            Copy-Item -LiteralPath (Join-Path $env:STAGE 'completions/powershell/_netsuke.ps1') `
+              -Destination (Join-Path $root.FullName 'Netsuke')
+            Import-Module (Join-Path $root.FullName 'Netsuke/Netsuke.psd1') -Force
+            if ((Get-Help Netsuke -Full).Synopsis -notmatch 'Ninja') { throw 'Missing generated help' }
+            if ((Get-Help about_Netsuke | Out-String) -notmatch 'Ninja') { throw 'Missing about topic' }
+            if ('build' -notin (TabExpansion2 'netsuke bu' 10).CompletionMatches.CompletionText) {
+              throw 'Native completion missing for netsuke bu'
+            }
+          } finally {
+            Remove-Item -LiteralPath $root.FullName -Recurse -Force
+          }
+
       - name: Include shell completions in the standalone archive
         shell: bash
         env:

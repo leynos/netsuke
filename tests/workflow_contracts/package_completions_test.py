@@ -10,11 +10,14 @@ import runpy
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - execute the workflow step.
 import tarfile
+import tempfile
 import tomllib
-import typing as typ
+from pathlib import Path
 from xml.etree import ElementTree  # ruff: ignore[suspicious-xml-etree-import] - local.
 
 import pytest
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 from workflow_loading import (
     PACKAGE_WORKFLOW_PATH,
     REPO_ROOT,
@@ -23,9 +26,6 @@ from workflow_loading import (
     named_step,
     require_mapping,
 )
-
-if typ.TYPE_CHECKING:
-    from pathlib import Path
 
 PIN = "ddc2cac5d2b565f829f4d427035ff83359c2ed49"
 STAGE = "${{ steps.stage.outputs['artifact-dir'] }}"
@@ -233,7 +233,30 @@ def test_standalone_archive(tmp_path: Path, binary: str, defect: str) -> None:
         assemble(archive, tmp_path / binary)
 
 
-def test_prepare_prerelease_module(tmp_path: Path) -> None:
+_CORE = st.integers(min_value=0, max_value=65535)
+_SUFFIX = st.text(
+    alphabet="abcdefghijklmnopqrstuvwxyz0123456789", min_size=1, max_size=12
+)
+
+
+@settings(max_examples=10, derandomize=True, deadline=None)
+@example(core=(0, 2, 0), suffix="-beta.1")
+@example(core=(1, 2, 3), suffix="-rc.2+build.5")
+@example(core=(0, 0, 1), suffix="")
+@given(
+    core=st.tuples(_CORE, _CORE, _CORE),
+    suffix=st.one_of(
+        _SUFFIX.map(lambda part: f"-rc.{part}a"),
+        _SUFFIX.map(lambda part: f"+build.{part}"),
+    ),
+)
+def test_prepare_prerelease_module(core: tuple[int, int, int], suffix: str) -> None:
+    """Preserve the version core and load the native completer for every suffix."""
+    with tempfile.TemporaryDirectory() as directory:
+        _probe_module(Path(directory), ".".join(map(str, core)), suffix)
+
+
+def _probe_module(tmp_path: Path, version: str, suffix: str) -> None:
     """Import a prepared module and require its sibling script to run on import."""
     pwsh = shutil.which("pwsh")
     if not pwsh:
@@ -242,7 +265,9 @@ def test_prepare_prerelease_module(tmp_path: Path) -> None:
     module = tmp_path / "target/orthohelp/fixture/release/powershell/Netsuke"
     module.mkdir(parents=True)
     (module / "Netsuke.psd1").write_text(
-        "@{\n  RootModule = 'Netsuke.psm1'\n  ModuleVersion = '0.2.0-beta.1'\n}\n",
+        "@{\n  RootModule = 'Netsuke.psm1'\n  "
+        f"ModuleVersion = '{version}{suffix}'"
+        "\n}\n",
         encoding="utf-8",
     )
     (module / "Netsuke.psm1").write_text("# Generated placeholder\n", encoding="utf-8")
@@ -256,7 +281,8 @@ def test_prepare_prerelease_module(tmp_path: Path) -> None:
         f"{step['run']}\n"
         "$loaded = Import-Module ./target/orthohelp/fixture/release/powershell/"
         "Netsuke/Netsuke.psd1 -PassThru\n"
-        "if ($loaded.Version -ne [version]'0.2.0') { throw 'Wrong module version' }\n"
+        f"if ($loaded.Version -ne [version]'{version}') "
+        "{ throw 'Wrong module version' }\n"
         "if (!$global:completionLoaded) { throw 'Completion did not load' }\n"
         "Write-Output 'Module imported'\n",
         encoding="utf-8",

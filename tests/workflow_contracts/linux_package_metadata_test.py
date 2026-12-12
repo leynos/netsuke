@@ -212,7 +212,14 @@ def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> Non
         "install its Python runtime before running, then precede Linux "
         "artefact upload"
     )
+    assert "always()" not in str(
+        named_step(steps, "Upload Linux artefacts").get("if", "")
+    ), "Linux artefact upload must not bypass a failed validation step"
 
+
+def test_metadata_validator_python_baseline() -> None:
+    """Provision the Linux validator with isolated Python tooling."""
+    steps = job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build")
     python_setup = named_step(
         steps, "Install Python 3.14 for Linux package metadata validation"
     )
@@ -230,6 +237,10 @@ def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> Non
         "the release validator must not share the setup-uv cache"
     )
 
+
+def test_metadata_validator_requires_all_package_fields() -> None:
+    """Fail before installing tools when the release metadata is incomplete."""
+    steps = job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build")
     validation = named_step(steps, "Validate Linux package metadata")
     assert validation.get("if") == "inputs.platform == 'linux'", (
         "package metadata validation must be Linux-gated"
@@ -279,7 +290,3 @@ def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> Non
         < command.index("uv run --no-project --python 3.14")
         < command.index("scripts/validate_linux_package_metadata.py")
     ), "metadata must be checked before installing tools or validating packages"
-
-    assert "always()" not in str(
-        named_step(steps, "Upload Linux artefacts").get("if", "")
-    ), "Linux artefact upload must not bypass a failed validation step"

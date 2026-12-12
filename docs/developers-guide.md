@@ -8242,7 +8242,11 @@ module loads the completion script after the generator registers its
 placeholder. The MSI preparation step removes prerelease and build suffixes
 from the generated `ModuleVersion` because PowerShell parses it as a numeric
 `System.Version`. It validates the manifest before staging. The Cargo version
-and MSI release rank remain unchanged.
+and MSI release rank remain unchanged. Each Windows packaging job copies the
+staged files into a temporary MSI layout, imports the module in PowerShell,
+checks generated help and the about topic, and completes `netsuke bu` to
+`build`. This checks the inputs before WiX runs. It cannot establish installed
+behaviour.
 
 Keep `[package.metadata.ortho_config]` in `Cargo.toml` aligned with the CLI
 when adding, renaming, or removing user-facing options. Changes to CLI
