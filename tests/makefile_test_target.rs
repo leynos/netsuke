@@ -117,27 +117,34 @@ fn nextest_invoking_targets(makefile: &str) -> BTreeSet<String> {
 /// Dropping either silently returns that half to nextest's default of one
 /// worker per core, which is what exhausted a two-vCPU runner.
 ///
-/// Asserted against the invoking line rather than the whole recipe.
+/// Asserted against each invoking line rather than the whole recipe.
 /// [`target_recipe`] returns the recipe's lines joined together, so a check
 /// over that string would accept a bound sitting in an unrelated later
-/// command, reading as configured while bounding nothing.
+/// command, reading as configured while bounding nothing. Every invoking line
+/// is checked because a target may run the runner more than once:
+/// `test-kani-mutations` runs the prewarm and the sweep as separate
+/// invocations, and a bound on only the first would leave the second
+/// unbounded.
 ///
 /// `test-nextest` forwards the bounds only when a caller set them, so the
 /// contract covers the empty default too: the passed-in recipe is a real one,
 /// where an unset variable expands to nothing and nextest sees no bound at all.
 fn ensure_worker_bounds_reach_nextest(target: &str, recipe: &str) -> Result<()> {
-    let run_command = recipe
-        .lines()
-        .find(|line| line.contains("nextest run"))
-        .with_context(|| format!("{target} should invoke cargo nextest run"))?;
-    ensure!(
-        run_command.contains("$(NEXTEST_BUILD_JOBS)"),
-        "{target} should pass NEXTEST_BUILD_JOBS to nextest run, found {run_command:?}"
-    );
-    ensure!(
-        run_command.contains("$(NEXTEST_TEST_JOBS)"),
-        "{target} should pass NEXTEST_TEST_JOBS to nextest run, found {run_command:?}"
-    );
+    let mut has_invocation = false;
+    for run_command in recipe.lines().filter(|line| line.contains("nextest run")) {
+        has_invocation = true;
+        ensure!(
+            run_command.contains("$(NEXTEST_BUILD_JOBS)"),
+            "{target} should pass NEXTEST_BUILD_JOBS to every nextest run, \
+             found {run_command:?}"
+        );
+        ensure!(
+            run_command.contains("$(NEXTEST_TEST_JOBS)"),
+            "{target} should pass NEXTEST_TEST_JOBS to every nextest run, \
+             found {run_command:?}"
+        );
+    }
+    ensure!(has_invocation, "{target} should invoke cargo nextest run");
     Ok(())
 }
 

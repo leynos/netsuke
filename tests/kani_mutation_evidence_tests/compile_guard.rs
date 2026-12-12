@@ -39,7 +39,7 @@
 //! that motivated this gate and the `cfg(kani)`-gated ones `cargo check` cannot
 //! see. `make kani-full` remains responsible for model codegen and proofs.
 
-use std::process::{Command, Output};
+use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
@@ -90,7 +90,30 @@ const DENY_WARNINGS: &str = "-D warnings";
 ///
 /// Returns an error if Cargo cannot start or its output cannot be collected.
 pub(super) fn compile_kani_tree(tree: &Sandbox, target: &Utf8Path) -> Result<Option<String>> {
-    let output = Command::new(env!("CARGO"))
+    let output = kani_command(tree, target)
+        .output()
+        .context("run cargo kani over the patched tree")?;
+    if output.status.success() {
+        return Ok(None);
+    }
+    Ok(Some(failure_output(&output.stdout, &output.stderr)))
+}
+
+/// Build the Kani compile command shared by the prewarm, negative check, and
+/// sweep.
+///
+/// All three compile through the same arguments and environment, so the
+/// observed prewarm cannot drift from the paths it is meant to observe. The
+/// caller decides whether to collect the output ([`compile_kani_tree`]) or to
+/// pipe and drain it (the prewarm observer).
+///
+/// The observer's record-path variable is removed from the inherited
+/// environment: it is the observer's channel to its parent Make recipe, not an
+/// input to Cargo, and a build script that inherited it would see a path that
+/// belongs to a different process.
+pub(super) fn kani_command(tree: &Sandbox, target: &Utf8Path) -> Command {
+    let mut command = Command::new(env!("CARGO"));
+    command
         .args([
             "kani",
             "--no-codegen",
@@ -109,12 +132,8 @@ pub(super) fn compile_kani_tree(tree: &Sandbox, target: &Utf8Path) -> Result<Opt
         // needs no network and must not wait on the index. Set last so it is
         // the latest operation on the variable.
         .env("CARGO_NET_OFFLINE", "true")
-        .output()
-        .context("run cargo kani over the patched tree")?;
-    if output.status.success() {
-        return Ok(None);
-    }
-    Ok(Some(failure_output(&output)))
+        .env_remove(super::prewarm_observer::RECORD_PATH_ENV);
+    command
 }
 
 /// Join the diagnostics Kani prints with the progress Cargo prints.
@@ -125,9 +144,14 @@ pub(super) fn compile_kani_tree(tree: &Sandbox, target: &Utf8Path) -> Result<Opt
 /// crate failed. Reading either stream alone loses one of the two, and a
 /// diagnostics stream read from the wrong one is exactly how a seeded fault
 /// once looked like an unrelated rejection.
-fn failure_output(output: &Output) -> String {
-    let diagnostics = String::from_utf8_lossy(&output.stdout);
-    let progress = String::from_utf8_lossy(&output.stderr);
+///
+/// Taking the two streams rather than a [`std::process::Output`] lets the
+/// prewarm observer reuse the same formatting on the output it drained from a
+/// child it spawned itself. Both callers therefore report a failure the same
+/// way.
+pub(super) fn failure_output(stdout: &[u8], stderr: &[u8]) -> String {
+    let diagnostics = String::from_utf8_lossy(stdout);
+    let progress = String::from_utf8_lossy(stderr);
     format!("{}\n{}", diagnostics.trim(), progress.trim())
 }
 

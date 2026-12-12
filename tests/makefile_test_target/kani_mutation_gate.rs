@@ -11,6 +11,13 @@
 //! only thing that puts the prewarm ahead of the negative check inside their
 //! shared `nested-cargo-builds` slot. The parent `makefile_test_target` module
 //! supplies the repository-file and recipe-lookup helpers.
+//!
+//! The first invocation also owns the admission-evidence contract: it passes
+//! the observer's record path, prints the parent summary after Nextest
+//! returns, saves Nextest's status across that summary, and exits with it. A
+//! recipe that let the summary replace the status, or that dropped the record
+//! path, would still compile the patches while making a starved run
+//! indistinguishable from a slow one.
 
 use super::{read_repo_file, target_recipe};
 use anyhow::{Context, Result, ensure};
@@ -63,7 +70,42 @@ fn behavioural_kani_mutation_target_selects_every_ignored_compile_test() -> Resu
         "the cold prewarm and its negative check must precede the filtered \
          patch sweep: {run_commands:?}"
     );
+    ensure!(
+        makefile.contains("KANI_PREWARM_RECORD ?= target/kani-mutation-prewarm/record.json"),
+        "the prewarm record path must have one fixed default"
+    );
+    ensure!(
+        makefile.contains("export KANI_PREWARM_RECORD"),
+        "the recipe must read the record path through the exported shell variable"
+    );
+    ensure_the_prewarm_reports_admission_evidence(prewarm_command, sweep_command)?;
     ensure_the_prewarm_outranks_its_negative_check()
+}
+
+/// Require the first invocation to publish, print, and preserve its status.
+///
+/// The summary must run on every path, so the recipe continues past it with
+/// `|| true` and exits with the saved status. The sweep must not inherit the
+/// record-path variable: it never observes anything, and an inherited path
+/// would suggest evidence it does not produce.
+fn ensure_the_prewarm_reports_admission_evidence(prewarm: &str, sweep: &str) -> Result<()> {
+    for fragment in [
+        "NETSUKE_KANI_PREWARM_RECORD=\"$$KANI_PREWARM_RECORD\"",
+        "scripts/kani-prewarm-summary.sh",
+        "status=$$?",
+        "|| true",
+        "exit $$status",
+    ] {
+        ensure!(
+            prewarm.contains(fragment),
+            "the prewarm invocation must contain {fragment:?}, found {prewarm:?}"
+        );
+    }
+    ensure!(
+        !sweep.contains("NETSUKE_KANI_PREWARM_RECORD"),
+        "the patch sweep must not inherit the observer record path: {sweep:?}"
+    );
+    Ok(())
 }
 
 /// Require the prewarm to outrank the negative check that shares its invocation.

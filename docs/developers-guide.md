@@ -9965,7 +9965,7 @@ was validated by applying the patch and watching the harness fail under
 `cargo kani --harness <name>`.
 
 `tests/kani_mutation_evidence_tests.rs` keeps that evidence in lockstep with
-the harnesses. It is a crate root with four child modules beside it, each of
+the harnesses. It is a crate root with eight child modules beside it, each of
 which it declares through an explicit `#[path]`. That is the house shape for a
 crate root holding a companion directory: 17 of the `tests/*.rs` crate roots
 reach their own `<stem>/` tree this way, because Cargo would otherwise resolve
@@ -10062,6 +10062,81 @@ a new patch before running `make test-kani-mutations`. A patch that is both
 untracked and ignored is not reported — an ignored file is not evidence the
 gate was asked to read.
 
+### Reading an admission-starved mutation gate
+
+`make test-kani-mutations` is not meaningful as a pass/fail signal when the
+shared compiler-admission pool never admits the prewarm's build. The prewarm
+publishes a versioned record under `target/kani-mutation-prewarm/record.json`
+(named by the exported `KANI_PREWARM_RECORD` Make variable; override it only to
+keep a harness's record outside the checkout) while it runs, and the Make
+recipe prints `scripts/kani-prewarm-summary.sh`'s report after the first
+Nextest invocation, before exiting with that invocation's status. The record is
+replaced every 10 s, and a classified heartbeat line is written and flushed to
+standard error every 60 s through the injected monotonic clock, so the evidence
+survives the Nextest process-group kill and the report can be produced
+afterwards; a test that wrote only on completion would lose exactly the runs it
+is meant to explain. The summary reads the record's counts, not the stderr
+heartbeat, because a killed test's stderr is not replayed by Nextest.
+
+Read the summary's `classification` as an observation, not a cause:
+
+- `already-warm` — the run succeeded without compiling anything; the target was
+  warm.
+- `compiling` — at least one artefact completed during the run. A Cargo
+  `Compiling` line reports a launch, not admission or completion, so it is
+  context only. A `TIMEOUT` with this classification shows that at least one
+  unit completed; it does not establish why the remaining work timed out.
+- `compiling-under-admission-queue` — a compilation launched while admission
+  waits were seen, but no artefact completed. The run got as far as a launch
+  and no further; it is not evidence of a starved queue or of a finished unit.
+- `admission-starved` — no progress was observed and at least one admission
+  wait was seen. The allowance expired with no progress observed while
+  admission waits were seen; this does not by itself establish why the run
+  ended.
+- `no-progress-observed` — no progress and no admission wait was seen. The
+  result is inconclusive.
+- `unknown` — the artefact sample was truncated, an overlong line was
+  discarded, an output stream did not reach EOF, a launch completed no artefact
+  without an admission wait, the record was unfinished while Nextest reported
+  success, or the record and Nextest's status disagree.
+
+When the record and Nextest's status disagree, the summary's printed
+`classification` is `unknown` and `recorded_classification` preserves the
+record's own value. `record=unavailable` means the record was missing, stale,
+clock-less, or malformed; the summary does not invent a classification for it.
+The staleness check reads `KANI_PREWARM_NOW` when set (the test seam) and
+otherwise `date`; a failed clock read is reported as
+`record=unavailable reason=clock` rather than silently skipping the check. The
+`build-limits[summary-time]` lines describe the host after the run, not during
+it.
+
+A status command that fails or times out is reported as
+`build-limits[summary-time] status unavailable (exit N)`; the snapshot is
+omitted entirely only when `timeout` or the command itself is absent. Retained
+failure output is capped at 16 MiB per stream, and the failure text announces
+when the cap dropped bytes.
+
+The observer reads its optional record path from `NETSUKE_KANI_PREWARM_RECORD`
+through an injected environment reader. The Make recipe sets that variable only
+for the first Nextest invocation, and the Kani child removes it, so a nested
+Cargo run cannot inherit the observer's path. The summary-time host probe has
+its own seam: `KANI_PREWARM_STATUS_CMD` names the command `snapshot` runs
+(default `build-limits-status`), and the direct script tests use it so the
+snapshot boundary is deterministic. Both seams follow the same rule: production
+leaves the variable unset, and a test supplies the observation it needs rather
+than depending on the host or the clock.
+
+After `admission-starved`, do not rerun repeatedly. The classification
+establishes an observed absence of progress while admission waits were seen,
+not the cause of the failure. Check `build-limits-status`, inspect the failure,
+wait for the queue to drain towards the 149-request premise the 900 s allowance
+was measured under, rerun once, and if no verdict is possible record the
+verification as inconclusive in the pull request with the summary as evidence.
+`git apply --check` passing is not a gate pass: it establishes that the patches
+apply, not that they compile. Never bypass, disable, or work around compiler
+admission. The fixed record path also means one gate per worktree; two
+concurrent runs in one worktree overwrite each other's evidence.
+
 The gate compiles through the Kani frontend
 (`cargo kani --no-codegen -Z unstable-options`) rather than `cargo check`, and
 it runs in `kani-smoke` rather than `build-test`, for one reason: only Kani
@@ -10098,6 +10173,15 @@ That is evidence for allowing more time, not a stable runtime prediction. Every
 test that runs under the default or coverage profile uses the 300 s default,
 because ADR-0059 moved the compiler work that once needed 900 s out of the
 suite; the two dedicated profiles above are the exceptions.
+
+The 900 s figure rests on a contention premise as well as a runtime: it was
+measured at about 149 queued `rustc` requests. The gate now prints the observed
+admission waits and peak queue depth, and classifies a no-progress run as
+`admission-starved`, so a timeout on a busier host reports the observed
+admission context without a log dive; it remains observational, not proof of
+cause. The allowance itself is unchanged; the ADR-0073 addendum of 2026-12-08
+records the two 900 s timeouts at peak depth 216 that motivated the reporting,
+and why raising the budget was rejected.
 
 The Kani profile gives the sweep 2,400 s, the prewarm 900 s, and each
 invocation a whole-run cap of 2,520 s: the cap exceeds the largest per-test
@@ -10146,6 +10230,66 @@ or the only reassignment of a `mut` binding, is what turns the mutation into a
 compile error under denied warnings. Then re-validate the regenerated file by
 applying the patch, confirming the patched tree compiles, and watching the
 harness fail under the mutation before committing.
+
+### Observer units and seams
+
+`tests/kani_mutation_evidence_tests/prewarm_observer/` separates the observer
+by responsibility. `run_observed` is the entry point: it samples the target,
+spawns the unchanged Kani command with both streams piped, starts the readers
+and the publisher, waits for the child, and builds the final record.
+
+- `artefacts` samples `deps` files and counts completion from each file's
+  modification time relative to the run start. It returns an error on I/O
+  failure; the scheduler and `run_observed` warn once and record an incomplete
+  sample rather than reading the failure as an absence.
+- `assemble` builds bounded lines and retains the diagnostic prefix.
+- `recognise` recognizes admission, lock, and `Compiling` markers and owns the
+  counters, including oversized lines.
+- `drain` reads one stream into its capture and the shared counters.
+- `config` gathers timing, paths, and the injected environment reader.
+- `evidence` assembles running and final records from counters and samples,
+  without I/O.
+- `failure` formats the retained output for a failed compile.
+- `heartbeat` writes a bounded, flushed stderr line every 60 s through the
+  injected monotonic clock. The line names the current classification and the
+  counters, and is emitted even when no record path is configured.
+- `persist` performs the atomic replacement, including the temporary-name
+  sequence, and returns every publication error.
+- `publish` orchestrates evidence assembly, sampling, and persistence; a
+  sampling failure propagates so the scheduler chooses the incomplete-sample
+  fallback.
+- `readers` owns the reader threads, the shared stream health, and the bounded
+  EOF wait.
+- `record` defines the versioned schema and the observational classifier;
+  sampling lives in `sampling` and persistence in `persist`.
+- `sampling` owns the fallible sampler and keeps its I/O error intact.
+- `schedule` owns the publication thread and decides that a running-record
+  failure is a warning.
+- `summary` renders the line and writes it through a supplied writer, so a
+  write failure stays visible.
+- `test_support` holds the deterministic clocks and the shared test
+  configuration; it has no shared mutable clock state.
+
+The publisher snapshots the counters before the stream health, so a gap that
+appears between the two reads still makes the running record `unknown`. A
+completion already present in the baseline sample is ambiguous for the same
+reason: the current run cannot claim it, so the sample is incomplete rather
+than progress.
+
+`ObserverConfig` carries the injectable seams. `clock` returns whole Unix
+seconds for the record's timestamps; production installs the system clock.
+`monotonic` returns an `Instant` for the EOF deadline; production installs
+`Instant::now`, and the fast tests keep that production clock. The fast tests
+replace `clock` and `precise_clock`, while the Make harness substitutes Cargo
+and sets `KANI_PREWARM_NOW`; it does not run or configure `ObserverConfig`.
+
+The artefact sampling tests use the `fs-set-times` dev-dependency, which is
+already in the dependency graph through `cap-primitives`, to set deterministic
+modification times; naming it directly keeps the test independent of the
+filesystem's timestamp granularity. The summary's optional snapshot needs both
+`timeout` and the configured status command (default `build-limits-status`) and
+is omitted when either is absent. The staleness clock needs `date` unless
+`KANI_PREWARM_NOW` is set.
 
 ### Kani cfg compile-time checks
 
