@@ -70,6 +70,12 @@
   [ADR guidance in the documentation style guide](docs/documentation-style-guide.md#architectural-decision-records-adrs).
   Capture proof-driven API, representation, and invariant decisions in the
   design documentation.
+- **ADR serials:** Before adding or renumbering an ADR, after every rebase,
+  and immediately before publication, run the
+  [ADR serial sweep](docs/documentation-style-guide.md#allocating-and-renumbering-adr-serials).
+  The earlier claimant keeps the serial; the later claimant renumbers. An
+  empty collision list is evidence about the fetched refs, not proof that the
+  serial is free.
 - **Completed execplans:** Completed execplans are historical documents and
   should reflect the state of the repository at time of implementation. Do not
   retroactively update completed execplan documents to reflect subsequent

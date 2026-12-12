@@ -6325,6 +6325,19 @@ the README — also run:
 - `make markdownlint`
 - `make nixie`
 
+ADR changes need one further check. An ADR serial is a namespace every open
+branch draws from. Before adding or renumbering an ADR, after every rebase, and
+immediately before publication, run the sweep and apply the tie-break in
+[Allocating and renumbering ADR serials](documentation-style-guide.md#allocating-and-renumbering-adr-serials).
+The earlier claimant keeps the serial; the later claimant renumbers. An empty
+collision list is evidence about the refs fetched locally, not proof that the
+serial is free, and normal CI cannot see every open branch or fork.
+
+The sweep is a documented example.
+`tests/documentation_examples_tests/adr_serial_sweep.rs` runs the published
+fence against offline Git fixtures, so a change to the path shape, ref
+selection, or output format fails `make test-documentation-contracts`.
+
 `make doc-coverage` verifies the aggregate Rustdoc doc-comment coverage of
 every workspace library and binary target, counting private items, and fails
 when the documented share drops below `DOC_COVERAGE_THRESHOLD` (default 80%).
@@ -11172,13 +11185,16 @@ For a change to these examples, run the full required gates: `make check-fmt`,
 `make lint`, `make doc-coverage`, `make markdownlint`, `make test`, and
 `make test-workflow-contracts`.
 
-This guide is loaded under the `FencePolicy::MarkedOnly` policy instead. Its
-many illustrative fences stay unmarked and are skipped, bodies included, while
-the marked `devguide-*` Rust snippets in
-[Unstable Rust API for embedders](#unstable-rust-api-for-embedders) are loaded
-and pinned to the doctests they mirror. The users' guide carries no Rust
-examples. Its YAML fences include Netsukefile manifests and examples from other
-documented interfaces, such as reusable-workflow inputs.
+The developers' guide and the
+[documentation style guide](documentation-style-guide.md) are loaded under the
+`FencePolicy::MarkedOnly` policy instead. Their many illustrative fences stay
+unmarked and are skipped, bodies included. The marked `devguide-*` Rust
+snippets in [Unstable Rust API for embedders](#unstable-rust-api-for-embedders)
+are loaded and pinned to the doctests they mirror, and the style guide's marked
+`adr-serial-sweep` `sh` example is executed against offline Git fixtures. The
+users' guide carries no Rust examples. Its YAML fences include Netsukefile
+manifests and examples from other documented interfaces, such as
+reusable-workflow inputs.
 
 `tests/documentation_examples_tests.rs` loads the exact fenced text, generates
 Ninja for the registered accepting manifest cases and each complete manifest

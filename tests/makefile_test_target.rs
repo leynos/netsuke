@@ -202,6 +202,7 @@ fn behavioural_documentation_contract_target_selects_its_tests() -> Result<()> {
         "-E",
         "test(malformed_documented_examples_are_rejected)",
         "test(every_documented_fence_has_a_known_unique_identifier)",
+        "test(adr_serial_sweep)",
         "test(release_wix_extension)",
         "$(GATE_RUSTFLAGS)",
         "$(NEXTEST_BUILD_JOBS)",
