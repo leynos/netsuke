@@ -1960,6 +1960,32 @@ The macros (`assert_lint_silent!` and friends) take fixture text alone and are
 for the indifferent case; a test that needs a pinned shell calls `Fixture`
 directly.
 
+### Following rule delegation
+
+A stage-2 rule sees the expanded manifest, where a target's recipe may select a
+named rule and that rule may itself delegate to further rules. A rule that
+interprets delegated command text must resolve those selections against
+`ctx.manifest.rules`. Do not write a recursive walk that carries only the rules
+on the current path: a graph whose branches share a subgraph then costs time
+exponential in its depth, which is
+[issue #1023](https://github.com/leynos/netsuke/issues/1023).
+
+`src/lint/rules/caching/classify.rs` computes the directory classification used
+by `directory-dep-not-order-only` in one iterative pass: one scan per named
+rule and per delegation entry, reverse propagation from the directory seeds,
+and an explicit work budget derived from the rule section. Reuse that shape for
+any new traversal: classify each node once, keep the result in the visited set,
+and drive the walk from an explicit work stack, so cycles terminate, and depth
+does not consume the call stack. Budget exhaustion is an explicit
+`BudgetExhausted` result that the caller handles conservatively, and it emits
+one structured warning with bounded counts. Work is reported through an injected
+`ScanObserver`: production passes the no-op observer and tests pass a counting
+one, so the traversal never writes to test state. Keep one work-count
+regression on that observer, and keep the generated-graph proptests that
+compare the classifier with a depth-first oracle. The scan counters and the
+counting observer in `src/lint/rules/caching/scan_counter.rs` are compiled only
+under `cfg(test)`, so non-test builds carry no counter state.
+
 ### Linter pipeline interfaces
 
 The lint domain exposes a small pipeline rather than a command-specific

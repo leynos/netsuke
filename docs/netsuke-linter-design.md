@@ -392,6 +392,45 @@ notice ahead of an ordinary finding that shares its byte-zero anchor; within a
 rank, position orders a report top to bottom, and symbolic findings sort after
 every positioned one.
 
+### 5.5 Rule delegation analysis
+
+A stage-2 rule sees the expanded manifest, where a target's recipe may select a
+named rule, and a selected rule may itself delegate to further rules. Until the
+resolved-operation migration (roadmap task 26.2.2) settles delegation, a rule
+that interprets delegated command text — `directory-dep-not-order-only` — must
+classify the named rules itself.
+
+Classification is a reachability question over the rule delegation graph: a
+rule resolves to a directory when some delegation path from it reaches a recipe
+whose every command is `mkdir`. `src/lint/rules/caching/classify.rs` answers it
+for every rule in one iterative pass. It scans each delegation entry once,
+seeds the rules whose own recipe creates a directory, and propagates the
+positive answer backwards over reverse edges. A shared subgraph is therefore
+classified once regardless of how many delegation paths enter it, and a
+negative answer is final only when propagation drains: while any branch
+remains, the answer could still flip. Cycles need no special case because the
+result set is also the visited set, and the reverse search uses an explicit
+work stack rather than recursion, so delegation depth does not consume the call
+stack.
+
+The pass spends a work budget derived from the rule section: two units per
+declaration and two per delegation entry. A correct pass therefore always
+completes; only a traversal that repeats work can exhaust the budget. The
+classifier reports exhaustion as an explicit result, and its caller decides the
+fallback: `directory-dep-not-order-only` keeps the positive rules proved so
+far, which can suppress findings but cannot invent them. The budget is a
+defence against a future traversal regression, not a limit on supported
+manifests.
+
+Exhaustion emits one structured `tracing::warn!` event naming the operation,
+budget, rule count, number of rules classified so far, and the stage that
+stopped. The event carries no rule names, manifest text, or command strings. A
+maintainer who sees it should treat the classifier as having regressed into
+repeated traversal and inspect the pass. The derived budget means a correct
+pass cannot emit it, so no supported manifest triggers the warning; tests drive
+the event through the same registry, level filter, and formatting layer the
+binary installs to verify its collection path.
+
 ## 6. Suppression
 
 Suppression is narrow by construction: a directive names one or more rules and

@@ -5,16 +5,25 @@
 //! the target rebuilds on every invocation and everything downstream of it
 //! rebuilds too.
 
-use std::collections::{BTreeMap, BTreeSet};
-
-use crate::ast::{NetsukeManifest, Recipe, StringOrList, Target};
+use crate::ast::{NetsukeManifest, StringOrList, Target};
 use crate::lint::document::Node;
 use crate::lint::registry::Registered;
 use crate::lint::resolve::{self, Provenance};
 use crate::lint::rule::{Category, FindingSink, ManifestContext, ManifestRule, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use super::shellscan;
+use classify::{DirectoryRules, NoScanObserver};
+
+mod budget;
+mod classify;
+mod directory_recipe;
+mod scan_counter;
+
+#[cfg(test)]
+mod proptests;
+
+#[cfg(test)]
+mod warning_tests;
 
 /// Register this module's rules.
 #[must_use]
@@ -160,72 +169,23 @@ fn phony_names(manifest: &NetsukeManifest) -> Vec<&str> {
 ///
 /// Directory creation is recognized from the recipe's leading command, which
 /// is how manifests express it: Netsuke has no directory target type, so
-/// `mkdir` is the signal available.
+/// `mkdir` is the signal available. The named rules are classified once for
+/// the whole manifest, so every target reuses the same completed results.
 fn directory_targets(manifest: &NetsukeManifest) -> Vec<&str> {
-    let rules: BTreeMap<&str, &Recipe> = manifest
-        .rules
-        .iter()
-        .map(|rule| (rule.name.as_str(), &rule.recipe))
-        .collect();
+    let mut observer = NoScanObserver;
+    let directory_rules = match DirectoryRules::classify(&manifest.rules, &mut observer) {
+        Ok(completed) => completed,
+        // A truncated pass keeps only positive rules it already proved, so it
+        // can miss a finding but cannot invent one. The classification emits a
+        // warning when this branch is taken.
+        Err(exhausted) => exhausted.into_partial(),
+    };
     manifest
         .targets
         .iter()
-        .filter(|target| creates_directory(&target.recipe, &rules))
+        .filter(|target| directory_rules.creates_directory(&target.recipe))
         .flat_map(names)
         .collect()
-}
-
-/// Report whether a recipe's every command creates a directory.
-///
-/// Every command must be a `mkdir`, so a recipe that creates a directory and
-/// then writes a real output is not mistaken for a directory target.
-fn creates_directory(recipe: &Recipe, rules: &BTreeMap<&str, &Recipe>) -> bool {
-    let mut active = BTreeSet::new();
-    resolves_to_directory(recipe, rules, &mut active)
-}
-
-/// Resolve a recipe, refusing to re-enter a rule already being resolved.
-///
-/// A rule may delegate to another rule, and the manifest parser and graph
-/// lowering both accept a delegation cycle: lowering resolves one hop and
-/// leaves the rest unresolved, so `a -> b -> a` reaches this analysis intact.
-/// Without the guard the recursion never terminates and `netsuke check`
-/// aborts on a stack overflow. A cycle produces no command text at all, so
-/// treating a re-entered rule as "not a directory" is also the right answer.
-fn resolves_to_directory<'rules>(
-    recipe: &'rules Recipe,
-    rules: &BTreeMap<&'rules str, &'rules Recipe>,
-    active: &mut BTreeSet<&'rules str>,
-) -> bool {
-    match recipe {
-        Recipe::Command { command, .. } => {
-            let commands = command.to_string_vec();
-            !commands.is_empty() && commands.iter().all(|text| is_mkdir(text))
-        }
-        Recipe::Script { script } => !script.trim().is_empty() && is_mkdir(script),
-        Recipe::Rule { rule } => rule
-            .to_string_vec()
-            .iter()
-            .filter_map(|name| rules.get_key_value(name.as_str()))
-            .any(|(name, referenced)| {
-                active.insert(*name) && {
-                    let found = resolves_to_directory(referenced, rules, active);
-                    active.remove(*name);
-                    found
-                }
-            }),
-    }
-}
-
-/// Report whether every segment of `text` invokes `mkdir`.
-fn is_mkdir(text: &str) -> bool {
-    let segments = shellscan::segments(text);
-    let mut words = segments
-        .iter()
-        .filter_map(|(_, segment)| shellscan::leading_word(segment))
-        .map(|(_, word)| word.rsplit('/').next().unwrap_or(word))
-        .peekable();
-    words.peek().is_some() && words.all(|word| word == "mkdir")
 }
 
 /// Collect the content-key entries of one target, paired with their key.
