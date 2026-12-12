@@ -9,12 +9,10 @@
 use ortho_config::{MergeLayer, OrthoError, OrthoResult};
 use serde::de::DeserializeOwned;
 use std::borrow::Cow;
-use std::path::Path;
 use std::sync::Arc;
 
 use super::super::validation::validation_error;
 use super::json::json_from_value;
-use super::paths::{PathNormalizer, comparison_key, project_scope_file};
 use super::shell_definitions::shells_authority_errors;
 use super::trace::EnvGrantQuarantineTrace;
 use super::{ProjectFetchPolicyRequest, ProjectManifestBudgetRequest};
@@ -57,11 +55,28 @@ impl ScopedFileLayer {
     /// Retain a file occurrence loaded through an unproven root.
     ///
     /// The occurrence keeps operator scope, so precedence and quarantine behave
-    /// exactly as before; only executable-authority claims are withheld.
+    /// exactly as before; only executable-authority claims are withheld. This
+    /// is the explicit-selector case, where an unrelated operator-selected
+    /// chain retains its precedence.
     pub(super) const fn untrusted(layer: MergeLayer<'static>) -> Self {
         Self {
             layer,
             scope: FileScope::Operator,
+            project_chain: false,
+            authority: RootAuthority::Untrusted,
+        }
+    }
+
+    /// Retain a file occurrence whose root could be the project file.
+    ///
+    /// Project scope quarantines every grant-bearing field, and untrusted
+    /// authority withholds executable policy. An identity that cannot be
+    /// established therefore fails closed in both directions instead of
+    /// defaulting to operator configuration.
+    pub(super) const fn quarantined(layer: MergeLayer<'static>) -> Self {
+        Self {
+            layer,
+            scope: FileScope::Project,
             project_chain: false,
             authority: RootAuthority::Untrusted,
         }
@@ -114,32 +129,6 @@ pub(super) fn scope_project_chain(
             layer
         })
         .collect()
-}
-
-/// Identify the project file before discarding explicit-chain boundaries.
-///
-/// An explicit selector never establishes definition authority, whatever file
-/// it names. The occurrence that happens to be the project configuration file
-/// keeps its project scope, and every other occurrence keeps operator scope, so
-/// only executable-authority claims are withheld.
-pub(super) fn scope_selected_primary_layer(
-    layers: Vec<MergeLayer<'static>>,
-    directory: Option<&Path>,
-    normalizer: &impl PathNormalizer,
-) -> Vec<ScopedFileLayer> {
-    let project_key = project_scope_file(directory)
-        .map(|path| comparison_key(normalizer, &path.to_string_lossy()));
-    let project_index = layers.iter().position(|layer| {
-        layer
-            .path()
-            .zip(project_key.as_deref())
-            .is_some_and(|(path, expected)| path.as_str() == expected.to_string_lossy())
-    });
-    if let Some(index) = project_index {
-        scope_project_fetch_layers(layers, index)
-    } else {
-        layers.into_iter().map(ScopedFileLayer::untrusted).collect()
-    }
 }
 
 /// Retain JSON preference independently of deferred policy-validation failures.

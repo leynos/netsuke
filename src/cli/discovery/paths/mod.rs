@@ -17,9 +17,9 @@
 //! user pass reads [`user_scope_candidates`]; its fallback hands the
 //! dependency's scan a [`SanitisedUserBases`] view and `ortho_config` then
 //! performs that later discovery pass, which runs only when no user candidate
-//! exists. The project pass uses [`project_scope_file`], and layer comparison
-//! uses [`comparison_key`] over a [`PathNormalizer`], so every helper here
-//! answers one of those three callers rather than being a general-purpose
+//! exists. The project pass uses [`project_scope_file`], and discovery's
+//! identity comparisons resolve paths through a [`PathNormalizer`], so every
+//! helper here answers one of those callers rather than being a general-purpose
 //! utility.
 //!
 //! The [`sanitised`] submodule owns the environment view and the base predicate
@@ -137,14 +137,6 @@ fn resolve_home(env_source: &dyn EnvSource) -> Option<PathBuf> {
     absolute_base(env_source, "HOME").or_else(|| absolute_base(env_source, "USERPROFILE"))
 }
 
-/// Compare a canonical project path, falling back literally if resolution fails.
-///
-/// Missing optional files must not fail discovery. The project loading pass
-/// can still compare canonical chain roots if normalization is unavailable.
-pub(super) fn comparison_key(normalizer: &impl PathNormalizer, path: &str) -> PathBuf {
-    normalized_path_key(normalizer, path).unwrap_or_else(|_| PathBuf::from(path))
-}
-
 /// Resolves a path to the canonical form used for layer comparison.
 ///
 /// This is the seam through which discovery reaches the filesystem, so tests can
@@ -183,17 +175,13 @@ impl PathNormalizer for FsPathNormalizer {
     }
 }
 
-/// Return the canonical comparison key for `path`.
+/// Return the canonical expectation key for `path` in discovery tests.
 ///
-/// `OrthoConfig` canonicalizes every layer path it records, whereas the expected
-/// project path is joined from the caller's `--directory` verbatim. Normalizing
-/// the expected project path keeps a relative or symlinked directory from
-/// looking like a different file without re-reading each stored layer path.
-///
-/// Resolution failure is reported rather than absorbed: the caller decides what
-/// an unresolvable path means. See `collect_file_layers`, which compares such a
-/// path literally so a missing project `.netsuke.toml` or an unreadable
-/// directory does not fail configuration discovery.
+/// Test fixtures compare the paths `OrthoConfig` records against the canonical
+/// form of an expected file. Resolution failure is reported rather than
+/// absorbed, so a fixture can distinguish an absent path from an unresolvable
+/// one.
+#[cfg(test)]
 pub(super) fn normalized_path_key(
     normalizer: &impl PathNormalizer,
     path: &str,
@@ -252,5 +240,59 @@ impl PathNormalizer for UnreadablePathNormalizer {
             io::ErrorKind::PermissionDenied,
             "existence query refused for test",
         ))
+    }
+}
+
+/// Return `path` as an absolute lexical spelling without resolving links.
+///
+/// Authority compares spellings so that `./config` and `/cwd/config` agree
+/// without a filesystem observation that a concurrent writer could change.
+pub(super) fn absolute_spelling(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// A normalizer that pins the project path to a stale resolution.
+///
+/// The project configuration path is a mutable alias. This double models an
+/// alias that named `target` when the project key was captured while a later
+/// load reads whatever the real filesystem currently holds. Every other path
+/// resolves through the real filesystem, so ordinary candidates keep their
+/// identity.
+#[cfg(test)]
+pub(super) struct PinnedProjectNormalizer {
+    /// Project configuration path whose resolution is pinned.
+    project: PathBuf,
+    /// Resolution the project path reports, whatever the filesystem says.
+    target: PathBuf,
+}
+
+#[cfg(test)]
+impl PinnedProjectNormalizer {
+    /// Pin `project` to `target` for every resolution.
+    pub(super) fn new(project: impl Into<PathBuf>, target: impl Into<PathBuf>) -> Self {
+        Self {
+            project: project.into(),
+            target: target.into(),
+        }
+    }
+
+    /// Report whether `path` spells the pinned project path.
+    fn is_project(&self, path: &Path) -> bool {
+        absolute_spelling(path) == absolute_spelling(&self.project)
+    }
+}
+
+#[cfg(test)]
+impl PathNormalizer for PinnedProjectNormalizer {
+    fn normalize(&self, path: &Path) -> io::Result<PathBuf> {
+        if self.is_project(path) {
+            Ok(self.target.clone())
+        } else {
+            FsPathNormalizer.normalize(path)
+        }
+    }
+
+    fn exists(&self, path: &Path) -> io::Result<bool> {
+        FsPathNormalizer.exists(path)
     }
 }

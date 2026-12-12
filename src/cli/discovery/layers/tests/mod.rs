@@ -330,13 +330,10 @@ fn normalization_calls_for_chain(depth: usize) -> Result<usize> {
 }
 
 mod authority;
-
 mod discovery_differential_tests;
-
 mod extends_chain_tests;
-
+mod mutable_alias_tests;
 mod project_chain_tests;
-
 mod user_scope;
 
 /// Canonicalization failure falls back to literal comparison without failing

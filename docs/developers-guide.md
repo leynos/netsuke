@@ -14306,6 +14306,22 @@ both operator and project roots, each occurrence keeps its own authority: the
 operator occurrence retains its grants and the project occurrence loses them.
 An explicitly selected ancestor remains operator-scoped.
 
+Authority is captured when a root is selected and is not reconstructed from a
+later filesystem observation. `ProjectKey::classify` stores the project path's
+absolute lexical spelling, and `ProjectIdentity::classify_root` resolves a
+candidate once, before `load_config_file_as_chain` reads it. A candidate whose
+spelling names the project path is the project file even when it resolves
+elsewhere; the project path is a mutable alias, so a later target is not
+evidence about which file the selector named. `RootProvenance::Project` scopes
+the whole chain as project configuration. An unresolved candidate is
+`RootProvenance::Untrusted` and is loaded with `FileScope::Project`, which
+quarantines `env_allow_var`, the fetch request, and manifest budgets while
+`RootAuthority::Untrusted` withholds `shells`. `ScopedFileLayer::untrusted`
+remains the explicit-selector case: operator scope for precedence, no
+executable authority. Do not reintroduce a post-load identity comparison that
+can promote an unmatched occurrence to operator scope, and compare spellings
+with `paths::absolute_spelling` rather than a filesystem query.
+
 Blocklists stay in the generic merge because they only restrict, but their
 shape is validated first. `retain_layers_and_resolve_json` validates
 `env_block_var` as `Vec<String>` for occurrences that are project-scoped or

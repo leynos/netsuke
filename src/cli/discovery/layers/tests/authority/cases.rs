@@ -4,10 +4,10 @@
 //! keep an unprovable occurrence from being treated as operator configuration.
 
 use super::super::super::super::paths::{
-    FailingPathNormalizer, FsPathNormalizer, UnreadablePathNormalizer,
+    FailingPathNormalizer, FsPathNormalizer, PinnedProjectNormalizer, UnreadablePathNormalizer,
 };
 use super::super::super::super::project_policy::RootAuthority;
-use super::super::super::project_key::CandidateIdentity;
+use super::super::super::project_key::{CandidateIdentity, ProjectIdentity};
 use super::super::super::{ProjectKey, ScopedFileLayer, scope_discovered_occurrence};
 use anyhow::{Context, Result, ensure};
 use camino::Utf8PathBuf;
@@ -255,6 +255,61 @@ fn resolved_other_candidate_is_not_the_project_file() -> Result<()> {
     ensure!(
         identity == CandidateIdentity::Other,
         "a resolved path that differs from the key must be identified as other, got {identity:?}"
+    );
+    Ok(())
+}
+
+/// A project-spelling candidate stays the project file when its target moves.
+///
+/// The project path is a mutable alias. A resolution observed after the key was
+/// captured must not rewrite the identity of the selected root: doing so lets
+/// project content that replaced the target receive operator trust.
+#[test]
+fn project_spelling_survives_a_changed_resolution_target() -> Result<()> {
+    let project = ProjectFixture::new()?;
+    let key = project.key();
+    let relocated = project.path().join("relocated.toml");
+    test_support::fs::write(&relocated, "jobs = 7\n").context("write relocated config")?;
+    let normalizer = PinnedProjectNormalizer::new(project.file(), canonical(&relocated)?);
+
+    let identity = key.classify_candidate(&normalizer, &project.file());
+    ensure!(
+        identity == CandidateIdentity::Project,
+        "the project spelling must identify the file whatever it resolves to, got {identity:?}"
+    );
+    ensure!(
+        !ProjectIdentity::new(&normalizer, Some(&key)).candidate_is_trusted(&project.file()),
+        "a project-spelling candidate must never donate operator authority"
+    );
+    Ok(())
+}
+
+/// A stable project target is a consistent identity.
+#[test]
+fn stable_project_target_is_a_consistent_identity() -> Result<()> {
+    let project = ProjectFixture::new()?;
+
+    ensure!(
+        project
+            .key()
+            .still_matches(&FsPathNormalizer, &project.file()),
+        "an unchanged project path must stay consistent"
+    );
+    Ok(())
+}
+
+/// A changed project target is an inconsistent identity.
+#[test]
+fn changed_project_target_is_an_inconsistent_identity() -> Result<()> {
+    let project = ProjectFixture::new()?;
+    let key = project.key();
+    let relocated = project.path().join("relocated.toml");
+    test_support::fs::write(&relocated, "jobs = 7\n").context("write relocated config")?;
+    let normalizer = PinnedProjectNormalizer::new(project.file(), canonical(&relocated)?);
+
+    ensure!(
+        !key.still_matches(&normalizer, &project.file()),
+        "a project path that resolves elsewhere must report an inconsistent identity"
     );
     Ok(())
 }

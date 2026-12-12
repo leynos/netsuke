@@ -21,13 +21,12 @@ use std::sync::Arc;
 
 use super::diagnostics::{BoundedConfigPath, ProjectLayerDeduplication};
 use super::paths::{PathNormalizer, project_scope_file};
-use super::project_policy::scope_project_chain;
-pub(super) use super::project_policy::{
-    ScopedFileLayer, retain_layers_and_resolve_json, scope_selected_primary_layer,
-};
+pub(super) use super::project_policy::{ScopedFileLayer, retain_layers_and_resolve_json};
+use super::project_policy::{scope_project_chain, scope_project_fetch_layers};
 
 mod project_key;
-use project_key::{ProjectIdentity, ProjectKey};
+use project_key::ProjectIdentity;
+pub(super) use project_key::ProjectKey;
 
 mod trace;
 pub(in crate::cli::discovery) use trace::{AutomaticTrace, ProjectScopeTrace};
@@ -93,6 +92,7 @@ pub(super) fn collect_file_layers_with_normalizer_and_trace(
     let AutomaticLayers {
         layers: file_layers,
         is_trusted_root,
+        is_project_root,
         user_scope,
         discarded_categories,
     } = match automatic_base_layers(directory, env_source, identity) {
@@ -103,12 +103,33 @@ pub(super) fn collect_file_layers_with_normalizer_and_trace(
         Err(error) => return (AutomaticTrace::default(), Err(error)),
     };
 
+    let project_trace_path = BoundedConfigPath::from_path(project_file.as_deref());
+    // A project path that changed while the chain loaded is an inconsistent
+    // observation. Authority may be withheld on that evidence, never granted,
+    // so the discovered chain keeps project scope and the project pass still
+    // appends the current target.
+    let identity_is_consistent = match (project_file.as_deref(), project_key.as_ref()) {
+        (Some(path), Some(key)) => key.still_matches(normalizer, path),
+        _ => true,
+    };
+    let trusted_root = is_trusted_root && identity_is_consistent;
+    if is_project_root {
+        let primary_index = file_layers.len().saturating_sub(1);
+        return (
+            AutomaticTrace::new(
+                Some(user_scope),
+                Some(ProjectScopeTrace::Included(project_trace_path)),
+                discarded_categories,
+            ),
+            Ok(scope_project_chain(file_layers, primary_index)),
+        );
+    }
+
     let project_index = project_key.as_ref().and_then(|key| {
         file_layers
             .iter()
             .position(|layer| layer.path().is_some_and(|path| key.matches(path)))
     });
-    let project_trace_path = BoundedConfigPath::from_path(project_file.as_deref());
     if let Some(index) = project_index.filter(|index| *index + 1 == file_layers.len()) {
         return (
             AutomaticTrace::new(
@@ -126,7 +147,7 @@ pub(super) fn collect_file_layers_with_normalizer_and_trace(
             file: project_file.as_deref(),
             trace_path: project_trace_path,
             trust: RootTrust {
-                is_trusted_root,
+                is_trusted_root: trusted_root,
                 project_key: project_key.as_ref(),
             },
         },
@@ -228,8 +249,13 @@ fn scope_merged_layers(
 
 /// Tag one operator-root occurrence with the authority its provenance earns.
 ///
-/// A synthetic layer with no recorded path has unknown provenance, so it is
-/// treated as untrusted rather than assumed to be operator configuration.
+/// A synthetic layer with no recorded path has unknown provenance, and an
+/// occurrence that matches the project key may be project-controlled. Both are
+/// quarantined: project scope removes grant-bearing fields while untrusted
+/// authority withholds executable policy. Only an occurrence from a trusted
+/// root that provably names something else is operator configuration. An
+/// unmatched occurrence from an untrusted root is never promoted to operator
+/// scope.
 fn scope_discovered_occurrence(
     layer: MergeLayer<'static>,
     is_trusted_root: bool,
@@ -243,8 +269,58 @@ fn scope_discovered_occurrence(
     if is_trusted_root && !is_project_occurrence {
         ScopedFileLayer::operator(layer)
     } else {
-        ScopedFileLayer::untrusted(layer)
+        ScopedFileLayer::quarantined(layer)
     }
+}
+
+/// Scope an explicit chain against the project identity captured before load.
+///
+/// The selected primary is the chain's last layer. When its spelling is the
+/// project configuration path, every inherited layer is project-scoped: the
+/// project path is a mutable alias, so a target that resolves elsewhere cannot
+/// demote the selection. Otherwise a recorded occurrence that matches the
+/// pre-load key, and every ancestor before it, is project-scoped. An unrelated
+/// chain keeps operator scope so an explicit operator selection retains its
+/// precedence.
+///
+/// When the project path may exist but its identity cannot be established, or
+/// the identity changed while the chain loaded, the whole chain is quarantined
+/// instead of being promoted: any of its occurrences might be the project file,
+/// so its grants must not reach operator policy.
+pub(super) fn scope_selected_primary_layer(
+    layers: Vec<MergeLayer<'static>>,
+    selected: Option<&Path>,
+    project_key: Option<&ProjectKey>,
+    identity_is_consistent: bool,
+) -> Vec<ScopedFileLayer> {
+    if !identity_is_consistent {
+        return layers
+            .into_iter()
+            .map(ScopedFileLayer::quarantined)
+            .collect();
+    }
+    if selected
+        .zip(project_key)
+        .is_some_and(|(spelled, key)| key.is_project_spelling(spelled))
+    {
+        let primary_index = layers.len().saturating_sub(1);
+        return scope_project_fetch_layers(layers, primary_index);
+    }
+    let project_index = project_key.and_then(|key| {
+        layers
+            .iter()
+            .position(|layer| layer.path().is_some_and(|path| key.matches(path)))
+    });
+    if let Some(index) = project_index {
+        return scope_project_fetch_layers(layers, index);
+    }
+    if project_key.is_some_and(ProjectKey::is_ambiguous) {
+        return layers
+            .into_iter()
+            .map(ScopedFileLayer::quarantined)
+            .collect();
+    }
+    layers.into_iter().map(ScopedFileLayer::untrusted).collect()
 }
 
 /// Load the project-scope layers rooted at `project_file`, if one was found.

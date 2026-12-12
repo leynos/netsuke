@@ -2441,6 +2441,16 @@ both project and trusted configuration roots retains each occurrence's
 authority. `fetch_block_host` and `env_block_var` remain cumulative because
 they only add restrictions.
 
+Authority is decided when a configuration root is selected, not from a later
+filesystem observation. The project `.netsuke.toml` path is a mutable alias: it
+may be a symbolic link, or its target may change while Netsuke runs. Netsuke
+identifies the project file by the selector's spelling as well as by
+resolution, so a path that spells the project configuration keeps project scope
+even when it resolves elsewhere. A root whose identity cannot be established is
+quarantined in the same way: its `env_allow_var` and fetch grants are removed,
+and it cannot declare `shells`. An explicit selector that spells the project
+configuration path is project-scoped for the same reason.
+
 An explicit selector bypasses automatic discovery. Selectors are checked in
 this order:
 

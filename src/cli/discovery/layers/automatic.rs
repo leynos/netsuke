@@ -70,16 +70,21 @@ pub(in crate::cli::discovery) fn first_automatic_chain(
         if is_refused_user_candidate(identity, user_candidates, &candidate) {
             continue;
         }
+        // Decide authority before reading the candidate. The project path is a
+        // mutable alias, so the post-load confirmation below may only
+        // withhold trust, never grant it.
+        let selected = identity.classify_root(&candidate);
         match load_config_file_as_chain(&candidate) {
             Ok(Some(chain)) => {
-                let is_trusted_root = identity.candidate_is_trusted(&candidate);
+                let confirmed = identity.classify_root(&candidate);
                 let discarded_categories = optional_errors
                     .iter()
                     .map(|error| super::super::telemetry::error_category(error.as_ref()))
                     .collect();
                 return Ok(AutomaticChain {
                     layers: chain_layers(chain),
-                    is_trusted_root,
+                    is_trusted_root: selected.is_trusted() && confirmed.is_trusted(),
+                    is_project_root: selected.is_project() || confirmed.is_project(),
                     discarded_categories,
                 });
             }
@@ -92,6 +97,7 @@ pub(in crate::cli::discovery) fn first_automatic_chain(
             Ok(AutomaticChain {
                 layers: Vec::new(),
                 is_trusted_root: true,
+                is_project_root: false,
                 discarded_categories: Vec::new(),
             })
         },
@@ -105,6 +111,8 @@ pub(in crate::cli::discovery) struct AutomaticChain {
     pub(super) layers: Vec<MergeLayer<'static>>,
     /// Whether the root that supplied the chain may donate operator authority.
     pub(super) is_trusted_root: bool,
+    /// Whether the chain descends from the project configuration file.
+    pub(super) is_project_root: bool,
     /// Closed categories of the load errors a later chain superseded.
     ///
     /// The walk records the bounded category rather than the error so the

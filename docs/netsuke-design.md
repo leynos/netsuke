@@ -4733,6 +4733,18 @@ An occurrence with no recorded path has unknown provenance and is untrusted.
 Only a trusted occurrence may declare the `shells` key, and that key is
 rejected from environment ingress by its normalized top-level spelling.
 
+Authority is fixed when the root is selected and carried with the chain it
+loads. The project-scope path is a mutable alias, so the candidate's absolute
+lexical spelling identifies it as well as resolution does: a target observed
+after selection cannot prove that the candidate names a different file.
+Classifying a candidate resolves it exactly once, before the chain loads, and a
+later comparison may only withhold authority. A root that is neither the
+project spelling nor a resolved distinct file is unresolved and loads with
+project scope, so grant-bearing fields are quarantined alongside executable
+authority. This replaces the earlier rule that reconstructed authority from a
+post-load path comparison and promoted an unmatched occurrence to operator
+scope.
+
 1. **Explicit override**: `--config <PATH>` and `NETSUKE_CONFIG` are evaluated
    in that precedence order before discovery. These explicit selectors bypass
    automatic discovery. A relative explicit selector resolves from the process

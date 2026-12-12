@@ -37,7 +37,7 @@ mod trace;
 mod telemetry;
 use diagnostics::{BoundedConfigPath, ConfigLoadFailureKind, ConfigLoadWarning};
 use layers::collect_file_layers_with_normalizer_and_trace;
-use paths::{FsPathNormalizer, PathNormalizer};
+use paths::{FsPathNormalizer, PathNormalizer, project_scope_file};
 #[cfg(test)]
 use selector::{
     ConfigPathResolution, env_config_path, explicit_config_path_with_env, resolve_config_selector,
@@ -252,7 +252,19 @@ fn collect_file_layers_with_env(
             // Relative paths retain their selector spelling and resolve
             // against the process working directory at load time; absolute
             // paths remain unchanged.
+            let project_file =
+                project_scope_file(cli.directory.as_deref().map(camino::Utf8Path::as_std_path));
+            // Capture the project identity before the selected chain loads.
+            // The project path is a mutable alias, so a target observed after
+            // the load must not decide which file the selector named.
+            let project_key = project_file
+                .as_deref()
+                .map(|file| layers::ProjectKey::classify(normalizer, file));
             let (load_warning, outcome) = load_layers_from_path_with_warning(path);
+            let identity_is_consistent = project_file
+                .as_deref()
+                .zip(project_key.as_ref())
+                .is_none_or(|(file, key)| key.still_matches(normalizer, file));
             (
                 FileLayerTrace::Explicit {
                     path: BoundedConfigPath::from_path(Some(path)),
@@ -261,8 +273,9 @@ fn collect_file_layers_with_env(
                 outcome.map(|chain| {
                     layers::scope_selected_primary_layer(
                         chain,
-                        cli.directory.as_deref().map(camino::Utf8Path::as_std_path),
-                        normalizer,
+                        Some(path),
+                        project_key.as_ref(),
+                        identity_is_consistent,
                     )
                 }),
             )

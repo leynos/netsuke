@@ -3,8 +3,9 @@
 ## Status
 
 Accepted. The 2026-10-16 addendum below supersedes the primary-only project
-boundary for current implementations; the decision and consequences below
-record the original boundary.
+boundary for current implementations; the 2026-12-07 addendum fixes each root's
+authority at selection. The decision and consequences below record the original
+boundary.
 
 ## Date
 
@@ -182,3 +183,24 @@ the validation depends on none of those internals: it rejects the malformed
 input shape before it can be interpreted as a reset. End-to-end coverage runs
 only on Unix, because the configuration-discovery integration harness injects
 XDG environment variables.
+
+## Addendum (2026-12-07): Fix authority at root selection
+
+Issue #985 identified that authority could be reconstructed from a mutable
+filesystem alias after a configuration chain had loaded. The project
+`.netsuke.toml` path can be replaced by a lower-trust writer between the
+project-key observation and the post-load comparison. When that happened, an
+occurrence loaded through the project path no longer matched the key, and the
+unmatched branch assigned it operator scope, letting its fetch grants bypass
+this boundary.
+
+Discovery now records a root's authority before its chain loads and carries it
+with every loaded occurrence. A candidate whose absolute lexical spelling is
+the project configuration path keeps project scope even when it resolves
+elsewhere. Resolution may withhold authority from a candidate but never grant
+it after the fact. A root whose identity cannot be established is kept in
+project scope as well, so its fetch request is quarantined rather than
+promoted. An explicit selector that spells the project path is project-scoped
+for the same reason. An unrelated explicit chain keeps the operator scope the
+original decision gives it. The selection-time rule is described in the design
+document and enforced by `ProjectIdentity::classify_root`.
