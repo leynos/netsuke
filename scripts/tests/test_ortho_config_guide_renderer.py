@@ -93,6 +93,11 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("developers-guide.md",),
     ),
     (
+        "comment-in-code-span",
+        "`<!--`\n[dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
         "outer-heading-nested-list-known",
         (
             "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"

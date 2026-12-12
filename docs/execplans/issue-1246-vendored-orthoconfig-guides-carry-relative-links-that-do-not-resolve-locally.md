@@ -379,6 +379,16 @@ same upstream text with its own links rewritten.
   suites, and three calibrated renderer cases pin them. `make lint-python`,
   `make test-ci-scripts` (354 passed), `make typecheck-python`,
   `make check-fmt`, and `make check-ortho-config-guides` pass.
+- [x] (2026-12-12 23:04Z) A markdown-it comparison found one more comment
+  boundary: a `<!--` inside a code span was treated as a comment opener. The
+  scanners now locate the first opener outside same-line spans with
+  `mask_line_code_spans` before masking comments, and the
+  `comment-in-code-span` cases cover the rewrite, oracle, and calibrated
+  tables. Further comparisons for comments inside fences, fences inside
+  comments, quoted indented code, and cross-line spans all match the renderer.
+  `make lint-python`, `make test-ci-scripts` (359 passed),
+  `make typecheck-python`, `make check-fmt`, and
+  `make check-ortho-config-guides` pass; code net is 4,590 lines.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

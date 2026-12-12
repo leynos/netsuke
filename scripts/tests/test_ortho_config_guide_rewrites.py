@@ -294,8 +294,8 @@ def test_same_line_comment_leaves_surrounding_prose() -> None:
         ("paragraph\n>     [x](mystery.md)\n", None),
         ("<!--\n```\n[x](mystery.md)\n-->\n[dev](developers-guide.md)\n", 4),
         ("~~~\n<!--\n~~~\n[dev](developers-guide.md)\n", 3),
+        ("`<!--`\n[dev](developers-guide.md)\n", 1),
     ],
-    ids=["quoted-indented-code", "fence-inside-comment", "comment-in-fence"],
 )
 def test_comment_and_fence_boundaries_do_not_cross(
     text: str, changed_line: int | None

@@ -197,6 +197,14 @@ def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
     return "".join(characters), False
 
 
+def mask_line_code_spans(line: str) -> str:
+    """Blank complete code spans on one line, preserving its length."""
+    characters = list(line)
+    for start, end in code_span_ranges(line):
+        _blank_range(characters, start, end)
+    return "".join(characters)
+
+
 def mask_comments_lines(lines: list[str]) -> list[str]:
     """Blank HTML comments across lines while preserving line lengths.
 

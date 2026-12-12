@@ -14,6 +14,7 @@ from ortho_config_guide_markdown_code_span_test_support import (
     fence_step,
     flush_span_block,
     mask_comment_line,
+    mask_line_code_spans,
     quote_relative_indent,
     split_quote,
 )
@@ -146,22 +147,6 @@ def _marker_interrupts(
     return current_kind in {None, "leaf", "list"}
 
 
-def _marker_kind(marker: Marker) -> str:
-    """Return the block kind for a list item's first line."""
-    if _content_kind(marker.group("content")) == "leaf":
-        return "leaf"
-    return "list"
-
-
-def _paragraph_starts_new(
-    current_kind: str | None, current_depth: int, depth: int
-) -> bool:
-    """Return whether a paragraph line begins a new block."""
-    if current_kind in {None, "leaf"}:
-        return True
-    return depth > current_depth
-
-
 def _classify(
     content: str,
     current_kind: str | None,
@@ -173,10 +158,12 @@ def _classify(
     if marker is not None:
         if not _marker_interrupts(marker, current_kind, current_depth, depth):
             return "paragraph", False
-        return _marker_kind(marker), True
+        kind = _content_kind(marker.group("content"))
+        return ("leaf" if kind == "leaf" else "list"), True
     if _content_kind(content) == "leaf":
         return "leaf", True
-    return "paragraph", _paragraph_starts_new(current_kind, current_depth, depth)
+    starts_new = current_kind in {None, "leaf"} or depth > current_depth
+    return "paragraph", starts_new
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -354,6 +341,15 @@ def _scan_line(scan: _Scan, line: str) -> bool:
     return False
 
 
+def _mask_inline_comments(line: str) -> tuple[str, bool]:
+    """Mask comments outside code spans; return the line and open state."""
+    opener = mask_line_code_spans(line).find("<!--")
+    if opener == -1:
+        return line, False
+    masked_line, open_comment = mask_comment_line(line[opener:], in_comment=False)
+    return line[:opener] + masked_line, open_comment
+
+
 def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
     """Return the masked lines and which lines the rewriter must skip.
 
@@ -384,7 +380,7 @@ def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
         if scan.state.open_fence is not None:
             fenced[index] = _scan_line(scan, line)
             continue
-        masked_line, open_comment = mask_comment_line(line, in_comment=False)
+        masked_line, open_comment = _mask_inline_comments(line)
         scan.masked[index] = masked_line
         fenced[index] = _scan_line(scan, masked_line)
         if open_comment and scan.state.open_fence is None:

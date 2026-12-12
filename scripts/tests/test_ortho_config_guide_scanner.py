@@ -10,14 +10,6 @@ import pytest
 from ortho_config_guide_markdown_test_support import anchors, link_targets
 
 
-def test_link_scanner_treats_escaped_backtick_as_literal() -> None:
-    """An escaped backtick does not hide a following link."""
-    text = r"Literal \` mark, [guide](./users-guide.md), then `code`." + "\n"
-    assert link_targets(text) == ["./users-guide.md"], (
-        "the escaped backtick masked the following link"
-    )
-
-
 def test_link_scanner_ignores_multiline_code_spans() -> None:
     """A link between two lines of a code span is hidden."""
     text = "Example `code begins\n[guide](./users-guide.md)\ncode ends` after.\n"
@@ -355,34 +347,50 @@ def test_link_scanner_reads_a_link_after_a_list_fence() -> None:
     )
 
 
-def test_anchor_scanner_ignores_quoted_fences() -> None:
-    """A heading inside a quoted fence is not an anchor."""
-    text = "> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n"
-    assert anchors(text) == set(), "a quoted fence heading was anchored"
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Example \\``[guide](./users-guide.md)` end.\n", []),
+        ("Example `[guide](./users-guide.md)\\` end.\n", []),
+        ("``[guide](./users-guide.md) ` literal``\n", []),
+        (
+            r"Literal \` mark, [guide](./users-guide.md), then `code`." + "\n",
+            ["./users-guide.md"],
+        ),
+    ],
+)
+def test_link_scanner_handles_code_spans(text: str, expected: list[str]) -> None:
+    """A code span hides its link, but an escaped backtick does not."""
+    assert link_targets(text) == expected, "a code-span link was mis-scanned"
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "expected"),
     [
-        "Example \\``[guide](./users-guide.md)` end.\n",
-        "Example `[guide](./users-guide.md)\\` end.\n",
-        "``[guide](./users-guide.md) ` literal``\n",
+        ("paragraph\n>     [x](mystery.md)\n", []),
+        (
+            "<!--\n```\n[x](mystery.md)\n-->\n[dev](developers-guide.md)\n",
+            ["developers-guide.md"],
+        ),
+        ("~~~\n<!--\n~~~\n[dev](developers-guide.md)\n", ["developers-guide.md"]),
+        ("`<!--`\n[dev](developers-guide.md)\n", ["developers-guide.md"]),
     ],
 )
-def test_link_scanner_ignores_code_spans(text: str) -> None:
-    """A link inside a code span is never a destination."""
-    assert link_targets(text) == [], "a code-span link was scanned"
+def test_link_scanner_keeps_comment_and_fence_boundaries(
+    text: str, expected: list[str]
+) -> None:
+    """A comment and a fence never mask or open across each other's boundary."""
+    assert link_targets(text) == expected, "a boundary crossing changed the scan"
 
 
-def test_anchor_collector_ignores_quoted_fences() -> None:
-    """A heading inside a quoted fence is not an anchor."""
-    text = "> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n"
-    assert anchors(text) == set(), "a quoted fence heading was anchored"
-
-
-def test_anchor_collector_ignores_fenced_code() -> None:
-    """Headings inside fenced code are not anchors."""
-    text = "# Real\n\n```\n# Fake\n```\n\n## Also real\n"
-    assert anchors(text) == {"real", "also-real"}, (
-        "a fenced heading was counted as an anchor"
-    )
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n", set()),
+        ("# Real\n\n```\n# Fake\n```\n\n## Also real\n", {"real", "also-real"}),
+    ],
+    ids=["quoted-fence", "fenced-code"],
+)
+def test_anchor_collector_ignores_fenced_code(text: str, expected: set[str]) -> None:
+    """Headings inside fenced code, quoted or not, are not anchors."""
+    assert anchors(text) == expected, "a fenced heading was counted as an anchor"
