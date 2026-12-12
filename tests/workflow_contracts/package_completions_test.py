@@ -113,11 +113,13 @@ def test_windows_module() -> None:
     assert STEPS.index(prepare) < STEPS.index(named_step(STEPS, "Stage artefacts")), (
         "Prepare the module before staging"
     )
+    script = prepare["run"]
+    assert isinstance(script, str), "The module preparation step must run PowerShell"
     assert (
         "[version]::Parse((Import-PowerShellDataFile $manifest).ModuleVersion)"
-        in prepare["run"]
+        in script
     ), "Reject module versions PowerShell cannot parse"
-    assert ". (Join-Path $PSScriptRoot '_netsuke.ps1')" in prepare["run"], (
+    assert ". (Join-Path $PSScriptRoot '_netsuke.ps1')" in script, (
         "Load the native completer after the generated placeholder"
     )
 
