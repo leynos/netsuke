@@ -440,14 +440,35 @@ jobs:
             "target/orthohelp/$TARGET/release" \
             "$HELP_MODULE_NAME"
 
+      - name: Load native completion after the generated PowerShell placeholder
+        if: inputs.platform == 'windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          $module = "target/orthohelp/$env:TARGET/release/powershell/Netsuke/Netsuke.psm1"
+          Add-Content -LiteralPath $module -Value @'
+
+          . (Join-Path $PSScriptRoot '_netsuke.ps1')
+          '@
+
       - name: Stage artefacts
         id: stage
-        uses: leynos/shared-actions/.github/actions/stage-release-artefacts@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/stage-release-artefacts@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           config-file: .github/release-staging.toml
           target: ${{ inputs['stage-target'] }}
           ps-module-name: ${{ inputs.platform == 'windows' && 'Netsuke' || '' }}
           normalize-windows-paths: ${{ inputs.platform == 'windows' }}
+
+      - name: Include shell completions in the standalone archive
+        shell: bash
+        env:
+          ARCHIVE: ${{ steps.stage.outputs['binstall-archive-path'] }}
+          BINARY: ${{ steps.stage.outputs['binary-path'] }}
+        run: |
+          set -euo pipefail
+          uv run --no-project --python "$UV_PYTHON" scripts/package_completions.py "$ARCHIVE" "$BINARY"
 
       - name: Expose Windows global tool path
         if: inputs.platform == 'windows'
@@ -471,7 +492,7 @@ jobs:
 
       - name: Package Linux artefacts with dependencies
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/linux-packages@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
@@ -480,6 +501,15 @@ jobs:
           version: ${{ inputs.version }}
           formats: deb,rpm
           man-paths: ${{ steps.stage.outputs['man-path'] }}
+          additional-files: >-
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/bash/netsuke
+            |/usr/share/bash-completion/completions/netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/zsh/_netsuke
+            |/usr/share/zsh/vendor-completions/_netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/fish/netsuke.fish
+            |/usr/share/fish/vendor_completions.d/netsuke.fish
           outdir: dist
           deb-depends: ninja-build
           rpm-depends: ninja-build
@@ -640,7 +670,7 @@ jobs:
 
       - name: Validate Debian package
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/validate-linux-packages@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/validate-linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
@@ -661,7 +691,7 @@ jobs:
 
       - name: Validate RPM package
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/validate-linux-packages@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/validate-linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
@@ -723,7 +753,9 @@ jobs:
       - name: Build Windows installer package
         if: inputs.platform == 'windows'
         id: package_windows
-        uses: leynos/shared-actions/.github/actions/windows-package@a5765019912a8ab6882b12db049c7cde635f3a85
+        uses: leynos/shared-actions/.github/actions/windows-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        env:
+          NETSUKE_STAGE: ${{ steps.stage.outputs['artifact-dir'] }}
         with:
           wxs-path: installer/Package.wxs
           product-name: ${{ inputs['bin-name'] }}
@@ -743,12 +775,21 @@ jobs:
       - name: Build macOS installer package
         if: inputs.platform == 'macos'
         id: package_macos
-        uses: leynos/shared-actions/.github/actions/macos-package@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/macos-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           name: ${{ inputs['bin-name'] }}
           identifier: com.leynos.${{ inputs['bin-name'] }}
           binary: ${{ steps.stage.outputs['binary-path'] }}
           manpage: ${{ steps.stage.outputs['man-path'] }}
+          additional-files: >-
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/bash/netsuke
+            |share/bash-completion/completions/netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/zsh/_netsuke
+            |share/zsh/site-functions/_netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/fish/netsuke.fish
+            |share/fish/vendor_completions.d/netsuke.fish
           license-file: LICENSE
           version: ${{ inputs.version }}
 

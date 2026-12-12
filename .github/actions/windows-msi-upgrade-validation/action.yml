@@ -25,6 +25,18 @@ runs:
           "MSI_VALIDATION_$($release.ToUpperInvariant())_APPLICATION_PATH=$applicationPath" |
             Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         }
+        # The current WiX authoring also consumes the staged module and completer.
+        foreach ($file in @(
+          'Netsuke/Netsuke.psm1',
+          'Netsuke/Netsuke.psd1',
+          'Netsuke/en-US/Netsuke-help.xml',
+          'Netsuke/en-US/about_Netsuke.help.txt',
+          'completions/powershell/_netsuke.ps1'
+        )) {
+          $path = Join-Path $fixtureDirectory $file
+          New-Item -ItemType File -Path $path -Force -Value 'fixture' | Out-Null
+        }
+        "NETSUKE_STAGE=$fixtureDirectory" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         $licensePath = Join-Path $fixtureDirectory 'LICENSE.rtf'
         Set-Content -LiteralPath $licensePath -Value '{\rtf1\ansi Netsuke MSI validation licence}' -NoNewline
         "MSI_VALIDATION_LICENSE_PATH=$licensePath" |
@@ -49,7 +61,7 @@ runs:
 
     - name: Build beta1 MSI fixture
       id: package_beta1
-      uses: leynos/shared-actions/.github/actions/windows-package@a5765019912a8ab6882b12db049c7cde635f3a85
+      uses: leynos/shared-actions/.github/actions/windows-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
       env:
         NETSUKE_RELEASE_RANK: ${{ env.MSI_VALIDATION_BETA1_RANK }}
       with:
@@ -71,7 +83,7 @@ runs:
 
     - name: Build beta2 MSI fixture
       id: package_beta2
-      uses: leynos/shared-actions/.github/actions/windows-package@a5765019912a8ab6882b12db049c7cde635f3a85
+      uses: leynos/shared-actions/.github/actions/windows-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
       env:
         NETSUKE_RELEASE_RANK: ${{ env.MSI_VALIDATION_BETA2_RANK }}
       with:
@@ -90,7 +102,7 @@ runs:
 
     - name: Build final MSI fixture
       id: package_final
-      uses: leynos/shared-actions/.github/actions/windows-package@a5765019912a8ab6882b12db049c7cde635f3a85
+      uses: leynos/shared-actions/.github/actions/windows-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
       env:
         NETSUKE_RELEASE_RANK: ${{ env.MSI_VALIDATION_FINAL_RANK }}
       with:
