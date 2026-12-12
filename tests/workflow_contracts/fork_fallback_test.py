@@ -17,6 +17,8 @@ import pytest
 from fork_fallback import (
     FORK_FALLBACK_RUNNER,
     HOSTED_GUARD,
+    PUSH_HOSTED_GUARD,
+    TOGGLE_TERM,
     Placement,
     fork_fallback_offences,
     owned_runner,
@@ -96,6 +98,37 @@ def test_no_runs_on_declaration_carries_a_line_break() -> None:
             id="the-deployed-shape",
         ),
         pytest.param(
+            f"${{{{ ({TOGGLE_TERM} || {HOSTED_GUARD[1:]} && 'x' || 'y' }}}}",
+            Placement(HOSTED_GUARD, "x", "y"),
+            id="the-toggle-ahead-of-the-hosted-guard",
+        ),
+        pytest.param(
+            f"${{{{ ({TOGGLE_TERM} || {PUSH_HOSTED_GUARD[1:]} && 'x' || 'y' }}}}",
+            Placement(PUSH_HOSTED_GUARD, "x", "y"),
+            id="the-toggle-ahead-of-the-push-guard",
+        ),
+        pytest.param(
+            f"${{{{ {TOGGLE_TERM} && 'x' || 'y' }}}}",
+            Placement(TOGGLE_TERM, "x", "y"),
+            id="the-toggle-alone",
+        ),
+        pytest.param(
+            f"${{{{ ({HOSTED_GUARD[1:-1]} || {TOGGLE_TERM}) && 'x' || 'y' }}}}",
+            None,
+            id="the-toggle-last-in-the-guard",
+        ),
+        pytest.param(
+            "${{ (vars.UBICLOUD_RUNNERS == 'on' || "
+            f"{HOSTED_GUARD[1:]} && 'x' || 'y' }}}}",
+            None,
+            id="the-toggle-compared-with-on",
+        ),
+        pytest.param(
+            f"${{{{ ({TOGGLE_TERM} || a.b) && 'x' || 'y' }}}}",
+            None,
+            id="the-toggle-ahead-of-an-unknown-guard",
+        ),
+        pytest.param(
             "${{   a.b   &&   'x'   ||   'y'   }}",
             Placement("a.b", "x", "y"),
             id="generous-internal-spacing",
@@ -169,3 +202,34 @@ def test_the_owned_arm_is_what_every_sizing_rule_reads(
         f"{declaration!r} must normalise to {expected!r}; every sizing rule "
         f"reads this, and a value that is not a placement passes through"
     )
+
+
+def test_a_lane_no_fork_reaches_may_carry_the_toggle_alone() -> None:
+    """A toggle-only lane is not an offence outside the fork-fallback keys.
+
+    The toggle is the one placement expression allowed on a lane with no fork
+    arm; any other guard there is a branch nothing takes, so it still offends.
+    """
+    toggle_alone = f"${{{{ {TOGGLE_TERM} && 'ubuntu-latest' || 'ubicloud-x' }}}}"
+    other = "${{ a.b && 'ubuntu-latest' || 'ubicloud-x' }}"
+    assert not fork_fallback_offences({"coverage-pr-submit.job": toggle_alone}), (
+        "a lane with no fork arm may branch on the toggle alone"
+    )
+    assert fork_fallback_offences({"coverage-pr-submit.job": other}) == [
+        "coverage-pr-submit.job"
+    ], "any other guard on a lane no fork reaches is an offence"
+
+
+def test_a_fork_lane_with_the_toggle_ahead_of_its_guard_is_well_formed() -> None:
+    """Reading through the toggle must leave the fork and Dependabot terms judged.
+
+    The toggled declaration passes where the guard is the exact hosted one, and
+    still offends when the fork term is replaced, so the toggle cannot launder
+    a wrong guard.
+    """
+    right = f"${{{{ ({TOGGLE_TERM} || {HOSTED_GUARD[1:]} && 'ubuntu-latest' || 'u' }}}}"
+    wrong = f"${{{{ ({TOGGLE_TERM} || a.b) && 'ubuntu-latest' || 'u' }}}}"
+    assert read_placement(right) == Placement(HOSTED_GUARD, "ubuntu-latest", "u"), (
+        "the exact hosted guard behind the toggle must still be read"
+    )
+    assert read_placement(wrong) is None, "the toggle must not launder a wrong guard"
