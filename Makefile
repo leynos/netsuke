@@ -74,6 +74,16 @@ KANI_FLAGS ?=
 # for developers on other platforms. CI sets explicit cached install flags.
 KANI_INSTALL_FLAGS ?= $(if $(filter Linux-x86_64,$(KANI_HOST_TRIPLE)),,--compile)
 KANI_VERSION_FILE ?= tools/kani/VERSION
+# Where the mutation prewarm's observer publishes its evidence record. The
+# first Nextest invocation reads this path from the environment and the summary
+# script reads the file after Nextest returns, so both must agree on one fixed
+# location. It lives under `target/` because that is ignored, and it is
+# overridable so the Make harness can keep its record out of the checkout.
+KANI_PREWARM_RECORD ?= target/kani-mutation-prewarm/record.json
+# Exported so the recipe can interpolate it through the shell rather than
+# through Make. A path containing an apostrophe is then an ordinary value
+# instead of breaking a single-quoted command line.
+export KANI_PREWARM_RECORD
 
 # The cargo-mutants release the ordinary mutation lane installs. The shared
 # workflow declares this default; `test-mutation-selection` asserts the local
@@ -443,7 +453,9 @@ lint-default-features: check-build-tools ## Run rustdoc and Clippy with only the
 	$(GATE_RUSTFLAGS) $(CARGO) clippy --workspace --all-targets -- -D warnings
 
 test-kani-mutations: check-build-tools | fetch ## Warm Kani's build tree and check the guard, then compile each mutation patch
-	$(GATE_RUSTFLAGS) $(CARGO) nextest run --profile kani --test kani_mutation_evidence_tests --all-features --run-ignored ignored-only -E 'test(/^prewarm::prewarm_kani_mutation_target($$|::)/) or test(/^negative::compile_kani_tree_rejects_trees_that_do_not_compile($$|::)/)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
+	@mkdir -p "$$(dirname "$$KANI_PREWARM_RECORD")"
+	@rm -f "$$KANI_PREWARM_RECORD"
+	$(GATE_RUSTFLAGS) NETSUKE_KANI_PREWARM_RECORD="$$KANI_PREWARM_RECORD" $(CARGO) nextest run --profile kani --test kani_mutation_evidence_tests --all-features --run-ignored ignored-only -E 'test(/^prewarm::prewarm_kani_mutation_target($$|::)/) or test(/^negative::compile_kani_tree_rejects_trees_that_do_not_compile($$|::)/)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS); status=$$?; sh scripts/kani-prewarm-summary.sh "$$KANI_PREWARM_RECORD" "$$status" || true; exit $$status
 	$(GATE_RUSTFLAGS) $(CARGO) nextest run --profile kani --test kani_mutation_evidence_tests --all-features --run-ignored ignored-only -E 'test(/^compile_guard::every_patched_tree_compiles_under_denied_warnings($$|::)/)' $(NEXTEST_BUILD_JOBS) $(NEXTEST_TEST_JOBS)
 
 # The ordinary mutation lane's selection, observed from cargo-mutants itself.

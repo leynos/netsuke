@@ -407,6 +407,38 @@ cache restores do not provide.
 
 Any later Verus job should be added only after a stable proof kernel exists.
 
+### Mutation compile-gate evidence record
+
+The mutation prewarm is the one gate that publishes an interface consumed
+outside Rust. `tests/kani_mutation_evidence_tests/prewarm_observer/` spawns the
+same Kani command as the negative check and sweep, drains both streams, and
+atomically replaces `target/kani-mutation-prewarm/record.json` every 10 s while
+the child runs. `scripts/kani-prewarm-summary.sh` is the only consumer: the
+`make test-kani-mutations` recipe invokes it after the first Nextest
+invocation, saves that invocation's status across the call, and exits with it.
+The record path is overridable with `KANI_PREWARM_RECORD`.
+
+The record is flat JSON with schema `netsuke.kani-prewarm/2`. The summary
+accepts these keys in this order: `schema`, `phase` (`running` or `finished`),
+`outcome` (`success`, `failure`, or `null`), `classification` (`already-warm`,
+`compiling`, `compiling-under-admission-queue`, `admission-starved`,
+`no-progress-observed`, or `unknown`), `pid`, `started_unix_seconds`,
+`updated_unix_seconds`, `elapsed_seconds`, `exit_status` (integer or `null`),
+`admission_wait_events`, `admission_waits_without_depth`, `peak_queue_depth`
+(integer or `null`), `package_cache_lock_waits`, `compiling_lines`,
+`oversized_lines`, `artefacts_baseline`, `artefacts_observed`,
+`artefacts_completed`, `seconds_since_last_artefact` (integer or `null`), and
+`artefacts_complete`. It prints only those values, validates each against the
+schema and its JSON type (quoted string, unquoted number, unquoted `null`, or
+unquoted boolean), and treats anything else — including a record that lost its
+surrounding braces or a running record whose last update is more than 300 s old
+— as unavailable rather than guessing. The parser requires that exact order and
+the matching commas, so adding, removing, or redefining a key needs a schema
+bump and a parser update. Completion is counted per artefact from its
+modification time relative to the run start, so a rewritten artefact and an
+addition offset by a deletion both count. Raw output, crate names, and paths
+are deliberately not part of the record.
+
 ## Design decisions to settle before proof work
 
 Three contracts should be documented before proofs become gating checks.

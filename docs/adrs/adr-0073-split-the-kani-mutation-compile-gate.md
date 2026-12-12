@@ -135,6 +135,99 @@ The per-test allowances do not enter that sum. Each bounds one test's own
 duration and they do not add up to a budget, so the job timeout remains the
 backstop for a gate that has hung rather than a cost the ceiling contains.
 
+## Addendum, 2026-12-08: compile-admission starvation is reported, not inferred
+
+The decision above is unchanged. This addendum records a reporting gap found on
+25 November 2026 and the evidence mechanism that closes it without changing any
+allowance.
+
+### The gap
+
+Two consecutive runs of `make test-kani-mutations` on branch
+`issue-1038-exclude-kani-only-graph-implementations-from-ordinary-mutation-selection`
+at `4f668de8a` ended at 900.080 s and 900.089 s with the same `TIMEOUT`. They
+meant opposite things. Run 1 printed 372 `Compiling` lines and still ran out of
+time. Run 2 printed none: every compilation unit queued and none was admitted,
+so the allowance expired with the target essentially untouched relative to
+where run 1 left it. Both logs carried 326 admission-wait events, and the
+deepest queue depth seen was 216 ahead. Run 2 also recorded three package-cache
+lock waits.
+
+`build-limits-status` reported capacity 4, held 4, healthy, caching through
+sccache, with roughly 220 to 383 requests waiting from several agents' builds.
+The supervisor was healthy; this was queueing, and queueing is the shared
+pool's intended behaviour. The defect was that a timed test could not tell it
+from a slow build.
+
+The 900 s allowance's provenance is a measurement at about 149 queued `rustc`
+requests (762.60 s). Both runs exceeded that contention premise, and nothing
+checked or reported the premise at run time.
+
+### What changed
+
+The prewarm now observes its own child. `prewarm_observer` spawns the same
+`cargo kani` command that `compile_kani_tree` builds, drains both output
+streams concurrently, counts admission waits, the deepest optional queue depth,
+package-cache lock waits, and Cargo `Compiling` lines, samples completed
+artefacts in `deps` directories with a bounded walk, and atomically replaces a
+versioned JSON record while the child runs. The record survives the Nextest
+process-group kill because it is written every 10 s, not only at completion.
+The observer installs no deadline and signals no process group.
+
+The Make recipe deletes any previous record, runs the first Nextest invocation
+with the record path in the child environment, saves that invocation's status,
+prints `scripts/kani-prewarm-summary.sh`, and exits with the saved status. The
+summary runs on every path and exits zero; the gate's verdict remains
+Nextest's. The sweep line, all three per-test allowances, the Kani whole-run
+cap, the 100-minute job ceiling, and every mutation patch are unchanged.
+
+The summary classifies observably:
+
+- `already-warm` for a successful run with no completed artefact and no
+  `Compiling` line;
+- `compiling` for any run with a completed artefact (a `Compiling` line reports
+  a launch, not completion);
+- `compiling-under-admission-queue` for a killed run that launched a unit
+  while admission waits were seen but completed no artefact;
+- `admission-starved` for a failed or killed run with no progress and at least
+  one admission wait;
+- `no-progress-observed` for a failed or killed run with no progress and no
+  admission wait; and
+- `unknown` when the artefact sample was truncated, a launch completed no
+  artefact and no wait explains it, or the record and Nextest's status disagree.
+
+Missing, stale, or malformed records are reported as `unavailable`, never as
+starvation. The classifications name what was observed, not why it happened.
+The summary also prints a bounded `build-limits-status` snapshot labelled with
+its summary-time provenance when `timeout` is available; that snapshot
+describes the host after the run, not during it. A status command that fails or
+times out is reported as `status unavailable (exit N)` rather than omitted.
+Retained failure output is capped at the first 16 MiB per stream, with a
+truncation notice appended when the cap dropped bytes; the full streams would
+be unbounded.
+
+### Rejected for now
+
+Moving the cold dependency build out of the timed test (Direction 2) would
+re-open the prewarm/sweep split and is a larger change than the evidence
+warrants. Re-deriving the allowance from a new contention premise (Direction 3)
+needs an uncontended measurement this evidence does not contain; widening the
+budget from a starved run would hide the queue. Both remain options if the
+observer later shows the gate cannot complete at the recorded premise.
+
+### Limits
+
+- One gate per worktree. The record path is fixed at
+  `target/kani-mutation-prewarm/record.json`, so two runs in one worktree at
+  the same time overwrite each other's evidence.
+- The record carries counts and bounded metadata only; child output, crate
+  names, and paths never enter it.
+- A run killed before the first 10 s publication has no record. The summary
+  then reports `unavailable`, which is honest but not attributable.
+- The observation is host-dependent: admission-wait wording comes from the
+  build-limits adapter, and a missing queue depth still counts as an admission
+  wait.
+
 ## References
 
 - [ADR-0059](adr-0059-keep-compile-time-contracts-out-of-timed-tests.md) placed
@@ -145,5 +238,9 @@ backstop for a gate that has hung rather than a cost the ceiling contains.
   allowances.
 - [`tests/kani_mutation_evidence_tests/`](../../tests/kani_mutation_evidence_tests)
   holds the prewarm, negative check, and sweep.
+- [`tests/kani_mutation_evidence_tests/prewarm_observer/`](../../tests/kani_mutation_evidence_tests/prewarm_observer)
+  produces the versioned evidence record.
+- [`scripts/kani-prewarm-summary.sh`](../../scripts/kani-prewarm-summary.sh)
+  validates and prints it for the Make recipe.
 - [`docs/developers-guide.md`](../developers-guide.md), section "Test timeouts:
   the tiers this repository sets", states the arithmetic.

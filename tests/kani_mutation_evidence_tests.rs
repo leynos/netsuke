@@ -39,5 +39,7 @@ mod discovery;
 mod negative;
 #[path = "kani_mutation_evidence_tests/prewarm.rs"]
 mod prewarm;
+#[path = "kani_mutation_evidence_tests/prewarm_observer/mod.rs"]
+mod prewarm_observer;
 #[path = "kani_mutation_evidence_tests/sandbox.rs"]
 mod sandbox;

@@ -201,6 +201,9 @@ mockable = { version = "3.0", features = ["mock"] }
 monotony = { version = "1.0.0", features = ["test-util"] }
 mockall = "0.11"
 camino = "1.2.0"
+# `fs-set-times` is already in the graph through `cap-primitives`; the artefact
+# sampling tests name it to set deterministic modification times.
+fs-set-times = "0.20.3"
 test_support = { path = "test_support" }
 strip-ansi-escapes = "0.2"
 toml = "0.8"
