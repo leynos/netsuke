@@ -1992,6 +1992,16 @@ netsuke generate --output build.ninja
 unless `--output` is supplied. HTML output contains a server-rendered SVG, a
 textual outline and a `<noscript>` DOT representation.
 
+The projection is bounded before it expands. Output names and dependencies are
+independent lists, so their product is measured against fixed ceilings of
+100,000 dependency-to-output edges and 64 MiB of modelled edge and node data; a
+graph that would exceed either is refused with a diagnostic naming the ceiling
+and the size it required. Publication is bounded separately: DOT and HTML
+artefacts are limited to 64 MiB, and the `--json` document that embeds an
+artefact is limited to 128 MiB. These ceilings keep a compact manifest from
+expanding into an unbounded graph; they are fixed safety bounds, not
+configuration keys.
+
 `netsuke graph` uses the full manifest loader, including normal template
 rendering, and is not a hermetic manifest query. For a side-effect-free JSON
 catalogue with authored dependency edges and raw recipe bodies, use

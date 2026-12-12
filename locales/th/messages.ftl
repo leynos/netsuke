@@ -499,6 +499,9 @@ graph.html.description = กราฟการสร้างที่แสด�
 graph.html.outline.summary = เป้าหมายและการพึ่งพา (โครงร่างข้อความ)
 graph.html.outline.no_inputs = ไม่มีข้อมูลนำเข้า
 graph.html.noscript.notice = JavaScript ถูกปิดอยู่ โครงร่างข้อความด้านบนคือกราฟทั้งหมด ถัดไปเป็นซอร์ส DOT
+graph.projection.edge_budget_exceeded = การฉายกราฟต้องใช้ { $required } ขอบความสัมพันธ์แบบพึ่งพาไปยังเอาต์พุต แต่ขีดจำกัดคือ { $limit }
+graph.projection.byte_budget_exceeded = การฉายกราฟต้องใช้ประมาณ { $required } ไบต์ แต่ขีดจำกัดคือ { $limit }
+graph.render.budget_exceeded = อาร์ติแฟกต์กราฟที่เรนเดอร์แล้วเกินขีดจำกัด { $limit } ไบต์
 
 # คำนำหน้าเชิงความหมายสำหรับการแสดงผลที่เข้าถึงได้
 semantic.prefix.error = ข้อผิดพลาด:

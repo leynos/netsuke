@@ -504,6 +504,9 @@ graph.html.description = Build graph rendered by Netsuke
 graph.html.outline.summary = Targets and dependencies (text outline)
 graph.html.outline.no_inputs = No inputs
 graph.html.noscript.notice = JavaScript is disabled. The text outline above is the full graph; the DOT source follows.
+graph.projection.edge_budget_exceeded = Graph projection needs { $required } dependency-to-output edges but the limit is { $limit }.
+graph.projection.byte_budget_exceeded = Graph projection needs about { $required } bytes but the limit is { $limit }.
+graph.render.budget_exceeded = The rendered graph artefact exceeds the { $limit }-byte limit.
 
 # Accessibility preferences.
 

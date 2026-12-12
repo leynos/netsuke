@@ -505,6 +505,9 @@ graph.html.description = Граф сборки, отображённый Netsuke
 graph.html.outline.summary = Цели и зависимости (текстовая структура)
 graph.html.outline.no_inputs = Нет входных данных
 graph.html.noscript.notice = JavaScript отключён. Текстовая структура выше содержит весь граф; ниже приведён исходный код DOT.
+graph.projection.edge_budget_exceeded = Для проекции графа требуется число рёбер зависимость-выход, равное { $required }, но предел — { $limit }.
+graph.projection.byte_budget_exceeded = Для проекции графа требуется число байт, приблизительно равное { $required }, но предел — { $limit }.
+graph.render.budget_exceeded = Отрисованный артефакт графа превышает установленный предел байт, равный { $limit }.
 
 # Семантические префиксы доступного вывода.
 semantic.prefix.error = Ошибка:
