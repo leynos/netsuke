@@ -2688,6 +2688,9 @@ The workflow builds the images with `podman build --arch`, mapping
 `localhost/` and never pushed, so the packaging job keeps `contents: read`
 permissions.
 
+Both validators set `refresh-base-images` to `false` so the action uses the
+images built by the job without first pulling them from a registry.
+
 The shared action resolves Polythene for itself, but its revision predates the
 local-image probe and would treat `localhost/...` as a registry host. The
 repository therefore passes
@@ -8107,10 +8110,18 @@ invalid.
 
 Shell completions are generated separately by `build.rs` through the shared
 configured command factory for Bash, Elvish, Fish, PowerShell, and Zsh. Release
-staging copies these portable completion sidecars into each standalone archive
-under `completions/<shell>/`. They remain separate files for users to copy into
-the completion location documented by their shell; package installation does
-not claim to install them.
+staging supplies the binary and the five files to
+`scripts/package_completions.py`. It rebuilds the target archive from those six
+inputs and replaces its SHA-256 sidecar before producer provenance is recorded.
+The release declaration still names the archive and checksum. Linux and macOS
+consume the staged Bash, Zsh, and Fish files through `additional-files`. Linux
+destinations are absolute. macOS destinations are relative to `/usr/local`. WiX
+reads `NETSUKE_STAGE` for the module, localized help, and PowerShell
+completion. The module loads the completion script after the generator
+registers its placeholder. The MSI preparation step removes prerelease and
+build suffixes from the generated `ModuleVersion` because PowerShell parses it
+as a numeric `System.Version`. It validates the manifest before staging. The
+Cargo version and MSI release rank remain unchanged.
 
 Keep `[package.metadata.ortho_config]` in `Cargo.toml` aligned with the CLI
 when adding, renaming, or removing user-facing options. Changes to CLI

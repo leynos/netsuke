@@ -174,29 +174,13 @@ fn assert_windows_help_examples() -> Result<()> {
     );
     let windows_help_install =
         Document::new(documented_example("guide-windows-help-install")?.body);
-    // One release selection drives both the release tag and the installed
-    // module directory, so a beta5 reader cannot download beta4 help into a
-    // directory named after a different version. The default tracks the crate
-    // version, which is the release this guide documents.
-    let expected_release_selection = format!("$releaseVersion = '{}'", env!("CARGO_PKG_VERSION"));
     windows_help_install.ensure_all(&[RequiredProse {
-        expectation: "Windows help setup should import the downloaded sidecars",
+        expectation: "Windows help setup should import the MSI module",
         fragments: &[
-            "Import-Module",
-            "tags/v$releaseVersion",
-            "$moduleDirectory = Join-Path $moduleRoot \"Netsuke\\$releaseVersion\"",
-            "Import-Module (Join-Path $moduleDirectory 'Netsuke.psd1')",
-            "*windows-$architecture*",
+            "$env:ORTHOHELP_BIN_DIR = Join-Path $env:ProgramFiles 'netsuke'",
+            r"Import-Module (Join-Path $env:ORTHOHELP_BIN_DIR 'Netsuke\Netsuke.psd1')",
         ],
     }])?;
-    ensure!(
-        windows_help_install.contains(&expected_release_selection),
-        "Windows help setup should default to the crate version: {expected_release_selection}"
-    );
-    ensure!(
-        !windows_help_install.contains("/tags/v0.1.0-beta4"),
-        "Windows help setup must derive the release tag from its release selection"
-    );
     Document::read(Path::new(".github/release-staging.toml"))?.ensure_all(&[RequiredProse {
         expectation: "Windows release should stage the help consumed by Get-Help",
         fragments: &["Netsuke-help.xml", "about_Netsuke.help.txt"],

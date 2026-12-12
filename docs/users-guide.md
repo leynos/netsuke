@@ -327,19 +327,23 @@ the reusable workflow directly must pass the same full, lowercase 40-character
 commit the release publishes -- typically the value its own triggering event
 resolves to, rather than a tag or a branch name.
 
-SHA-256 checksum files accompany standalone binaries and staged help,
-completion, and licence files. Installer packages do not have checksum sidecars
-in v0.1.0-beta4. Windows PowerShell help files are published beside each MSI as
-sidecar artefacts rather than embedded in the installer.
+Installer packages do not have checksum sidecars in v0.1.0-beta4.
 
-Each standalone release archive also contains generated shell completion
-sidecars under `completions/<shell>/` for Bash, Elvish, Fish, PowerShell, and
-Zsh. These files are portable and separate from the executable and installer
-payloads. To use one, extract the matching archive and copy the file for the
-chosen shell into that shell's normal completion directory, or load it through
-the shell's documented completion mechanism. The package installation commands
-above do not install completion files; completion directory names and
-activation steps vary by shell and platform.
+For v0.1.0, the Debian and RPM packages install Bash, Zsh, and Fish scripts
+under `/usr/share`, in `bash-completion/completions/netsuke`,
+`zsh/vendor-completions/_netsuke`, and
+`fish/vendor_completions.d/netsuke.fish`. The macOS package uses
+`/usr/local/share` and `zsh/site-functions/_netsuke` for Zsh. Start a new shell
+with its completion system enabled. Discovery depends on the shell searching
+the package prefix.
+
+For `cargo binstall` users, the installer selects the executable. Download the
+matching target's `.tar.gz` release archive and verify its `.sha256` sidecar
+before extracting it. Under `completions/`, source `bash/netsuke` in Bash or
+`fish/netsuke.fish` in Fish, or dot-source `powershell/_netsuke.ps1` in
+PowerShell. For Zsh, copy `zsh/_netsuke` to a directory on `fpath` before
+running `compinit`. For Elvish, load `completions/elvish/netsuke.elv` with
+`eval (slurp < completions/elvish/netsuke.elv)` from the extracted directory.
 
 Install the current source checkout with Cargo. The clone supplies the pinned
 nightly toolchain, so it is not given here — unlike the registry install above,
@@ -478,61 +482,20 @@ if ($null -eq $resolved -or $resolved.Source -ne $netsukeExecutable) {
 netsuke --version
 ```
 
-The release publishes PowerShell help separately for each Windows architecture.
-The following script downloads the matching module script, manifest, Microsoft
-Assistance Markup Language (MAML) help, and about-help file. It then restores
-the versioned module layout under the current user's standard PowerShell module
-directory and imports the module. Set `$architecture` to match the downloaded
-MSI and `$releaseVersion` to the version of the release that published it, such
-as `0.1.0-beta4` or `0.1.0-beta5`; the release tag and the module directory are
-both derived from that value:
+The v0.1.0 MSI includes the PowerShell help module and native completion script
+for both architectures. In PowerShell 7, import the installed module once per
+session, or add these lines to your profile. The generated wrapper uses
+`ORTHOHELP_BIN_DIR` to find the executable beside the module directory.
 
 <!-- tested-example: guide-windows-help-install -->
 
 ```powershell
-$architecture = 'amd64' # Use 'arm64' for the Arm64 MSI.
-$releaseVersion = '0.1.0-beta4' # Match the version of the installed MSI.
-$releaseUri = "https://api.github.com/repos/leynos/netsuke/releases/tags/v$releaseVersion"
-$release = Invoke-RestMethod -Uri $releaseUri
-
-$documents = [Environment]::GetFolderPath('MyDocuments')
-$editionDirectory = if ($PSVersionTable.PSEdition -eq 'Desktop') {
-    'WindowsPowerShell'
-} else {
-    'PowerShell'
-}
-$moduleRoot = Join-Path $documents "$editionDirectory\Modules"
-$moduleDirectory = Join-Path $moduleRoot "Netsuke\$releaseVersion"
-$helpDirectory = Join-Path $moduleDirectory 'en-US'
-New-Item -ItemType Directory -Path $helpDirectory -Force | Out-Null
-
-$patterns = @{
-    'Netsuke.psm1' = '*Netsuke.psm1'
-    'Netsuke.psd1' = '*Netsuke.psd1'
-    'Netsuke-help.xml' = '*en-US-Netsuke-help.xml'
-    'about_Netsuke.help.txt' = '*en-US-about_Netsuke.help.txt'
-}
-$localizedFiles = @('Netsuke-help.xml', 'about_Netsuke.help.txt')
-foreach ($fileName in $patterns.Keys) {
-    $pattern = "*windows-$architecture*$($patterns[$fileName])"
-    $asset = $release.assets | Where-Object { $_.name -like $pattern } | Select-Object -First 1
-    if ($null -eq $asset) {
-        throw "Release asset not found: $pattern"
-    }
-    $destinationDirectory = if ($localizedFiles -contains $fileName) {
-        $helpDirectory
-    } else {
-        $moduleDirectory
-    }
-    $destination = Join-Path $destinationDirectory $fileName
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $destination -UseBasicParsing
-}
-
-Import-Module (Join-Path $moduleDirectory 'Netsuke.psd1') -Force
+$env:ORTHOHELP_BIN_DIR = Join-Path $env:ProgramFiles 'netsuke'
+Import-Module (Join-Path $env:ORTHOHELP_BIN_DIR 'Netsuke\Netsuke.psd1') -Force
 ```
 
-The versioned directory is discoverable in later PowerShell sessions. After the
-import, inspect the external help with:
+The import registers completion and loads the external help. Inspect it with
+the following command.
 
 <!-- tested-example: guide-windows-help -->
 
