@@ -178,7 +178,7 @@ def test_package_workflow_inputs_are_optional_and_map_to_linux_action() -> None:
 
     package_step = named_step(
         job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build"),
-        "Package Linux artefacts with dependencies",
+        "Package Debian artefacts with dependencies",
     )
     assert str(package_step.get("uses", "")).startswith(PACKAGE_ACTION), (
         "Linux package step must use the shared linux-packages action"
@@ -199,7 +199,8 @@ def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> Non
     step_indices = [
         step_index_by_key(steps, "name", name)
         for name in (
-            "Package Linux artefacts with dependencies",
+            "Package Debian artefacts with dependencies",
+            "Package RPM artefacts with dependencies",
             "Prune packaging metadata",
             "Install Python 3.14 for Linux package metadata validation",
             "Validate Linux package metadata",

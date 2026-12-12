@@ -45,7 +45,8 @@ if typ.TYPE_CHECKING:
 
 PACKAGING_ACTION = "leynos/shared-actions/.github/actions/linux-packages"
 VALIDATION_ACTION = "leynos/shared-actions/.github/actions/validate-linux-packages"
-PACKAGING_STEP = "Package Linux artefacts with dependencies"
+PACKAGING_STEP = "Package Debian artefacts with dependencies"
+RPM_PACKAGING_STEP = "Package RPM artefacts with dependencies"
 SANDBOX_STEP = "Prepare Linux package validation sandbox"
 DEB_IMAGE_STEP = "Build Debian validation image"
 RPM_IMAGE_STEP = "Build RPM validation image"
@@ -59,6 +60,7 @@ UPLOAD_STEP = "Upload Linux artefacts"
 #: sandbox exists, the validator installs them, and only then may they upload.
 GATE_ORDER = (
     PACKAGING_STEP,
+    RPM_PACKAGING_STEP,
     SANDBOX_STEP,
     DEB_IMAGE_STEP,
     RPM_IMAGE_STEP,
@@ -75,6 +77,8 @@ CROSS_ARCH_ONLY = (
 )
 #: Every step this gate adds, with the condition that keeps it unskippable.
 GATE_CONDITIONS = {
+    PACKAGING_STEP: LINUX_ONLY,
+    RPM_PACKAGING_STEP: LINUX_ONLY,
     SANDBOX_STEP: LINUX_ONLY,
     DEB_IMAGE_STEP: LINUX_ONLY,
     RPM_IMAGE_STEP: LINUX_ONLY,
@@ -84,7 +88,7 @@ GATE_CONDITIONS = {
     EMULATION_STEP: CROSS_ARCH_ONLY,
 }
 #: The steps this issue adds, each of which must be Linux-only and unskippable.
-NEW_GATE_STEPS = GATE_ORDER[1:-1]
+NEW_GATE_STEPS = GATE_ORDER[:-1]
 
 MAN_PAGE_PATH = "/usr/share/man/man1/netsuke.1.gz"
 
@@ -170,7 +174,10 @@ def test_validation_installs_the_packages_the_lane_built(
     the two, so each must be handed the normalised spelling for its own
     format.
     """
-    packaging = _inputs(PACKAGING_STEP)
+    packaging = _inputs(
+        PACKAGING_STEP if package_format == "deb" else RPM_PACKAGING_STEP
+    )
+    assert packaging["formats"] == package_format, "Build each format separately"
     validation = _inputs(step_name)
     assert validation["formats"] == package_format, (
         f"{step_name!r} must validate only the {package_format} package, got "

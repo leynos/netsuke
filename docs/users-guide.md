@@ -329,13 +329,13 @@ resolves to, rather than a tag or a branch name.
 
 Installer packages do not have checksum sidecars in v0.1.0-beta4.
 
-For v0.1.0, the Debian and RPM packages install Bash, Zsh, and Fish scripts
-under `/usr/share`, in `bash-completion/completions/netsuke`,
-`zsh/vendor-completions/_netsuke`, and
-`fish/vendor_completions.d/netsuke.fish`. The macOS package uses
-`/usr/local/share` and `zsh/site-functions/_netsuke` for Zsh. Start a new shell
-with its completion system enabled. Discovery depends on the shell searching
-the package prefix.
+For v0.1.0, Debian and RPM packages install Bash and Fish scripts under
+`/usr/share` in `bash-completion/completions/netsuke` and
+`fish/vendor_completions.d/netsuke.fish`. Debian installs
+`zsh/vendor-completions/_netsuke` under that prefix. RPM packages use
+`zsh/site-functions/_netsuke`. The macOS package uses the RPM layout under
+`/usr/local/share`. Start a new shell with its completion system enabled.
+Discovery depends on the shell searching the package prefix.
 
 For `cargo binstall` users, the installer selects the executable. Download the
 matching target's `.tar.gz` release archive and verify its `.sha256` sidecar
@@ -490,7 +490,8 @@ session, or add these lines to your profile. The generated wrapper uses
 <!-- tested-example: guide-windows-help-install -->
 
 ```powershell
-$env:ORTHOHELP_BIN_DIR = Join-Path $env:ProgramFiles 'netsuke'
+$programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+$env:ORTHOHELP_BIN_DIR = Join-Path $programFiles 'netsuke'
 Import-Module (Join-Path $env:ORTHOHELP_BIN_DIR 'Netsuke\Netsuke.psd1') -Force
 ```
 

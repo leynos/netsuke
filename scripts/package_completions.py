@@ -1,4 +1,9 @@
-"""Assemble the declared binstall payload before producer provenance is recorded."""
+"""Bundle the Netsuke executable and five staged shell completion scripts.
+
+Users who install through binstall can extract matching scripts from the archive.
+The build-and-package workflow calls this script for each target. It replaces
+the SHA-256 sidecar before the producer records the final archive and digest.
+"""
 
 import hashlib
 import sys

@@ -8234,13 +8234,15 @@ staging supplies the binary and the five files to
 inputs and replaces its SHA-256 sidecar before producer provenance is recorded.
 The release declaration still names the archive and checksum. Linux and macOS
 consume the staged Bash, Zsh, and Fish files through `additional-files`. Linux
-destinations are absolute. macOS destinations are relative to `/usr/local`. WiX
-reads `NETSUKE_STAGE` for the module, localized help, and PowerShell
-completion. The module loads the completion script after the generator
-registers its placeholder. The MSI preparation step removes prerelease and
-build suffixes from the generated `ModuleVersion` because PowerShell parses it
-as a numeric `System.Version`. It validates the manifest before staging. The
-Cargo version and MSI release rank remain unchanged.
+destinations are absolute. Separate Debian and RPM packaging calls place Zsh
+completion in the respective `vendor-completions` and `site-functions` search
+directories. macOS destinations are relative to `/usr/local`. WiX reads
+`NETSUKE_STAGE` for the module, localized help, and PowerShell completion. The
+module loads the completion script after the generator registers its
+placeholder. The MSI preparation step removes prerelease and build suffixes
+from the generated `ModuleVersion` because PowerShell parses it as a numeric
+`System.Version`. It validates the manifest before staging. The Cargo version
+and MSI release rank remain unchanged.
 
 Keep `[package.metadata.ortho_config]` in `Cargo.toml` aligned with the CLI
 when adding, renaming, or removing user-facing options. Changes to CLI

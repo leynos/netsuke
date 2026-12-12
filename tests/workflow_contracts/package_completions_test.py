@@ -1,7 +1,14 @@
-"""Exercise the delivery routes for staged completions and Windows help."""
+"""Exercise the delivery routes for staged completions and Windows help.
+
+Read build-and-package.yml for Debian, RPM and macOS destinations and run
+the Windows preparation step against a prerelease module. Check Package.wxs
+for the MSI layout and run package_completions.py on standalone archives.
+"""
 
 import hashlib
 import runpy
+import shutil
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - execute the workflow step.
 import tarfile
 import tomllib
 import typing as typ
@@ -34,9 +41,15 @@ STAGING = tomllib.loads(
     [
         (
             "linux-packages",
-            "Package Linux artefacts with dependencies",
+            "Package Debian artefacts with dependencies",
             "/usr/",
             "vendor-completions",
+        ),
+        (
+            "linux-packages",
+            "Package RPM artefacts with dependencies",
+            "/usr/",
+            "site-functions",
         ),
         ("macos-package", "Build macOS installer package", "", "site-functions"),
     ],
@@ -64,6 +77,36 @@ def test_native_packages(action: str, step: str, prefix: str, zsh: str) -> None:
         assert destination in GUIDE, f"Guide omits {destination}"
 
 
+def _check_module_layout(root: ElementTree.Element) -> None:
+    """Follow the installed directories from native Program Files to localized help."""
+    install = root.find(
+        ".//{*}StandardDirectory[@Id='ProgramFiles6432Folder']/"
+        "{*}Directory[@Id='INSTALLFOLDER']"
+    )
+    assert install is not None, "Install the MSI under native Program Files"
+    assert install.get("Name") == "$(env.PRODUCT_NAME)", "Use the packaged product name"
+    module = install.find("{*}Directory[@Id='ModuleFolder']")
+    assert module is not None, "Place the module directly under the install directory"
+    assert module.get("Name") == "Netsuke", "Match the documented module directory"
+    assert rf"'{module.get('Name')}\Netsuke.psd1'" in GUIDE, (
+        "Guide must import this module"
+    )
+    help_dir = module.find("{*}Directory[@Id='HelpFolder']")
+    assert help_dir is not None, "Place localized help inside the module"
+    assert help_dir.get("Name") == "en-US", "Use the generated locale directory"
+
+
+def test_reject_renamed_module_directory() -> None:
+    """Show that unchanged component IDs cannot hide a broken import path."""
+    root = ElementTree.parse(REPO_ROOT / "installer/Package.wxs")  # ruff: ignore[suspicious-xml-element-tree-usage] - fixed repository input.
+    _check_module_layout(root.getroot())
+    module = root.find(".//{*}Directory[@Id='ModuleFolder']")
+    assert module is not None, "Mutation needs the shipped module directory"
+    module.set("Name", "Moved")
+    with pytest.raises(AssertionError, match="documented module directory"):
+        _check_module_layout(root.getroot())
+
+
 def test_windows_module() -> None:
     """Resolve the installed module and help from the linked WiX component group."""
     package = named_step(STEPS, "Build Windows installer package")
@@ -79,6 +122,7 @@ def test_windows_module() -> None:
         "The release must build the repository WiX source"
     )
     root = ElementTree.parse(REPO_ROOT / "installer/Package.wxs")  # ruff: ignore[suspicious-xml-element-tree-usage] - fixed repository input.
+    _check_module_layout(root.getroot())
     group = root.find(".//{*}Feature/{*}ComponentGroupRef")
     assert group is not None, "The installer feature must reference its component group"
     components = root.findall(
@@ -124,9 +168,12 @@ def test_windows_module() -> None:
     )
 
 
-@pytest.mark.parametrize("binary", ["netsuke", "netsuke.exe"])
-def test_standalone_archive(tmp_path: Path, binary: str) -> None:
-    """Check final member bytes, sidecar, and refusal of missing Elvish input."""
+@pytest.mark.parametrize(
+    ("binary", "defect"),
+    [("netsuke", "missing"), ("netsuke.exe", "empty"), ("netsuke", "symlink")],
+)
+def test_standalone_archive(tmp_path: Path, binary: str, defect: str) -> None:
+    """Check final member bytes, sidecar, and refusal of invalid Elvish input."""
     step = named_step(STEPS, "Include shell completions in the standalone archive")
     assert STEPS.index(named_step(STEPS, "Stage artefacts")) < STEPS.index(step), (
         "Archive assembly requires staged inputs"
@@ -171,6 +218,55 @@ def test_standalone_archive(tmp_path: Path, binary: str) -> None:
         archive.with_suffix(".gz.sha256").read_bytes()
         == f"{digest}  {archive.name}\n".encode()
     ), "Checksum must describe the final archive"
-    (tmp_path / "completions/elvish/netsuke.elv").unlink()
+    elvish = tmp_path / "completions/elvish/netsuke.elv"
+    elvish.unlink()
+    match defect:
+        case "empty":
+            elvish.touch()
+        case "symlink":
+            elvish.symlink_to(tmp_path / binary)
+        case "missing":
+            pass
+        case _:
+            pytest.fail(f"Unknown archive defect: {defect}")
     with pytest.raises(ValueError, match=r"netsuke\.elv"):
         assemble(archive, tmp_path / binary)
+
+
+def test_prepare_prerelease_module(tmp_path: Path) -> None:
+    """Import a prepared module and require its sibling script to run on import."""
+    pwsh = shutil.which("pwsh")
+    if not pwsh:
+        pytest.skip("PowerShell is required to exercise the Windows preparation step")
+    step = named_step(STEPS, "Prepare the PowerShell module for the MSI")
+    module = tmp_path / "target/orthohelp/fixture/release/powershell/Netsuke"
+    module.mkdir(parents=True)
+    (module / "Netsuke.psd1").write_text(
+        "@{\n  RootModule = 'Netsuke.psm1'\n  ModuleVersion = '0.2.0-beta.1'\n}\n",
+        encoding="utf-8",
+    )
+    (module / "Netsuke.psm1").write_text("# Generated placeholder\n", encoding="utf-8")
+    (module / "_netsuke.ps1").write_text(
+        "$global:completionLoaded = $true", encoding="utf-8"
+    )
+    probe = tmp_path / "probe.ps1"
+    probe.write_text(
+        "$ErrorActionPreference = 'Stop'\nSet-Location $PSScriptRoot\n"
+        "$env:TARGET = 'fixture'\n"
+        f"{step['run']}\n"
+        "$loaded = Import-Module ./target/orthohelp/fixture/release/powershell/"
+        "Netsuke/Netsuke.psd1 -PassThru\n"
+        "if ($loaded.Version -ne [version]'0.2.0') { throw 'Wrong module version' }\n"
+        "if (!$global:completionLoaded) { throw 'Completion did not load' }\n"
+        "Write-Output 'Module imported'\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - repository fixture.
+        [pwsh, "-NoProfile", "-NonInteractive", "-File", str(probe)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, f"Module preparation failed: {result.stderr}"
+    assert "Module imported" in result.stdout, "PowerShell did not complete the probe"

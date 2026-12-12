@@ -177,7 +177,8 @@ fn assert_windows_help_examples() -> Result<()> {
     windows_help_install.ensure_all(&[RequiredProse {
         expectation: "Windows help setup should import the MSI module",
         fragments: &[
-            "$env:ORTHOHELP_BIN_DIR = Join-Path $env:ProgramFiles 'netsuke'",
+            "$programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }",
+            "$env:ORTHOHELP_BIN_DIR = Join-Path $programFiles 'netsuke'",
             r"Import-Module (Join-Path $env:ORTHOHELP_BIN_DIR 'Netsuke\Netsuke.psd1')",
         ],
     }])?;
