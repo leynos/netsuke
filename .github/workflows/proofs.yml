@@ -62,7 +62,7 @@ jobs:
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
       - name: Install Verus and Z3
         id: prover
-        uses: leynos/shared-actions/.github/actions/install-prover-tools@88ac795de687eda016db24983f87a25d6db49fdb
+        uses: leynos/shared-actions/.github/actions/install-prover-tools@fe57299d77b1d02ebc0f7fff1bed76919c1b9a9f
         with:
           tools: verus
           runner-image: ubuntu2404
