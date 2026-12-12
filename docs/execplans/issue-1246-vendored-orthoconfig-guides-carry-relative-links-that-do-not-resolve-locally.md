@@ -367,6 +367,18 @@ same upstream text with its own links rewritten.
   determinism and the committed-copy check already cover it. `make lint-python`,
   `make test-ci-scripts` (347 passed), `make check-fmt`,
   `make check-ortho-config-guides`, and `make typecheck-python` pass.
+- [x] (2026-12-12 22:49Z) CodeRabbit's chat replies confirmed four of the six
+  repairs but kept two open: four-space content inside a newly opened block
+  quote is indented code even when the previous block was a paragraph, and a
+  fence inside a comment (or a comment opener inside a fence) crossed the other
+  construct's boundary. The scanner now tracks `in_comment` alongside the open
+  fence: comment lines are masked and skipped, a fence cannot open inside a
+  comment, and a comment opener inside a fence stays literal.
+  `_opens_indented_code` treats a deeper container as fresh, so the quoted code
+  block is hidden. Regressions cover all three cases in the rewrite and oracle
+  suites, and three calibrated renderer cases pin them. `make lint-python`,
+  `make test-ci-scripts` (354 passed), `make typecheck-python`,
+  `make check-fmt`, and `make check-ortho-config-guides` pass.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

@@ -9,7 +9,6 @@ which owns paragraph wrapping, so this module never guesses at line breaks.
 import dataclasses
 import re
 
-from ortho_config_guide_code_span_masking import mask_comments_lines
 from ortho_config_guide_code_spans import scan_lines
 from ortho_config_guide_model import (
     Guide,
@@ -44,7 +43,6 @@ class _DocumentState:
 
     lines: list[str]
     masked: list[str]
-    comments: list[str]
     code: list[bool]
     changed: set[int]
 
@@ -178,7 +176,6 @@ def rewrite_links(
     state = _DocumentState(
         lines=lines,
         masked=masked,
-        comments=mask_comments_lines(line_texts),
         code=code,
         changed=set(),
     )
@@ -197,14 +194,6 @@ def _rewrite_document(
     return frozenset(state.changed)
 
 
-def _merge_masks(span_mask: str, comment_mask: str) -> str:
-    """Blank every position masked by either scanner."""
-    return "".join(
-        " " if left == " " or right == " " else left
-        for left, right in zip(span_mask, comment_mask, strict=True)
-    )
-
-
 def _rewrite_index(
     state: _DocumentState,
     index: int,
@@ -213,7 +202,7 @@ def _rewrite_index(
 ) -> None:
     """Rewrite one prose line in place when a destination changed."""
     line = state.lines[index].rstrip("\n")
-    masked = _merge_masks(state.masked[index], state.comments[index])
+    masked = state.masked[index]
     rewritten = _rewrite_line(line, index + 1, context, masked)
     if rewritten == line:
         return

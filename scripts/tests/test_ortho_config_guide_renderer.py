@@ -78,6 +78,21 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("developers-guide.md",),
     ),
     (
+        "quoted-indented-code",
+        "paragraph\n>     [x](mystery.md)\n",
+        (),
+    ),
+    (
+        "fence-inside-comment",
+        "<!--\n```\n[x](mystery.md)\n-->\n[dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "comment-opener-in-fence",
+        "~~~\n<!--\n~~~\n[dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
         "outer-heading-nested-list-known",
         (
             "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"

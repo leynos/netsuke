@@ -182,41 +182,33 @@ def test_escaped_backtick_does_not_hide_an_unknown_destination() -> None:
         rewrite_links(text, guide, manifest)
 
 
-def test_escaped_first_backtick_leaves_the_rest_as_an_opener() -> None:
+@pytest.mark.parametrize(
+    "destination",
+    ["developers-guide.md", "mystery.md"],
+    ids=["known", "unknown"],
+)
+def test_escaped_first_backtick_leaves_the_rest_as_an_opener(
+    destination: str,
+) -> None:
     """A link inside a span opened by the second backtick is preserved."""
     manifest = load_manifest(REPO_ROOT)
     guide = manifest.guides[0]
-    text = "Example \\``[dev](developers-guide.md)` end.\n"
+    text = f"Example \\``[link]({destination})` end.\n"
     rewritten, changed = rewrite_links(text, guide, manifest)
     assert rewritten == text, "the code span was rewritten"
     assert not changed, "the code line was marked as changed"
 
 
-def test_escaped_first_backtick_hides_an_unknown_destination() -> None:
-    """An unknown link inside the span is not diagnosed."""
-    manifest = load_manifest(REPO_ROOT)
-    guide = manifest.guides[0]
-    text = "Example \\``[x](mystery.md)` end.\n"
-    rewritten, changed = rewrite_links(text, guide, manifest)
-    assert rewritten == text, "the code span was rewritten"
-    assert not changed, "the code line was marked as changed"
-
-
-def test_code_span_with_escaped_closer_hides_known_destination() -> None:
+@pytest.mark.parametrize(
+    "destination",
+    ["developers-guide.md", "mystery.md"],
+    ids=["known", "unknown"],
+)
+def test_code_span_with_escaped_closer_hides_the_link(destination: str) -> None:
     """A backslash before the closing run does not reopen the span."""
     manifest = load_manifest(REPO_ROOT)
     guide = manifest.guides[0]
-    text = "Example `[dev](developers-guide.md)\\` end.\n"
-    rewritten, changed = rewrite_links(text, guide, manifest)
-    assert rewritten == text, "the code span was rewritten"
-    assert not changed, "the code line was marked as changed"
-
-
-def test_code_span_with_escaped_closer_hides_unknown_destination() -> None:
-    """A link inside a span with an escaped closer is not diagnosed."""
-    manifest = load_manifest(REPO_ROOT)
-    guide = manifest.guides[0]
-    text = "Example `[x](mystery.md)\\` end.\n"
+    text = f"Example `[link]({destination})\\` end.\n"
     rewritten, changed = rewrite_links(text, guide, manifest)
     assert rewritten == text, "the code span was rewritten"
     assert not changed, "the code line was marked as changed"
@@ -294,6 +286,32 @@ def test_same_line_comment_leaves_surrounding_prose() -> None:
         "the prose link was hidden by the comment"
     )
     assert changed == {0}, "the prose line should change"
+
+
+@pytest.mark.parametrize(
+    ("text", "changed_line"),
+    [
+        ("paragraph\n>     [x](mystery.md)\n", None),
+        ("<!--\n```\n[x](mystery.md)\n-->\n[dev](developers-guide.md)\n", 4),
+        ("~~~\n<!--\n~~~\n[dev](developers-guide.md)\n", 3),
+    ],
+    ids=["quoted-indented-code", "fence-inside-comment", "comment-in-fence"],
+)
+def test_comment_and_fence_boundaries_do_not_cross(
+    text: str, changed_line: int | None
+) -> None:
+    """A comment and a fence never mask or open across each other's boundary."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    if changed_line is None:
+        assert rewritten == text, "the quoted indented code was rewritten"
+        assert not changed, "a quoted indented code line was marked as changed"
+    else:
+        assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
+            "a link after the boundary was hidden"
+        )
+        assert changed == {changed_line}, "an unexpected line changed"
 
 
 def test_code_span_with_inner_backticks_is_preserved() -> None:

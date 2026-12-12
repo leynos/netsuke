@@ -361,22 +361,23 @@ def test_anchor_scanner_ignores_quoted_fences() -> None:
     assert anchors(text) == set(), "a quoted fence heading was anchored"
 
 
-def test_link_scanner_handles_an_escaped_first_backtick() -> None:
-    """A link inside a span opened by the second backtick is hidden."""
-    text = "Example \\``[guide](./users-guide.md)` end.\n"
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Example \\``[guide](./users-guide.md)` end.\n",
+        "Example `[guide](./users-guide.md)\\` end.\n",
+        "``[guide](./users-guide.md) ` literal``\n",
+    ],
+)
+def test_link_scanner_ignores_code_spans(text: str) -> None:
+    """A link inside a code span is never a destination."""
     assert link_targets(text) == [], "a code-span link was scanned"
 
 
-def test_link_scanner_honours_a_span_with_an_escaped_closer() -> None:
-    """A link inside a span whose closer follows a backslash is hidden."""
-    text = "Example `[guide](./users-guide.md)\\` end.\n"
-    assert link_targets(text) == [], "a code-span link was scanned"
-
-
-def test_link_scanner_ignores_code_spans_with_inner_backticks() -> None:
-    """A multi-backtick code span hides the link inside it."""
-    text = "``[guide](./users-guide.md) ` literal``\n"
-    assert link_targets(text) == [], "a link inside a code span was scanned"
+def test_anchor_collector_ignores_quoted_fences() -> None:
+    """A heading inside a quoted fence is not an anchor."""
+    text = "> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n"
+    assert anchors(text) == set(), "a quoted fence heading was anchored"
 
 
 def test_anchor_collector_ignores_fenced_code() -> None:

@@ -135,7 +135,7 @@ def _close_comment(characters: list[str], line: str, index: int) -> int:
     return end + 3
 
 
-def _mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
+def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
     """Blank every comment part on one line and report an open comment."""
     characters = list(line)
     index = 0
@@ -170,7 +170,7 @@ def mask_comments_lines(lines: list[str]) -> list[str]:
     masked: list[str] = []
     in_comment = False
     for line in lines:
-        masked_line, in_comment = _mask_comment_line(line, in_comment=in_comment)
+        masked_line, in_comment = mask_comment_line(line, in_comment=in_comment)
         masked.append(masked_line)
     return masked
 

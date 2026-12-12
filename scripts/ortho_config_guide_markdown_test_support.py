@@ -21,14 +21,6 @@ REFERENCE_PATTERN = re.compile(
 )
 
 
-def merge_masks(span_mask: str, comment_mask: str) -> str:
-    """Blank every position masked by either scanner."""
-    return "".join(
-        " " if left == " " or right == " " else left
-        for left, right in zip(span_mask, comment_mask, strict=True)
-    )
-
-
 def _line_targets(line: str) -> list[str]:
     """Return the inline and reference destinations on one masked line."""
     targets = [
@@ -45,12 +37,11 @@ def link_targets(text: str) -> list[str]:
     """Return inline and reference destinations outside fenced code."""
     lines = text.splitlines()
     masked, code = scan_lines(lines)
-    comments = mask_comments_lines(lines)
     targets: list[str] = []
-    for masked_line, comment_line, is_code in zip(masked, comments, code, strict=True):
+    for masked_line, is_code in zip(masked, code, strict=True):
         if is_code:
             continue
-        targets.extend(_line_targets(merge_masks(masked_line, comment_line)))
+        targets.extend(_line_targets(masked_line))
     return [target.strip("<>") for target in targets]
 
 
@@ -76,8 +67,8 @@ def anchors(text: str) -> set[str]:
     lines = text.splitlines()
     _masked, code = scan_lines(lines)
     comments = mask_comments_lines(lines)
-    for line, comment_line, is_code in zip(lines, comments, code, strict=True):
-        anchor = None if is_code else _heading_anchor(merge_masks(line, comment_line))
+    for comment_line, is_code in zip(comments, code, strict=True):
+        anchor = None if is_code else _heading_anchor(comment_line)
         if anchor is None:
             continue
         seen = counts.get(anchor, 0)
