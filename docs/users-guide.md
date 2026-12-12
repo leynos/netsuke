@@ -3006,9 +3006,57 @@ marker. Control characters appear as escape sequences, and a long value is cut
 only between complete characters and complete escape sequences. The cap applies
 to each previewed value, not to the whole diagnostic.
 
-Loading a definition never runs the program it names. Named-command execution
-is a later task; this release only validates and composes the definitions an
-operator declares.
+#### How a configured shell is found
+
+Netsuke resolves a shell name to one executable before a structured command
+would run it.
+
+Resolution reads the operator's `PATH`, and on Windows `PATHEXT`, once from the
+process environment. A command's `env` overlay, a manifest value, or a rendered
+template cannot supply or change either one, and the current directory and the
+workspace are never searched.
+
+`PATH` is split on the host's separator. A component is skipped, never
+repaired, when it is empty, not absolute, not valid Unicode, contains a NUL, or
+— on Windows — contains a double quote or names the `\\.\` or `\\?` namespace.
+The remaining directories keep their order, and a skipped component is never
+resolved against the current directory. When nothing is found, the diagnostic
+reports how many entries were skipped and at most three of their positions and
+kinds. An unset `PATH` is an unavailable shell rather than an empty search.
+
+An absolute directory that the operator's `PATH` lists is trusted policy, even
+when it lies inside a repository, as `npm run`, virtual environments, and
+direnv can arrange. It is searched because the operator put it there; Netsuke
+does not second-guess the value it was given.
+
+On Windows, a bare executable is tried with each `PATHEXT` extension in order
+inside each directory, and the first regular executable wins. An unset
+`PATHEXT` uses the fixed
+`.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC` list. A present value
+must be non-empty, and every entry must match `\.?[A-Za-z0-9]+` after trimming
+spaces and tabs; a malformed value is rejected, never skipped and never
+replaced with the default. Extensions are lower-cased, dot-prefixed, and
+de-duplicated in first-seen order. A name whose last `.` is neither its first
+nor its last character already carries an extension and receives no suffix, so
+a definition for `python3.12` is looked up as written.
+
+On Windows a bare name is also refused when it cannot be resolved safely: it
+contains a control character or any of `<>:"|?*`, ends in a dot or a space, or
+has a reserved stem such as `CON` or `COM1`. One such definition disables only
+itself; `shell: true` is unaffected.
+
+The `powershell` built-in, and therefore `shell: true` on Windows, is not
+searched for at all. It binds the Windows PowerShell engine beneath the system
+directory that the Known Folder API reports, and reads neither `PATH` nor
+`PATHEXT`, so a copy in the workspace cannot displace it.
+
+`bash` on Windows is searched like any other bare name and can resolve to the
+Windows Subsystem for Linux launcher in `System32`. Use an absolute Windows
+path, or `pwsh`, when that route is not wanted.
+
+A resolved shell is a value: no command uses a named shell yet, named-command
+execution remains a later task, and loading a definition never runs the program
+it names.
 
 ## Control output and accessibility
 

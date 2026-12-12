@@ -375,3 +375,160 @@ generator, so the `RecipeShell` contract stays independent of the filesystem
 and of the runner. The binding contract itself, including
 `InterpreterExecutable` and `NinjaGenError::InterpreterBindingRequired`,
 remains in `src/recipe_shell/mod.rs`.
+
+## Addendum — 2026-11-30: Skip inadmissible `PATH` components and bind Windows PowerShell to its trusted location
+
+The maintainer settled two questions that the planning of roadmap task 11.2.3
+raised against the decision above. Both narrow what a shell may resolve to; the
+selection contract, the registry, the fixed arguments, and the `true` mapping
+are unchanged.
+
+### Inadmissible `PATH` components are skipped, never searched
+
+The resolution contract above rejects the whole search when any trusted `PATH`
+component is empty or not absolute. Such components are ordinary on real hosts:
+the .NET SDK installs a literal `~/.dotnet/tools` entry on macOS, and a stray
+`;` produces an empty entry on Windows. Under that rule one such entry made
+every searched shell unavailable, including every configured bare name.
+
+The resolver now skips an inadmissible component instead. A component is
+inadmissible when it is empty, not absolute for the host family, not valid
+Unicode, contains NUL, contains `"` on Windows, or names a Windows device or
+verbatim namespace (`\\.\` or `\\?\`). A skipped component is never converted
+against the current directory, never passed to the executable probe, and never
+replaced by another directory. The remaining components keep their order. The
+resolver records the index and kind of each skipped component, and reports them
+when no executable is found, so the omission stays visible. A `PATH` with no
+admissible component makes a searched shell unavailable.
+
+This keeps the authority boundary: an executable is still found only inside a
+directory that the operator's `PATH` lists as an absolute path. It gives up
+only the fail-closed signal for a malformed entry. The trusted-environment
+misconfiguration outcome no longer applies to `PATH`.
+
+`PATHEXT` stays strict. An empty value, a value that is not valid Unicode or
+contains NUL, and an empty or malformed entry are still rejected, with the
+variable and a bounded entry index, before any executable is probed.
+
+### Windows PowerShell is located through the Known Folder API
+
+Table 1 above resolves the `powershell` built-in, and therefore `true` on
+Windows, by searching `PATH` for `powershell.exe`.
+[ADR-0071](adr-0071-bind-windows-recipe-interpreters-to-trusted-absolute-paths.md),
+accepted later for legacy recipes, rejected exactly that route because the
+first match may be a workspace-controlled decoy. Tools such as `npm run` and
+Python virtual environments put absolute directories inside the repository at
+the front of `PATH`, so the two decisions could select different files in one
+build.
+
+The `powershell` built-in now uses the trusted locator in
+`src/power_shell_location/mod.rs`, which constructs
+`<System>\WindowsPowerShell\v1.0\powershell.exe` from the Known Folder API and
+accepts only a regular file that is not a reparse point. Resolving it reads
+neither `PATH` nor `PATHEXT`. An unavailable, non-UTF-8, or relative system
+directory, a missing file, or a file that is not a regular non-reparse file is
+an unavailable outcome. `bash` and `pwsh` keep the `PATH` route of Table 1.
+
+The amended row of Table 1 is:
+
+| Name         | Supported hosts | Executable       | Resolution                                        | Fixed arguments                                        |
+| ------------ | --------------- | ---------------- | ------------------------------------------------- | ------------------------------------------------------ |
+| `powershell` | Windows         | `powershell.exe` | Trusted system location from the Known Folder API | `-NoLogo`, `-NoProfile`, `-NonInteractive`, `-Command` |
+
+_Table 2: The `powershell` row of Table 1 as amended on 2026-11-30._
+
+The ExecPlan for roadmap task 11.2.3 implements both changes.
+
+## Addendum — 2026-12-03: Resolution detail settled by roadmap task 11.2.3
+
+Roadmap task 11.2.3 implemented the resolver this record specifies. The
+maintainer decisions of 2026-11-30 are above; this addendum records the
+remaining detail the implementation had to settle, so a future change can see
+which choices were deliberate. None of it changes the selection contract, the
+registry, or the fixed arguments.
+
+### Splitting and admitting `PATH`
+
+The trusted `PATH` value is split on the host family's separator byte using the
+operating system string's encoded bytes, and each component is decoded as UTF-8
+separately. A component that is not valid UTF-8 is skipped with its index, so
+one misencoded entry cannot hide the rest of the search and the report names
+the exact position. The production `std::env::split_paths` helper is not used:
+it applies only the build host's rules and silently removes quotes on Windows.
+
+A component is skipped when it is not valid Unicode, contains NUL, is empty,
+contains a double quote on Windows, names the `\\.\` or `\\?` device or
+verbatim namespace in any slash spelling on Windows, or is not absolute for the
+host family. The order of those tests is the order in which the reason is
+reported. An unset `PATH` is a distinct unavailable outcome: it has no
+component to classify and no default search path is assumed. A present but
+empty value is one empty component.
+
+### `PATHEXT` grammar
+
+An unset value is the fixed eleven-entry default. A present value must be valid
+Unicode, NUL-free, and non-empty. Entries are split on `;`; each is trimmed of
+ASCII space and tab only, must be non-empty, must match `\.?[A-Za-z0-9]+` after
+that trim, and is then lower-cased and given one leading dot. Normalized
+duplicates are removed in first-occurrence order. Any violation is a typed
+trusted-environment fault naming the variable and a zero-based entry index;
+nothing is skipped and the default never substitutes for a malformed value.
+
+On Windows the value is validated for every bare name before any inspection,
+including a name that already carries an extension, because the contract is
+stated without that exception.
+
+### Already extended names and unsafe Windows names
+
+A Windows bare name is already extended when its last `.` is neither its first
+nor its last character; that rule is textual and independent of the build host,
+so `python3.12` receives no suffix while `.dash` and a trailing-dot name do.
+The last of those is refused by the unsafe-name rule below.
+
+A final component that cannot be resolved safely is an unavailable outcome,
+reported after the environment checks a search needs and before any inspection.
+On Windows a name is unsafe when it contains a control character or any of
+`<>:"|?*`, ends in a dot or a space, or has a reserved stem: the text before
+its first `.`, with trailing spaces removed, equal to `CON`, `PRN`, `AUX`,
+`NUL`, `CONIN$`, `CONOUT$`, or `COM` or `LPT` followed by `0`–`9`, `¹`, `²`, or
+`³`, ignoring ASCII case. The rule applies to a bare name and to the final
+component of an absolute executable, whose prefix must also satisfy the
+namespace rule above; it does not reject an entry at configuration time, so one
+unsafe definition disables only itself and never the platform default.
+
+### Inspection
+
+Inspection follows symbolic links and accepts a reparse point the operating
+system reports as a regular file, and returns the path it inspected rather than
+its canonical form. `/bin/sh` is commonly a link, and several shells change
+behaviour with the name they are invoked by. A candidate is an executable when
+it is a regular file with an execute bit on Unix-like hosts; a missing or
+non-directory candidate continues the search; an unusable candidate continues
+it too, with the first such entry remembered and reported if nothing is found.
+Any other inspection error stops the search with the error retained.
+
+The Windows PowerShell built-in is bound to its trusted system location and
+reads neither `PATH` nor `PATHEXT`; every failure of that locator is an
+unavailable outcome that names the expected path where one exists.
+
+### Residual risks
+
+- The resolver authenticates a lexical location, not the file's contents. The
+  file may be replaced between resolution and launch; this task launches
+  nothing, and launch-time obligations are recorded for roadmap task 11.3.1.
+- File creation, execute-bit readability, and reparse-point interpretation are
+  properties of the host at inspection time. Concurrent change is outside the
+  guarantee.
+- A `PATH` directory reached over a network may be slow and no deadline bounds
+  one blocking metadata call; the resolver inspects at most one candidate per
+  directory on Unix-like hosts and one per directory and extension on Windows.
+- An unreachable Windows share is reported by the standard library as absent,
+  so a later directory can win silently; a drive that is not ready, and a name
+  the file system rejects, stop the search instead.
+- `bash` on Windows can resolve to the Windows Subsystem for Linux launcher in
+  `System32`; the fixed order is deliberate and roadmap task 11.3.1 must print
+  the resolved executable when a launch fails.
+- A 32-bit process reads a redirected system directory, so the locator binds
+  the path that process sees, as ADR-0071 records.
+
+The `powershell` row of Table 1 as amended on 2026-11-30 stands unchanged.

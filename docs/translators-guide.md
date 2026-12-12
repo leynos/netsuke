@@ -144,18 +144,19 @@ Netsuke uses hierarchical dot-notation for message keys, organized by domain.
 
 Table 3: Message key domains and their purposes
 
-| Domain             | Purpose                            | Example                       |
-| ------------------ | ---------------------------------- | ----------------------------- |
-| `cli.*`            | CLI help text and validation       | `cli.flag.file.help`          |
-| `clap-error-*`     | Command-line parser errors         | `clap-error-missing-argument` |
-| `runner.*`         | Manifest loading and I/O           | `runner.manifest.not_found`   |
-| `manifest.*`       | YAML parse and template errors     | `manifest.yaml.parse`         |
-| `ir.*`             | Intermediate representation errors | `ir.rule_not_found`           |
-| `ninja_gen.*`      | Ninja file generation              | `ninja_gen.missing_action`    |
-| `stdlib.*`         | Standard library helpers           | `stdlib.fetch.url_invalid`    |
-| `host_pattern.*`   | Network host validation            | `host_pattern.empty`          |
-| `network_policy.*` | Network access control             | `network_policy.host.blocked` |
-| `example.*`        | Translator examples                | `example.files_processed`     |
+| Domain              | Purpose                              | Example                       |
+| ------------------- | ------------------------------------ | ----------------------------- |
+| `cli.*`             | CLI help text and validation         | `cli.flag.file.help`          |
+| `clap-error-*`      | Command-line parser errors           | `clap-error-missing-argument` |
+| `runner.*`          | Manifest loading and I/O             | `runner.manifest.not_found`   |
+| `manifest.*`        | YAML parse and template errors       | `manifest.yaml.parse`         |
+| `ir.*`              | Intermediate representation errors   | `ir.rule_not_found`           |
+| `ninja_gen.*`       | Ninja file generation                | `ninja_gen.missing_action`    |
+| `stdlib.*`          | Standard library helpers             | `stdlib.fetch.url_invalid`    |
+| `host_pattern.*`    | Network host validation              | `host_pattern.empty`          |
+| `network_policy.*`  | Network access control               | `network_policy.host.blocked` |
+| `example.*`         | Translator examples                  | `example.files_processed`     |
+| `shell_selection.*` | Trusted shell resolution diagnostics | `shell_selection.unknown`     |
 
 **Naming pattern:** `domain.subdomain.specific_message`
 
@@ -163,8 +164,9 @@ The corresponding Rust constants are defined in `src/localization/keys.rs`,
 with the `netsuke check` keys in `src/localization/check_keys.rs`, the clap
 error keys in `src/localization/clap_error_keys.rs`, the manifest keys,
 including the schema-version keys, in `src/localization/manifest_keys.rs`, and
-the recipe-shell filter keys in `src/localization/shell_keys.rs`, using
-UPPER_SNAKE_CASE (e.g., `CLI_FLAG_FILE_HELP` maps to `cli.flag.file.help`).
+the recipe-shell filter keys and the trusted shell resolution diagnostics in
+`src/localization/shell_keys.rs`, using UPPER_SNAKE_CASE (e.g.,
+`CLI_FLAG_FILE_HELP` maps to `cli.flag.file.help`).
 
 ## 5. Variable usage
 

@@ -560,3 +560,37 @@ status.tool.check = Verificare
 config.discovery.dangling_link = ținta legăturii simbolice lipsește.
 config.discovery.present_without_layer = intrarea există, dar nu a furnizat niciun strat de configurare.
 config.discovery.inspection_failed = intrarea nu a putut fi inspectată.
+
+# Rezolvarea shellurilor de încredere. Tokenurile de selector sunt identificatori de diagnostic cu litere mici; proza din jurul lor este tradusă, iar substituenții conțin fragmente redate de program ale căror cuvinte interne rămân identificatori.
+shell_selection.unknown = Shellul „{ $name }” nu este nici un shell integrat, nici un shell declarat de operator.
+shell_selection.unsupported = Shellul integrat „{ $name }” nu este acceptat pe această gazdă.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] PATH-ul de încredere nu este setat, așa că shellul „{ $name }” nu poate fi rezolvat.
+    [no_admissible] Nicio intrare din PATH nu este un director absolut admisibil, așa că shellul „{ $name }” nu poate fi rezolvat. Intrări PATH omise: { $skipped }.
+    [not_on_search_path] Executabilul „{ $executable }” al shellului „{ $name }” nu se află în niciun director PATH admisibil. Intrări PATH omise: { $skipped }. Prima intrare inutilizabilă: { $first_unusable }.
+    [system_location_directory] Locația de încredere Windows PowerShell pentru shellul „{ $name }” nu este disponibilă pe această gazdă.
+    [system_location_missing] Executabilul de încredere Windows PowerShell pentru shellul „{ $name }” lipsește la { $expected }.
+    [system_location_not_regular] Calea de încredere Windows PowerShell pentru shellul „{ $name }” nu este un fișier normal: { $expected }.
+    [system_location_inspection] Calea de încredere Windows PowerShell pentru shellul „{ $name }” nu a putut fi inspectată.
+    [missing] Executabilul „{ $executable }” al shellului „{ $name }” nu există.
+    [unusable] Executabilul „{ $executable }” al shellului „{ $name }” nu poate fi executat: { $reason }.
+    [unsafe_name] Executabilul „{ $executable }” al shellului „{ $name }” nu este un nume de fișier Windows sigur.
+   *[inspection] Inspecția executabilului „{ $executable }” al shellului „{ $name }” a eșuat.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Definiția de shell de la { $key } numește „{ $name }”, care este un shell integrat.
+    [duplicate] Definiția de shell de la { $key } numește „{ $name }”, pe care o definiție anterioară îl declară deja.
+   *[spelling] Definiția de shell de la { $key } numește „{ $name }”, dar executabilul său nu este o grafie validă pe această gazdă.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Valoarea lui { $variable } nu este Unicode valid.
+    [nul] Valoarea lui { $variable } conține un caracter NUL.
+   *[empty] Valoarea lui { $variable } este goală.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Intrarea { $index } din { $variable } este goală după eliminarea spațiilor și tabulatorilor.
+   *[malformed] Intrarea { $index } din { $variable } nu este o extensie validă.
+}
+shell_selection.help.registry = Selectați un shell integrat acceptat pe această gazdă ({ $builtins }) sau declarați unul cu cheia de configurare [[shells]].
+shell_selection.help.install = Instalați programul pe care îl numește shellul sau îndreptați definiția către un executabil absolut cu cheia de configurare [[shells]].
+shell_selection.help.environment = Enumerați intrările lui { $variable }, numerotate de la zero, cu: { $command }

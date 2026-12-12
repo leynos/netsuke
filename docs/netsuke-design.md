@@ -3120,6 +3120,99 @@ tagged-scalar path, while `.inf` fails the initial generic-value parse; neither
 path accepts either value as a shell selection. These parser-specific outcomes
 are evidence for the later YAML contract review, not new coercion rules.
 
+#### Trusted shell resolution
+
+`src/trusted_shell/` turns a shell selection, the operator's definitions, and
+the host's own environment into a complete execution value or one typed
+failure. It is crate-private and has no production caller until roadmap task
+11.3.1; nothing in the manifest, IR, Ninja generator, runner, MiniJinja
+helpers, legacy recipe shells, shebang handling, or general executable
+discovery uses it.
+
+The module separates a pure domain from adapters:
+
+- Domain modules — `search_path`, `registry`, `resolver`, `resolved`, and
+  `error` — import only `std`, `camino`, `indexmap`, `thiserror`, and
+  `crate::shell_selection`.
+- Adapters — `config`, `environment`, `filesystem`, and `diagnostic` — import
+  the outside world on the domain's behalf: the CLI configuration types, the
+  `mockable::Env` seam, the sanctioned executable probe and the trusted Windows
+  PowerShell locator, and `miette` plus the localization registry.
+
+`TrustedEnvironment` owns the raw `PATH` value and, on Windows, the raw
+`PATHEXT` value, captured once. Its `Debug` implementation reports presence
+only. `SearchPath` records the admissible directories in order and every
+skipped component by index and kind; an `AdmittedDirectory` can only be built
+by admission, so confinement is structural rather than a convention.
+`ShellResolver::new` consumes the captured environment and the translated
+definitions and fails only as misconfigured; `resolve` is total over the
+selection and cannot fail for configuration reasons. `ResolvedShell` carries
+the name as an owned string, one absolute executable, and the fixed arguments,
+with read-only accessors and no serialization; the persisted form belongs to
+the action-plan codec.
+
+Resolution order is fixed. `Direct` returns immediately. `PlatformDefault`
+becomes the host default built-in. A named selection is looked up among the
+built-ins and then among the configured entries. An unsupported built-in fails
+before the environment is consulted. A bare name validates `PATHEXT` on
+Windows, admits the search path, applies the unsafe-name rule, and inspects the
+candidate grid in directory-major, extension-minor order. An absolute
+executable is inspected exactly as spelled. `powershell` calls the trusted
+locator and inspects nothing.
+
+#### Resolution model and invariants
+
+The resolution model is a grid of `kept` directories by extension columns,
+scanned row-major, with each cell mapped by an arbitrary probe to hit, miss, or
+fault. Admission is a partition of the component sequence; the search is a scan
+for the least decisive cell; a faulted extension input returns before any
+inspection. The Verus kernel `verus/trusted_shell/` proves, over unbounded
+sequence lengths:
+
+- the kept and skipped index lists partition the input, ascending, and admit
+  exactly the admissible components (`L-ADMIT-FILTER`);
+- the search reports `Found` exactly at the least decisive hit, `Faulted`
+  exactly at the least decisive fault, and `Exhausted` exactly when every cell
+  misses (`L-SEARCH-EXACT`, with `L-SEARCH-UNIQUE`);
+- the inspected trace is strictly ascending and is exactly the row-major prefix
+  up to and including the decision (`L-SEARCH-TRACE`);
+- a faulted extension input implies an empty trace, whatever the components
+  hold (`L-CLOSED`);
+- every inspected cell indexes a kept directory whose component admission
+  accepted (`L-CONFINE`);
+- an exhausted search reports the admission's own skipped list (`L-REPORT`).
+
+Property tests check admission, extension normalization, and the join against
+independent oracles, and exhaustive enumeration runs every probe assignment on
+every grid up to three by three over the shipped traversal. The `PATHEXT`
+grammar is checked by property against a regular-expression oracle rather than
+proved, and classification by an exhaustive table.
+
+The model's classifier is a parameter, so the partition proof does not restate
+the production predicate; the production predicate is pinned by tables for both
+families. `AXIOM-ENV`, `AXIOM-OSSTR`, `AXIOM-META`, `AXIOM-LOCATOR`,
+`AXIOM-PROBE`, and `AXIOM-MERGE` are the trusted boundary and are exercised by
+the adapter tests.
+
+Residual gaps: the proof covers the model, not the compiled traversal;
+correspondence beyond the enumerated bounds is sampled; the file system can
+change between inspection and launch; and launch behaviour, including the
+Windows `.exe` substitution and batch-file quoting hazards, is outside this
+task.
+
+#### API consequences driven by the proof
+
+Admission must partition the whole component sequence before the search starts,
+so skipped entries can be reported and the partition lemma can be stated; a
+lazy combined iterator cannot satisfy `L-REPORT`. A fault must be an outcome
+rather than a miss, or `L-SEARCH-EXACT` is false; the filesystem adapter
+classifies permission-denied candidates as unusable before the model sees them.
+The extension columns are a non-empty sequence distinct from the entries, so an
+already extended name is one empty suffix while the entries are still
+validated. Confinement needs the join invariant, which is why candidate joining
+stays private to `search_path` and why `AdmittedDirectory` has no other
+constructor.
+
 #### Legacy recipe shell selection
 
 `RecipeShell` is the backend boundary for completed legacy recipe text. The

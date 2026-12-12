@@ -1047,9 +1047,10 @@ them: the build audit rejects a missing key, an orphaned key, or a variable set
 that differs from `en-US`. The `netsuke check` keys live in
 `src/localization/check_keys.rs`, the clap error keys in
 `src/localization/clap_error_keys.rs`, the manifest-loading keys in
-`src/localization/manifest_keys.rs`, and the recipe-shell filter keys in
-`src/localization/shell_keys.rs`, all re-exported by `keys.rs`; the audit reads
-all five files as one key set and rejects a key declared twice.
+`src/localization/manifest_keys.rs`, and the recipe-shell filter keys and
+trusted shell resolution diagnostics in `src/localization/shell_keys.rs`, all
+re-exported by `keys.rs`; the audit reads all five files as one key set and
+rejects a key declared twice.
 
 `LocalizedMessage::with_message` is a crate-private builder for a bounded
 message nested inside another Fluent argument. Use it when the nested fragment
@@ -1221,16 +1222,36 @@ or execute a shell, and this module is not wired into the AST, IR, or Ninja
 generation yet.
 
 Keep dependency direction narrow: `src/cli/` may use `src/shell_selection/`,
-but the vocabulary must not depend on CLI configuration. The future 11.2.3
-resolver belongs in a sibling module and accepts definitions rather than
+but the vocabulary must not depend on CLI configuration. The 11.2.3 resolver
+lives in `src/trusted_shell/` and accepts translated definitions rather than
 `CliConfig`. Within the vocabulary, `built_in/mod.rs` may depend on
 `name/mod.rs`; the name module must not depend on the built-in registry. That
 keeps `name/mod.rs` standalone for the future build-script slice, where its
 production imports remain limited to `std`, `serde`, and `thiserror`.
 
+`src/trusted_shell/` separates a pure domain from adapters. Domain modules
+(`search_path`, `registry`, `resolver`, `resolved`, and `error`) import only
+`std`, `camino`, `indexmap`, `thiserror`, and `crate::shell_selection`; the
+adapters (`config`, `environment`, `filesystem`, and `diagnostic`) import the
+CLI configuration types, the `mockable::Env` seam, the sanctioned executable
+probe and trusted PowerShell locator, and `miette` plus the localization
+registry. Nothing outside the module may read `PATH` or `PATHEXT` for shell
+resolution, call `which` directly, or build a user-facing shell message; the
+composition root (11.3.1) supplies `CliConfig`, `mockable::Env`, and the two
+lookups.
+
+Three seams are shared rather than reimplemented.
+`HostFamily::is_absolute_path` in `src/shell_selection/host_path/` is the
+single host path predicate, used by configuration spelling and by admission.
+`probe_executable` in `src/stdlib/which/` is the single regular-executable
+probe, re-exported at `crate::stdlib::probe_executable`; the filesystem adapter
+alone translates its outcome into the domain's `Inspection`. The inspection
+closure passed to `ShellResolver::resolve` is the only way the resolver reaches
+the filesystem, so tests enumerate candidates without touching the host.
+
 `HostFamily` makes host-dependent table queries explicit and has one
 compile-time `cfg!(windows)` source in `HostFamily::current()`. The resolver
-and 11.3.1 manifest lowering may consume it. Do not extend it to legacy
+consumes it, and 11.3.1 manifest lowering may. Do not extend it to legacy
 `RecipeShell`, MiniJinja helpers, or the `which` subsystem without a separate
 design decision; those are distinct policies with existing contracts.
 
@@ -9307,21 +9328,23 @@ Use the Make targets for day-to-day formal-verification checks:
   make verus VERUS_FLAGS='--proof-file "verus/first proof.rs" --proof-file verus/second.rs'
   ```
 
-  The repository holds three proofs, and the default selects only one of them.
+  The repository holds four proofs, and the default selects only one of them.
   `verus/canonical_value/main.rs` is the default,
-  `verus/configured_shells/main.rs` is the trusted shell-composition rule, and
+  `verus/configured_shells/main.rs` is the trusted shell-composition rule,
   `verus/resource_bounds/main.rs` is the combinatorial and running-total
-  arithmetic. The latter two are run by:
+  arithmetic, and `verus/trusted_shell/main.rs` is the trusted shell admission
+  and search model. The latter three are run by:
 
   ```bash
   make verus VERUS_FLAGS='--proof-file verus/configured_shells/main.rs'
   make verus VERUS_FLAGS='--proof-file verus/resource_bounds/main.rs'
+  make verus VERUS_FLAGS='--proof-file verus/trusted_shell/main.rs'
   ```
 
-  `.github/workflows/proofs.yml` runs all three selections as three steps of the
-  `Verus` job, so a green job means every repository proof verified; the
-  estate prover-tooling rule PT-006 requires CI to run the proofs a repository
-  holds, and the default selection alone does not cover them.
+  `.github/workflows/proofs.yml` runs all four selections as four steps of the
+  `Verus` job, so a green job means every repository proof verified; the estate
+  prover-tooling rule PT-006 requires CI to run the proofs a repository holds,
+  and the default selection alone does not cover them.
 
   The pinned CLI runs files in order, stops at the first failed proof, and
   returns the verifier's exit status. `make test-prover-tools-integration`
@@ -10173,19 +10196,20 @@ Kani is the only supported and gated formal-verification tool today. Verus is
 optional, proof-kernel-only, and not installed or run by default. The dedicated
 `Proofs` workflow is the only job that runs Verus; it runs each repository
 proof and is not a required gate. Any Verus work must stay outside ordinary
-Cargo and is limited to small, self-contained kernels. Four are accepted: the
+Cargo and is limited to small, self-contained kernels. Five are accepted: the
 cycle canonicalization model derived from `src/ir/cycle/mod.rs`, the canonical
 value key and equality relation (`src/stdlib/canonical_value/`, proved in
 `verus/canonical_value/main.rs`), the configured-shell name-sequence rule
 (`verus/configured_shells/main.rs`, described under
-[Configured shell definitions](#configured-shell-definitions) below), and the
+[Configured shell definitions](#configured-shell-definitions) below), the
 resource-bounds combinatorial and running-total arithmetic
-(`src/stdlib/resource_bounds/`, proved in `verus/resource_bounds/main.rs`).
-Verus remains outside `formal-pr`, which runs Kani only, and outside every
-routine gate. Stateright is deferred entirely until Netsuke gains an accepted
-stateful concurrent subsystem such as a daemon, watch service, remote-execution
-coordinator, actor protocol, or internal scheduler with long-lived mutable
-control-plane state. See
+(`src/stdlib/resource_bounds/`, proved in `verus/resource_bounds/main.rs`), and
+the trusted-shell admission and search model (`src/trusted_shell/`, proved in
+`verus/trusted_shell/main.rs`). Verus remains outside `formal-pr`, which runs
+Kani only, and outside every routine gate. Stateright is deferred entirely
+until Netsuke gains an accepted stateful concurrent subsystem such as a daemon,
+watch service, remote-execution coordinator, actor protocol, or internal
+scheduler with long-lived mutable control-plane state. See
 [`docs/formal-verification-methods-in-netsuke.md`](formal-verification-methods-in-netsuke.md)
 for the design rationale and re-entry criteria.
 

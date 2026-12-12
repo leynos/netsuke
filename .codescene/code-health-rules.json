@@ -52,6 +52,26 @@
       ]
     },
     {
+      "matching_content_path": "src/trusted_shell/tests/steps.rs",
+      "matching_content_path_doc": "BDD step definitions for the trusted-shell scenarios, gated behind #[cfg(test)] in src/trusted_shell/tests/mod.rs. Every parameter is a Gherkin capture bound by placeholder name, so it must accept the scenario's raw text: a shell name, a PATH value, or a candidate path. Typing them would break rstest-bdd's name-based capture binding and cannot constrain the feature file's vocabulary. Measured: 46.3% of the module's 30 functions' arguments are strings, and that ratio is set by the captures themselves rather than by any avoidable helper. Reassess if the steps gain a non-capture string parameter or the framework supports typed captures.",
+      "rules": [
+        {
+          "name": "String Heavy Function Arguments",
+          "weight": 0.0
+        }
+      ]
+    },
+    {
+      "matching_content_path": "src/trusted_shell/search_path/pathext/tests.rs",
+      "matching_content_path_doc": "Test-only tables for the strict PATHEXT grammar, gated behind #[cfg(test)] in the parent module. Every case supplies the raw PATHEXT text and the normalized extension sequence or typed fault it must produce, so the strings are the subject matter rather than a missing domain type: a newtype over either side would enforce nothing the parser does not already enforce and would obscure the literals being pinned. Measured rather than assumed: 61.5% of the module's 12 functions' arguments are strings. Merging the accept and dedupe tables into one and the three rejection tables into another still leaves 5 of 8 string arguments (62.5%), far above the 39.0% threshold, because the floor is the raw text and expected entries per case. Reassess if the module gains non-table helpers or a typed PATHEXT value becomes the parser's input.",
+      "rules": [
+        {
+          "name": "String Heavy Function Arguments",
+          "weight": 0.0
+        }
+      ]
+    },
+    {
       "matching_content_path": "src/lint/rules/shellscan/tests.rs",
       "matching_content_path_doc": "Test-only example tables for the quote-aware shell scanner, gated behind #[cfg(test)] in src/lint/rules/shellscan/mod.rs. The scanner's whole contract is a function of the text it is given, so every parameterised case takes the shell fragment under test and, for the word searches, the needle to look for: those strings are the subject matter, not a missing domain type. A newtype over either would enforce nothing, because the cases exist to feed the scanner quotes, escapes, comments, and Jinja delimiters that no well-formed wrapper would admit, and would add a conversion at every case. Measured rather than assumed: 9 of the file's 13 arguments are &str (69%); folding every same-shaped table together (the three find_words tables into one and the find_all cases into another) still leaves 5 of 9 (55.6%), far above the 39.0% threshold, because the floor is the irreducible fragment and needle per case. The generated-input counterpart, proptests.rs, already scores 10.00 and stays measured. Reassess if this module gains non-test callers or a helper that takes strings for any reason other than scanning them.",
       "rules": [
