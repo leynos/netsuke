@@ -612,7 +612,10 @@ fi
 if [ "$fail" -ne 0 ]; then
   false
 else
-  printf '%s' "$sorted" |
+  {
+    printf '%s' "$sorted"
+    [ -z "$sorted" ] || printf '\n'
+  } |
   awk -F '\t' '
     BEGIN { highest = -1 }
     function flush() {

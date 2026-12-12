@@ -140,6 +140,18 @@ fn unique_fixture() -> Result<TempDir> {
     Ok(workspace)
 }
 
+/// Build a fixture whose repository contains no ADR files.
+fn empty_fixture() -> Result<TempDir> {
+    let workspace = tempdir().context("create empty sweep fixture")?;
+    let root = workspace.path();
+    initialise(root)?;
+    test_fs::write(root.join("README.md"), "no ADRs here\n")
+        .context("write empty fixture README")?;
+    commit(root, "seed")?;
+    point_at_head(root, "refs/remotes/origin/main")?;
+    Ok(workspace)
+}
+
 /// Run the published sweep and return its raw process output.
 fn run_sweep(repository: &Path) -> Result<Output> {
     let example = documented_example(SWEEP_ID)?;
@@ -291,6 +303,24 @@ fn documented_sweep_reports_no_collisions_for_unique_serials() -> Result<()> {
         output.text().contains("highest-visible\t0043\n"),
         "the highest visible serial should be 0043:\n{}",
         output.text()
+    );
+    Ok(())
+}
+
+/// The documented sweep reports no serials when the namespace is empty.
+#[test]
+fn documented_sweep_reports_an_empty_namespace() -> Result<()> {
+    let workspace = empty_fixture()?;
+    let stdout = sweep_stdout(workspace.path())?;
+    let output = SweepOutput::new(&stdout);
+
+    ensure!(
+        output.rows()?.is_empty(),
+        "the empty fixture should have no grouped rows:\n{stdout}"
+    );
+    ensure!(
+        output.text() == "highest-visible\tnone\n",
+        "the empty fixture should report no highest serial:\n{stdout}"
     );
     Ok(())
 }
