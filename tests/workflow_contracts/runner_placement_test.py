@@ -12,7 +12,6 @@ Run via ``make test-workflow-contracts``.
 import pytest
 from actions_expressions import static_label
 from runner_placement_invariants import (
-    REQUIRED_RUNNER_ASSIGNMENTS,
     is_valid_ninja_sequence,
     is_valid_windows_tool_path_sequence,
 )
@@ -114,23 +113,6 @@ def test_macos_release_matrix_preserves_native_architectures() -> None:
         "x86_64-apple-darwin": "macos-15-intel",
         "aarch64-apple-darwin": "macos-15",
     }, f"unexpected macOS runner matrix: {runners_by_target!r}"
-
-
-def test_the_mutation_validation_gate_uses_its_recorded_runner() -> None:
-    """Keep the lightweight gate's runner equal to the placement inventory.
-
-    The gate reads one file and runs Git, so it takes the locally owned
-    lightweight shape while the mutation job stays callee-selected. Coupling
-    the two files here stops the inventory and the workflow drifting apart.
-    """
-    job = workflow_job(
-        load_workflow(WORKFLOW_DIR / "mutation-testing.yml"), "validate-toolchain"
-    )
-    expected = REQUIRED_RUNNER_ASSIGNMENTS["mutation-testing.validate-toolchain"]
-    assert job.get("runs-on") == expected, (
-        "the mutation validation gate must use the runner recorded in the "
-        f"placement inventory: expected {expected!r}, got {job.get('runs-on')!r}"
-    )
 
 
 def test_package_workflow_runs_on_its_caller_selected_runner() -> None:

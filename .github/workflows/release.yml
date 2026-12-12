@@ -273,7 +273,7 @@ jobs:
       # measurements from three warm runs. The pull-request dry run is a
       # rehearsal that nothing waits on, so it runs on a GitHub-hosted runner;
       # a real release keeps Ubicloud.
-      runner: ${{ needs.metadata.outputs.dry_run == 'true' && 'ubuntu-24.04' || 'ubicloud-standard-2-ubuntu-2404' }}
+      runner: ubuntu-24.04
       target: ${{ matrix.target }}
       commit: ${{ needs.metadata.outputs.candidate_commit }}
       bin-name: ${{ needs.metadata.outputs.bin_name }}
