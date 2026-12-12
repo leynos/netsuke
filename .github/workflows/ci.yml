@@ -60,7 +60,8 @@ jobs:
     # repository). The author is tested, not the actor, which changes when
     # someone else pushes to the branch.
     runs-on: >-
-      ${{ (github.event.pull_request.head.repo.fork
+      ${{ (vars.UBICLOUD_RUNNERS == 'off'
+      || github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
       && 'ubuntu-latest' || 'ubicloud-standard-4-ubuntu-2404' }}
     # The nightly schedule exists for the Kani proofs alone.
@@ -352,9 +353,11 @@ jobs:
     # runner, as `build-test` does.
     # A push to `main` runs on a GitHub-hosted runner: the job writes no
     # cache, so nothing a pull request restores depends on the pool, and
-    # nobody waits on it (leynos/netsuke#1264).
+    # nobody waits on it (leynos/netsuke#1264). `UBICLOUD_RUNNERS == 'off'`
+    # sends every event hosted.
     runs-on: >-
-      ${{ (github.event_name == 'push'
+      ${{ (vars.UBICLOUD_RUNNERS == 'off'
+      || github.event_name == 'push'
       || github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
       && 'ubuntu-latest' || 'ubicloud-standard-4-ubuntu-2404' }}
@@ -383,9 +386,11 @@ jobs:
     # about a minute on four vCPUs, instead of after it. Placement is the same.
     # A push to `main` runs on a GitHub-hosted runner: the job writes no
     # cache, so nothing a pull request restores depends on the pool, and
-    # nobody waits on it (leynos/netsuke#1264).
+    # nobody waits on it (leynos/netsuke#1264). `UBICLOUD_RUNNERS == 'off'`
+    # sends every event hosted.
     runs-on: >-
-      ${{ (github.event_name == 'push'
+      ${{ (vars.UBICLOUD_RUNNERS == 'off'
+      || github.event_name == 'push'
       || github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
       && 'ubuntu-latest' || 'ubicloud-standard-4-ubuntu-2404' }}
@@ -478,7 +483,8 @@ jobs:
     # one keeps its break inside the folded scalar and puts a newline in
     # the expression, which GitHub evaluates anyway.
     runs-on: >-
-      ${{ (github.event.pull_request.head.repo.fork
+      ${{ (vars.UBICLOUD_RUNNERS == 'off'
+      || github.event.pull_request.head.repo.fork
       || github.event.pull_request.user.login == 'dependabot[bot]')
       && 'ubuntu-latest' || 'ubicloud-standard-2-ubuntu-2404' }}
     # One hundred minutes, not thirty. The compile gate at the end of this job
@@ -855,13 +861,9 @@ jobs:
     # The nightly schedule exists for the Kani proofs alone, so this lane runs
     # on pull requests, main pushes, and manual dispatches instead.
     if: github.event_name != 'schedule'
-    # A push to `main` stays on Ubicloud: the job compiles Rust through
-    # sccache, so the push populates the cache that pull requests restore
-    # (leynos/netsuke#1264).
-    runs-on: >-
-      ${{ (github.event.pull_request.head.repo.fork
-      || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-2-ubuntu-2404' }}
+    # Not required, and no required job restores a cache this one writes, so it
+    # runs on a GitHub-hosted runner (DF12-91).
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read

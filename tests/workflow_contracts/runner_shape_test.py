@@ -15,7 +15,6 @@ from nextest_budgets import global_timeout
 from runner_placement_invariants import (
     INSTRUMENTED_BUILD_JOBS,
     LANE_VCPUS,
-    UBICLOUD_DEFAULT_LABEL,
     is_bounded_worker_count,
 )
 from timeout_budgets import NEXTEST_CONFIG
@@ -112,31 +111,20 @@ def test_kani_smoke_job_contains_its_measured_mutation_budget() -> None:
     )
 
 
-def test_release_linux_package_job_declares_a_timeout() -> None:
-    """Require the caller-selected Linux package job to bound its runtime.
+def test_the_reusable_package_job_declares_a_timeout() -> None:
+    """Require the reusable Linux package job to bound its runtime.
 
-    `release.yml`'s `build-linux` job calls the reusable
-    `build-and-package.yml` workflow with `runner: UBICLOUD_DEFAULT_LABEL`, so
-    the reusable job's `runs-on: ${{ inputs.runner }}` resolves to a Ubicloud
-    shape here although its YAML names no literal label. The parametrised jobs
-    above only enumerate literal labels, so this placement needs its own
-    contract: without it, deleting `timeout-minutes` from the reusable `build`
-    job would leave a stuck Ubicloud VM billing with nothing to catch it.
+    Its `runs-on` is the caller's `inputs.runner`, so no literal label puts it
+    under the parametrised timeout rules, and the release caller no longer
+    names a metered runner. A stuck build must still end, so the bound stays
+    independent of where it runs.
     """
-    release_workflow = load_workflow(WORKFLOW_DIR / "release.yml")
-    release_job = workflow_job(release_workflow, "build-linux")
-    inputs = require_mapping(release_job.get("with"), "build-linux with")
-    assert owned_runner(inputs.get("runner")) == UBICLOUD_DEFAULT_LABEL, (
-        "release.yml build-linux must pass the default Ubicloud label to "
-        f"build-and-package.yml, got {inputs.get('runner')!r}"
-    )
     build_job = workflow_job(
         load_workflow(WORKFLOW_DIR / "build-and-package.yml"), "build"
     )
     timeout = build_job.get("timeout-minutes")
     assert isinstance(timeout, int), (
-        "build-and-package.yml build must set timeout-minutes, since "
-        f"release.yml selects it with {UBICLOUD_DEFAULT_LABEL!r}, got {timeout!r}"
+        f"build-and-package.yml build must set timeout-minutes, got {timeout!r}"
     )
     assert timeout > 0, (
         f"build-and-package.yml build must set a positive timeout, got {timeout!r}"

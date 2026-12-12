@@ -52,7 +52,7 @@ jobs:
     name: Validate the pinned toolchain
     # A lightweight locally owned runner: this job reads one file and runs
     # Git. It installs no Rust, uv or Python, so it needs no build shape.
-    runs-on: ubicloud-standard-2-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read

@@ -97,13 +97,14 @@ GITHUB_CACHE_SOURCES = ((ACTION_DIR / "windows-gate-cache" / "action.yml", None)
 #: and zeroes the server, and selects the backend from the runner (ADR 0005 in
 #: leynos/shared-actions): Ubicloud's cache proxy here, with the credentials
 #: exported and the v2 switch cleared by the action itself. A lane with a fork
-#: arm passes `any`, because a fork's run lands on a GitHub-hosted runner where
-#: the action picks local disk; a lane that runs only on Ubicloud passes
-#: `ubicloud`, so a missing proxy fails the job instead of compiling cold.
+#: arm, or the `UBICLOUD_RUNNERS` toggle, passes `any`, because that run can land
+#: on a GitHub-hosted runner where the action picks local disk; a lane that
+#: always runs on Ubicloud passes `ubicloud`, so a missing proxy fails the job
+#: instead of compiling cold.
 SETUP_RUST_SCCACHE_JOBS: dict[tuple[str, str], str] = {
     ("ci.yml", "build-test"): "any",
     ("netsukefile-test.yml", "netsukefile"): "any",
-    ("coverage-main.yml", "coverage-upload"): "ubicloud",
+    ("coverage-main.yml", "coverage-upload"): "any",
 }
 
 #: Variables that configured the retired hand-rolled Linux cache. A caller's

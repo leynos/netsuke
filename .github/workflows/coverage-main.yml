@@ -44,7 +44,7 @@ jobs:
     # runner lost here would leave every warm run cold. The sampler below
     # measures the peak; see the developers guide for the return-to-`-2`
     # condition.
-    runs-on: ubicloud-standard-4-ubuntu-2404
+    runs-on: ${{ vars.UBICLOUD_RUNNERS == 'off' && 'ubuntu-latest' || 'ubicloud-standard-4-ubuntu-2404' }}
     # The CodeScene token lives in this environment, whose deployment policy
     # admits `main` alone; the codescene environment contract holds it to
     # this job.
@@ -178,7 +178,7 @@ jobs:
           cache-provider: external
           # This job runs only on Ubicloud, so a missing cache proxy fails
           # it rather than letting it compile against local disk.
-          expect-cache: ubicloud
+          expect-cache: any
       - name: Install Ninja
         uses: seanmiddleditch/gha-setup-ninja@3b1f8f94a2f8254bd26914c4ab9474d4f0015f67  # v6
       - name: Install the build standard

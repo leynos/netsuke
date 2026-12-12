@@ -58,6 +58,13 @@ PUSH_HOSTED_GUARD: typ.Final[str] = (
     f"(github.event_name == 'push' || {FORK_GUARD} || {DEPENDABOT_GUARD})"
 )
 
+#: The estate toggle: a repository Actions variable that sends a lane to its
+#: hosted arm when set to ``off``. A lane no fork reaches may branch on it alone;
+#: a pull-request lane carries it as the first term of its guard, which is
+#: read through (``_strip_toggle``) so the fork and Dependabot terms are still
+#: the ones compared.
+TOGGLE_TERM: typ.Final[str] = "vars.UBICLOUD_RUNNERS == 'off'"
+
 #: Every guard a pull-request lane may branch on.
 HOSTED_GUARDS: typ.Final[frozenset[str]] = frozenset({
     HOSTED_GUARD,
@@ -148,9 +155,20 @@ def _is_context_path(text: str) -> bool:
     )
 
 
+def _strip_toggle(guard: str) -> str:
+    """Return the guard without the toggle term the estate puts first in it."""
+    text = guard.strip()
+    prefix = f"({TOGGLE_TERM} || "
+    return "(" + text[len(prefix) :] if text.startswith(prefix) else text
+
+
 def _is_guard(text: str) -> bool:
     """Report whether text is one field reference or the exact hosted guard."""
-    return _is_context_path(text) or text.strip() in HOSTED_GUARDS
+    return (
+        _is_context_path(text)
+        or text.strip() == TOGGLE_TERM
+        or _strip_toggle(text) in HOSTED_GUARDS
+    )
 
 
 def _split_operands(declaration: str) -> tuple[str, str, str] | None:
@@ -169,7 +187,7 @@ def _split_operands(declaration: str) -> tuple[str, str, str] | None:
     if "||" not in arms or not _is_guard(guard):
         return None
     fork_text, owned_text = arms.split("||", 1)
-    return guard.strip(), fork_text, owned_text
+    return _strip_toggle(guard), fork_text, owned_text
 
 
 def read_placement(declaration: object) -> Placement | None:
@@ -334,7 +352,7 @@ def fork_fallback_offences(declarations: cabc.Mapping[str, object]) -> list[str]
     for key, declaration in declarations.items():
         placement = read_placement(declaration)
         if key not in FORK_FALLBACK_KEYS:
-            if placement is not None:
+            if placement is not None and placement.guard != TOGGLE_TERM:
                 offences.append(key)
             continue
         if not _is_well_formed_fallback(placement, FORK_FALLBACK_RUNNERS[key]):
