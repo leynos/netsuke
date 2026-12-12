@@ -233,3 +233,26 @@ def test_a_fork_lane_with_the_toggle_ahead_of_its_guard_is_well_formed() -> None
         "the exact hosted guard behind the toggle must still be read"
     )
     assert read_placement(wrong) is None, "the toggle must not launder a wrong guard"
+
+
+def test_a_malformed_toggled_guard_on_a_fork_lane_is_an_offence() -> None:
+    """The offence rule must reject a toggle that precedes a wrong guard.
+
+    `ci.build-test` is a fork lane: it needs the exact hosted guard. A toggle
+    ahead of an unknown guard, or ahead of nothing, must not satisfy it.
+    """
+    good = (
+        f"${{{{ ({TOGGLE_TERM} || {HOSTED_GUARD[1:]} "
+        f"&& '{FORK_FALLBACK_RUNNER}' || 'ubicloud-standard-2' }}}}"
+    )
+    wrong = f"${{{{ ({TOGGLE_TERM} || a.b) && 'ubuntu-latest' || 'u' }}}}"
+    alone = f"${{{{ {TOGGLE_TERM} && 'ubuntu-latest' || 'u' }}}}"
+    assert fork_fallback_offences({"ci.build-test": wrong}) == ["ci.build-test"], (
+        "a toggle ahead of an unknown guard must offend"
+    )
+    assert fork_fallback_offences({"ci.build-test": alone}) == ["ci.build-test"], (
+        "the toggle alone lacks the fork and Dependabot terms and must offend"
+    )
+    assert not fork_fallback_offences({"ci.build-test": good}), (
+        "the toggle ahead of the exact hosted guard must not offend"
+    )
