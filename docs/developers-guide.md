@@ -3008,8 +3008,8 @@ Table: CI lane runner shapes and concurrency settings.
 | Lane                                  | Runner                            | Concurrency configuration                                                                 |
 | ------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                         |
-| `ci.yml` `python-contracts`           | `ubicloud-standard-4-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                                    |
-| `ci.yml` `release-admission`          | `ubicloud-standard-4-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                                    |
+| `ci.yml` `python-contracts`           | `ubuntu-latest`                   | pytest `-n auto`; no Cargo or nextest worker variables                                    |
+| `ci.yml` `release-admission`          | `ubuntu-latest`                   | pytest `-n auto`; no Cargo or nextest worker variables                                    |
 | `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                            |
 | `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                                      |
 | `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204` | `BUILD_JOBS=-j 2`                                                                         |
@@ -3019,15 +3019,14 @@ Table: CI lane runner shapes and concurrency settings.
 
 #### The fork arm on the pull-request lanes
 
-A pull request from a fork cannot obtain a Ubicloud runner, so the five lanes
-that serve pull requests on Ubicloud, `build-test`, `python-contracts`,
-`release-admission`, `kani-smoke`, and `netsukefile`, name their runner through
-an expression rather than a label. A pull request Dependabot opened takes the
-same hosted arm: hosted minutes cost nothing on a public repository, and
-Dependabot opens many pull requests, which therefore build cold. The expression
-tests the pull request's author, not `github.actor`, because the actor is
-whoever triggered the run, so a person pushing to a Dependabot branch would
-flip the runner:
+A pull request from a fork cannot obtain a Ubicloud runner, so the three lanes
+that serve pull requests on Ubicloud, `build-test`, `kani-smoke`, and
+`netsukefile`, name their runner through an expression rather than a label. A
+pull request Dependabot opened takes the same hosted arm: hosted minutes cost
+nothing on a public repository, and Dependabot opens many pull requests, which
+therefore build cold. The expression tests the pull request's author, not
+`github.actor`, because the actor is whoever triggered the run, so a person
+pushing to a Dependabot branch would flip the runner:
 
 ```yaml
 runs-on: >-
@@ -3047,12 +3046,11 @@ the Ubicloud arm.
 The `default-features` lane is not a required check and nothing needs it, so it
 runs on `ubuntu-latest` outright and has no arm to pin.
 
-`python-contracts` and `release-admission` take the hosted arm on a push to
-`main` as well, and so test `github.event_name == 'push'` first
-(`PUSH_HOSTED_GUARD` in `fork_fallback.py`). Neither writes a cache, so nothing
-a pull request restores depends on the pool, and nobody waits on a post-merge
-run (#1264). `build-test` and `mutation-selection` stay on Ubicloud for a push,
-because each compiles Rust and so writes the sccache that pull requests restore;
+`python-contracts` and `release-admission` run on `ubuntu-latest` for every
+event, by the repository owner's decision, so they carry no expression. Neither
+writes a cache, so nothing a pull request restores depends on the pool.
+`build-test` and `mutation-selection` stay on Ubicloud for a push, because each
+compiles Rust and so writes the sccache that pull requests restore;
 `kani-smoke` stays because, with sccache off, the push publishes the Kani
 generation that pull requests restore.
 
@@ -3117,9 +3115,9 @@ GitHub-hosted equivalent. The toggle term is the first term of the lane's guard
 (`PUSH_HOSTED_GUARD` and `HOSTED_GUARD` are read through it by `_strip_toggle`
 in `fork_fallback.py`), so the fork and Dependabot terms still decide those
 pull requests first. A lane no fork reaches takes the toggle alone.
-`python-contracts` and `release-admission` already run hosted on a push to
-`main`; `mutation-selection`, `validate-toolchain` and the Linux release builds
-run hosted outright, because none feeds a cache an Ubicloud job restores. The
+`python-contracts` and `release-admission` run hosted for every event;
+`mutation-selection`, `validate-toolchain` and the Linux release builds run
+hosted outright, because none feeds a cache an Ubicloud job restores. The
 release workflow's PR CI does not exercise the real release job. Tests that
 pinned these jobs' exact runner labels, and the dry-run runner contract, were
 deleted under the waiver on tests that pin runner labels or placement.

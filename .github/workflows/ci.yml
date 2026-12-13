@@ -348,19 +348,9 @@ jobs:
   python-contracts:
     # The workflow contracts are pure Python: they read the repository's files
     # and never compile Rust, so they run beside `build-test` rather than inside
-    # it. Four vCPUs because pytest-xdist scales with them (about 145 s on two,
-    # measured). A fork or Dependabot pull request falls back to a GitHub-hosted
-    # runner, as `build-test` does.
-    # A push to `main` runs on a GitHub-hosted runner: the job writes no
-    # cache, so nothing a pull request restores depends on the pool, and
-    # nobody waits on it (leynos/netsuke#1264). `UBICLOUD_RUNNERS == 'off'`
-    # sends every event hosted.
-    runs-on: >-
-      ${{ (vars.UBICLOUD_RUNNERS == 'off'
-      || github.event_name == 'push'
-      || github.event.pull_request.head.repo.fork
-      || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-4-ubuntu-2404' }}
+    # it. The job writes no cache, so it runs on a GitHub-hosted runner for
+    # every event, by the repository owner's decision.
+    runs-on: ubuntu-latest
     # The nightly schedule exists for the Kani proofs alone.
     if: github.event_name != 'schedule'
     timeout-minutes: 15
@@ -382,18 +372,10 @@ jobs:
         run: make test-workflow-contracts
 
   release-admission:
-    # The release-admission runtime tests run beside `python-contracts`, each
-    # about a minute on four vCPUs, instead of after it. Placement is the same.
-    # A push to `main` runs on a GitHub-hosted runner: the job writes no
-    # cache, so nothing a pull request restores depends on the pool, and
-    # nobody waits on it (leynos/netsuke#1264). `UBICLOUD_RUNNERS == 'off'`
-    # sends every event hosted.
-    runs-on: >-
-      ${{ (vars.UBICLOUD_RUNNERS == 'off'
-      || github.event_name == 'push'
-      || github.event.pull_request.head.repo.fork
-      || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-4-ubuntu-2404' }}
+    # The release-admission runtime tests run beside `python-contracts`
+    # instead of after it. Placement is the same: GitHub-hosted for every
+    # event.
+    runs-on: ubuntu-latest
     # The nightly schedule exists for the Kani proofs alone.
     if: github.event_name != 'schedule'
     timeout-minutes: 15
