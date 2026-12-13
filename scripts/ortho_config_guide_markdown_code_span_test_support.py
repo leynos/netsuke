@@ -205,6 +205,27 @@ def mask_line_code_spans(line: str) -> str:
     return "".join(characters)
 
 
+def mask_inline_comments(line: str) -> tuple[str, bool, bool]:
+    """Mask comments outside code spans; return line, open state, and kind."""
+    opener = mask_line_code_spans(line).find("<!--")
+    if opener == -1:
+        return line, False, False
+    _depth, before = split_quote(line[:opener])
+    masked_line, open_comment = mask_comment_line(line[opener:], in_comment=False)
+    return line[:opener] + masked_line, open_comment, bool(before.strip())
+
+
+def close_inline_comment(line: str) -> tuple[bool, str]:
+    """Mask through an inline comment closer and return the prose remainder."""
+    _depth, content = split_quote(line)
+    prefix_length = len(line) - len(content)
+    end = content.find("-->")
+    if end == -1:
+        return False, " " * len(line)
+    closer = end + 3
+    return True, line[:prefix_length] + " " * closer + content[closer:]
+
+
 def mask_comments_lines(lines: list[str]) -> list[str]:
     """Blank HTML comments across lines while preserving line lengths.
 

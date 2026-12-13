@@ -295,6 +295,7 @@ def test_same_line_comment_leaves_surrounding_prose() -> None:
         ("<!--\n```\n[x](mystery.md)\n-->\n[dev](developers-guide.md)\n", 4),
         ("~~~\n<!--\n~~~\n[dev](developers-guide.md)\n", 3),
         ("`<!--`\n[dev](developers-guide.md)\n", 1),
+        ("prefix <!--\n[x](mystery.md)\n--> [dev](developers-guide.md)\n", 2),
     ],
 )
 def test_comment_and_fence_boundaries_do_not_cross(

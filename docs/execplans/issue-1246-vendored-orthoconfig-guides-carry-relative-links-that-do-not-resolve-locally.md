@@ -397,6 +397,15 @@ same upstream text with its own links rewritten.
   `make check-fmt`, `make lint-python`, `make typecheck-python`,
   `make test-ci-scripts` (359), `make markdownlint`, `make spelling`, and
   `make check-ortho-config-guides`. Code net is 4,589 lines.
+- [x] (2026-12-13 00:03Z) CodeRabbit's follow-up showed that an inline
+  multiline comment (`prefix <!-- ... --> [dev](...)`) resumes prose after the
+  closer, while a block comment keeps the whole closing line as HTML. The
+  scanner now records whether the open comment is inline; an inline closer is
+  masked through `-->` and its remainder is rescanned as prose, keeping the
+  paragraph context. Regressions cover inline, block, and quoted-inline closers
+  in the rewrite, oracle, and calibrated renderer tables. `make lint-python`,
+  `make test-ci-scripts` (365 passed), `make typecheck-python`,
+  `make check-fmt`, and `make check-ortho-config-guides` pass.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

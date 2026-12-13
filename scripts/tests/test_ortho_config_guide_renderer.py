@@ -98,6 +98,21 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("developers-guide.md",),
     ),
     (
+        "inline-comment-closer",
+        "prefix <!--\n[x](mystery.md)\n--> [dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "block-comment-closer",
+        "<!--\n[x](mystery.md)\n--> [dev](developers-guide.md)\n",
+        (),
+    ),
+    (
+        "quoted-inline-comment-closer",
+        "> prefix <!--\n> [x](mystery.md)\n> --> [dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
         "outer-heading-nested-list-known",
         (
             "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"

@@ -2,8 +2,7 @@
 
 The cases pair the independent scanner with the container, fence, and
 code-span rules in the guide rewriter: escaped delimiters, multiline spans,
-block boundaries, lazy quote continuations, quoted fences, list fences, and
-literal markers inside fences.
+block boundaries, lazy continuations, and literal markers inside fences.
 """
 
 import pytest
@@ -374,6 +373,11 @@ def test_link_scanner_handles_code_spans(text: str, expected: list[str]) -> None
         ),
         ("~~~\n<!--\n~~~\n[dev](developers-guide.md)\n", ["developers-guide.md"]),
         ("`<!--`\n[dev](developers-guide.md)\n", ["developers-guide.md"]),
+        (
+            "prefix <!--\n[x](mystery.md)\n--> [dev](developers-guide.md)\n",
+            ["developers-guide.md"],
+        ),
+        ("<!--\n[x](mystery.md)\n--> [dev](developers-guide.md)\n", []),
     ],
 )
 def test_link_scanner_keeps_comment_and_fence_boundaries(

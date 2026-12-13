@@ -10,11 +10,12 @@ import dataclasses
 import re
 
 from ortho_config_guide_code_span_masking import (
+    close_inline_comment,
     fence_opener,
     fence_step,
     flush_span_block,
     mask_comment_line,
-    mask_line_code_spans,
+    mask_inline_comments,
     quote_relative_indent,
     split_quote,
 )
@@ -100,14 +101,6 @@ def _item_content(state: _ScanState, depth: int, content: str, line: str) -> Inn
     return _relative_content(content, contexts, line)
 
 
-def _strip_indent(content: str, indent: int) -> tuple[bool, str]:
-    """Return whether the content reaches ``indent`` and its remainder."""
-    leading = len(content) - len(content.lstrip(" "))
-    if leading < indent:
-        return False, content
-    return True, content[indent:]
-
-
 def _continue_fence(line: str, open_fence: OpenFence) -> FenceStep:
     """Return the continued fence state, or ``None`` if its container ended."""
     quote_depth, list_indent, run = open_fence
@@ -119,9 +112,10 @@ def _continue_fence(line: str, open_fence: OpenFence) -> FenceStep:
     if list_indent is None:
         opened, _is_code = fence_step(content, run)
         return (None if opened is None else open_fence), depth, content, True
-    indented, item_content = _strip_indent(content, list_indent)
-    if not indented:
+    leading = len(content) - len(content.lstrip(" "))
+    if leading < list_indent:
         return None
+    item_content = content[list_indent:]
     opened, _is_code = fence_step(item_content, run)
     return (None if opened is None else open_fence), depth, content, True
 
@@ -186,6 +180,7 @@ class _ScanState:
     index: int = 0
     indented: bool = False
     in_comment: bool = False
+    comment_inline: bool = False
 
 
 def _reset_scan(scan: _Scan) -> None:
@@ -341,13 +336,21 @@ def _scan_line(scan: _Scan, line: str) -> bool:
     return False
 
 
-def _mask_inline_comments(line: str) -> tuple[str, bool]:
-    """Mask comments outside code spans; return the line and open state."""
-    opener = mask_line_code_spans(line).find("<!--")
-    if opener == -1:
-        return line, False
-    masked_line, open_comment = mask_comment_line(line[opener:], in_comment=False)
-    return line[:opener] + masked_line, open_comment
+def _comment_line(scan: _Scan, line: str) -> bool:
+    """Apply one line inside a comment; return whether it is code."""
+    if scan.state.comment_inline:
+        closed, remainder = close_inline_comment(line)
+        scan.state.in_comment = not closed
+        if closed:
+            scan.masked[scan.state.index] = remainder
+            return _scan_line(scan, remainder)
+        scan.masked[scan.state.index] = " " * len(line)
+        return True
+    _masked_line, still_open = mask_comment_line(line, in_comment=True)
+    scan.masked[scan.state.index] = " " * len(line)
+    _reset_scan(scan)
+    scan.state.in_comment = still_open
+    return True
 
 
 def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
@@ -370,21 +373,17 @@ def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
     for index, line in enumerate(lines):
         scan.state.index = index
         if scan.state.in_comment:
-            _masked_line, scan.state.in_comment = mask_comment_line(
-                line, in_comment=True
-            )
-            scan.masked[index] = " " * len(line)
-            _reset_scan(scan)
-            fenced[index] = True
+            fenced[index] = _comment_line(scan, line)
             continue
         if scan.state.open_fence is not None:
             fenced[index] = _scan_line(scan, line)
             continue
-        masked_line, open_comment = _mask_inline_comments(line)
+        masked_line, open_comment, inline = mask_inline_comments(line)
         scan.masked[index] = masked_line
         fenced[index] = _scan_line(scan, masked_line)
         if open_comment and scan.state.open_fence is None:
             scan.state.in_comment = True
+            scan.state.comment_inline = inline
     flush_span_block(scan.masked, scan.block)
     return scan.masked, fenced
 
