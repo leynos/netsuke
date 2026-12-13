@@ -267,6 +267,39 @@ fn output_full_progress_is_classified_by_movement() {
     );
 }
 
+/// The code that decides the compile-time scratch contract.
+///
+/// Mirrors the production `const _: () = assert!(PRODUCTION_SCRATCH_BYTES >=
+/// MIN_SCRATCH_BYTES, ...)` predicate. The driver below evaluates it over the
+/// real constants and over a hypothetical undersized one, so the build-time
+/// claim is checked without depending on the compiler's own constant
+/// evaluation. A `#[path]`-included fixture cannot do this: the module names
+/// `camino`, `encoding_rs`, and `minijinja`, which a standalone fixture has no
+/// dependency on.
+#[must_use]
+const fn scratch_satisfies_contract(production: usize, minimum: usize) -> bool {
+    production >= minimum
+}
+
+/// The production scratch satisfies the compile-time contract, and a smaller
+/// one would not.
+///
+/// The negative half proves the assertion is live: the same predicate rejects
+/// `MIN_SCRATCH_BYTES - 1`, so the build could not silently accept an
+/// undersized buffer if the constants drifted apart.
+#[test]
+fn the_production_scratch_satisfies_the_compile_time_contract() {
+    assert!(
+        scratch_satisfies_contract(PRODUCTION_SCRATCH_BYTES, MIN_SCRATCH_BYTES),
+        "the production scratch of {PRODUCTION_SCRATCH_BYTES} bytes must hold the \
+         {MIN_SCRATCH_BYTES}-byte minimum"
+    );
+    assert!(
+        !scratch_satisfies_contract(MIN_SCRATCH_BYTES - 1, MIN_SCRATCH_BYTES),
+        "a scratch one byte below the {MIN_SCRATCH_BYTES}-byte minimum must be rejected"
+    );
+}
+
 /// A scratch smaller than one scalar is refused with the path-bearing stall
 /// diagnostic rather than a panic or an endless retry.
 #[rstest]

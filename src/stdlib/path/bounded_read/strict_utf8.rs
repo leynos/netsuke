@@ -39,7 +39,8 @@ pub(super) const MAX_OUTPUT_ONLY_STEPS: usize = 8;
 
 // A production scratch smaller than one scalar could stall the decoder, so
 // refuse the configuration at build time rather than relying on the runtime
-// diagnostic for a value this crate chooses.
+// diagnostic for a value this crate chooses. `tests/ui/` holds the compile-fail
+// fixture that trips the same assertion.
 const _: () = assert!(
     PRODUCTION_SCRATCH_BYTES >= MIN_SCRATCH_BYTES,
     "the production UTF-8 scratch must hold at least one four-byte scalar"
