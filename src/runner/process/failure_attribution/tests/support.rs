@@ -49,6 +49,29 @@ pub(super) fn attribution(writer: NinjaFailureOutputTail<Vec<u8>>) -> Option<Str
     writer.into_failure().map(|failure| failure.to_string())
 }
 
+/// One write of a multi-chunk attribution scenario.
+pub(super) type WriteChunk<'a> = &'a [u8];
+
+/// Run a scenario that writes several chunks and returns the recovered failure.
+///
+/// A single fixture keeps each scenario declarative: the table states only the
+/// bytes written and the expected attribution, while the forwarding and parsing
+/// under test proceed exactly as in production.
+pub(super) fn recover_after_writes(chunks: &[WriteChunk<'_>]) -> Option<String> {
+    let mut writer = tail_writer();
+    for chunk in chunks {
+        writer
+            .write_all(chunk)
+            .expect("the vector sink accepts every chunk");
+    }
+    attribution(writer)
+}
+
+/// Run a one-write scenario and return the recovered failure.
+pub(super) fn recover_after_write(bytes: &[u8]) -> Option<String> {
+    recover_after_writes(&[bytes])
+}
+
 /// One scripted response the inner writer gives to a `write` call.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ScriptedWrite {
