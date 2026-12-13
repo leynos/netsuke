@@ -93,8 +93,8 @@ const PATHEXT_LIST_COMMAND: &str =
 
 /// One localized shell diagnostic.
 ///
-/// `Debug` is handwritten so a retained inspection error's text never leaks;
-/// `thiserror` still exposes it through `source`.
+/// `Debug` is handwritten in `debug` so a retained inspection error's text
+/// never leaks; `thiserror` still exposes it through `source`.
 #[derive(Error, Diagnostic)]
 pub(crate) enum ShellDiagnostic {
     /// No built-in or configured entry declares the name.
@@ -160,21 +160,6 @@ pub(crate) enum ShellDiagnostic {
         #[help]
         help: LocalizedMessage,
     },
-}
-
-/// Render a diagnostic's class and message without echoing its I/O source.
-impl std::fmt::Debug for ShellDiagnostic {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (class, message) = match self {
-            Self::Unknown { message, .. } => ("Unknown", message),
-            Self::Unsupported { message, .. } => ("Unsupported", message),
-            Self::Unavailable { message, .. } => ("Unavailable", message),
-            Self::Misconfigured { message, .. } => ("Misconfigured", message),
-            Self::EnvironmentEntry { message, .. } => ("EnvironmentEntry", message),
-            Self::EnvironmentValue { message, .. } => ("EnvironmentValue", message),
-        };
-        f.debug_struct(class).field("message", message).finish()
-    }
 }
 
 impl ShellDiagnostic {
@@ -401,3 +386,5 @@ impl ShellDiagnostic {
 
 #[cfg(test)]
 mod tests;
+
+mod debug;
