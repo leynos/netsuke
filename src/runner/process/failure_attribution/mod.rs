@@ -1,7 +1,7 @@
 //! Bounded extraction of command-list failure attribution from Ninja output.
 
 use crate::ninja_gen::command_list::COMMAND_LIST_FAILURE_PREFIX;
-use circular_buffer::FixedCircularBuffer;
+use circular_buffer::CircularBuffer;
 use std::io::{self, Write};
 
 use super::streaming::{ForwardRoute, ForwardStats, forward_child_output};
@@ -30,7 +30,7 @@ where
 /// Ninja merges a subcommand's stderr into its own stdout. Retaining a small
 /// tail lets the process boundary recover the generated failure marker after a
 /// non-zero exit without examining or line-buffering ordinary command output.
-/// The tail is a fixed [`FixedCircularBuffer`] of the bytes the wrapped writer
+/// The tail is a fixed [`CircularBuffer`] of the bytes the wrapped writer
 /// accepted, so its capacity is a type parameter rather than a property of a
 /// draining algorithm. The marker check is syntactic: it recognizes the
 /// marker's shape and does not authenticate where those bytes came from.
@@ -39,7 +39,7 @@ pub(super) struct NinjaFailureOutputTail<W> {
     /// Wrapped writer receiving the full forwarded output.
     inner: W,
     /// Fixed-size ring of accepted trailing output bytes, oldest first.
-    tail: FixedCircularBuffer<u8, MAX_TAIL_BYTES>,
+    tail: CircularBuffer<MAX_TAIL_BYTES, u8>,
 }
 
 impl<W> NinjaFailureOutputTail<W> {
@@ -47,7 +47,7 @@ impl<W> NinjaFailureOutputTail<W> {
     pub(super) const fn new(inner: W) -> Self {
         Self {
             inner,
-            tail: FixedCircularBuffer::new(),
+            tail: CircularBuffer::new(),
         }
     }
 
@@ -78,7 +78,7 @@ impl<W> NinjaFailureOutputTail<W> {
 
     /// Report how many bytes the ring currently retains.
     #[cfg(test)]
-    fn tail_len(&self) -> usize {
+    const fn tail_len(&self) -> usize {
         self.tail.len()
     }
 
