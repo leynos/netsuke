@@ -56,11 +56,20 @@ def relative_content(content: str, contexts: Contexts, line: str) -> Inner:
     return inner, indent if inner_depth == 0 else 0
 
 
+def _indent_step(text: str, consumed: int, width: int) -> int:
+    """Return the column advance of the whitespace character at ``consumed``."""
+    if text[consumed] == "\t":
+        return 4 - width % 4
+    return 1
+
+
 def _remove_indent(text: str, columns: int) -> str:
     """Remove ``columns`` of indentation, splitting a tab at the boundary."""
     consumed = 0
     width = 0
-    while width < columns and consumed < len(text) and text[consumed] in " \t":
-        width += 4 - width % 4 if text[consumed] == "\t" else 1
+    while width < columns and consumed < len(text):
+        if text[consumed] not in " \t":
+            break
+        width += _indent_step(text, consumed, width)
         consumed += 1
     return " " * max(0, width - columns) + text[consumed:]

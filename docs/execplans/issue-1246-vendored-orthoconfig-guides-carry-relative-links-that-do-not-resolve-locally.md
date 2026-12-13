@@ -485,6 +485,10 @@ same upstream text with its own links rewritten.
   closer no longer assumes a further closer; the test scanner's fence check
   strips only spaces and tabs; and container removal splits a tab at the item
   boundary. Regressions cover each. All gates pass with 441 tests.
+- [x] (2026-12-13 10:47Z) CodeScene flagged `_remove_indent`'s compound loop
+      condition
+  as complex; the per-character advance moved into `_indent_step`. All gates
+  pass with 441 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
