@@ -62,13 +62,25 @@ runs:
         set -euo pipefail
         lane="${RUNNER_OS}-${RUNNER_ARCH}-${RUNNER_ENVIRONMENT}-${NETSUKE_RUNNER_IMAGE}"
         sources_hash="$(sha256sum Cargo.lock rust-toolchain.toml | sha256sum | cut -c1-16)"
-        # Every tool pin the gate installs lives in the workflow file or in
-        # this action, so hashing both covers the pins that have no separate
-        # environment variable, and each installer still probes its own
+        # The tools and Whitaker keys hash the installation inputs, not the
+        # whole workflow file: any edit to `ci.yml` used to invalidate both
+        # archives. The inputs are the version and checksum variables, the
+        # `version`, `installer-version`, `tool` and `python-version` inputs,
+        # every `uses:` line and every pinned 40-character action revision
+        # (which also catches a revision folded onto its own line), with
+        # trailing comments and indentation dropped, plus this action, which
+        # names the archived paths. Each installer still probes its own
         # version before reusing a restored binary.
         pins_hash="$(
-          sha256sum .github/workflows/ci.yml \
-            .github/actions/linux-gate-cache/action.yml | sha256sum | cut -c1-16
+          {
+            grep -h -E \
+              -e '^[[:space:]]*(-[[:space:]]+)?(uses|tool|version|installer-version|python-version):' \
+              -e '^[[:space:]]*[A-Z][A-Z0-9_]*(VERSION|SHA256|BASELINE)[A-Z0-9_]*:' \
+              -e '@[0-9a-f]{40}' \
+              .github/workflows/ci.yml |
+              sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//' || true
+            sha256sum .github/actions/linux-gate-cache/action.yml
+          } | sha256sum | cut -c1-16
         )"
         dylint_hash="$(sha256sum dylint.toml | sha256sum | cut -c1-16)"
         {
