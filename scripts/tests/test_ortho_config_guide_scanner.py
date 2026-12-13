@@ -1,8 +1,7 @@
 """Test the guide tests' Markdown scanner against CommonMark cases.
 
 The cases pair the independent scanner with the container, fence, and
-code-span rules in the guide rewriter: escaped delimiters, multiline spans,
-block boundaries, lazy continuations, and literal markers inside fences.
+code-span rules, including escaped delimiters, multiline spans, and boundaries.
 """
 
 import pytest
@@ -373,6 +372,7 @@ def test_link_scanner_handles_code_spans(text: str, expected: list[str]) -> None
         ),
         ("~~~\n<!--\n~~~\n[dev](developers-guide.md)\n", ["developers-guide.md"]),
         ("`<!--`\n[dev](developers-guide.md)\n", ["developers-guide.md"]),
+        ("-     [x](mystery.md)\n", []),
         (
             "prefix <!--\n[x](mystery.md)\n--> [dev](developers-guide.md)\n",
             ["developers-guide.md"],

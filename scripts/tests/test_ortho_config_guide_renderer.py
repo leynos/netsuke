@@ -113,6 +113,16 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("developers-guide.md",),
     ),
     (
+        "list-padding-code",
+        "-     [x](mystery.md)\n",
+        (),
+    ),
+    (
+        "list-padding-prose",
+        "-    [dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
         "outer-heading-nested-list-known",
         (
             "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"

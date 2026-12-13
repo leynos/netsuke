@@ -225,9 +225,14 @@ def _push_item(contexts: Contexts, depth: int, indent: int) -> None:
 
 
 def _advance_item(state: _ScanState, depth: int, base: int, marker: Marker) -> bool:
-    """Record a list item; return whether its first line opens a fence."""
+    """Record a list item; return whether its first line is code."""
     item_indent = base + marker.start("content")
     _push_item(state.list_contexts, depth, item_indent)
+    marker_width = (
+        marker.end("number") if marker.group("number") else marker.end("bullet")
+    )
+    if marker.start("content") - marker_width > INDENTED_CODE_INDENT:
+        return True
     run = fence_opener(marker.group("content"))
     if run is not None:
         state.open_fence = (depth, item_indent, run)

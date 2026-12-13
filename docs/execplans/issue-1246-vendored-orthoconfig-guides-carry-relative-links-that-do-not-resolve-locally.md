@@ -406,6 +406,13 @@ same upstream text with its own links rewritten.
   in the rewrite, oracle, and calibrated renderer tables. `make lint-python`,
   `make test-ci-scripts` (365 passed), `make typecheck-python`,
   `make check-fmt`, and `make check-ortho-config-guides` pass.
+- [x] (2026-12-13 00:08Z) CodeRabbit's other follow-up found that a list
+  marker padded by five spaces starts indented code (`-     [x](...)`), while
+  one padded by four or fewer leaves prose. `_advance_item` now compares the
+  content offset with the marker width and returns code when the padding
+  exceeds four spaces. Rewrite, oracle, and calibrated renderer cases cover
+  both sides of the boundary, and the full candidate gate set passes
+  (`make test-ci-scripts`, 369 tests).
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
