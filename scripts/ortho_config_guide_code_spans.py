@@ -95,12 +95,6 @@ def _relative_content(content: str, contexts: Contexts, line: str) -> Inner:
     return inner, indent if inner_depth == 0 else 0
 
 
-def _item_content(state: _ScanState, depth: int, content: str, line: str) -> Inner:
-    """Return the content at the active item and its fence indentation."""
-    contexts = _surviving_contexts(state.list_contexts, depth, line)
-    return _relative_content(content, contexts, line)
-
-
 def _continue_fence(line: str, open_fence: OpenFence) -> FenceStep:
     """Return the continued fence state, or ``None`` if its container ended."""
     quote_depth, list_indent, run = open_fence
@@ -179,6 +173,7 @@ class _ScanState:
     current_depth: int = 0
     index: int = 0
     indented: bool = False
+    code_context: ListContext | None = None
     in_comment: bool = False
     comment_inline: bool = False
 
@@ -232,6 +227,8 @@ def _advance_item(state: _ScanState, depth: int, base: int, marker: Marker) -> b
         marker.end("number") if marker.group("number") else marker.end("bullet")
     )
     if marker.start("content") - marker_width > INDENTED_CODE_INDENT:
+        state.indented = True
+        state.code_context = (depth, item_indent)
         return True
     run = fence_opener(marker.group("content"))
     if run is not None:
@@ -275,23 +272,22 @@ def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
 def _indented(scan: _Scan, depth: int, leading: int) -> bool:
     """Return whether the line belongs to an indented code block."""
     state = scan.state
+    if state.code_context is not None:
+        if state.code_context in state.list_contexts:
+            return True
+        state.code_context = None
+        state.indented = False
     if state.indented:
         if leading >= INDENTED_CODE_INDENT:
             return True
         state.indented = False
         return False
-    if _opens_indented_code(state, depth, leading):
+    fresh = depth > state.current_depth or state.current_kind in {None, "leaf"}
+    if leading >= INDENTED_CODE_INDENT and fresh:
         state.indented = True
         _reset_scan(scan)
         return True
     return False
-
-
-def _opens_indented_code(state: _ScanState, depth: int, leading: int) -> bool:
-    """Return whether the line opens an indented code block."""
-    if leading < INDENTED_CODE_INDENT:
-        return False
-    return depth > state.current_depth or state.current_kind in {None, "leaf"}
 
 
 def _blank_line(scan: _Scan, prose: _ProseLine) -> None:
@@ -330,7 +326,8 @@ def _scan_line(scan: _Scan, line: str) -> bool:
     if _is_lazy(state, content, depth, line):
         _append_prose(scan, prose)
         return False
-    inner, indent = _item_content(state, depth, content, line)
+    contexts = _surviving_contexts(state.list_contexts, depth, line)
+    inner, indent = _relative_content(content, contexts, line)
     leading = len(inner) - len(inner.lstrip(" "))
     if _indented(scan, depth, leading):
         return True
@@ -347,6 +344,9 @@ def _comment_line(scan: _Scan, line: str) -> bool:
         closed, remainder = close_inline_comment(line)
         scan.state.in_comment = not closed
         if closed:
+            remainder, open_again, inline = mask_inline_comments(remainder)
+            scan.state.in_comment = open_again
+            scan.state.comment_inline = inline
             scan.masked[scan.state.index] = remainder
             return _scan_line(scan, remainder)
         scan.masked[scan.state.index] = " " * len(line)
@@ -361,12 +361,11 @@ def _comment_line(scan: _Scan, line: str) -> bool:
 def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
     """Return the masked lines and which lines the rewriter must skip.
 
-    A fence belongs to the quote depth and list item that opened it, so the
-    scan keeps the active list item's content indentation as well as an open
-    fence. A fence and an HTML comment are opaque to each other: a fence
-    marker inside a comment opens nothing, and a comment opener inside a
-    fence is literal. A code span may cross line endings within one Markdown
-    block, but never across a block boundary.
+    A fence belongs to the quote depth and list item that opened it. A fence
+    and an HTML comment are opaque to each other: a fence marker inside a
+    comment opens nothing, and a comment opener inside a fence is literal.
+    A code span may cross line endings within one Markdown block, but never
+    across a block boundary.
 
     Returns
     -------

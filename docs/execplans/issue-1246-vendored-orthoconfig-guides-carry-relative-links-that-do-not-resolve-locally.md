@@ -67,12 +67,12 @@ same upstream text with its own links rewritten.
 
 ## Tolerances (exception triggers)
 
-- Files: revised from 20 to 24 non-ExecPlan files, excluding the generated
+- Files: revised from 20 to 25 non-ExecPlan files, excluding the generated
   copies. The first implementation reached 15 files; the extra modules are the
-  extracted model, the CodeScene-driven helper splits, and the scanner and
-  masking test-support modules required by the 400-line ceiling. The provider
-  counted 22 files at head `94a7e09a6`, and the local diff counts 20. Recorded
-  in `D21` and `D37`.
+  extracted model, the CodeScene-driven helper splits, the scanner and masking
+  test-support modules required by the 400-line ceiling, and the boundary-case
+  test module. The provider counted 22 files at head `94a7e09a6`. Recorded in
+  `D21`, `D37`, and `D42`.
 - Code: revised from 4,000 to 4,600 net lines, counting the generator, tests,
   and Makefile recipe logic. The first implementation reached 1,976 net lines,
   the second 2,848, the third 3,098, the fourth 3,241, the fifth 3,485, the
@@ -413,6 +413,16 @@ same upstream text with its own links rewritten.
   exceeds four spaces. Rewrite, oracle, and calibrated renderer cases cover
   both sides of the boundary, and the full candidate gate set passes
   (`make test-ci-scripts`, 369 tests).
+- [x] (2026-12-13 01:16Z) Two more chat findings were real. A second comment on
+  an inline closing line exposed its hidden link, so the remainder after the
+  first closer is masked again, preserving any newly opened comment. A wide
+  list item's first line started indented code, but its continuation lines were
+  treated as prose; the scanner now records `code_context` and keeps the item's
+  indented code until the context is left. The boundary table moved to
+  `scripts/tests/test_ortho_config_guide_comment_boundaries.py` so both the
+  rewriter and the independent scanner share all twelve cases, with three new
+  calibrated renderer cases; `make test-ci-scripts` passes 383 tests. The file
+  budget is revised to 25 in `D42`.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -766,6 +776,12 @@ same upstream text with its own links rewritten.
   ceiling; no new scope or product dependency was added. The task instructs
   that review findings are requirements and that work continues until merge,
   which authorizes the revision.
+
+- D42. Revise the file budget from 24 to 25 non-ExecPlan files after the
+  boundary-case reviews grew the rewriter and scanner test tables. Moving the
+  shared table to `scripts/tests/test_ortho_config_guide_comment_boundaries.py`
+  keeps both modules under 400 lines and lets the twelve cases live together;
+  no product file or dependency was added.
 
 ## Outcomes & retrospective
 

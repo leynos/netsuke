@@ -288,34 +288,6 @@ def test_same_line_comment_leaves_surrounding_prose() -> None:
     assert changed == {0}, "the prose line should change"
 
 
-@pytest.mark.parametrize(
-    ("text", "changed_line"),
-    [
-        ("paragraph\n>     [x](mystery.md)\n", None),
-        ("<!--\n```\n[x](mystery.md)\n-->\n[dev](developers-guide.md)\n", 4),
-        ("~~~\n<!--\n~~~\n[dev](developers-guide.md)\n", 3),
-        ("`<!--`\n[dev](developers-guide.md)\n", 1),
-        ("-     [x](mystery.md)\n", None),
-        ("prefix <!--\n[x](mystery.md)\n--> [dev](developers-guide.md)\n", 2),
-    ],
-)
-def test_comment_and_fence_boundaries_do_not_cross(
-    text: str, changed_line: int | None
-) -> None:
-    """A comment and a fence never mask or open across each other's boundary."""
-    manifest = load_manifest(REPO_ROOT)
-    guide = manifest.guides[0]
-    rewritten, changed = rewrite_links(text, guide, manifest)
-    if changed_line is None:
-        assert rewritten == text, "the quoted indented code was rewritten"
-        assert not changed, "a quoted indented code line was marked as changed"
-    else:
-        assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
-            "a link after the boundary was hidden"
-        )
-        assert changed == {changed_line}, "an unexpected line changed"
-
-
 def test_code_span_with_inner_backticks_is_preserved() -> None:
     """A code span with a shorter inner run keeps its link untouched."""
     manifest = load_manifest(REPO_ROOT)

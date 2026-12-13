@@ -365,31 +365,6 @@ def test_link_scanner_handles_code_spans(text: str, expected: list[str]) -> None
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("paragraph\n>     [x](mystery.md)\n", []),
-        (
-            "<!--\n```\n[x](mystery.md)\n-->\n[dev](developers-guide.md)\n",
-            ["developers-guide.md"],
-        ),
-        ("~~~\n<!--\n~~~\n[dev](developers-guide.md)\n", ["developers-guide.md"]),
-        ("`<!--`\n[dev](developers-guide.md)\n", ["developers-guide.md"]),
-        ("-     [x](mystery.md)\n", []),
-        (
-            "prefix <!--\n[x](mystery.md)\n--> [dev](developers-guide.md)\n",
-            ["developers-guide.md"],
-        ),
-        ("<!--\n[x](mystery.md)\n--> [dev](developers-guide.md)\n", []),
-    ],
-)
-def test_link_scanner_keeps_comment_and_fence_boundaries(
-    text: str, expected: list[str]
-) -> None:
-    """A comment and a fence never mask or open across each other's boundary."""
-    assert link_targets(text) == expected, "a boundary crossing changed the scan"
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
         ("> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n", set()),
         ("# Real\n\n```\n# Fake\n```\n\n## Also real\n", {"real", "also-real"}),
     ],

@@ -123,6 +123,24 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("developers-guide.md",),
     ),
     (
+        "second-comment-on-closer",
+        (
+            "prefix <!--\n[x](mystery.md)\n"
+            "--> <!-- [hidden](mystery.md) --> [dev](developers-guide.md)\n"
+        ),
+        ("developers-guide.md",),
+    ),
+    (
+        "list-code-continuation",
+        "-     first\n      [x](mystery.md)\n",
+        (),
+    ),
+    (
+        "list-code-then-prose",
+        "-     first\n      [x](mystery.md)\n\nprose [dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
         "outer-heading-nested-list-known",
         (
             "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"
