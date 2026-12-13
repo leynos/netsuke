@@ -164,6 +164,18 @@ diagnostic metadata, while the selection decision is authority evidence.
 - `ProjectKey::classify` and `still_matches` need
   `pub(in crate::cli::discovery)` visibility, not `pub(super)`: the explicit
   discovery branch calls them from outside `layers`.
+- The local `coderabbit review --agent` pass raised five findings: two
+  doc-style ADR findings and three correctness findings that deepen the same
+  invariant. All were valid. The three correctness findings were an ambiguous
+  key could be caught by an early match before the whole-chain quarantine; a
+  key that resolved at capture then stopped resolving returned consistent; and
+  the user pass compared against the stale scan-start key. The first is fixed
+  by quarantining the whole explicit chain whenever the key is ambiguous, the
+  second by recording `ProjectKey::resolved` and returning inconsistent when a
+  captured resolution later fails, and the third by re-deriving the key after
+  the candidate loads. The two ADR findings are fixed by converting ADR-0021
+  and ADR-0026 to the style guide's `## Amendments` section with an
+  `Amended <date>` Status banner.
 
 ## Decision log
 
@@ -184,6 +196,14 @@ diagnostic metadata, while the selection decision is authority evidence.
   authority and adds one constant normalization call.
 - Diagnostics keep recording canonical layer paths; authority no longer depends
   on re-reading them.
+- A `ProjectKey` records whether it resolved at capture. A captured resolution
+  that later fails is a change, not a stable absence, so `still_matches`
+  returns inconsistent for it while a never-resolved key at the same spelling
+  stays consistent.
+- An ambiguous key quarantines the whole explicit chain before any early
+  match, because no occurrence can be proven distinct from the project file.
+- The user pass re-derives the project key after loading its candidate, because
+  a candidate unrelated at scan start may resolve to the project file later.
 
 ## Outcomes & retrospective
 

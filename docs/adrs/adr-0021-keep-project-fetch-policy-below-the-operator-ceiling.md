@@ -2,10 +2,10 @@
 
 ## Status
 
-Accepted. The 2026-10-16 addendum below supersedes the primary-only project
-boundary for current implementations; the 2026-12-07 addendum fixes each root's
-authority at selection. The decision and consequences below record the original
-boundary.
+Accepted 2026-09-02: keep project fetch policy below the operator ceiling, so
+project configuration can never self-authorize network grants. Amended
+2026-10-16, 2026-11-12, and 2026-12-07; see [Amendments](#amendments). The
+decision and consequences below record the original boundary.
 
 ## Date
 
@@ -132,11 +132,13 @@ layers; the addendum below supersedes that rule for project-chain occurrences.
 [adr-0010]: adr-0010-scope-the-glob-metadata-capability-to-the-literal-prefix.md
 [reconciliation-module]: ../../src/stdlib/network/policy/reconciliation/mod.rs
 
-## Addendum (2026-10-16): Quarantine the project chain
+## Amendments
+
+### Amendment (2026-10-16): Quarantine the project chain
 
 Issue #845 extends the project request boundary from the primary project file
 in the accepted decision above to every occurrence in its selected `extends`
-chain. This addendum supersedes the primary-only boundary for current
+chain. This amendment supersedes the primary-only boundary for current
 implementations while preserving the original decision and its rationale as
 history.
 
@@ -154,7 +156,7 @@ grants; no project-chain occurrence can self-authorize. Without operator trust,
 project grants are ignored, `true` can tighten default-deny, and `false` cannot
 weaken an existing restriction.
 
-## Addendum (2026-11-12): Reject blocklist reset values before merging
+### Amendment (2026-11-12): Reject blocklist reset values before merging
 
 Issue #995 closed a residual gap in the boundary above. A project-chain
 `fetch_block_host` value that was not an array could reach the generic
@@ -184,7 +186,7 @@ input shape before it can be interpreted as a reset. End-to-end coverage runs
 only on Unix, because the configuration-discovery integration harness injects
 XDG environment variables.
 
-## Addendum (2026-12-07): Fix authority at root selection
+### Amendment (2026-12-07): Fix authority at root selection
 
 Issue #985 identified that authority could be reconstructed from a mutable
 filesystem alias after a configuration chain had loaded. The project

@@ -2,8 +2,9 @@
 
 ## Status
 
-Accepted. The 2026-12-07 addendum fixes each root's authority at selection and
-quarantines an unresolved root.
+Accepted 2026-09-17: keep project environment-grant policy below the operator
+ceiling, so a project manifest cannot self-authorize reading operator-held
+variables. Amended 2026-12-07; see [Amendments](#amendments).
 
 ## Date
 
@@ -238,7 +239,9 @@ keeps one reconciliation concept in the codebase, and keeps the reasoning that
 [adr-0008]: adr-0008-environment-seam-taxonomy.md
 [adr-0021]: adr-0021-keep-project-fetch-policy-below-the-operator-ceiling.md
 
-## Addendum (2026-12-07): Fix authority at root selection
+## Amendments
+
+### Amendment (2026-12-07): Fix authority at root selection
 
 Issue #985 identified a residual environment-grant bypass in the boundary
 above. Discovery classified a chain's authority after the chain had loaded and

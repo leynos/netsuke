@@ -86,6 +86,16 @@ impl<'a> ProjectIdentity<'a> {
         }
     }
 
+    /// Borrow the resolution seam that classified the project key.
+    pub(super) const fn normalizer(&self) -> &'a dyn PathNormalizer {
+        self.normalizer
+    }
+
+    /// Return the project spelling the key was classified from, if any.
+    pub(super) fn project_spelling(&self) -> Option<&'a Path> {
+        self.project_key.map(ProjectKey::spelling)
+    }
+
     /// Report whether `candidate` is a definite match for the project file.
     ///
     /// A literal spelling identifies the project file even when the key is
@@ -147,6 +157,12 @@ pub(in crate::cli::discovery) struct ProjectKey {
     /// occurrence, so discovery withholds operator authority rather than grant
     /// it to a project-controlled file.
     unresolved: bool,
+    /// Whether the key resolved when it was captured.
+    ///
+    /// A captured resolution is evidence of one identity. If the path stops
+    /// resolving later, that is a change, not the pre-existing absence that an
+    /// unresolved capture represents, so the two cases are kept apart.
+    resolved: bool,
 }
 
 impl ProjectKey {
@@ -159,7 +175,7 @@ impl ProjectKey {
     /// valid operator shells. The spelling is therefore kept for authority
     /// decisions, the fallback comparison, and the diagnostics that need text.
     pub(in crate::cli::discovery) fn classify(
-        normalizer: &impl PathNormalizer,
+        normalizer: &(impl PathNormalizer + ?Sized),
         path: &Path,
     ) -> Self {
         let (key, is_resolved) = normalizer
@@ -173,12 +189,18 @@ impl ProjectKey {
                 .then(|| path.to_string_lossy().into_owned()),
             key,
             unresolved: !is_resolved && may_exist(normalizer, path),
+            resolved: is_resolved,
         }
     }
 
     /// Report whether a recorded layer path is the project configuration file.
     pub(super) fn matches(&self, path: &Utf8Path) -> bool {
         self.matches_path(path.as_std_path())
+    }
+
+    /// Borrow the absolute lexical spelling this key classified.
+    pub(in crate::cli::discovery) fn spelling(&self) -> &Path {
+        &self.spelling
     }
 
     /// Report whether `path` spells the project configuration path.
@@ -195,17 +217,24 @@ impl ProjectKey {
     /// Report whether `path` still resolves to the identity this key recorded.
     ///
     /// A path that resolved when the key was captured but now names a
-    /// different file, or no longer resolves, is an inconsistent observation.
-    /// Discovery may withhold authority on that evidence but never grant it.
-    /// A missing path that was also missing when the key was captured stays
-    /// consistent, so ordinary discovery without a project file is unaffected.
+    /// different file, or no longer resolves at all, is an inconsistent
+    /// observation: discovery may withhold authority on that evidence but never
+    /// grant it. A key that did not resolve at capture has no identity to
+    /// compare against, so a path that still fails to resolve at the same
+    /// spelling is consistent and ordinary discovery without a project file is
+    /// unaffected.
     pub(in crate::cli::discovery) fn still_matches(
         &self,
         normalizer: &impl PathNormalizer,
         path: &Path,
     ) -> bool {
+        if self.resolved {
+            return normalizer
+                .normalize(path)
+                .is_ok_and(|resolved| self.matches_path(&resolved));
+        }
         normalizer.normalize(path).map_or_else(
-            |_| self.is_ambiguous() || self.matches_path(path),
+            |_| self.matches_path(path),
             |resolved| self.matches_path(&resolved),
         )
     }
@@ -271,6 +300,6 @@ impl ProjectKey {
 /// all: an unreadable directory entry is classified as present, because
 /// concluding absence from a failed query is exactly the silent trust upgrade
 /// the ambiguity flag exists to prevent.
-fn may_exist(normalizer: &impl PathNormalizer, path: &Path) -> bool {
+fn may_exist(normalizer: &(impl PathNormalizer + ?Sized), path: &Path) -> bool {
     normalizer.exists(path).unwrap_or(true)
 }

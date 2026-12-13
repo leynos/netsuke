@@ -314,6 +314,42 @@ fn changed_project_target_is_an_inconsistent_identity() -> Result<()> {
     Ok(())
 }
 
+/// A captured resolution that stops resolving is an inconsistent identity.
+///
+/// The key recorded one identity; a later failure to resolve is a change, not
+/// the pre-existing absence an unresolved capture represents. The two must not
+/// be conflated, or a project-quarantined chain could keep its grants after the
+/// project file disappears.
+#[test]
+fn resolved_then_unresolvable_project_path_is_inconsistent() -> Result<()> {
+    let project = ProjectFixture::new()?;
+    let key = project.key();
+
+    ensure!(
+        !key.still_matches(&FailingPathNormalizer, &project.file()),
+        "a path that resolved at capture and no longer resolves must be inconsistent"
+    );
+    Ok(())
+}
+
+/// An identity that was never established stays consistent for a stable path.
+///
+/// An absent project file was unresolvable at capture and is still absent, so
+/// ordinary discovery without a project file is not treated as a change.
+#[test]
+fn never_resolved_project_path_at_the_same_spelling_stays_consistent() -> Result<()> {
+    let project = ProjectFixture::empty()?;
+    let literal = project.file();
+
+    ensure!(
+        project
+            .unresolved_key()
+            .still_matches(&FailingPathNormalizer, &literal),
+        "an absent project file that stays unresolvable must remain consistent"
+    );
+    Ok(())
+}
+
 /// A literal spelling still identifies the project file when resolution fails.
 ///
 /// This is the one resolution failure that is evidence rather than doubt: the

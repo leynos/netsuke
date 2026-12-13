@@ -22,7 +22,7 @@ use tracing::debug;
 
 use super::super::diagnostics::path_hash;
 use super::super::paths::{SanitisedUserBases, user_scope_candidates};
-use super::project_key::ProjectIdentity;
+use super::project_key::{ProjectIdentity, ProjectKey};
 use super::{chain_layers, config_discovery, first_automatic_chain};
 use crate::localization::{LocalizedMessage, keys};
 
@@ -183,14 +183,22 @@ fn user_scope_base_layers(
     identity: ProjectIdentity<'_>,
 ) -> OrthoResult<Option<AutomaticLayers>> {
     for candidate in user_candidates {
-        // Snapshot identity before reading the candidate. The path may be a
-        // mutable alias, and a target observed after the load may only
+        // Snapshot trust before reading the candidate. The path may be a
+        // mutable alias, so an observation made after the load may only
         // withhold adoption, never grant it.
         let trusted_before = identity.candidate_is_trusted(candidate);
         let Some(chain) = load_user_candidate(probe, candidate)? else {
             continue;
         };
-        if !trusted_before || !identity.candidate_is_trusted(candidate) {
+        // Re-derive the project key after the load as well. The project path
+        // is a mutable alias, so a candidate that was unrelated when the scan
+        // began may now resolve to the project file; comparing only against the
+        // stale key would adopt it with operator authority.
+        let key_after = identity
+            .project_spelling()
+            .map(|path| ProjectKey::classify(identity.normalizer(), path));
+        let identity_after = ProjectIdentity::new(identity.normalizer(), key_after.as_ref());
+        if !trusted_before || !identity_after.candidate_is_trusted(candidate) {
             return Ok(None);
         }
         return Ok(Some(AutomaticLayers {

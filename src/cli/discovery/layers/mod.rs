@@ -293,7 +293,10 @@ pub(super) fn scope_selected_primary_layer(
     project_key: Option<&ProjectKey>,
     identity_is_consistent: bool,
 ) -> Vec<ScopedFileLayer> {
-    if !identity_is_consistent {
+    // An inconsistent identity or an ambiguous key leaves no way to prove any
+    // occurrence is not the project file. Quarantine the whole chain rather
+    // than letting an early match return the later layers to operator scope.
+    if !identity_is_consistent || project_key.is_some_and(ProjectKey::is_ambiguous) {
         return layers
             .into_iter()
             .map(ScopedFileLayer::quarantined)
@@ -313,12 +316,6 @@ pub(super) fn scope_selected_primary_layer(
     });
     if let Some(index) = project_index {
         return scope_project_fetch_layers(layers, index);
-    }
-    if project_key.is_some_and(ProjectKey::is_ambiguous) {
-        return layers
-            .into_iter()
-            .map(ScopedFileLayer::quarantined)
-            .collect();
     }
     layers.into_iter().map(ScopedFileLayer::untrusted).collect()
 }
