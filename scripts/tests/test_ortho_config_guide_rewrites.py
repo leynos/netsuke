@@ -313,7 +313,7 @@ def test_balanced_parentheses_destination_is_rewritten() -> None:
     rewritten, changed = rewrite_links(
         "[g](notes(v2).md)\n", manifest.guides[0], mapped
     )
-    assert "docs/notes(v2).md" in rewritten, "the parenthesised destination was cut"
+    assert "docs/notes(v2).md" in rewritten, "the parenthesized destination was cut"
     assert changed == {0}, "the destination line should change"
 
 
