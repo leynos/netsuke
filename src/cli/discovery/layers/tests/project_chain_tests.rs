@@ -191,3 +191,38 @@ fn overlapping_roots_keep_operator_and_project_occurrences_separate() -> Result<
     );
     Ok(())
 }
+
+/// An occurrence from an untrusted root must lose its environment grants.
+///
+/// The root's identity could not be established, so the occurrence may be
+/// project-controlled. Withholding executable authority alone would still let
+/// `env_allow_var` escape quarantine; project scope must apply as well.
+#[test]
+fn untrusted_root_quarantines_discovered_environment_grants() -> Result<()> {
+    let discovered = MergeLayer::file(
+        Cow::Owned(json!({"env_allow_var": ["CI_SECRET"]})),
+        Some("unresolved-root.toml".into()),
+    );
+
+    let resolved = retain_layers_and_resolve_json(scope_merged_layers(
+        vec![discovered],
+        Vec::new(),
+        None,
+        RootTrust {
+            is_trusted_root: false,
+            project_key: None,
+        },
+    ));
+
+    let value = resolved
+        .layers
+        .into_iter()
+        .next()
+        .context("the discovered occurrence should be retained")?
+        .into_value();
+    ensure!(
+        value.get("env_allow_var").is_none(),
+        "an untrusted root's grants must not reach the merged configuration"
+    );
+    Ok(())
+}

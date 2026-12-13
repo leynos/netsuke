@@ -6,7 +6,7 @@
 //! merge must not conflate: whether a path *is* the project file, and whether
 //! that identity could be established at all.
 
-use super::super::paths::PathNormalizer;
+use super::super::paths::{PathNormalizer, absolute_spelling};
 use camino::Utf8Path;
 use std::path::{Path, PathBuf};
 
@@ -29,6 +29,36 @@ pub(super) enum CandidateIdentity {
     Other,
 }
 
+/// Authority decision for the root a candidate chain was selected from.
+///
+/// The states keep trust apart from identification. Only a candidate that
+/// provably names another file may donate operator authority. A candidate that
+/// spells the project configuration path is project scope even when it
+/// resolves elsewhere, because that path is a mutable alias. An unresolved
+/// candidate is neither: it cannot be ruled out as the project file, so it
+/// carries no authority and is quarantined.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::cli::discovery) enum RootProvenance {
+    /// A candidate provably names a file other than the project file.
+    Operator,
+    /// The candidate names the project configuration path.
+    Project,
+    /// The candidate cannot be ruled out as the project file.
+    Untrusted,
+}
+
+impl RootProvenance {
+    /// Report whether this root may donate operator authority.
+    pub(super) const fn is_trusted(self) -> bool {
+        matches!(self, Self::Operator)
+    }
+
+    /// Report whether this root is the project configuration file.
+    pub(super) const fn is_project(self) -> bool {
+        matches!(self, Self::Project)
+    }
+}
+
 /// The project key paired with the resolution seam that classified it.
 ///
 /// Discovery compares every candidate with the key through the same normalizer
@@ -46,7 +76,7 @@ pub(in crate::cli::discovery) struct ProjectIdentity<'a> {
 
 impl<'a> ProjectIdentity<'a> {
     /// Pair `normalizer` with the key it classified.
-    pub(super) const fn new(
+    pub(in crate::cli::discovery) const fn new(
         normalizer: &'a dyn PathNormalizer,
         project_key: Option<&'a ProjectKey>,
     ) -> Self {
@@ -56,17 +86,28 @@ impl<'a> ProjectIdentity<'a> {
         }
     }
 
+    /// Borrow the resolution seam that classified the project key.
+    pub(super) const fn normalizer(&self) -> &'a dyn PathNormalizer {
+        self.normalizer
+    }
+
+    /// Return the project spelling the key was classified from, if any.
+    pub(super) fn project_spelling(&self) -> Option<&'a Path> {
+        self.project_key.map(ProjectKey::spelling)
+    }
+
     /// Report whether `candidate` is a definite match for the project file.
     ///
-    /// Only a definite match may be skipped from the fallback scan, because the
-    /// project pass loads the same chain again with project quarantine. An
-    /// ambiguous key identifies no candidate at all, and an unresolvable one is
-    /// only *possibly* the project file: skipping it could drop an ordinary user
-    /// chain, so it stays in the walk and is loaded untrusted instead.
+    /// A literal spelling identifies the project file even when the key is
+    /// ambiguous or the spelling resolves elsewhere; the path is a mutable
+    /// alias, so its current target is not evidence about the file the
+    /// selector named. Only a definite match may be skipped from the fallback
+    /// scan, because the project pass loads the same chain again with project
+    /// quarantine. An unresolved candidate that does not spell the project
+    /// path stays in the walk and is loaded untrusted instead.
     pub(super) fn candidate_is_project_file(&self, candidate: &Path) -> bool {
         self.project_key.is_some_and(|key| {
-            !key.is_ambiguous()
-                && key.classify_candidate(self.normalizer, candidate) == CandidateIdentity::Project
+            key.classify_candidate(self.normalizer, candidate) == CandidateIdentity::Project
         })
     }
 
@@ -76,18 +117,36 @@ impl<'a> ProjectIdentity<'a> {
     /// influence it wherever it is read from. Trust is granted only to a
     /// candidate that provably names another file: an ambiguous key or an
     /// unresolvable candidate cannot rule the project file out, so both fail
-    /// closed. A literal spelling that identifies the project file is the one
-    /// resolution failure that still counts as a match.
+    /// closed.
     pub(super) fn candidate_is_trusted(&self, candidate: &Path) -> bool {
-        self.project_key.is_none_or(|key| {
-            !key.is_ambiguous()
-                && key.classify_candidate(self.normalizer, candidate) == CandidateIdentity::Other
-        })
+        self.classify_root(candidate).is_trusted()
+    }
+
+    /// Decide a candidate root's authority before its chain is loaded.
+    ///
+    /// The decision is a single observation. The result is carried with the
+    /// loaded chain, and re-observing the filesystem after loading may only
+    /// withhold authority: a target that changed while the chain loaded must
+    /// not restore trust the root did not have when it was selected.
+    pub(in crate::cli::discovery) fn classify_root(&self, candidate: &Path) -> RootProvenance {
+        let Some(key) = self.project_key else {
+            return RootProvenance::Operator;
+        };
+        if key.is_ambiguous() {
+            return RootProvenance::Untrusted;
+        }
+        match key.classify_candidate(self.normalizer, candidate) {
+            CandidateIdentity::Project => RootProvenance::Project,
+            CandidateIdentity::Other => RootProvenance::Operator,
+            CandidateIdentity::Unresolved => RootProvenance::Untrusted,
+        }
     }
 }
 
 /// Normalized comparison key for the project configuration file.
 pub(in crate::cli::discovery) struct ProjectKey {
+    /// Absolute lexical spelling the selector used for the project file.
+    spelling: PathBuf,
     /// Normalized key, or the literal spelling when resolution failed.
     key: PathBuf,
     /// Literal spelling, retained only when the key is not valid UTF-8.
@@ -98,6 +157,12 @@ pub(in crate::cli::discovery) struct ProjectKey {
     /// occurrence, so discovery withholds operator authority rather than grant
     /// it to a project-controlled file.
     unresolved: bool,
+    /// Whether the key resolved when it was captured.
+    ///
+    /// A captured resolution is evidence of one identity. If the path stops
+    /// resolving later, that is a change, not the pre-existing absence that an
+    /// unresolved capture represents, so the two cases are kept apart.
+    resolved: bool,
 }
 
 impl ProjectKey {
@@ -107,19 +172,24 @@ impl ProjectKey {
     /// the spelling would fail to resolve a project file that exists under a
     /// directory whose name is not valid UTF-8, and that failure would mark the
     /// key ambiguous, withholding authority from every occurrence — including
-    /// valid operator shells. The spelling is therefore kept only for the
-    /// fallback comparison and the diagnostics that need text.
-    pub(super) fn classify(normalizer: &impl PathNormalizer, path: &Path) -> Self {
+    /// valid operator shells. The spelling is therefore kept for authority
+    /// decisions, the fallback comparison, and the diagnostics that need text.
+    pub(in crate::cli::discovery) fn classify(
+        normalizer: &(impl PathNormalizer + ?Sized),
+        path: &Path,
+    ) -> Self {
         let (key, is_resolved) = normalizer
             .normalize(path)
             .map_or_else(|_| (path.to_path_buf(), false), |key| (key, true));
         Self {
+            spelling: absolute_spelling(path),
             lossy: key
                 .to_str()
                 .is_none()
                 .then(|| path.to_string_lossy().into_owned()),
             key,
             unresolved: !is_resolved && may_exist(normalizer, path),
+            resolved: is_resolved,
         }
     }
 
@@ -128,26 +198,71 @@ impl ProjectKey {
         self.matches_path(path.as_std_path())
     }
 
+    /// Borrow the absolute lexical spelling this key classified.
+    pub(in crate::cli::discovery) fn spelling(&self) -> &Path {
+        &self.spelling
+    }
+
+    /// Report whether `path` spells the project configuration path.
+    ///
+    /// The project path is a mutable alias, so its spelling is authority
+    /// evidence: whatever the alias resolves to now, a candidate that spells
+    /// it names project configuration. The comparison is lexical and absolute,
+    /// so it never performs a filesystem query that a concurrent writer could
+    /// change between observations.
+    pub(super) fn is_project_spelling(&self, path: &Path) -> bool {
+        self.spelling == path || absolute_spelling(path) == self.spelling
+    }
+
+    /// Report whether `path` still resolves to the identity this key recorded.
+    ///
+    /// A path that resolved when the key was captured but now names a
+    /// different file, or no longer resolves at all, is an inconsistent
+    /// observation: discovery may withhold authority on that evidence but never
+    /// grant it. A key that did not resolve at capture has no identity to
+    /// compare against, so a path that still fails to resolve at the same
+    /// spelling is consistent and ordinary discovery without a project file is
+    /// unaffected.
+    pub(in crate::cli::discovery) fn still_matches(
+        &self,
+        normalizer: &impl PathNormalizer,
+        path: &Path,
+    ) -> bool {
+        if self.resolved {
+            return normalizer
+                .normalize(path)
+                .is_ok_and(|resolved| self.matches_path(&resolved));
+        }
+        normalizer.normalize(path).map_or_else(
+            |_| self.matches_path(path),
+            |resolved| self.matches_path(&resolved),
+        )
+    }
+
     /// Classify a candidate root against the project configuration file.
     ///
-    /// Candidate paths arrive in the spelling their scope produced, while the
-    /// key holds a resolved path. Resolving the candidate the same way keeps a
-    /// differently-cased or short-name spelling from looking distinct on a
-    /// case-insensitive filesystem, and resolves a link to the project file so
-    /// it cannot be mistaken for an independent user file. An exact literal
-    /// spelling is still identified when resolution fails, because that is the
-    /// only evidence left and it names the project path itself.
+    /// The spelling is checked before resolution. The project path is a
+    /// mutable alias, so a candidate that spells it is the project file even
+    /// when the alias now resolves to another target; trusting that target
+    /// would let a lower-trust writer promote project configuration. Otherwise
+    /// resolving the candidate keeps a differently-cased or short-name
+    /// spelling from looking distinct on a case-insensitive filesystem, and
+    /// resolves a link to the project file so it cannot be mistaken for an
+    /// independent user file.
     ///
-    /// A candidate that neither resolves nor matches literally is reported as
-    /// [`CandidateIdentity::Unresolved`] rather than as a plain miss. Collapsing
-    /// it into a miss would let an identity that cannot be established grant
-    /// operator authority, which is the silent trust upgrade the key's own
-    /// ambiguity flag already refuses.
+    /// A candidate that neither spells the project path nor resolves to it is
+    /// reported as [`CandidateIdentity::Unresolved`] rather than as a plain
+    /// miss. Collapsing it into a miss would let an identity that cannot be
+    /// established grant operator authority, which is the silent trust upgrade
+    /// the key's own ambiguity flag already refuses.
     pub(super) fn classify_candidate(
         &self,
         normalizer: &(impl PathNormalizer + ?Sized),
         path: &Path,
     ) -> CandidateIdentity {
+        if self.is_project_spelling(path) {
+            return CandidateIdentity::Project;
+        }
         match normalizer.normalize(path) {
             Ok(resolved) if self.matches_path(&resolved) => CandidateIdentity::Project,
             Ok(_) => CandidateIdentity::Other,
@@ -185,6 +300,6 @@ impl ProjectKey {
 /// all: an unreadable directory entry is classified as present, because
 /// concluding absence from a failed query is exactly the silent trust upgrade
 /// the ambiguity flag exists to prevent.
-fn may_exist(normalizer: &impl PathNormalizer, path: &Path) -> bool {
+fn may_exist(normalizer: &(impl PathNormalizer + ?Sized), path: &Path) -> bool {
     normalizer.exists(path).unwrap_or(true)
 }

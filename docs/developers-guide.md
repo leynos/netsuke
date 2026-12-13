@@ -14306,6 +14306,34 @@ both operator and project roots, each occurrence keeps its own authority: the
 operator occurrence retains its grants and the project occurrence loses them.
 An explicitly selected ancestor remains operator-scoped.
 
+Authority is captured when a root is selected and is not reconstructed from a
+later filesystem observation. `ProjectKey::classify` stores the project path's
+absolute lexical spelling, exposed through `ProjectKey::spelling` and compared
+with `ProjectKey::is_project_spelling`, and `ProjectIdentity::classify_root`
+resolves a candidate once through `ProjectIdentity::normalizer`, before
+`load_config_file_as_chain` reads it. `ProjectIdentity::project_spelling`
+exposes the classified spelling so the user pass can re-derive its key after a
+load. A candidate whose spelling names the project path is the project file
+even when it resolves elsewhere; the project path is a mutable alias, so a
+later target is not evidence about which file the selector named.
+`RootProvenance` is the closed authority answer (`Operator`, `Project`,
+`Untrusted`, with `is_trusted` and `is_project`). `RootProvenance::Project`
+scopes the whole chain as project configuration. An unresolved candidate is
+`RootProvenance::Untrusted` and is loaded through
+`ScopedFileLayer::quarantined`, which assigns `FileScope::Project` to quarantine
+`env_allow_var`, the fetch request, and manifest budgets while
+`RootAuthority::Untrusted` withholds `shells`. `ScopedFileLayer::untrusted`
+remains the explicit-selector case: operator scope for precedence, no
+executable authority. `scope_selected_primary_layer` takes the selection-time
+`RootProvenance`, so an unresolved selection or an inconsistent identity
+quarantines the whole explicit chain. Automatic discovery carries the same
+decision as `is_project_root` on `AutomaticChain` and `AutomaticLayers`, so a
+project-rooted chain is scoped without re-reading the alias. Do not reintroduce
+a post-load identity comparison that can promote an unmatched occurrence to
+operator scope, and compare spellings with `paths::absolute_spelling` rather
+than a filesystem query. Tests use `PinnedProjectNormalizer` to pin the alias
+target deterministically.
+
 Blocklists stay in the generic merge because they only restrict, but their
 shape is validated first. `retain_layers_and_resolve_json` validates
 `env_block_var` as `Vec<String>` for occurrences that are project-scoped or
@@ -15385,13 +15413,15 @@ comparison, and tests alongside the main discovery flow:
   and appended layer counts after filtering without exposing paths.
 - `discovery/paths/mod.rs` — `normalized_path_key` resolves a path to a
   comparable, canonicalized form and returns canonicalization errors to its
-  caller. The discovery-side `comparison_key` fallback uses the original path
-  literally when resolution fails, continues discovery, and emits a bounded
-  post-filter layer-count event. This lets relative or symlinked `--directory`
-  values match OrthoConfig's canonicalized layer paths without making an
-  unresolved path fatal. `FsPathNormalizer` uses `dunce::canonicalize` to
-  mirror OrthoConfig's native Windows identity (without UNC-prefix or
-  short-name divergence); on other platforms it follows
+  caller; it is test-only. `absolute_spelling` returns a path's absolute
+  lexical spelling through `std::path::absolute` for authority comparisons, so
+  a selector and the project key agree without a filesystem query that a
+  concurrent writer could change. Authority decisions never re-read a resolved
+  identity to grant trust: `ProjectKey::still_matches` performs one post-load
+  observation that may only withhold authority, and `ProjectIdentity` resolves
+  each candidate exactly once before its chain loads. `FsPathNormalizer` uses
+  `dunce::canonicalize` to mirror OrthoConfig's native Windows identity
+  (without UNC-prefix or short-name divergence); on other platforms it follows
   `std::fs::canonicalize`. The `PathNormalizer` seam also answers `exists` with
   an `io::Result<bool>`, because the caller has to distinguish an absent
   project file from an unreadable one and `Path::exists` collapses every error

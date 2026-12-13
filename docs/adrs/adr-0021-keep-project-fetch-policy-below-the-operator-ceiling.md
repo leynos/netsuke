@@ -2,9 +2,11 @@
 
 ## Status
 
-Accepted. The 2026-10-16 addendum below supersedes the primary-only project
-boundary for current implementations; the decision and consequences below
-record the original boundary.
+Accepted 2026-09-02: keep project fetch policy below the operator ceiling, so
+project configuration can never self-authorize network grants. Amended by
+ADR-0021 (2026-10-16), ADR-0021 (2026-11-12), and ADR-0021 (2026-12-07) —
+inline amendments recorded in [Amendments](#amendments). The decision and
+consequences below record the original boundary.
 
 ## Date
 
@@ -131,11 +133,13 @@ layers; the addendum below supersedes that rule for project-chain occurrences.
 [adr-0010]: adr-0010-scope-the-glob-metadata-capability-to-the-literal-prefix.md
 [reconciliation-module]: ../../src/stdlib/network/policy/reconciliation/mod.rs
 
-## Addendum (2026-10-16): Quarantine the project chain
+## Amendments
+
+### Amendment (2026-10-16): Quarantine the project chain
 
 Issue #845 extends the project request boundary from the primary project file
 in the accepted decision above to every occurrence in its selected `extends`
-chain. This addendum supersedes the primary-only boundary for current
+chain. This amendment supersedes the primary-only boundary for current
 implementations while preserving the original decision and its rationale as
 history.
 
@@ -153,7 +157,7 @@ grants; no project-chain occurrence can self-authorize. Without operator trust,
 project grants are ignored, `true` can tighten default-deny, and `false` cannot
 weaken an existing restriction.
 
-## Addendum (2026-11-12): Reject blocklist reset values before merging
+### Amendment (2026-11-12): Reject blocklist reset values before merging
 
 Issue #995 closed a residual gap in the boundary above. A project-chain
 `fetch_block_host` value that was not an array could reach the generic
@@ -182,3 +186,24 @@ the validation depends on none of those internals: it rejects the malformed
 input shape before it can be interpreted as a reset. End-to-end coverage runs
 only on Unix, because the configuration-discovery integration harness injects
 XDG environment variables.
+
+### Amendment (2026-12-07): Fix authority at root selection
+
+Issue #985 identified that authority could be reconstructed from a mutable
+filesystem alias after a configuration chain had loaded. The project
+`.netsuke.toml` path can be replaced by a lower-trust writer between the
+project-key observation and the post-load comparison. When that happened, an
+occurrence loaded through the project path no longer matched the key, and the
+unmatched branch assigned it operator scope, letting its fetch grants bypass
+this boundary.
+
+Discovery now records a root's authority before its chain loads and carries it
+with every loaded occurrence. A candidate whose absolute lexical spelling is
+the project configuration path keeps project scope even when it resolves
+elsewhere. Resolution may withhold authority from a candidate but never grant
+it after the fact. A root whose identity cannot be established is kept in
+project scope as well, so its fetch request is quarantined rather than
+promoted. An explicit selector that spells the project path is project-scoped
+for the same reason. An unrelated explicit chain keeps the operator scope the
+original decision gives it. The selection-time rule is described in the design
+document and enforced by `ProjectIdentity::classify_root`.

@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted.
+Accepted 2026-09-17: keep project environment-grant policy below the operator
+ceiling, so a project manifest cannot self-authorize reading operator-held
+variables. Amended by ADR-0026 (2026-12-07) — an inline amendment recorded in
+[Amendments](#amendments).
 
 ## Date
 
@@ -236,3 +239,27 @@ keeps one reconciliation concept in the codebase, and keeps the reasoning that
 [ADR-0048]: adr-0048-explicit-config-selection-outside-orthoconfig.md
 [adr-0008]: adr-0008-environment-seam-taxonomy.md
 [adr-0021]: adr-0021-keep-project-fetch-policy-below-the-operator-ceiling.md
+
+## Amendments
+
+### Amendment (2026-12-07): Fix authority at root selection
+
+Issue #985 identified a residual environment-grant bypass in the boundary
+above. Discovery classified a chain's authority after the chain had loaded and
+reconstructed each occurrence's identity from a fresh filesystem observation.
+The project `.netsuke.toml` path is a mutable alias, so a lower-trust writer
+could change its target between observations. The loaded occurrence then no
+longer matched the project key and was assigned operator scope, which left its
+`env_allow_var` grants unquarantined even while `shells` remained untrusted.
+
+Authority is now fixed when the root is selected. `ProjectIdentity` resolves a
+candidate once, before its chain loads, and a candidate whose absolute lexical
+spelling is the project configuration path is project scope regardless of where
+that path currently resolves. An unresolved root is project scope as well:
+`env_allow_var` is removed, the fetch request is quarantined, and executable
+authority stays withheld. `FileScope::Operator` with `RootAuthority::Untrusted`
+remains reserved for an explicit chain that is provably unrelated to the
+project file. A later path comparison may withhold authority, but it may not
+restore operator grants to an occurrence whose root was not trusted when it was
+selected. The project fetch boundary in [ADR-0021][adr-0021] carries the
+matching amendment.
