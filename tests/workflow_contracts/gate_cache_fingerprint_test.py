@@ -36,6 +36,12 @@ jobs:
     steps:
       - name: Setup uv
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          python-version: '3.14'
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@ab6895351a88b908e96a4697860d4ffea5e57dbe
+        with:
+          tool: nextest@0.9.133
       - name: Install mdtablefix
         uses: >-
           leynos/shared-actions/.github/actions/install-mdtablefix@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
@@ -74,7 +80,9 @@ PIN_CHANGES = {
         "installer-version: '0.2.12'",
         "installer-version: '0.2.13'",
     ),
-    "tool input": ("version: '0.6.1'", "version: '0.6.2'"),
+    "version input": ("version: '0.6.1'", "version: '0.6.2'"),
+    "python-version input": ("python-version: '3.14'", "python-version: '3.15'"),
+    "tool input": ("tool: nextest@0.9.133", "tool: nextest@0.9.134"),
     "checksum variable": (
         "0123abcd",
         "4567ef01",
@@ -92,6 +100,10 @@ UNRELATED_CHANGES = {
     ),
     "a changed command": ("run: make lint", "run: make lint-clippy"),
     "a renamed step": ("name: Lint", "name: Lint everything"),
+    "a re-indented installation input": (
+        "          installer-version: '0.2.12'",
+        "            installer-version: '0.2.12'",
+    ),
     "a changed pin comment": ("# the cargo-nextest pin", "# the nextest pin"),
     "a whole new job": (
         "jobs:\n",

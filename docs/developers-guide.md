@@ -3164,8 +3164,10 @@ inputs in `ci.yml`, not the whole file: the version and checksum variables, the
 `uses:` line and every pinned action revision, plus the cache action itself.
 `tests/workflow_contracts/gate_cache_fingerprint_test.py` renders the keys and
 requires a pin change to move the tools and Whitaker keys while an unrelated
-edit, such as a new step or a changed command, leaves them alone. The Windows
-and Netsukefile lanes still hash their whole workflow files.
+edit, such as a new run-only step, a changed command or a re-indented
+installation input, leaves them alone. A new `uses:` step always changes them,
+because every `uses:` line is part of the fingerprint. The Windows and
+Netsukefile lanes still hash their whole workflow files.
 
 Every key carries an explicit `v1` generation so the whole family can be
 invalidated deliberately, and `runner.os`, `runner.arch`, `runner.environment`,
