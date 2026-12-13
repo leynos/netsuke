@@ -12,6 +12,7 @@ import pytest
 from ortho_config_guide_links import rewrite_links
 from ortho_config_guide_manifest import load_manifest
 from ortho_config_guide_markdown_test_support import link_targets
+from ortho_config_guide_model import Guide, LinkKind, Manifest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -48,6 +49,11 @@ BOUNDARY_CASES = (
         ["developers-guide.md"],
     ),
     ("-     first\n      [x](mystery.md)\n", None, []),
+    ("-     first\n    [dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
+    ("1.    [dev](developers-guide.md)\n", 0, ["developers-guide.md"]),
+    ("1.     [x](mystery.md)\n", None, []),
+    ("prefix <!-- [dev](developers-guide.md)\n~~~\n-->\n", 0, ["developers-guide.md"]),
+    ("> <!--\n[dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
     (
         "-     first\n      [x](mystery.md)\n\nprose [dev](developers-guide.md)\n",
         3,
@@ -64,22 +70,37 @@ BOUNDARY_CASES = (
 )
 
 
+def _expected_rewrite(
+    text: str, destination: str, manifest: Manifest, guide: Guide
+) -> str:
+    """Replace one relative destination with its exact manifest URL."""
+    upstream = manifest.destinations[destination]
+    template = (
+        manifest.blob_template
+        if upstream.kind is LinkKind.FILE
+        else manifest.tree_template
+    )
+    url = template.format(commit=guide.link_commit, path=upstream.path)
+    return text.replace(f"]({destination})", f"]({url})")
+
+
 @pytest.mark.parametrize(("text", "changed_line", "expected"), BOUNDARY_CASES)
 def test_boundary_rewrites_only_the_prose_link(
     text: str, changed_line: int | None, expected: list[str]
 ) -> None:
-    """The rewriter changes the prose link and leaves boundary text alone."""
+    """The rewriter changes exactly the prose destinations and nothing else."""
     manifest = load_manifest(REPO_ROOT)
     guide = manifest.guides[0]
     rewritten, changed = rewrite_links(text, guide, manifest)
     if changed_line is None:
         assert rewritten == text, "the boundary text was rewritten"
         assert not changed, "a boundary line was marked as changed"
-    else:
-        assert "https://github.com/leynos/ortho-config/blob/" in rewritten, (
-            "a link after the boundary was hidden"
-        )
-        assert changed == {changed_line}, "an unexpected line changed"
+        return
+    wanted = text
+    for destination in expected:
+        wanted = _expected_rewrite(wanted, destination, manifest, guide)
+    assert rewritten == wanted, "the rewrite changed more than the destination"
+    assert changed == {changed_line}, "an unexpected line changed"
 
 
 @pytest.mark.parametrize(("text", "changed_line", "expected"), BOUNDARY_CASES)

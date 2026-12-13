@@ -8,7 +8,6 @@ imports the code under test.
 
 import re
 
-from ortho_config_guide_markdown_code_span_test_support import mask_comments_lines
 from ortho_config_guide_markdown_scan_test_support import scan_lines
 
 LINK_PATTERN = re.compile(
@@ -16,7 +15,7 @@ LINK_PATTERN = re.compile(
     r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*\)"
 )
 REFERENCE_PATTERN = re.compile(
-    r"^ {0,3}\[[^\]]+\]:\s*(?P<target>\S+)"
+    r"^ {0,3}\[[^\]]+\]:\s*(?P<target><[^>]*>|\S+)"
     r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*$"
 )
 
@@ -66,9 +65,8 @@ def anchors(text: str) -> set[str]:
     found: set[str] = set()
     lines = text.splitlines()
     _masked, code = scan_lines(lines)
-    comments = mask_comments_lines(lines)
-    for comment_line, is_code in zip(comments, code, strict=True):
-        anchor = None if is_code else _heading_anchor(comment_line)
+    for line, is_code in zip(lines, code, strict=True):
+        anchor = None if is_code else _heading_anchor(line)
         if anchor is None:
             continue
         seen = counts.get(anchor, 0)

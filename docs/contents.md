@@ -437,7 +437,8 @@ operator, user, and contributor references are easier to find.
 - [ortho-config/v0-9-0-migration-guide.md](ortho-config/v0-9-0-migration-guide.md):
   Migration guidance for the OrthoConfig v0.9.0 release. Generated from the
   pristine import
-  [ortho-config-v0-9-0-migration-guide.md](ortho-config-v0-9-0-migration-guide.md).
+  [ortho-config-v0-9-0-migration-guide.md](ortho-config-v0-9-0-migration-guide.md),
+  which carries a local adaptation and so differs from the upstream file.
 - [ortho-config/v0-10-0-migration-guide.md](ortho-config/v0-10-0-migration-guide.md):
   Migration guidance for the OrthoConfig v0.10.0 release. Generated from the
   pristine import

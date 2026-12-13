@@ -7,8 +7,15 @@ endings within a paragraph.
 """
 
 import dataclasses
-import re
 
+from ortho_config_guide_blocks import (
+    LIST_MARKER_PATTERN,
+    Marker,
+    classify,
+    content_kind,
+    marker_interrupts,
+    marker_width,
+)
 from ortho_config_guide_code_span_masking import (
     close_inline_comment,
     fence_opener,
@@ -21,26 +28,7 @@ from ortho_config_guide_code_span_masking import (
     split_quote,
 )
 
-ATX_HEADING_PATTERN = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
-LIST_MARKER_PATTERN = re.compile(
-    r"^ {0,3}(?:(?P<bullet>[-+*])|(?P<number>[0-9]{1,9})[.)])"
-    r"[ \t]+(?P<content>\S.*)$"
-)
-THEMATIC_BREAK_PATTERN = re.compile(
-    r"^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$"
-)
-SETEXT_UNDERLINE_PATTERN = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
-HTML_BLOCK_PATTERN = re.compile(
-    r"^ {0,3}<(?:!--|\?|!\[CDATA\[|!|/?[A-Za-z][A-Za-z0-9-]*(?:[ \t>]|/>|$))"
-)
 INDENTED_CODE_INDENT = 4
-
-_LEAF_PATTERNS = (
-    ATX_HEADING_PATTERN,
-    THEMATIC_BREAK_PATTERN,
-    SETEXT_UNDERLINE_PATTERN,
-    HTML_BLOCK_PATTERN,
-)
 
 
 type OpenFence = tuple[int, int | None, str]
@@ -48,7 +36,6 @@ type ListContext = tuple[int, int]
 type Contexts = list[ListContext]
 type Inner = tuple[str, int | None]
 type FenceStep = tuple[OpenFence | None, int, str, bool] | None
-type Marker = re.Match[str]
 
 
 def _context_in_scope(context: ListContext, depth: int, line: str) -> bool:
@@ -107,42 +94,6 @@ def _continue_fence(line: str, open_fence: OpenFence) -> FenceStep:
     return (None if opened is None else open_fence), depth, content, True
 
 
-def _content_kind(content: str) -> str:
-    """Return ``leaf`` for a single-line block, otherwise ``paragraph``."""
-    is_leaf = any(pattern.match(content) is not None for pattern in _LEAF_PATTERNS)
-    return "leaf" if is_leaf else "paragraph"
-
-
-def _marker_interrupts(
-    marker: Marker, current_kind: str | None, current_depth: int, depth: int
-) -> bool:
-    """Return whether a list marker begins a new block."""
-    if depth > current_depth:
-        return True
-    if marker.group("bullet") is not None or marker.group("number") == "1":
-        return True
-    return current_kind in {None, "leaf", "list"}
-
-
-def _classify(
-    content: str,
-    current_kind: str | None,
-    current_depth: int,
-    depth: int,
-) -> tuple[str, bool]:
-    """Return the block kind to start and whether a boundary was crossed."""
-    marker = LIST_MARKER_PATTERN.match(content)
-    if marker is not None:
-        if not _marker_interrupts(marker, current_kind, current_depth, depth):
-            return "paragraph", False
-        kind = _content_kind(marker.group("content"))
-        return ("leaf" if kind == "leaf" else "list"), True
-    if _content_kind(content) == "leaf":
-        return "leaf", True
-    starts_new = current_kind in {None, "leaf"} or depth > current_depth
-    return "paragraph", starts_new
-
-
 @dataclasses.dataclass(frozen=True, slots=True)
 class _ProseLine:
     """One source line with its de-indented content and container depth."""
@@ -165,6 +116,7 @@ class _ScanState:
     code_context: ListContext | None = None
     in_comment: bool = False
     comment_inline: bool = False
+    comment_depth: int = 0
 
 
 def _reset_scan(scan: _Scan) -> None:
@@ -210,15 +162,14 @@ def _push_item(contexts: Contexts, depth: int, indent: int) -> None:
 
 def _advance_item(state: _ScanState, depth: int, base: int, marker: Marker) -> bool:
     """Record a list item; return whether its first line is code."""
-    item_indent = base + marker.start("content")
-    _push_item(state.list_contexts, depth, item_indent)
-    marker_width = (
-        marker.end("number") if marker.group("number") else marker.end("bullet")
-    )
-    if marker.start("content") - marker_width > INDENTED_CODE_INDENT:
+    if marker.start("content") - marker_width(marker) > INDENTED_CODE_INDENT:
+        item_indent = base + marker_width(marker) + 1
+        _push_item(state.list_contexts, depth, item_indent)
         state.indented = True
         state.code_context = (depth, item_indent)
         return True
+    item_indent = base + marker.start("content")
+    _push_item(state.list_contexts, depth, item_indent)
     run = fence_opener(marker.group("content"))
     if run is not None:
         state.open_fence = (depth, item_indent, run)
@@ -228,8 +179,8 @@ def _advance_item(state: _ScanState, depth: int, base: int, marker: Marker) -> b
 def _advance(state: _ScanState, depth: int, inner: str, indent: int | None) -> bool:
     """Record a fence or list opener on the item-relative content."""
     marker = LIST_MARKER_PATTERN.match(inner)
-    if marker is not None and _marker_interrupts(
-        marker, state.current_kind, state.current_depth, depth
+    if marker is not None and marker_interrupts(
+        marker, state.current_kind, depth, state.current_depth
     ):
         return _advance_item(state, depth, indent or 0, marker)
     run = fence_opener(inner)
@@ -253,16 +204,19 @@ def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
             return False
     survivors = _surviving_contexts(list(contexts), depth, line)
     inner, _base = _relative_content(content, survivors, line)
-    if _content_kind(inner) == "leaf" or fence_opener(inner) is not None:
+    if content_kind(inner) == "leaf" or fence_opener(inner) is not None:
         return False
-    return LIST_MARKER_PATTERN.match(inner) is None
+    marker = LIST_MARKER_PATTERN.match(inner)
+    return marker is None or not marker_interrupts(
+        marker, state.current_kind, depth, quote_depth
+    )
 
 
-def _in_item_code(state: _ScanState) -> bool:
+def _in_item_code(state: _ScanState, leading: int) -> bool:
     """Return whether the line continues the item's indented code."""
     if state.code_context is None:
         return False
-    if state.code_context in state.list_contexts:
+    if state.code_context in state.list_contexts and leading >= INDENTED_CODE_INDENT:
         return True
     state.code_context = None
     state.indented = False
@@ -279,7 +233,7 @@ def _starts_indented_code(state: _ScanState, depth: int, leading: int) -> bool:
 def _indented(scan: _Scan, depth: int, leading: int) -> bool:
     """Return whether the line belongs to an indented code block."""
     state = scan.state
-    if _in_item_code(state):
+    if _in_item_code(state, leading):
         return True
     if state.indented and leading >= INDENTED_CODE_INDENT:
         return True
@@ -302,8 +256,8 @@ def _blank_line(scan: _Scan, prose: _ProseLine) -> None:
 def _append_prose(scan: _Scan, prose: _ProseLine) -> None:
     """Classify and append one prose line to the span block."""
     state = scan.state
-    kind, starts_new = _classify(
-        prose.content, state.current_kind, state.current_depth, prose.depth
+    kind, starts_new = classify(
+        prose.content, state.current_kind, prose.depth, state.current_depth
     )
     if starts_new:
         flush_span_block(scan.masked, scan.block)
@@ -354,11 +308,24 @@ def _comment_line(scan: _Scan, line: str) -> bool:
             return _scan_line(scan, remainder)
         scan.masked[scan.state.index] = " " * len(line)
         return True
+    if split_quote(line)[0] < scan.state.comment_depth:
+        scan.state.in_comment = False
+        return _scan_line(scan, line)
     _masked_line, still_open = mask_comment_line(line, in_comment=True)
     scan.masked[scan.state.index] = " " * len(line)
     _reset_scan(scan)
     scan.state.in_comment = still_open
     return True
+
+
+def _inside_fence(scan: _Scan, line: str) -> bool:
+    """Advance an open fence; return whether the line belongs to it."""
+    before = scan.state.open_fence
+    _scan_line(scan, line)
+    if scan.state.open_fence is not None or before is None:
+        return True
+    opened, _is_code = fence_step(split_quote(line, before[0])[1], before[2])
+    return opened is None
 
 
 def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
@@ -381,7 +348,14 @@ def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
             fenced[index] = _comment_line(scan, line)
             continue
         if scan.state.open_fence is not None:
-            fenced[index] = _scan_line(scan, line)
+            if _inside_fence(scan, line):
+                fenced[index] = True
+                continue
+            masked_line, _open, _inline = mask_inline_comments(
+                line, closer_ahead=inline_comment_closer_ahead(lines, index)
+            )
+            scan.masked[index] = masked_line
+            _scan_line(scan, line)
             continue
         masked_line, open_comment, inline = mask_inline_comments(
             line, closer_ahead=inline_comment_closer_ahead(lines, index)
@@ -391,6 +365,7 @@ def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
         if open_comment and scan.state.open_fence is None:
             scan.state.in_comment = True
             scan.state.comment_inline = inline
+            scan.state.comment_depth = split_quote(line)[0]
     flush_span_block(scan.masked, scan.block)
     return scan.masked, fenced
 

@@ -219,12 +219,32 @@ def mask_inline_comments(line: str, *, closer_ahead: bool) -> tuple[str, bool, b
     return line[:opener] + masked_line, open_comment, inline
 
 
+PARAGRAPH_BREAK_PATTERN = re.compile(
+    r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|[-+*][ \t]|[0-9]{1,9}[.)][ \t]"
+    r"|(?:\*[ \t]*){3,}$|(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$|<)"
+)
+
+
 def inline_comment_closer_ahead(lines: list[str], index: int) -> bool:
-    """Return whether an inline closer appears before the paragraph ends."""
+    """Return whether an inline closer appears before the paragraph ends.
+
+    A fence, heading, quote, list marker, thematic break, or HTML block can
+    interrupt a paragraph without a blank line, so the search stops there.
+
+    Returns
+    -------
+    bool
+        Whether a ``-->`` closer appears in the same paragraph.
+    """
     for line in lines[index + 1 :]:
         if "-->" in line:
             return True
-        if not split_quote(line)[1].strip():
+        content = split_quote(line)[1]
+        if not content.strip():
+            return False
+        if fence_opener(content) is not None:
+            return False
+        if PARAGRAPH_BREAK_PATTERN.match(content) is not None:
             return False
     return False
 

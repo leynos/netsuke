@@ -438,6 +438,21 @@ same upstream text with its own links rewritten.
   gates pass: `make lint-python`, `make typecheck-python`,
   `make test-ci-scripts` (395), `make check-fmt`, and
   `make check-ortho-config-guides`.
+- [x] (2026-12-13 06:16Z) The formal review of `e9121a895` raised twelve
+  findings. Confirmed against markdown-it-py 4.2.0 and repaired: the inline
+  closer lookahead now stops at a paragraph-interrupting fence, heading, quote,
+  list marker, or thematic break; wide list-item padding keeps its continuation
+  lines in code but returns to prose at the item's content column; ordered
+  markers count their delimiter; a line that leaves a fence container is
+  rescanned for code and comments; a block comment ends when its quote
+  container does; aliases must name a generated guide; the oracle's reference
+  pattern accepts angle-delimited destinations with spaces; the reference
+  pattern's bare form stays; the anchor collector is fence-aware; and the
+  byte-for-byte claim now distinguishes the adapted v0.9.0 import. The block
+  classifier moved to `ortho_config_guide_blocks.py`, the boundary table
+  compares exact rewritten text, and the shared table lives in
+  `scripts/tests/test_ortho_config_guide_comment_boundaries.py`. All candidate
+  gates pass with 405 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

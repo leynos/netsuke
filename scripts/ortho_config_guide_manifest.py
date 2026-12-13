@@ -9,6 +9,7 @@ point. This module owns validation and loading; the model it produces lives in
 import json
 import pathlib
 import re
+import typing as typ
 
 from ortho_config_guide_model import (
     Guide,
@@ -17,6 +18,9 @@ from ortho_config_guide_model import (
     Manifest,
     UpstreamDestination,
 )
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFEST_PATH = pathlib.Path("docs/ortho-config/provenance.json")
@@ -331,6 +335,20 @@ def _load_aliases(value: object, context: pathlib.Path) -> dict[str, str]:
     return aliases
 
 
+def _check_aliases(
+    aliases: dict[str, str], guides: cabc.Sequence[Guide], context: pathlib.Path
+) -> None:
+    """Reject an alias that names no generated guide."""
+    generated = {pathlib.PurePosixPath(guide.generated).name for guide in guides}
+    for alias, target in aliases.items():
+        if target not in generated:
+            detail = (
+                f"{context}: local alias {alias!r} names {target!r}, "
+                "which no guide generates"
+            )
+            raise GuideError(detail)
+
+
 def load_manifest(root: pathlib.Path = REPO_ROOT) -> Manifest:
     """Load and validate the guide provenance manifest under ``root``.
 
@@ -357,6 +375,7 @@ def load_manifest(root: pathlib.Path = REPO_ROOT) -> Manifest:
         detail = f"{manifest_path}: 'guides' must not be empty"
         raise GuideError(detail)
     local_aliases = _load_aliases(raw.get("local_aliases", {}), manifest_path)
+    _check_aliases(local_aliases, guides, manifest_path)
     return Manifest(
         root=root,
         generated_directory=generated_directory,

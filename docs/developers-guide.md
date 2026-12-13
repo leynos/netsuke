@@ -7844,13 +7844,14 @@ Spelling stays in `make spelling`, which CI runs as its own step.
 
 ### OrthoConfig guide copies
 
-The five OrthoConfig guides under `docs/ortho-config-*.md` are byte-for-byte
-imports, and their reader-facing copies live under `docs/ortho-config/`.
-`make ortho-config-guides` regenerates the copies from the manifest,
-`make check-ortho-config-guides` verifies that the copies are current and that
-every import still matches its recorded SHA-256 digest, and
-`make check-ortho-config-guides-pristine` checks only the imports. `make fmt`
-and `make check-fmt` run the guide checks when
+Four of the five OrthoConfig guides under `docs/ortho-config-*.md` are
+byte-for-byte imports and the v0.9.0 guide is an adapted import, so its
+recorded pristine digest differs from the upstream digest; their reader-facing
+copies live under `docs/ortho-config/`. `make ortho-config-guides` regenerates
+the copies from the manifest, `make check-ortho-config-guides` verifies that
+the copies are current and that every import still matches its recorded SHA-256
+digest, and `make check-ortho-config-guides-pristine` checks only the imports.
+`make fmt` and `make check-fmt` run the guide checks when
 `docs/ortho-config/provenance.json` exists, so a stale copy or a modified
 import fails the ordinary formatting gate. The `-text` rules in
 `.gitattributes` keep line endings stable across checkouts.
