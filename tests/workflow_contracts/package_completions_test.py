@@ -3,9 +3,19 @@
 Read build-and-package.yml for Debian, RPM and macOS destinations and run
 the Windows preparation step against a prerelease module. Check Package.wxs
 for the MSI layout and run package_completions.py on standalone archives.
+The validators' own payload assertions, and the macOS payload comparison, live
+in ``package_payload_validation_test.py`` so both modules stay inside the
+repository's 400-line file limit.
+
+The Windows cases need PowerShell. The Linux contract lane has no `pwsh`, and
+`shutil.which` cannot tell that apart from a developer host, so the suite skips
+when it is missing. The `windows-msi-upgrade` job runs
+`test_prepare_prerelease_module` with `NETSUKE_REQUIRE_PWSH=1` instead, which
+turns a missing interpreter into a failure rather than a silent skip.
 """
 
 import hashlib
+import os
 import runpy
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - execute the workflow step.
@@ -280,11 +290,34 @@ def test_prepare_prerelease_module(core: tuple[int, int, int], suffix: str) -> N
         _probe_module(Path(directory), ".".join(map(str, core)), suffix)
 
 
-def _probe_module(tmp_path: Path, version: str, suffix: str) -> None:
-    """Import a prepared module and require its sibling script to run on import."""
+def _required_pwsh() -> str:
+    """Return the PowerShell executable, or skip when a host may lack it.
+
+    PowerShell is only guaranteed on the Windows lane that installs it, so the
+    Linux contract lane skips rather than fails when ``pwsh`` is absent. That
+    lane still runs the probe when it can, and the Windows lane sets
+    ``NETSUKE_REQUIRE_PWSH=1`` to turn the skip into a failure, mirroring
+    ``NETSUKE_REQUIRE_NINJA``.
+
+    Returns
+    -------
+    str
+        Path to the ``pwsh`` executable the probe runs.
+    """
     pwsh = shutil.which("pwsh")
     if not pwsh:
+        if os.environ.get("NETSUKE_REQUIRE_PWSH") == "1":
+            pytest.fail(
+                "PowerShell is required for this run: install pwsh or unset "
+                "NETSUKE_REQUIRE_PWSH"
+            )
         pytest.skip("PowerShell is required to exercise the Windows preparation step")
+    return pwsh
+
+
+def _probe_module(tmp_path: Path, version: str, suffix: str) -> None:
+    """Import a prepared module and require its sibling script to run on import."""
+    pwsh = _required_pwsh()
     step = named_step(STEPS, "Prepare the PowerShell module for the MSI")
     module = tmp_path / "target/orthohelp/fixture/release/powershell/Netsuke"
     module.mkdir(parents=True)

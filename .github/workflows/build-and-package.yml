@@ -734,7 +734,11 @@ jobs:
           version: ${{ steps.validation_version.outputs.deb_version }}
           formats: deb
           packages-dir: dist
-          expected-paths: /usr/share/man/man1/netsuke.1.gz
+          expected-paths: |-
+            /usr/share/man/man1/netsuke.1.gz
+            /usr/share/bash-completion/completions/netsuke
+            /usr/share/zsh/vendor-completions/_netsuke
+            /usr/share/fish/vendor_completions.d/netsuke.fish
           verify-command: /usr/local/bin/verify-installed-package ${{ inputs['bin-name'] }}
           refresh-base-images: 'false'
           deb-base-image: ${{ steps.validation_deb_image.outputs.image }}
@@ -756,7 +760,11 @@ jobs:
           version: ${{ steps.validation_version.outputs.rpm_version }}
           formats: rpm
           packages-dir: dist
-          expected-paths: /usr/share/man/man1/netsuke.1.gz
+          expected-paths: |-
+            /usr/share/man/man1/netsuke.1.gz
+            /usr/share/bash-completion/completions/netsuke
+            /usr/share/zsh/site-functions/_netsuke
+            /usr/share/fish/vendor_completions.d/netsuke.fish
           verify-command: /usr/local/bin/verify-installed-package ${{ inputs['bin-name'] }}
           refresh-base-images: 'false'
           deb-base-image: ${{ steps.validation_deb_image.outputs.image }}
@@ -849,6 +857,24 @@ jobs:
             |share/fish/vendor_completions.d/netsuke.fish
           license-file: LICENSE
           version: ${{ inputs.version }}
+
+      - name: Verify macOS completion payload
+        if: inputs.platform == 'macos'
+        shell: bash
+        env:
+          PKG_PATH: ${{ steps.package_macos.outputs.pkg-path }}
+          STAGED: ${{ steps.stage.outputs['artifact-dir'] }}/completions
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          pkgutil --expand-full "$PKG_PATH" "$scratch/expanded"
+          payload=("$scratch/expanded"/*.pkg/Payload/usr/local/share)
+          test "${#payload[@]}" -eq 1
+          share=${payload[0]}
+          cmp "$STAGED/bash/netsuke" "$share/bash-completion/completions/netsuke"
+          cmp "$STAGED/zsh/_netsuke" "$share/zsh/site-functions/_netsuke"
+          cmp "$STAGED/fish/netsuke.fish" "$share/fish/vendor_completions.d/netsuke.fish"
 
       - name: Stamp architecture into package name
         if: inputs.platform == 'macos'

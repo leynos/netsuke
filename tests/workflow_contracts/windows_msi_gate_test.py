@@ -366,3 +366,33 @@ def test_package_workflow_forwards_the_msi_architecture_to_packaging() -> None:
         "windows-package must build for the caller-selected MSI architecture, "
         f"got {inputs.get('architecture')!r}"
     )
+
+
+def test_the_msi_gate_requires_powershell_for_the_module_contract() -> None:
+    """The module-import probe must fail, not skip, on the lane that has pwsh.
+
+    The Linux contract lane lacks `pwsh`, so the shared probe there skips and
+    no hosted run ever enforced the module import. This job already runs
+    PowerShell, so it collects the same case with `NETSUKE_REQUIRE_PWSH=1`,
+    the way the Ninja suites use `NETSUKE_REQUIRE_NINJA`. Dropping the step or
+    the requirement would return the probe to a silent skip.
+    """
+    msi_steps = job_steps(load_workflow(CI_WINDOWS_WORKFLOW_PATH), MSI_JOB)
+    step = named_step(msi_steps, "Test the MSI PowerShell module contract")
+    env = require_mapping(
+        step.get("env"), "the MSI PowerShell module contract environment"
+    )
+    assert env.get("NETSUKE_REQUIRE_PWSH") == "1", (
+        "the MSI gate must require PowerShell so the module import cannot skip"
+    )
+    assert step.get("shell") == "pwsh", (
+        "the module contract must run under pwsh it is proving"
+    )
+    run = str(step.get("run", ""))
+    for fragment in (
+        "tests/workflow_contracts/package_completions_test.py",
+        "prepare_prerelease_module",
+    ):
+        assert fragment in run, (
+            f"the module contract must collect {fragment!r}, got {run!r}"
+        )
