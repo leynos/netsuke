@@ -346,38 +346,29 @@ fn config_load_errors_include_operational_context() -> Result<()> {
 
 /// The application's startup collection path collects the lint warning.
 ///
-/// `init_tracing` installs the real subscriber over a `StartupWriter`, and the
-/// caller's explicit-budget seam emits the classification warning through it.
+/// The test drives the same subscriber `init_tracing` builds over a
+/// `StartupWriter`, but scopes it with `with_default` instead of installing it
+/// globally. That keeps the assertion independent of sibling configuration
+/// tests, which switch the process-wide filter to `OFF` in JSON mode.
 #[cfg(feature = "lint")]
 #[test]
 fn the_startup_collection_path_collects_the_classification_warning() -> Result<()> {
-    let yaml = concat!(
-        "netsuke_version: \"1.0.0\"\n",
-        "rules:\n",
-        "  - name: a\n",
-        "    command: \"mkdir -p out\"\n",
-        "  - name: b\n",
-        "    rule: a\n",
-        "  - name: c\n",
-        "    rule: b\n",
-        "targets:\n",
-        "  - name: build\n",
-        "    rule: c\n",
-        "  - name: build/report.txt\n",
-        "    deps: build\n",
-        "    command: \"report > {{ outs }}\"\n",
-    );
-    let manifest = netsuke::manifest::from_str(yaml)?;
-
+    let manifest = netsuke::manifest::from_str(classification_warning_manifest())?;
     let writer = StartupWriter::buffering();
-    crate::main_tracing::init_tracing(LevelFilter::WARN, writer.clone());
-    let (targets, report) =
-        netsuke::lint::rules::caching::directory_rule_report_with_budget_for_tests(&manifest, 1);
+    let subscriber =
+        crate::main_tracing::build_startup_subscriber(LevelFilter::WARN, writer.clone());
+    let (targets, report) = tracing::subscriber::with_default(subscriber, || {
+        let classified = netsuke::lint::rules::caching::directory_rule_report_with_budget_for_tests(
+            &manifest, 1,
+        );
+        netsuke::lint::telemetry::emit(classified.1);
+        classified
+    });
     ensure!(
         targets.is_empty(),
         "a scan-truncated pass should not classify the selecting target: {targets:?}"
     );
-    netsuke::lint::telemetry::emit(report);
+    let _ = report;
 
     let recorded = String::from_utf8_lossy(&writer.buffered()).into_owned();
     for expected in [
@@ -393,4 +384,25 @@ fn the_startup_collection_path_collects_the_classification_warning() -> Result<(
         );
     }
     Ok(())
+}
+
+/// A manifest whose rule chain is `a` (mkdir) <- `b` <- `c`.
+#[cfg(feature = "lint")]
+fn classification_warning_manifest() -> &'static str {
+    concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: a\n",
+        "    command: \"mkdir -p out\"\n",
+        "  - name: b\n",
+        "    rule: a\n",
+        "  - name: c\n",
+        "    rule: b\n",
+        "targets:\n",
+        "  - name: build\n",
+        "    rule: c\n",
+        "  - name: build/report.txt\n",
+        "    deps: build\n",
+        "    command: \"report > {{ outs }}\"\n",
+    )
 }
