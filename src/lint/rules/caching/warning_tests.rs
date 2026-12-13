@@ -119,20 +119,29 @@ fn budget_exhaustion_reports_its_stage_and_counts(
     );
 }
 
-/// The telemetry adapter emits the warning the rule reports.
+/// The telemetry adapter emits exactly one warning for each stage's report.
 ///
 /// The rule hands a `ClassificationIncomplete` report to the engine; the
-/// adapter owns the event. This drives the adapter with the outcome the
-/// explicit-budget seam produces, so the field contract is checked end to end.
-#[test]
-fn the_telemetry_adapter_emits_the_classification_warning() {
+/// adapter owns the event. Each case drives the adapter with the outcome the
+/// explicit-budget seam produces and asserts one event carrying that stage's
+/// fields, so both exhaustion stages are covered end to end.
+#[rstest]
+#[case(1, "budget=1", "classified=1", "stage=\"scan\"")]
+#[case(6, "budget=6", "classified=2", "stage=\"propagate\"")]
+fn the_telemetry_adapter_emits_one_warning_per_stage(
+    #[case] budget: usize,
+    #[case] budget_field: &str,
+    #[case] classified_field: &str,
+    #[case] stage_field: &str,
+) {
     let manifest =
         crate::manifest::from_str(chained_rule_manifest()).expect("fixture manifest should parse");
-    let (targets, report) = super::directory_rule_report_with_budget_for_tests(&manifest, 1);
+    let (targets, report) = super::directory_rule_report_with_budget_for_tests(&manifest, budget);
     assert!(
         targets.is_empty(),
-        "a scan-truncated pass should not classify the selecting target: {targets:?}"
+        "a truncated pass should not classify the selecting target: {targets:?}"
     );
+    assert!(report.is_some(), "budget {budget} should report exhaustion");
     let writer = CapturedBytes::default();
     let subscriber = Registry::default()
         .with(LevelFilter::WARN)
@@ -141,12 +150,19 @@ fn the_telemetry_adapter_emits_the_classification_warning() {
         crate::lint::telemetry::emit(report);
     });
     let recorded = String::from_utf8_lossy(&writer.snapshot()).into_owned();
+    assert_eq!(
+        recorded
+            .matches("directory-rule classification exhausted")
+            .count(),
+        1,
+        "expected exactly one exhaustion event for budget {budget}: {recorded:?}"
+    );
     for expected in [
         "operation=\"directory_rule_classification\"",
-        "budget=1",
+        budget_field,
         "rules=3",
-        "classified=1",
-        "stage=\"scan\"",
+        classified_field,
+        stage_field,
     ] {
         assert!(
             recorded.contains(expected),
