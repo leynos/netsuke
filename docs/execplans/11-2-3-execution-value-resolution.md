@@ -371,18 +371,30 @@ Budgets, justified by the survey in `Context and orientation`:
       `reverse_kept` (32 verified, 2 errors); both fail `L-ADMIT-FILTER`, and the
       kernel restored to 34 verified, 0 errors. Production controls for the
       same two mutations are the admission tables' skip and reverse rows
-      (the skip rows and kept-order assertions in
-      `components_are_admitted_or_skipped`). Applied production controls
-      observed on 2026-12-13: exchanging the search loops so the extension
-      dominates the directory fails four named tests
-      (`a_windows_bare_name_tries_extensions_per_directory`,
-      `windows_search_tries_extensions_per_directory`, the search property,
-      and the exhaustive probe enumeration). A mutation that drops the
-      absoluteness clause in `AdmittedDirectory::admit` is *not* caught by the
-      admission tables, because they call `admit` through `SearchPath`, whose
-      rows already fix the classifier; the production control for that clause
-      is a shipped-code mutant under the mutation gate, not a table row. That
-      limit is recorded here rather than claimed as covered.
+      Applied production controls, each observed on 2026-12-13 against the
+      library suite and then reverted:
+      - exchanging the search loops so the extension dominates the directory
+        fails four named tests (`a_windows_bare_name_tries_extensions_per_directory`,
+        `windows_search_tries_extensions_per_directory`,
+        `the_resolver_inspects_the_oracle_prefix`, and
+        `every_probe_assignment_matches_the_search_oracle`);
+      - stopping the admission scan at the first inadmissible component
+        (`break` in `search_path::path::admit`) fails 23 named tests, including
+        `components_are_admitted_or_skipped` skip rows for both families,
+        `a_nul_component_is_skipped`, `a_non_unicode_component_is_skipped`,
+        the admission property, the exhaustive sequence enumeration, and
+        `skipped_entries_reported_when_nothing_found`;
+      - reversing the kept directories (`kept.reverse()` in the same
+        function) fails 19 tests, including the `*_keep_*` rows,
+        `a_search_resolves_the_expected_executable`, the capture-once test,
+        and the admission property.
+      The parameterized rows are named by their case suffix, so "13 named"
+      counts functions rather than cases; the failure total is 19.
+      A mutation that drops the absoluteness clause in
+      `AdmittedDirectory::admit` is *not* caught by the admission tables,
+      because they call `admit` through `SearchPath`, whose rows already fix
+      the classifier; that clause is guarded by the shipped-code mutation
+      gate, and this limit is recorded rather than claimed as covered.
 - [x] (2026-12-03 15:23) `EP-M5` Documentation, ADR addendum, CI kernel
       selection, and roadmap closure. ADR-0019 gains the 2026-12-03 addendum;
       the design, developers', users', repository-layout, and
