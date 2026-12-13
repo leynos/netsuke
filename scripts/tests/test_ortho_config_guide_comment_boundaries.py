@@ -53,6 +53,14 @@ BOUNDARY_CASES = (
         3,
         ["developers-guide.md"],
     ),
+    ("<!--\n[x](mystery.md)\n", None, []),
+    ("prefix <!--\n[dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
+    ("- <!--\n[dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
+    (
+        "prefix <!--\n\n[dev](developers-guide.md)\n-->\n",
+        2,
+        ["developers-guide.md"],
+    ),
 )
 
 

@@ -423,6 +423,14 @@ same upstream text with its own links rewritten.
   rewriter and the independent scanner share all twelve cases, with three new
   calibrated renderer cases; `make test-ci-scripts` passes 383 tests. The file
   budget is revised to 25 in `D42`.
+- [x] (2026-12-13 01:24Z) Differential fuzzing against markdown-it found that
+  an unclosed inline comment must stay literal: it only opens a comment when a
+  closer appears before the paragraph ends, while an unclosed block comment
+  runs to end of file. `inline_comment_closer_ahead` now decides that, with
+  four calibrated regressions. CodeScene's Bumpy Road finding on `_indented`
+  was fixed by flattening its state checks. `make lint-python`,
+  `make typecheck-python`, `make test-ci-scripts` (395 passed),
+  `make check-fmt`, and `make check-ortho-config-guides` pass.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
@@ -807,7 +815,12 @@ growth, added lines.
 Residual limitations: no formal proofs; formatted-byte identity across
 operating systems rests on LF staging and the `-text` attributes rather than a
 cross-OS test lane; the full local `make lint` Rust leg was not rerun after the
-final Python-only changes, but hosted CI runs the same checks.
+final Python-only changes, but hosted CI runs the same checks. Differential
+fuzzing still finds pathological list/comment combinations, such as a list item
+containing only an unclosed comment opener followed by closers in sibling
+blocks, where the scanner is more conservative than markdown-it; every
+review-reported case is calibrated, and the committed guides generate
+byte-identically.
 
 ## Context and orientation
 

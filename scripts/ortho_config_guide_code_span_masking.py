@@ -159,14 +159,28 @@ def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
     return "".join(characters), False
 
 
-def mask_inline_comments(line: str) -> tuple[str, bool, bool]:
+def mask_inline_comments(line: str, *, closer_ahead: bool) -> tuple[str, bool, bool]:
     """Mask comments outside code spans; return line, open state, and kind."""
     opener = mask_line_code_spans(line).find("<!--")
     if opener == -1:
         return line, False, False
     _depth, before = split_quote(line[:opener])
     masked_line, open_comment = mask_comment_line(line[opener:], in_comment=False)
-    return line[:opener] + masked_line, open_comment, bool(before.strip())
+    inline = bool(before.strip())
+    unterminated = inline and open_comment
+    if unterminated and not closer_ahead:
+        return line, False, False
+    return line[:opener] + masked_line, open_comment, inline
+
+
+def inline_comment_closer_ahead(lines: list[str], index: int) -> bool:
+    """Return whether an inline closer appears before the paragraph ends."""
+    for line in lines[index + 1 :]:
+        if "-->" in line:
+            return True
+        if not split_quote(line)[1].strip():
+            return False
+    return False
 
 
 def close_inline_comment(line: str) -> tuple[bool, str]:

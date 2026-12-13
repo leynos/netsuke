@@ -14,6 +14,7 @@ from ortho_config_guide_markdown_code_span_test_support import (
     fence_opener,
     fence_step,
     flush_span_block,
+    inline_comment_closer_ahead,
     mask_comment_line,
     mask_inline_comments,
     quote_relative_indent,
@@ -272,16 +273,14 @@ def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
 def _indented(scan: _Scan, depth: int, leading: int) -> bool:
     """Return whether the line belongs to an indented code block."""
     state = scan.state
+    if state.code_context is not None and state.code_context in state.list_contexts:
+        return True
     if state.code_context is not None:
-        if state.code_context in state.list_contexts:
-            return True
         state.code_context = None
         state.indented = False
-    if state.indented:
-        if leading >= INDENTED_CODE_INDENT:
-            return True
-        state.indented = False
-        return False
+    if state.indented and leading >= INDENTED_CODE_INDENT:
+        return True
+    state.indented = False
     fresh = depth > state.current_depth or state.current_kind in {None, "leaf"}
     if leading >= INDENTED_CODE_INDENT and fresh:
         state.indented = True
@@ -344,7 +343,9 @@ def _comment_line(scan: _Scan, line: str) -> bool:
         closed, remainder = close_inline_comment(line)
         scan.state.in_comment = not closed
         if closed:
-            remainder, open_again, inline = mask_inline_comments(remainder)
+            remainder, open_again, inline = mask_inline_comments(
+                remainder, closer_ahead=True
+            )
             scan.state.in_comment = open_again
             scan.state.comment_inline = inline
             scan.masked[scan.state.index] = remainder
@@ -361,11 +362,9 @@ def _comment_line(scan: _Scan, line: str) -> bool:
 def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
     """Return the masked lines and which lines the rewriter must skip.
 
-    A fence belongs to the quote depth and list item that opened it. A fence
-    and an HTML comment are opaque to each other: a fence marker inside a
-    comment opens nothing, and a comment opener inside a fence is literal.
-    A code span may cross line endings within one Markdown block, but never
-    across a block boundary.
+    A fence belongs to the quote depth and list item that opened it. Fences
+    and comments are opaque to each other. A code span may cross line endings
+    within one Markdown block, but never across a block boundary.
 
     Returns
     -------
@@ -382,7 +381,9 @@ def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
         if scan.state.open_fence is not None:
             fenced[index] = _scan_line(scan, line)
             continue
-        masked_line, open_comment, inline = mask_inline_comments(line)
+        masked_line, open_comment, inline = mask_inline_comments(
+            line, closer_ahead=inline_comment_closer_ahead(lines, index)
+        )
         scan.masked[index] = masked_line
         fenced[index] = _scan_line(scan, masked_line)
         if open_comment and scan.state.open_fence is None:
