@@ -89,6 +89,9 @@ fn build_subscriber(
 }
 
 /// Build the startup subscriber without installing it, for the collection-path test.
+///
+/// Only the binary's test module calls this; outside `cfg(test)` it has no
+/// caller, so it compiles away with the tests that use it.
 #[cfg(test)]
 pub(super) fn build_startup_subscriber(
     initial: LevelFilter,

@@ -11,6 +11,8 @@ use super::suppress::Directive;
 use crate::ast::NetsukeManifest;
 use crate::ir::BuildGraph;
 
+mod report;
+
 /// Declare [`Category`], its [`Category::ALL`] list, and its selector
 /// spellings from one list.
 ///
@@ -187,7 +189,7 @@ pub trait GraphRule: Sync {
     }
 }
 
-pub use super::rule_report::{ClassificationOutcome, RuleReport, ScanOutcome};
+pub use report::{ClassificationOutcome, RuleReport, ScanOutcome};
 
 /// What a manifest-stage rule may inspect.
 pub struct ManifestContext<'a> {

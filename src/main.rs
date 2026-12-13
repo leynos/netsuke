@@ -375,3 +375,6 @@ fn handle_runner_error(err: &anyhow::Error, plan: DisplayPlan, mode: DiagMode) -
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, feature = "lint"))]
+mod collection_path_tests;
