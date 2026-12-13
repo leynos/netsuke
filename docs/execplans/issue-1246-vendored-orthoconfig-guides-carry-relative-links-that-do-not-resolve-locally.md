@@ -554,9 +554,9 @@ same upstream text with its own links rewritten.
   contributes to its slug. Added the tab-indented paragraph-continuation
   regression, a mapped parenthesized upstream destination rewrite test, and a
   Parameters section on `marker_interrupts`. All gates pass with 473 tests.
-- [x] (2026-12-13 21:49Z) Corrected "parenthesised" to the Oxford
-      "parenthesized" in
-  the plan and rewrite test to pass the spelling gate.
+- [x] (2026-12-13 21:49Z) Switched the British -ise spelling of the word
+  for "in parentheses" to the Oxford -ize form in the plan and the rewrite test
+  to pass the spelling gate.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
