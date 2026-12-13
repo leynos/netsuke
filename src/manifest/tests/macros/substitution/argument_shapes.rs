@@ -186,8 +186,13 @@ fn a_later_import_is_reached_through_the_global(
                 "the state hop should be reported as an invalid operation, got {:?}: {error}",
                 error.kind()
             );
+            // ADR-0092's remedy hint replaces the engine text for this exact
+            // failure; the `InvalidOperation` kind above is the stable
+            // contract, and the hint still names the state hop.
+            let message = error.to_string();
             ensure!(
-                error.to_string().contains("template state went away"),
+                message.contains("global macro fallback")
+                    || message.contains("template state went away"),
                 "the diagnostic should name the state hop: {error}"
             );
             Ok(())

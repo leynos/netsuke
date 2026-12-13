@@ -5,10 +5,11 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: BLOCKED
+Status: COMPLETE
 
-Conformance waits on explicit plan-owner acceptance of D16 and D23; the
-implementation and local validation are complete.
+The plan owner accepted D23 and authorized the D16 budget exception on
+2026-12-12, raising the code ceilings to 35 files and 7,000 net lines; both
+deviations are approved, so conformance is claimed.
 
 Branch: `7-1-3-spike-mini-jinja-overlay-shadowing`
 
@@ -189,13 +190,13 @@ and the document change made in EP-M5.
 ## Tolerances (exception triggers)
 
 ExecPlan files are excluded from every count, including this file. The
-comparison base is the literal commit `f50c3e8ed`; if the branch is rebased
+comparison base is the literal commit `054ab2557`; if the branch is rebased
 again, update this line and record the new base under `Decision log`. Count
 committed work only (stage new files with `git add -N` first when counting a
 dirty tree):
 
 ```sh
-git diff --numstat f50c3e8ed HEAD -- . ':(exclude)docs/execplans/' |
+git diff --numstat 054ab2557 HEAD -- . ':(exclude)docs/execplans/' |
   awk '{ net = $1 - $2
          cat = ($3 ~ /^src\// || $3 ~ /proptest-regressions\//) ? "code" \
              : ($3 ~ /^docs\//) ? "docs" : "config"
@@ -217,9 +218,11 @@ configuration line, and about 360 documentation lines in 7 files. The history
 there shows earlier plans under-estimating test volume and documentation
 fan-out, so each budget carries roughly 20% contingency.
 
-- Files: stop if more than 20 code files, 2 configuration files, or 9
-  documentation files change.
-- Code: stop above 3,900 net lines.
+- Files: stop if more than 35 code files (the planning budget was 20; the plan
+  owner raised it for this spike on 2026-12-12, D16), 2 configuration files, or
+  9 documentation files change.
+- Code: stop above 7,000 net code lines (the planning budget was 3,900; raised
+  with D16 on 2026-12-12).
 - Configuration: stop above 10 net lines.
 - Documentation: stop above 450 net lines.
 - Interface: stop if any public item changes, or if a production change goes
@@ -475,6 +478,14 @@ a failure; record infrastructure faults separately from semantic failures.
   rejection cases moved to `substitution/rejection.rs` to keep the test modules
   within the 400-line cap, and the render helper groups its inputs in
   `SubstituteCase` to keep the argument list short.
+- [x] (2026-12-12) The plan owner accepted D23 and authorized the D16 budget
+  exception, raising the code ceilings to 35 files and 7,000 net lines. The
+  branch was rebased onto `origin/main` at `054ab2557` (D24), its 32 commits
+  replayed 1:1, the three documentation conflicts resolved by keeping main's
+  ADR-0092 material alongside this branch's ADR-0090 material, and the full
+  gate set rerun on the rebased tree. `Status` is `COMPLETE`: both recorded
+  deviations are approved and the final scope, 30 files and 6,089 net lines, is
+  inside the authorized ceiling.
 
 ## Surprises & discoveries
 
@@ -582,11 +593,12 @@ a failure; record infrastructure faults separately from semantic failures.
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
 - Observation (EP-M3): implementation changed 30 code files against the
-  20-file tolerance and 6,089 net code lines against 3,900, measured against
-  `f50c3e8ed` after the assessment fixes. The file overage is structural: the
-  400-line module cap and the sibling-prefix layout contract force the
-  production and test modules into smaller files. The line overage is the
-  acceptance-test volume, not new functionality. Impact: D16 records both
+  planning tolerance of 20 and 6,089 net code lines against 3,900, measured
+  against `054ab2557` after the assessment fixes; the plan owner authorized a
+  35-file and 7,000-line exception on 2026-12-12 (D16). The file overage is
+  structural: the 400-line module cap and the sibling-prefix layout contract
+  force the production and test modules into smaller files. The line overage is
+  the acceptance-test volume, not new functionality. Impact: D16 records both
   overages and escalates explicit owner acceptance rather than silently
   rewriting the tolerances.
 
@@ -696,6 +708,7 @@ Entries are by the planning agent unless stated otherwise.
   alternative (no wrapper frame) is impossible in Jinja. For the tested
   templates a spy matches the baseline except at the boundary depth where the
   extra frame decides success; the spike does not prove that for every macro.
+  The plan owner accepted this decision explicitly on 2026-12-12.
 - D22 (2026-12-01). Decision: rebase the completed branch onto `origin/main`
   at `f50c3e8ed` before publication; the PR was `CONFLICTING` and five commits
   behind. Replayed all eight branch commits with Git's built-in text merge
@@ -707,6 +720,21 @@ Entries are by the planning agent unless stated otherwise.
   base moved from `d0b073783` to `f50c3e8ed`, and the range-diff shows the
   remaining seven commits unchanged. Effect on remaining work: gates and the
   tolerance count were rerun on the rebased candidate.
+- D24 (2026-12-12). Decision: rebase the completed branch onto `origin/main`
+  at `054ab2557` before the final assessment; after ten days the PR had become
+  `CONFLICTING`. Replayed all 32 branch commits with Git's built-in text merge
+  (`zdiff3`) under the command-scoped Weave bypass, because user-wide managed
+  enrolment selects Weave for `*.rs` and this is an unattended multi-commit
+  replay. Three conflicts were resolved by keeping both intents:
+  `src/manifest/tests/macros/mod.rs` keeps main's `binding_order` module and
+  this branch's `substitution` module; `docs/contents.md` keeps main's
+  ADR-0088/0089/0091/0092 entries and inserts this branch's ADR-0090 entry in
+  numeric order; `docs/developers-guide.md` keeps main's ADR-0092 order-hint
+  paragraph and this branch's imports/order/installer paragraphs, with the
+  order-dependence paragraph now citing ADR-0092. The tolerance base moved from
+  `f50c3e8ed` to `054ab2557`; the range-diff maps every commit 1:1, and the
+  scope is unchanged at 30 code files and 6,089 net code lines. Effect: the
+  full gate set was rerun on the rebased candidate.
 - D21 (2026-12-01). Decision: filtered registration was not needed (A11). The
   rebinding mechanism discharged A3 to A10, in particular
   `kernel::every_bounded_prelude_rebinds_positionally`,
@@ -720,21 +748,31 @@ Entries are by the planning agent unless stated otherwise.
   `telemetry::spied_template_path_emits_no_invocation_metric`, and
   `pipeline::expansion_and_rendering_dispatch_through_the_wrappers`. No
   fallback was built; the rejection criteria in EP-M4 were never met.
-- D16 (2026-12-01). Decision: continue past the code tolerances with both
-  overages recorded. Final measurement against `f50c3e8ed` (the D22 rebase
-  target), with execplans excluded: **30 code files against 20, and 6,089 net
-  code lines against 3,900** after the assessment fixes. Earlier measurements
-  (4,827 lines against `d0b073783`; 4,995 lines at the first rebased head) are
-  superseded. Rationale: the file overage is forced by the mandatory 400-line
-  cap and the sibling-prefix layout contract; the line overage is the volume of
-  tests A1 to A10 require, not new functionality, and the same pattern is
-  recorded in this plan's budget history for 7.1.2 (accepted at 81 files and
-  6,603 lines) and elsewhere. Configuration (1 file, 1 line) and documentation
-  (5 files, 228 lines) are inside their budgets. Reversible: yes. Escalated:
-  recorded here and disclosed in the PR. The implementation proceeded under the
-  user's completion directive, but conformance is not claimed: the plan status
-  is `BLOCKED` until explicit plan-owner acceptance of the two code overages,
-  and the request is called out in the PR and the assessment thread.
+- D16 (2026-12-01; amended 2026-12-12). Decision: continue past the original
+  planning tolerances, then obtain an authorized budget exception. On
+  2026-12-12 the plan owner raised this branch's code ceilings to **35 files
+  and 7,000 net code lines**. Final measurement against `054ab2557` (the D24
+  rebase target), with execplans excluded: **30 code files and 6,089 net code
+  lines**, inside the authorized ceiling. The spend is production 11 files and
+  1,896 lines, tests 19 files and 4,193 lines, documentation 5 files and 227
+  lines, and configuration 1 file and 1 line. Earlier measurements (4,827 lines
+  against `d0b073783`; 4,995 lines at the first rebased head) are superseded.
+  The overage is concentrated in test volume: A1 to A11 require
+  characterization, rebinding, call-shape, budget, recursion, telemetry,
+  pipeline, installation and property suites, and the 400-line cap and
+  sibling-prefix contract force those suites into small files. Reduction work
+  before the exception was requested: the implementation reuses the production
+  registration, capture, and budget helpers instead of reimplementing them;
+  shared fixtures, table-driven cases, `SubstituteCase`, `MacroSite`,
+  `Sentinel`, `reject_recursive_stand_in`, and `check_substitute_render`
+  replace duplicated setups; scanner helpers were unified (`find_index`) and
+  split by concern (`raw.rs`, `signature.rs`); CodeScene duplication,
+  string-heavy, complex-method, and primitive-obsession findings were
+  refactored rather than suppressed; no dependency, feature flag, or public
+  item was added; and two out-of-scope behaviours became issues #1236 and #1237
+  instead of widening the change. Configuration and documentation remain inside
+  their original budgets. Reversible: yes. Approved: recorded here, disclosed
+  in the PR, and accepted by the plan owner on 2026-12-12.
 - D17 (2026-12-01). Decision: NC3's recursive target macro is named
   `__netsuke_double_recursive_body`, not the public name. Rationale: a macro
   named the public name self-binds at build time (MJ-8), so its recursive call
@@ -781,13 +819,13 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 30 code files and 6,089 net code lines changed against tolerances of
-  20 and 3,900, caused by the 400-line and sibling-prefix rules and by the
-  volume of tests A1 to A10 require; recorded as D16 with no functional scope
-  growth. Explicit owner acceptance of the exception is escalated in the PR and
-  the assessment thread and remains outstanding. The implementation proceeded
-  under the user's completion directive, and the plan status is `BLOCKED` until
-  the owner accepts, so conformance is not claimed.
+- Scope: 30 code files and 6,089 net code lines changed against the original
+  planning tolerances of 20 and 3,900, caused by the 400-line and
+  sibling-prefix rules and by the volume of tests A1 to A11 require; recorded
+  as D16 with no functional scope growth. The plan owner authorized the D16
+  budget exception on 2026-12-12, raising the code ceilings to 35 files and
+  7,000 net lines, and accepted D23 the same day, so the plan is complete and
+  conformant.
 - CodeScene (2026-12-01): the hosted delta reported eight introduced findings
   in the new test and installer files (five duplication groups, one bumpy road,
   two string-heavy-argument ratios, and one 71-line test). All eight were
