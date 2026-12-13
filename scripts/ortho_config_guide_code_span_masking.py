@@ -162,6 +162,8 @@ def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
             index = closed
             continue
         start = line.find("<!--", index)
+        while start != -1 and _is_escaped(line, start):
+            start = line.find("<!--", start + 1)
         if start == -1:
             break
         end = line.find("-->", start + 4)

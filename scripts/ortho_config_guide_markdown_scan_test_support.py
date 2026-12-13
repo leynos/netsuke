@@ -279,7 +279,7 @@ def _comment_line(scan: _Scan, lines: list[str], index: int) -> bool:
         scan.state.in_comment = not closed
         if closed:
             remainder, open_again, inline = mask_inline_comments(
-                remainder, closer_ahead=True
+                remainder, closer_ahead=False
             )
             scan.state.in_comment = open_again
             scan.state.comment_inline = inline

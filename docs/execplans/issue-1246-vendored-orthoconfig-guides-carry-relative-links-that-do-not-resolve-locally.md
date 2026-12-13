@@ -478,6 +478,13 @@ same upstream text with its own links rewritten.
   record their contracts. All gates pass with 435 tests. Residual: two rare
   container edge cases (an indented comment opener inside a list item or at
   document start) still differ from the renderer and are recorded here.
+- [x] (2026-12-13 10:33Z) CodeRabbit's verdicts on the third round reopened
+      seven items.
+  Repaired: the rewriter's inline link pattern now captures balanced
+  parentheses; a later escaped opener is rejected in every search; an inline
+  closer no longer assumes a further closer; the test scanner's fence check
+  strips only spaces and tabs; and container removal splits a tab at the item
+  boundary. Regressions cover each. All gates pass with 441 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

@@ -151,6 +151,16 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("developers-guide.md",),
     ),
     (
+        "closed-inline-then-opener",
+        "prefix <!-- first\n--> prefix <!-- [dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "later-escaped-opener",
+        "prefix <!-- ok --> \\<!-- [dev](developers-guide.md) -->\n",
+        ("developers-guide.md",),
+    ),
+    (
         "unclosed-list-comment",
         "- <!--\n[dev](developers-guide.md)\n",
         ("developers-guide.md",),

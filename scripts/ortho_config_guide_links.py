@@ -19,7 +19,8 @@ from ortho_config_guide_model import (
 
 SCHEME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 INLINE_LINK_PATTERN = re.compile(
-    r"(?P<prefix>!?\[[^\]]*\]\()(?P<target>[^)\s]+)"
+    r"(?P<prefix>!?\[[^\]]*\]\()"
+    r"(?P<target><[^>]*>|(?:[^()\s]|\([^()\s]*\))+)"
     r"(?P<suffix>(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\))"
 )
 REFERENCE_PATTERN = re.compile(

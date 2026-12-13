@@ -51,6 +51,16 @@ def relative_content(content: str, contexts: Contexts, line: str) -> Inner:
         return content, None
     quote_depth, indent = contexts[-1]
     _depth, after_outer = split_quote(line, quote_depth)
-    item_content = after_outer[indent:]
+    item_content = _remove_indent(after_outer, indent)
     inner_depth, inner = split_quote(item_content)
     return inner, indent if inner_depth == 0 else 0
+
+
+def _remove_indent(text: str, columns: int) -> str:
+    """Remove ``columns`` of indentation, splitting a tab at the boundary."""
+    consumed = 0
+    width = 0
+    while width < columns and consumed < len(text) and text[consumed] in " \t":
+        width += 4 - width % 4 if text[consumed] == "\t" else 1
+        consumed += 1
+    return " " * max(0, width - columns) + text[consumed:]

@@ -65,7 +65,7 @@ def closes_fence(line: str, opening: str) -> bool:
     run = match.group("run")
     if run[0] != opening[0] or len(run) < len(opening):
         return False
-    return not line[match.end("run") :].strip()
+    return not line[match.end("run") :].strip(" \t")
 
 
 def fence_opener(line: str) -> str | None:
@@ -200,6 +200,8 @@ def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
             index = closed
             continue
         start = line.find("<!--", index)
+        while start != -1 and is_escaped(line, start):
+            start = line.find("<!--", start + 1)
         if start == -1:
             break
         end = line.find("-->", start + 4)
@@ -274,7 +276,7 @@ def inline_comment_closer_ahead(lines: list[str], index: int) -> bool:
     """
     for line in lines[index + 1 :]:
         content = split_quote(line)[1]
-        if not content.strip():
+        if not content.strip(" \t"):
             return False
         if fence_opener(content) is not None:
             return False
