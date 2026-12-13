@@ -569,8 +569,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Δεν ήταν δυνατή η επιθεώρηση της έμπιστης διαδρομής του Windows PowerShell για το κέλυφος «{ $name }».
     [missing] Το εκτελέσιμο «{ $executable }» για το κέλυφος «{ $name }» δεν υπάρχει.
     [unusable] Το εκτελέσιμο «{ $executable }» για το κέλυφος «{ $name }» δεν μπορεί να εκτελεστεί: { $reason }.
-    [unsafe_name] Το εκτελέσιμο «{ $executable }» για το κέλυφος «{ $name }» δεν είναι ασφαλές όνομα αρχείου των Windows.
-   *[inspection] Η επιθεώρηση του εκτελέσιμου «{ $executable }» για το κέλυφος «{ $name }» απέτυχε.
+    [unsafe_name] Το εκτελέσιμο «{ $executable }» για το κέλυφος «{ $name }» δεν είναι ασφαλές όνομα αρχείου των Windows. Καταχωρίσεις PATH που παραλείφθηκαν: { $skipped }.
+   *[inspection] Η επιθεώρηση του εκτελέσιμου για το κέλυφος «{ $name }» απέτυχε. Καταχωρίσεις PATH που παραλείφθηκαν: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Ο ορισμός κελύφους στο { $key } ονομάζει «{ $name }», το οποίο είναι ενσωματωμένο κέλυφος.

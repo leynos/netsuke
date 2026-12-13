@@ -11,6 +11,7 @@ mod capture_once;
 mod classification;
 mod exhaustive;
 mod merge;
+mod redaction;
 mod registry_agreement;
 mod search_property_tests;
 mod steps;

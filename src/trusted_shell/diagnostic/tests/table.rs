@@ -203,6 +203,7 @@ fn absolute_cases() -> Vec<Case> {
                 name: name("pwsh"),
                 cause: UnavailableCause::UnsafeName {
                     executable: "dir\\evil".to_owned(),
+                    skipped: Vec::new(),
                 },
             },
             keys::SHELL_SELECTION_UNAVAILABLE,
@@ -214,14 +215,14 @@ fn absolute_cases() -> Vec<Case> {
         ShellResolutionError::Unavailable {
             name: name("dash"),
             cause: UnavailableCause::Inspection {
-                executable: Utf8PathBuf::from("/opt/dash"),
                 entry: Some(index(1)),
+                skipped: Vec::new(),
                 source: io::Error::from(io::ErrorKind::PermissionDenied),
             },
         },
         keys::SHELL_SELECTION_UNAVAILABLE,
         keys::SHELL_SELECTION_HELP_INSTALL,
-        &["dash", "/opt/dash"],
+        &["dash"],
     );
     inspection.retains_source = true;
     cases.push(inspection);

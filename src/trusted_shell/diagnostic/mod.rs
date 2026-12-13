@@ -88,7 +88,8 @@ fn first_unusable_summary(first: Option<(EntryIndex, UnusableReason)>) -> String
 }
 
 /// The listing command for the faulty variable, with zero-based positions.
-const PATHEXT_LIST_COMMAND: &str = "$env:PATHEXT -split ';'";
+const PATHEXT_LIST_COMMAND: &str =
+    "$i=0; $env:PATHEXT -split ';' | ForEach-Object { '{0}: {1}' -f $i++, $_ }";
 
 /// One localized shell diagnostic.
 #[derive(Debug, Error, Diagnostic)]
@@ -317,20 +318,24 @@ impl ShellDiagnostic {
                     .with_arg("reason", unusable_kind(reason)),
                 None,
             ),
-            UnavailableCause::UnsafeName { executable } => (
+            UnavailableCause::UnsafeName {
+                executable,
+                skipped,
+            } => (
                 message(keys::SHELL_SELECTION_UNAVAILABLE)
                     .with_arg("cause", "unsafe_name")
                     .with_arg("name", name)
-                    .with_arg("executable", bounded(&executable)),
+                    .with_arg("executable", bounded(&executable))
+                    .with_arg("skipped", skipped_summary(&skipped)),
                 None,
             ),
             UnavailableCause::Inspection {
-                executable, source, ..
+                skipped, source, ..
             } => (
                 message(keys::SHELL_SELECTION_UNAVAILABLE)
                     .with_arg("cause", "inspection")
                     .with_arg("name", name)
-                    .with_arg("executable", bounded(executable.as_str())),
+                    .with_arg("skipped", skipped_summary(&skipped)),
                 Some(source),
             ),
         }

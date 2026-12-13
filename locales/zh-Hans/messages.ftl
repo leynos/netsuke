@@ -559,8 +559,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] 无法检查 shell“{ $name }”的受信任 Windows PowerShell 路径。
     [missing] shell“{ $name }”的可执行文件“{ $executable }”不存在。
     [unusable] 无法执行 shell“{ $name }”的可执行文件“{ $executable }”：{ $reason }。
-    [unsafe_name] shell“{ $name }”的可执行文件“{ $executable }”不是安全的 Windows 文件名。
-   *[inspection] 检查 shell“{ $name }”的可执行文件“{ $executable }”失败。
+    [unsafe_name] shell“{ $name }”的可执行文件“{ $executable }”不是安全的 Windows 文件名。跳过的 PATH 条目：{ $skipped }。
+   *[inspection] 检查 shell“{ $name }”的可执行文件失败。跳过的 PATH 条目：{ $skipped }。
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] { $key } 处的 shell 定义将名称指定为“{ $name }”，而这是内置 shell。

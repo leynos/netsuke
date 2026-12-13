@@ -561,8 +561,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Jalur Windows PowerShell tepercaya untuk shell "{ $name }" tidak dapat diperiksa.
     [missing] Executable "{ $executable }" untuk shell "{ $name }" tidak ada.
     [unusable] Executable "{ $executable }" untuk shell "{ $name }" tidak dapat dieksekusi: { $reason }.
-    [unsafe_name] Executable "{ $executable }" untuk shell "{ $name }" bukan nama berkas Windows yang aman.
-   *[inspection] Pemeriksaan executable "{ $executable }" untuk shell "{ $name }" gagal.
+    [unsafe_name] Executable "{ $executable }" untuk shell "{ $name }" bukan nama berkas Windows yang aman. Entri PATH yang dilewati: { $skipped }.
+   *[inspection] Pemeriksaan executable untuk shell "{ $name }" gagal. Entri PATH yang dilewati: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Definisi shell di { $key } menamai "{ $name }", yang merupakan shell bawaan.

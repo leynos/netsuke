@@ -16,9 +16,12 @@ pub(crate) mod pathext;
 mod path;
 
 #[cfg(test)]
+mod join_property_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::shell_selection::HostFamily;
+use camino::Utf8PathBuf;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 
@@ -56,7 +59,7 @@ pub(crate) enum SkipReason {
 }
 
 /// Hold one directory that admission accepted, with its `PATH` position.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(in crate::trusted_shell) struct AdmittedDirectory {
     /// Zero-based position of the component in the captured value.
     index: EntryIndex,
@@ -95,6 +98,15 @@ impl AdmittedDirectory {
     /// Borrow the directory exactly as the operator spelled it.
     pub(crate) fn as_str(&self) -> &str {
         &self.text
+    }
+}
+
+/// Render one admitted directory without echoing its text (`INV-BOUND`).
+impl fmt::Debug for AdmittedDirectory {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AdmittedDirectory")
+            .field("index", &self.index.get())
+            .finish_non_exhaustive()
     }
 }
 
@@ -176,12 +188,27 @@ impl fmt::Debug for TrustedEnvironment {
 }
 
 /// Hold the admissible directories in order and every skipped component.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct SearchPath {
     /// Admissible directories, in `PATH` order.
     kept: Vec<AdmittedDirectory>,
     /// Every skipped component, by ascending index, with its reason.
     skipped: Vec<(EntryIndex, SkipReason)>,
+}
+
+/// Render the admission's positions without echoing component text.
+impl fmt::Debug for SearchPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kept: Vec<usize> = self
+            .kept
+            .iter()
+            .map(|directory| directory.index.get())
+            .collect();
+        f.debug_struct("SearchPath")
+            .field("kept", &kept)
+            .field("skipped", &self.skipped)
+            .finish()
+    }
 }
 
 impl SearchPath {
@@ -203,4 +230,31 @@ impl SearchPath {
     pub(crate) fn skipped(&self) -> &[(EntryIndex, SkipReason)] {
         &self.skipped
     }
+}
+
+/// Join one candidate path textually under the host family's separator.
+///
+/// The join adds a separator only when the directory does not already end in
+/// one, so `/` and `C:\` produce `/tool` and `C:\tool`. Keeping it here is
+/// what lets the join invariant be tested beside admission (`INV-JOIN`).
+pub(in crate::trusted_shell) fn join_candidate(
+    directory: &AdmittedDirectory,
+    reference: &str,
+    suffix: &str,
+    host: HostFamily,
+) -> Utf8PathBuf {
+    let mut text = directory.as_str().to_owned();
+    let separated = match host {
+        HostFamily::UnixLike => text.ends_with('/'),
+        HostFamily::Windows => text.ends_with(['/', '\\']),
+    };
+    if !separated {
+        text.push(match host {
+            HostFamily::UnixLike => '/',
+            HostFamily::Windows => '\\',
+        });
+    }
+    text.push_str(reference);
+    text.push_str(suffix);
+    Utf8PathBuf::from(text)
 }

@@ -576,8 +576,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] The trusted Windows PowerShell path for the shell "{ $name }" could not be inspected.
     [missing] The executable "{ $executable }" for the shell "{ $name }" does not exist.
     [unusable] The executable "{ $executable }" for the shell "{ $name }" cannot be executed: { $reason }.
-    [unsafe_name] The executable "{ $executable }" for the shell "{ $name }" is not a safe Windows file name.
-   *[inspection] Inspecting the executable "{ $executable }" for the shell "{ $name }" failed.
+    [unsafe_name] The executable "{ $executable }" for the shell "{ $name }" is not a safe Windows file name. Skipped PATH entries: { $skipped }.
+   *[inspection] Inspecting a candidate for the shell "{ $name }" failed. Skipped PATH entries: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] The shell definition at { $key } names "{ $name }", which is a built-in shell.

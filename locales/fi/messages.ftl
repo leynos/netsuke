@@ -569,8 +569,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Komentotulkin ”{ $name }” luotettavaa Windows PowerShell -polkua ei voitu tarkastaa.
     [missing] Komentotulkin ”{ $name }” suoritettavaa tiedostoa ”{ $executable }” ei ole olemassa.
     [unusable] Komentotulkin ”{ $name }” suoritettavaa tiedostoa ”{ $executable }” ei voi suorittaa: { $reason }.
-    [unsafe_name] Komentotulkin ”{ $name }” suoritettava tiedosto ”{ $executable }” ei ole turvallinen Windows-tiedostonimi.
-   *[inspection] Komentotulkin ”{ $name }” suoritettavan tiedoston ”{ $executable }” tarkastus epäonnistui.
+    [unsafe_name] Komentotulkin ”{ $name }” suoritettava tiedosto ”{ $executable }” ei ole turvallinen Windows-tiedostonimi. Ohitetut PATH-merkinnät: { $skipped }.
+   *[inspection] Komentotulkin ”{ $name }” suoritettavan tiedoston tarkastus epäonnistui. Ohitetut PATH-merkinnät: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Komentotulkin määritelmä kohdassa { $key } nimeää ”{ $name }”, joka on sisäänrakennettu komentotulkki.

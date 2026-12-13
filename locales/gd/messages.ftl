@@ -573,8 +573,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Cha b’ urrainnear an t-slighe earbsach Windows PowerShell airson na slige “{ $name }” a sgrùdadh.
     [missing] Chan eil am prògram so-ghnìomhaich “{ $executable }” airson na slige “{ $name }” ann.
     [unusable] Chan urrainnear am prògram so-ghnìomhaich “{ $executable }” airson na slige “{ $name }” a ruith: { $reason }.
-    [unsafe_name] Chan eil am prògram so-ghnìomhaich “{ $executable }” airson na slige “{ $name }” na ainm faidhle Windows sàbhailte.
-   *[inspection] Dh’fhàillig sgrùdadh a’ phrògraim so-ghnìomhaich “{ $executable }” airson na slige “{ $name }”.
+    [unsafe_name] Chan eil am prògram so-ghnìomhaich “{ $executable }” airson na slige “{ $name }” na ainm faidhle Windows sàbhailte. Innteartan PATH a chaidh a leigeil seachad: { $skipped }.
+   *[inspection] Dh’fhàillig sgrùdadh a’ phrògraim so-ghnìomhaich airson na slige “{ $name }”. Innteartan PATH a chaidh a leigeil seachad: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Tha am mìneachadh slige aig { $key } ag ainmeachadh “{ $name }”, is e sin slige na broinn.

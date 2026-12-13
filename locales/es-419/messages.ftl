@@ -570,8 +570,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] No se pudo inspeccionar la ruta de confianza de Windows PowerShell del shell '{ $name }'.
     [missing] El ejecutable '{ $executable }' del shell '{ $name }' no existe.
     [unusable] El ejecutable '{ $executable }' del shell '{ $name }' no se puede ejecutar: { $reason }.
-    [unsafe_name] El ejecutable '{ $executable }' del shell '{ $name }' no es un nombre de archivo de Windows seguro.
-   *[inspection] No se pudo inspeccionar el ejecutable '{ $executable }' del shell '{ $name }'.
+    [unsafe_name] El ejecutable '{ $executable }' del shell '{ $name }' no es un nombre de archivo de Windows seguro. Entradas de PATH omitidas: { $skipped }.
+   *[inspection] No se pudo inspeccionar el ejecutable del shell '{ $name }'. Entradas de PATH omitidas: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] La definición de shell en { $key } nombra '{ $name }', que es un shell integrado.

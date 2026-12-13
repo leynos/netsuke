@@ -237,6 +237,40 @@ fn an_unreadable_directory_candidate_is_unusable(
     Ok(())
 }
 
+/// Inspect the PowerShell App Execution Alias when this host has one.
+///
+/// GitHub's Windows runner installs PowerShell 7 from an MSI, so no alias is
+/// expected there; the test skips explicitly when the alias is absent. The
+/// alias directory comes from the host's own `LOCALAPPDATA`, which this test
+/// reads as a capability probe rather than as resolver behaviour.
+#[cfg(windows)]
+#[test]
+fn an_app_execution_alias_is_reported_executable() -> Result<()> {
+    let Some(alias) = power_shell_alias() else {
+        eprintln!("skipping: this host has no PowerShell App Execution Alias");
+        return Ok(());
+    };
+    ensure!(
+        inspect(&alias)? == Inspection::Executable,
+        "an App Execution Alias should be reported executable"
+    );
+    Ok(())
+}
+
+/// Locate `pwsh.exe` in the per-user App Execution Alias directory.
+#[cfg(windows)]
+fn power_shell_alias() -> Option<Utf8PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")?;
+    let alias = Utf8PathBuf::from_path_buf(
+        PathBuf::from(base)
+            .join("Microsoft")
+            .join("WindowsApps")
+            .join("pwsh.exe"),
+    )
+    .ok()?;
+    alias.as_std_path().is_file().then_some(alias)
+}
+
 /// Report the fixed `/bin/sh` as executable on Unix-like hosts.
 #[cfg(unix)]
 #[test]

@@ -8,6 +8,7 @@
 //! value.
 
 mod search;
+mod unsafe_name;
 
 use crate::shell_selection::{HostFamily, ShellName, ShellSelection};
 use crate::trusted_shell::error::{

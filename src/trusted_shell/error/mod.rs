@@ -13,6 +13,7 @@ use super::registry::ShellFault;
 use super::search_path::{EntryIndex, SkipReason};
 use crate::shell_selection::{BuiltInShell, HostFamily, ShellName};
 use camino::Utf8PathBuf;
+use std::fmt;
 use std::io;
 use thiserror::Error;
 
@@ -61,7 +62,6 @@ pub(crate) enum UnusableReason {
 }
 
 /// Domain view of the trusted locator's failure; no locator type.
-#[derive(Debug)]
 pub(crate) struct SystemLocationFault {
     /// The path the locator expected, when it could name one.
     pub(crate) expected: Option<Utf8PathBuf>,
@@ -130,7 +130,6 @@ pub(crate) enum ShellResolutionError {
 }
 
 /// Classify why a valid shell has no usable executable.
-#[derive(Debug)]
 pub(crate) enum UnavailableCause {
     /// The trusted `PATH` is not set.
     SearchPathUnset,
@@ -169,26 +168,67 @@ pub(crate) enum UnavailableCause {
     UnsafeName {
         /// The refused spelling.
         executable: String,
+        /// Every skipped `PATH` component, by ascending index.
+        skipped: Vec<(EntryIndex, SkipReason)>,
     },
     /// An inspection failed in a way that stops the search.
     Inspection {
-        /// The candidate executable whose inspection failed.
-        executable: Utf8PathBuf,
         /// The `PATH` component being searched, when the search supplied one.
         ///
-        /// The localized diagnostic names the executable and keeps the I/O
-        /// error as its source, so this field is recorded for callers that
-        /// correlate a failure with the searched entry.
-        #[cfg_attr(
-            not(test),
-            expect(
-                dead_code,
-                reason = "roadmap 11.2.3: the search records the failing entry; the \
-                          localized diagnostic names the executable, not the entry"
-            )
-        )]
+        /// The localized diagnostic reports the admitted path's skipped
+        /// entries and keeps the I/O error as its source, and the redaction
+        /// test renders this field, so it is read on every build.
         entry: Option<EntryIndex>,
+        /// Every skipped `PATH` component, by ascending index.
+        skipped: Vec<(EntryIndex, SkipReason)>,
         /// The inspection failure.
         source: io::Error,
     },
+}
+
+/// Render the locator's failure without echoing the expected path.
+impl fmt::Debug for SystemLocationFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SystemLocationFault")
+            .field("expected_present", &self.expected.is_some())
+            .field("cause", &self.cause)
+            .finish()
+    }
+}
+
+/// Render a resolution cause without echoing operator or `PATH` text.
+impl fmt::Debug for UnavailableCause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SearchPathUnset => f.write_str("SearchPathUnset"),
+            Self::NoAdmissibleDirectory { skipped } => f
+                .debug_struct("NoAdmissibleDirectory")
+                .field("skipped", skipped)
+                .finish(),
+            Self::NotOnSearchPath {
+                skipped,
+                first_unusable,
+                ..
+            } => f
+                .debug_struct("NotOnSearchPath")
+                .field("skipped", skipped)
+                .field("first_unusable", first_unusable)
+                .finish_non_exhaustive(),
+            Self::SystemLocation { fault } => f.debug_tuple("SystemLocation").field(fault).finish(),
+            Self::Missing { .. } => f.write_str("Missing"),
+            Self::Unusable { reason, .. } => f
+                .debug_struct("Unusable")
+                .field("reason", reason)
+                .finish_non_exhaustive(),
+            Self::UnsafeName { skipped, .. } => f
+                .debug_struct("UnsafeName")
+                .field("skipped", skipped)
+                .finish_non_exhaustive(),
+            Self::Inspection { entry, skipped, .. } => f
+                .debug_struct("Inspection")
+                .field("entry", entry)
+                .field("skipped", skipped)
+                .finish_non_exhaustive(),
+        }
+    }
 }

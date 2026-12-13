@@ -564,8 +564,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] بررسی مسیر مورد اعتماد Windows PowerShell برای پوستهٔ «{ $name }» ممکن نشد.
     [missing] پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» وجود ندارد.
     [unusable] پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» قابل اجرا نیست: { $reason }.
-    [unsafe_name] پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» نام فایل امن ویندوز نیست.
-   *[inspection] بررسی پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» ناموفق بود.
+    [unsafe_name] پروندهٔ اجراپذیر «{ $executable }» برای پوستهٔ «{ $name }» نام فایل امن ویندوز نیست. مدخل‌های نادیده‌گرفته‌شدهٔ PATH: { $skipped }.
+   *[inspection] بررسی پروندهٔ اجراپذیر برای پوستهٔ «{ $name }» ناموفق بود. مدخل‌های نادیده‌گرفته‌شدهٔ PATH: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] تعریف پوسته در { $key } نام «{ $name }» را می‌آورد که یک پوستهٔ داخلی است.

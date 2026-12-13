@@ -575,8 +575,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Не вдалося перевірити довірений шлях Windows PowerShell для оболонки «{ $name }».
     [missing] Виконуваний файл «{ $executable }» для оболонки «{ $name }» не існує.
     [unusable] Виконуваний файл «{ $executable }» для оболонки «{ $name }» неможливо запустити: { $reason }.
-    [unsafe_name] Виконуваний файл «{ $executable }» для оболонки «{ $name }» не є безпечним іменем файлу Windows.
-   *[inspection] Не вдалося перевірити виконуваний файл «{ $executable }» для оболонки «{ $name }».
+    [unsafe_name] Виконуваний файл «{ $executable }» для оболонки «{ $name }» не є безпечним іменем файлу Windows. Пропущені записи PATH: { $skipped }.
+   *[inspection] Не вдалося перевірити виконуваний файл для оболонки «{ $name }». Пропущені записи PATH: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Визначення оболонки в { $key } називає «{ $name }», яка є вбудованою оболонкою.

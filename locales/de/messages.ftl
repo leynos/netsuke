@@ -567,8 +567,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Der vertrauenswürdige Windows PowerShell-Pfad für die Shell „{ $name }“ konnte nicht geprüft werden.
     [missing] Die ausführbare Datei „{ $executable }“ für die Shell „{ $name }“ existiert nicht.
     [unusable] Die ausführbare Datei „{ $executable }“ für die Shell „{ $name }“ kann nicht ausgeführt werden: { $reason }.
-    [unsafe_name] Die ausführbare Datei „{ $executable }“ für die Shell „{ $name }“ ist kein sicherer Windows-Dateiname.
-   *[inspection] Das Prüfen der ausführbaren Datei „{ $executable }“ für die Shell „{ $name }“ ist fehlgeschlagen.
+    [unsafe_name] Die ausführbare Datei „{ $executable }“ für die Shell „{ $name }“ ist kein sicherer Windows-Dateiname. Übersprungene PATH-Einträge: { $skipped }.
+   *[inspection] Das Prüfen der ausführbaren Datei für die Shell „{ $name }“ ist fehlgeschlagen. Übersprungene PATH-Einträge: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Die Shell-Definition unter { $key } benennt „{ $name }“, eine integrierte Shell.

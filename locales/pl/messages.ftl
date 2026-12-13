@@ -590,8 +590,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Nie udało się sprawdzić zaufanej ścieżki programu Windows PowerShell powłoki „{ $name }”.
     [missing] Plik wykonywalny „{ $executable }” powłoki „{ $name }” nie istnieje.
     [unusable] Nie można uruchomić pliku wykonywalnego „{ $executable }” powłoki „{ $name }”: { $reason }.
-    [unsafe_name] Plik wykonywalny „{ $executable }” powłoki „{ $name }” nie jest bezpieczną nazwą pliku Windows.
-   *[inspection] Sprawdzanie pliku wykonywalnego „{ $executable }” powłoki „{ $name }” nie powiodło się.
+    [unsafe_name] Plik wykonywalny „{ $executable }” powłoki „{ $name }” nie jest bezpieczną nazwą pliku Windows. Pominięte wpisy PATH: { $skipped }.
+   *[inspection] Sprawdzanie pliku wykonywalnego powłoki „{ $name }” nie powiodło się. Pominięte wpisy PATH: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Definicja powłoki w { $key } nazywa „{ $name }”, która jest powłoką wbudowaną.

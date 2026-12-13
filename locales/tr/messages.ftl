@@ -565,8 +565,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] "{ $name }" kabuğunun güvenilen Windows PowerShell yolu denetlenemedi.
     [missing] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyası mevcut değil.
     [unusable] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyası çalıştırılamıyor: { $reason }.
-    [unsafe_name] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyası güvenli bir Windows dosya adı değil.
-   *[inspection] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyasının denetlenmesi başarısız oldu.
+    [unsafe_name] "{ $name }" kabuğunun "{ $executable }" çalıştırılabilir dosyası güvenli bir Windows dosya adı değil. Atlanan PATH girdileri: { $skipped }.
+   *[inspection] "{ $name }" kabuğunun çalıştırılabilir dosyasının denetlenmesi başarısız oldu. Atlanan PATH girdileri: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] { $key } konumundaki kabuk tanımı "{ $name }" adını veriyor; bu yerleşik bir kabuktur.

@@ -12,7 +12,7 @@ use crate::trusted_shell::error::{
     Inspection, ShellResolutionError, SystemLocationFault, UnavailableCause, UnusableReason,
 };
 use crate::trusted_shell::resolved::ResolvedShell;
-use crate::trusted_shell::search_path::{AdmittedDirectory, SearchPath, pathext};
+use crate::trusted_shell::search_path::{SearchPath, join_candidate, pathext};
 use camino::{Utf8Path, Utf8PathBuf};
 use std::io;
 
@@ -64,6 +64,7 @@ impl ShellResolver {
                 name: invocation.name.clone(),
                 cause: UnavailableCause::UnsafeName {
                     executable: invocation.reference.to_owned(),
+                    skipped: Vec::new(),
                 },
             });
         }
@@ -109,6 +110,7 @@ impl ShellResolver {
                 name: invocation.name.clone(),
                 cause: UnavailableCause::UnsafeName {
                     executable: reference.to_owned(),
+                    skipped: path.skipped().to_vec(),
                 },
             });
         }
@@ -159,8 +161,8 @@ impl ShellResolver {
                     return Err(ShellResolutionError::Unavailable {
                         name: invocation.name.clone(),
                         cause: UnavailableCause::Inspection {
-                            executable: candidate,
                             entry: Some(directory.index()),
+                            skipped: plan.path.skipped().to_vec(),
                             source,
                         },
                     });
@@ -219,35 +221,12 @@ where
         Err(source) => Err(ShellResolutionError::Unavailable {
             name: name.clone(),
             cause: UnavailableCause::Inspection {
-                executable,
                 entry: None,
+                skipped: Vec::new(),
                 source,
             },
         }),
     }
-}
-
-/// Join one candidate path textually under the host family's separator.
-fn join_candidate(
-    directory: &AdmittedDirectory,
-    reference: &str,
-    suffix: &str,
-    host: HostFamily,
-) -> Utf8PathBuf {
-    let mut text = directory.as_str().to_owned();
-    let separated = match host {
-        HostFamily::UnixLike => text.ends_with('/'),
-        HostFamily::Windows => text.ends_with(['/', '\\']),
-    };
-    if !separated {
-        text.push(match host {
-            HostFamily::UnixLike => '/',
-            HostFamily::Windows => '\\',
-        });
-    }
-    text.push_str(reference);
-    text.push_str(suffix);
-    Utf8PathBuf::from(text)
 }
 
 /// Report whether the final component already carries an extension (D21).
@@ -293,7 +272,7 @@ fn has_reserved_stem(component: &str) -> bool {
         return true;
     }
     let mut characters = upper.chars();
-    matches!(
+    let device_prefix = matches!(
         (
             characters.next(),
             characters.next(),
@@ -303,5 +282,6 @@ fn has_reserved_stem(component: &str) -> bool {
         (Some('C'), Some('O'), Some('M'), Some(digit))
             | (Some('L'), Some('P'), Some('T'), Some(digit))
             if matches!(digit, '0'..='9' | '¹' | '²' | '³')
-    )
+    );
+    device_prefix && characters.next().is_none()
 }

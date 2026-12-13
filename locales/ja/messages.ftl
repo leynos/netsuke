@@ -560,8 +560,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] シェル「{ $name }」の信頼された Windows PowerShell パスを検査できませんでした。
     [missing] シェル「{ $name }」の実行ファイル「{ $executable }」は存在しません。
     [unusable] シェル「{ $name }」の実行ファイル「{ $executable }」を実行できません: { $reason }。
-    [unsafe_name] シェル「{ $name }」の実行ファイル「{ $executable }」は、安全な Windows ファイル名ではありません。
-   *[inspection] シェル「{ $name }」の実行ファイル「{ $executable }」の検査に失敗しました。
+    [unsafe_name] シェル「{ $name }」の実行ファイル「{ $executable }」は、安全な Windows ファイル名ではありません。スキップされた PATH 項目: { $skipped }。
+   *[inspection] シェル「{ $name }」の実行ファイルの検査に失敗しました。スキップされた PATH 項目: { $skipped }。
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] { $key } のシェル定義は「{ $name }」という名前を指定していますが、これは組み込みシェルです。

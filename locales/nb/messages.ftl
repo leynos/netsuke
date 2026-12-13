@@ -564,8 +564,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Den betrodde Windows PowerShell-banen for shellen «{ $name }» kunne ikke undersøkes.
     [missing] Den kjørbare filen «{ $executable }» for shellen «{ $name }» finnes ikke.
     [unusable] Den kjørbare filen «{ $executable }» for shellen «{ $name }» kan ikke kjøres: { $reason }.
-    [unsafe_name] Den kjørbare filen «{ $executable }» for shellen «{ $name }» er ikke et trygt Windows-filnavn.
-   *[inspection] Undersøkelsen av den kjørbare filen «{ $executable }» for shellen «{ $name }» mislyktes.
+    [unsafe_name] Den kjørbare filen «{ $executable }» for shellen «{ $name }» er ikke et trygt Windows-filnavn. Overhoppede PATH-oppføringer: { $skipped }.
+   *[inspection] Undersøkelsen av den kjørbare filen for shellen «{ $name }» mislyktes. Overhoppede PATH-oppføringer: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Shell-definisjonen ved { $key } navngir «{ $name }», som er en innebygd shell.

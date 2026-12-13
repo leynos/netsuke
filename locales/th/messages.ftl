@@ -560,8 +560,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] ไม่สามารถตรวจสอบพาธ Windows PowerShell ที่เชื่อถือได้ของเชลล์ “{ $name }” ได้
     [missing] ไฟล์เรียกใช้ “{ $executable }” ของเชลล์ “{ $name }” ไม่มีอยู่
     [unusable] ไม่สามารถเรียกใช้ไฟล์ “{ $executable }” ของเชลล์ “{ $name }” ได้: { $reason }
-    [unsafe_name] ไฟล์เรียกใช้ “{ $executable }” ของเชลล์ “{ $name }” ไม่ใช่ชื่อไฟล์ Windows ที่ปลอดภัย
-   *[inspection] การตรวจสอบไฟล์เรียกใช้ “{ $executable }” ของเชลล์ “{ $name }” ล้มเหลว
+    [unsafe_name] ไฟล์เรียกใช้ “{ $executable }” ของเชลล์ “{ $name }” ไม่ใช่ชื่อไฟล์ Windows ที่ปลอดภัย รายการ PATH ที่ข้าม: { $skipped }
+   *[inspection] การตรวจสอบไฟล์เรียกใช้ของเชลล์ “{ $name }” ล้มเหลว รายการ PATH ที่ข้าม: { $skipped }
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] คำจำกัดความเชลล์ที่ { $key } ระบุชื่อ “{ $name }” ซึ่งเป็นเชลล์ในตัว

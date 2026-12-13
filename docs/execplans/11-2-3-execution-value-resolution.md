@@ -6,11 +6,12 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: COMPLETE
+Status: IN PROGRESS
 
-Approved by the user on 2026-12-03 and completed the same day. Every milestone
-was accepted on a green gate set run by the scrutineer; delivery (hosted CI,
-assessments, and the merge) continues under the pull-request workflow.
+Approved by the user on 2026-12-03 and implemented the same day. The 2026-12-12
+hosted assessments found in-scope gaps, so the plan was reopened; see D34 to
+D36. Delivery (repairs, assessments, and the merge) continues under the
+pull-request workflow.
 
 Branch: `11-2-3-execution-value-resolution`
 
@@ -340,6 +341,29 @@ Budgets, justified by the survey in `Context and orientation`:
       three-entry digest. The focused suite runs 303 tests; the build-time
       catalogue audit, `make check-fmt`, `make lint-clippy`,
       `make lint-whitaker`, and `make markdownlint` are clean.
+- [ ] (2026-12-13) Review repair round. The 2026-12-12 assessments returned
+      "not yet complete" and "not yet satisfied" with in-scope findings; the
+      plan is reopened under D34 to D36. Landed so far: exact reserved-stem
+      matching (the Codex P2) and a resolver-level D22 matrix with 18 refusal
+      rows and 5 boundary rows. Remaining: skipped-entry preservation, Debug
+      redaction, the inspection-message and PATHEXT-index repairs, the kernel
+      and oracle extensions, the INV-JOIN property, the alias guard, and the
+      negative-control record. Landed in the working tree so far: the kernel
+      now models an `extended` name as one empty suffix, closes a zero-entry
+      `Ext::Entries` as a fault, proves `resolve_of_admission` from
+      `kept_of`/`skipped_of`, and adds a fault-then-hit witness and the
+      empty-grid statement (`make verus` reports 34 verified, 0 errors); the
+      en-US inspection variant no longer names a candidate path and both
+      revised variants report skipped entries, with all 34 translations
+      updated; the en-US and translated catalogue blocks are revised. Model
+      negative controls run on 2026-12-13, each against the extended kernel and
+      restored afterwards: exchanging the cell order (26 verified, 8 errors),
+      admitting all components (33/1), dropping all (33/1), treating a fault
+      as a miss (29/5), inspecting every cell (29/5), inspecting before the
+      extension check (32/2), searching an extra row (32/2), and dropping the
+      column clause from the order (27/7). Each failed its named lemma family
+      as an assertion or postcondition failure; the restored kernel verifies
+      34 items with zero errors.
 - [x] (2026-12-03 15:23) `EP-M5` Documentation, ADR addendum, CI kernel
       selection, and roadmap closure. ADR-0019 gains the 2026-12-03 addendum;
       the design, developers', users', repository-layout, and
@@ -661,6 +685,37 @@ Entries marked "review" were changed by the expert panel.
   the mark would warn. Rationale: the search must record which component
   failed; a later structured-command report can name it without reshaping the
   error type.
+- D33 (2026-12-13, review). Decision: record the measured budget exception and
+  require the maintainer's confirmation before merge. Evidence (the plan's own
+  counting rule, merge base b0c19b155..e8f0f24f6): code 7,487 net lines against
+  the 4,950 limit; localization 1,192 against 1,300; documentation 385 against
+  600; configuration 51 against 70. Rationale: the completeness assessment
+  requires an explicit decision on the overrun, which is driven by the Verus
+  kernel, 35 translated catalogues, and review-demanded tests. Status: pending
+  maintainer confirmation.
+- D34 (2026-12-13, review). Decision: reopen completion and repair the
+  assessment findings rather than rebut them. Accepted implementation findings:
+  UnsafeName and Inspection must preserve the admitted path's skipped entries;
+  admission and error `Debug` output must be redacted (INV-BOUND); the
+  `[inspection]` message must not name a candidate path, reversing D31;
+  `help.environment` must print zero-based indexes. Rationale: each is stated
+  by the approved plan (REQ-ADMIT, INV-BOUND) and the current behaviour
+  contradicts it.
+- D35 (2026-12-13, review). Decision: extend the Verus kernel rather than
+  claim the current model covers extended names. The model gains an `extended`
+  parameter, treats a zero-entry `Ext::Entries` as closed, proves a composed
+  admission-and-resolution contract from `kept_of`/`skipped_of`, adds a
+  fault-then-hit witness, and states the empty-grid case separately. The search
+  oracle is rewritten to select the least decisive cell with `min_by_key` over
+  an unordered table, and the planned `INV-JOIN` property and table are added.
+  Rationale: the proof assessment found the extended case and the composition
+  unmodelled; a green Verifier run is not evidence for properties the model
+  does not state.
+- D36 (2026-12-13, review). Decision: record the full negative-control evidence
+  (model and production, each with its named failing lemma or test) in the plan
+  and the PR, including the new branch-removal controls for the D22 unsafe-name
+  rules. Rationale: the plan requires it and the assessments found the existing
+  record incomplete.
 - D28 (2026-12-03, implementation). Decision: the complete gate set runs at
   `EP-M1`, `EP-M2`, `EP-M3b`, `EP-M4`, and `EP-M5`; `EP-M3a`, whose change is
   the pure resolver and its proof, runs the mandatory `check-fmt`, `lint`, and

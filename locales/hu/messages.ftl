@@ -566,8 +566,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] A(z) „{ $name }” shell megbízható Windows PowerShell-útvonalát nem sikerült megvizsgálni.
     [missing] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl nem létezik.
     [unusable] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl nem futtatható: { $reason }.
-    [unsafe_name] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl nem biztonságos Windows-fájlnév.
-   *[inspection] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl vizsgálata sikertelen.
+    [unsafe_name] A(z) „{ $name }” shellhez tartozó „{ $executable }” futtatható fájl nem biztonságos Windows-fájlnév. Kihagyott PATH-bejegyzések: { $skipped }.
+   *[inspection] A(z) „{ $name }” shellhez tartozó futtatható fájl vizsgálata sikertelen. Kihagyott PATH-bejegyzések: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] A(z) { $key } helyen lévő shelldefiníció a(z) „{ $name }” nevet adja, amely beépített shell.

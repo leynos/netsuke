@@ -564,8 +564,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Den betrodda Windows PowerShell-sökvägen för shellet ”{ $name }” kunde inte inspekteras.
     [missing] Den körbara filen ”{ $executable }” för shellet ”{ $name }” finns inte.
     [unusable] Den körbara filen ”{ $executable }” för shellet ”{ $name }” kan inte köras: { $reason }.
-    [unsafe_name] Den körbara filen ”{ $executable }” för shellet ”{ $name }” är inte ett säkert Windows-filnamn.
-   *[inspection] Inspektionen av den körbara filen ”{ $executable }” för shellet ”{ $name }” misslyckades.
+    [unsafe_name] Den körbara filen ”{ $executable }” för shellet ”{ $name }” är inte ett säkert Windows-filnamn. Överhoppade PATH-poster: { $skipped }.
+   *[inspection] Inspektionen av den körbara filen för shellet ”{ $name }” misslyckades. Överhoppade PATH-poster: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Shelldefinitionen vid { $key } namnger ”{ $name }”, som är ett inbyggt shell.

@@ -81,28 +81,58 @@ pub(super) enum Expected {
     Exhausted,
 }
 
+/// One table entry: a row, a column, and the probe at that cell.
+type TableRow = (usize, usize, Probe);
+
 /// The expected inspections and outcome for one grid.
+///
+/// The oracle selects the least decisive cell with `min_by_key` over an
+/// unordered table, so it does not repeat the production traversal's loop
+/// nesting. The inspected prefix is the table filtered to cells at or before
+/// the decision and sorted by (row, column). Paths are built from literal
+/// fragments, never from production's join.
 pub(super) fn oracle(
     rows: usize,
     columns: usize,
     probes: &[Probe],
 ) -> Result<(Vec<String>, Expected), String> {
-    let mut inspected = Vec::new();
-    for row in 0..rows {
-        for column in 0..columns {
-            let path = candidate(row, column);
-            inspected.push(path.clone());
-            let probe = probes.get(row * columns + column).copied().ok_or_else(|| {
-                format!("the grid has one probe per cell, missing {row} {column}")
-            })?;
-            match probe {
-                Probe::Hit => return Ok((inspected, Expected::Found(path))),
-                Probe::Fault => return Ok((inspected, Expected::Fault)),
-                Probe::Miss => {}
-            }
-        }
-    }
-    Ok((inspected, Expected::Exhausted))
+    let table = (0..rows)
+        .flat_map(|row| (0..columns).map(move |column| (row, column)))
+        .map(|(row, column)| {
+            probes
+                .get(row * columns + column)
+                .copied()
+                .map(|probe| (row, column, probe))
+                .ok_or_else(|| format!("the grid has one probe per cell, missing {row} {column}"))
+        })
+        .collect::<Result<Vec<TableRow>, String>>()?;
+    let decision = table
+        .iter()
+        .filter(|(_, _, probe)| *probe != Probe::Miss)
+        .min_by_key(|(row, column, _)| (*row, *column));
+    let Some((row, column, probe)) = decision.copied() else {
+        let inspected = table
+            .iter()
+            .map(|(row, column, _)| candidate(*row, *column))
+            .collect();
+        return Ok((inspected, Expected::Exhausted));
+    };
+    let mut prefix: Vec<TableRow> = table
+        .iter()
+        .filter(|(at_row, at_column, _)| (*at_row, *at_column) <= (row, column))
+        .copied()
+        .collect();
+    prefix.sort_by_key(|(at_row, at_column, _)| (*at_row, *at_column));
+    let inspected = prefix
+        .iter()
+        .map(|(at_row, at_column, _)| candidate(*at_row, *at_column))
+        .collect();
+    let expected = match probe {
+        Probe::Hit => Expected::Found(candidate(row, column)),
+        Probe::Fault => Expected::Fault,
+        Probe::Miss => return Err("the decisive cell must not be a miss".to_owned()),
+    };
+    Ok((inspected, expected))
 }
 
 /// Build the configured shell the property resolves.

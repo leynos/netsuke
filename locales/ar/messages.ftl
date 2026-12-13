@@ -586,8 +586,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] تعذّر فحص مسار Windows PowerShell الموثوق للصدفة «{ $name }».
     [missing] الملف التنفيذي «{ $executable }» للصدفة «{ $name }» غير موجود.
     [unusable] الملف التنفيذي «{ $executable }» للصدفة «{ $name }» غير قابل للتنفيذ: { $reason }.
-    [unsafe_name] الملف التنفيذي «{ $executable }» للصدفة «{ $name }» ليس اسم ملف Windows آمنًا.
-   *[inspection] فشل فحص الملف التنفيذي «{ $executable }» للصدفة «{ $name }».
+    [unsafe_name] الملف التنفيذي «{ $executable }» للصدفة «{ $name }» ليس اسم ملف Windows آمنًا. مداخل PATH المتجاوَزة: { $skipped }.
+   *[inspection] فشل فحص الملف التنفيذي للصدفة «{ $name }». مداخل PATH المتجاوَزة: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] تعريف الصدفة عند { $key } يسمّي «{ $name }»، وهي صدفة مدمجة.

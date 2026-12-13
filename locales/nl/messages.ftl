@@ -568,8 +568,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Het vertrouwde Windows PowerShell-pad voor de shell ‘{ $name }’ kon niet worden geïnspecteerd.
     [missing] Het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ bestaat niet.
     [unusable] Het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ kan niet worden uitgevoerd: { $reason }.
-    [unsafe_name] Het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ is geen veilige Windows-bestandsnaam.
-   *[inspection] Het inspecteren van het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ is mislukt.
+    [unsafe_name] Het uitvoerbare bestand ‘{ $executable }’ voor de shell ‘{ $name }’ is geen veilige Windows-bestandsnaam. Overgeslagen PATH-items: { $skipped }.
+   *[inspection] Het inspecteren van het uitvoerbare bestand voor de shell ‘{ $name }’ is mislukt. Overgeslagen PATH-items: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] De shell-definitie bij { $key } noemt ‘{ $name }’, een ingebouwde shell.

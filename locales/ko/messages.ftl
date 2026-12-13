@@ -560,8 +560,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] '{ $name }' 셸의 신뢰할 수 있는 Windows PowerShell 경로를 검사할 수 없습니다.
     [missing] '{ $name }' 셸의 실행 파일 '{ $executable }'이(가) 없습니다.
     [unusable] '{ $name }' 셸의 실행 파일 '{ $executable }'을(를) 실행할 수 없습니다: { $reason }.
-    [unsafe_name] '{ $name }' 셸의 실행 파일 '{ $executable }'은(는) 안전한 Windows 파일 이름이 아닙니다.
-   *[inspection] '{ $name }' 셸의 실행 파일 '{ $executable }' 검사에 실패했습니다.
+    [unsafe_name] '{ $name }' 셸의 실행 파일 '{ $executable }'은(는) 안전한 Windows 파일 이름이 아닙니다. 건너뛴 PATH 항목: { $skipped }.
+   *[inspection] '{ $name }' 셸의 실행 파일 검사에 실패했습니다. 건너뛴 PATH 항목: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] { $key }의 셸 정의가 '{ $name }'이라는 이름을 지정하지만, 이는 내장 셸입니다.

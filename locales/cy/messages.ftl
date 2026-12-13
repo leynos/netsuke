@@ -580,8 +580,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Ni ellid archwilio'r llwybr dibynadwy Windows PowerShell ar gyfer y plisgyn ‘{ $name }’.
     [missing] Nid yw'r rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’ yn bodoli.
     [unusable] Ni ellir rhedeg y rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’: { $reason }.
-    [unsafe_name] Nid yw'r rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’ yn enw ffeil Windows diogel.
-   *[inspection] Methodd archwilio'r rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’.
+    [unsafe_name] Nid yw'r rhaglen weithredadwy ‘{ $executable }’ ar gyfer y plisgyn ‘{ $name }’ yn enw ffeil Windows diogel. Cofnodion PATH a hepgorwyd: { $skipped }.
+   *[inspection] Methodd archwilio'r rhaglen weithredadwy ar gyfer y plisgyn ‘{ $name }’. Cofnodion PATH a hepgorwyd: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Mae'r diffiniad plisgyn yn { $key } yn enwi ‘{ $name }’, sy'n blisgyn mewnol.

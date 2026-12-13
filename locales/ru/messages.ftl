@@ -575,8 +575,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Не удалось проверить доверенный путь Windows PowerShell для оболочки «{ $name }».
     [missing] Исполняемый файл «{ $executable }» для оболочки «{ $name }» не существует.
     [unusable] Исполняемый файл «{ $executable }» для оболочки «{ $name }» невозможно запустить: { $reason }.
-    [unsafe_name] Исполняемый файл «{ $executable }» для оболочки «{ $name }» не является безопасным именем файла Windows.
-   *[inspection] Не удалось проверить исполняемый файл «{ $executable }» для оболочки «{ $name }».
+    [unsafe_name] Исполняемый файл «{ $executable }» для оболочки «{ $name }» не является безопасным именем файла Windows. Пропущенные записи PATH: { $skipped }.
+   *[inspection] Не удалось проверить исполняемый файл для оболочки «{ $name }». Пропущенные записи PATH: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Определение оболочки в { $key } называет «{ $name }», которая является встроенной оболочкой.

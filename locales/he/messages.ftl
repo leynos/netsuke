@@ -576,8 +576,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] לא ניתן היה לבדוק את הנתיב המהימן של Windows PowerShell עבור המעטפת „{ $name }”.
     [missing] הקובץ בר־ההפעלה „{ $executable }” עבור המעטפת „{ $name }” אינו קיים.
     [unusable] לא ניתן להפעיל את הקובץ „{ $executable }” עבור המעטפת „{ $name }”: { $reason }.
-    [unsafe_name] הקובץ בר־ההפעלה „{ $executable }” עבור המעטפת „{ $name }” אינו שם קובץ Windows בטוח.
-   *[inspection] בדיקת הקובץ בר־ההפעלה „{ $executable }” עבור המעטפת „{ $name }” נכשלה.
+    [unsafe_name] הקובץ בר־ההפעלה „{ $executable }” עבור המעטפת „{ $name }” אינו שם קובץ Windows בטוח. רשומות PATH שדולגו: { $skipped }.
+   *[inspection] בדיקת הקובץ בר־ההפעלה עבור המעטפת „{ $name }” נכשלה. רשומות PATH שדולגו: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] הגדרת המעטפת במיקום { $key } מכנה את „{ $name }”, שהיא מעטפת מובנית.

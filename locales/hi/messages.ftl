@@ -570,8 +570,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] शेल “{ $name }” के लिए विश्वसनीय Windows PowerShell पथ का निरीक्षण नहीं किया जा सका।
     [missing] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” मौजूद नहीं है।
     [unusable] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” निष्पादित नहीं किया जा सकता: { $reason }।
-    [unsafe_name] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” सुरक्षित Windows फ़ाइल नाम नहीं है।
-   *[inspection] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” का निरीक्षण विफल रहा।
+    [unsafe_name] शेल “{ $name }” के लिए निष्पादन योग्य “{ $executable }” सुरक्षित Windows फ़ाइल नाम नहीं है। छोड़ी गई PATH प्रविष्टियाँ: { $skipped }।
+   *[inspection] शेल “{ $name }” के लिए निष्पादन योग्य का निरीक्षण विफल रहा। छोड़ी गई PATH प्रविष्टियाँ: { $skipped }।
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] { $key } पर शेल परिभाषा “{ $name }” का नाम देती है, जो एक अंतर्निहित शेल है।

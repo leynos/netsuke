@@ -560,8 +560,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Không thể kiểm tra đường dẫn Windows PowerShell tin cậy của shell “{ $name }”.
     [missing] Tệp thực thi “{ $executable }” của shell “{ $name }” không tồn tại.
     [unusable] Không thể thực thi tệp “{ $executable }” của shell “{ $name }”: { $reason }.
-    [unsafe_name] Tệp thực thi “{ $executable }” của shell “{ $name }” không phải là tên tệp Windows an toàn.
-   *[inspection] Việc kiểm tra tệp thực thi “{ $executable }” của shell “{ $name }” đã thất bại.
+    [unsafe_name] Tệp thực thi “{ $executable }” của shell “{ $name }” không phải là tên tệp Windows an toàn. Các mục PATH bị bỏ qua: { $skipped }.
+   *[inspection] Việc kiểm tra tệp thực thi của shell “{ $name }” đã thất bại. Các mục PATH bị bỏ qua: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Định nghĩa shell tại { $key } đặt tên “{ $name }”, đây là một shell tích hợp.

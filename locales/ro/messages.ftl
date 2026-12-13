@@ -574,8 +574,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Calea de încredere Windows PowerShell pentru shellul „{ $name }” nu a putut fi inspectată.
     [missing] Executabilul „{ $executable }” al shellului „{ $name }” nu există.
     [unusable] Executabilul „{ $executable }” al shellului „{ $name }” nu poate fi executat: { $reason }.
-    [unsafe_name] Executabilul „{ $executable }” al shellului „{ $name }” nu este un nume de fișier Windows sigur.
-   *[inspection] Inspecția executabilului „{ $executable }” al shellului „{ $name }” a eșuat.
+    [unsafe_name] Executabilul „{ $executable }” al shellului „{ $name }” nu este un nume de fișier Windows sigur. Intrări PATH omise: { $skipped }.
+   *[inspection] Inspecția executabilului al shellului „{ $name }” a eșuat. Intrări PATH omise: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Definiția de shell de la { $key } numește „{ $name }”, care este un shell integrat.

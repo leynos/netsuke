@@ -577,8 +577,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Důvěryhodnou cestu Windows PowerShell pro shell „{ $name }“ se nepodařilo zkontrolovat.
     [missing] Spustitelný soubor „{ $executable }“ pro shell „{ $name }“ neexistuje.
     [unusable] Spustitelný soubor „{ $executable }“ pro shell „{ $name }“ nelze spustit: { $reason }.
-    [unsafe_name] Spustitelný soubor „{ $executable }“ pro shell „{ $name }“ není bezpečný název souboru Windows.
-   *[inspection] Kontrola spustitelného souboru „{ $executable }“ pro shell „{ $name }“ selhala.
+    [unsafe_name] Spustitelný soubor „{ $executable }“ pro shell „{ $name }“ není bezpečný název souboru Windows. Přeskočené položky PATH: { $skipped }.
+   *[inspection] Kontrola spustitelného souboru pro shell „{ $name }“ selhala. Přeskočené položky PATH: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Definice shellu na { $key } pojmenovává „{ $name }“, což je vestavěný shell.

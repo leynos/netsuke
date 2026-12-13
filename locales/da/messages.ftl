@@ -564,8 +564,8 @@ shell_selection.unavailable = { $cause ->
     [system_location_inspection] Den pålidelige Windows PowerShell-sti til shellen "{ $name }" kunne ikke undersøges.
     [missing] Den kørbare fil "{ $executable }" til shellen "{ $name }" findes ikke.
     [unusable] Den kørbare fil "{ $executable }" til shellen "{ $name }" kan ikke køres: { $reason }.
-    [unsafe_name] Den kørbare fil "{ $executable }" til shellen "{ $name }" er ikke et sikkert Windows-filnavn.
-   *[inspection] Undersøgelsen af den kørbare fil "{ $executable }" til shellen "{ $name }" mislykkedes.
+    [unsafe_name] Den kørbare fil "{ $executable }" til shellen "{ $name }" er ikke et sikkert Windows-filnavn. Oversprungne PATH-opslag: { $skipped }.
+   *[inspection] Undersøgelsen af den kørbare fil til shellen "{ $name }" mislykkedes. Oversprungne PATH-opslag: { $skipped }.
 }
 shell_selection.misconfigured = { $fault ->
     [reserved] Shell-definitionen ved { $key } benævner "{ $name }", som er en indbygget shell.
