@@ -172,52 +172,23 @@ ______________________________________________________________________
 
 ## 安全与命令插值
 
-`Netsukefile`会执行命令，也可以使用有副作用的模板辅助函数。请像对待
-`Makefile`一样谨慎：运行不受信任的清单之前先进行审查。Netsuke可以减少
-某些引号错误，但它不是沙箱。在POSIX shell路径中，你写入的反引号对
-如果用于命令替换，就会由shell执行。
+`Netsukefile`会执行命令，并且可以使用非纯的模板辅助函数。
+请像对待`Makefile`一样谨慎：运行不受信任的清单之前先行审查。
+Netsuke能减少一些引号错误，但它不是沙箱。
 
-**Netsuke无法防护的内容。** 手写反引号和 `$( … )` 都可以执行命令。
-在Unix上，Ninja会将命令文本传给 `sh -c`；Netsuke不会清理这些文本。
+- **Netsuke只改写两个标记。**
+  `{{ ins }}`和`{{ outs }}`会变成输入路径和输出路径，`command:`与`script:`配方皆然。
+  `$in`、`$out`、`$ins`、`$outs`、`$input`、`$output`和`$PATH`仍是shell变量。
+- **Netsuke只为自己的路径加引号。**
+  每个被替换的路径都会按运行该配方的shell加引号。
+  任意Jinja值、`raw`块和手写的shell片段不会被加引号，
+  因此不要把不受信任的值插入命令。
+- **Netsuke拒绝不安全的标记位置。**
+  位于反引号或`$( … )`之内，或位于PowerShell字符串之内的标记，会在Ninja运行之前被拒绝。
+  你写下的不含标记的反引号和`$( … )`仍会执行。
 
-**模板中的值不会自动加引号。** 任意Jinja值、`raw` 块和手写shell片段
-都会成为普通配方文本。不要将不受信任的值插入shell命令：路径占位符的
-加引号处理无法保护这些值。
-
-**Netsuke会改写什么。** 只有 `{{ ins }}` 和 `{{ outs }}` 是Netsuke 标记。
-`command:` 和 `script:` 配方使用相同的标记集合。下表中的所有 美元符号形式以及
-`$PATH` 在两种配方中仍然是shell变量。Netsuke会为
-Ninja将美元符号加倍，使所选shell收到的内容保持不变；它不会暴露Ninja
-自身的规则变量 `$in` 和 `$out`。
-
-表1：会被改写为输入或输出路径的形式（`yes` 表示在配方的有效文本中改写；
-请参阅下方说明）。
-
-| 形式                                                | `command:`  | `script:`   |
-| --------------------------------------------------- | ----------- | ----------- |
-| `{{ ins }}`                                         | yes[^inert] | yes[^inert] |
-| `{{ outs }}`                                        | yes[^inert] | yes[^inert] |
-| `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output` | no          | no          |
-
-[^inert]: 在 POSIX 和 Bash 路径中，Netsuke 会将注释和 heredoc 正文中的标记原样
-    复制为内部令牌，而不会展开；heredoc 分隔符中的标记会展开。关于 heredoc 分隔符和
-    正文的规则（包括 Netsuke 拒绝的形式），请参阅
-    [用户指南中的安全边界](docs/users-guide.md#review-the-safety-boundary)。
-    PowerShell 的
-    `command:` 和 `script:` 配方都会拒绝单引号或双引号字符串、here-string、`$()`
-    以及反引号后紧跟的标记。紧邻 PowerShell 识别为单引号的字符（包括排版引号）
-    或另一个标记的标记也会被拒绝，因为独立的单引号字面量可能与相邻字符串或参数文本合并。
-    PowerShell 脚本不会将注释视为不活跃区域：普通注释
-    文本后仍可插入未加引号的标记，但注释边界或 token 内的 `#` 后出现会影响扫描器的
-    语法时，后续标记可能被安全地拒绝。这包括块注释起始符、引号、反引号和替换语法。
-    注释中的撇号也可能导致后续标记被拒绝。
-    PowerShell 的排版引号也会导致后续标记被安全地拒绝。`--%` 后的原生命令字面
-    参数区域会拒绝标记，直到下一个换行符或管道符；之后会恢复扫描。分号不会结束
-    该区域。请勿在 POSIX 和 Bash
-    注释或 heredoc 正文中使用标记：内部令牌可能会保留在生成的配方中。
-
-例如，若已有 `input.txt`，以下POSIX清单会将其内容复制到 `output.txt`，
-并检查shell的 `PATH` 是否非空：
+在已有`input.txt`的情况下，下面这个POSIX清单会把它的内容复制到`output.txt`，
+并检查shell的`PATH`非空：
 
 ```yaml
 netsuke_version: '1.0.0'
@@ -228,63 +199,10 @@ targets:
 defaults: [output.txt]
 ```
 
-**Netsuke会为哪些内容加引号。** 只有Netsuke自己的路径替换会自动进行
-shell加引号。POSIX和Bash使用 `shell-quote` 及基于上下文的编码；
-PowerShell仅在不带引号的位置将路径编码为单引号字面量。这种编码在已有的
-PowerShell字符串内部并不安全。若已有
-`input file.txt`，以下POSIX示例会将输入路径作为一个参数传递，并生成
-`output.txt`：
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input file.txt
-    command: 'cat {{ ins }} > {{ outs }}'
-defaults: [output.txt]
-```
-
-**反引号与命令替换。** POSIX和Bash中，Netsuke会拒绝位于反引号命令
-替换中的标记；所有shell路径中也会拒绝位于 `$( … )` 中的标记，两条
-规则均适用于两种配方。PowerShell使用反引号作为转义符；两种配方中，
-反引号后紧跟的标记和 `$( … )` 中的标记都会被拒绝。这一标记边界是明确
-保证的不变量。
-
-此外，POSIX和Bash的 `command:` 配方目前会拒绝替换后反引号总数为奇数
-的命令。这项保守计数也包括单引号内的反引号；它不是shell解析器。 `script:`
-配方和PowerShell不执行此计数。未来版本可能在不造成破坏性
-变更的情况下接受更多内容。作者写入且反引号成对的命令替换仍可使用。
-
-以下POSIX清单会在Ninja运行前被拒绝，因为其中的标记位于反引号命令替换内部。 运行
-`netsuke --locale en-GB generate` 可查看原因：默认的人类可读输出会指出
-`Invalid command interpolation:`，其后是
-`recipe marker inside a protected shell region`。诊断不会重复命令内容，
-因为渲染后的命令可能已包含从环境解析出的值。
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input.txt
-    command: 'echo `cat {{ ins }}` > {{ outs }}'
-defaults: [output.txt]
-```
-
-**`shlex` 检查。** POSIX和Bash的 `command:` 配方在替换后必须通过 `shlex::split`
-，否则会在转换为中间表示时收到相同的本地化诊断。`script:`
-配方和PowerShell跳过此检查。Netsuke不会执行返回的令牌。`shlex` 不会
-进行展开，并将反引号视为普通字符：通过检查并不意味着命令安全。不要
-将它用作注入检查。
-
-拒绝行为属于可观察契约的一部分，但确切的可接受输入集合不属于稳定性
-承诺：它取决于构建Netsuke时解析到的 `shlex` 版本。未来版本接受以前拒绝
-的文本不属于破坏性变更；拒绝以前接受的文本则是缺陷，应记录在变更日志
-中，而不是作为策略变更处理。
-
-**稳定性与延伸阅读。** Netsuke尚未达到1.0；接口仍可能变化。上述有限
-保证并不意味着任意配方都是安全的。shell路径的具体机制见
-[用户指南中的安全边界](docs/users-guide.md#review-the-safety-boundary)，
-相关决策见[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md)。
+各shell的完整规则，以及Netsuke加引号和拒绝的实例，见
+[用户指南的安全边界](docs/users-guide.md#review-the-safety-boundary)；
+相关决策记录在[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md)中。
+Netsuke尚未到1.0，接口仍可能变化。
 
 ______________________________________________________________________
 

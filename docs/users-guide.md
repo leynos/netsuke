@@ -3312,6 +3312,69 @@ The recipe interpolation terms have distinct roles:
   `$ins`, or `$outs`, which Netsuke leaves unchanged before the Ninja backend
   doubles the dollar sign.
 
+### What Netsuke quotes and what it rejects
+
+Only Netsuke's own path substitutions receive automatic shell quoting. POSIX
+and Bash recipes use `shell-quote` and context-aware encoding; PowerShell uses
+a single-quoted path literal, and only at unquoted insertion sites. With an
+existing `input file.txt`, this POSIX example passes the input path as one
+argument and produces `output.txt`:
+
+<!-- tested-example: guide-quoted-path-manifest -->
+
+```yaml
+netsuke_version: '1.0.0'
+targets:
+  - name: output.txt
+    sources: input file.txt
+    command: 'cat {{ ins }} > {{ outs }}'
+defaults: [output.txt]
+```
+
+Netsuke rejects a marker inside a backtick command substitution on POSIX and
+Bash, and inside `$( … )` on every shell route, in both recipe kinds. This
+marker boundary is a promised invariant. The next manifest is rejected before
+Ninja runs, because its marker sits inside backticks. Run
+`netsuke --locale en-GB generate` to see the cause: the default human output
+names `Invalid command interpolation:` followed by
+`recipe marker inside a protected shell region`. The diagnostic never repeats
+the recipe, whose rendered text may already contain a value resolved from the
+environment.
+
+<!-- tested-example: guide-backtick-rejection-manifest -->
+
+```yaml
+netsuke_version: '1.0.0'
+targets:
+  - name: output.txt
+    sources: input.txt
+    command: 'echo `cat {{ ins }}` > {{ outs }}'
+defaults: [output.txt]
+```
+
+Backticks and `$( … )` written without a marker stay live: on Unix, Ninja
+passes the command text to `sh -c`, and Netsuke does not sanitize it.
+
+Two further checks apply to POSIX and Bash `command:` recipes only; `script:`
+recipes and PowerShell skip both.
+
+- **The backtick count.** A recipe with an odd total count of backticks after
+  substitution is rejected. The count is conservative and includes backticks
+  inside single quotes; it is not a shell parser. A future release may accept
+  more without a breaking change. Balanced command substitutions the author
+  wrote remain live.
+- **The `shlex` guard.** A recipe must pass `shlex::split` after substitution,
+  or it receives the same localized diagnostic during lowering. Netsuke does
+  not execute the returned tokens. `shlex` performs no expansion and treats
+  backticks as ordinary characters, so passing the guard does not make a
+  command safe: do not use it as an injection check.
+
+Rejection by the `shlex` guard is part of the observable contract, but the
+precise accepted set is not a stability commitment: it depends on the `shlex`
+version resolved when Netsuke was built. A future version that accepts
+previously rejected text is not a breaking change; rejecting previously
+accepted text is a defect to record in the changelog, not a policy change.
+
 ### Path markers in POSIX and Bash recipes
 
 On POSIX and Bash routes, Netsuke encodes a marker for its unquoted,

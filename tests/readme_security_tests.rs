@@ -1,4 +1,8 @@
-//! Pin the README's POSIX command-interpolation contract to executable examples.
+//! Pin the documented POSIX command-interpolation contract to executable examples.
+//!
+//! The README states the contract in brief and carries one accepted manifest;
+//! the users' guide safety boundary holds the detail, with the quoted-path and
+//! backtick-rejection manifests. Both documents' examples are exercised here.
 
 #![cfg(unix)]
 
@@ -213,7 +217,7 @@ fn heredoc_body_marker_remains_literal_when_ninja_runs(
 
 #[rstest]
 fn netsuke_owned_path_substitutions_are_quoted() -> Result<()> {
-    let example = documented_example("readme-quoted-path-manifest")?;
+    let example = documented_example("guide-quoted-path-manifest")?;
     let ninja = generate_posix(&example.body)?;
     assert_that!(
         ninja,
@@ -222,41 +226,34 @@ fn netsuke_owned_path_substitutions_are_quoted() -> Result<()> {
     Ok(())
 }
 
+/// The users' guide must state the PowerShell marker restrictions.
+///
+/// PowerShell recipes cannot be lowered and run on this Unix-only suite, so
+/// the prose that tells an author where a marker is refused is pinned instead.
 #[test]
-fn readme_documents_power_shell_script_marker_restrictions() {
-    let normalized_readme = include_str!("../README.md")
+fn users_guide_documents_power_shell_marker_restrictions() {
+    let normalized_guide = include_str!("../docs/users-guide.md")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    let readme = normalized_readme.as_str();
+    let guide = normalized_guide.as_str();
 
-    assert_that!(
-        readme,
-        contains_substring("Both PowerShell `command:` and `script:` recipes")
-    );
-    assert_that!(
-        readme,
-        contains_substring("PowerShell scripts have no inert")
-    );
-    assert_that!(readme, contains_substring("immediately after a backtick"));
-    assert_that!(
-        readme,
-        contains_substring("PowerShell quote characters also make later markers fail closed")
-    );
-    assert_that!(
-        readme,
-        contains_substring("plain line-comment text leaves later unquoted markers")
-    );
-    assert_that!(readme, contains_substring("includes block-comment openers"));
-    assert_that!(
-        readme,
-        contains_substring("any mid-token `#` can make later markers fail closed")
-    );
+    for phrase in [
+        "In PowerShell `command:` and `script:` recipes, markers are valid only at unquoted sites",
+        "PowerShell scripts have no inert",
+        "immediately after a backtick",
+        "PowerShell quote characters also make later markers fail closed",
+        "plain line-comment text leaves later markers eligible for interpolation",
+        "includes a block-comment opener",
+        "any mid-token `#` can make later markers fail closed",
+    ] {
+        assert_that!(guide, contains_substring(phrase));
+    }
 }
 
 #[rstest]
 fn documented_backtick_manifest_is_rejected() -> Result<()> {
-    let workspace = manifest_workspace("readme-backtick-rejection-manifest")?;
+    let workspace = manifest_workspace("guide-backtick-rejection-manifest")?;
     let run = run_netsuke_in_with_env(
         workspace.path(),
         &["--json", "--locale", "en-GB"],
@@ -273,14 +270,14 @@ fn documented_backtick_manifest_is_rejected() -> Result<()> {
     Ok(())
 }
 
-/// The README example's default human output must name the rejected cause.
+/// The guide example's default human output must name the rejected cause.
 ///
-/// The JSON assertion above cannot show what a person sees, and the README
+/// The JSON assertion above cannot show what a person sees, and the guide
 /// promises the cause is visible without `--json`. Running the same documented
 /// manifest on the human path is what binds that promise to the example.
 #[rstest]
 fn documented_backtick_manifest_default_output_names_the_cause() -> Result<()> {
-    let workspace = manifest_workspace("readme-backtick-rejection-manifest")?;
+    let workspace = manifest_workspace("guide-backtick-rejection-manifest")?;
     let run = run_netsuke_in_with_env(
         workspace.path(),
         &[

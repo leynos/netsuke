@@ -233,67 +233,26 @@ ______________________________________________________________________
 
 ## Sicherheit und Befehlsinterpolation
 
-Ein `Netsukefile` führt Befehle aus und kann unreine Vorlagen-Helfer verwenden.
-Behandeln Sie es wie ein `Makefile`: Prüfen Sie nicht vertrauenswürdige
-Manifeste vor der Ausführung. Netsuke verringert einige Zitierfehler, ist aber
-keine Sandbox. Auf POSIX-Shell-Routen führt die Shell selbst geschriebene
-Backtick-Paare aus, wenn sie als Befehlssubstitution verwendet werden.
+Ein `Netsukefile` führt Befehle aus und kann nicht-reine Template-Helfer
+verwenden. Behandle es mit derselben Sorgfalt wie ein `Makefile`: Prüfe nicht
+vertrauenswürdige Manifeste, bevor du sie ausführst. Netsuke verringert einige
+Quoting-Fehler; es ist keine Sandbox.
 
-**Wovor Netsuke Sie nicht schützt.** Selbst geschriebene Backticks und `$( … )`
-können Befehle ausführen. Unter Unix übergibt Ninja den Befehlstext an `sh -c`;
-Netsuke bereinigt diesen Text nicht.
+- **Netsuke schreibt nur zwei Marker um.** `{{ ins }}` und `{{ outs }}`
+  werden zu Eingabe- und Ausgabepfaden, in `command:`- wie in
+  `script:`-Rezepten. `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output` und
+  `$PATH` bleiben Shell-Variablen.
+- **Netsuke quotet nur seine eigenen Pfade.** Jeder eingesetzte Pfad wird für
+  die Shell gequotet, die das Rezept ausführt. Beliebige Jinja-Werte,
+  `raw`-Blöcke und handgeschriebene Shell-Fragmente werden nicht gequotet;
+  interpoliere daher keine nicht vertrauenswürdigen Werte in einen Befehl.
+- **Netsuke lehnt unsichere Marker-Stellen ab.** Ein Marker innerhalb von
+  Backticks oder `$( … )` oder innerhalb einer PowerShell-Zeichenkette wird
+  abgelehnt, bevor Ninja läuft. Backticks und `$( … )`, die du ohne Marker
+  schreibst, werden weiterhin ausgeführt.
 
-**Eingesetzte Werte werden nicht zitiert.** Beliebige Jinja-Werte, `raw`-
-Blöcke und selbst geschriebene Shell-Fragmente werden zu gewöhnlichem
-Rezepttext. Setzen Sie keine nicht vertrauenswürdigen Werte in Shell-Befehle
-ein: Das Zitieren von Pfadplatzhaltern schützt diese Werte nicht.
-
-**Was Netsuke umschreibt.** Nur `{{ ins }}` und `{{ outs }}` sind
-Netsuke-Marker. Diese Menge ist in `command:`- und `script:`-Rezepten
-identisch. Alle Dollarformen unten sowie `$PATH` bleiben in beiden Rezeptarten
-Shell-Variablen. Netsuke verdoppelt ihre Dollarzeichen für Ninja, damit die
-ausgewählte Shell sie unverändert erhält; Ninjas eigene Regelvariablen `$in` und
-`$out` werden dadurch nicht verfügbar.
-
-Tabelle 1: Zu Eingabe- oder Ausgabepfaden umgeschriebene Formen (`yes`
-bedeutet: wird im aktiven Rezepttext umgeschrieben; siehe Hinweis unten).
-
-| Form                                                | `command:`  | `script:`   |
-| --------------------------------------------------- | ----------- | ----------- |
-| `{{ ins }}`                                         | yes[^inert] | yes[^inert] |
-| `{{ outs }}`                                        | yes[^inert] | yes[^inert] |
-| `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output` | no          | no          |
-
-[^inert]: Auf POSIX- und Bash-Routen kopiert Netsuke Marker in Kommentaren und
-    in Heredoc-Körpern als interne Token, statt sie zu expandieren; Marker in
-    Heredoc-Begrenzern werden expandiert. Die Regeln für Heredoc-Begrenzer und
-    -Körper, einschließlich der abgelehnten Formen, stehen unter
-    [Sicherheitsgrenze im Benutzerhandbuch](docs/users-guide.md#review-the-safety-boundary).
-    PowerShell-`command:`- und
-    `script:`-Rezepte weisen Marker in einfachen und doppelten
-    Anführungszeichen, Here-Strings, `$()` sowie direkt nach einem Backtick
-    zurück. Ein Marker direkt neben einem von PowerShell erkannten einfachen
-    Anführungszeichen (einschließlich typografischer Varianten) oder einem
-    weiteren Marker wird ebenfalls zurückgewiesen:
-    eigenständige einfach zitierte Literale könnten mit angrenzendem String- oder
-    Argumenttext verschmelzen. PowerShell-Skripte behandeln Kommentare nicht als
-    inerte Bereiche:
-    gewöhnlicher Kommentartext lässt spätere ungequotete Marker zur
-    Interpolation zu, aber scannerempfindliche Syntax nach einer Kommentargrenze
-    oder einem `#` innerhalb eines Tokens kann spätere Marker vorsichtshalber
-    zurückweisen. Dazu zählen Blockkommentar-Anfänge, Anführungszeichen,
-    Backticks und Substitutionssyntax.
-    Typografische PowerShell-Anführungszeichen führen ebenfalls dazu, dass
-    spätere Marker vorsichtshalber scheitern. Im rohen nativen Befehlsbereich
-    nach dem Stop-Parsing-Token `--%` werden Marker bis zum nächsten
-    Zeilenumbruch oder Pipe-Zeichen abgelehnt; danach wird die Prüfung
-    fortgesetzt. Ein Semikolon beendet diesen Bereich nicht. Marker gehören
-    nicht in POSIX- und Bash-Kommentare oder Heredoc-Körper: Interne Token
-    können dort im generierten Rezept verbleiben.
-
-Mit einer vorhandenen Datei `input.txt` kopiert dieses POSIX-Manifest deren
-Inhalt nach `output.txt` und prüft, ob die `PATH`-Variable der Shell nicht leer
-ist:
+Mit einer vorhandenen `input.txt` kopiert dieses POSIX-Manifest deren Inhalt
+nach `output.txt` und prüft, dass der `PATH` der Shell nicht leer ist:
 
 ```yaml
 netsuke_version: '1.0.0'
@@ -304,75 +263,13 @@ targets:
 defaults: [output.txt]
 ```
 
-**Was Netsuke zitiert.** Automatisches Shell-Quoting erhalten nur Netsukes
-eigene Pfadersetzungen. POSIX und Bash verwenden `shell-quote` und eine
-kontextgerechte Kodierung; PowerShell kodiert Pfade nur an unzitierten
-Einfügestellen als einfach zitierte Literale. Diese Kodierung ist innerhalb
-einer bestehenden PowerShell-Zeichenfolge unsicher. Bei einer vorhandenen Datei
-`input file.txt` übergibt dieses POSIX-Beispiel den Pfad als ein Argument und
-erzeugt `output.txt`:
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input file.txt
-    command: 'cat {{ ins }} > {{ outs }}'
-defaults: [output.txt]
-```
-
-**Backticks und Befehlssubstitution.** Netsuke weist Marker innerhalb von
-Backtick-Befehlssubstitutionen auf POSIX und Bash sowie innerhalb von `$( … )`
-auf allen Shell-Routen zurück, in beiden Rezeptarten. PowerShell verwendet
-Backticks als Escapezeichen; Marker direkt nach einem Backtick und innerhalb von
-`$( … )` werden in beiden Rezeptarten zurückgewiesen. Diese Markergrenze ist
-eine zugesicherte Invariante.
-
-Unabhängig davon weisen POSIX- und Bash-`command:`-Rezepte derzeit eine
-ungerade Gesamtzahl von Backticks nach der Ersetzung zurück. Die konservative
-Zählung umfasst auch Backticks in einfachen Anführungszeichen; sie ist kein
-Shell-Parser. `script:`-Rezepte und PowerShell führen diese Zählung nicht aus.
-Eine künftige Version kann ohne inkompatible Änderung mehr akzeptieren.
-Ausgewogene, vom Autor geschriebene Befehlssubstitutionen bleiben aktiv.
-
-Dieses POSIX-Manifest wird zurückgewiesen, bevor Ninja ausgeführt wird, weil
-seine Marker in einer Backtick-Befehlssubstitution stehen. Führen Sie
-`netsuke --locale en-GB generate` aus, um die Ursache zu sehen: Die
-menschenlesbare Standardfehlerausgabe nennt `Invalid command interpolation:`
-gefolgt von `recipe marker inside a protected shell region`. Die Diagnose
-wiederholt niemals das Rezept, dessen gerenderter Text bereits einen aus der
-Umgebung aufgelösten Wert enthalten kann.
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input.txt
-    command: 'echo `cat {{ ins }}` > {{ outs }}'
-defaults: [output.txt]
-```
-
-**Die `shlex`-Prüfung.** POSIX- und Bash-`command:`-Rezepte müssen nach der
-Ersetzung `shlex::split` bestehen oder erhalten beim Überführen in die
-Zwischendarstellung dieselbe lokalisierte Diagnose. `script:`-Rezepte und
-PowerShell umgehen diese Prüfung. Netsuke führt die zurückgegebenen Tokens
-nicht aus. `shlex` nimmt keine Expansion vor und behandelt Backticks als
-gewöhnliche Zeichen: Das Bestehen macht einen Befehl nicht sicher. Verwenden
-Sie es nicht als Einschleusungsprüfung.
-
-Zurückweisungen gehören zum beobachtbaren Vertrag, doch die genaue Menge
-akzeptierter Eingaben ist keine Stabilitätszusage: Sie hängt von der beim
-Erstellen von Netsuke aufgelösten `shlex`-Version ab. Wenn eine künftige
-Version zuvor zurückgewiesenen Text akzeptiert, ist das keine inkompatible
-Änderung; wenn sie zuvor akzeptierten Text zurückweist, ist das ein im
-Changelog festzuhaltender Fehler, keine Richtlinienänderung.
-
-**Stabilität und weiterführende Informationen.** Netsuke ist vor Version 1.0;
-Schnittstellen können sich noch ändern. Die begrenzten Garantien oben machen
-beliebige Rezepte nicht sicher. Shell-Routen werden in der
+Die
 [Sicherheitsgrenze im Benutzerhandbuch](docs/users-guide.md#review-the-safety-boundary)
-erläutert; die Entscheidungen stehen in
-[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md).
+enthält die vollständigen Regeln für jede Shell, mit Beispielen dafür, was
+Netsuke quotet und ablehnt;
+[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md) hält die
+Entscheidungen fest. Netsuke ist noch vor 1.0; Schnittstellen können sich noch
+ändern.
 
 ______________________________________________________________________
 

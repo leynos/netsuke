@@ -471,11 +471,14 @@ that fails the current `shlex` guard — run only on `command:` text; scripts ma
 legitimately contain heredocs and other syntax `shlex` cannot model.[^8]
 PowerShell treats a backtick as an escape.
 
-**Settled.** Roadmap item 4.4.1 documents this contract for users in the
+**Settled.** Roadmap item 4.4.1 documents this contract for users. The
 [README](../README.md#security-and-command-interpolation) and all six
-translated editions under *Security and command interpolation*. The decisions
-are recorded in [ADR-0027](adrs/adr-0027-command-placeholder-contract.md). The
-three questions this section raised are now answered:
+translated editions summarize it under *Security and command interpolation*,
+and the users' guide gives it in full under
+[Review the safety boundary](users-guide.md#review-the-safety-boundary). The
+decisions are recorded in
+[ADR-0027](adrs/adr-0027-command-placeholder-contract.md). The three questions
+this section raised are now answered:
 
 - The supported placeholder set is `{{ ins }}` and `{{ outs }}`, and nothing
   else, identically in both recipe kinds. Every dollar-prefixed form is a shell

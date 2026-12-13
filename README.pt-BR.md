@@ -229,63 +229,26 @@ ______________________________________________________________________
 
 ## Segurança e interpolação de comandos
 
-Um `Netsukefile` executa comandos e pode usar auxiliares de modelo impuros.
-Trate-o como um `Makefile`: revise manifestos não confiáveis antes de
-executá-los. O Netsuke reduz alguns erros de aspas, mas não é um sandbox. Nas
-rotas POSIX, o shell executa os pares de crases que você escreveu quando são
-usados como substituição de comando.
+Um `Netsukefile` executa comandos e pode usar auxiliares de template impuros.
+Trate-o com o mesmo cuidado que um `Makefile`: revise manifestos não confiáveis
+antes de executá-los. O Netsuke reduz alguns erros de aspas; ele não é um
+sandbox.
 
-**Do que o Netsuke não protege você.** Crases escritas à mão e `$( … )` podem
-executar comandos. No Unix, o Ninja passa o texto do comando para `sh -c`; o
-Netsuke não higieniza esse texto.
+- **O Netsuke reescreve apenas dois marcadores.** `{{ ins }}` e
+  `{{ outs }}` tornam-se caminhos de entrada e de saída, tanto em receitas
+  `command:` quanto `script:`. `$in`, `$out`, `$ins`, `$outs`, `$input`,
+  `$output` e `$PATH` continuam sendo variáveis do shell.
+- **O Netsuke coloca aspas apenas nos próprios caminhos.** Cada caminho
+  substituído recebe aspas para o shell que executa a receita. Valores Jinja
+  arbitrários, blocos `raw` e fragmentos de shell escritos à mão não recebem
+  aspas; portanto, não interpole valores não confiáveis em um comando.
+- **O Netsuke recusa posições de marcador inseguras.** Um marcador dentro de
+  crases ou de `$( … )`, ou dentro de uma string do PowerShell, é rejeitado
+  antes de o Ninja ser executado. Crases e `$( … )` que você escreve sem
+  marcador continuam sendo executados.
 
-**Os valores interpolados não são colocados entre aspas.** Valores arbitrários
-do Jinja, blocos `raw` e trechos de shell escritos à mão tornam-se texto comum
-de receita. Não interpole valores não confiáveis em comandos de shell: as aspas
-dos marcadores de caminho não protegem esses valores.
-
-**O que o Netsuke reescreve.** Somente `{{ ins }}` e `{{ outs }}` são
-marcadores do Netsuke. O conjunto é idêntico nas receitas `command:` e
-`script:`. Todas as formas com cifrão abaixo, assim como `$PATH`, continuam
-sendo variáveis de shell nos dois tipos de receita. O Netsuke duplica os
-cifrões para o Ninja, para que o shell selecionado os receba sem alterações;
-isso não expõe as variáveis de regra próprias do Ninja `$in` e `$out`.
-
-Tabela 1: formas reescritas como caminhos de entrada ou saída (`yes` significa
-que a forma é reescrita no texto ativo da receita; consulte a nota abaixo).
-
-| Forma                                               | `command:`  | `script:`   |
-| --------------------------------------------------- | ----------- | ----------- |
-| `{{ ins }}`                                         | yes[^inert] | yes[^inert] |
-| `{{ outs }}`                                        | yes[^inert] | yes[^inert] |
-| `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output` | no          | no          |
-
-[^inert]: Nas rotas POSIX e Bash, o Netsuke copia marcadores em comentários e
-    no corpo de heredocs como tokens internos, sem expandi-los; marcadores nos
-    delimitadores de heredoc são expandidos. Consulte a
-    [fronteira de segurança do guia do usuário](docs/users-guide.md#review-the-safety-boundary)
-    para as regras de delimitadores e corpos de heredoc, incluindo as formas
-    rejeitadas. Receitas `command:` e `script:` do
-    PowerShell rejeitam marcadores entre aspas simples ou duplas, em here-strings,
-    em `$()` e logo após uma crase. Um marcador também é rejeitado quando está
-    diretamente junto a qualquer caractere de aspa simples reconhecido pelo
-    PowerShell, inclusive as formas tipográficas, ou a outro marcador: literais
-    independentes entre aspas simples podem se unir ao texto
-    de uma string ou argumento vizinho. Scripts PowerShell não tratam comentários
-    como regiões inertes: texto comum de comentário permite interpolar marcadores
-    posteriores sem aspas, mas sintaxe sensível ao analisador após um limite de
-    comentário ou qualquer `#` dentro de um token pode levar à rejeição de
-    marcadores posteriores. Isso inclui o início de um comentário em bloco,
-    aspas, crases e sintaxe de substituição. Um apóstrofo em
-    um comentário também pode levar à rejeição de um marcador posterior. Aspas tipográficas do PowerShell também levam à rejeição
-    conservadora de marcadores posteriores. Na região literal do comando nativo
-    após `--%`, os marcadores são rejeitados até a próxima quebra de linha ou
-    caractere de pipe; a análise é retomada depois desse limite. O ponto e vírgula
-    não encerra essa região. Evite marcadores em comentários e
-    corpos de heredoc POSIX e Bash: tokens internos podem permanecer na receita.
-
-Se `input.txt` existir, este manifesto POSIX copia seu conteúdo para
-`output.txt` e verifica se o `PATH` do shell não está vazio:
+Com um `input.txt` existente, este manifesto POSIX copia o conteúdo para
+`output.txt` e verifica que o `PATH` do shell não está vazio:
 
 ```yaml
 netsuke_version: '1.0.0'
@@ -296,73 +259,11 @@ targets:
 defaults: [output.txt]
 ```
 
-**O que o Netsuke coloca entre aspas.** Somente as substituições de caminho
-próprias do Netsuke recebem aspas de shell automaticamente. POSIX e Bash usam
-`shell-quote` e codificação sensível ao contexto; o PowerShell codifica
-caminhos como literais entre aspas simples somente em posições sem aspas. Essa
-codificação não é segura dentro de uma string PowerShell existente. Se
-`input file.txt` existir, este exemplo POSIX passa o caminho como um único
-argumento e produz `output.txt`:
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input file.txt
-    command: 'cat {{ ins }} > {{ outs }}'
-defaults: [output.txt]
-```
-
-**Crases e substituição de comando.** O Netsuke rejeita marcadores dentro de
-substituições com crases no POSIX e no Bash, e dentro de `$( … )` em todas as
-rotas de shell, nos dois tipos de receita. O PowerShell usa crases como
-escapes; por isso rejeita marcadores logo após uma crase e dentro de `$( … )`
-nos dois tipos de receita. Esse limite dos marcadores é um invariante garantido.
-
-Separadamente, receitas `command:` de POSIX e Bash rejeitam atualmente uma
-contagem total ímpar de crases após a substituição. A contagem conservadora
-inclui crases dentro de aspas simples; não é um analisador de shell. Receitas
-`script:` e PowerShell ignoram essa contagem. Uma versão futura poderá aceitar
-mais casos sem alteração incompatível. Substituições equilibradas escritas pelo
-autor continuam ativas.
-
-Este manifesto POSIX é rejeitado antes da execução do Ninja, porque seus
-marcadores estão dentro de uma substituição de comando com crases. Execute
-`netsuke --locale en-GB generate` para ver a causa: a saída legível padrão
-informa `Invalid command interpolation:` seguido de
-`recipe marker inside a protected shell region`. O diagnóstico nunca repete a
-receita, cujo texto renderizado pode já conter um valor resolvido a partir do
-ambiente.
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input.txt
-    command: 'echo `cat {{ ins }}` > {{ outs }}'
-defaults: [output.txt]
-```
-
-**A verificação de `shlex`.** Receitas `command:` de POSIX e Bash precisam
-passar por `shlex::split` após a substituição; caso contrário, recebem o mesmo
-diagnóstico localizado durante a conversão para a representação intermediária.
-Receitas `script:` e PowerShell ignoram essa verificação. O Netsuke não executa
-os tokens retornados. `shlex` não faz expansão e trata crases como caracteres
-comuns: passar pela verificação não torna o comando seguro. Não a use para
-verificar injeções.
-
-A rejeição faz parte do contrato observável, mas o conjunto preciso de entradas
-aceitas não é um compromisso de estabilidade: depende da versão de `shlex`
-resolvida ao compilar o Netsuke. Se uma versão futura aceitar texto antes
-rejeitado, isso não será uma alteração incompatível; rejeitar texto antes
-aceito é defeito a registrar no changelog, não uma mudança de política.
-
-**Estabilidade e outras leituras.** O Netsuke é pré-1.0; as interfaces ainda
-podem mudar. Essas garantias delimitadas não tornam receitas arbitrárias
-seguras. Consulte a mecânica das rotas de shell na
-[fronteira de segurança do guia do usuário](docs/users-guide.md#review-the-safety-boundary)
-e as decisões em
-[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md).
+O
+[limite de segurança do guia do usuário](docs/users-guide.md#review-the-safety-boundary)
+traz as regras completas de cada shell, com exemplos do que o Netsuke protege
+e rejeita, e [ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md)
+registra as decisões. O Netsuke ainda é pré-1.0; as interfaces podem mudar.
 
 ______________________________________________________________________
 

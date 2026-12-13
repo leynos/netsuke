@@ -239,69 +239,25 @@ ______________________________________________________________________
 ## Sécurité et interpolation des commandes
 
 Un `Netsukefile` exécute des commandes et peut utiliser des assistants de
-modèle impurs. Traitez-le avec la même prudence qu'un `Makefile`: examinez les
+gabarit impurs. Traitez-le avec le même soin qu'un `Makefile`: relisez les
 manifestes non fiables avant de les exécuter. Netsuke réduit certaines erreurs
-de guillemets ; ce n'est pas un bac à sable. Sur les voies shell POSIX, le
-shell exécute les paires d'accents graves que vous avez écrites lorsqu'elles
-servent de substitution de commande.
+de mise entre guillemets ; ce n'est pas un bac à sable.
 
-**Ce contre quoi Netsuke ne protège pas.** Les accents graves écrits à la main
-et `$( … )` peuvent exécuter des commandes. Sous Unix, Ninja transmet le texte
-de commande à `sh -c`; Netsuke ne nettoie pas ce texte.
+- **Netsuke ne réécrit que deux marqueurs.** `{{ ins }}` et `{{ outs }}`
+  deviennent des chemins d'entrée et de sortie, dans les recettes `command:`
+  comme `script:`. `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output` et
+  `$PATH` restent des variables du shell.
+- **Netsuke ne protège que ses propres chemins.** Chaque chemin substitué est
+  mis entre guillemets pour le shell qui exécute la recette. Les valeurs Jinja
+  arbitraires, les blocs `raw` et les fragments de shell écrits à la main ne le
+  sont pas : n'interpolez donc pas de valeurs non fiables dans une commande.
+- **Netsuke refuse les emplacements de marqueur dangereux.** Un marqueur placé
+  entre accents graves ou dans `$( … )`, ou dans une chaîne PowerShell, est
+  rejeté avant l'exécution de Ninja. Les accents graves et les `$( … )` que
+  vous écrivez sans marqueur s'exécutent toujours.
 
-**Les valeurs interpolées ne sont pas protégées par des guillemets.** Les
-valeurs Jinja arbitraires, les blocs `raw` et les fragments shell écrits à la
-main deviennent du texte ordinaire de recette. N'interpolez pas de valeurs non
-fiables dans des commandes shell : les guillemets des marqueurs de chemin ne
-protègent pas ces valeurs.
-
-**Ce que Netsuke réécrit.** Seuls `{{ ins }}` et `{{ outs }}` sont des
-marqueurs Netsuke. L'ensemble est identique dans les recettes `command:` et
-`script:`. Toutes les formes avec dollar ci-dessous, ainsi que `$PATH`, restent
-des variables shell dans les deux types de recette. Netsuke double leurs signes
-dollar pour Ninja afin que le shell choisi les reçoive sans changement ; il
-n'expose pas les variables de règle Ninja `$in` et `$out`.
-
-Tableau 1 : formes réécrites en chemins d'entrée ou de sortie (`yes` signifie
-que la forme est réécrite dans le texte actif de la recette ; voir la note
-ci-dessous).
-
-| Forme                                               | `command:`  | `script:`   |
-| --------------------------------------------------- | ----------- | ----------- |
-| `{{ ins }}`                                         | yes[^inert] | yes[^inert] |
-| `{{ outs }}`                                        | yes[^inert] | yes[^inert] |
-| `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output` | no          | no          |
-
-[^inert]: Sur les routes POSIX et Bash, Netsuke copie les marqueurs présents
-    dans les commentaires et le corps des heredocs comme des jetons internes, sans
-    les développer ; les marqueurs des délimiteurs de heredoc sont développés.
-    Voir le
-    [limite de sécurité du guide de l'utilisateur](docs/users-guide.md#review-the-safety-boundary)
-    pour les règles des délimiteurs et des corps de heredoc, y compris les
-    formes rejetées.
-    Les recettes PowerShell `command:` et `script:` rejettent les marqueurs entre
-    guillemets simples ou doubles, dans les here-strings, dans `$()` et juste après
-    un accent grave. Un marqueur adjacent à un caractère de guillemet simple
-    reconnu par PowerShell, y compris les formes typographiques, ou à un autre
-    marqueur est également rejeté : les littéraux
-    autonomes entre apostrophes pourraient fusionner avec une chaîne ou un
-    argument voisin. Les scripts PowerShell ne traitent pas les commentaires
-    comme des zones inertes : le texte ordinaire d'un commentaire laisse les
-    marqueurs non cités suivants être interpolés, mais une syntaxe sensible à
-    l'analyseur après une limite de commentaire ou tout `#` dans un jeton peut
-    faire rejeter les marqueurs suivants. Cela inclut l'ouverture d'un
-    commentaire de bloc, les guillemets, les accents graves et la syntaxe de
-    substitution. Une apostrophe dans un commentaire
-    peut aussi faire rejeter un marqueur ultérieur. Les guillemets typographiques PowerShell entraînent
-    aussi le rejet prudent des marqueurs suivants. Dans la région brute de
-    commande native après `--%`, les marqueurs sont rejetés jusqu'au prochain
-    saut de ligne ou caractère de canalisation ; l'analyse reprend ensuite.
-    Un point-virgule ne termine pas cette région. Évitez les marqueurs dans
-    les commentaires et heredocs POSIX et Bash : les jetons internes peuvent
-    rester dans la recette.
-
-Si `input.txt` existe, ce manifeste POSIX copie son contenu dans `output.txt`
-et vérifie que le `PATH` du shell n'est pas vide :
+Avec un fichier `input.txt` existant, ce manifeste POSIX copie son contenu vers
+`output.txt` et vérifie que le `PATH` du shell n'est pas vide :
 
 ```yaml
 netsuke_version: '1.0.0'
@@ -312,76 +268,13 @@ targets:
 defaults: [output.txt]
 ```
 
-**Ce que Netsuke protège par des guillemets.** Seules ses propres substitutions
-de chemin bénéficient automatiquement de la protection shell par des
-guillemets. POSIX et Bash utilisent `shell-quote` et un encodage adapté au
-contexte ; PowerShell encode les chemins comme littéraux entre apostrophes
-uniquement aux emplacements sans guillemets. Cet encodage n'est pas sûr dans
-une chaîne PowerShell existante. Si `input file.txt` existe, cet exemple POSIX
-transmet le chemin en un seul argument et produit `output.txt`:
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input file.txt
-    command: 'cat {{ ins }} > {{ outs }}'
-defaults: [output.txt]
-```
-
-**Accents graves et substitution de commande.** Netsuke rejette les marqueurs
-dans les substitutions de commande entre accents graves sous POSIX et Bash,
-ainsi que dans `$( … )` sur toutes les voies shell, dans les deux types de
-recette. PowerShell utilise les accents graves comme caractères d'échappement :
-un marqueur qui les suit immédiatement est donc rejeté, tout comme un marqueur
-dans `$( … )`, pour les deux types de recette. Cette limite des marqueurs est
-un invariant promis.
-
-À part cela, les recettes `command:` POSIX et Bash rejettent actuellement tout
-nombre total impair d'accents graves après substitution. Ce comptage prudent
-inclut les accents graves entre apostrophes ; ce n'est pas un analyseur shell.
-Les recettes `script:` et PowerShell ignorent ce comptage. Une future version
-pourra accepter davantage de cas sans changement incompatible. Les
-substitutions équilibrées écrites par l'auteur restent actives.
-
-Ce manifeste POSIX est rejeté avant l'exécution de Ninja, car ses marqueurs se
-trouvent dans une substitution de commande entre accents graves. Lancez
-`netsuke --locale en-GB generate` pour voir la cause : la sortie lisible par
-défaut indique `Invalid command interpolation:` suivi de
-`recipe marker inside a protected shell region`. Le diagnostic ne répète jamais
-la recette, dont le texte rendu peut déjà contenir une valeur résolue depuis
-l'environnement.
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input.txt
-    command: 'echo `cat {{ ins }}` > {{ outs }}'
-defaults: [output.txt]
-```
-
-**La garde `shlex`.** Les recettes `command:` POSIX et Bash doivent réussir
-`shlex::split` après substitution, sinon elles reçoivent le même diagnostic
-localisé pendant la conversion en représentation intermédiaire. Les recettes
-`script:` et PowerShell contournent cette garde. Netsuke n'exécute pas les
-jetons renvoyés. `shlex` n'effectue aucune expansion et traite les accents
-graves comme des caractères ordinaires : réussir la garde ne rend pas une
-commande sûre. Ne l'utilisez pas pour vérifier l'absence d'injection.
-
-Le rejet fait partie du contrat observable, mais l'ensemble précis des entrées
-acceptées n'est pas une garantie de stabilité : il dépend de la version de
-`shlex` résolue lors de la compilation de Netsuke. Une version future qui
-accepte du texte auparavant rejeté n'est pas incompatible ; rejeter du texte
-auparavant accepté est un défaut à consigner dans le journal des modifications,
-pas un changement de politique.
-
-**Stabilité et références.** Netsuke est antérieur à la version 1.0 ; les
-interfaces peuvent encore changer. Ces garanties limitées ne rendent pas sûres
-les recettes arbitraires. Consultez les mécanismes des voies shell dans la
+La
 [limite de sécurité du guide de l'utilisateur](docs/users-guide.md#review-the-safety-boundary)
-et les décisions dans
-[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md).
+donne les règles complètes pour chaque shell, avec des exemples de ce que
+Netsuke protège et rejette, et
+[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md) consigne les
+décisions. Netsuke est antérieur à la version 1.0 ; les interfaces peuvent
+encore changer.
 
 ______________________________________________________________________
 

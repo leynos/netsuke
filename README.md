@@ -239,61 +239,22 @@ ______________________________________________________________________
 
 A `Netsukefile` executes commands and can use impure template helpers. Treat it
 with the same care as a `Makefile`: review untrusted manifests before running
-them. Netsuke reduces some quoting mistakes; it is not a sandbox. On POSIX
-shell routes, a backtick pair you wrote is executed by the shell when used as
-command substitution.
+them. Netsuke reduces some quoting mistakes; it is not a sandbox.
 
-**What Netsuke does not protect you from.** Handwritten backticks and `$( … )`
-can execute commands. On Unix, Ninja passes command text to `sh -c`; Netsuke
-does not sanitize that text.
+- **Netsuke rewrites two markers only.** `{{ ins }}` and `{{ outs }}`
+  become input and output paths, in `command:` and `script:` recipes alike.
+  `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output`, and `$PATH` stay shell
+  variables.
+- **Netsuke quotes its own paths only.** Each substituted path is quoted for
+  the shell that runs the recipe. Arbitrary Jinja values, `raw` blocks, and
+  handwritten shell fragments are not quoted, so do not interpolate untrusted
+  values into a command.
+- **Netsuke refuses unsafe marker sites.** A marker inside backticks or
+  `$( … )`, or inside a PowerShell string, is rejected before Ninja runs.
+  Backticks and `$( … )` you write without a marker still execute.
 
-**Values you template in are not quoted.** Arbitrary Jinja values, `raw`
-blocks, and handwritten shell fragments become ordinary recipe text. Do not
-interpolate untrusted values into shell commands: path-placeholder quoting does
-not protect those values.
-
-**What Netsuke rewrites.** Only `{{ ins }}` and `{{ outs }}` are Netsuke
-markers. The set is identical in `command:` and `script:` recipes. All the
-dollar forms below, and `$PATH`, remain shell variables in both recipe kinds.
-Netsuke doubles their dollars for Ninja so the selected shell receives them
-unchanged; it does not expose Ninja's own `$in` and `$out` rule variables.
-
-Table 1: Forms rewritten to input or output paths (`yes` means rewritten in
-active recipe text; see the note below).
-
-| Form                                                | `command:`  | `script:`   |
-| --------------------------------------------------- | ----------- | ----------- |
-| `{{ ins }}`                                         | yes[^inert] | yes[^inert] |
-| `{{ outs }}`                                        | yes[^inert] | yes[^inert] |
-| `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output` | no          | no          |
-
-[^inert]: On POSIX and Bash routes, markers in comments and heredoc bodies
-    remain internal tokens instead of becoming paths; markers in heredoc
-    delimiters are expanded. See the
-    [users' guide safety boundary](docs/users-guide.md#review-the-safety-boundary)
-    for the heredoc delimiter and body rules, including the forms Netsuke
-    rejects. Both PowerShell `command:` and
-    `script:` recipes reject markers in single-quoted strings, double-quoted
-    strings, here-strings,
-    `$()` and immediately after a backtick. A marker touching any PowerShell
-    single-quote character, including typographic forms, or another marker is
-    also rejected: standalone
-    single-quoted literals could merge with adjacent string or argument text.
-    PowerShell scripts have no inert comment region: plain line-comment text
-    leaves later unquoted markers
-    eligible for interpolation, but scanner-sensitive syntax after a comment
-    boundary or any mid-token `#` can make later markers fail closed. This
-    includes block-comment openers, quotes, backticks and substitution syntax.
-    An apostrophe in a comment can make a later marker fail closed too. Typographic
-    PowerShell quote characters also make later markers fail closed. An unquoted
-    `--%` stop-parsing token rejects markers in its raw native-command region
-    through the next newline or pipeline; scanning resumes after that boundary
-    (a semicolon does not end the region). Keep
-    markers out of POSIX and Bash comments and heredoc bodies:
-    internal tokens there can remain in the generated recipe.
-
-For example, with an existing `input.txt`, this POSIX manifest copies its
-contents to `output.txt` and checks that the shell's `PATH` is non-empty:
+With an existing `input.txt`, this POSIX manifest copies its contents to
+`output.txt` and checks that the shell's `PATH` is non-empty:
 
 <!-- tested-example: readme-safe-placeholder-manifest -->
 
@@ -306,76 +267,12 @@ targets:
 defaults: [output.txt]
 ```
 
-**What Netsuke quotes.** Only its own path substitutions receive automatic
-shell quoting. POSIX and Bash use `shell-quote` and context-aware encoding;
-PowerShell uses a single-quoted path literal only at unquoted insertion sites.
-That literal is not safe inside an existing PowerShell string, so PowerShell
-`command:` and `script:` recipes reject quoted markers. With an existing
-`input file.txt`, this POSIX example passes the input path as one argument,
-producing `output.txt`:
-
-<!-- tested-example: readme-quoted-path-manifest -->
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input file.txt
-    command: 'cat {{ ins }} > {{ outs }}'
-defaults: [output.txt]
-```
-
-**Backticks and command substitution.** Netsuke rejects markers inside backtick
-command substitutions on POSIX and Bash, and inside `$( … )` on all shell
-routes, in both recipe kinds. In PowerShell, a marker immediately after a
-backtick is rejected because the backtick escapes the next character; markers
-inside `$( … )` are also rejected in both recipe kinds. This marker boundary is
-a promised invariant.
-
-Separately, POSIX and Bash `command:` recipes currently reject an odd total
-count of backticks after substitution. This conservative count includes
-backticks inside single quotes; it is not a shell parser. `script:` recipes and
-PowerShell skip the count. A future release may accept more without a breaking
-change. Balanced author-written command substitutions remain live.
-
-This POSIX manifest is rejected before Ninja runs, because its markers sit
-inside a backtick command substitution. Run `netsuke --locale en-GB generate`
-to see the cause: the default human output names
-`Invalid command interpolation:` followed by
-`recipe marker inside a protected shell region`. The diagnostic never repeats
-the recipe, whose rendered text may already contain a value resolved from the
-environment.
-
-<!-- tested-example: readme-backtick-rejection-manifest -->
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input.txt
-    command: 'echo `cat {{ ins }}` > {{ outs }}'
-defaults: [output.txt]
-```
-
-**The `shlex` guard.** POSIX and Bash `command:` recipes must pass
-`shlex::split` after substitution or receive the same localized diagnostic
-during lowering. `script:` recipes and PowerShell bypass this guard. Netsuke
-does not execute the returned tokens. `shlex` performs no expansion and treats
-backticks as ordinary characters: passing the guard does not make a command
-safe. Do not use it as an injection check.
-
-Rejection is part of the observable contract, but the precise accepted set is
-not a stability commitment: it depends on the `shlex` version resolved when
-Netsuke was built. A future version accepting previously rejected text is not a
-breaking change; rejecting previously accepted text is a defect to record in
-the changelog, not a policy change.
-
-**Stability and further reading.** Netsuke is pre-1.0; interfaces may still
-change. The scoped guarantees above do not make arbitrary recipes safe. See the
+The
 [users' guide safety boundary](docs/users-guide.md#review-the-safety-boundary)
-for shell-route mechanics and
-[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md) for these
-decisions.
+gives the full rules for each shell, with worked examples of what Netsuke
+quotes and rejects, and
+[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md) records the
+decisions. Netsuke is pre-1.0; interfaces may still change.
 
 ______________________________________________________________________
 
