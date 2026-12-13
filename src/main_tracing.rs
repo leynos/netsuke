@@ -52,6 +52,28 @@ static TRACING_ANSI: OnceLock<TracingAnsiSetter> = OnceLock::new();
 /// init_tracing(LevelFilter::WARN, StartupWriter::buffering());
 /// ```
 pub(super) fn init_tracing(initial: LevelFilter, writer: StartupWriter) {
+    let (subscriber, handle, setter) = build_subscriber(initial, writer);
+    if subscriber.try_init().is_ok() {
+        TRACING_FILTER.set(handle).ok();
+        TRACING_ANSI.set(setter).ok();
+    }
+}
+
+/// Build the startup subscriber, its reloadable filter handle, and its ANSI
+/// setter.
+///
+/// The collection path a test exercises is this subscriber, whether it is
+/// installed globally or scoped; only [`init_tracing`] installs it. The ANSI
+/// setter is returned as a boxed closure so the layered layer type stays
+/// private to this function.
+fn build_subscriber(
+    initial: LevelFilter,
+    writer: StartupWriter,
+) -> (
+    impl tracing::Subscriber + Send + Sync,
+    reload::Handle<LevelFilter, Registry>,
+    TracingAnsiSetter,
+) {
     let (filter, handle) = reload::Layer::new(initial);
     let (formatting, ansi_handle) = reload::Layer::new(
         fmt::layer()
@@ -59,19 +81,23 @@ pub(super) fn init_tracing(initial: LevelFilter, writer: StartupWriter) {
             // Startup starts plain until the display policy is resolved.
             .with_ansi(false),
     );
-    if Registry::default()
-        .with(filter)
-        .with(formatting)
-        .try_init()
-        .is_ok()
-    {
-        TRACING_FILTER.set(handle).ok();
-        TRACING_ANSI
-            .set(Box::new(move |ansi| {
-                ansi_handle.modify(|layer| layer.set_ansi(ansi)).ok();
-            }))
-            .ok();
-    }
+    let subscriber = Registry::default().with(filter).with(formatting);
+    let setter: TracingAnsiSetter = Box::new(move |ansi| {
+        ansi_handle.modify(|layer| layer.set_ansi(ansi)).ok();
+    });
+    (subscriber, handle, setter)
+}
+
+/// Build the startup subscriber without installing it, for the collection-path test.
+///
+/// Only the binary's lint collection-path test calls this, so it compiles only
+/// under the same gates that compile that test.
+#[cfg(all(test, feature = "lint"))]
+pub(super) fn build_startup_subscriber(
+    initial: LevelFilter,
+    writer: StartupWriter,
+) -> impl tracing::Subscriber + Send + Sync {
+    build_subscriber(initial, writer).0
 }
 
 /// Adjust the installed subscriber's level when one was installed.
