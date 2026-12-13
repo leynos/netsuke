@@ -453,6 +453,10 @@ same upstream text with its own links rewritten.
   compares exact rewritten text, and the shared table lives in
   `scripts/tests/test_ortho_config_guide_comment_boundaries.py`. All candidate
   gates pass with 405 tests.
+- [x] (2026-12-13 06:31Z) CodeScene then flagged `scan_lines` and `_is_lazy` on
+  the repair commit. The scan loop delegates each line to `_scan_index`,
+  `_scan_fenced`, and `_scan_prose`, and laziness splits into `_reaches_item`
+  and `_continues_paragraph`. Every candidate gate passes with 405 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

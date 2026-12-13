@@ -189,6 +189,22 @@ def _advance(state: _ScanState, depth: int, inner: str, indent: int | None) -> b
     return run is not None
 
 
+def _reaches_item(line: str, quote_depth: int, indent: int) -> bool:
+    """Return whether the line's content reaches the item's indentation."""
+    _depth, after_outer = split_quote(line, quote_depth)
+    return len(after_outer) - len(after_outer.lstrip(" ")) >= indent
+
+
+def _continues_paragraph(state: _ScanState, inner: str, depth: int) -> bool:
+    """Return whether the item-relative text continues the paragraph."""
+    if content_kind(inner) == "leaf" or fence_opener(inner) is not None:
+        return False
+    marker = LIST_MARKER_PATTERN.match(inner)
+    if marker is None:
+        return True
+    return not marker_interrupts(marker, state.current_kind, depth, 0)
+
+
 def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
     """Return whether a line continues an open paragraph without its indent."""
     contexts = state.list_contexts
@@ -197,19 +213,11 @@ def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
     quote_depth, indent = contexts[-1]
     if depth > quote_depth:
         return False
-    if depth == quote_depth:
-        _depth, after_outer = split_quote(line, quote_depth)
-        leading = len(after_outer) - len(after_outer.lstrip(" "))
-        if leading >= indent:
-            return False
+    if depth == quote_depth and _reaches_item(line, quote_depth, indent):
+        return False
     survivors = _surviving_contexts(list(contexts), depth, line)
     inner, _base = _relative_content(content, survivors, line)
-    if content_kind(inner) == "leaf" or fence_opener(inner) is not None:
-        return False
-    marker = LIST_MARKER_PATTERN.match(inner)
-    return marker is None or not marker_interrupts(
-        marker, state.current_kind, depth, quote_depth
-    )
+    return _continues_paragraph(state, inner, depth)
 
 
 def _in_item_code(state: _ScanState, leading: int) -> bool:
@@ -341,33 +349,46 @@ def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
         The masked lines and a flag per line that marks code or comment text.
     """
     scan = _Scan(masked=list(lines))
-    fenced = [False] * len(lines)
-    for index, line in enumerate(lines):
-        scan.state.index = index
-        if scan.state.in_comment:
-            fenced[index] = _comment_line(scan, line)
-            continue
-        if scan.state.open_fence is not None:
-            if _inside_fence(scan, line):
-                fenced[index] = True
-                continue
-            masked_line, _open, _inline = mask_inline_comments(
-                line, closer_ahead=inline_comment_closer_ahead(lines, index)
-            )
-            scan.masked[index] = masked_line
-            _scan_line(scan, line)
-            continue
-        masked_line, open_comment, inline = mask_inline_comments(
-            line, closer_ahead=inline_comment_closer_ahead(lines, index)
-        )
-        scan.masked[index] = masked_line
-        fenced[index] = _scan_line(scan, masked_line)
-        if open_comment and scan.state.open_fence is None:
-            scan.state.in_comment = True
-            scan.state.comment_inline = inline
-            scan.state.comment_depth = split_quote(line)[0]
+    fenced = [_scan_index(scan, lines, index) for index in range(len(lines))]
     flush_span_block(scan.masked, scan.block)
     return scan.masked, fenced
+
+
+def _scan_index(scan: _Scan, lines: list[str], index: int) -> bool:
+    """Scan one line and return whether it is code or comment text."""
+    scan.state.index = index
+    line = lines[index]
+    if scan.state.in_comment:
+        return _comment_line(scan, line)
+    if scan.state.open_fence is not None:
+        return _scan_fenced(scan, lines, index, line)
+    return _scan_prose(scan, lines, index, line)
+
+
+def _scan_fenced(scan: _Scan, lines: list[str], index: int, line: str) -> bool:
+    """Scan a line while a fence is open, rescanning a departing line."""
+    if _inside_fence(scan, line):
+        return True
+    masked_line, _open, _inline = mask_inline_comments(
+        line, closer_ahead=inline_comment_closer_ahead(lines, index)
+    )
+    scan.masked[index] = masked_line
+    _scan_line(scan, line)
+    return False
+
+
+def _scan_prose(scan: _Scan, lines: list[str], index: int, line: str) -> bool:
+    """Mask comments on a prose line, scan it, and record an open comment."""
+    masked_line, open_comment, inline = mask_inline_comments(
+        line, closer_ahead=inline_comment_closer_ahead(lines, index)
+    )
+    scan.masked[index] = masked_line
+    is_code = _scan_line(scan, masked_line)
+    if open_comment and scan.state.open_fence is None:
+        scan.state.in_comment = True
+        scan.state.comment_inline = inline
+        scan.state.comment_depth = split_quote(line)[0]
+    return is_code
 
 
 def mask_code_spans(lines: list[str]) -> list[str]:
