@@ -20,7 +20,10 @@ pub const EXAMPLE_IDS: &[&str] = &[
     "migration-ansi-c-after",
     "migration-ansi-c-before",
     "migration-ansi-c-escape-message",
+    "migration-backslash-marker-before",
     "migration-backslash-marker-message",
+    "migration-backslash-marker-pair",
+    "migration-backslash-marker-quoted",
     "migration-case-hash-escaped-fix",
     "migration-case-hash-quoted-fix",
     "migration-case-hash-rejected",
@@ -130,6 +133,8 @@ fn rewritten_example(example_id: &str, from: &str, to: &str) -> Result<String> {
 #[case("migration-powershell-list-after")]
 #[case("migration-path-markers-manifest")]
 #[case("migration-ansi-c-after")]
+#[case("migration-backslash-marker-pair")]
+#[case("migration-backslash-marker-quoted")]
 fn documented_fix_generates_ninja(#[case] example_id: &str) -> Result<()> {
     let workspace = manifest_workspace(example_id)?;
     let run = run_netsuke_in(workspace.path(), &["--progress", "never", "generate"])?;
@@ -153,6 +158,10 @@ fn documented_fix_generates_ninja(#[case] example_id: &str) -> Result<()> {
 #[case(
     "migration-ansi-c-before",
     "recipe marker inside a protected shell region"
+)]
+#[case(
+    "migration-backslash-marker-before",
+    "escape sequence before a recipe marker"
 )]
 fn documented_before_manifest_is_rejected(
     #[case] example_id: &str,

@@ -418,7 +418,8 @@ operator, user, and contributor references are easier to find.
   replacing no-op aggregate recipes with dependency-only actions or targets,
   plus the `cwd_mode` label added to the `which` resolver counters.
 - [v0-2-0-migration-guide.md](v0-2-0-migration-guide.md): Migration signpost
-  for the `netsuke check` linter and its rule, severity, and suppression policy.
+  for the `netsuke check` linter and its rule, severity, and suppression
+  policy, with pointers to the v0.1.0 changes a beta upgrader still owes.
 - [users-guide.md](users-guide.md): End-user reference for authoring and
   running Netsuke manifests, including executable discovery and
   `command_available` branch selection.

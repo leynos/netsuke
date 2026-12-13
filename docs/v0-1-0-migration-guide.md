@@ -1109,8 +1109,58 @@ The rejection reads:
 Invalid command interpolation: escape sequence before a recipe marker.
 ```
 
-PowerShell recipes are unaffected; they follow the marker rules in
-[Windows legacy recipe interpreter](#windows-legacy-recipe-interpreter).
+### Before: a marker after a single backslash
+
+<!-- tested-example: migration-backslash-marker-before -->
+
+```yaml
+netsuke_version: "1.0.0"
+
+targets:
+  - name: greeting.txt
+    command: printf 'Hello from %s\n' \{{ outs }} > greeting.txt
+```
+
+### After: a backslash pair, or single quotes
+
+Write a pair when the recipe needs a literal backslash:
+
+<!-- tested-example: migration-backslash-marker-pair -->
+
+```yaml
+netsuke_version: "1.0.0"
+
+targets:
+  - name: greeting.txt
+    command: printf 'Hello from %s\n' \\{{ outs }} > greeting.txt
+```
+
+Or place the marker inside single quotes, where backslashes are literal:
+
+<!-- tested-example: migration-backslash-marker-quoted -->
+
+```yaml
+netsuke_version: "1.0.0"
+
+targets:
+  - name: greeting.txt
+    command: printf 'Hello from %s\n' '{{ outs }}' > greeting.txt
+```
+
+Only a marker whose preceding run of backslashes has odd length needs a
+rewrite. These cases need no change:
+
+- A backslash pair, which already decodes to one literal backslash.
+- A marker inside single quotes, where a backslash escapes nothing.
+- A backslash-newline continuation.
+- A marker in a heredoc body or a shell comment, which is inert; only the
+  heredoc delimiter word is scanned.
+- PowerShell `command:` and `script:` recipes, whose escape character is the
+  backtick. They follow the marker rules in
+  [Windows legacy recipe interpreter](#windows-legacy-recipe-interpreter).
+
+The decision is recorded in
+[ADR-0027](adrs/adr-0027-command-placeholder-contract.md).
 
 ## Backtick substitutions restore their owning region
 
