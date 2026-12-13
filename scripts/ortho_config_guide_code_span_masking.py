@@ -15,6 +15,20 @@ HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->")
 QUOTE_MARKER_PATTERN = re.compile(r"^ {0,3}>[ \t]?")
 
 
+def indentation(text: str) -> int:
+    """Return the leading indentation of ``text`` in four-column tab stops."""
+    columns = 0
+    for character in text:
+        match character:
+            case " ":
+                columns += 1
+            case "\t":
+                columns += 4 - columns % 4
+            case _:
+                break
+    return columns
+
+
 def split_quote(line: str, limit: int | None = None) -> tuple[int, str]:
     """Return the block-quote depth, capped at ``limit``, and the content."""
     depth = 0
@@ -49,7 +63,7 @@ def _closes_fence(line: str, match: re.Match[str], opening: str) -> bool:
     run = match.group("run")
     if run[0] != opening[0] or len(run) < len(opening):
         return False
-    return not line[match.end("run") :].strip()
+    return not line[match.end("run") :].strip(" \t")
 
 
 def fence_opener(line: str) -> str | None:
@@ -156,12 +170,20 @@ def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
             return "".join(characters), True
         _blank_range(characters, start, end + 3)
         index = end + 3
-    return "".join(characters), False
+    return "".join(characters), in_comment
+
+
+def _comment_opener(line: str) -> int:
+    """Return the first unescaped ``<!--``, or ``-1``."""
+    index = line.find("<!--")
+    while index != -1 and _is_escaped(line, index):
+        index = line.find("<!--", index + 1)
+    return index
 
 
 def mask_inline_comments(line: str, *, closer_ahead: bool) -> tuple[str, bool, bool]:
     """Mask comments outside code spans; return line, open state, and kind."""
-    opener = mask_line_code_spans(line).find("<!--")
+    opener = _comment_opener(mask_line_code_spans(line))
     if opener == -1:
         return line, False, False
     _depth, before = split_quote(line[:opener])

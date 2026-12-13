@@ -365,12 +365,25 @@ def test_link_scanner_handles_code_spans(text: str, expected: list[str]) -> None
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
+        ("[guide](release(v2).md)\n", ["release(v2).md"]),
+        ("[dev](developers-guide.md)\n", ["developers-guide.md"]),
+    ],
+    ids=["balanced-parentheses", "plain"],
+)
+def test_link_scanner_keeps_full_destinations(text: str, expected: list[str]) -> None:
+    """A destination is captured in full, including balanced parentheses."""
+    assert link_targets(text) == expected, "a destination was truncated"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
         ("> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n", set()),
         ("# Real\n\n```\n# Fake\n```\n\n## Also real\n", {"real", "also-real"}),
         ("# Real <!-- note -->\n", {"real"}),
     ],
     ids=["quoted-fence", "fenced-code", "inline-comment-heading"],
 )
-def test_anchor_collector_ignores_fenced_code(text: str, expected: set[str]) -> None:
-    """Headings inside fenced code, quoted or not, are not anchors."""
-    assert anchors(text) == expected, "a fenced heading was counted as an anchor"
+def test_anchor_collector_handles_headings(text: str, expected: set[str]) -> None:
+    """Headings yield anchors, except inside fenced code or inline comments."""
+    assert anchors(text) == expected, "a heading anchor was mis-derived"

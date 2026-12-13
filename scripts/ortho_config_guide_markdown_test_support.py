@@ -12,7 +12,7 @@ from ortho_config_guide_markdown_code_span_test_support import mask_comments_lin
 from ortho_config_guide_markdown_scan_test_support import scan_lines
 
 LINK_PATTERN = re.compile(
-    r"!?\[[^\]]*\]\(\s*(?P<target><[^>]*>|[^)\s]+)"
+    r"!?\[[^\]]*\]\(\s*(?P<target><[^>]*>|(?:[^()\s]|\([^()\s]*\))+)"
     r"(?:\s+(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^)\\]|\\.)*\)))?\s*\)"
 )
 REFERENCE_PATTERN = re.compile(
@@ -56,7 +56,7 @@ def slug(heading: str) -> str:
 
 def _heading_anchor(line: str) -> str | None:
     """Return the anchor for a heading line, or ``None`` for other lines."""
-    match = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
+    match = re.match(r"^ {0,3}(#{1,6})\s+(.*?)\s*$", line)
     return slug(match.group(2)) if match is not None else None
 
 

@@ -68,6 +68,8 @@ def classify(
     content: str, current_kind: str | None, depth: int, current_depth: int
 ) -> tuple[str, bool]:
     """Return the block kind to start and whether a boundary was crossed."""
+    if THEMATIC_BREAK_PATTERN.match(content) is not None:
+        return "leaf", True
     marker = LIST_MARKER_PATTERN.match(content)
     if marker is not None:
         if not marker_interrupts(marker, current_kind, depth, current_depth):

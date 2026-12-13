@@ -10,21 +10,29 @@ import dataclasses
 
 from ortho_config_guide_blocks import (
     LIST_MARKER_PATTERN,
+    THEMATIC_BREAK_PATTERN,
     Marker,
     classify,
     content_kind,
     marker_interrupts,
     marker_width,
 )
+from ortho_config_guide_containers import (
+    Contexts,
+    ListContext,
+    prune_lists,
+    relative_content,
+    surviving_contexts,
+)
 from ortho_config_guide_markdown_code_span_test_support import (
     close_inline_comment,
     fence_opener,
     fence_step,
     flush_span_block,
+    indentation,
     inline_comment_closer_ahead,
     mask_comment_line,
     mask_inline_comments,
-    quote_relative_indent,
     split_quote,
 )
 
@@ -32,48 +40,7 @@ INDENTED_CODE_INDENT = 4
 
 
 type OpenFence = tuple[int, int | None, str]
-type ListContext = tuple[int, int]
-type Contexts = list[ListContext]
-type Inner = tuple[str, int | None]
 type FenceStep = tuple[OpenFence | None, int, str, bool] | None
-
-
-def _context_in_scope(context: ListContext, depth: int, line: str) -> bool:
-    """Return whether the line can still belong to the list context."""
-    quote_depth, indent = context
-    if quote_depth == depth:
-        return True
-    return quote_depth < depth and quote_relative_indent(line, quote_depth) >= indent
-
-
-def _prune_lists(contexts: Contexts, depth: int, line: str) -> None:
-    """Drop list contexts the line can no longer belong to."""
-    while contexts and not _context_in_scope(contexts[-1], depth, line):
-        contexts.pop()
-
-
-def _surviving_contexts(contexts: Contexts, depth: int, line: str) -> list[ListContext]:
-    """Drop every context the line has left and return the survivors."""
-    _prune_lists(contexts, depth, line)
-    while contexts:
-        quote_depth, indent = contexts[-1]
-        _depth, after_outer = split_quote(line, quote_depth)
-        leading = len(after_outer) - len(after_outer.lstrip(" "))
-        if leading >= indent:
-            break
-        contexts.pop()
-    return contexts
-
-
-def _relative_content(content: str, contexts: Contexts, line: str) -> Inner:
-    """Return the content at the innermost surviving item and its fence indent."""
-    if not contexts:
-        return content, None
-    quote_depth, indent = contexts[-1]
-    _depth, after_outer = split_quote(line, quote_depth)
-    item_content = after_outer[indent:]
-    inner_depth, inner = split_quote(item_content)
-    return inner, indent if inner_depth == 0 else 0
 
 
 def _continue_fence(line: str, open_fence: OpenFence) -> FenceStep:
@@ -82,7 +49,7 @@ def _continue_fence(line: str, open_fence: OpenFence) -> FenceStep:
     depth, content = split_quote(line, quote_depth)
     if depth != quote_depth:
         return None
-    if not content.strip():
+    if not content.strip(" \t"):
         return open_fence, depth, content, True
     target = content
     if list_indent is not None:
@@ -117,6 +84,7 @@ class _ScanState:
     in_comment: bool = False
     comment_inline: bool = False
     comment_depth: int = 0
+    comment_list: bool = False
 
 
 def _reset_scan(scan: _Scan) -> None:
@@ -178,6 +146,8 @@ def _advance_item(state: _ScanState, depth: int, base: int, marker: Marker) -> b
 
 def _advance(state: _ScanState, depth: int, inner: str, indent: int | None) -> bool:
     """Record a fence or list opener on the item-relative content."""
+    if THEMATIC_BREAK_PATTERN.match(inner) is not None:
+        return False
     marker = LIST_MARKER_PATTERN.match(inner)
     if marker is not None and marker_interrupts(
         marker, state.current_kind, depth, state.current_depth
@@ -215,8 +185,8 @@ def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
         return False
     if depth == quote_depth and _reaches_item(line, quote_depth, indent):
         return False
-    survivors = _surviving_contexts(list(contexts), depth, line)
-    inner, _base = _relative_content(content, survivors, line)
+    survivors = surviving_contexts(list(contexts), depth, line)
+    inner, _base = relative_content(content, survivors, line)
     return _continues_paragraph(state, inner, depth)
 
 
@@ -257,7 +227,7 @@ def _blank_line(scan: _Scan, prose: _ProseLine) -> None:
     """Apply a blank line, keeping an open indented code block."""
     if scan.state.indented:
         return
-    _prune_lists(scan.state.list_contexts, prose.depth, prose.line)
+    prune_lists(scan.state.list_contexts, prose.depth, prose.line)
     _reset_scan(scan)
 
 
@@ -283,15 +253,15 @@ def _scan_line(scan: _Scan, line: str) -> bool:
         return True
     depth, content = split_quote(line)
     prose = _ProseLine(line, content, depth)
-    if not content.strip():
+    if not content.strip(" \t"):
         _blank_line(scan, prose)
         return True
     if _is_lazy(state, content, depth, line):
         _append_prose(scan, prose)
         return False
-    contexts = _surviving_contexts(state.list_contexts, depth, line)
-    inner, indent = _relative_content(content, contexts, line)
-    leading = len(inner) - len(inner.lstrip(" "))
+    contexts = surviving_contexts(state.list_contexts, depth, line)
+    inner, indent = relative_content(content, contexts, line)
+    leading = indentation(inner)
     if _indented(scan, depth, leading):
         return True
     if _advance(state, depth, inner, indent):
@@ -301,8 +271,9 @@ def _scan_line(scan: _Scan, line: str) -> bool:
     return False
 
 
-def _comment_line(scan: _Scan, line: str) -> bool:
+def _comment_line(scan: _Scan, lines: list[str], index: int) -> bool:
     """Apply one line inside a comment; return whether it is code."""
+    line = lines[index]
     if scan.state.comment_inline:
         closed, remainder = close_inline_comment(line)
         scan.state.in_comment = not closed
@@ -317,7 +288,12 @@ def _comment_line(scan: _Scan, line: str) -> bool:
         scan.masked[scan.state.index] = " " * len(line)
         return True
     if split_quote(line)[0] < scan.state.comment_depth:
-        return _leave_comment(scan, line)
+        return _leave_comment(
+            scan, line, closer_ahead=inline_comment_closer_ahead(lines, index)
+        )
+    if scan.state.comment_list and not line.startswith(" "):
+        scan.state.in_comment = False
+        return _rescan_line(scan, line)
     _masked_line, still_open = mask_comment_line(line, in_comment=True)
     scan.masked[scan.state.index] = " " * len(line)
     _reset_scan(scan)
@@ -325,16 +301,31 @@ def _comment_line(scan: _Scan, line: str) -> bool:
     return True
 
 
-def _leave_comment(scan: _Scan, line: str) -> bool:
+def _rescan_line(scan: _Scan, line: str) -> bool:
+    """Rescan a line as ordinary prose after a list item ends."""
+    masked_line, open_comment, inline = mask_inline_comments(line, closer_ahead=False)
+    scan.masked[scan.state.index] = masked_line
+    is_code = _scan_line(scan, masked_line)
+    if open_comment and scan.state.open_fence is None:
+        scan.state.in_comment = True
+        scan.state.comment_inline = inline
+        scan.state.comment_depth = 0
+    return is_code
+
+
+def _leave_comment(scan: _Scan, line: str, *, closer_ahead: bool) -> bool:
     """Rescan a line that left its quoting comment container."""
     scan.state.in_comment = False
-    masked_line, open_comment, inline = mask_inline_comments(line, closer_ahead=True)
+    masked_line, open_comment, inline = mask_inline_comments(
+        line, closer_ahead=closer_ahead
+    )
     scan.masked[scan.state.index] = masked_line
     is_code = _scan_line(scan, masked_line)
     if open_comment and scan.state.open_fence is None:
         scan.state.in_comment = True
         scan.state.comment_inline = inline
         scan.state.comment_depth = split_quote(line)[0]
+        scan.state.comment_list = bool(scan.state.list_contexts)
     return is_code
 
 
@@ -361,7 +352,7 @@ def _scan_index(scan: _Scan, lines: list[str], index: int) -> bool:
     scan.state.index = index
     line = lines[index]
     if scan.state.in_comment:
-        return _comment_line(scan, line)
+        return _comment_line(scan, lines, index)
     if scan.state.open_fence is not None:
         return _scan_fenced(scan, lines, index, line)
     return _scan_prose(scan, lines, index, line)

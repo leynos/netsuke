@@ -176,6 +176,36 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (),
     ),
     (
+        "thematic-break-then-fence",
+        "* * *\n  ~~~\n[x](mystery.md)\n",
+        (),
+    ),
+    (
+        "escaped-comment-opener",
+        "prefix \\<!-- [dev](developers-guide.md) -->\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "comment-then-blank",
+        "<!--\n\n[x](mystery.md)\n-->\n",
+        (),
+    ),
+    (
+        "balanced-parenthesis-destination",
+        "[guide](release(v2).md)\n",
+        ("release(v2).md",),
+    ),
+    (
+        "list-comment-exit",
+        "- <!--\n[dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "quote-comment-exit",
+        "> <!--\nprefix <!-- [dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
         "outer-heading-nested-list-known",
         (
             "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"

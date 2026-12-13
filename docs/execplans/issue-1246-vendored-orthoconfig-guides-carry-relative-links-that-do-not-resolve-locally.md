@@ -465,6 +465,19 @@ same upstream text with its own links rewritten.
   leaving a quoted comment is redispatched through comment detection; heading
   anchors drop inline comments while keeping inline code; the six scenarios and
   an anchor case are regressions. All gates pass with 417 tests.
+- [x] (2026-12-13 09:54Z) A third formal round raised fifteen findings.
+      Confirmed against
+  markdown-it-py 4.2.0 and repaired: closing fences accept only space and tab
+  suffixes; block comments survive blank lines and escaped openers stay
+  literal; tab stops are four columns; thematic breaks pre-empt list markers;
+  reference and inline destinations with balanced parentheses are captured
+  whole; headings allow up to three leading spaces and drop inline comments; a
+  line leaving a quoted comment uses the real closer lookahead; list-item
+  comments end when the item does. Container helpers moved to
+  `ortho_config_guide_containers.py`, and the block classifier docstrings
+  record their contracts. All gates pass with 435 tests. Residual: two rare
+  container edge cases (an indented comment opener inside a list item or at
+  document start) still differ from the renderer and are recorded here.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

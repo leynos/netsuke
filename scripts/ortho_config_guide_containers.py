@@ -1,0 +1,56 @@
+"""Track a Markdown line's list containers and item-relative content.
+
+The guide scanners decide which characters are code; this module answers which
+list item a line still belongs to and what content remains after its quote and
+item indentation are removed.
+"""
+
+from ortho_config_guide_code_span_masking import (
+    indentation,
+    quote_relative_indent,
+    split_quote,
+)
+
+type ListContext = tuple[int, int]
+
+type Contexts = list[ListContext]
+
+type Inner = tuple[str, int | None]
+
+
+def _context_in_scope(context: ListContext, depth: int, line: str) -> bool:
+    """Return whether the line can still belong to the list context."""
+    quote_depth, indent = context
+    if quote_depth == depth:
+        return True
+    return quote_depth < depth and quote_relative_indent(line, quote_depth) >= indent
+
+
+def prune_lists(contexts: Contexts, depth: int, line: str) -> None:
+    """Drop list contexts the line can no longer belong to."""
+    while contexts and not _context_in_scope(contexts[-1], depth, line):
+        contexts.pop()
+
+
+def surviving_contexts(contexts: Contexts, depth: int, line: str) -> list[ListContext]:
+    """Drop every context the line has left and return the survivors."""
+    prune_lists(contexts, depth, line)
+    while contexts:
+        quote_depth, indent = contexts[-1]
+        _depth, after_outer = split_quote(line, quote_depth)
+        leading = indentation(after_outer)
+        if leading >= indent:
+            break
+        contexts.pop()
+    return contexts
+
+
+def relative_content(content: str, contexts: Contexts, line: str) -> Inner:
+    """Return the content at the innermost surviving item and its fence indent."""
+    if not contexts:
+        return content, None
+    quote_depth, indent = contexts[-1]
+    _depth, after_outer = split_quote(line, quote_depth)
+    item_content = after_outer[indent:]
+    inner_depth, inner = split_quote(item_content)
+    return inner, indent if inner_depth == 0 else 0
