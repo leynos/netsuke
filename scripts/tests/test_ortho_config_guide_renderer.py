@@ -161,6 +161,26 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("developers-guide.md",),
     ),
     (
+        "list-tab-fence",
+        "- ~~~\n\t[x](mystery.md)\n\t~~~\n",
+        (),
+    ),
+    (
+        "code-span-opener-in-suffix",
+        "prefix <!-- [x](mystery.md) --> `<!--`\n",
+        (),
+    ),
+    (
+        "second-inline-closer-later",
+        "prefix <!-- first\n--> prefix <!-- [dev](developers-guide.md)\n-->\n",
+        (),
+    ),
+    (
+        "second-inline-closer-absent",
+        "prefix <!-- first\n--> prefix <!-- [dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
         "unclosed-list-comment",
         "- <!--\n[dev](developers-guide.md)\n",
         ("developers-guide.md",),

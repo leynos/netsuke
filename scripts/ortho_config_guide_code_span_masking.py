@@ -189,12 +189,19 @@ def mask_inline_comments(line: str, *, closer_ahead: bool) -> tuple[str, bool, b
     if opener == -1:
         return line, False, False
     _depth, before = split_quote(line[:opener])
-    masked_line, open_comment = mask_comment_line(line[opener:], in_comment=False)
+    head = line[:opener]
+    suffix = mask_line_code_spans(line[opener:])
+    masked_line, open_comment = mask_comment_line(suffix, in_comment=False)
     inline = bool(before.strip())
     unterminated = inline and open_comment
     if unterminated and not closer_ahead:
         return line, False, False
-    return line[:opener] + masked_line, open_comment, inline
+    # Positions the suffix search blanked are real comments; keep them blank.
+    result = [
+        " " if searched == " " else current
+        for searched, current in zip(suffix, masked_line, strict=True)
+    ]
+    return head + "".join(result), open_comment, inline
 
 
 PARAGRAPH_BREAK_PATTERN = re.compile(

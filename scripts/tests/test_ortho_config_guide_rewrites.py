@@ -288,6 +288,15 @@ def test_same_line_comment_leaves_surrounding_prose() -> None:
     assert changed == {0}, "the prose line should change"
 
 
+def test_balanced_parentheses_destination_is_captured_whole() -> None:
+    """The inline pattern captures a destination with one balanced pair."""
+    text = "[guide](adrs/guide(v2).md)\n"
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    with pytest.raises(GuideError, match=r"guide\(v2\)\.md"):
+        rewrite_links(text, guide, manifest)
+
+
 def test_code_span_with_inner_backticks_is_preserved() -> None:
     """A code span with a shorter inner run keeps its link untouched."""
     manifest = load_manifest(REPO_ROOT)

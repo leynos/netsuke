@@ -22,6 +22,7 @@ from ortho_config_guide_containers import (
     ListContext,
     prune_lists,
     relative_content,
+    remove_indent,
     surviving_contexts,
 )
 from ortho_config_guide_markdown_code_span_test_support import (
@@ -53,10 +54,9 @@ def _continue_fence(line: str, open_fence: OpenFence) -> FenceStep:
         return open_fence, depth, content, True
     target = content
     if list_indent is not None:
-        leading = len(content) - len(content.lstrip(" "))
-        if leading < list_indent:
+        if indentation(content) < list_indent:
             return None
-        target = content[list_indent:]
+        target = remove_indent(content, list_indent)
     opened, _is_code = fence_step(target, run)
     return (None if opened is None else open_fence), depth, content, True
 
@@ -279,7 +279,7 @@ def _comment_line(scan: _Scan, lines: list[str], index: int) -> bool:
         scan.state.in_comment = not closed
         if closed:
             remainder, open_again, inline = mask_inline_comments(
-                remainder, closer_ahead=False
+                remainder, closer_ahead=inline_comment_closer_ahead(lines, index)
             )
             scan.state.in_comment = open_again
             scan.state.comment_inline = inline

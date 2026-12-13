@@ -489,6 +489,14 @@ same upstream text with its own links rewritten.
       condition
   as complex; the per-character advance moved into `_indent_step`. All gates
   pass with 441 tests.
+- [x] (2026-12-13 11:38Z) The fourth round's verdicts reopened six items.
+      Repaired: list
+  fence indentation is measured in columns with partial-tab removal; the
+  comment suffix search masks code spans so a later span opener does not count;
+  a second inline comment uses the real closer lookahead; and calibrated cases
+  cover the list-tab fence, the code-span suffix opener, and the second inline
+  closer with and without a later closer. A rewriter capture test pins balanced
+  parentheses. All gates pass with 450 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
