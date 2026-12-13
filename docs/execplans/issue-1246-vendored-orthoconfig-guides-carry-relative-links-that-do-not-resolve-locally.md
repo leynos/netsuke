@@ -431,6 +431,13 @@ same upstream text with its own links rewritten.
   was fixed by flattening its state checks. `make lint-python`,
   `make typecheck-python`, `make test-ci-scripts` (395 passed),
   `make check-fmt`, and `make check-ortho-config-guides` pass.
+- [x] (2026-12-13 01:42Z) CodeScene then reported `_indented` first as a bumpy
+  road and then as a complex method on the next head. The state checks now sit
+  in `_in_item_code` and `_starts_indented_code`, and the guard returned to its
+  three-way form, so both scanners stay at 400 lines and 10.00. All candidate
+  gates pass: `make lint-python`, `make typecheck-python`,
+  `make test-ci-scripts` (395), `make check-fmt`, and
+  `make check-ortho-config-guides`.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

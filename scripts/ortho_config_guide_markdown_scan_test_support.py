@@ -44,26 +44,19 @@ _LEAF_PATTERNS = (
 
 
 type OpenFence = tuple[int, int | None, str]
-
 type ListContext = tuple[int, int]
-
 type Contexts = list[ListContext]
-
 type Inner = tuple[str, int | None]
-
 type FenceStep = tuple[OpenFence | None, int, str, bool] | None
-
 type Marker = re.Match[str]
 
 
 def _context_in_scope(context: ListContext, depth: int, line: str) -> bool:
     """Return whether the line can still belong to the list context."""
     quote_depth, indent = context
-    if quote_depth > depth:
-        return False
-    if quote_depth < depth:
-        return quote_relative_indent(line, quote_depth) >= indent
-    return True
+    if quote_depth == depth:
+        return True
+    return quote_depth < depth and quote_relative_indent(line, quote_depth) >= indent
 
 
 def _prune_lists(contexts: Contexts, depth: int, line: str) -> None:
@@ -104,29 +97,24 @@ def _continue_fence(line: str, open_fence: OpenFence) -> FenceStep:
         return None
     if not content.strip():
         return open_fence, depth, content, True
-    if list_indent is None:
-        opened, _is_code = fence_step(content, run)
-        return (None if opened is None else open_fence), depth, content, True
-    leading = len(content) - len(content.lstrip(" "))
-    if leading < list_indent:
-        return None
-    item_content = content[list_indent:]
-    opened, _is_code = fence_step(item_content, run)
+    target = content
+    if list_indent is not None:
+        leading = len(content) - len(content.lstrip(" "))
+        if leading < list_indent:
+            return None
+        target = content[list_indent:]
+    opened, _is_code = fence_step(target, run)
     return (None if opened is None else open_fence), depth, content, True
 
 
 def _content_kind(content: str) -> str:
     """Return ``leaf`` for a single-line block, otherwise ``paragraph``."""
-    if any(pattern.match(content) is not None for pattern in _LEAF_PATTERNS):
-        return "leaf"
-    return "paragraph"
+    is_leaf = any(pattern.match(content) is not None for pattern in _LEAF_PATTERNS)
+    return "leaf" if is_leaf else "paragraph"
 
 
 def _marker_interrupts(
-    marker: Marker,
-    current_kind: str | None,
-    current_depth: int,
-    depth: int,
+    marker: Marker, current_kind: str | None, current_depth: int, depth: int
 ) -> bool:
     """Return whether a list marker begins a new block."""
     if depth > current_depth:
@@ -270,19 +258,33 @@ def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
     return LIST_MARKER_PATTERN.match(inner) is None
 
 
+def _in_item_code(state: _ScanState) -> bool:
+    """Return whether the line continues the item's indented code."""
+    if state.code_context is None:
+        return False
+    if state.code_context in state.list_contexts:
+        return True
+    state.code_context = None
+    state.indented = False
+    return False
+
+
+def _starts_indented_code(state: _ScanState, depth: int, leading: int) -> bool:
+    """Return whether the line opens an indented code block."""
+    if leading < INDENTED_CODE_INDENT:
+        return False
+    return depth > state.current_depth or state.current_kind in {None, "leaf"}
+
+
 def _indented(scan: _Scan, depth: int, leading: int) -> bool:
     """Return whether the line belongs to an indented code block."""
     state = scan.state
-    if state.code_context is not None and state.code_context in state.list_contexts:
+    if _in_item_code(state):
         return True
-    if state.code_context is not None:
-        state.code_context = None
-        state.indented = False
     if state.indented and leading >= INDENTED_CODE_INDENT:
         return True
     state.indented = False
-    fresh = depth > state.current_depth or state.current_kind in {None, "leaf"}
-    if leading >= INDENTED_CODE_INDENT and fresh:
+    if _starts_indented_code(state, depth, leading):
         state.indented = True
         _reset_scan(scan)
         return True
