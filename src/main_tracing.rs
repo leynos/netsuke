@@ -90,9 +90,9 @@ fn build_subscriber(
 
 /// Build the startup subscriber without installing it, for the collection-path test.
 ///
-/// Only the binary's test module calls this; outside `cfg(test)` it has no
-/// caller, so it compiles away with the tests that use it.
-#[cfg(test)]
+/// Only the binary's lint collection-path test calls this, so it compiles only
+/// under the same gates that compile that test.
+#[cfg(all(test, feature = "lint"))]
 pub(super) fn build_startup_subscriber(
     initial: LevelFilter,
     writer: StartupWriter,
