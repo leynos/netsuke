@@ -514,6 +514,12 @@ same upstream text with its own links rewritten.
   now states its end-offset contract, `classify` documents its kinds, depth
   arguments, flag and return, and `mask_comment_line` documents its offset
   guarantee and both flags. Lint, tests (452), format, and typecheck pass.
+- [x] (2026-12-13 14:46Z) The approval gate's remaining docstring requests were
+      applied:
+  `mask_inline_comments` now documents its flags, offset guarantee and return,
+  `flush_span_block` identifies `masked` as modified, and every private
+  manifest helper keeps a one-line summary while `load_manifest` keeps its
+  structured contract. Lint, tests (452), format, and typecheck pass.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

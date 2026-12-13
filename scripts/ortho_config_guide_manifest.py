@@ -31,18 +31,7 @@ DIGEST_RULE = (DIGEST_PATTERN, "a lowercase SHA-256 digest")
 
 
 def _expect_object(mapping: object, context: str) -> dict[str, object]:
-    """Return a JSON object or raise a guide diagnostic.
-
-    Returns
-    -------
-    dict[str, object]
-        The accepted JSON object.
-
-    Raises
-    ------
-    GuideError
-        If the value is not a JSON object.
-    """
+    """Return a JSON object or raise a guide diagnostic."""
     if not isinstance(mapping, dict):
         detail = f"{context} must be a JSON object"
         raise GuideError(detail)
@@ -50,18 +39,7 @@ def _expect_object(mapping: object, context: str) -> dict[str, object]:
 
 
 def _required_string(mapping: object, key: str, context: str) -> str:
-    """Return one required non-empty string from a JSON object.
-
-    Returns
-    -------
-    str
-        The accepted non-empty string value.
-
-    Raises
-    ------
-    GuideError
-        If the value is missing, not a string, or empty.
-    """
+    """Return one required non-empty string from a JSON object."""
     value = _expect_object(mapping, context).get(key)
     if not isinstance(value, str) or not value:
         detail = f"{context}: {key!r} must be a non-empty string"
@@ -75,18 +53,7 @@ def _required_pattern(
     context: str,
     rule: tuple[re.Pattern[str], str],
 ) -> str:
-    """Return one required string that matches ``rule``.
-
-    Returns
-    -------
-    str
-        The accepted value.
-
-    Raises
-    ------
-    GuideError
-        If the value does not match the rule's pattern.
-    """
+    """Return one required string that matches ``rule``."""
     pattern, description = rule
     value = _required_string(mapping, key, context)
     if not pattern.fullmatch(value):
@@ -96,19 +63,7 @@ def _required_pattern(
 
 
 def _repository_relative(value: str, context: str, field: str) -> pathlib.Path:
-    """Return a repository-relative path that does not traverse upwards.
-
-    Returns
-    -------
-    pathlib.Path
-        The validated path.
-
-    Raises
-    ------
-    GuideError
-        If the path is absolute, carries a platform anchor, or contains a
-        ``..`` component.
-    """
+    """Return a repository-relative path that does not traverse upwards."""
     path = pathlib.Path(value)
     pure = pathlib.PurePosixPath(path.as_posix())
     windows = pathlib.PureWindowsPath(value)
@@ -127,17 +82,7 @@ def _check_generated_path(
     generated_root: pathlib.PurePosixPath,
     context: str,
 ) -> None:
-    """Reject a generated path that is not a direct child of its directory.
-
-    The generated copies use sibling-relative links and a one-level provenance
-    link, so a nested destination would silently point at the wrong file.
-
-    Raises
-    ------
-    GuideError
-        If ``generated`` traverses upwards or is not a direct child of
-        ``generated_root``.
-    """
+    """Reject a generated path that is not a direct child of its directory."""
     _repository_relative(generated.as_posix(), context, "generated")
     parent = pathlib.PurePosixPath(generated.as_posix()).parent
     if parent != generated_root:
@@ -151,13 +96,7 @@ def _check_generated_path(
 def _load_guide(
     item: object, context: str, generated_root: pathlib.PurePosixPath
 ) -> Guide:
-    """Load and validate one guide entry.
-
-    Returns
-    -------
-    Guide
-        The validated guide.
-    """
+    """Load and validate one guide entry."""
     pristine = _repository_relative(
         _required_string(item, "pristine", context), context, "pristine"
     )
@@ -182,18 +121,7 @@ def _load_guide(
 
 
 def _load_destination(item: object, context: str) -> tuple[str, UpstreamDestination]:
-    """Load and validate one upstream destination entry.
-
-    Returns
-    -------
-    tuple[str, UpstreamDestination]
-        The relative link spelling and its validated target.
-
-    Raises
-    ------
-    GuideError
-        If a field is missing or the kind is unknown.
-    """
+    """Load and validate one upstream destination entry."""
     link = _required_string(item, "link", context)
     path = _required_string(item, "path", context)
     kind_value = _required_string(item, "kind", context)
@@ -208,18 +136,7 @@ def _load_destination(item: object, context: str) -> tuple[str, UpstreamDestinat
 def _load_destinations(
     value: object, context: pathlib.Path
 ) -> dict[str, UpstreamDestination]:
-    """Load and validate the upstream destination table.
-
-    Returns
-    -------
-    dict[str, UpstreamDestination]
-        Validated destinations keyed by the relative link spelling.
-
-    Raises
-    ------
-    GuideError
-        If the table is malformed, repeats a link, or names an unknown kind.
-    """
+    """Load and validate the upstream destination table."""
     if not isinstance(value, list):
         detail = f"{context}: 'upstream_destinations' must be a list"
         raise GuideError(detail)
@@ -237,18 +154,7 @@ def _load_destinations(
 def _load_guides(
     value: object, context: pathlib.Path, generated_directory: pathlib.Path
 ) -> tuple[Guide, ...]:
-    """Load and validate the guide table.
-
-    Returns
-    -------
-    tuple[Guide, ...]
-        Validated guides in manifest order.
-
-    Raises
-    ------
-    GuideError
-        If the table is not a list or an entry is invalid.
-    """
+    """Load and validate the guide table."""
     if not isinstance(value, list):
         detail = f"{context}: 'guides' must be a list"
         raise GuideError(detail)
@@ -271,18 +177,7 @@ def _load_guides(
 
 
 def _read_manifest(manifest_path: pathlib.Path) -> object:
-    """Read and decode the manifest JSON.
-
-    Returns
-    -------
-    object
-        The decoded JSON value.
-
-    Raises
-    ------
-    GuideError
-        If the file is unreadable, not UTF-8, or not valid JSON.
-    """
+    """Read and decode the manifest JSON."""
     try:
         return json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError) as error:
@@ -296,13 +191,7 @@ def _read_manifest(manifest_path: pathlib.Path) -> object:
 def _load_generated_directory(
     raw: dict[str, object], manifest_path: pathlib.Path
 ) -> pathlib.Path:
-    """Load and validate the generated directory path.
-
-    Returns
-    -------
-    pathlib.Path
-        The repository-relative generated directory.
-    """
+    """Load and validate the generated directory path."""
     return _repository_relative(
         _required_string(raw, "generated_directory", str(manifest_path)),
         str(manifest_path),
@@ -311,18 +200,7 @@ def _load_generated_directory(
 
 
 def _load_aliases(value: object, context: pathlib.Path) -> dict[str, str]:
-    """Load and validate the local filename alias table.
-
-    Returns
-    -------
-    dict[str, str]
-        Alias to generated filename mapping.
-
-    Raises
-    ------
-    GuideError
-        If the table is not an object of string pairs.
-    """
+    """Load and validate the local filename alias table."""
     if not isinstance(value, dict):
         detail = f"{context}: 'local_aliases' must be an object"
         raise GuideError(detail)

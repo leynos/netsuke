@@ -214,7 +214,18 @@ def _comment_opener(line: str) -> int:
 
 
 def mask_inline_comments(line: str, *, closer_ahead: bool) -> tuple[str, bool, bool]:
-    """Mask comments outside code spans; return line, open state, and kind."""
+    """Mask comments outside code spans, preserving character offsets.
+
+    ``closer_ahead`` reports whether a ``-->`` appears later in the same
+    paragraph; it decides whether an unterminated inline opener is a comment
+    or literal text.
+
+    Returns
+    -------
+    tuple[str, bool, bool]
+        The line with comment characters blanked at their original offsets,
+        whether a comment is open, and whether that comment is inline.
+    """
     opener = _comment_opener(mask_line_code_spans(line))
     if opener == -1:
         return line, False, False
@@ -334,7 +345,11 @@ def _blank_span(
 
 
 def flush_span_block(masked: list[str], block: list[tuple[int, str]]) -> None:
-    """Mask the code spans in one block and clear the block."""
+    """Mask the block's code spans in the shared buffer and clear the block.
+
+    ``masked`` is modified in place at the spans' original offsets; ``block``
+    is emptied.
+    """
     if not block:
         return
     text = "\n".join(line for _, line in block)
