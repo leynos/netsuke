@@ -56,6 +56,28 @@ fn failure_debug_hides_path_text() {
             "a failure's debug output must not echo operator text: {rendered}"
         );
     }
+    let bearing = io::Error::other(format!("cannot inspect /{SENTINEL}/dash"));
+    let locator = ShellResolutionError::Unavailable {
+        name: name(),
+        cause: UnavailableCause::SystemLocation {
+            fault: SystemLocationFault {
+                expected: Some(Utf8PathBuf::from(format!("/{SENTINEL}/powershell"))),
+                cause: SystemLocationCause::Inspection(bearing),
+            },
+        },
+    };
+    assert!(
+        !format!("{locator:?}").contains(SENTINEL),
+        "a locator inspection error's debug output must not echo its text"
+    );
+    let diagnostic = crate::trusted_shell::diagnostic::ShellDiagnostic::from_resolution(
+        locator,
+        HostFamily::UnixLike,
+    );
+    assert!(
+        !format!("{diagnostic:?}").contains(SENTINEL),
+        "a diagnostic's debug output must not echo its retained source"
+    );
     let misconfigured = MisconfiguredShell {
         index: 0,
         name: name(),

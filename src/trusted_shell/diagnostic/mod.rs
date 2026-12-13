@@ -92,7 +92,10 @@ const PATHEXT_LIST_COMMAND: &str =
     "$i=0; $env:PATHEXT -split ';' | ForEach-Object { '{0}: {1}' -f $i++, $_ }";
 
 /// One localized shell diagnostic.
-#[derive(Debug, Error, Diagnostic)]
+///
+/// `Debug` is hand-written so a retained inspection error's text never leaks;
+/// `thiserror` still exposes it through `source`.
+#[derive(Error, Diagnostic)]
 pub(crate) enum ShellDiagnostic {
     /// No built-in or configured entry declares the name.
     #[error("{message}")]
@@ -157,6 +160,21 @@ pub(crate) enum ShellDiagnostic {
         #[help]
         help: LocalizedMessage,
     },
+}
+
+/// Render a diagnostic's class and message without echoing its I/O source.
+impl std::fmt::Debug for ShellDiagnostic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (class, message) = match self {
+            Self::Unknown { message, .. } => ("Unknown", message),
+            Self::Unsupported { message, .. } => ("Unsupported", message),
+            Self::Unavailable { message, .. } => ("Unavailable", message),
+            Self::Misconfigured { message, .. } => ("Misconfigured", message),
+            Self::EnvironmentEntry { message, .. } => ("EnvironmentEntry", message),
+            Self::EnvironmentValue { message, .. } => ("EnvironmentValue", message),
+        };
+        f.debug_struct(class).field("message", message).finish()
+    }
 }
 
 impl ShellDiagnostic {

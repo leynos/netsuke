@@ -70,7 +70,6 @@ pub(crate) struct SystemLocationFault {
 }
 
 /// Classify why the trusted Windows PowerShell location is unusable.
-#[derive(Debug)]
 pub(crate) enum SystemLocationCause {
     /// The host supplied no usable system directory.
     DirectoryUnusable,
@@ -229,6 +228,21 @@ impl fmt::Debug for UnavailableCause {
                 .field("entry", entry)
                 .field("skipped", skipped)
                 .finish_non_exhaustive(),
+        }
+    }
+}
+
+/// Render a locator cause without echoing the retained I/O error's text.
+impl fmt::Debug for SystemLocationCause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DirectoryUnusable => f.write_str("DirectoryUnusable"),
+            Self::Missing => f.write_str("Missing"),
+            Self::NotRegularFile => f.write_str("NotRegularFile"),
+            Self::Inspection(error) => f
+                .debug_struct("Inspection")
+                .field("kind", &error.kind())
+                .finish(),
         }
     }
 }

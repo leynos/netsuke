@@ -204,8 +204,10 @@ pub proof fn resolve_report(
 /// Resolve directly from one component sequence (`L-REPORT` composition).
 ///
 /// The kept and skipped lists are the admission of the same input, so an
-/// exhausted resolution reports that admission's own skipped indexes, and
-/// every inspected cell lies inside a directory that admission kept.
+/// exhausted resolution reports that admission's own skipped indexes and a
+/// faulted extension input inspects nothing. Confinement is `resolve_confined`,
+/// which takes the kept list and the `kept_ok` contract as its premises; this
+/// lemma supplies that provenance but does not restate confinement.
 pub proof fn resolve_of_admission(
     components: Seq<Component>,
     ok: spec_fn(Component) -> bool,

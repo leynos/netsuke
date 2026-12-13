@@ -351,8 +351,10 @@ Budgets, justified by the survey in `Context and orientation`:
       negative-control record. Landed in the working tree so far: the kernel
       now models an `extended` name as one empty suffix, closes a zero-entry
       `Ext::Entries` as a fault, proves `resolve_of_admission` from
-      `kept_of`/`skipped_of`, and adds a fault-then-hit witness and the
-      empty-grid statement (`make verus` reports 34 verified, 0 errors); the
+      `kept_of`/`skipped_of` (reporting and closure; confinement stays the
+      separate `resolve_confined` lemma, which takes `kept_ok` as its
+      premise), and adds a fault-then-hit witness and the empty-grid statement
+      (`make verus` reports 34 verified, 0 errors); the
       en-US inspection variant no longer names a candidate path and both
       revised variants report skipped entries, with all 34 translations
       updated; the en-US and translated catalogue blocks are revised. Model
@@ -363,7 +365,15 @@ Budgets, justified by the survey in `Context and orientation`:
       extension check (32/2), searching an extra row (32/2), and dropping the
       column clause from the order (27/7). Each failed its named lemma family
       as an assertion or postcondition failure; the restored kernel verifies
-      34 items with zero errors.
+      34 items with zero errors. The remaining planned model controls, stopping
+      at the first inadmissible component and reversing the kept directories,
+      were run on 2026-12-13 as `stop_early` (33 verified, 1 error) and
+      `reverse_kept` (32 verified, 2 errors); both fail `L-ADMIT-FILTER`, and the
+      kernel restored to 34 verified, 0 errors. Production controls for the
+      same two mutations are the admission tables' skip and reverse rows
+      (`unix_like_inadmissible_components_are_skipped` and the `kept` order
+      assertions in `components_are_admitted_or_skipped`), which fail if a
+      component stops the scan or the kept order is reversed.
 - [x] (2026-12-03 15:23) `EP-M5` Documentation, ADR addendum, CI kernel
       selection, and roadmap closure. ADR-0019 gains the 2026-12-03 addendum;
       the design, developers', users', repository-layout, and
@@ -687,12 +697,14 @@ Entries marked "review" were changed by the expert panel.
   error type.
 - D33 (2026-12-13, review). Decision: record the measured budget exception and
   require the maintainer's confirmation before merge. Evidence (the plan's own
-  counting rule, merge base b0c19b155..e8f0f24f6): code 7,487 net lines against
-  the 4,950 limit; localization 1,192 against 1,300; documentation 385 against
-  600; configuration 51 against 70. Rationale: the completeness assessment
-  requires an explicit decision on the overrun, which is driven by the Verus
-  kernel, 35 translated catalogues, and review-demanded tests. Status: pending
-  maintainer confirmation.
+  counting rule, merge base b0c19b155..the current head at each repair): code
+  8,055 net lines against the 4,950 limit; localization 1,192 against 1,300;
+  documentation 385 against 600; configuration 98 against 70; 111 non-ExecPlan
+  files against 110. The configuration excess is the `.codescene` rule sets and
+  `tools/kani/proof-scope.toml`; the file excess is one entry over the limit.
+  Rationale: the completeness assessment requires an explicit decision on the
+  overrun, which is driven by the Verus kernel, 35 translated catalogues, and
+  review-demanded tests. Status: pending maintainer confirmation.
 - D34 (2026-12-13, review). Decision: reopen completion and repair the
   assessment findings rather than rebut them. Accepted implementation findings:
   UnsafeName and Inspection must preserve the admitted path's skipped entries;
