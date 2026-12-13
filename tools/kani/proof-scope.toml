@@ -233,6 +233,7 @@ sources = [
   "src/terminal_text.rs",
   "src/theme/mod.rs",
   "src/trusted_shell/config/mod.rs",
+  "src/trusted_shell/diagnostic/debug.rs",
   "src/trusted_shell/diagnostic/mod.rs",
   "src/trusted_shell/environment/mod.rs",
   "src/trusted_shell/error/mod.rs",
