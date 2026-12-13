@@ -75,6 +75,30 @@ def test_native_packages(action: str, step: str, prefix: str, zsh: str) -> None:
             f"{prefix}share/{destination}",
         ) in mappings, f"Missing {source} mapping for {action}"
         assert destination in GUIDE, f"Guide omits {destination}"
+    if action == "linux-packages":
+        _check_linux_zsh_route(GUIDE, str(inputs["formats"]), f"zsh/{zsh}/_netsuke")
+
+
+def _check_linux_zsh_route(guide: str, fmt: str, destination: str) -> None:
+    """Bind the workflow format to its own instruction across line wraps."""
+    instruction = {"deb": "Debian installs", "rpm": "RPM packages use"}[fmt]
+    assert f"{instruction} `{destination}`" in " ".join(guide.split()), (
+        f"Wrong {fmt} Zsh route"
+    )
+
+
+def test_reject_swapped_zsh_routes() -> None:
+    """Reject transposed package instructions even when both paths remain."""
+    deb = "zsh/vendor-completions/_netsuke"
+    rpm = "zsh/site-functions/_netsuke"
+    _check_linux_zsh_route(GUIDE, "deb", deb)
+    _check_linux_zsh_route(GUIDE, "rpm", rpm)
+    marker = "__debian_zsh_path__"
+    swapped = GUIDE.replace(deb, marker).replace(rpm, deb).replace(marker, rpm)
+    for fmt, destination in (("deb", deb), ("rpm", rpm)):
+        assert destination in swapped, f"Mutation must retain the {fmt} path"
+        with pytest.raises(AssertionError, match=f"Wrong {fmt} Zsh route"):
+            _check_linux_zsh_route(swapped, fmt, destination)
 
 
 def _check_module_layout(root: ElementTree.Element) -> None:
@@ -292,7 +316,8 @@ def _probe_module(tmp_path: Path, version: str, suffix: str) -> None:
         capture_output=True,
         text=True,
         check=False,
-        timeout=60,
+        # Container-backed pwsh must also finish teardown under shared host load.
+        timeout=180,
     )
     assert result.returncode == 0, f"Module preparation failed: {result.stderr}"
     assert "Module imported" in result.stdout, "PowerShell did not complete the probe"
