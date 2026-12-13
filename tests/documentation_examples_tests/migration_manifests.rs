@@ -6,7 +6,7 @@
 //! promise a rejection, a message, or a fix that the release does not deliver.
 
 use super::documentation_example_assertions::assert_success;
-use super::documentation_examples::{documented_example, manifest_workspace};
+use super::documentation_examples::documented_example;
 use anyhow::{Context, Result, ensure};
 use rstest::rstest;
 use serde_json::Value;
@@ -40,6 +40,41 @@ pub const EXAMPLE_IDS: &[&str] = &[
     "migration-windows-recipe-syntax",
 ];
 
+/// Stable identifier of one documented example.
+#[derive(Clone, Copy, Debug)]
+struct ExampleId(&'static str);
+
+/// Complete text of a Netsukefile handed to the binary.
+struct Manifest(String);
+
+/// Text a refusal's first cause must contain.
+#[derive(Clone, Copy, Debug)]
+struct CauseFragment(&'static str);
+
+/// A `netsuke_version` line, or nothing, placed at the top of a manifest.
+#[derive(Clone, Copy, Debug)]
+struct SchemaDeclaration(&'static str);
+
+/// One single-site edit applied to a documented example.
+#[derive(Clone, Copy, Debug)]
+struct Rewrite<'a> {
+    /// Text that must occur exactly once in the example.
+    from: &'a str,
+    /// Text that replaces it.
+    to: &'a str,
+}
+
+impl Manifest {
+    /// Load the body of a documented example as a manifest.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the example is absent.
+    fn documented(example: ExampleId) -> Result<Self> {
+        Ok(Self(documented_example(example.0)?.body))
+    }
+}
+
 /// The first diagnostic of a failed `netsuke --json generate` run.
 struct Rejection {
     /// First entry of the diagnostic's cause chain, isolates removed.
@@ -54,9 +89,10 @@ struct Rejection {
 ///
 /// Returns an error when the manifest is accepted, or when the failure does
 /// not carry a JSON diagnostic with a cause.
-fn rejection_for(manifest: &str, context: &str) -> Result<Rejection> {
+fn rejection_for(manifest: &Manifest, example: ExampleId) -> Result<Rejection> {
+    let context = example.0;
     let workspace = tempdir().with_context(|| format!("create workspace for {context}"))?;
-    test_fs::write(workspace.path().join("Netsukefile"), manifest)
+    test_fs::write(workspace.path().join("Netsukefile"), &manifest.0)
         .with_context(|| format!("write Netsukefile for {context}"))?;
     let run = run_netsuke_in(workspace.path(), &["--json", "generate"])?;
     ensure!(
@@ -86,9 +122,10 @@ fn rejection_for(manifest: &str, context: &str) -> Result<Rejection> {
 /// # Errors
 ///
 /// Returns an error carrying the captured output when generation fails.
-fn assert_accepted(manifest: &str, context: &str) -> Result<()> {
+fn assert_accepted(manifest: &Manifest, example: ExampleId) -> Result<()> {
+    let context = example.0;
     let workspace = tempdir().with_context(|| format!("create workspace for {context}"))?;
-    test_fs::write(workspace.path().join("Netsukefile"), manifest)
+    test_fs::write(workspace.path().join("Netsukefile"), &manifest.0)
         .with_context(|| format!("write Netsukefile for {context}"))?;
     let run = run_netsuke_in(workspace.path(), &["--progress", "never", "generate"])?;
     assert_success(&run, context)
@@ -99,7 +136,8 @@ fn assert_accepted(manifest: &str, context: &str) -> Result<()> {
 /// # Errors
 ///
 /// Returns an error when the example is missing or is not a `text` fence.
-fn documented_message(example_id: &str) -> Result<String> {
+fn documented_message(message: ExampleId) -> Result<String> {
+    let example_id = message.0;
     let example = documented_example(example_id)?;
     ensure!(
         example.language == "text",
@@ -118,27 +156,27 @@ fn documented_message(example_id: &str) -> Result<String> {
 /// # Errors
 ///
 /// Returns an error when `from` does not occur exactly once.
-fn rewritten_example(example_id: &str, from: &str, to: &str) -> Result<String> {
-    let example = documented_example(example_id)?;
+fn rewritten_example(example: ExampleId, rewrite: Rewrite<'_>) -> Result<Manifest> {
+    let Manifest(body) = Manifest::documented(example)?;
     ensure!(
-        example.body.matches(from).count() == 1,
-        "{example_id} should contain exactly one '{from}'"
+        body.matches(rewrite.from).count() == 1,
+        "{} should contain exactly one '{}'",
+        example.0,
+        rewrite.from
     );
-    Ok(example.body.replacen(from, to, 1))
+    Ok(Manifest(body.replacen(rewrite.from, rewrite.to, 1)))
 }
 
 /// Every "after" manifest must be accepted exactly as the guide prints it.
 #[rstest]
-#[case("migration-schema-after")]
-#[case("migration-powershell-list-after")]
-#[case("migration-path-markers-manifest")]
-#[case("migration-ansi-c-after")]
-#[case("migration-backslash-marker-pair")]
-#[case("migration-backslash-marker-quoted")]
-fn documented_fix_generates_ninja(#[case] example_id: &str) -> Result<()> {
-    let workspace = manifest_workspace(example_id)?;
-    let run = run_netsuke_in(workspace.path(), &["--progress", "never", "generate"])?;
-    assert_success(&run, example_id)
+#[case(ExampleId("migration-schema-after"))]
+#[case(ExampleId("migration-powershell-list-after"))]
+#[case(ExampleId("migration-path-markers-manifest"))]
+#[case(ExampleId("migration-ansi-c-after"))]
+#[case(ExampleId("migration-backslash-marker-pair"))]
+#[case(ExampleId("migration-backslash-marker-quoted"))]
+fn documented_fix_generates_ninja(#[case] example: ExampleId) -> Result<()> {
+    assert_accepted(&Manifest::documented(example)?, example)
 }
 
 /// Every "before" manifest must still be refused, for the stated reason.
@@ -147,31 +185,35 @@ fn documented_fix_generates_ninja(#[case] example_id: &str) -> Result<()> {
 /// selects, so only the shared prefix of that message is asserted.
 #[rstest]
 #[case(
-    "migration-schema-before",
-    "declares manifest schema 0.1, but this Netsuke supports schema 1.0."
-)]
-#[case("migration-powershell-list-before", "Invalid command interpolation: ")]
-#[case(
-    "migration-case-hash-rejected",
-    "Ambiguous command substitution boundary"
+    ExampleId("migration-schema-before"),
+    CauseFragment("declares manifest schema 0.1, but this Netsuke supports schema 1.0.")
 )]
 #[case(
-    "migration-ansi-c-before",
-    "recipe marker inside a protected shell region"
+    ExampleId("migration-powershell-list-before"),
+    CauseFragment("Invalid command interpolation: ")
 )]
 #[case(
-    "migration-backslash-marker-before",
-    "escape sequence before a recipe marker"
+    ExampleId("migration-case-hash-rejected"),
+    CauseFragment("Ambiguous command substitution boundary")
+)]
+#[case(
+    ExampleId("migration-ansi-c-before"),
+    CauseFragment("recipe marker inside a protected shell region")
+)]
+#[case(
+    ExampleId("migration-backslash-marker-before"),
+    CauseFragment("escape sequence before a recipe marker")
 )]
 fn documented_before_manifest_is_rejected(
-    #[case] example_id: &str,
-    #[case] expected_cause: &str,
+    #[case] example: ExampleId,
+    #[case] expected: CauseFragment,
 ) -> Result<()> {
-    let example = documented_example(example_id)?;
-    let rejection = rejection_for(&example.body, example_id)?;
+    let rejection = rejection_for(&Manifest::documented(example)?, example)?;
     ensure!(
-        rejection.cause.contains(expected_cause),
-        "{example_id} should be rejected with '{expected_cause}', got '{}'",
+        rejection.cause.contains(expected.0),
+        "{} should be rejected with '{}', got '{}'",
+        example.0,
+        expected.0,
         rejection.cause
     );
     Ok(())
@@ -179,25 +221,32 @@ fn documented_before_manifest_is_rejected(
 
 /// Each schema message must be the text printed for the fault it documents.
 #[rstest]
-#[case::missing("migration-schema-missing-message", "")]
+#[case::missing(ExampleId("migration-schema-missing-message"), SchemaDeclaration(""))]
 #[case::noncanonical(
-    "migration-schema-noncanonical-message",
-    "netsuke_version: \"1.0.1\"\n"
+    ExampleId("migration-schema-noncanonical-message"),
+    SchemaDeclaration("netsuke_version: \"1.0.1\"\n")
 )]
-#[case::mismatch("migration-schema-mismatch-message", "netsuke_version: \"1.1.0\"\n")]
+#[case::mismatch(
+    ExampleId("migration-schema-mismatch-message"),
+    SchemaDeclaration("netsuke_version: \"1.1.0\"\n")
+)]
 fn schema_message_matches_the_binary(
-    #[case] example_id: &str,
-    #[case] declaration: &str,
+    #[case] message: ExampleId,
+    #[case] declaration: SchemaDeclaration,
 ) -> Result<()> {
-    let manifest = format!("{declaration}targets:\n  - name: hello\n    command: echo hello\n");
-    let rejection = rejection_for(&manifest, example_id)?;
-    let documented = documented_message(example_id)?;
+    let manifest = Manifest(format!(
+        "{}targets:\n  - name: hello\n    command: echo hello\n",
+        declaration.0
+    ));
+    let rejection = rejection_for(&manifest, message)?;
+    let documented = documented_message(message)?;
     ensure!(
         rejection.cause == documented,
-        "{example_id} drifted\ndocumented: {documented}\nactual: {}",
+        "{} drifted\ndocumented: {documented}\nactual: {}",
+        message.0,
         rejection.cause
     );
-    let help = documented_message("migration-schema-help-message")?;
+    let help = documented_message(ExampleId("migration-schema-help-message"))?;
     ensure!(
         rejection.help == help,
         "the schema help text drifted\ndocumented: {help}\nactual: {}",
@@ -212,35 +261,31 @@ fn schema_message_matches_the_binary(
 /// section describes introduced, so each message is tied to its cause.
 #[rstest]
 #[case::backslash(
-    "migration-backslash-marker-message",
-    "migration-path-markers-manifest",
-    "> {{ outs }}",
-    "> \\{{ outs }}"
+    ExampleId("migration-backslash-marker-message"),
+    ExampleId("migration-path-markers-manifest"),
+    Rewrite { from: "> {{ outs }}", to: "> \\{{ outs }}" }
 )]
 #[case::protected_region(
-    "migration-protected-region-message",
-    "migration-ansi-c-after",
-    "$'input: '{{ ins }}",
-    "$'input: {{ ins }}'"
+    ExampleId("migration-protected-region-message"),
+    ExampleId("migration-ansi-c-after"),
+    Rewrite { from: "$'input: '{{ ins }}", to: "$'input: {{ ins }}'" }
 )]
 #[case::escape_bearing(
-    "migration-ansi-c-escape-message",
-    "migration-ansi-c-after",
-    "$'input: '",
-    "$'input:\\t'"
+    ExampleId("migration-ansi-c-escape-message"),
+    ExampleId("migration-ansi-c-after"),
+    Rewrite { from: "$'input: '", to: "$'input:\\t'" }
 )]
 fn marker_message_matches_the_binary(
-    #[case] message_id: &str,
-    #[case] accepted_id: &str,
-    #[case] from: &str,
-    #[case] to: &str,
+    #[case] message: ExampleId,
+    #[case] accepted: ExampleId,
+    #[case] fault: Rewrite<'static>,
 ) -> Result<()> {
-    let manifest = rewritten_example(accepted_id, from, to)?;
-    let rejection = rejection_for(&manifest, message_id)?;
-    let documented = documented_message(message_id)?;
+    let rejection = rejection_for(&rewritten_example(accepted, fault)?, message)?;
+    let documented = documented_message(message)?;
     ensure!(
         rejection.cause == documented,
-        "{message_id} drifted\ndocumented: {documented}\nactual: {}",
+        "{} drifted\ndocumented: {documented}\nactual: {}",
+        message.0,
         rejection.cause
     );
     Ok(())
@@ -248,16 +293,18 @@ fn marker_message_matches_the_binary(
 
 /// Both one-line rewrites must clear the `)#` rejection they are offered for.
 #[rstest]
-#[case("migration-case-hash-quoted-fix")]
-#[case("migration-case-hash-escaped-fix")]
-fn case_hash_rewrite_clears_the_rejection(#[case] example_id: &str) -> Result<()> {
-    let rewrite = documented_example(example_id)?;
+#[case(ExampleId("migration-case-hash-quoted-fix"))]
+#[case(ExampleId("migration-case-hash-escaped-fix"))]
+fn case_hash_rewrite_clears_the_rejection(#[case] fix: ExampleId) -> Result<()> {
+    let Manifest(replacement) = Manifest::documented(fix)?;
     let manifest = rewritten_example(
-        "migration-case-hash-rejected",
-        "      echo \"$(case x in x) :;; esac)# trailing comment\"\n",
-        &rewrite.body,
+        ExampleId("migration-case-hash-rejected"),
+        Rewrite {
+            from: "      echo \"$(case x in x) :;; esac)# trailing comment\"\n",
+            to: &replacement,
+        },
     )?;
-    assert_accepted(&manifest, example_id)
+    assert_accepted(&manifest, fix)
 }
 
 /// Both spellings in the Windows recipe comparison must be valid recipes.
@@ -266,9 +313,9 @@ fn case_hash_rewrite_clears_the_rejection(#[case] example_id: &str) -> Result<()
 /// rewrite, so each is placed in a manifest of its own.
 #[test]
 fn windows_recipe_comparison_holds_two_valid_commands() -> Result<()> {
-    let example = documented_example("migration-windows-recipe-syntax")?;
-    let commands = example
-        .body
+    let comparison = ExampleId("migration-windows-recipe-syntax");
+    let Manifest(fragment) = Manifest::documented(comparison)?;
+    let commands = fragment
         .lines()
         .filter(|line| line.starts_with("command: "))
         .collect::<Vec<_>>();
@@ -277,10 +324,10 @@ fn windows_recipe_comparison_holds_two_valid_commands() -> Result<()> {
         "the comparison should hold a before and an after command, found {commands:?}"
     );
     for command in commands {
-        let manifest = format!(
+        let manifest = Manifest(format!(
             "netsuke_version: \"1.0.0\"\ntargets:\n  - name: out.txt\n    sources: input.txt\n    {command}\n"
-        );
-        assert_accepted(&manifest, command)?;
+        ));
+        assert_accepted(&manifest, comparison)?;
     }
     Ok(())
 }
