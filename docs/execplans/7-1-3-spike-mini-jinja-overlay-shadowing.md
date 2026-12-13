@@ -483,9 +483,16 @@ a failure; record infrastructure faults separately from semantic failures.
   branch was rebased onto `origin/main` at `054ab2557` (D24), its 32 commits
   replayed 1:1, the three documentation conflicts resolved by keeping main's
   ADR-0092 material alongside this branch's ADR-0090 material, and the full
-  gate set rerun on the rebased tree. `Status` is `COMPLETE`: both recorded
-  deviations are approved and the final scope, 30 files and 6,089 net lines, is
-  inside the authorized ceiling.
+  gate set rerun on the rebased tree. The rebase exposed one expectation that
+  main's ADR-0092 remedy hint rewrote;
+  `a_later_import_is_reached_through_the_global` now accepts either that
+  wording or the engine's original text for the same `InvalidOperation` kind,
+  and the full suite passes. Final gate results on `0c3390459`:
+  `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.47%),
+  `make test` (8017 nextest tests passed, 16 skipped, plus doctests),
+  `make proptest`, `make markdownlint`, and `make nixie`. `Status` is
+  `COMPLETE`: both recorded deviations are approved and the final scope, 30
+  files and 6,089 net lines, is inside the authorized ceiling.
 
 ## Surprises & discoveries
 
