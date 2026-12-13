@@ -457,6 +457,14 @@ same upstream text with its own links rewritten.
   the repair commit. The scan loop delegates each line to `_scan_index`,
   `_scan_fenced`, and `_scan_prose`, and laziness splits into `_reaches_item`
   and `_continues_paragraph`. Every candidate gate passes with 405 tests.
+- [x] (2026-12-13 08:07Z) A second formal round (review 6318339567's sibling
+  comments) raised six findings. Confirmed against markdown-it-py 4.2.0 and
+  repaired: ordered markers compare their numeric start so `01.` interrupts;
+  the comment lookahead applies the same numeric rule; it tests the paragraph
+  break before accepting a closer, so a heading closer is prose again; a line
+  leaving a quoted comment is redispatched through comment detection; heading
+  anchors drop inline comments while keeping inline code; the six scenarios and
+  an anchor case are regressions. All gates pass with 417 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

@@ -67,6 +67,14 @@ BOUNDARY_CASES = (
         2,
         ["developers-guide.md"],
     ),
+    ("paragraph\n01. ~~~\n    [x](mystery.md)\n", None, []),
+    ("prefix <!-- [x](mystery.md)\n2. continuation\n-->\n", None, []),
+    (
+        "text <!-- open\n# [guide](developers-guide.md) -->\n",
+        1,
+        ["developers-guide.md"],
+    ),
+    ("> <!--\n<!--\n[x](mystery.md)\n-->\n", None, []),
 )
 
 

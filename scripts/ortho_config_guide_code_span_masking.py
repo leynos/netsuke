@@ -179,6 +179,20 @@ PARAGRAPH_BREAK_PATTERN = re.compile(
 )
 
 
+def _interrupts_paragraph(content: str) -> bool:
+    """Return whether the content ends the paragraph without a blank line."""
+    breaker = PARAGRAPH_BREAK_PATTERN.match(content)
+    if breaker is None:
+        return False
+    return not _ordered_continuation(content)
+
+
+def _ordered_continuation(content: str) -> bool:
+    """Return whether an ordered marker cannot interrupt a paragraph."""
+    marker = re.match(r"^ {0,3}([0-9]{1,9})[.)][ \t]", content)
+    return marker is not None and int(marker.group(1)) != 1
+
+
 def inline_comment_closer_ahead(lines: list[str], index: int) -> bool:
     """Return whether an inline closer appears before the paragraph ends.
 
@@ -191,15 +205,15 @@ def inline_comment_closer_ahead(lines: list[str], index: int) -> bool:
         Whether a ``-->`` closer appears in the same paragraph.
     """
     for line in lines[index + 1 :]:
-        if "-->" in line:
-            return True
         content = split_quote(line)[1]
         if not content.strip():
             return False
         if fence_opener(content) is not None:
             return False
-        if PARAGRAPH_BREAK_PATTERN.match(content) is not None:
+        if _interrupts_paragraph(content):
             return False
+        if "-->" in line:
+            return True
     return False
 
 

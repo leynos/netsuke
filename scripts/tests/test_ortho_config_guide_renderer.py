@@ -161,6 +161,21 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("developers-guide.md",),
     ),
     (
+        "ordered-leading-zero",
+        "paragraph\n01. ~~~\n    [x](mystery.md)\n",
+        (),
+    ),
+    (
+        "closer-on-heading",
+        "text <!-- open\n# [guide](developers-guide.md) -->\n",
+        ("developers-guide.md",),
+    ),
+    (
+        "quote-exit-new-comment",
+        "> <!--\n<!--\n[x](mystery.md)\n-->\n",
+        (),
+    ),
+    (
         "outer-heading-nested-list-known",
         (
             "- outer\n  - middle\n    - inner\n    # heading\n\n      ~~~\n"

@@ -56,7 +56,10 @@ def marker_interrupts(
     """Return whether a list marker begins a new block."""
     if depth > current_depth:
         return True
-    if marker.group("bullet") is not None or marker.group("number") == "1":
+    if marker.group("bullet") is not None:
+        return True
+    number = marker.group("number")
+    if number is not None and int(number) == 1:
         return True
     return current_kind in {None, "leaf", "list"}
 

@@ -317,8 +317,7 @@ def _comment_line(scan: _Scan, line: str) -> bool:
         scan.masked[scan.state.index] = " " * len(line)
         return True
     if split_quote(line)[0] < scan.state.comment_depth:
-        scan.state.in_comment = False
-        return _scan_line(scan, line)
+        return _leave_comment(scan, line)
     _masked_line, still_open = mask_comment_line(line, in_comment=True)
     scan.masked[scan.state.index] = " " * len(line)
     _reset_scan(scan)
@@ -326,14 +325,17 @@ def _comment_line(scan: _Scan, line: str) -> bool:
     return True
 
 
-def _inside_fence(scan: _Scan, line: str) -> bool:
-    """Advance an open fence; return whether the line belongs to it."""
-    before = scan.state.open_fence
-    _scan_line(scan, line)
-    if scan.state.open_fence is not None or before is None:
-        return True
-    opened, _is_code = fence_step(split_quote(line, before[0])[1], before[2])
-    return opened is None
+def _leave_comment(scan: _Scan, line: str) -> bool:
+    """Rescan a line that left its quoting comment container."""
+    scan.state.in_comment = False
+    masked_line, open_comment, inline = mask_inline_comments(line, closer_ahead=True)
+    scan.masked[scan.state.index] = masked_line
+    is_code = _scan_line(scan, masked_line)
+    if open_comment and scan.state.open_fence is None:
+        scan.state.in_comment = True
+        scan.state.comment_inline = inline
+        scan.state.comment_depth = split_quote(line)[0]
+    return is_code
 
 
 def scan_lines(lines: list[str]) -> tuple[list[str], list[bool]]:
@@ -367,14 +369,16 @@ def _scan_index(scan: _Scan, lines: list[str], index: int) -> bool:
 
 def _scan_fenced(scan: _Scan, lines: list[str], index: int, line: str) -> bool:
     """Scan a line while a fence is open, rescanning a departing line."""
-    if _inside_fence(scan, line):
-        return True
+    before = scan.state.open_fence
     masked_line, _open, _inline = mask_inline_comments(
         line, closer_ahead=inline_comment_closer_ahead(lines, index)
     )
     scan.masked[index] = masked_line
     _scan_line(scan, line)
-    return False
+    if scan.state.open_fence is not None or before is None:
+        return True
+    opened, _is_code = fence_step(split_quote(line, before[0])[1], before[2])
+    return opened is None
 
 
 def _scan_prose(scan: _Scan, lines: list[str], index: int, line: str) -> bool:

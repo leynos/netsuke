@@ -367,8 +367,9 @@ def test_link_scanner_handles_code_spans(text: str, expected: list[str]) -> None
     [
         ("> ~~~\n> # [dev](developers-guide.md)\n> ~~~\n", set()),
         ("# Real\n\n```\n# Fake\n```\n\n## Also real\n", {"real", "also-real"}),
+        ("# Real <!-- note -->\n", {"real"}),
     ],
-    ids=["quoted-fence", "fenced-code"],
+    ids=["quoted-fence", "fenced-code", "inline-comment-heading"],
 )
 def test_anchor_collector_ignores_fenced_code(text: str, expected: set[str]) -> None:
     """Headings inside fenced code, quoted or not, are not anchors."""
