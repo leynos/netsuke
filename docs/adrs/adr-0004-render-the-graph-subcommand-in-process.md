@@ -108,6 +108,28 @@ Specifically:
   because the 3 MB per-artefact WASM blob exceeds the 5 MB realistic- project
   HTML ceiling on large graphs.
 
+## Amendment: bound projection and publication (2026-12-09)
+
+The in-process decision is unchanged. Issue #981 established that the
+projection must also bound the work a compact manifest can request.
+
+- The `graph` command now projects through a crate-internal borrowed
+  `CommandGraphView` in
+  [`src/graph_view/command.rs`](../../src/graph_view/command.rs), which
+  measures the dependency/output cross product before allocating. The public
+  `GraphView::from_build_graph` constructor, its `NodeView` field types, the
+  `GraphRenderer` trait, and `GraphArgs` stay source compatible; the owned
+  constructor and direct rendering API do not apply the command ceilings.
+- The fixed command ceilings are 100,000 expanded dependency-to-output edges,
+  200,000 node and default-target references, and 32 MiB of modelled edge and
+  node text. Rendered DOT and HTML artefacts are capped at 16 MiB and the
+  serialized JSON envelope at 32 MiB. The limits are inclusive and fixed, with
+  no configuration key.
+- `BoundedBuffer` enforces each artefact ceiling at the write boundary, and the
+  `<noscript>` DOT is streamed through an HTML-escaping adapter so the page
+  never holds a second complete copy. Refusals leave the requested destination
+  absent or unchanged and emit no success payload.
+
 ## Implementation references
 
 - Execplan:

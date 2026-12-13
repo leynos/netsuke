@@ -44,6 +44,16 @@ diagnostic, not a build setting: the tree itself is Polonius-only.
 
 There are currently no tagged Polonius-dependent sites.
 
+## Borrowed command projection
+
+The `graph` command's crate-internal `CommandGraphView`
+([`src/graph_view/command.rs`](../src/graph_view/command.rs)) borrows output
+and dependency paths plus action metadata from the `BuildGraph`, and keys its
+sorted node and edge collections by reference. It is an ordinary borrow-based
+API compiled only under the pinned Polonius toolchain: it carries no
+`POLONIUS(...)` tag and makes no NLL-comparison claim. The owned public
+projection still allocates owned copies for library callers.
+
 ## Evolutions that compile under both checkers
 
 These came out of the design-pressure scan. Each compiles under plain NLL as

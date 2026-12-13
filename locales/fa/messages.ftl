@@ -503,6 +503,7 @@ graph.html.outline.no_inputs = بدون ورودی
 graph.html.noscript.notice = ‏JavaScript از کار افتاده است. طرح متنی بالا همان گراف کامل است؛ کد DOT در پی می‌آید.
 graph.projection.edge_budget_exceeded = طرح‌ریزی گراف به { $required } یال وابستگی به خروجی نیاز دارد، اما حد { $limit } است.
 graph.projection.byte_budget_exceeded = طرح‌ریزی گراف به حدود { $required } بایت نیاز دارد، اما حد { $limit } است.
+graph.projection.reference_budget_exceeded = طرح‌ریزی گراف به { $required } ارجاع گره یا هدف پیش‌فرض نیاز دارد، اما حد { $limit } است.
 graph.render.budget_exceeded = مصنوع گراف رندرشده از حد { $limit } بایت فراتر می‌رود.
 
 # پیشوندهای معنایی برای خروجی دسترس‌پذیر.

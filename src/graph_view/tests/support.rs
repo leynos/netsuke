@@ -30,10 +30,9 @@ pub(super) fn p(s: &str) -> Utf8PathBuf {
     Utf8PathBuf::from(s)
 }
 
-/// Project `graph` under the production ceilings, failing the test on refusal.
+/// Project `graph` through the owned library constructor.
 pub(super) fn project(graph: &BuildGraph) -> GraphView {
-    GraphView::try_from_build_graph(graph)
-        .expect("test graph must fit the production projection ceilings")
+    GraphView::from_build_graph(graph)
 }
 
 pub(super) fn render_dot(view: &GraphView) -> Result<String> {

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use camino::Utf8Path;
 
-use crate::graph_view::{EdgeView, GraphView};
+use super::super::view::RenderGraph;
 
 /// Horizontal spacing between depth columns, in pixels.
 pub(super) const COL_WIDTH: i32 = 240;
@@ -35,16 +35,20 @@ pub(super) struct Position {
 }
 
 /// Compute positions for every node, laid out left-to-right by depth.
-pub(super) fn layout_positions(view: &GraphView) -> BTreeMap<&Utf8Path, Position> {
-    let predecessors: BTreeMap<&Utf8Path, Vec<&Utf8Path>> = collect_predecessors(&view.edges);
+pub(super) fn layout_positions(view: &dyn RenderGraph) -> BTreeMap<&Utf8Path, Position> {
+    let predecessors: BTreeMap<&Utf8Path, Vec<&Utf8Path>> = collect_predecessors(view);
     let mut depths: BTreeMap<&Utf8Path, i32> = BTreeMap::new();
-    for node in &view.nodes {
-        compute_depth(node.path.as_path(), &predecessors, &mut depths);
+    for index in 0..view.node_count() {
+        if let Some(node) = view.node(index) {
+            compute_depth(node.path, &predecessors, &mut depths);
+        }
     }
     let mut by_depth: BTreeMap<i32, Vec<&Utf8Path>> = BTreeMap::new();
-    for node in &view.nodes {
-        let depth = *depths.get(node.path.as_path()).unwrap_or(&0);
-        by_depth.entry(depth).or_default().push(node.path.as_path());
+    for index in 0..view.node_count() {
+        if let Some(node) = view.node(index) {
+            let depth = *depths.get(node.path).unwrap_or(&0);
+            by_depth.entry(depth).or_default().push(node.path);
+        }
     }
     let mut positions = BTreeMap::new();
     for (depth, paths) in &by_depth {
@@ -63,13 +67,12 @@ pub(super) fn layout_positions(view: &GraphView) -> BTreeMap<&Utf8Path, Position
 }
 
 /// Group every edge destination with its direct source nodes.
-pub(super) fn collect_predecessors(edges: &[EdgeView]) -> BTreeMap<&Utf8Path, Vec<&Utf8Path>> {
+pub(super) fn collect_predecessors(view: &dyn RenderGraph) -> BTreeMap<&Utf8Path, Vec<&Utf8Path>> {
     let mut preds: BTreeMap<&Utf8Path, Vec<&Utf8Path>> = BTreeMap::new();
-    for edge in edges {
-        preds
-            .entry(edge.to.as_path())
-            .or_default()
-            .push(edge.from.as_path());
+    for index in 0..view.edge_count() {
+        if let Some(edge) = view.edge(index) {
+            preds.entry(edge.to).or_default().push(edge.from);
+        }
     }
     preds
 }

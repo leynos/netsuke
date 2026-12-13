@@ -507,6 +507,7 @@ graph.html.outline.no_inputs = Немає вхідних даних
 graph.html.noscript.notice = JavaScript вимкнено. Текстова структура вище містить увесь граф; нижче наведено вихідний код DOT.
 graph.projection.edge_budget_exceeded = Для проєкції графа потрібна кількість ребер залежність-вихід, що дорівнює { $required }, але межа — { $limit }.
 graph.projection.byte_budget_exceeded = Для проєкції графа потрібна кількість байтів, що приблизно дорівнює { $required }, але межа — { $limit }.
+graph.projection.reference_budget_exceeded = Для проєкції графа потрібна кількість посилань на вузли або цілі за замовчуванням, що дорівнює { $required }, але межа — { $limit }.
 graph.render.budget_exceeded = Відрендерений артефакт графа перевищує встановлену межу в байтах, що становить { $limit }.
 
 # Семантичні префікси доступного виводу.

@@ -26,6 +26,7 @@ use std::io::Write;
 use crate::localization::{self, keys};
 
 use super::super::GraphView;
+use super::view::RenderGraph;
 use super::{GraphRenderError, GraphRenderer};
 
 use escape::{escape_attr, escape_text};
@@ -64,14 +65,29 @@ impl HtmlRenderer {
 
 impl GraphRenderer for HtmlRenderer {
     fn render(&self, view: &GraphView, sink: &mut dyn Write) -> Result<(), GraphRenderError> {
+        self.render_graph(view, sink)
+    }
+}
+
+impl HtmlRenderer {
+    /// Render any read-only projection as the self-contained HTML page.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GraphRenderError`] when writing to `sink` fails.
+    pub(crate) fn render_graph(
+        &self,
+        view: &dyn RenderGraph,
+        sink: &mut dyn Write,
+    ) -> Result<(), GraphRenderError> {
         let positions = layout_positions(view);
         let title = localized(keys::GRAPH_HTML_TITLE);
         let heading = localized(keys::GRAPH_HTML_HEADING);
         let description = format!(
             "{} ({}, {})",
             localized(keys::GRAPH_HTML_DESCRIPTION),
-            view.nodes.len(),
-            view.edges.len()
+            view.node_count(),
+            view.edge_count()
         );
         let outline_summary = localized(keys::GRAPH_HTML_OUTLINE_SUMMARY);
         let noscript_notice = localized(keys::GRAPH_HTML_NOSCRIPT_NOTICE);

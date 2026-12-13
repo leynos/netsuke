@@ -1,7 +1,7 @@
 //! Dispatch and artefact-writing for the `graph` subcommand.
 //!
 //! The runner builds the in-process [`BuildGraph`], projects it through
-//! [`GraphView`], and hands the deterministic projection to one of two
+//! [`CommandGraphView`], and hands the deterministic projection to one of two
 //! adapters: [`DotRenderer`] by default, [`HtmlRenderer`] when `--html` is
 //! set. The rendered artefact is then written via the shared
 //! [`super::process`] sinks, honouring the `-` stdout sentinel and
@@ -15,10 +15,10 @@ use tracing::{info, warn};
 
 use crate::cli::{Cli, GraphArgs};
 use crate::graph_view::budget::{DEFAULT_MAX_JSON_RESULT_BYTES, DEFAULT_MAX_RENDERED_BYTES};
-use crate::graph_view::render::{ArtifactBudgetError, BoundedBuffer, GraphRenderer};
-use crate::graph_view::render_dot::DotRenderer;
+use crate::graph_view::render::dot::render_dot;
+use crate::graph_view::render::{ArtifactBudgetError, BoundedBuffer};
 use crate::graph_view::render_html::HtmlRenderer;
-use crate::graph_view::{GraphView, GraphViewError};
+use crate::graph_view::{CommandGraphView, GraphViewError};
 use crate::localization::{self, keys};
 use crate::result_json;
 use crate::status::{LocalizationKey, PipelineStage, report_pipeline_stage};
@@ -33,9 +33,9 @@ use super::{
 /// Render the build graph in-process and write the selected artefact.
 ///
 /// Loads and validates the manifest, projects it through the bounded
-/// [`GraphView`] projection, renders DOT or HTML per the `--html` flag under
-/// the artefact byte ceiling, and reports the rendering stage. The `--json`
-/// envelope is buffered under its own ceiling before publication.
+/// [`CommandGraphView`] projection, renders DOT or HTML per the `--html` flag
+/// under the artefact byte ceiling, and reports the rendering stage. The
+/// `--json` envelope is buffered under its own ceiling before publication.
 ///
 /// # Errors
 ///
@@ -61,7 +61,7 @@ pub(super) fn handle_graph(
     let manifest = load_manifest_with_stage_reporting(&manifest_path, &inputs, reporter)?;
     report_pipeline_stage(reporter, PipelineStage::IrGenerationValidation, None);
     let graph = build_generation::build_graph(&manifest, &inputs.budget_limits)?;
-    let view = match GraphView::try_from_build_graph(&graph) {
+    let view = match CommandGraphView::try_from_build_graph(&graph) {
         Ok(view) => view,
         Err(error) => {
             log_projection_refusal(&error);
@@ -94,7 +94,7 @@ pub(super) fn handle_graph(
 #[derive(Clone, Copy)]
 struct ArtefactRequest<'a> {
     /// Projection to render.
-    view: &'a GraphView,
+    view: &'a CommandGraphView<'a>,
     /// Select HTML instead of DOT.
     html: bool,
     /// Page language for the HTML renderer.
@@ -121,9 +121,9 @@ fn render_artefact(request: ArtefactRequest<'_>) -> Result<String> {
     } = request;
     let mut buffer = BoundedBuffer::new(limit);
     let render_result = if html {
-        HtmlRenderer::new(locale).render(view, &mut buffer)
+        HtmlRenderer::new(locale).render_graph(view, &mut buffer)
     } else {
-        DotRenderer::new().render(view, &mut buffer)
+        render_dot(view, &mut buffer)
     };
     let rendered = match buffer.into_string() {
         Ok(rendered) => rendered,
@@ -191,7 +191,7 @@ fn publish_graph_artefact(
 /// Emit one bounded diagnostic when a projection budget refuses a graph.
 fn log_projection_refusal(error: &GraphViewError) {
     match error {
-        GraphViewError::EdgeBudgetExceeded {
+        GraphViewError::TooManyEdges {
             required, limit, ..
         } => warn!(
             target: "netsuke::graph",
@@ -200,7 +200,16 @@ fn log_projection_refusal(error: &GraphViewError) {
             limit = *limit,
             "Graph projection exceeded its edge budget"
         ),
-        GraphViewError::ByteBudgetExceeded {
+        GraphViewError::ReferenceOverflow {
+            required, limit, ..
+        } => warn!(
+            target: "netsuke::graph",
+            reason = "projection_reference_budget",
+            required = *required,
+            limit = *limit,
+            "Graph projection exceeded its reference budget"
+        ),
+        GraphViewError::ProjectionTooLarge {
             required, limit, ..
         } => warn!(
             target: "netsuke::graph",

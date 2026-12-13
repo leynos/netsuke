@@ -11,8 +11,9 @@ use std::io::Write;
 use camino::Utf8Path;
 
 use crate::graph_view::render::GraphRenderError;
-use crate::graph_view::{EdgeClass, EdgeView, GraphView, NodeKind, NodeView};
+use crate::graph_view::{EdgeClass, NodeKind};
 
+use super::super::view::{RenderEdge, RenderGraph, RenderNode};
 use super::escape::{escape_attr, escape_text};
 use super::layout::{MARGIN, NODE_HEIGHT, NODE_HEIGHT_HALF, NODE_WIDTH, Position};
 
@@ -32,7 +33,7 @@ pub(super) struct SvgHeader<'a> {
 /// Returns a [`GraphRenderError`] when writing to `sink` fails.
 pub(super) fn write_svg(
     sink: &mut dyn Write,
-    view: &GraphView,
+    view: &dyn RenderGraph,
     positions: &BTreeMap<&Utf8Path, Position>,
     header: SvgHeader<'_>,
 ) -> Result<(), GraphRenderError> {
@@ -53,11 +54,15 @@ pub(super) fn write_svg(
         "    <desc id=\"svg-desc\">{}</desc>",
         escape_text(description)
     )?;
-    for edge in &view.edges {
-        write_svg_edge(sink, edge, positions)?;
+    for index in 0..view.edge_count() {
+        if let Some(edge) = view.edge(index) {
+            write_svg_edge(sink, edge, positions)?;
+        }
     }
-    for node in &view.nodes {
-        write_svg_node(sink, node, positions)?;
+    for index in 0..view.node_count() {
+        if let Some(node) = view.node(index) {
+            write_svg_node(sink, node, positions)?;
+        }
     }
     writeln!(sink, "  </svg>")?;
     Ok(())
@@ -85,16 +90,13 @@ fn canvas_extent(positions: &BTreeMap<&Utf8Path, Position>) -> (i32, i32) {
 /// Returns a [`GraphRenderError`] when writing to `sink` fails.
 fn write_svg_node(
     sink: &mut dyn Write,
-    node: &NodeView,
+    node: RenderNode<'_>,
     positions: &BTreeMap<&Utf8Path, Position>,
 ) -> Result<(), GraphRenderError> {
-    let pos = positions
-        .get(node.path.as_path())
-        .copied()
-        .unwrap_or(Position {
-            x: MARGIN,
-            y: MARGIN,
-        });
+    let pos = positions.get(node.path).copied().unwrap_or(Position {
+        x: MARGIN,
+        y: MARGIN,
+    });
     let class = match node.kind {
         NodeKind::Source => "node source",
         // A phony target has no on-disk artefact, so the phony style takes
@@ -127,7 +129,7 @@ fn write_svg_node(
         "      <text x=\"{text_x}\" y=\"{text_y}\">{}</text>",
         escape_text(label)
     )?;
-    if let Some(desc) = node.description.as_deref().filter(|d| !d.is_empty()) {
+    if let Some(desc) = node.description.filter(|d| !d.is_empty()) {
         let desc_y = pos.y + 34;
         writeln!(
             sink,
@@ -146,13 +148,13 @@ fn write_svg_node(
 /// Returns a [`GraphRenderError`] when writing to `sink` fails.
 fn write_svg_edge(
     sink: &mut dyn Write,
-    edge: &EdgeView,
+    edge: RenderEdge<'_>,
     positions: &BTreeMap<&Utf8Path, Position>,
 ) -> Result<(), GraphRenderError> {
-    let Some(&from) = positions.get(edge.from.as_path()) else {
+    let Some(&from) = positions.get(edge.from) else {
         return Ok(());
     };
-    let Some(&to) = positions.get(edge.to.as_path()) else {
+    let Some(&to) = positions.get(edge.to) else {
         return Ok(());
     };
     let x1 = from.x + NODE_WIDTH;

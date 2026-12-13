@@ -500,6 +500,7 @@ graph.html.outline.no_inputs = 沒有輸入
 graph.html.noscript.notice = JavaScript 已停用。上方的文字大綱即完整的圖；其後為 DOT 原始碼。
 graph.projection.edge_budget_exceeded = 圖投影需要 { $required } 條相依至輸出的邊，但上限是 { $limit }。
 graph.projection.byte_budget_exceeded = 圖投影需要約 { $required } 位元組，但上限是 { $limit }。
+graph.projection.reference_budget_exceeded = 圖投影需要 { $required } 個節點或預設目標參照，但上限是 { $limit }。
 graph.render.budget_exceeded = 算繪後的圖產物超過 { $limit } 位元組的上限。
 
 # 無障礙輸出的語意前置詞。

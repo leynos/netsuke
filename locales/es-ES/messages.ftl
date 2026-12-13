@@ -503,6 +503,7 @@ graph.html.outline.no_inputs = Sin entradas
 graph.html.noscript.notice = JavaScript está desactivado. El esquema textual anterior contiene el grafo completo; el código DOT figura a continuación.
 graph.projection.edge_budget_exceeded = La proyección del grafo necesita { $required } aristas de dependencia a salida, pero el límite es { $limit }.
 graph.projection.byte_budget_exceeded = La proyección del grafo necesita unos { $required } bytes, pero el límite es { $limit }.
+graph.projection.reference_budget_exceeded = La proyección del grafo necesita { $required } referencias de nodo o de destino predeterminado, pero el límite es { $limit }.
 graph.render.budget_exceeded = El artefacto de grafo renderizado supera el límite de { $limit } bytes.
 
 # Prefijos semánticos para salida accesible.

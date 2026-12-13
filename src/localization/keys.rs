@@ -375,6 +375,7 @@ define_keys! {
     GRAPH_HTML_OUTLINE_NO_INPUTS => "graph.html.outline.no_inputs",
     GRAPH_HTML_NOSCRIPT_NOTICE => "graph.html.noscript.notice",
     GRAPH_PROJECTION_EDGE_BUDGET_EXCEEDED => "graph.projection.edge_budget_exceeded",
+    GRAPH_PROJECTION_REFERENCE_BUDGET_EXCEEDED => "graph.projection.reference_budget_exceeded",
     GRAPH_PROJECTION_BYTE_BUDGET_EXCEEDED => "graph.projection.byte_budget_exceeded",
     GRAPH_RENDER_BUDGET_EXCEEDED => "graph.render.budget_exceeded",
     SEMANTIC_PREFIX_ERROR => "semantic.prefix.error",

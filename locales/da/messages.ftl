@@ -503,6 +503,7 @@ graph.html.outline.no_inputs = Ingen input
 graph.html.noscript.notice = JavaScript er slået fra. Tekstoversigten ovenfor er hele grafen; DOT-kildeteksten følger nedenfor.
 graph.projection.edge_budget_exceeded = Grafprojektionen kræver { $required } afhængighed-til-output-kanter, men grænsen er { $limit }.
 graph.projection.byte_budget_exceeded = Grafprojektionen kræver cirka { $required } byte, men grænsen er { $limit }.
+graph.projection.reference_budget_exceeded = Grafprojektionen kræver { $required } node- eller standardmålsreferencer, men grænsen er { $limit }.
 graph.render.budget_exceeded = Det renderede grafartefakt overskrider grænsen på { $limit } byte.
 
 # Semantiske præfikser til tilgængeligt output.

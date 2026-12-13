@@ -507,6 +507,7 @@ graph.html.outline.no_inputs = Gun chur-a-steach
 graph.html.noscript.notice = Tha JavaScript à comas. Is e an dealbh teacsa gu h-àrd an graf gu lèir; leanaidh tùs DOT air a shàilean.
 graph.projection.edge_budget_exceeded = Feumaidh ro-mheasadh a' ghrafa { $required } oirean eisimeileachd-gu-toradh, ach 's e a' chrìoch { $limit }.
 graph.projection.byte_budget_exceeded = Feumaidh ro-mheasadh a' ghrafa mu { $required } baidht, ach 's e a' chrìoch { $limit }.
+graph.projection.reference_budget_exceeded = Feumaidh ro-mheasadh a' ghrafa { $required } iomraidhean nòd no targaidean bunaiteach, ach 's e a' chrìoch { $limit }.
 graph.render.budget_exceeded = Tha artefact a' ghrafa air a thoirt a-mach nas motha na a' chrìoch de { $limit } baidht.
 
 # Ro-leasachain bhrìgheil airson an às-chuir so-ruigsinnich.

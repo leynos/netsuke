@@ -4264,14 +4264,16 @@ the targets listed in the `defaults` section of the manifest are built.
   self-contained, offline-safe HTML document with a server-rendered SVG, an
   accessible textual outline, and a `<noscript>` fallback. The renderer
   adapters consume a canonical [`GraphView`](../src/graph_view/mod.rs)
-  projection of [`BuildGraph`](../src/ir/graph/mod.rs); deterministic output is
+  projection of [`BuildGraph`](../src/ir/graph/mod.rs); the command uses the
+  crate-internal borrowed `CommandGraphView` over the same sorted contract,
+  while library callers keep the owned `GraphView`. Deterministic output is
   guaranteed because the projection sorts every collection at the IR boundary.
   Projection and publication are bounded: the dependency/output cross product
-  is measured before it is expanded and refused above fixed edge and byte
-  ceilings, and rendered DOT, HTML, and JSON artefacts are buffered under fixed
-  byte ceilings. The ceilings bound the expanded allocation rather than remove
-  it: a manifest below them may still materialize many edges, but never an
-  unbounded graph or artefact. Ninja is not invoked.
+  is measured before it is expanded and refused above fixed edge, reference,
+  and byte ceilings, and rendered DOT, HTML, and JSON artefacts are buffered
+  under fixed byte ceilings. The ceilings bound the expanded allocation rather
+  than remove it: a manifest below them may still materialize many edges, but
+  never an unbounded graph or artefact. Ninja is not invoked.
 
 - `netsuke generate`: This command performs the pipeline up to Ninja synthesis
   and writes the resulting Ninja file to stdout without invoking Ninja.

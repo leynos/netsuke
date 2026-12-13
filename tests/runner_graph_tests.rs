@@ -290,7 +290,7 @@ fn write_render_budget_manifest(
 ///
 /// The shared rule description fits the projection's modelled byte ceiling,
 /// but repeating it across 1,000 output nodes pushes the DOT artefact past the
-/// 64 MiB publication ceiling.
+/// 16 MiB publication ceiling.
 #[rstest]
 #[case::stdout_text(&[])]
 #[case::json_document(&["--json"])]
@@ -321,7 +321,7 @@ fn graph_refuses_publication_above_the_render_budget(#[case] leading: &[&str]) -
     );
     let stderr = String::from_utf8_lossy(&output.stderr);
     ensure!(
-        stderr.contains("rendered graph artefact") && stderr.contains("67108864"),
+        stderr.contains("rendered graph artefact") && stderr.contains("16777216"),
         "the refusal should name the render ceiling: {stderr}"
     );
     Ok(())

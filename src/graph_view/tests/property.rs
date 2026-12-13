@@ -6,7 +6,7 @@ use std::io::Write as _;
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 
-use crate::graph_view::GraphView;
+use crate::graph_view::CommandGraphView;
 use crate::graph_view::budget::{GraphViewError, ProjectionLimits};
 use crate::graph_view::render::BoundedBuffer;
 use crate::ir::BuildGraph;
@@ -213,23 +213,25 @@ proptest! {
     ) {
         let graph = cross_product_graph(output_count, dependency_count);
         let pairs = output_count * dependency_count;
-        let admitted = GraphView::try_from_build_graph_with_limits(
+        let admitted = CommandGraphView::try_from_build_graph_with_limits(
             &graph,
             ProjectionLimits {
                 edges: pairs,
+                references: usize::MAX,
                 bytes: usize::MAX,
             },
         )
         .is_ok();
         let refused = matches!(
-            GraphView::try_from_build_graph_with_limits(
+            CommandGraphView::try_from_build_graph_with_limits(
                 &graph,
                 ProjectionLimits {
                     edges: pairs - 1,
+                    references: usize::MAX,
                     bytes: usize::MAX,
                 },
             ),
-            Err(GraphViewError::EdgeBudgetExceeded { required, limit, .. })
+            Err(GraphViewError::TooManyEdges { required, limit, .. })
                 if required == pairs && limit == pairs - 1
         );
         prop_assert!(admitted);

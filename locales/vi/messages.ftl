@@ -501,6 +501,7 @@ graph.html.outline.no_inputs = Không có đầu vào
 graph.html.noscript.notice = JavaScript đang tắt. Dàn ý văn bản ở trên chứa toàn bộ đồ thị; mã nguồn DOT nằm bên dưới.
 graph.projection.edge_budget_exceeded = Phép chiếu đồ thị cần { $required } cạnh phụ thuộc-đầu ra, nhưng giới hạn là { $limit }.
 graph.projection.byte_budget_exceeded = Phép chiếu đồ thị cần khoảng { $required } byte, nhưng giới hạn là { $limit }.
+graph.projection.reference_budget_exceeded = Phép chiếu đồ thị cần { $required } tham chiếu nút hoặc mục tiêu mặc định, nhưng giới hạn là { $limit }.
 graph.render.budget_exceeded = Tạo tác đồ thị đã kết xuất vượt quá giới hạn { $limit } byte.
 
 # Tiền tố ngữ nghĩa cho đầu ra dễ tiếp cận.

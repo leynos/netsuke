@@ -32,14 +32,17 @@ use crate::localization::{self, LocalizedMessage, keys};
 /// Fixed maximum number of expanded dependency-to-output edges.
 pub(crate) const DEFAULT_MAX_PROJECTED_EDGES: usize = 100_000;
 
+/// Fixed maximum node and default-target references in one projection.
+pub(crate) const DEFAULT_MAX_PROJECTION_REFERENCES: usize = 200_000;
+
 /// Fixed maximum modelled bytes of an expanded graph projection.
-pub(crate) const DEFAULT_MAX_PROJECTED_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const DEFAULT_MAX_PROJECTED_BYTES: usize = 32 * 1024 * 1024;
 
 /// Fixed maximum bytes of a rendered DOT or HTML artefact.
-pub(crate) const DEFAULT_MAX_RENDERED_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const DEFAULT_MAX_RENDERED_BYTES: usize = 16 * 1024 * 1024;
 
 /// Fixed maximum bytes of the JSON document that embeds a rendered artefact.
-pub(crate) const DEFAULT_MAX_JSON_RESULT_BYTES: usize = 128 * 1024 * 1024;
+pub(crate) const DEFAULT_MAX_JSON_RESULT_BYTES: usize = 32 * 1024 * 1024;
 
 /// Structural bytes charged for each projected edge beyond its path payload.
 const EDGE_MODEL_BYTES: usize = 64;
@@ -55,6 +58,8 @@ const NODE_MODEL_BYTES: usize = 64;
 pub(crate) struct ProjectionLimits {
     /// Maximum expanded dependency-to-output edges.
     pub(crate) edges: usize,
+    /// Maximum node and default-target references.
+    pub(crate) references: usize,
     /// Maximum modelled bytes.
     pub(crate) bytes: usize,
 }
@@ -64,6 +69,7 @@ impl Default for ProjectionLimits {
     fn default() -> Self {
         Self {
             edges: DEFAULT_MAX_PROJECTED_EDGES,
+            references: DEFAULT_MAX_PROJECTION_REFERENCES,
             bytes: DEFAULT_MAX_PROJECTED_BYTES,
         }
     }
@@ -74,6 +80,8 @@ impl Default for ProjectionLimits {
 pub(crate) struct ProjectionSize {
     /// Expanded dependency-to-output edges, before deduplication.
     edges: usize,
+    /// Node and default-target references, before deduplication.
+    references: usize,
     /// Modelled bytes of the expanded projection.
     bytes: usize,
 }
@@ -91,6 +99,7 @@ impl ProjectionSize {
         }
         for target in &graph.default_targets {
             size.add_node(target);
+            size.references = added(size.references, 1);
         }
         size
     }
@@ -102,6 +111,13 @@ impl ProjectionSize {
         self.edges
     }
 
+    /// Return the reference count this measurement recorded.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) const fn references(&self) -> usize {
+        self.references
+    }
+
     /// Return the modelled byte count this measurement recorded.
     #[cfg(test)]
     #[must_use]
@@ -109,13 +125,19 @@ impl ProjectionSize {
         self.bytes
     }
 
-    /// Refuse the measurement when either ceiling is exceeded.
+    /// Refuse the measurement when any ceiling is exceeded.
     ///
     /// A measurement equal to a ceiling is admitted: the limit is an inclusive
     /// allowance, and only the next unit is refused.
     pub(crate) fn check(self, limits: ProjectionLimits) -> Result<(), GraphViewError> {
         if self.edges > limits.edges {
             return Err(GraphViewError::edge_budget(self.edges, limits.edges));
+        }
+        if self.references > limits.references {
+            return Err(GraphViewError::reference_budget(
+                self.references,
+                limits.references,
+            ));
         }
         if self.bytes > limits.bytes {
             return Err(GraphViewError::byte_budget(self.bytes, limits.bytes));
@@ -132,6 +154,7 @@ impl ProjectionSize {
         );
         let pairs = multiplied(output_count, dependency_count);
         self.edges = added(self.edges, pairs);
+        self.references = added(self.references, added(output_count, dependency_count));
         self.charge(multiplied(pairs, EDGE_MODEL_BYTES));
 
         for dependency in dependency_paths(edge) {
@@ -197,7 +220,7 @@ const fn added(left: usize, right: usize) -> usize {
 pub enum GraphViewError {
     /// The expanded dependency-to-output cross product exceeds the edge ceiling.
     #[error("{message}")]
-    EdgeBudgetExceeded {
+    TooManyEdges {
         /// Localized diagnostic naming the ceiling and the required size.
         message: LocalizedMessage,
         /// Expanded edges the projection would materialize, or [`usize::MAX`]
@@ -206,9 +229,20 @@ pub enum GraphViewError {
         /// Edge ceiling that was exceeded.
         limit: usize,
     },
+    /// The node and default-target reference count exceeds its ceiling.
+    #[error("{message}")]
+    ReferenceOverflow {
+        /// Localized diagnostic naming the ceiling and the required size.
+        message: LocalizedMessage,
+        /// References the projection would register, or [`usize::MAX`] when the
+        /// count is unrepresentable.
+        required: usize,
+        /// Reference ceiling that was exceeded.
+        limit: usize,
+    },
     /// The modelled projection bytes exceed the byte ceiling.
     #[error("{message}")]
-    ByteBudgetExceeded {
+    ProjectionTooLarge {
         /// Localized diagnostic naming the ceiling and the required size.
         message: LocalizedMessage,
         /// Modelled bytes the projection requires, or [`usize::MAX`] when the
@@ -222,8 +256,19 @@ pub enum GraphViewError {
 impl GraphViewError {
     /// Build the localized refusal for an exceeded edge ceiling.
     fn edge_budget(required: usize, limit: usize) -> Self {
-        Self::EdgeBudgetExceeded {
+        Self::TooManyEdges {
             message: localization::message(keys::GRAPH_PROJECTION_EDGE_BUDGET_EXCEEDED)
+                .with_arg("required", required)
+                .with_arg("limit", limit),
+            required,
+            limit,
+        }
+    }
+
+    /// Build the localized refusal for an exceeded reference ceiling.
+    fn reference_budget(required: usize, limit: usize) -> Self {
+        Self::ReferenceOverflow {
+            message: localization::message(keys::GRAPH_PROJECTION_REFERENCE_BUDGET_EXCEEDED)
                 .with_arg("required", required)
                 .with_arg("limit", limit),
             required,
@@ -233,7 +278,7 @@ impl GraphViewError {
 
     /// Build the localized refusal for an exceeded byte ceiling.
     fn byte_budget(required: usize, limit: usize) -> Self {
-        Self::ByteBudgetExceeded {
+        Self::ProjectionTooLarge {
             message: localization::message(keys::GRAPH_PROJECTION_BYTE_BUDGET_EXCEEDED)
                 .with_arg("required", required)
                 .with_arg("limit", limit),

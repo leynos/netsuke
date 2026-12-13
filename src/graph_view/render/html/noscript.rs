@@ -3,10 +3,10 @@
 
 use std::io::Write;
 
-use crate::graph_view::GraphView;
-use crate::graph_view::render::{GraphRenderError, GraphRenderer};
-use crate::graph_view::render_dot::DotRenderer;
+use crate::graph_view::render::GraphRenderError;
 
+use super::super::dot::render_dot;
+use super::super::view::RenderGraph;
 use super::escape::{EscapeTextWriter, escape_text};
 
 /// Write the `<noscript>` block restating the graph as DOT source.
@@ -20,7 +20,7 @@ use super::escape::{EscapeTextWriter, escape_text};
 /// Returns an error when writing fails.
 pub(super) fn write_noscript(
     sink: &mut dyn Write,
-    view: &GraphView,
+    view: &dyn RenderGraph,
     notice: &str,
 ) -> Result<(), GraphRenderError> {
     writeln!(sink, "  <noscript>")?;
@@ -28,7 +28,7 @@ pub(super) fn write_noscript(
     writeln!(sink, "    <pre><code>")?;
     {
         let mut escaped = EscapeTextWriter::new(sink);
-        DotRenderer::new().render(view, &mut escaped)?;
+        render_dot(view, &mut escaped)?;
     }
     writeln!(sink, "</code></pre>")?;
     writeln!(sink, "  </noscript>")?;

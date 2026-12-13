@@ -512,6 +512,7 @@ graph.html.outline.no_inputs = Brak wejść
 graph.html.noscript.notice = JavaScript jest wyłączony. Powyższy zarys tekstowy zawiera cały graf; poniżej znajduje się źródło DOT.
 graph.projection.edge_budget_exceeded = Projekcja grafu wymaga { $required } krawędzi zależność-wyjście, ale limit wynosi { $limit }.
 graph.projection.byte_budget_exceeded = Projekcja grafu wymaga około { $required } bajtów, ale limit wynosi { $limit }.
+graph.projection.reference_budget_exceeded = Projekcja grafu wymaga { $required } odwołań do węzłów lub celów domyślnych, ale limit wynosi { $limit }.
 graph.render.budget_exceeded = Wyrenderowany artefakt grafu przekracza limit { $limit } bajtów.
 
 # Przedrostki semantyczne dostępnego wyjścia.

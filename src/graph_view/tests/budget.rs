@@ -5,18 +5,16 @@
 //! independent outputs crossed with `m` independent dependencies) as a named
 //! case against the real defaults.
 
-use std::sync::Arc;
-
 use anyhow::{Result, ensure};
 
-use crate::graph_view::GraphView;
+use crate::graph_view::CommandGraphView;
 use crate::graph_view::budget::{
     DEFAULT_MAX_PROJECTED_BYTES, DEFAULT_MAX_PROJECTED_EDGES, GraphViewError, ProjectionLimits,
     ProjectionSize,
 };
 use crate::ir::BuildGraph;
 
-use super::support::{EdgeFixture, add_edge, make_action, p};
+use super::support::{EdgeFixture, add_edge, make_action};
 
 /// Build one edge whose output and dependency lists multiply to `edges`.
 fn cross_product_graph(output_count: usize, dependency_count: usize) -> BuildGraph {
@@ -44,32 +42,31 @@ fn cross_product_graph(output_count: usize, dependency_count: usize) -> BuildGra
     graph
 }
 
-fn limits(edges: usize, bytes: usize) -> ProjectionLimits {
-    ProjectionLimits { edges, bytes }
+const fn limits(edges: usize, bytes: usize) -> ProjectionLimits {
+    ProjectionLimits {
+        edges,
+        references: usize::MAX,
+        bytes,
+    }
 }
 
 #[test]
 fn compact_cross_product_is_refused_at_the_default_edge_ceiling() {
     let graph = cross_product_graph(320, 640);
-    let error = GraphView::try_from_build_graph(&graph)
+    let error = CommandGraphView::try_from_build_graph(&graph)
         .expect_err("204800 expanded edges must exceed the default ceiling");
-    let (required, limit) = match error {
-        GraphViewError::EdgeBudgetExceeded {
-            required, limit, ..
-        } => (required, limit),
-        GraphViewError::ByteBudgetExceeded {
-            required, limit, ..
-        } => panic!(
-            "the refusal must name the edge budget, not the byte budget \
-             ({required} bytes > {limit})"
-        ),
+    let GraphViewError::TooManyEdges {
+        required, limit, ..
+    } = &error
+    else {
+        panic!("the refusal must name the edge budget: {error}");
     };
     assert_eq!(
-        required, 204_800,
+        *required, 204_800,
         "the refusal must report the expanded cross product"
     );
     assert_eq!(
-        limit, DEFAULT_MAX_PROJECTED_EDGES,
+        *limit, DEFAULT_MAX_PROJECTED_EDGES,
         "the refusal must report the fixed production ceiling"
     );
 }
@@ -77,7 +74,7 @@ fn compact_cross_product_is_refused_at_the_default_edge_ceiling() {
 #[test]
 fn projection_equal_to_the_edge_ceiling_is_admitted() -> Result<()> {
     let graph = cross_product_graph(10, 10);
-    let view = GraphView::try_from_build_graph_with_limits(&graph, limits(100, usize::MAX))?;
+    let view = CommandGraphView::try_from_build_graph_with_limits(&graph, limits(100, usize::MAX))?;
     ensure!(
         view.edges.len() == 100,
         "an exact-ceiling projection must materialize every edge: {}",
@@ -89,12 +86,12 @@ fn projection_equal_to_the_edge_ceiling_is_admitted() -> Result<()> {
 #[test]
 fn projection_one_edge_past_the_ceiling_is_refused() {
     let graph = cross_product_graph(10, 10);
-    let error = GraphView::try_from_build_graph_with_limits(&graph, limits(99, usize::MAX))
+    let error = CommandGraphView::try_from_build_graph_with_limits(&graph, limits(99, usize::MAX))
         .expect_err("one edge past the ceiling must be refused");
     assert!(
         matches!(
             &error,
-            GraphViewError::EdgeBudgetExceeded {
+            GraphViewError::TooManyEdges {
                 required: 100,
                 limit: 99,
                 ..
@@ -105,18 +102,58 @@ fn projection_one_edge_past_the_ceiling_is_refused() {
 }
 
 #[test]
-fn projection_equal_to_the_byte_ceiling_is_admitted_and_one_byte_short_is_refused() -> Result<()> {
+fn projection_equal_to_the_reference_ceiling_is_admitted_and_one_short_is_refused() {
+    let graph = cross_product_graph(10, 10);
+    assert_eq!(
+        ProjectionSize::measure(&graph).references(),
+        20,
+        "one edge with ten outputs and ten dependencies registers twenty references"
+    );
+    CommandGraphView::try_from_build_graph_with_limits(
+        &graph,
+        ProjectionLimits {
+            edges: 100,
+            references: 20,
+            bytes: usize::MAX,
+        },
+    )
+    .expect("the exact reference ceiling must be admitted");
+    let error = CommandGraphView::try_from_build_graph_with_limits(
+        &graph,
+        ProjectionLimits {
+            edges: 100,
+            references: 19,
+            bytes: usize::MAX,
+        },
+    )
+    .expect_err("one reference past the ceiling must be refused");
+    assert!(
+        matches!(
+            &error,
+            GraphViewError::ReferenceOverflow {
+                required: 20,
+                limit: 19,
+                ..
+            }
+        ),
+        "the refusal must name the required and admitted reference counts: {error}"
+    );
+}
+
+#[test]
+fn projection_equal_to_the_byte_ceiling_is_admitted_and_one_byte_short_is_refused() {
     let graph = cross_product_graph(4, 4);
     let exact = ProjectionSize::measure(&graph).bytes();
-    ensure!(exact > 0, "a non-empty graph must charge some bytes");
-    GraphView::try_from_build_graph_with_limits(&graph, limits(usize::MAX, exact))?;
-    let error = GraphView::try_from_build_graph_with_limits(&graph, limits(usize::MAX, exact - 1))
-        .expect_err("one modelled byte past the ceiling must be refused");
-    ensure!(
-        matches!(&error, GraphViewError::ByteBudgetExceeded { .. }),
+    assert!(exact > 0, "a non-empty graph must charge some bytes");
+    CommandGraphView::try_from_build_graph_with_limits(&graph, limits(usize::MAX, exact))
+        .expect("the exact byte ceiling must be admitted");
+    let error =
+        CommandGraphView::try_from_build_graph_with_limits(&graph, limits(usize::MAX, exact - 1))
+            .expect_err("one modelled byte past the ceiling must be refused");
+    assert!(
+        matches!(&error, GraphViewError::ProjectionTooLarge { .. }),
         "the refusal must name the byte budget: {error}"
     );
-    Ok(())
 }
 
 #[test]
@@ -137,7 +174,7 @@ fn repeated_dependencies_are_charged_before_deduplication() -> Result<()> {
         size.edges() == 4,
         "the model must charge the full cross product, not its deduplicated size"
     );
-    let view = GraphView::try_from_build_graph(&graph)?;
+    let view = CommandGraphView::try_from_build_graph(&graph)?;
     ensure!(
         view.edges.len() == 2,
         "the projection still deduplicates identical edges: {}",
@@ -147,7 +184,7 @@ fn repeated_dependencies_are_charged_before_deduplication() -> Result<()> {
 }
 
 #[test]
-fn target_metadata_is_shared_across_one_actions_outputs() -> Result<()> {
+fn target_metadata_is_shared_across_one_actions_outputs() {
     let mut graph = BuildGraph::default();
     graph.actions.insert(
         "a".into(),
@@ -161,24 +198,24 @@ fn target_metadata_is_shared_across_one_actions_outputs() -> Result<()> {
             ..EdgeFixture::default()
         },
     );
-    let view = GraphView::try_from_build_graph(&graph)?;
+    let view = CommandGraphView::try_from_build_graph(&graph)
+        .expect("the fixture graph must fit the projection ceilings");
     let first = view
         .nodes
         .iter()
-        .find(|node| node.path == p("out/a"))
-        .and_then(|node| node.description.as_ref())
+        .find(|node| node.path.as_str() == "out/a")
+        .and_then(|node| node.description)
         .expect("the first output must carry the action description");
     let second = view
         .nodes
         .iter()
-        .find(|node| node.path == p("out/b"))
-        .and_then(|node| node.description.as_ref())
+        .find(|node| node.path.as_str() == "out/b")
+        .and_then(|node| node.description)
         .expect("the second output must carry the action description");
-    ensure!(
-        Arc::ptr_eq(first, second),
-        "outputs of one action must share one description allocation"
+    assert!(
+        std::ptr::eq(first, second),
+        "outputs of one edge must share the same borrowed description"
     );
-    Ok(())
 }
 
 #[test]
@@ -193,7 +230,7 @@ fn unrepresentable_measurements_saturate_rather_than_wrap() {
     assert!(
         matches!(
             size.check(limits(usize::MAX, DEFAULT_MAX_PROJECTED_BYTES)),
-            Err(GraphViewError::ByteBudgetExceeded {
+            Err(GraphViewError::ProjectionTooLarge {
                 required: usize::MAX,
                 ..
             })

@@ -501,6 +501,7 @@ graph.html.outline.no_inputs = 入力なし
 graph.html.noscript.notice = JavaScript が無効です。上のテキスト概要がグラフ全体であり、続けて DOT のソースが表示されます。
 graph.projection.edge_budget_exceeded = グラフ投影には { $required } 本の依存関係から出力への辺が必要ですが、上限は { $limit } です。
 graph.projection.byte_budget_exceeded = グラフ投影には約 { $required } バイトが必要ですが、上限は { $limit } です。
+graph.projection.reference_budget_exceeded = グラフ投影には { $required } 個のノードまたは既定ターゲット参照が必要ですが、上限は { $limit } です。
 graph.render.budget_exceeded = レンダリングされたグラフ成果物は { $limit } バイトの上限を超えています。
 
 # アクセシブル出力の意味づけ接頭辞。

@@ -500,6 +500,7 @@ graph.html.outline.no_inputs = 无输入
 graph.html.noscript.notice = JavaScript 已禁用。上面的文本大纲即完整的图；其后是 DOT 源码。
 graph.projection.edge_budget_exceeded = 图投影需要 { $required } 条依赖到输出的边，但上限是 { $limit }。
 graph.projection.byte_budget_exceeded = 图投影需要大约 { $required } 字节，但上限是 { $limit }。
+graph.projection.reference_budget_exceeded = 图投影需要 { $required } 个节点或默认目标引用，但上限是 { $limit }。
 graph.render.budget_exceeded = 渲染后的图产物超过了 { $limit } 字节的上限。
 
 # 无障碍输出的语义前缀。

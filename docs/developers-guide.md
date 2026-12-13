@@ -1146,34 +1146,43 @@ the hexagonal port/adapter pattern:
   insertion order. The shuffled-insertion proptest in
   [`src/graph_view/tests/mod.rs`](../src/graph_view/tests/mod.rs) covers this
   invariant.
-- [`GraphView::try_from_build_graph`](../src/graph_view/mod.rs) measures the
-  full dependency/output cross product through
+- [`GraphView::from_build_graph`](../src/graph_view/mod.rs) is the infallible,
+  owned library projection. The `graph` command does not use it: it uses the
+  crate-internal borrowed `CommandGraphView` in
+  [`src/graph_view/command.rs`](../src/graph_view/command.rs), which measures
+  the full dependency/output cross product through
   [`src/graph_view/budget.rs`](../src/graph_view/budget.rs) before any edge or
-  node is allocated. The fixed ceilings are 100,000 expanded edges and 64 MiB
-  of modelled edge and node data; the byte value charges path payloads,
-  structural overhead, and metadata, and charges duplicate paths before
-  deduplication. Target action identifiers and descriptions are shared across
-  one edge's outputs with `Arc<str>`, so a large description is copied once per
-  edge rather than once per output. The stdlib resource-bounds module is
-  deliberately not reused because its cardinality and byte ceilings model
-  materializing template values rather than expanding a graph.
+  node is allocated. The fixed ceilings are 100,000 expanded edges, 200,000
+  node and default-target references, and 32 MiB of modelled edge and node
+  text; the byte model charges path payloads, structural overhead, and
+  metadata, and charges duplicate paths before deduplication. Borrowed
+  projection shares one action's identifier and description by reference across
+  all of that action's outputs, so the IR stores the text once instead of
+  copying it per edge. The stdlib resource-bounds module is deliberately not
+  reused because its cardinality and byte ceilings model materializing template
+  values rather than expanding a graph.
 - `BoundedBuffer` in
   [`src/graph_view/render/limit.rs`](../src/graph_view/render/limit.rs) retains
   at most a fixed byte ceiling while a renderer writes and refuses the write
-  that would cross it. `handle_graph` applies the 64 MiB artefact ceiling to
-  DOT and HTML and the 128 MiB ceiling to the JSON envelope, so publication is
+  that would cross it. `handle_graph` applies the 16 MiB artefact ceiling to
+  DOT and HTML and the 32 MiB ceiling to the JSON envelope, so publication is
   bounded even for a `GraphView` assembled outside the projection path. Peak
   publication memory is bounded by the rendered string, the encoded JSON
-  envelope, and the retained buffer together; the fixed caps keep that peak to
-  a few hundred MiB.
-- `NodePathRegistry` owns graph-path deduplication. Its borrowed `entry_ref`
-  lookup avoids cloning existing paths; conversion to `BTreeMap` at the
-  projection boundary restores deterministic ordering. This registry is
-  internal to graph projection and must not become a general application map.
-- [`GraphRenderer`](../src/graph_view/render/mod.rs) is the trait every renderer
-  adapter implements. The contract is intentionally minimal:
+  envelope, and the retained buffer together; the fixed caps keep that peak
+  within a small multiple of the artefact ceilings.
+- `NodePathRegistry` owns graph-path deduplication in the owned projection. Its
+  borrowed `entry_ref` lookup avoids cloning existing paths; conversion to
+  `BTreeMap` at the projection boundary restores deterministic ordering. The
+  borrowed command projection keys a `BTreeMap` and `BTreeSet` by path
+  reference directly. These structures are internal to graph projection and
+  must not become a general application map.
+- [`GraphRenderer`](../src/graph_view/render/mod.rs) is the trait every public
+  renderer adapter implements. The contract is intentionally minimal:
   `render(&self, view: &GraphView, sink: &mut dyn io::Write) -> Result<(), GraphRenderError>`.
-  Adapters consume `GraphView` only — they never touch `BuildGraph` directly.
+  Shared renderer logic consumes the crate-internal `RenderGraph` trait in
+  [`src/graph_view/render/view.rs`](../src/graph_view/render/view.rs), which
+  both projections implement over a common borrowed node and edge shape.
+  Adapters never touch `BuildGraph` directly.
 - [`DotRenderer`](../src/graph_view/render/dot.rs) emits Graphviz DOT.
 - [`HtmlRenderer`](../src/graph_view/render/html/mod.rs) emits a self-contained
   HTML page (server-rendered SVG, accessible textual outline, and a

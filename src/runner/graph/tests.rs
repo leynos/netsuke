@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 use rstest::rstest;
 use test_support::fs as test_fs;
 
@@ -16,17 +16,17 @@ use super::{
     render_json_result,
 };
 use crate::cli::{Cli, Commands, GraphArgs};
+use crate::graph_view::command::CommandNode;
 use crate::graph_view::render::ArtifactBudgetError;
-use crate::graph_view::{GraphView, NodeKind, NodeView};
+use crate::graph_view::{CommandGraphView, NodeKind};
 use crate::result_json;
 
 /// Return an empty view whose DOT document is a fixed small size.
-fn empty_view() -> GraphView {
-    GraphView {
+fn empty_view() -> CommandGraphView<'static> {
+    CommandGraphView {
         default_targets: Vec::new(),
         nodes: Vec::new(),
         edges: Vec::new(),
-        limit: None,
     }
 }
 
@@ -42,17 +42,16 @@ fn cli_for(directory: &Path) -> Result<Cli> {
 }
 
 /// Return a view whose path needs both DOT and HTML escaping.
-fn escaped_view() -> GraphView {
-    GraphView {
+fn escaped_view() -> CommandGraphView<'static> {
+    CommandGraphView {
         default_targets: Vec::new(),
-        nodes: vec![NodeView {
-            path: Utf8PathBuf::from("src/a<b>&c.c"),
+        nodes: vec![CommandNode {
+            path: Utf8Path::new("src/a<b>&c.c"),
             kind: NodeKind::Source,
             action_id: None,
             description: None,
         }],
         edges: Vec::new(),
-        limit: None,
     }
 }
 
