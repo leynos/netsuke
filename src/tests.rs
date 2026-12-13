@@ -371,12 +371,13 @@ fn the_startup_collection_path_collects_the_classification_warning() -> Result<(
 
     let writer = StartupWriter::buffering();
     crate::main_tracing::init_tracing(LevelFilter::WARN, writer.clone());
-    let targets =
-        netsuke::lint::rules::caching::directory_targets_with_budget_for_tests(&manifest, 1);
+    let (targets, report) =
+        netsuke::lint::rules::caching::directory_rule_report_with_budget_for_tests(&manifest, 1);
     ensure!(
         targets.is_empty(),
         "a scan-truncated pass should not classify the selecting target: {targets:?}"
     );
+    netsuke::lint::telemetry::emit(report);
 
     let recorded = String::from_utf8_lossy(&writer.buffered()).into_owned();
     for expected in [

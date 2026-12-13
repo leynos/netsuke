@@ -9,7 +9,9 @@ use crate::ast::{NetsukeManifest, StringOrList, Target};
 use crate::lint::document::Node;
 use crate::lint::registry::Registered;
 use crate::lint::resolve::{self, Provenance};
-use crate::lint::rule::{Category, FindingSink, ManifestContext, ManifestRule, RuleMeta, Stage};
+use crate::lint::rule::{
+    Category, FindingSink, ManifestContext, ManifestRule, RuleMeta, RuleReport, Stage,
+};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
 use classify::{BudgetExhausted, DirectoryRules, NoScanObserver};
@@ -109,19 +111,46 @@ impl ManifestRule for DirectoryDepNotOrderOnly {
     }
 
     fn check(&self, ctx: &ManifestContext<'_>, sink: &mut FindingSink<'_>) {
-        let directories = directory_targets(ctx.manifest);
-        let provenance = Provenance::new(ctx.document, ctx.manifest);
-        for (index, target) in ctx.manifest.targets.iter().enumerate() {
-            report_entries(
-                &Inspection {
-                    target,
-                    node: provenance.target(index),
-                    offending: &directories,
-                    kind: "directory",
-                },
-                sink,
-            );
-        }
+        report_directory_dependencies(ctx, sink, &directory_targets(ctx.manifest));
+    }
+
+    /// Run the classification and report an exhausted pass to the adapter.
+    ///
+    /// The rule never emits tracing itself; the engine passes the report to
+    /// `crate::lint::telemetry`, which owns the event vocabulary.
+    fn check_reporting(
+        &self,
+        ctx: &ManifestContext<'_>,
+        sink: &mut FindingSink<'_>,
+    ) -> Option<RuleReport> {
+        let classified = classify_directories(ctx.manifest);
+        let report = classified
+            .as_ref()
+            .err()
+            .map(|exhausted| RuleReport::ClassificationIncomplete(exhausted.outcome()));
+        let directories = classification_into_targets(ctx.manifest, classified);
+        report_directory_dependencies(ctx, sink, &directories);
+        report
+    }
+}
+
+/// Report every content-key entry of a target that names a directory.
+fn report_directory_dependencies(
+    ctx: &ManifestContext<'_>,
+    sink: &mut FindingSink<'_>,
+    directories: &[&str],
+) {
+    let provenance = Provenance::new(ctx.document, ctx.manifest);
+    for (index, target) in ctx.manifest.targets.iter().enumerate() {
+        report_entries(
+            &Inspection {
+                target,
+                node: provenance.target(index),
+                offending: directories,
+                kind: "directory",
+            },
+            sink,
+        );
     }
 }
 
@@ -172,40 +201,25 @@ fn phony_names(manifest: &NetsukeManifest) -> Vec<&str> {
 /// `mkdir` is the signal available. The named rules are classified once for
 /// the whole manifest, so every target reuses the same completed results.
 fn directory_targets(manifest: &NetsukeManifest) -> Vec<&str> {
-    let mut observer = NoScanObserver;
-    let classified = DirectoryRules::classify(&manifest.rules, &mut observer);
-    collect_directory_targets(manifest, classified)
+    classification_into_targets(manifest, classify_directories(manifest))
 }
 
-/// Classify directory targets with an explicit work budget.
-///
-/// This is a doc-hidden seam for the binary's tracing-collection-path test;
-/// production derives the budget from the manifest.
-#[doc(hidden)]
-#[must_use]
-pub fn directory_targets_with_budget_for_tests(
+/// Classify the manifest's named rules once.
+fn classify_directories(
     manifest: &NetsukeManifest,
-    budget: usize,
-) -> Vec<&str> {
+) -> Result<DirectoryRules<'_>, BudgetExhausted<'_>> {
     let mut observer = NoScanObserver;
-    let classified = DirectoryRules::classify_with_budget(&manifest.rules, budget, &mut observer);
-    collect_directory_targets(manifest, classified)
+    DirectoryRules::classify(&manifest.rules, &mut observer)
 }
 
-/// Keep the proven classification and collect the directory target names.
-fn collect_directory_targets<'a>(
+/// Keep the positive rules and collect the directory target names.
+fn classification_into_targets<'a>(
     manifest: &'a NetsukeManifest,
     classified: Result<DirectoryRules<'a>, BudgetExhausted<'a>>,
 ) -> Vec<&'a str> {
-    let directory_rules = match classified {
-        Ok(completed) => completed,
-        Err(exhausted) => {
-            log_exhaustion(&exhausted);
-            // A truncated pass keeps only positive rules it already proved, so
-            // it can miss a finding but cannot invent one.
-            exhausted.into_partial()
-        }
-    };
+    // A truncated pass keeps only positive rules it already proved, so it can
+    // miss a finding but cannot invent one.
+    let directory_rules = classified.unwrap_or_else(BudgetExhausted::into_partial);
     manifest
         .targets
         .iter()
@@ -214,19 +228,28 @@ fn collect_directory_targets<'a>(
         .collect()
 }
 
-/// Emit one structured warning for an exhausted classification pass.
+/// Run the directory rule's reporting path with an explicit work budget.
 ///
-/// The event carries bounded counts and no rule names, manifest text, or
-/// command strings.
-fn log_exhaustion(exhausted: &BudgetExhausted<'_>) {
-    tracing::warn!(
-        operation = "directory_rule_classification",
-        budget = exhausted.budget(),
-        rules = exhausted.rules(),
-        classified = exhausted.classified(),
-        stage = exhausted.stage(),
-        "directory-rule classification exhausted its work budget"
-    );
+/// This is a doc-hidden seam for the binary's telemetry-collection-path test;
+/// production derives the budget from the manifest. It returns the rule report
+/// the engine would hand to the telemetry adapter.
+#[doc(hidden)]
+#[must_use]
+pub fn directory_rule_report_with_budget_for_tests(
+    manifest: &NetsukeManifest,
+    budget: usize,
+) -> (Vec<String>, Option<RuleReport>) {
+    let mut observer = NoScanObserver;
+    let classified = DirectoryRules::classify_with_budget(&manifest.rules, budget, &mut observer);
+    let report = classified
+        .as_ref()
+        .err()
+        .map(|exhausted| RuleReport::ClassificationIncomplete(exhausted.outcome()));
+    let targets = classification_into_targets(manifest, classified)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    (targets, report)
 }
 
 /// Collect the content-key entries of one target, paired with their key.

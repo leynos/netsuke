@@ -1977,15 +1977,17 @@ and an explicit work budget derived from the rule section. Reuse that shape for
 any new traversal: classify each node once, keep the result in the visited set,
 and drive the walk from an explicit work stack, so cycles terminate, and depth
 does not consume the call stack. The classifier returns an explicit
-`BudgetExhausted` result carrying the stop stage and counts; the caller logs
-one structured warning and keeps the partial result conservatively. Work is
-reported through an injected `ScanObserver`: production passes the no-op
-observer and tests pass a counting one, so the traversal never writes to test
-state. Keep one work-count regression on that observer, and keep the
-generated-graph proptests that compare the classifier with a depth-first
-oracle. The scan counters and the counting observer in
-`src/lint/rules/caching/scan_counter.rs` are compiled only under `cfg(test)`,
-so non-test builds carry no counter state.
+`BudgetExhausted` result carrying the stop stage and counts. The rule keeps the
+partial result conservatively and returns a `ClassificationIncomplete` report,
+which the engine passes to `lint::telemetry`; that adapter, never the rule,
+emits the one structured warning, so the rule-level `tracing` ban in the design
+document's stage-traits section still holds. Work is reported through an
+injected `ScanObserver`: production passes the no-op observer and tests pass a
+counting one, so the traversal never writes to test state. Keep one work-count
+regression on that observer, and keep the generated-graph proptests that
+compare the classifier with a depth-first oracle. The scan counters and the
+counting observer in `src/lint/rules/caching/scan_counter.rs` are compiled only
+under `cfg(test)`, so non-test builds carry no counter state.
 
 ### Linter pipeline interfaces
 

@@ -146,6 +146,22 @@ pub trait ManifestRule: Sync {
     fn meta(&self) -> &'static RuleMeta;
     /// Inspect `ctx` and report findings.
     fn check(&self, ctx: &ManifestContext<'_>, sink: &mut FindingSink<'_>);
+
+    /// Run the rule and report adapter-facing telemetry, if it has any.
+    ///
+    /// The engine drives manifest rules through this method for the same
+    /// reason it drives graph rules through
+    /// [`GraphRule::check_reporting`]: a rule can hand structured facts to the
+    /// telemetry boundary without emitting tracing or metrics itself. The
+    /// default runs [`check`](Self::check) and reports nothing.
+    fn check_reporting(
+        &self,
+        ctx: &ManifestContext<'_>,
+        sink: &mut FindingSink<'_>,
+    ) -> Option<RuleReport> {
+        self.check(ctx, sink);
+        None
+    }
 }
 
 /// A rule that inspects the lowered build graph.
@@ -179,6 +195,21 @@ pub trait GraphRule: Sync {
 pub enum RuleReport {
     /// The rule stopped at its cumulative scan budget.
     ScanIncomplete(ScanOutcome),
+    /// A manifest-stage classification stopped at its work budget.
+    ClassificationIncomplete(ClassificationOutcome),
+}
+
+/// What one directory-rule classification pass did, reported for telemetry.
+#[derive(Debug, Clone, Copy)]
+pub struct ClassificationOutcome {
+    /// The total work the pass was allowed.
+    pub budget: usize,
+    /// The number of indexed rules.
+    pub rules: usize,
+    /// The number of rules classified before the pass stopped.
+    pub classified: usize,
+    /// The stage that stopped the pass: `"scan"` or `"propagate"`.
+    pub stage: &'static str,
 }
 
 /// What one scan pass did, reported for telemetry.

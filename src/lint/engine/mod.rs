@@ -103,7 +103,10 @@ fn run_stage_rules(analysis: &Analysis<'_>, policy: &Policy) -> Vec<Finding> {
         };
         match entry {
             Registered::Document(rule) => rule.check(analysis.document, &mut sink),
-            Registered::Manifest(rule) => rule.check(&manifest_ctx, &mut sink),
+            Registered::Manifest(rule) => {
+                let report = rule.check_reporting(&manifest_ctx, &mut sink);
+                telemetry::emit(report);
+            }
             Registered::Graph(rule) => {
                 let report = rule.check_reporting(&graph_ctx, &mut sink);
                 telemetry::emit(report);

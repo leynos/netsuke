@@ -423,15 +423,16 @@ defence against a future traversal regression, not a limit on supported
 manifests.
 
 Exhaustion returns the stopping stage, budget, rule count, and classified count
-to the caller. `directory_targets` logs one structured `tracing::warn!` event
-with those fields and the operation name, then keeps the partial result
-conservatively. The event carries no rule names, manifest text, or command
-strings. A maintainer who sees it should treat the classifier as having
-regressed into repeated traversal and inspect the pass. The derived budget
-means a correct pass cannot emit it, so no supported manifest triggers the
-warning; tests drive the caller through the same registry, level filter, and
-formatting layer the binary installs, and exercise the binary's startup
-collection path.
+in a `ClassificationIncomplete` rule report. The rule keeps the partial result
+conservatively and hands the report to the engine, which passes it to the
+telemetry adapter; that adapter emits one structured `tracing::warn!` event
+with those fields and the operation name. The event carries no rule names,
+manifest text, or command strings. A maintainer who sees it should treat the
+classifier as having regressed into repeated traversal and inspect the pass.
+The derived budget means a correct pass cannot emit it, so no supported
+manifest triggers the warning; tests drive the rule's reporting path and the
+adapter through the same registry, level filter, and formatting layer the
+binary installs, and exercise the binary's startup collection path.
 
 ## 6. Suppression
 

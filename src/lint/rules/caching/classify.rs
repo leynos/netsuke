@@ -35,6 +35,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Recipe, Rule, StringOrList};
 
+use crate::lint::rule::ClassificationOutcome;
+
 use super::budget::{WorkBudget, budget_for};
 use super::directory_recipe::recipe_creates_directory;
 
@@ -84,24 +86,14 @@ impl<'a> BudgetExhausted<'a> {
         self.partial
     }
 
-    /// Report the stage that stopped the pass.
-    pub(super) const fn stage(&self) -> &'static str {
-        self.stage
-    }
-
-    /// Report the total work the pass was allowed.
-    pub(super) const fn budget(&self) -> usize {
-        self.budget
-    }
-
-    /// Report the number of indexed rules.
-    pub(super) const fn rules(&self) -> usize {
-        self.rules
-    }
-
-    /// Report the number of rules classified before the pass stopped.
-    pub(super) const fn classified(&self) -> usize {
-        self.classified
+    /// Build the adapter-facing outcome for this exhausted pass.
+    pub(super) const fn outcome(&self) -> ClassificationOutcome {
+        ClassificationOutcome {
+            budget: self.budget,
+            rules: self.rules,
+            classified: self.classified,
+            stage: self.stage,
+        }
     }
 }
 

@@ -94,16 +94,12 @@ fn budget_exhaustion_reports_its_stage_and_counts(
     let mut observer = NoScanObserver;
     let exhausted = DirectoryRules::classify_with_budget(&manifest.rules, budget, &mut observer)
         .expect_err("the budget should exhaust");
+    let outcome = exhausted.outcome();
+    assert_eq!(outcome.stage, stage, "the stop stage for budget {budget}");
+    assert_eq!(outcome.budget, budget, "the reported budget");
+    assert_eq!(outcome.rules, 3, "the indexed rule count");
     assert_eq!(
-        exhausted.stage(),
-        stage,
-        "the stop stage for budget {budget}"
-    );
-    assert_eq!(exhausted.budget(), budget, "the reported budget");
-    assert_eq!(exhausted.rules(), 3, "the indexed rule count");
-    assert_eq!(
-        exhausted.classified(),
-        classified,
+        outcome.classified, classified,
         "the classified count for budget {budget}"
     );
 
@@ -123,24 +119,26 @@ fn budget_exhaustion_reports_its_stage_and_counts(
     );
 }
 
-/// The caller logs exhaustion through the formatted tracing pipeline.
+/// The telemetry adapter emits the warning the rule reports.
 ///
-/// This drives `directory_targets` itself with an explicit budget, using the
-/// same registry, level filter, and formatting layer shape the binary installs.
+/// The rule hands a `ClassificationIncomplete` report to the engine; the
+/// adapter owns the event. This drives the adapter with the outcome the
+/// explicit-budget seam produces, so the field contract is checked end to end.
 #[test]
-fn the_caller_logs_exhaustion_through_the_formatted_pipeline() {
+fn the_telemetry_adapter_emits_the_classification_warning() {
     let manifest =
         crate::manifest::from_str(chained_rule_manifest()).expect("fixture manifest should parse");
+    let (targets, report) = super::directory_rule_report_with_budget_for_tests(&manifest, 1);
+    assert!(
+        targets.is_empty(),
+        "a scan-truncated pass should not classify the selecting target: {targets:?}"
+    );
     let writer = CapturedBytes::default();
     let subscriber = Registry::default()
         .with(LevelFilter::WARN)
         .with(fmt::layer().with_ansi(false).with_writer(writer.clone()));
     tracing::subscriber::with_default(subscriber, || {
-        let targets = super::directory_targets_with_budget_for_tests(&manifest, 1);
-        assert!(
-            targets.is_empty(),
-            "a scan-truncated pass should not classify the selecting target: {targets:?}"
-        );
+        crate::lint::telemetry::emit(report);
     });
     let recorded = String::from_utf8_lossy(&writer.snapshot()).into_owned();
     for expected in [
