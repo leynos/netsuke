@@ -15,9 +15,9 @@ use super::invalid_utf8_error;
 use crate::localization::{self, keys};
 
 // The constants, the minimum-scratch contract, and the build-time guard live
-// together in one dependency-free file, so the compile-fail fixture in
-// `tests/ui/` can include the guard itself. This module includes it with the
-// real production scratch, so the guard here proves the shipped size.
+// together in one dependency-free file, so the compile-time test can include
+// the guard itself. This module includes it with the real production scratch,
+// so the guard here proves the shipped size.
 #[path = "scratch_guard.rs"]
 mod scratch_guard;
 

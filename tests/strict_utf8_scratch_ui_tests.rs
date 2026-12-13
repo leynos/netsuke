@@ -97,7 +97,9 @@ fn wrapper_for(guard: &Utf8Path) -> String {
             "mod scratch_guard;\n",
             "fn main() {{ let _ = scratch_guard::scratch_is_sufficient(4); }}\n",
         ),
-        guard = guard.as_str(),
+        // Escape backslashes so a Windows path is a valid Rust string literal;
+        // the generated wrapper is compiled on every platform.
+        guard = guard.as_str().replace('\\', "\\\\"),
     )
 }
 

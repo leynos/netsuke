@@ -8,9 +8,9 @@
 //!
 //! The constants and the guard live in this one dependency-free file. The
 //! production module includes it and the guard proves the real scratch; the
-//! compile-fail fixture in `tests/ui/` includes the same file and calls the
-//! same guard with an undersized value. Both compile the guard body itself,
-//! so neither can pass by testing a copy of it.
+//! negative case in `tests/strict_utf8_scratch_ui_tests.rs` compiles a copy
+//! whose production size is undersized, so the assertion that fires is this
+//! same `assert!`, not a copy of its predicate.
 
 /// Smallest scratch buffer that can accept one four-byte UTF-8 scalar.
 ///
