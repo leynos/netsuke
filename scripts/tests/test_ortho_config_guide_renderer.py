@@ -231,6 +231,16 @@ CALIBRATED_CASES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("developers-guide.md",),
     ),
     (
+        "list-comment-indented",
+        "- <!--\n  [x](mystery.md)\n",
+        (),
+    ),
+    (
+        "indented-comment-opener",
+        "    <!--\n[dev](developers-guide.md)\n",
+        ("developers-guide.md",),
+    ),
+    (
         "quote-comment-exit",
         "> <!--\nprefix <!-- [dev](developers-guide.md)\n",
         ("developers-guide.md",),

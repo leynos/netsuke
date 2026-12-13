@@ -5,11 +5,14 @@ list item a line still belongs to and what content remains after its quote and
 item indentation are removed.
 """
 
+from ortho_config_guide_blocks import LIST_MARKER_PATTERN
 from ortho_config_guide_code_span_masking import (
     indentation,
     quote_relative_indent,
     split_quote,
 )
+
+INDENTED_CODE_INDENT = 4
 
 type ListContext = tuple[int, int]
 
@@ -73,3 +76,19 @@ def remove_indent(text: str, columns: int) -> str:
         width += _indent_step(text, consumed, width)
         consumed += 1
     return " " * max(0, width - columns) + text[consumed:]
+
+
+def item_column(line: str) -> int:
+    """Return a leading list item's content column, or 0 when none."""
+    marker = LIST_MARKER_PATTERN.match(split_quote(line)[1])
+    return marker.start("content") if marker is not None else 0
+
+
+def opens_block(state: object, line: str, *, inline: bool) -> bool:
+    """Return whether an unclosed opener begins a real block comment."""
+    open_fence = getattr(state, "open_fence", None)
+    if open_fence is not None:
+        return False
+    if inline:
+        return True
+    return indentation(split_quote(line)[1]) < INDENTED_CODE_INDENT

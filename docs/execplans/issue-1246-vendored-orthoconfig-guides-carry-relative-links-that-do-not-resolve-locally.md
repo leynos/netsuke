@@ -520,6 +520,15 @@ same upstream text with its own links rewritten.
   `flush_span_block` identifies `masked` as modified, and every private
   manifest helper keeps a one-line summary while `load_manifest` keeps its
   structured contract. Lint, tests (452), format, and typecheck pass.
+- [x] (2026-12-13 16:23Z) The two container edge cases are now fixed. A leading
+      list
+  marker before an opener is treated as a container, not inline text; a
+  list-item block comment records its item's content column and ends when a
+  line falls below it; and an opener line with four or more columns and no
+  inline prefix stays code. `_opens_block` and `item_column` moved into
+  `ortho_config_guide_containers.py`. The list-comment, indented-opener,
+  thematic, NBSP, quote-exit, same-line, balanced-paren, and escaped cases all
+  match markdown-it. All gates pass with 456 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

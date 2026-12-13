@@ -61,7 +61,6 @@ BOUNDARY_CASES = (
     ),
     ("<!--\n[x](mystery.md)\n", None, []),
     ("prefix <!--\n[dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
-    ("- <!--\n[dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
     (
         "prefix <!--\n\n[dev](developers-guide.md)\n-->\n",
         2,
@@ -79,6 +78,8 @@ BOUNDARY_CASES = (
     ("prefix \\<!-- [dev](developers-guide.md) -->\n", 0, ["developers-guide.md"]),
     ("\t[x](mystery.md)\n", None, []),
     ("- <!--\n[dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
+    ("- <!--\n  [x](mystery.md)\n", None, []),
+    ("    <!--\n[dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
     ("> <!--\nprefix <!-- [dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
     (
         "prefix <!-- first\n--> prefix <!-- [dev](developers-guide.md)\n",

@@ -213,6 +213,14 @@ def _comment_opener(line: str) -> int:
     return index
 
 
+def _is_inline_prefix(before: str) -> bool:
+    """Return whether prose (not a list marker) precedes an opener."""
+    stripped = before.strip()
+    if not stripped:
+        return False
+    return re.fullmatch(r"[-+*]|[0-9]{1,9}[.)]", stripped) is None
+
+
 def mask_inline_comments(line: str, *, closer_ahead: bool) -> tuple[str, bool, bool]:
     """Mask comments outside code spans, preserving character offsets.
 
@@ -232,7 +240,7 @@ def mask_inline_comments(line: str, *, closer_ahead: bool) -> tuple[str, bool, b
     _depth, before = split_quote(line[:opener])
     head = line[:opener]
     masked_line, open_comment = mask_comment_line(line[opener:], in_comment=False)
-    inline = bool(before.strip())
+    inline = _is_inline_prefix(before)
     unterminated = inline and open_comment
     if unterminated and not closer_ahead:
         return line, False, False

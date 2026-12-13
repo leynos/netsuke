@@ -20,6 +20,8 @@ from ortho_config_guide_blocks import (
 from ortho_config_guide_containers import (
     Contexts,
     ListContext,
+    item_column,
+    opens_block,
     prune_lists,
     relative_content,
     remove_indent,
@@ -84,6 +86,7 @@ class _ScanState:
     in_comment: bool = False
     comment_inline: bool = False
     comment_depth: int = 0
+    comment_indent: int = -1
     comment_list: bool = False
 
 
@@ -291,7 +294,7 @@ def _comment_line(scan: _Scan, lines: list[str], index: int) -> bool:
         return _leave_comment(
             scan, line, closer_ahead=inline_comment_closer_ahead(lines, index)
         )
-    if scan.state.comment_list and not line.startswith(" "):
+    if scan.state.comment_list and indentation(line) < scan.state.comment_indent:
         scan.state.in_comment = False
         return _rescan_line(scan, line)
     _masked_line, still_open = mask_comment_line(line, in_comment=True)
@@ -379,10 +382,13 @@ def _scan_prose(scan: _Scan, lines: list[str], index: int, line: str) -> bool:
     )
     scan.masked[index] = masked_line
     is_code = _scan_line(scan, masked_line)
-    if open_comment and scan.state.open_fence is None:
+    if open_comment and opens_block(scan.state, line, inline=inline):
         scan.state.in_comment = True
         scan.state.comment_inline = inline
         scan.state.comment_depth = split_quote(line)[0]
+        is_list = LIST_MARKER_PATTERN.match(split_quote(line)[1]) is not None
+        scan.state.comment_list = is_list and not inline
+        scan.state.comment_indent = item_column(line) if scan.state.comment_list else -1
     return is_code
 
 
