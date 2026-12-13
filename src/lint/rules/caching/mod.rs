@@ -25,6 +25,9 @@ mod scan_counter;
 mod proptests;
 
 #[cfg(test)]
+mod command_list_tests;
+
+#[cfg(test)]
 mod warning_tests;
 
 /// Register this module's rules.

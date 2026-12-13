@@ -19,6 +19,7 @@ pub mod registry;
 pub mod report;
 pub mod resolve;
 pub mod rule;
+mod rule_report;
 pub mod rules;
 mod scalar_span;
 pub mod severity;

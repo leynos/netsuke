@@ -4,8 +4,6 @@ use std::fmt::Write as _;
 
 use rstest::rstest;
 
-use crate::ast::{CommandIsolation, Recipe, Rule, StringOrList};
-
 use super::classify::{DirectoryRules, NoScanObserver};
 use super::scan_counter::{self, CountingScanObserver, delegation_scans, rule_scans};
 
@@ -317,41 +315,4 @@ fn directory_dep_not_order_only_accepts_correct_shapes(#[case] yaml: &str) {
 )]
 fn a_directive_suppresses_each_caching_rule(#[case] yaml: &str, #[case] rule: &str) {
     crate::assert_lint_silent!(yaml, rule);
-}
-
-/// Build a rule whose recipe is a command list.
-fn list_rule(name: &str, commands: &[&str]) -> Rule {
-    Rule {
-        name: name.to_owned(),
-        recipe: Recipe::Command {
-            isolation: CommandIsolation::Shared,
-            command: StringOrList::List(
-                commands
-                    .iter()
-                    .map(|command| (*command).to_owned())
-                    .collect(),
-            ),
-        },
-        description: None,
-    }
-}
-
-/// A command list resolves to a directory only when every entry is `mkdir`.
-#[rstest]
-#[case(&["mkdir -p a", "mkdir -p b"], true)]
-#[case(&["mkdir -p a", "stage > out"], false)]
-#[case(&[], false)]
-fn command_lists_classify_by_all_entries(#[case] commands: &[&str], #[case] expected: bool) {
-    let rules = [list_rule("r", commands)];
-    let mut observer = NoScanObserver;
-    let classified = DirectoryRules::classify(&rules, &mut observer)
-        .expect("the derived budget should complete");
-    let selector = Recipe::Rule {
-        rule: StringOrList::String("r".to_owned()),
-    };
-    assert_eq!(
-        classified.creates_directory(&selector),
-        expected,
-        "command list {commands:?} should classify as {expected}"
-    );
 }
