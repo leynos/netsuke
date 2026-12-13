@@ -93,7 +93,7 @@ const PATHEXT_LIST_COMMAND: &str =
 
 /// One localized shell diagnostic.
 ///
-/// `Debug` is hand-written so a retained inspection error's text never leaks;
+/// `Debug` is handwritten so a retained inspection error's text never leaks;
 /// `thiserror` still exposes it through `source`.
 #[derive(Error, Diagnostic)]
 pub(crate) enum ShellDiagnostic {

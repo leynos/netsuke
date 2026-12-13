@@ -371,9 +371,18 @@ Budgets, justified by the survey in `Context and orientation`:
       `reverse_kept` (32 verified, 2 errors); both fail `L-ADMIT-FILTER`, and the
       kernel restored to 34 verified, 0 errors. Production controls for the
       same two mutations are the admission tables' skip and reverse rows
-      (`unix_like_inadmissible_components_are_skipped` and the `kept` order
-      assertions in `components_are_admitted_or_skipped`), which fail if a
-      component stops the scan or the kept order is reversed.
+      (the skip rows and kept-order assertions in
+      `components_are_admitted_or_skipped`). Applied production controls
+      observed on 2026-12-13: exchanging the search loops so the extension
+      dominates the directory fails four named tests
+      (`a_windows_bare_name_tries_extensions_per_directory`,
+      `windows_search_tries_extensions_per_directory`, the search property,
+      and the exhaustive probe enumeration). A mutation that drops the
+      absoluteness clause in `AdmittedDirectory::admit` is *not* caught by the
+      admission tables, because they call `admit` through `SearchPath`, whose
+      rows already fix the classifier; the production control for that clause
+      is a shipped-code mutant under the mutation gate, not a table row. That
+      limit is recorded here rather than claimed as covered.
 - [x] (2026-12-03 15:23) `EP-M5` Documentation, ADR addendum, CI kernel
       selection, and roadmap closure. ADR-0019 gains the 2026-12-03 addendum;
       the design, developers', users', repository-layout, and
@@ -697,14 +706,14 @@ Entries marked "review" were changed by the expert panel.
   error type.
 - D33 (2026-12-13, review). Decision: record the measured budget exception and
   require the maintainer's confirmation before merge. Evidence (the plan's own
-  counting rule, merge base b0c19b155..the current head at each repair): code
-  8,055 net lines against the 4,950 limit; localization 1,192 against 1,300;
-  documentation 385 against 600; configuration 98 against 70; 111 non-ExecPlan
-  files against 110. The configuration excess is the `.codescene` rule sets and
-  `tools/kani/proof-scope.toml`; the file excess is one entry over the limit.
-  Rationale: the completeness assessment requires an explicit decision on the
-  overrun, which is driven by the Verus kernel, 35 translated catalogues, and
-  review-demanded tests. Status: pending maintainer confirmation.
+  counting rule, merge base the branch point to the current head): code 8,111
+  net lines against the 4,950 limit; localization 1,192 against 1,300;
+  documentation 385 against 600; configuration 51 against 70; 110 non-ExecPlan
+  files against 110. Only the code count exceeds its limit, driven by the Verus
+  kernel and the review-demanded tests. Rationale: the completeness assessment
+  requires an explicit decision on the overrun, which is driven by the Verus
+  kernel, 35 translated catalogues, and review-demanded tests. Status: pending
+  maintainer confirmation.
 - D34 (2026-12-13, review). Decision: reopen completion and repair the
   assessment findings rather than rebut them. Accepted implementation findings:
   UnsafeName and Inspection must preserve the admitted path's skipped entries;
@@ -956,7 +965,7 @@ enters this model, because it neither admits nor searches.
 | skipped index `k` | `EntryIndex(k)`; the kind of skip is not modelled                               | skip-kind tables                  |
 | trace             | paths received by a recording inspection, in order                              | search properties                 |
 
-_Table 1: How the proof model corresponds to production values._
+*Table 1: How the proof model corresponds to production values.*
 
 An empty directory sequence exists only in the model, because a split always
 yields at least one component. An unset `PATH` is outside the model;
@@ -1634,7 +1643,7 @@ impl ShellDiagnostic {
 | misconfigured       | `netsuke::shell::misconfigured`       | `misconfigured`               | `help.registry`    |
 | trusted environment | `netsuke::shell::trusted_environment` | `environment.entry`, `.value` | `help.environment` |
 
-_Table 2: Diagnostic classes, codes, and message keys under `shell_selection.`._
+*Table 2: Diagnostic classes, codes, and message keys under `shell_selection.`.*
 
 `help.registry` lists the built-ins supported on this host and the `[[shells]]`
 key, as ADR-0019 requires. `misconfigured` names the configuration key and the
