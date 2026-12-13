@@ -247,6 +247,17 @@ impl PathNormalizer for UnreadablePathNormalizer {
 ///
 /// Authority compares spellings so that `./config` and `/cwd/config` agree
 /// without a filesystem observation that a concurrent writer could change.
+///
+/// This is deliberately a lexical key, not an identity: it joins the process
+/// working directory but never resolves links, so a mutable project alias
+/// cannot change which file the spelling names. Both inputs to a comparison
+/// come from the same declared configuration root in one discovery pass, so
+/// they share the working directory this reads. Failure to make the path
+/// absolute falls back to the given spelling, which can only make two
+/// spellings compare unequal and therefore withhold authority; it never grants
+/// it. That fail-closed fallback is why the helper stays infallible rather than
+/// threading an error to a caller that would only treat it as "not the project
+/// file".
 pub(super) fn absolute_spelling(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }

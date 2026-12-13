@@ -15401,13 +15401,15 @@ comparison, and tests alongside the main discovery flow:
   and appended layer counts after filtering without exposing paths.
 - `discovery/paths/mod.rs` — `normalized_path_key` resolves a path to a
   comparable, canonicalized form and returns canonicalization errors to its
-  caller. The discovery-side `comparison_key` fallback uses the original path
-  literally when resolution fails, continues discovery, and emits a bounded
-  post-filter layer-count event. This lets relative or symlinked `--directory`
-  values match OrthoConfig's canonicalized layer paths without making an
-  unresolved path fatal. `FsPathNormalizer` uses `dunce::canonicalize` to
-  mirror OrthoConfig's native Windows identity (without UNC-prefix or
-  short-name divergence); on other platforms it follows
+  caller; it is test-only. `absolute_spelling` returns a path's absolute
+  lexical spelling through `std::path::absolute` for authority comparisons, so
+  a selector and the project key agree without a filesystem query that a
+  concurrent writer could change. Authority decisions never re-read a resolved
+  identity to grant trust: `ProjectKey::still_matches` performs one post-load
+  observation that may only withhold authority, and `ProjectIdentity` resolves
+  each candidate exactly once before its chain loads. `FsPathNormalizer` uses
+  `dunce::canonicalize` to mirror OrthoConfig's native Windows identity
+  (without UNC-prefix or short-name divergence); on other platforms it follows
   `std::fs::canonicalize`. The `PathNormalizer` seam also answers `exists` with
   an `io::Result<bool>`, because the caller has to distinguish an absent
   project file from an unreadable one and `Path::exists` collapses every error

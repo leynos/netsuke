@@ -3,9 +3,10 @@
 ## Status
 
 Accepted 2026-09-02: keep project fetch policy below the operator ceiling, so
-project configuration can never self-authorize network grants. Amended
-2026-10-16, 2026-11-12, and 2026-12-07; see [Amendments](#amendments). The
-decision and consequences below record the original boundary.
+project configuration can never self-authorize network grants. Amended by
+ADR-0021 (2026-10-16), ADR-0021 (2026-11-12), and ADR-0021 (2026-12-07) —
+inline amendments recorded in [Amendments](#amendments). The decision and
+consequences below record the original boundary.
 
 ## Date
 

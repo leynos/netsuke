@@ -4,7 +4,8 @@
 
 Accepted 2026-09-17: keep project environment-grant policy below the operator
 ceiling, so a project manifest cannot self-authorize reading operator-held
-variables. Amended 2026-12-07; see [Amendments](#amendments).
+variables. Amended by ADR-0026 (2026-12-07) — an inline amendment recorded in
+[Amendments](#amendments).
 
 ## Date
 
