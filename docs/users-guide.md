@@ -1,29 +1,56 @@
 # Netsuke user's guide
 
-This guide documents Netsuke v0.1.0-beta4. It covers the first build, the
-manifest format, templating, command-line usage, configuration, diagnostics,
-accessibility, and the current safety boundary.
+This guide documents Netsuke v0.1.0: installing it, writing a `Netsukefile`,
+running builds, configuring the tool, and reading its diagnostics.
 
-Beta4 is an early-adopter release. The compiler pipeline is useful, but command
-names, flags, diagnostic schemas, and some manifest details may change before
-1.0. Pin the Netsuke version in automated workflows.
+## Where to start
 
-The installation channels this guide describes apply to v0.1.0-beta4. Readers
-installing v0.1.0-beta1 should follow
-[Published beta1 installation](v0-1-0-migration-guide.md#published-beta1-installation),
-where compiling from crates.io is the only available path.
+Pick the route that matches what you are doing today:
+
+- **New to Netsuke?** [Install Netsuke](#install-netsuke), then
+  [run the first build](#run-the-first-build). The
+  [quick-start guide](quickstart.md) is a longer, gentler walkthrough.
+- **Writing a manifest?** Read
+  [Understand the build model](#understand-the-build-model) once, then keep
+  [Author a manifest](#author-a-manifest) and
+  [Use Jinja safely](#use-jinja-safely) open. The
+  [template standard-library guide](stdlib-yaml-and-jinja-guide.md) lists every
+  helper.
+- **Running or automating builds?** Three chapters cover it:
+  - [Use the command-line interface](#use-the-command-line-interface)
+  - [Configure Netsuke](#configure-netsuke)
+  - [Control output and accessibility](#control-output-and-accessibility)
+- **Something failed?** Go to [Interpret failures](#interpret-failures).
+- **Running someone else's manifest?** Read
+  [Review the safety boundary](#review-the-safety-boundary) first: a
+  `Netsukefile` runs commands on your machine.
+- **Upgrading from a v0.1.0 beta?** Follow the
+  [migration guide](v0-1-0-migration-guide.md).
+
+Netsuke v0.1.0 is the first full release, and it is still pre-1.0. The compiler
+pipeline is useful for everyday builds, but command names, flags, diagnostic
+schemas, and some manifest details may change before 1.0. Pin the Netsuke
+version in automated workflows.
 
 ## Install Netsuke
 
-Netsuke requires [Ninja](https://ninja-build.org/) on `PATH`. A source build
-also requires the dated Rust nightly toolchain pinned in `rust-toolchain.toml`
-because Netsuke builds with the Polonius borrow checker, which nightly enables
-by default.
+Choose one route. Each ends with a `netsuke` executable on `PATH`:
 
-Inside a checkout, `rustup` automatically selects the pinned toolchain from
-`rust-toolchain.toml`; no command-line argument is required.
+| Route                                              | Needs a Rust toolchain?                      | Best for                                           |
+| -------------------------------------------------- | -------------------------------------------- | -------------------------------------------------- |
+| [A package](#install-a-package)                    | No                                           | Linux, macOS, and Windows machines                 |
+| `cargo binstall`                                   | Only Cargo, to run the installer             | Rust users who want a prebuilt binary              |
+| `cargo install`                                    | Yes: the pinned nightly                      | Platforms without a prebuilt binary                |
+| [A source checkout](#build-from-a-source-checkout) | Yes: the pinned nightly, and `mold` on Linux | Contributors and people testing unreleased changes |
 
-Netsuke v0.1.0-beta4 is available from crates.io. Where
+_Table 1: Installation routes for Netsuke v0.1.0._
+
+Netsuke runs [Ninja](https://ninja-build.org/) to execute a build, so Ninja
+must be on `PATH`. The Linux packages install it as a dependency; every other
+route needs Ninja installed separately, for example with the system package
+manager.
+
+Netsuke v0.1.0 is available from crates.io. Where
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) is available,
 prefer it: it fetches a prebuilt release binary and avoids the toolchain
 requirement below.
@@ -34,24 +61,35 @@ requirement below.
 cargo binstall netsuke-build
 ```
 
-Building from the registry instead runs outside a repository checkout, so the
-pinned toolchain is not picked up automatically; select it explicitly:
+`cargo install` compiles Netsuke instead. Netsuke builds with the Polonius
+borrow checker, which only nightly Rust enables, so the build needs the dated
+nightly toolchain the release was built with. A registry install runs outside a
+repository checkout, so the pinned toolchain is not picked up automatically;
+select it explicitly:
 
 <!-- tested-example: guide-crates-io-install -->
 
 ```sh
-rustup toolchain install nightly-2026-10-22
-cargo +nightly-2026-10-22 install netsuke-build
+rustup toolchain install nightly-2026-11-10
+cargo +nightly-2026-11-10 install netsuke-build
 ```
 
+Installing v0.1.0-beta1 instead? It has no prebuilt artefacts and needs a
+different toolchain; follow
+[Published beta1 installation](v0-1-0-migration-guide.md#published-beta1-installation).
+
+### Install a package
+
 Pre-built installers are available from the
-[v0.1.0-beta4 GitHub release](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4):
+[v0.1.0 GitHub release](https://github.com/leynos/netsuke/releases/tag/v0.1.0):
 
 | Platform | Architectures                        | Packages                         |
 | -------- | ------------------------------------ | -------------------------------- |
 | Linux    | x86-64 (`amd64`) and Arm64 (`arm64`) | Debian (`.deb`) and RPM (`.rpm`) |
 | macOS    | Intel x86-64 and Apple silicon Arm64 | Installer package (`.pkg`)       |
 | Windows  | x64 and Arm64                        | Windows Installer (`.msi`)       |
+
+_Table 2: Installer packages published with each release._
 
 Download the package for the host architecture, then install it with the
 platform tool. Replace `PACKAGE` with the downloaded filename:
@@ -62,272 +100,21 @@ platform tool. Replace `PACKAGE` with the downloaded filename:
 - macOS: `sudo installer -pkg ./PACKAGE.pkg -target /`
 - Windows: `msiexec.exe /i PACKAGE.msi`
 
-The Linux packages install the binary under `/usr/bin`, add the `netsuke.1`
-manual page and declare `ninja-build` as a dependency. The macOS packages
-install the binary under `/usr/local/bin`, along with the manual page and
-licence. Ninja must be installed separately when using the macOS or Windows
-installer. The Windows MSI does not update `PATH`. An MSI built from the
-release authoring installs to `C:\Program Files\netsuke`. The v0.1.0-beta4 MSI
-linked above predates that layout and installs the payload under
-`C:\Program Files (x86)\netsuke`; a later MSI upgrades that installation and
-moves the payload natively.
+Each package installs the following:
 
-Linux package metadata comes from `[package]` in `Cargo.toml`: the first
-`authors` entry supplies the maintainer, while `homepage`, `license`, and
-`description` supply the corresponding package fields.
+- **Debian and RPM**: the binary under `/usr/bin`, the `netsuke.1` manual
+  page, and shell completions. Both declare `ninja-build` as a dependency.
+- **macOS**: the binary under `/usr/local/bin`, along with the manual page,
+  the licence, and shell completions. Install Ninja separately.
+- **Windows**: the MSI installs to `C:\Program Files\netsuke` and includes
+  the PowerShell help module and completion script. Install Ninja separately.
+  The Windows MSI does not update `PATH`; finish with
+  [Complete Windows setup](#complete-windows-setup).
 
-The MSI installer supports pre-release SemVer versions such as `0.1.0-beta4`:
-the pre-release suffix cannot be represented in an MSI product version, so the
-installer carries the numeric release triple (`0.1.0`) while the full version
-remains in the package and release names. Because successive beta and final
-releases share that numeric version, an MSI replaces an existing installation
-only when the two share the matching upgrade identity. Within one upgrade
-identity, installing a later beta or final MSI replaces the existing
-installation for that version series rather than installing alongside it.
+Installer packages do not have checksum sidecars. Only the `.tar.gz` archives
+that `cargo binstall` downloads have a `.sha256` file beside them.
 
-Upgrading a v0.1.0-beta4 installation also moves the payload from
-`C:\Program Files (x86)\netsuke` to `C:\Program Files\netsuke`. Windows
-Installer removes the components it owns, so the old directory disappears only
-when nothing else remains in it; files another program placed there are left
-behind. The MSI does not edit `PATH`, so remove any entry that still names the
-old directory. The beta2 and beta3 MSIs were built from generated authoring
-with a different upgrade identity, so this release does not replace them;
-uninstall those versions from Installed apps by hand.
-
-Repositories that call Netsuke's reusable release workflow can select the
-`WixToolset.UI.wixext` version with the `wix-extension-version` input in the
-caller job's `with:` block:
-
-<!-- tested-example: guide-release-wix-extension-version -->
-
-```yaml
-with:
-  wix-extension-version: '7'
-```
-
-The workflow supplies `7` when the value is omitted or empty. The resolved
-version is used for Windows WiX packaging. The Python resolver rejects an
-unexpectedly empty value and values containing carriage returns or line feeds.
-
-### Choose whether a reusable release call publishes
-
-A reusable call does not publish unless the caller asks it to. The `publish`
-input defaults to `false`, so a caller that only stages a rehearsal keeps a
-draft release untouched. Pass `publish: true` to authorize the release write:
-
-<!-- tested-example: guide-release-publish-input -->
-
-```yaml
-with:
-  publish: true
-```
-
-These rules decide whether a run may write:
-
-- A caller that passes `dry-run: true` never publishes. This veto applies even
-  when `publish: true` is also set.
-- A reusable caller must pass `publish: true` to publish. This holds even when
-  the caller inherits a `push` trigger, so a tag or branch push reaching the
-  workflow does not by itself authorize a release write.
-- A direct `v*.*.*` tag push of `.github/workflows/release.yml` keeps its
-  existing publishing behaviour and needs no inputs.
-
-Authorization governs the draft release and its assets: the release write, the
-asset upload, and the finalization that un-drafts it all wait on the authorized
-decision. A run that is not authorized still builds, packages, and stages its
-artefacts. The authorization step reports every decision, authorized or denied,
-in its step outputs, in the run's job summary, and in a `Release authorization`
-notice annotation. The summary and the notice carry fixed fields only: the
-invocation origin, the effective publication, dry-run, and artefact-upload
-flags, and a bounded reason category. The human-readable reason stays in the
-step outputs. A dry run suppresses the build diagnostic artefacts, because they
-are a rehearsal aid rather than a release write. It still retains the
-`package-crate` job's bounded operation telemetry, because the job that
-consumes the packaged archive runs separately and diagnoses a failure from that
-retained record rather than from the run log.
-
-Before the `package-crate` job uploads its artefact, the action validates the
-retained candidate offline. It requires the package identity, the single
-recorded `.crate`, its SHA-256 digest, and the `Cargo.toml` at the archive's
-`<package>-<version>` root to agree with the run. A pull-request dry run is
-checked as a rehearsal and must record no release tag; a publishing run
-supplies the tag, and the identity must record exactly that tag. This step
-never contacts the registry.
-
-Publishing is gated on packaging and on release admission. Every job that
-writes -- the crates.io publisher, the release publisher, inventory
-verification, and finalization -- runs only when `package-crate` succeeded and
-the `release-admission-canaries` job admitted this run's candidate: enforcement
-is `true`, the gate outcome is `success`, and the gate's candidate commit is
-the run's own commit. Enforcement follows the run's mode, so a publishing run
-enforces while a pull-request dry run only observes. A publishing run refuses
-with `missing_evidence` and writes nothing until the release workflow produces a
-`release-admission-evidence` manifest for the candidate. The workflow's
-`release-admission-evidence` job writes that manifest after the downstream
-canary jobs conclude, including when they were skipped, as on a draft pull
-request's dry run. It records a canary whose provenance record is missing, or
-carries no completion time, as that canary's failure. A produced manifest is
-therefore not proof that every canary ran. Each canary result keeps the time
-its run completed, so a rerun cannot present an old result as fresh. The same
-manifest includes the history scan and candidate packaging results, with the
-original completion times. A caller supplies no new input for it. The admission
-job runs the gate from this repository's own workflow commit, so a calling
-workflow cannot substitute a gate that reports a more favourable decision. It
-also checks out the caller's candidate separately, because the gate fetches the
-candidate commit from the caller's repository; a calling workflow's own commit
-is therefore judged even when this repository does not contain it, and the two
-checkouts are what let the same job do both. The gate admits only evidence that
-names the repository, commit, tag, and workflow run under release, was issued
-inside its freshness window, reports every required result as successful, and
-hashes to the digest the producer job published. The identity fields are
-compared with the run, which shows the manifest agrees with the candidate. The
-digest is a content binding, not a statement of who uploaded the document: a
-manifest whose bytes differ from the producer's output does not hash to the
-published digest, so an enforcing run cannot admit it. If the manifest passes
-the identity and result checks, which run first, the refusal is reported as
-`untrusted_evidence`. Identical bytes from another job hash to the same digest,
-so the digest does not identify the uploading job. Attribution of the uploader
-rests on the producer's job output being nameable only by this workflow and on
-the workflow enabling `NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED`. A
-pull-request dry run still reports the manifest it reads in observation mode.
-
-A pull-request run is judged against the pull request's own head commit rather
-than the synthetic merge commit `GITHUB_SHA` names, so the dry run reaches the
-manifest check instead of failing at the workflow-run identity check; an
-enforcing run, including one reached from a pull request, still requires the
-run's head to be `GITHUB_SHA`. A rehearsal's observed `success` is evidence
-that the manifest verified, not approval to publish: every write job requires
-an enforcing run whose candidate is the run's own `github.sha`.
-
-When a publication is interrupted, rerun the crates.io publisher job. It
-re-probes the registry before any mutation: an absent version is published from
-the retained bytes, an identical version skips the upload and verifies the
-downloaded archive against the packaged digest, and a conflicting or yanked
-version, or an indeterminate response, stops without changing the registry.
-
-The publishing job attaches only the assets this run declared. Before it
-uploads anything it checks the retained producer records against the candidate
-commit and the workflow run, and refuses the release when a record belongs to
-an earlier commit or another run, when a configured target is missing or
-claimed twice, when a package is found in a sibling target's downloaded tree
-rather than its own, or when a staged file carries a release asset suffix but
-is not one of the declared names. Build material that ships inside the packages
--- the binary, licences, completions, and manual pages -- carries no release
-suffix and is simply left out of the upload. The job then hashes the declared
-bytes and retains the declaration and the digest record as workflow artefacts,
-so what was uploaded stays on record. The release stays a draft until two later
-jobs have used them: the inventory verification job downloads every attached
-asset and checks it against that record, and the finalization job then
-un-drafts the release only when every declared asset already holds its trusted
-digest, taking the prerelease flag from the validated candidate identity. The
-finalization job reconciles the release against that record three times: from
-the plan the planner wrote, from a snapshot taken immediately before it
-un-drafts, and from the read-back taken afterwards. The pre-edit snapshot also
-refuses an attachment the record never declared: the inventory verification job
-ran earlier, so an asset added in between would otherwise be published with no
-digest check at all. The read-back asks that question too, and so does a rerun
-that finds the release already public, so a release that became public holding
-an inventory the record does not describe -- a declared asset whose bytes
-disagree, or an attachment the record never named -- is reported as a failure
-rather than recorded as a success, by the run that published it and by every
-pass after it.
-
-That guard governs the transition the job performs. It cannot make an already
-public release a draft again, so a rerun that begins with a public release
-leaves it public whether or not the verification and finalization jobs run: the
-guarantee is that this workflow never publishes an unverified draft, not that
-every public release it encounters has been verified.
-
-A publishing run then verifies what GitHub ended up holding. The
-`verify-release-inventory` job runs only on a publishing run, and only when
-`metadata`, `package-crate`, `release-admission-canaries`, `publish-crates-io`,
-and `publish-release` all succeeded and the admission gate admitted the
-candidate, and it never contacts the registry: it holds `contents: write` to
-read a draft's listing, the verifier step receives no token at all, and its own
-bytes are already on disk. It stops the run when the release carries an asset
-the declaration does not name, when a declared asset is missing, when a
-downloaded asset's digest differs from the recorded one, or when the record
-does not cover exactly the declared set -- including a package swapped for
-another build's, which travels without a sidecar of its own. It does not
-publish, un-draft, or replace anything.
-
-Only a release the workflow creates is a draft: when the tag already has one,
-the job attaches to that release whether or not it is public. An attached asset
-GitHub already reports with the recorded digest is skipped; an attached asset
-with different bytes stops the run, and the uploader never replaces an existing
-asset. An attached asset whose bytes cannot be established -- GitHub reports no
-usable digest for it and the download that would settle the question fails --
-stops the run too, but the upload plan records it apart from a conflict,
-because "the release holds the wrong bytes" and "nobody could read the bytes"
-call for different remedies. A plan that still owes an upload, or one that
-reports a conflicting or unverifiable asset, is refused before the release is
-read: the run makes no edit, and says only that, rather than claiming a state
-it has not observed. A refusal made from the snapshot taken just before the
-edit -- a declared asset that is missing, one whose bytes changed, an
-attachment the record never declared, or an unreadable record -- stops the run
-with the release still a draft. In either case, correct the cause and rerun the
-verification and finalization jobs, which read the retained records and never
-rebuild the release. Rerunning a job is therefore safe, and a rerun cannot swap
-a release's bytes for a second build's.
-
-A GitHub call that fails before the edit is different. The run has not edited
-the release, but it cannot say what state the release is in: a retry can begin
-after an earlier attempt already published it, and this attempt's first read is
-exactly what failed. The run therefore reports the state as **unknown** rather
-than claiming the release is still a draft. Inspect the release, or simply
-rerun the finalization job.
-
-A failed edit, or an unreadable read-back after one, is reported the same way,
-for the same reason: GitHub may have applied the edit before the response was
-lost. A rerun records an already-public release as finalized without editing it
-a second time, but only when its prerelease flag already matches the validated
-candidate and its inventory still matches the trusted record; a public release
-whose flag or inventory disagrees is refused, because it cannot be made a draft
-again. Either way the rerun is safe.
-
-A publishing run that has finalized the release then exercises it the way a
-consumer would. The `consumer-smoke` job runs after the verification and
-finalization jobs and holds `contents: read` alone: it declares no environment,
-neither it nor the action it calls reads a token, and it cannot publish,
-upload, or exchange a registry credential. It downloads the crate from
-`static.crates.io` and the cargo-binstall archive with its `sha256` sidecar
-from the release's public download URL. The crate is checked against the digest
-the package record retained, and the archive against the uploader's trusted
-digest record beside its own sidecar -- so an archive swapped for a different
-build is refused even when its sidecar was swapped with it. It downloads no
-platform bundle, compiles nothing, and never runs `cargo install`. Before
-extracting anything it judges the archive's whole member layout, refusing a
-member whose name would escape the extraction directory, a link, a device, or a
-second candidate binary; it then runs the one executable it verified under a
-fixed environment and requires it to report the candidate version exactly. A
-release whose version differs from the candidate is a failure, not a match. A
-refusal names the boundary that made it -- `crate-download`,
-`crate-verification`, `archive-download`, `archive-verification`, or
-`executable-probe` -- so an unavailable, empty, corrupt, or mismatched download
-is told apart without reading logs, and a rerun is safe because nothing in the
-smoke writes to the release or the registry.
-
-A caller that invokes `./.github/actions/upload-declared-assets` directly,
-rather than through `release.yml`, must pass `commit` as the **full, lowercase
-40-character hexadecimal** object name of the candidate -- the value
-`git rev-parse HEAD` prints in the checkout that built the release. An
-abbreviated SHA, an uppercase spelling, a tag such as `v0.1.0`, or a branch
-name is refused before the upload: the action compares the value against every
-producer record's `commit`, and none of those spellings equals the name the
-recorder wrote. The metadata job in `release.yml` validates the same rule and
-is the only place that derives the value, so a direct caller normally forwards
-that job's `candidate_commit` output rather than computing its own.
-
-`./.github/workflows/build-and-package.yml` takes the same `commit` input and
-applies the same rule, and there it is **required**: a caller that does not
-pass it is refused before the job starts. The producer checks out that commit,
-refuses to build when the checkout's `HEAD` differs, and records it in the
-producer record the upload action later binds against, so a workflow that calls
-the reusable workflow directly must pass the same full, lowercase 40-character
-commit the release publishes -- typically the value its own triggering event
-resolves to, rather than a tag or a branch name.
-
-Installer packages do not have checksum sidecars in v0.1.0-beta4.
+### Enable shell completions
 
 For v0.1.0, Debian and RPM packages install Bash and Fish scripts under
 `/usr/share` in `bash-completion/completions/netsuke` and
@@ -337,17 +124,35 @@ For v0.1.0, Debian and RPM packages install Bash and Fish scripts under
 `/usr/local/share`. Start a new shell with its completion system enabled.
 Discovery depends on the shell searching the package prefix.
 
-For `cargo binstall` users, the installer selects the executable. Download the
-matching target's `.tar.gz` release archive and verify its `.sha256` sidecar
-before extracting it. Under `completions/`, source `bash/netsuke` in Bash or
-`fish/netsuke.fish` in Fish, or dot-source `powershell/_netsuke.ps1` in
-PowerShell. For Zsh, copy `zsh/_netsuke` to a directory on `fpath` before
-running `compinit`. For Elvish, load `completions/elvish/netsuke.elv` with
-`eval (slurp < completions/elvish/netsuke.elv)` from the extracted directory.
+The distribution's own Bash (with the `bash-completion` package), Zsh, and Fish
+search those directories. A shell installed somewhere else, such as a Homebrew
+shell on macOS, may not; source the script from the path above in that shell's
+start-up file. The Windows MSI installs a PowerShell completer instead; see
+[Complete Windows setup](#complete-windows-setup). No package installs an
+Elvish script.
 
-Install the current source checkout with Cargo. The clone supplies the pinned
-nightly toolchain, so it is not given here — unlike the registry install above,
-which runs outside a checkout:
+`cargo binstall` and `cargo install` place only the executable, so completions
+are a separate step for those routes. Download the matching target's `.tar.gz`
+release archive and verify its `.sha256` sidecar before extracting it. The
+scripts are under `completions/` in the extracted directory:
+
+- Bash: source `completions/bash/netsuke`.
+- Zsh: copy `completions/zsh/_netsuke` to a directory on `fpath` before
+  running `compinit`.
+- Fish: source `completions/fish/netsuke.fish`.
+- PowerShell: dot-source `completions/powershell/_netsuke.ps1`.
+- Elvish: load `completions/elvish/netsuke.elv` with
+  `eval (slurp < completions/elvish/netsuke.elv)`.
+
+Add the same line to the shell's start-up file to keep completion across
+sessions.
+
+### Build from a source checkout
+
+Install the current source checkout with Cargo. Inside a checkout, `rustup`
+selects the pinned nightly toolchain from `rust-toolchain.toml` automatically,
+so it is not given here — unlike the registry install above, which runs outside
+a checkout:
 
 <!-- tested-example: guide-source-install -->
 
@@ -386,64 +191,15 @@ crates.io commands earlier in this section.
 
 ### Complete Windows setup
 
-The MSI does not add its installation directory to `PATH`, and which directory
-to add depends on the MSI. Each script below stops before changing `PATH` when
-`netsuke.exe` is not installed at the location it resolves, so choosing the
-wrong one fails immediately instead of adding a directory the installer never
-populates. Both scripts write the user `PATH` through its registry key and
-preserve the value's type, so an expandable `PATH` holding `%VAR%` entries
-keeps expanding. Windows reads the stored value at the next sign-in; each
-script also extends this session's `PATH` so `netsuke` works straight away.
-
-The v0.1.0-beta4 MSI linked above places the payload in the 32-bit program
-files directory. Run this script once for that release:
-
-<!-- tested-example: guide-windows-path-beta4 -->
-
-```powershell
-$legacyProgramFiles = ${env:ProgramFiles(x86)}
-if ([string]::IsNullOrWhiteSpace($legacyProgramFiles)) {
-    $legacyProgramFiles = [Environment]::GetFolderPath('ProgramFilesX86')
-}
-$netsukeDirectory = Join-Path $legacyProgramFiles 'netsuke'
-$netsukeExecutable = Join-Path $netsukeDirectory 'netsuke.exe'
-if (-not (Test-Path -LiteralPath $netsukeExecutable -PathType Leaf)) {
-    throw "Netsuke is not installed at $netsukeExecutable."
-}
-$environmentKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
-if ($null -eq $environmentKey) {
-    throw 'User environment registry key not found.'
-}
-$userPathKind = if ($environmentKey.GetValueNames() -contains 'Path') {
-    $environmentKey.GetValueKind('Path')
-} else {
-    [Microsoft.Win32.RegistryValueKind]::ExpandString
-}
-$userPath = [string]$environmentKey.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-$userEntries = @($userPath -split ';' | Where-Object { $_ })
-if ($userEntries -notcontains $netsukeDirectory) {
-    $newUserPath = (($userEntries + $netsukeDirectory) -join ';')
-    $environmentKey.SetValue('Path', $newUserPath, $userPathKind)
-}
-$environmentKey.Dispose()
-if (($env:Path -split ';') -notcontains $netsukeDirectory) {
-    $env:Path = "$env:Path;$netsukeDirectory"
-}
-$resolved = Get-Command netsuke -CommandType Application -ErrorAction SilentlyContinue |
-    Select-Object -First 1
-if ($null -eq $resolved -or $resolved.Source -ne $netsukeExecutable) {
-    $competing = if ($null -eq $resolved) { 'nothing' } else { $resolved.Source }
-    throw "netsuke resolves to $competing, not $netsukeExecutable."
-}
-netsuke --version
-```
-
-The beta5 and later MSIs place the payload in the native
-`C:\Program Files\netsuke` directory and upgrade a beta4 installation in place.
-Windows Installer removes the installed payload, and the old
-`C:\Program Files (x86)\netsuke` directory disappears only when nothing else
-remains in it. Remove the beta4 `PATH` entry by hand, then run the matching
-script:
+The MSI does not add its installation directory to `PATH`. Run the script below
+once in PowerShell after installing. It stops before changing `PATH` when
+`netsuke.exe` is not installed where the MSI places it, so a missing or
+half-finished installation fails immediately instead of adding a directory the
+installer never populated. The script writes the user `PATH` through its
+registry key and preserves the value's type, so an expandable `PATH` holding
+`%VAR%` entries keeps expanding. Windows reads the stored value at the next
+sign-in; the script also extends this session's `PATH` so `netsuke` works
+straight away.
 
 <!-- tested-example: guide-windows-path -->
 
@@ -484,8 +240,10 @@ netsuke --version
 
 The v0.1.0 MSI includes the PowerShell help module and native completion script
 for both architectures. In PowerShell 7, import the installed module once per
-session, or add these lines to your profile. The generated wrapper uses
-`ORTHOHELP_BIN_DIR` to find the executable beside the module directory.
+session, or add these lines to your profile. Set `ORTHOHELP_BIN_DIR` before
+importing: the module's generated `netsuke` wrapper uses it to find
+`netsuke.exe`, which the MSI installs beside the module directory rather than
+where the wrapper looks by default.
 
 <!-- tested-example: guide-windows-help-install -->
 
@@ -504,51 +262,34 @@ the following command.
 Get-Help Netsuke -Full
 ```
 
-## Use a release candidate in downstream CI
+#### Upgrade from an earlier MSI
 
-Downstream projects can use the public
-`.github/actions/install-release-candidate` action to run their quality gates
-against one exact Netsuke revision. Pin the action reference and both inputs to
-the proposed candidate, including its expected package version:
+Installing the v0.1.0 MSI over a v0.1.0-beta4 installation upgrades it in
+place, with one manual step: the v0.1.0-beta4 MSI placed its payload in the
+32-bit program files directory, so remove the old
+`C:\Program Files (x86)\netsuke` entry from `PATH` by hand, then run the script
+above. The
+[migration guide](v0-1-0-migration-guide.md#install-windows-msis-under-the-native-program-files-directory)
+has the full procedure, and the rest of this subsection explains what the
+installer does.
 
-<!-- tested-example: guide-release-candidate-action -->
+The MSI installer supports pre-release SemVer versions such as `0.1.0-beta4`:
+the pre-release suffix cannot be represented in an MSI product version, so the
+installer carries the numeric release triple (`0.1.0`) while the full version
+remains in the package and release names. Because successive beta and final
+releases share that numeric version, an MSI replaces an existing installation
+only when the two share the matching upgrade identity. Within one upgrade
+identity, installing a later beta or final MSI replaces the existing
+installation for that version series rather than installing alongside it.
 
-```yaml
-- name: Install Netsuke release candidate
-  id: netsuke
-  uses: leynos/netsuke/.github/actions/install-release-candidate@<candidate-sha>
-  with:
-    revision: <candidate-sha>
-    expected-version: 0.1.0-beta4
-
-- name: Run the selected Netsuke gate
-  env:
-    NETSUKE: ${{ steps.netsuke.outputs.binary }}
-  shell: bash
-  run: |
-    "$NETSUKE" build all
-```
-
-The required `revision` input is fetched and checked out, then compared with
-the resolved Git commit. It is fetched from the GitHub `owner/name` named by
-the optional `repository` input, which defaults to `leynos/netsuke`. Name the
-fork when testing a candidate that exists only there. The action builds that
-checkout with `cargo build --locked --release --bin netsuke`, in the same shape
-as a shipped release, so a hosted runner needs no `mold` linker, and runs
-`netsuke --version`. It fails before exposing outputs if either the revision or
-the reported version does not match the inputs, or if the locked build fails.
-
-On success, `steps.netsuke.outputs.binary` is the absolute path to the built
-binary, while `revision` and `version` report the verified commit and package
-version. The action selects `netsuke.exe` on Windows and `netsuke` elsewhere;
-the downstream workflow can therefore pass the same output to its selected gate
-on each platform.
-
-Netsuke's own release is admitted by three downstream migration canaries, which
-its release workflow runs against the exact candidate; see
-[release-admission migration canaries](release-admission-canaries.md). A
-downstream project using this action is testing its own gates, and needs
-nothing from Netsuke's release process to do so.
+Upgrading a v0.1.0-beta4 installation also moves the payload from
+`C:\Program Files (x86)\netsuke` to `C:\Program Files\netsuke`. Windows
+Installer removes the components it owns, so the old directory disappears only
+when nothing else remains in it; files another program placed there are left
+behind. The MSI does not edit `PATH`, so remove any entry that still names the
+old directory. The beta2 and beta3 MSIs were built from generated authoring
+with a different upgrade identity, so this release does not replace them;
+uninstall those versions from Installed apps by hand.
 
 ## Run the first build
 
@@ -658,16 +399,17 @@ The top-level fields are:
 - `macros`: named Jinja macro definitions registered before other fields
   render.
 - `rules`: reusable recipes referenced by targets or actions.
-- `actions`: implicitly phony operations, such as `test` or `lint`. Their name
-  is not a file, so the recipe runs whenever the action is reached in the
-  selected target graph, even when a file or directory of that name exists.
+- `actions`: operations such as `test` or `lint` that are implicitly
+  [phony](#rely-on-phony-and-always-work-running). Their name is not a file, so
+  the recipe runs whenever the action is reached in the selected target graph,
+  even when a file or directory of that name exists.
 - `targets`: required list of file-producing or logical build nodes. An empty
   list is valid for an action-only manifest.
 - `defaults`: target or action names used when `build` receives no explicit
   targets.
 
-`defaults` entries are literal names in beta4; Jinja expressions are not
-rendered in this field.
+`defaults` entries are literal names; Jinja expressions are not rendered in
+this field.
 
 `vars` keys named `env` or `glob` are rejected because those names identify
 built-in template helpers (see
@@ -684,24 +426,27 @@ versions before evaluating Jinja. When a manifest declares an unsupported
 version, update it to a version supported by the installed Netsuke release
 after checking that the manifest uses only that schema's features.
 
-The rejection names the schema the manifest declares and the schema the
-installed Netsuke supports, and reports the `netsuke::manifest::schema_version`
-diagnostic code. In human output the diagnostic header shows that code, so a
-failure can be recognized without reading the message text. In `--json` output
-the top-level `code` is `netsuke::manifest::parse`; the schema-specific code
-appears as text within an entry in the `causes` array, so match that text to
-identify a schema failure.
+An unsupported-version rejection names the schema the manifest declares and the
+schema the installed Netsuke supports, each as `MAJOR.MINOR` (for example
+`1.0`). Every schema-version rejection reports the
+`netsuke::manifest::schema_version` diagnostic code. In human output the
+diagnostic header shows that code, so a failure can be recognized without
+reading the message text. In `--json` output the top-level `code` is
+`netsuke::manifest::parse`; the schema-specific code appears as text within an
+entry in the `causes` array, so match that text to identify a schema failure.
 
 ### Rules and recipes
 
-Rules must provide exactly one executable recipe. Actions and targets that
-perform work must also provide exactly one recipe, but may omit it when a
-non-empty `deps` list is their complete operation. This dependency-only
-aggregate form is preferred over a no-op command such as `command: ":"`:
+A recipe says how a step does its work. It is one of:
 
 - `command`: one shell command, or an ordered list of commands.
 - `script`: a multi-line script interpreted by the selected recipe shell.
 - `rule`: exactly one rule, named as a scalar or a one-element list.
+
+Rules must provide exactly one executable recipe. Actions and targets that
+perform work must also provide exactly one recipe, but may omit it when a
+non-empty `deps` list is their complete operation. Prefer that dependency-only
+aggregate form over a no-op command such as `command: ":"`.
 
 `rule` selects one existing rule; it does not chain recipes. An empty selector,
 written `rule: []`, and a selector naming two or more rules are both rejected.
@@ -710,8 +455,10 @@ names, in ascending order, together with the number of names it left out, so
 the diagnostic stays readable however long the selector was. This is a separate
 contract from two nearby ones: a target still supplies exactly one recipe field
 in total, so giving both `rule` and `command` is rejected as a field conflict
-rather than as a selector problem, and `netsuke check --rule` sets lint
-severities rather than choosing a build recipe.
+rather than as a selector problem, and `netsuke check --rule` (available in
+`lint` builds; see
+[Lint a manifest with `netsuke check`](#lint-a-manifest-with-netsuke-check))
+sets lint severities rather than choosing a build recipe.
 
 A rule selected from an action or target must itself provide a `command` or a
 `script`. A rule whose own recipe is `rule:` cannot be built: selecting it is
@@ -732,18 +479,61 @@ also show their entry count. A named rule's `description` remains authoritative
 for its progress output. To supply custom progress wording, put a `description`
 on a named rule and reference that rule from the target or action.
 
+### Run several commands in order
+
 A `command` list runs its entries in declaration order and stops at the first
 non-zero exit, so entries share the fail-fast behaviour of a handwritten `&&`
-chain. The command field is a `StringOrList`: a scalar remains one shell
-command, while a YAML sequence is rendered and lowered one entry at a time.
-This applies equally to rules, direct targets, and actions. Each entry sees the
-same Jinja context, including `{{ ins }}` and `{{ outs }}`; those two
+chain. The `command` field accepts either one string or a list of strings: a
+string remains one shell command, while a list is rendered and run one entry at
+a time. This applies equally to rules, direct targets, and actions. Each entry
+sees the same Jinja context, including `{{ ins }}` and `{{ outs }}`; those two
 placeholders are resolved later to the concrete target's shell-quoted input and
 output paths. An empty command list is rejected when the manifest is parsed.
 
+For example, this rule runs three checks in turn:
+
+<!-- tested-example: guide-command-list -->
+
+```yaml
+netsuke_version: "1.0.0"
+
+rules:
+  - name: comprehensive-check
+    description: Run the required checks sequentially
+    command:
+      - echo "check-fmt"
+      - echo "lint"
+      - echo "test"
+
+targets:
+  - name: done
+    rule: comprehensive-check
+```
+
+The same list form can be attached directly to a target. Jinja rendering and
+`{{ outs }}` interpolation apply independently to each entry:
+
+<!-- tested-example: guide-direct-command-list -->
+
+```yaml
+netsuke_version: "1.0.0"
+
+targets:
+  - name: report.txt
+    vars:
+      heading: Report
+    command:
+      - "printf '{{ heading }}\\n' > {{ outs }}"
+      - "printf 'complete\\n' >> {{ outs }}"
+```
+
+Prefer a `command` list for a short, ordered sequence of distinct commands.
+Prefer `script` when the logic needs multi-line structure or shell constructs
+such as loops, conditionals, or variable assignment.
+
 Set `command_isolation: isolated` alongside a command list to start every entry
 from the action's working directory and environment. The default is `shared`;
-omitting the key or writing `command_isolation: shared` preserves the legacy
+omitting the key or writing `command_isolation: shared` preserves the
 shared-state behaviour. The key is literal schema data, not a Jinja expression.
 It belongs beside `command`, including on a reusable rule whose mode is then
 inherited by targets that reference the rule. The key is rejected without a
@@ -759,13 +549,14 @@ remain ordered and fail fast on a non-zero status.
 
 ### Windows legacy recipe contract
 
-On Windows, v0.1.x interprets every legacy `command` string, `command` list, and
-`script` with **Windows PowerShell** (`powershell.exe`), not with the shell
-that launched `netsuke`. Netsuke invokes it explicitly with an encoded,
-non-interactive, no-profile command before Ninja executes a recipe. A build
-started from PowerShell, `cmd.exe`, an IDE, or Git Bash therefore uses the same
-recipe interpreter. This is a Windows PowerShell contract, not a PowerShell Core
-(`pwsh`) contract.
+A _legacy recipe_ is a `command` or `script` given as shell text, which is the
+only recipe form in v0.1.x. On Windows, v0.1.x interprets every legacy
+`command` string, `command` list, and `script` with **Windows PowerShell**
+(`powershell.exe`), not with the shell that launched `netsuke`. Netsuke invokes
+it explicitly with an encoded, non-interactive, no-profile command before Ninja
+executes a recipe. A build started from PowerShell, `cmd.exe`, an IDE, or Git
+Bash therefore uses the same recipe interpreter. This is a Windows PowerShell
+contract, not a PowerShell Core (`pwsh`) contract.
 
 Each generated Windows PowerShell command names the interpreter by an absolute
 path beneath the Windows system directory,
@@ -785,7 +576,9 @@ shared lists retain the existing PowerShell error policy. Later entries see
 PowerShell variables, `$env:` assignments, and locations left by earlier
 entries. With `command_isolation: isolated`, Netsuke starts a fresh
 `powershell.exe` for each entry from the action's unchanged working-directory
-and environment baseline. Each child passes through native stderr from
+and environment baseline. The parent, which is the bound absolute interpreter,
+launches each child from its own `$PSHOME` directory, so the child is the same
+Windows PowerShell installation. Each child passes through native stderr from
 successful commands and applies a default `ErrorAction` of `Stop` to cmdlets.
 An immediate `$LASTEXITCODE` check stops on a non-zero native status, and a
 successful `exit` ends only that child. Cmdlet errors also fail the recipe. In
@@ -858,29 +651,6 @@ from failure; it does not promise to return the recipe's exact child value. A
 Ninja program that cannot be started is a separate fault, reported before any
 recipe runs; see [Interpret failures](#interpret-failures).
 
-### Build a graph directly
-
-Library callers that generate plans directly use the same contract. A bound
-interpreter is an `InterpreterExecutable`; passing one to
-`generate_with_interpreter` or `generate_bundle_with_interpreter` renders the
-trusted absolute path in place of the logical name. Generating Bash commands on
-any platform, or PowerShell commands on a non-Windows platform, requires one of
-those bindings and otherwise fails with
-`NinjaGenError::InterpreterBindingRequired`. See the
-[v0.1.0 migration guide](v0-1-0-migration-guide.md#bind-the-interpreter-through-the-rust-api)
-for the call shape.
-
-A `BuildGraph` built directly must also key every action and every
-`BuildEdge.action_id` with a non-empty `[a-zA-Z0-9_.-]+` identifier. Generation
-rejects any other value with `NinjaGenError::InvalidActionId` before writing
-output. An executable action keyed `phony` is rejected the same way because
-Ninja already defines that built-in rule; a dependency-only action keyed
-`phony` is accepted, since it emits no rule and its edges use the built-in one.
-A programmatic caller migrating an affected graph must rename the
-`BuildGraph.actions` key and every `BuildEdge.action_id` that references it
-together. Manifest lowering already generates conforming lowercase SHA-256
-keys, so manifests are unaffected.
-
 ### What a static reader may rely on
 
 - Isolated entries start with the action's working directory and environment on
@@ -894,13 +664,17 @@ keys, so manifests are unaffected.
 Quality gates that need an entry's command and directory to be independently
 auditable should use `command_isolation: isolated` and avoid shell-specific
 defaults in recipes that may run on different routes. Structured commands with
-literal per-unit `cwd` fields are planned by RFC 0009 and roadmap items 12.1.1
-and 12.2.3; they are not shipped behaviour.
+literal per-unit `cwd` fields are proposed in
+[RFC 0009](rfcs/rfc-0009-structured-command-working-directories.md); they are
+not shipped behaviour.
+
+### Use Bash on Windows
 
 To retain POSIX interpretation on Windows, explicitly select a Git
 Bash-compatible runtime:
 
 <!-- tested-example: guide-windows-bash-compatibility -->
+
 ```powershell
 choco install git --yes --no-progress
 $env:PATH = "C:\Program Files\Git\bin;$env:PATH"
@@ -923,6 +697,8 @@ plan. `help targets` does not require Bash. In CI, install Git explicitly,
 prepend its `bin` directory to `PATH`, set `NETSUKE_WINDOWS_SHELL=bash`, and
 launch Netsuke normally from a `pwsh` step; do not rely on a workflow-wide
 `shell: bash` setting.
+
+### How command lists run on Unix and Bash
 
 For the Unix default and the explicit Bash route, each list entry is evaluated
 inside its own brace group and the groups are joined with `&&`. The entry is
@@ -956,50 +732,14 @@ including their quotes and the visible `…` marker when shortened. Ambiguous
 diagnostics show at most three sorted candidates, then `and N more` when
 additional matches exist. If no target resolves, including when the invocation
 has no index, the diagnostic keeps the marker-only form:
-`netsuke command-list failure: action HASH, entry 2`. These brace-group,
-`eval`, background-job, and `exec` restrictions apply only to the Unix renderer
-and the explicit Windows Bash compatibility route; the Windows PowerShell route
-uses its native-command and error checks instead. PowerShell command-list
-recipes emit no attribution marker.
+`netsuke command-list failure: action HASH, entry 2`. The brace-group and
+`eval` wrapping, and the background-job and `exec` limits listed under
+[Review the safety boundary](#review-the-safety-boundary), apply only to the
+Unix renderer and the explicit Windows Bash compatibility route; the Windows
+PowerShell route uses its native-command and error checks instead. PowerShell
+command-list recipes emit no attribution marker.
 
-<!-- tested-example: guide-command-list -->
-
-```yaml
-netsuke_version: "1.0.0"
-
-rules:
-  - name: comprehensive-check
-    description: Run the required checks sequentially
-    command:
-      - echo "check-fmt"
-      - echo "lint"
-      - echo "test"
-
-targets:
-  - name: done
-    rule: comprehensive-check
-```
-
-The same list form can be attached directly to a target. Jinja rendering and
-`{{ outs }}` interpolation apply independently to each entry:
-
-<!-- tested-example: guide-direct-command-list -->
-
-```yaml
-netsuke_version: "1.0.0"
-
-targets:
-  - name: report.txt
-    vars:
-      heading: Report
-    command:
-      - "printf '{{ heading }}\\n' > {{ outs }}"
-      - "printf 'complete\\n' >> {{ outs }}"
-```
-
-Prefer a `command` list for a short, ordered sequence of distinct commands.
-Prefer `script` when the logic needs multi-line structure or shell constructs
-such as loops, conditionals, or variable assignment.
+### Write scripts
 
 On Unix and the explicit Windows Bash route, a `script` reaches its interpreter
 byte for byte, including literal backslash sequences. The transport preserves
@@ -1016,13 +756,14 @@ in script text before writing Ninja. The wrapper's final interpreter is
 `/bin/sh -e`, even when the Windows Bash compatibility route supplies the outer
 `bash.exe`; write POSIX script text on both routes. Values encoded with
 `shell_quote` still belong in unquoted argv position, as described in
-[Targets, inputs, and dependencies](#targets-inputs-and-dependencies).
+[Quote values in recipe text](#quote-values-in-recipe-text).
 
 Legacy recipes remain shell strings in v0.1.x. The structured command blocks
 and argv templates proposed in
-[RFC #573](https://github.com/leynos/netsuke/pull/573) for v0.2.0 are intended
-to remove this shell-selection, quoting, path, variable, and exit-semantics
-ambiguity. They do not change the v0.1.x contract described here.
+[RFC 0001](rfcs/rfc-0001-structured-command-blocks-and-argv-templates.md) for
+v0.2.0 are intended to remove this shell-selection, quoting, path, variable,
+and exit-semantics ambiguity. They do not change the v0.1.x contract described
+here.
 
 ### Targets, inputs, and dependencies
 
@@ -1036,7 +777,7 @@ A target supports these fields:
 - `sources`: explicit inputs. They affect freshness and become `{{ ins }}`.
 - `deps`: implicit dependencies. They affect freshness but do not become
   recipe arguments. Declare them on each target; reusable rules reject `deps`.
-  The planned rule-level `deps_from` contract is not implemented in beta4.
+  The planned rule-level `deps_from` contract is not implemented in v0.1.0.
 - `dependency_order`: scheduling policy for the `deps` list. `parallel` is the
   default; `serial` runs a list with more than one dependency in declaration
   order.
@@ -1059,9 +800,38 @@ A target supports these fields:
   the target performs. It is discovery metadata shown by
   `netsuke help targets`; it never replaces a referenced rule's `description`
   in Ninja progress output.
+- `command_isolation`: `shared` (the default) or `isolated`, beside a `command`
+  list; see [Run several commands in order](#run-several-commands-in-order).
+- `foreach` and `when`: manifest-time generation and filtering; see
+  [Generate targets with `foreach` and `when`](#generate-targets-with-foreach-and-when).
 
 `name`, `sources`, `deps`, and `order_only_deps` accept either one string or a
-list of strings.
+list of strings. Entries in `actions` take the same fields.
+
+See
+[Dependency and build-graph semantics](#dependency-and-build-graph-semantics)
+for how these fields participate in cycle detection.
+
+### Quote values in recipe text
+
+Netsuke quotes paths inserted through `{{ ins }}` and `{{ outs }}`. Other Jinja
+values render as ordinary command text and are not automatically shell-quoted.
+Use the `shell_quote` filter to encode one value as a single shell word, and
+`shell_join` to encode a list as a command line. Both take a `dialect` of `sh`
+or `powershell` and otherwise use the dialect implied by the recipe's shell, so
+the default differs between Unix and Windows; pin `dialect` when the generated
+text must be byte-stable. Both are correct only in unquoted argv position. See
+[Build shell recipe text](stdlib-yaml-and-jinja-guide.md#build-shell-recipe-text)
+for the full contract, and
+[Windows legacy recipe contract](#windows-legacy-recipe-contract) for why the
+default differs.
+
+`shell_join` stops at a fixed 1 MiB ceiling on the encoded command line it
+builds. A join that would exceed the ceiling fails with the
+`netsuke::jinja::shell::join_limit` diagnostic, which names the ceiling and the
+member that could not fit without repeating that member's content. The ceiling
+is part of the filter rather than of the configurable manifest budgets, so it
+applies equally to `help targets` and to build rendering.
 
 ### Rely on phony and always work running
 
@@ -1076,68 +846,26 @@ alias over a generated output beneath `.netsuke/phony`, so:
 - `netsuke clean` leaves a user path of that name in place and removes the
   generated output instead;
 - a recipe may write a nested output such as `build/report`. Ninja creates the
-  parent directories of the outputs it sees on an edge, and the lowering moves
-  the recipe onto a hidden output, so the generated plan creates the declared
-  outputs' parent directories just before that recipe runs. Preparation belongs
-  to the edge, so a target the build does not reach creates nothing, and a
-  prerequisite that creates the same directory still runs first.
+  parent directories of the outputs it sees on an edge, and Netsuke's
+  translation to Ninja moves the recipe onto a hidden output, so the generated
+  plan creates the declared outputs' parent directories just before that recipe
+  runs. Preparation belongs to the edge, so a target the build does not reach
+  creates nothing, and a prerequisite that creates the same directory still
+  runs first.
 
 A dependency-only aggregate — an entry whose `deps` are its whole operation —
 is already a native `phony` node and gets no generated output, so the bullets
 above describe executable actions and targets only.
 
-A `depfile` on an executable phony action is a rule binding, so the hidden
-statement inherits it. The recipe can only name its declared output:
-`{{ outs }}` is lowered from the declared names during graph construction, and
-`$out` is a literal shell variable, as for every other recipe. The hidden
-statement names a path the recipe cannot write, so Makefile-style loading would
-refuse a depfile whose target is the public name. When the action binds no
-`deps` of its own, Netsuke adds `deps = gcc` to the hidden statement, so Ninja
-records the depfile's inputs against the hidden output in its dependency log
-and they order later builds. An action that binds `deps = gcc` itself keeps
-that binding and records the depfile the same way; `deps = msvc` reads
-`/showIncludes` output instead and does not read a depfile. The first build has
-no recorded inputs yet, so discovery starts with the run that writes the
-depfile. The manifest loader never sets `Action.depfile` or
-`Action.deps_format` in this release, so this description applies only to
-programmatic IR construction.
-
-A Rust caller that builds the IR directly can also let the recipe name the
-hidden path. Set `Action::names_hidden_output` to `true` and read the reserved
-`NETSUKE_PHONY_OUT` environment variable: `"$NETSUKE_PHONY_OUT"` on POSIX and
-Bash, `$env:NETSUKE_PHONY_OUT` on PowerShell. Netsuke renders that action's
-recipe again with a generated prelude that assigns and exports the variable for
-the edge, and writes the result as an edge-level `command`, so the rule itself
-stays shared with every other edge of the action. A recipe such as
-`printf '%s: generated.h\n' "$NETSUKE_PHONY_OUT" > deps.d` then writes a
-depfile whose primary target is the path Ninja compares against, which matters
-when the tool that writes the depfile derives its target from the output path
-it was given. The translation above already records such a depfile, so the
-reference is not what orders the producer; it makes the recorded target correct.
-
-The opt-in fails closed. Generation refuses an opted-in action attached to an
-edge that cannot carry a hidden output — a non-phony edge, a dependency-only
-action, or an edge with no **explicit** output — with
-`NinjaGenError::HiddenOutputUnavailable`, which names the action and the edge's
-outputs. An executable phony edge whose outputs are all implicit is refused
-too: its public alias would begin with an empty output list, which Ninja's
-parser rejects.
-
-The `depfile` path itself stays literal: a `depfile` of `$out.d` names the file
-`$out.d`, not a path relative to the output, so every edge that writes one
-needs a path unique to it. A typed hidden-output-relative depfile binding is
-follow-up work. Manifests cannot reach any of this today: the manifest loader
-never sets `Action::depfile` or `Action::deps_format`, so the opt-in is a
-programmatic IR surface.
-
 A target with `always: true` and no `phony` flag keeps its declared output, so
 it may produce a real file. Netsuke makes its edge permanently dirty, so the
 recipe runs every time the target is reached, even when its inputs and output
 are unchanged. Afterwards the edge compares the output's modification time.
-When the recipe leaves that time unchanged, `restat` stops the unchanged output
-from forcing its dependant; a dependant with another changed input can still
-run. Rewriting the file normally updates its time and rebuilds the dependants;
-a recipe that restores the original modification time still lets `restat` skip
+When the recipe leaves that time unchanged, Ninja's `restat` setting, which
+re-checks an output after its recipe runs, stops the unchanged output from
+forcing its dependant; a dependant with another changed input can still run.
+Rewriting the file normally updates its time and rebuilds the dependants; a
+recipe that restores the original modification time still lets `restat` skip
 them. A target that sets both `always: true` and `phony: true` takes the phony
 lowering instead: its recipe runs under a hidden output, `restat` is not
 rendered, and no downstream pruning follows from an unchanged same-named file.
@@ -1151,7 +879,9 @@ symbolic link or another kind of entry, the build refuses instead of following
 it. The build also refuses the removal when a declared path resolves to that
 node or its namespace — an absolute path, a `..` path that returns to the
 working directory, or a symbolic-link alias — because removing the entry would
-destroy the output the manifest named. `netsuke generate` leaves
+destroy the output the manifest named.
+
+**Running a generated file by hand.** `netsuke generate` leaves
 `.netsuke/phony/force` alone: writing the plan never removes the node, so
 running the generated file by hand requires that path to be absent. Before
 removing it manually, confirm that `.netsuke` and `.netsuke/phony` are real
@@ -1178,11 +908,6 @@ for the generated statement shapes and the rejected alternatives.
 
 ### Stream long-running output with the console pool
 
-The `console` field ships in the next pre-release, `v0.1.0-beta5`. The published
-`v0.1.0-beta4` release rejects it during manifest validation, so install a
-beta5-or-later release, or build from a checkout of the `main` branch, before
-relying on it.
-
 Set `console: true` on a long-running or interactive action or target, such as
 `lint` or `test`, when its output should appear as it runs:
 
@@ -1208,46 +933,10 @@ binding on edges that did not opt in, so a shared rule does not widen console
 scheduling: only the edges the manifest selected with `console: true` run in
 the console pool.
 
-Callers that build the IR directly select the same scheduling through
-`BuildEdge::output_visibility`: `EdgeOutputVisibility::Immediate` behaves as
-`console: true` for that edge, and `EdgeOutputVisibility::Buffered` behaves as
-omitting the field. The edge decides, not the action: setting `Action::pool` to
-`console` on its own no longer selects the pool, because a `Buffered` edge
-clears the inherited binding. A caller that relied on the action pool must set
-`output_visibility` to `Immediate` to keep console scheduling. `Action::pool`
-is a separate IR field with no manifest counterpart; a custom pool on an action
-whose edge selects the console pool is rejected at generation time, so clear
-the pool or set it to `console`. Rust callers see those rejections as
-`NinjaGenError::ConsolePoolConflict` for the conflicting pool and
-`NinjaGenError::ConsoleDependencyOnly` for a dependency-only edge that asked
-for console scheduling; both name the offending edge's first explicit output.
-
 Outside JSON mode, Netsuke forwards Ninja output as it reads it. Netsuke does
 not provide a pseudo-terminal: the recipe sees a pipe, and visibility still
 depends on the recipe flushing its own output. JSON mode suppresses subprocess
 output so that diagnostics remain parseable.
-
-Netsuke quotes paths inserted through `{{ ins }}` and `{{ outs }}`. Other Jinja
-values render as ordinary command text and are not automatically shell-quoted.
-Use the `shell_quote` filter to encode one value as a single shell word, and
-`shell_join` to encode a list as a command line. Both take a `dialect` of `sh`
-or `powershell` and otherwise use the dialect implied by the recipe's shell, so
-the default differs between Unix and Windows; pin `dialect` when the generated
-text must be byte-stable. Both are correct only in unquoted argv position. See
-[Build shell recipe text](stdlib-yaml-and-jinja-guide.md#build-shell-recipe-text)
-for the full contract, and "Write recipes that work on Windows" below for why
-the default differs.
-
-`shell_join` stops at a fixed 1 MiB ceiling on the encoded command line it
-builds. A join that would exceed the ceiling fails with the
-`netsuke::jinja::shell::join_limit` diagnostic, which names the ceiling and the
-member that could not fit without repeating that member's content. The ceiling
-is part of the filter rather than of the configurable manifest budgets, so it
-applies equally to `help targets` and to build rendering.
-
-See
-[Dependency and build-graph semantics](#dependency-and-build-graph-semantics)
-for how these fields participate in cycle detection.
 
 ### Run direct dependencies serially
 
@@ -1301,10 +990,12 @@ otherwise reachable later dependency can still start through that separate
 path; use a dedicated aggregate action when the whole workflow must share the
 same ordered entry point.
 
-Netsuke uses Ninja's `dyndep` support for serial lists with two or more
-dependencies, and generated builds containing staged serial ordering require
-Ninja 1.10 or newer. Each staged dependency appears in the generated file as a
-relay phony that carries the real dependency, alongside the gate phony and the
+A _dyndep_ file is a small side file Ninja reads during the build to learn
+extra dependencies; Netsuke calls the ones it generates _sidecars_. Netsuke
+uses Ninja's `dyndep` support for serial lists with two or more dependencies,
+and generated builds containing staged serial ordering require Ninja 1.10 or
+newer. Each staged dependency appears in the generated file as a relay phony
+that carries the real dependency, alongside the gate phony and the
 sidecar-producing phony. The indirection is deliberate: it keeps the generated
 build clear of an upstream Ninja scheduler crash that revealing a real
 dependency directly can trigger, depending on graph shape rather than Ninja
@@ -1339,23 +1030,25 @@ symbolic link; only the generated-state components beneath it are checked.
 
 An older arbitrary manifest written with `generate --output` may lose its
 referenced sidecars after a later command. Regenerate that manifest before
-using it if retention has removed any of its sidecars. The paths
-`.netsuke/serial`, `.netsuke/dyndep`, and `.netsuke/phony` must not occur in
-any user graph path, including outputs, inputs, implicit dependencies,
-order-only dependencies, and default targets; they are reserved for
-Netsuke-generated gates, sidecars, and the hidden outputs and force node of
-phony work. A spelling that folds into one of those namespaces, such as
-`./.netsuke/phony/force`, is rejected during generation. The comparison ignores
-ASCII case, so `.NETSUKE/PHONY/force` is refused too: a case-sensitive volume
-would treat it as an ordinary path while a case-insensitive one resolves it to
-the reserved tree. Before it publishes dyndep sidecars, prunes obsolete ones,
-or clears the force node, `netsuke build` also resolves every path it owns —
-the declared paths and the selected `--file` manifest — against the working
-directory, so an absolute path, a `..` path that re-enters the workspace, a
-symbolic-link alias, or a dangling alias is refused rather than deleted.
-`netsuke generate` and the Ninja tools such as `netsuke clean` run the same
-refusal before they publish sidecars or remove anything, so every command that
-writes generated state or deletes build outputs holds the same guarantee.
+using it if retention has removed any of its sidecars.
+
+Do not use `.netsuke/serial`, `.netsuke/dyndep`, or `.netsuke/phony` in any
+manifest path. Those paths must not occur in any user graph path, including
+outputs, inputs, implicit dependencies, order-only dependencies, and default
+targets; they are reserved for Netsuke-generated gates, sidecars, and the
+hidden outputs and force node of phony work. A spelling that folds into one of
+those namespaces, such as `./.netsuke/phony/force`, is rejected during
+generation. The comparison ignores ASCII case, so `.NETSUKE/PHONY/force` is
+refused too: a case-sensitive volume would treat it as an ordinary path while a
+case-insensitive one resolves it to the reserved tree. Before it publishes
+dyndep sidecars, prunes obsolete ones, or clears the force node,
+`netsuke build` also resolves every path it owns — the declared paths and the
+selected `--file` manifest — against the working directory, so an absolute
+path, a `..` path that re-enters the workspace, a symbolic-link alias, or a
+dangling alias is refused rather than deleted. `netsuke generate` and the Ninja
+tools such as `netsuke clean` run the same refusal before they publish sidecars
+or remove anything, so every command that writes generated state or deletes
+build outputs holds the same guarantee.
 
 When migrating an existing manifest, see the
 [v0.1.0 migration guide](v0-1-0-migration-guide.md#opting-into-serial-dependency-ordering)
@@ -1405,6 +1098,90 @@ before it emits Ninja text. The same diagnostic structure is available in JSON
 mode. See
 [ADR-0068](adrs/adr-0068-detect-cycles-across-all-prerequisite-kinds.md) for
 the decision and its compatibility notes.
+
+### Build a graph directly
+
+Skip this section when writing a `Netsukefile`: nothing here is reachable from
+a manifest. It records how the manifest contracts above appear to Rust callers
+that construct the build graph themselves, an unstable interface described in
+the [developers' guide](developers-guide.md).
+
+Library callers that generate plans directly use the same Windows interpreter
+contract. A bound interpreter is an `InterpreterExecutable`; passing one to
+`generate_with_interpreter` or `generate_bundle_with_interpreter` renders the
+trusted absolute path in place of the logical name. Generating Bash commands on
+any platform, or PowerShell commands on a non-Windows platform, requires one of
+those bindings and otherwise fails with
+`NinjaGenError::InterpreterBindingRequired`. See the
+[v0.1.0 migration guide](v0-1-0-migration-guide.md#bind-the-interpreter-through-the-rust-api)
+for the call shape.
+
+A `BuildGraph` built directly must also key every action and every
+`BuildEdge.action_id` with a non-empty `[a-zA-Z0-9_.-]+` identifier. Generation
+rejects any other value with `NinjaGenError::InvalidActionId` before writing
+output. An executable action keyed `phony` is rejected the same way because
+Ninja already defines that built-in rule; a dependency-only action keyed
+`phony` is accepted, since it emits no rule and its edges use the built-in one.
+A programmatic caller migrating an affected graph must rename the
+`BuildGraph.actions` key and every `BuildEdge.action_id` that references it
+together. Manifest lowering already generates conforming lowercase SHA-256
+keys, so manifests are unaffected.
+
+A `depfile` on an executable phony action is a rule binding, so the hidden
+statement inherits it. The recipe can only name its declared output:
+`{{ outs }}` is lowered from the declared names during graph construction, and
+`$out` is a literal shell variable, as for every other recipe. The hidden
+statement names a path the recipe cannot write, so Makefile-style loading would
+refuse a depfile whose target is the public name. When the action binds no
+`deps` of its own, Netsuke adds `deps = gcc` to the hidden statement, so Ninja
+records the depfile's inputs against the hidden output in its dependency log
+and they order later builds. An action that binds `deps = gcc` itself keeps
+that binding and records the depfile the same way; `deps = msvc` reads
+`/showIncludes` output instead and does not read a depfile. The first build has
+no recorded inputs yet, so discovery starts with the run that writes the
+depfile. The manifest loader never sets `Action.depfile` or
+`Action.deps_format` in this release, so this description applies only to
+programmatic IR construction.
+
+A Rust caller that builds the IR directly can also let the recipe name the
+hidden path. Set `Action::names_hidden_output` to `true` and read the reserved
+`NETSUKE_PHONY_OUT` environment variable: `"$NETSUKE_PHONY_OUT"` on POSIX and
+Bash, `$env:NETSUKE_PHONY_OUT` on PowerShell. Netsuke renders that action's
+recipe again with a generated prelude that assigns and exports the variable for
+the edge, and writes the result as an edge-level `command`, so the rule itself
+stays shared with every other edge of the action. A recipe such as
+`printf '%s: generated.h\n' "$NETSUKE_PHONY_OUT" > deps.d` then writes a
+depfile whose primary target is the path Ninja compares against, which matters
+when the tool that writes the depfile derives its target from the output path
+it was given. The translation above already records such a depfile, so the
+reference is not what orders the producer; it makes the recorded target correct.
+
+The opt-in fails closed. Generation refuses an opted-in action attached to an
+edge that cannot carry a hidden output — a non-phony edge, a dependency-only
+action, or an edge with no **explicit** output — with
+`NinjaGenError::HiddenOutputUnavailable`, which names the action and the edge's
+outputs. An executable phony edge whose outputs are all implicit is refused
+too: its public alias would begin with an empty output list, which Ninja's
+parser rejects.
+
+The `depfile` path itself stays literal: a `depfile` of `$out.d` names the file
+`$out.d`, not a path relative to the output, so every edge that writes one
+needs a path unique to it. A typed hidden-output-relative depfile binding is
+follow-up work.
+
+Callers that build the IR directly select the same scheduling through
+`BuildEdge::output_visibility`: `EdgeOutputVisibility::Immediate` behaves as
+`console: true` for that edge, and `EdgeOutputVisibility::Buffered` behaves as
+omitting the field. The edge decides, not the action: setting `Action::pool` to
+`console` on its own no longer selects the pool, because a `Buffered` edge
+clears the inherited binding. A caller that relied on the action pool must set
+`output_visibility` to `Immediate` to keep console scheduling. `Action::pool`
+is a separate IR field with no manifest counterpart; a custom pool on an action
+whose edge selects the console pool is rejected at generation time, so clear
+the pool or set it to `console`. Rust callers see those rejections as
+`NinjaGenError::ConsolePoolConflict` for the conflicting pool and
+`NinjaGenError::ConsoleDependencyOnly` for a dependency-only edge that asked
+for console scheduling; both name the offending edge's first explicit output.
 
 ## Use Jinja safely
 
@@ -1664,18 +1441,23 @@ Both helpers accept:
   a checkout-controlled executable, so use it only when that trust boundary is
   intended.
 
+### Read environment variables with `env`
+
 The `env(name)` function reads one environment variable, and
 `env(name, default='...')` supplies the value to use when it is absent. A
 present variable always takes precedence over the default. An empty string is a
 present value, so it yields `''` rather than the default. The default is
 consulted only for a missing variable: a non-Unicode value is still an error,
-and a variable refused by the access policy is still refused. The default must
-be a string; a number, boolean, list, or map is rejected rather than
-stringified. Omitting the default, passing `default=none`, or passing an
+and a variable refused by the
+[access policy](#control-manifest-environment-access) is still refused. The
+default must be a string; a number, boolean, list, or map is rejected rather
+than stringified. Omitting the default, passing `default=none`, or passing an
 undefined default supplies no fallback at all: each behaves exactly as if the
 argument had not been written.
 
 #### `which` resolver observability
+
+For operators: manifest authors can skip this subsection.
 
 `which` and `command_available` record two bounded counters, both emitted in
 the drained `metrics snapshot` described in
@@ -1752,6 +1534,8 @@ content at all, never a truncated prefix, and a cache read applies the same
 contract. Cache reads are not snapshots: an entry that grows after its checked
 size is still refused when the read observes the growth.
 
+### Booleans, clock offsets, and home directories
+
 When a Boolean is interpolated into a string field, Netsuke renders it as
 lowercase `true` or `false`. For example, this writes `true` to `status.txt`:
 
@@ -1780,6 +1564,40 @@ Windows. The Windows pair counts only when both halves are non-empty; an
 incomplete pair falls through to `HOMESHARE`. Named-user forms such as `~alice`
 are unsupported, and when no home directory resolves at all, the filter fails
 rather than passing the `~` through silently.
+
+### Collection filter limits
+
+`compact` accepts a `Seq` or `Iterable` subject and removes `none`, undefined,
+and empty-string members while preserving order. It removes nothing else: `0`,
+`false`, whitespace-only strings, empty lists, and empty maps are retained.
+Example: `{{ ['a', none, '', 'b'] | compact | join(',') }}` produces `a,b`.
+
+`flatten` expands every occurrence of a nested sequence. One manifest load has
+one flatten budget: every call draws from the same 1,000,000 visits (containers
+included) and 100,000 retained leaves, and an item nested deeper than 128
+levels is rejected. A breach raises an error naming the limit. The bounds are
+fixed and shared by every call in the load, so a template loop cannot multiply
+the work, and they are the same during discovery and normal build rendering. The
+[template standard-library guide](stdlib-yaml-and-jinja-guide.md) gives the
+full filter reference.
+
+`compact` charges 100,000 members per call and 1,000,000 members per manifest.
+Both ceilings are fixed rather than configurable, and they count members
+examined, not members kept, so an all-blank subject is bounded exactly like a
+fully retained one. When the per-call ceiling binds, a call that would need
+more than 100,000 members fails with
+`Manifest resource budget exhausted during collection` when it pulls the
+100,001st member; when the manifest allowance runs out first, the call fails
+earlier at the `collection_aggregate` stage, however small its input. No call
+retains more than 100,000 members. This matters because `MiniJinja` repetition
+is lazy: `[none] * n` costs a few source bytes and names `n` members, so a
+manifest could otherwise request an arbitrarily large scan from a short
+expression. The bound covers members the filter examines, not work `MiniJinja`
+does inside its own iterator before a member exists: a repetition of an empty
+sequence scans its count, a slice with a very large start index skips the
+preceding members, and a reverse slice `values[::-1]` is materialized. Those
+engine-level costs are tracked in
+[#1228](https://github.com/leynos/netsuke/issues/1228).
 
 ## Use the command-line interface
 
@@ -1810,6 +1628,9 @@ The commands are:
   With no topic, it matches `--help`. `help targets` prints the target and
   action catalogue for the selected manifest (see
   [Generate and inspect artefacts](#generate-and-inspect-artefacts)).
+- `check`: lint the selected manifest. Present only in builds compiled with
+  the `lint` Cargo feature, which the v0.1.0 release binaries are not; see
+  [Lint a manifest with `netsuke check`](#lint-a-manifest-with-netsuke-check).
 
 Running `netsuke` without a subcommand is the same as `netsuke build` with no
 explicit targets. A bare target such as `netsuke hello` is not accepted; use
@@ -1827,7 +1648,7 @@ Important global options include:
 - `-j, --jobs <N>` (accepts 1 to 64)
 - `-v, --verbose`
 - `--locale <LOCALE>`
-- `--no-input`
+- `--no-input` (always in effect: Netsuke never prompts)
 - `--json`
 - `--color <auto|always|never>`
 - `--emoji <auto|always|never>`
@@ -1898,8 +1719,9 @@ A requested tag resolves by these rules, in order:
    `es-ES`, and every other Spanish region uses `es-419`; bare `pt` and every
    Portuguese region except Brazil use `pt-PT`; Chinese resolves by script, with
    `zh-CN`, `zh-SG`, and `zh-MY` taking Simplified and `zh-TW`, `zh-HK`, and
-   `zh-MO` taking Traditional; English outside the United States uses `en-GB`;
-   and `no` resolves to `nb`.
+   `zh-MO` taking Traditional, while bare `zh` and any other Chinese region use
+   Simplified; bare `en` uses `en-US` and English outside the United States uses
+   `en-GB`; and `no` resolves to `nb`.
 3. The only catalogue for that language, so `fr-CA` uses `fr` and `de-AT`
    uses `de`.
 4. `en-US`, for anything still unmatched.
@@ -1952,9 +1774,10 @@ netsuke generate
 netsuke generate --output build.ninja
 ```
 
-`graph` is rendered in-process and does not require Ninja. DOT goes to stdout
-unless `--output` is supplied. HTML output contains a server-rendered SVG, a
-textual outline and a `<noscript>` DOT representation.
+`graph` is rendered in-process and does not require Ninja. DOT and HTML both go
+to stdout unless `--output <FILE>` is supplied; `--output -` names stdout
+explicitly. HTML output contains a server-rendered SVG, a textual outline and a
+`<noscript>` DOT representation.
 
 `netsuke graph` uses the full manifest loader, including normal template
 rendering, and is not a hermetic manifest query. For a side-effect-free JSON
@@ -1975,15 +1798,16 @@ represent files and are not removed.
 
 `help targets` prints the target and action catalogue for the selected manifest
 — actions first, then targets — with a localized default marker such as
-`[★ default]` (or `[* default]` in accessible output) on manifest defaults, and
-entries without a `description` are listed without a description column.
-Descriptions align to the widest name in each section, measured in display
-columns after control characters are escaped. A name wider than 40 display
-columns still renders in full but does not widen the column: it is followed
-directly by the two-space description separator, and shorter rows keep their
-alignment against the widest name at or below the cap. A row with no
-description and no marker ends immediately after its name, so catalogue rows
-never carry trailing padding spaces:
+`[★ default]` (or `[* default]` when emoji output is not allowed, for example
+under `--emoji never`) on manifest defaults, and entries without a
+`description` are listed without a description column. Descriptions align to
+the widest name in each section, measured in display columns after control
+characters are escaped. A name wider than 40 display columns still renders in
+full but does not widen the column: it is followed directly by the two-space
+description separator, and shorter rows keep their alignment against the widest
+name at or below the cap. A row with no description and no marker ends
+immediately after its name, so catalogue rows never carry trailing padding
+spaces:
 
 <!-- tested-example: guide-help-targets -->
 
@@ -1993,14 +1817,15 @@ netsuke help targets
 
 The command loads, expands, renders, and validates the manifest through the
 same structural stages as a build, but performs no recipes and creates no build
-outputs. Rendering uses a restricted, side-effect-free Jinja surface. Queries
-allow only the lexical path filters `basename`, `dirname`, `with_suffix`, and
-`relative_to`, the collection filters `uniq`, `flatten`, `compact`, and
-`group_by`, and the clock-independent `timedelta` function. Query rendering
-skips command and script recipe bodies, so build-only helpers in those recipes
-are not evaluated and do not make discovery fail. Metadata such as `vars`,
-names, dependencies, and descriptions is still rendered; structural rule
-selectors are rendered as needed for graph validation.
+outputs. Rendering uses a restricted, side-effect-free Jinja surface. Of
+Netsuke's own helpers, queries allow only the lexical path filters `basename`,
+`dirname`, `with_suffix`, and `relative_to`; the collection filters `uniq`,
+`flatten`, `compact`, and `group_by`; the shell-quoting filters `shell_quote`
+and `shell_join`; and the clock-independent `timedelta` function. Query
+rendering skips command and script recipe bodies, so build-only helpers in
+those recipes are not evaluated and do not make discovery fail. Metadata such as
+`vars`, names, dependencies, and descriptions is still rendered; structural
+rule selectors are rendered as needed for graph validation.
 
 The catalogue is written out as each row is rendered. A description shared by
 many target names is therefore repeated in the output without being accumulated
@@ -2018,40 +1843,11 @@ filters its entry out. Normal build manifest rendering retains the full
 standard library and its existing `when` semantics; these restrictions apply
 only to query rendering.
 
-`compact` accepts a `Seq` or `Iterable` subject and removes `none`, undefined,
-and empty-string members while preserving order. It removes nothing else: `0`,
-`false`, whitespace-only strings, empty lists, and empty maps are retained.
-Example: `{{ ['a', none, '', 'b'] | compact | join(',') }}` produces `a,b`.
-
-`flatten` expands every occurrence of a nested sequence. One manifest load has
-one flatten budget: every call draws from the same 1,000,000 visits (containers
-included) and 100,000 retained leaves, and an item nested deeper than 128
-levels is rejected. A breach raises an error naming the limit. The bounds are
-fixed and shared by every call in the load, so a template loop cannot multiply
-the work, and they are the same during discovery and normal build rendering. The
-[template standard-library guide](stdlib-yaml-and-jinja-guide.md) gives the
-full filter reference.
-
-`compact` charges 100,000 members per call and 1,000,000 members per manifest.
-Both ceilings are fixed rather than configurable, and they count members
-examined, not members kept, so an all-blank subject is bounded exactly like a
-fully retained one. When the per-call ceiling binds, a call that would need
-more than 100,000 members fails with
-`Manifest resource budget exhausted during collection` when it pulls the
-100,001st member; when the manifest allowance runs out first, the call fails
-earlier at the `collection_aggregate` stage, however small its input. No call
-retains more than 100,000 members. This matters because `MiniJinja` repetition
-is lazy: `[none] * n` costs a few source bytes and names `n` members, so a
-manifest could otherwise request an arbitrarily large scan from a short
-expression. The bound covers members the filter examines, not work `MiniJinja`
-does inside its own iterator before a member exists: a repetition of an empty
-sequence scans its count, a slice with a very large start index skips the
-preceding members, and a reverse slice `values[::-1]` is materialized. Those
-engine-level costs are tracked in
-[#1228](https://github.com/leynos/netsuke/issues/1228).
+The allowed collection filters keep their normal resource limits during a
+query; see [Collection filter limits](#collection-filter-limits).
 
 In human-readable output, a conditional entry carries `[◇ conditional]` when
-emoji output is allowed, or `[? conditional]` in the ASCII theme. JSON output
+emoji output is allowed, or `[? conditional]` when it is not. JSON output
 always includes a boolean `conditional` field: `true` means that discovery
 could not resolve the entry's `when` expression, while `false` means no such
 uncertainty was recorded. Integrations should therefore preserve conditional
@@ -2081,7 +1877,7 @@ object alongside the existing action and target catalogue. The root-level
   "schema_version": 1,
   "generator": {
     "name": "netsuke",
-    "version": "0.1.0-beta4"
+    "version": "0.1.0"
   },
   "result": {
     "command": "help-targets",
@@ -2155,8 +1951,9 @@ Calls inside recipe bodies are not evaluated during the export. When a build
 later renders those bodies, the selected recipe shell's dialect applies, or the
 host default when no shell is selected; pin a dialect when rendered command
 text must be host-independent. The export records no `cwd`, shell, argv,
-variable, or macro fields. Structured-command recipes are reserved for
-milestone 12.1.2, and literal `cwd` for 12.2.3.
+variable, or macro fields. Structured-command recipes and a literal `cwd` field
+are not part of schema version 1; they are planned for a later release (see the
+[roadmap](roadmap.md)).
 
 The export inherits query validation: unresolved conditional nodes remain in
 the catalogue but are excluded from graph validation; lowering errors fail the
@@ -2164,9 +1961,6 @@ export; and `foreach` that requires a query-disabled, host-dependent helper
 fails. Names, edges, descriptions, and rule selectors that call disabled
 helpers also fail. These limits preserve the existing `help targets` validation
 order and rules.
-
-Recipe-body skipping and conditional catalogue entries are beta3 behaviour.
-Published beta2 `help targets` does not provide those semantics.
 
 ### Lint a manifest with `netsuke check`
 
@@ -2228,9 +2022,10 @@ fail_on = "warning"
 ```
 
 `--limit <N>` caps the number of findings reported, keeping the first in source
-order; `0` disables the limit and reports every finding. Truncation bounds the
-report only: the exit code still reflects every finding, so a run cannot pass
-because the finding that reached the threshold fell outside the limit.
+order. The default is 200; `0` disables the limit and reports every finding.
+Truncation bounds the report only: the exit code still reflects every finding,
+so a run cannot pass because the finding that reached the threshold fell
+outside the limit.
 
 `undeclared-target-input` bounds the cumulative work it spends matching recipe
 text against graph outputs. The budget is fixed at 32 MiB of charged work per
@@ -2377,6 +2172,11 @@ that is the project `.netsuke.toml` is not a user file for this purpose; see
 below. On Unix the system scope means each directory in `$XDG_CONFIG_DIRS`,
 defaulting to `/etc/xdg`, looking for `netsuke/config.toml` and `.netsuke.toml`.
 
+On Windows, Netsuke normalizes alternate spellings of a configuration path,
+including short and long path forms, before comparing discovered layers. A
+project `.netsuke.toml` therefore contributes one layer even when two spellings
+refer to the same physical file.
+
 Automatic discovery chooses one exclusive winner among user configuration,
 system configuration, and built-in defaults. Netsuke then appends the project
 configuration chain, so ordinary project values can override the winner while
@@ -2397,13 +2197,13 @@ precedence. Every occurrence selected through the project `.netsuke.toml` and
 its `extends` chain is a project request, so its grants remain quarantined
 unless an operator enables `trust_project_fetch_policy`. Automatic discovery
 also removes project-chain `env_allow_var` entries before policy composition.
-An explicit `--config` selector bypasses automatic discovery. If its selected
-layers include the project `.netsuke.toml`, that file and its inherited parents
-remain project-scoped for fetch and environment allow policy; an unrelated
-explicit configuration chain retains operator authority. A file reached from
-both project and trusted configuration roots retains each occurrence's
-authority. `fetch_block_host` and `env_block_var` remain cumulative because
-they only add restrictions.
+An explicit selector (`--config` or `NETSUKE_CONFIG`, described below) bypasses
+automatic discovery. If its selected layers include the project
+`.netsuke.toml`, that file and its inherited parents remain project-scoped for
+fetch and environment allow policy; an unrelated explicit configuration chain
+retains operator authority. A file reached from both project and trusted
+configuration roots retains each occurrence's authority. `fetch_block_host` and
+`env_block_var` remain cumulative because they only add restrictions.
 
 Authority is decided when a configuration root is selected, not from a later
 filesystem observation. The project `.netsuke.toml` path is a mutable alias: it
@@ -2424,11 +2224,6 @@ this order:
 An explicit file that is missing or invalid causes an error; Netsuke does not
 fall back to discovery.
 
-When an explicit `--config` chain contains the matching project
-`.netsuke.toml`, that project occurrence and its inherited parents are
-project-scoped for fetch and environment allow policy. An unrelated explicit
-configuration chain remains operator-scoped.
-
 When automatic discovery finds no configuration file, Netsuke uses its built-in
 defaults. When a user file exists but cannot be loaded, such as malformed TOML,
 a file whose `extends` parent is missing, or a symbolic link whose target is
@@ -2437,6 +2232,70 @@ back to a system file, because doing so would silently replace the operator's
 own settings. System files follow `OrthoConfig`'s own scan instead, which
 continues to a later system file and reports a broken one only when no system
 file loads.
+
+### Configuration keys and environment variables
+
+The annotated [sample configuration](sample-netsuke.toml) lists every key. A
+small project configuration looks like this:
+
+<!-- tested-example: guide-project-config -->
+
+```toml
+jobs = 4
+verbose = true
+locale = "en-US"
+json = false
+no_input = true
+color = "never"
+emoji = "never"
+progress = "never"
+accessibility = "on"
+default_targets = ["hello.txt"]
+```
+
+Common environment equivalents include:
+
+- `NETSUKE_JOBS=4`
+- `NETSUKE_VERBOSE=true`
+- `NETSUKE_JSON=false`
+- `NETSUKE_NO_INPUT=true`
+- `NETSUKE_COLOR=never`
+- `NETSUKE_EMOJI=never`
+- `NETSUKE_PROGRESS=never`
+- `NETSUKE_ACCESSIBILITY=on`
+- `NETSUKE_LOCALE=en-US`
+- `NETSUKE_DEFAULT_TARGETS=hello.txt`
+
+Two further variables have no configuration-file key and do not follow the
+strict Boolean rule below: `NETSUKE_NINJA`, described at the end of this
+section, and `NETSUKE_WHICH_WORKSPACE`, described under
+[Diagnose Ninja execution](#diagnose-ninja-execution).
+
+Boolean configuration environment variables accept `true`, `false`, `1`, and
+`0`, with no surrounding whitespace and no case folding. `NETSUKE_NO_INPUT`
+follows the same rule, so `NETSUKE_NO_INPUT=0` parses to `false` and is then
+rejected, because configuration does not accept `no_input = false`; only `true`
+and `1` are usable. A configuration file keeps strict Boolean typing, so
+`verbose = 1` is rejected there even though `NETSUKE_VERBOSE=1` is accepted.
+Policy values accept any ASCII casing in a file and in the environment, as
+described in [Policy values and parsing](#policy-values-and-parsing).
+
+List-valued variables, except `shells`, accept a scalar, which becomes a
+one-element list, or a serialized JSON array. The `shells` key is file-only, so
+`NETSUKE_SHELLS` and any nested `NETSUKE_SHELLS__...` spelling are rejected
+rather than read as a list. For example, `NETSUKE_DEFAULT_TARGETS=hello.txt` and
+`NETSUKE_DEFAULT_TARGETS='["hello.txt","world.txt"]'` both work. An indexed
+variable such as `NETSUKE_DEFAULT_TARGETS__0=hello.txt` is not a list form: the
+double underscore nests a map, and the merge rejects it with an invalid-type
+error.
+
+`NETSUKE_LOCALE` selects the interface language; see
+[Choose a language with `--locale`](#choose-a-language-with---locale) for how
+it combines with the flag and the system default.
+
+`NETSUKE_NINJA` overrides the Ninja executable used by `build` and `clean`.
+Leave it unset to use `ninja` from `PATH`, or set another executable name or an
+absolute path. Empty and non-UTF-8 values fall back to the default.
 
 ### Resource budgets
 
@@ -2561,11 +2420,6 @@ retain their existing codes and error handling. `help targets` and other
 manifest-query loads enforce the same ceilings as a build load, although they
 do not record build-shaped budget telemetry.
 
-On Windows, Netsuke normalizes alternate spellings of a configuration path,
-including short and long path forms, before comparing discovered layers. A
-project `.netsuke.toml` therefore contributes one layer even when two spellings
-refer to the same physical file.
-
 ### Diagnose configuration selection
 
 Pass `--verbose` to see how Netsuke selected its configuration. Structured
@@ -2604,7 +2458,7 @@ merge, verbosity can also come from `NETSUKE_VERBOSE` or `verbose = true` in a
 configuration file. A configuration failure before that merge uses only CLI
 `--verbose`.
 
-It includes the bounded configuration-load series:
+The `metrics snapshot` includes the bounded configuration-load series:
 
 - `netsuke_config_load_total`, with `outcome=success` or `outcome=failure`.
 - `netsuke_config_load_duration_seconds`, with one sample for the startup
@@ -2637,172 +2491,9 @@ be loaded cannot enable diagnostics because configuration merging has not
 completed. JSON mode suppresses the tracing and snapshot so stderr remains one
 machine-readable diagnostic document.
 
-#### Bounded configuration metrics
-
-Configuration loading is recorded as two bounded metric series, both emitted in
-the drained `metrics snapshot`:
-
-- `config_load_total` — a counter with the `phase` and `outcome` labels that
-  counts each configuration-loading phase. `phase` is `diag_mode` for the early
-  diagnostic-mode resolution or `merge` for the full configuration merge;
-  `outcome` is `success` or `failure`.
-- `config_load_duration_seconds` — a histogram with the `phase` label only,
-  recording each phase's duration in seconds.
-- `netsuke_cli_config_discovery_total` — a counter with a bounded `outcome`
-  label of `success` or `error` for the discovery pass reused by startup.
-- `netsuke_cli_config_discovery_duration_seconds` — a histogram recording the
-  discovery pass duration without labels.
-
-#### Legacy recipe operation metrics
-
-Legacy recipe execution emits two bounded metric series in the drained
-`metrics snapshot`:
-
-- `netsuke_runner_legacy_recipe_executions_total` counts completed build and
-  Ninja-tool runner operations.
-- `netsuke_runner_legacy_recipe_execution_duration_seconds` records the full
-  duration of each such operation, including shell validation, graph lowering,
-  Ninja generation, and Ninja invocation.
-
-Both series use the same fixed labels. `operation` is `build` or `ninja_tool`;
-`recipe_shell` is `posix`, `powershell`, or `bash`; `outcome` is `success` or
-`error`; and `failure_category` is `none`, `manifest`, `graph`,
-`ninja_generation`, `ninja_io`, or `other`. The `ninja_tool` value identifies a
-Ninja-tool operation and does not imply that the tool executes a recipe. Metric
-labels contain no manifest-controlled or process-controlled values.
-
-#### Manifest structure metrics
-
-Manifest structural summaries emit one further bounded series in the drained
-`metrics snapshot`:
-
-- `netsuke_runner_manifest_structures_total` — an unlabelled counter that
-  counts the manifest structural summaries the runner emits while loading a
-  manifest for graph generation.
-
-The summary records only fixed integer collection counts: variables, macros,
-rules, actions, targets, and defaults. Manifest text, paths, recipe contents,
-variable values, macro bodies, and descriptions are never recorded, because
-rendered manifest values can carry secret material interpolated through `env()`.
-
-#### Manifest environment-lookup metrics
-
-Loading a manifest counts every `env()` lookup in one bounded series:
-
-- `netsuke_manifest_env_lookups_total` — a counter with a single `outcome`
-  label that counts each `env()` lookup. `outcome` is `success` when the lookup
-  produced a value, `blocked` when the
-  [environment access policy](#control-manifest-environment-access) denied the
-  name, `not_present` when the variable is absent and no default is available,
-  and `not_unicode` when its value is not valid UTF-8.
-
-The outcome tracks whether a value was produced, not whether the variable was
-present. A missing variable resolved through a supplied default is therefore
-counted as `success`: the manifest asked for a substitution and received one.
-Only a missing variable with no fallback available counts as `not_present`, so
-an absent variable does not by itself imply that outcome.
-
-The four outcomes are the complete vocabulary; a substituted fallback is not a
-fifth. That case is instead marked by a bounded `fallback_used` field on a
-`tracing::debug!` event emitted only on the substitution path. The field is not
-a metric outcome and carries no name or value of its own, but it lets an
-operator see an exported variable stop propagating even though the lookup still
-counts as a success.
-
-The `blocked` outcome is what makes an effective policy measurable: it is the
-rate at which the policy is refusing manifest access. Variable names and their
-values never appear in the label, and neither do the contents of a fallback,
-because environment variable names routinely identify credentials.
-
-#### Manifest schema-admission metrics
-
-Every full load that reaches schema admission counts one decision against its
-declared `netsuke_version` in a single bounded series. A full load is one
-requested as `Full` or `AmbientFull`, which covers both a Netsuke command and a
-direct library call such as `netsuke::manifest::from_str`, so an operator with
-a metrics recorder will see library admissions in the same series as command
-admissions. Three things are therefore not counted. YAML that does not parse,
-and a manifest refused by the source-size budget, both return before the gate.
-Discovery queries and `netsuke test` runs reach the gate but do not count: they
-are not admissions of a user's manifest, so counting them would inflate both
-terms of a refusal rate. The gate still validates those loads, so a query
-naming an unsupported schema still fails — only the counting is withheld. A
-non-mapping root does reach the gate and is counted as admitted:
-
-- `netsuke_manifest_schema_admissions_total` — a counter with a single `outcome`
-  label. `outcome` is `admitted` when the declaration names a supported schema
-  in canonical form, `missing` when the manifest does not declare one,
-  `not_string` when the declaration is not a string, `invalid` when it is not
-  SemVer, `unsupported` when it names a major or minor this Netsuke does not
-  implement, and `not_canonical` when it is a supported version written with a
-  non-zero patch, pre-release, or build metadata.
-
-The six outcomes are the complete vocabulary. The declared version text, the
-manifest path, and the manifest body never appear in the label, so an operator
-can count version faults without collecting the versions themselves. The
-decision is recorded before it becomes a diagnostic, so each counted load
-increments exactly one series even though the manifest stops loading on a
-rejection. Read the counter as a count of full-load admission decisions — never
-as a denominator for total load attempts.
-
-The annotated [sample configuration](sample-netsuke.toml) lists every key. A
-small project configuration looks like this:
-
-<!-- tested-example: guide-project-config -->
-
-```toml
-jobs = 4
-verbose = true
-locale = "en-US"
-json = false
-no_input = true
-color = "never"
-emoji = "never"
-progress = "never"
-accessibility = "on"
-default_targets = ["hello.txt"]
-```
-
-Common environment equivalents include:
-
-- `NETSUKE_JOBS=4`
-- `NETSUKE_VERBOSE=true`
-- `NETSUKE_JSON=false`
-- `NETSUKE_NO_INPUT=true`
-- `NETSUKE_COLOR=never`
-- `NETSUKE_EMOJI=never`
-- `NETSUKE_PROGRESS=never`
-- `NETSUKE_ACCESSIBILITY=on`
-- `NETSUKE_LOCALE=en-US`
-- `NETSUKE_DEFAULT_TARGETS=hello.txt`
-- `NETSUKE_NINJA=/opt/ninja/bin/ninja`
-- `NETSUKE_WHICH_WORKSPACE=0`
-
-Boolean configuration environment variables accept `true`, `false`, `1`, and
-`0`, with no surrounding whitespace and no case folding. `NETSUKE_NO_INPUT`
-follows the same rule, so `NETSUKE_NO_INPUT=0` parses to `false` and is then
-rejected, because configuration does not accept `no_input = false`; only `true`
-and `1` are usable. A configuration file keeps strict Boolean typing, so
-`verbose = 1` is rejected there even though `NETSUKE_VERBOSE=1` is accepted.
-Policy values accept any ASCII casing in a file and in the environment, as
-described in [Policy values and parsing](#policy-values-and-parsing).
-
-List-valued variables, except `shells`, accept a scalar, which becomes a
-one-element list, or a serialized JSON array. The `shells` key is file-only, so
-`NETSUKE_SHELLS` and any nested `NETSUKE_SHELLS__...` spelling are rejected
-rather than read as a list. For example, `NETSUKE_DEFAULT_TARGETS=hello.txt` and
-`NETSUKE_DEFAULT_TARGETS='["hello.txt","world.txt"]'` both work. An indexed
-variable such as `NETSUKE_DEFAULT_TARGETS__0=hello.txt` is not a list form: the
-double underscore nests a map, and the merge rejects it with an invalid-type
-error.
-
-`NETSUKE_LOCALE` selects the interface language; see
-[Choose a language with `--locale`](#choose-a-language-with---locale) for how
-it combines with the flag and the system default.
-
-`NETSUKE_NINJA` overrides the Ninja executable used by `build` and `clean`.
-Leave it unset to use `ninja` from `PATH`, or set another executable name or an
-absolute path. Empty and non-UTF-8 values fall back to the default.
+The metric series for configuration, recipes, manifest structure, environment
+lookups, and schema admission are listed in the
+[diagnostic metrics reference](#diagnostic-metrics-reference).
 
 ### Diagnose Ninja execution
 
@@ -2824,77 +2515,8 @@ or `off` (case-insensitively) to disable that search; any other value, or
 leaving it unset, keeps the recursive mode available. A non-Unicode value also
 disables it and is treated as an explicit opt-out, emitting a warning.
 
-#### Bounded Ninja build metrics
-
-Every actual Ninja build invocation records three bounded series in the drained
-`metrics snapshot`:
-
-- `netsuke_runner_ninja_build_executions_total` — a counter labelled with
-  `outcome` (`success` or `error`), `error_category` (`none`, `io`, `launch`, or
-  `exit_status`), and `console_scheduling` (`enabled` or `disabled`).
-- `netsuke_runner_ninja_build_execution_duration_seconds` — a histogram with
-  the same three labels, recording wall-clock duration in seconds.
-- `netsuke_runner_ninja_build_console_edges_total` — a counter labelled with
-  `outcome` only, adding the number of console-enabled user edges in the
-  attempted graph.
-
-`error_category` is `launch` when Ninja never started, `exit_status` when it
-ran and reported a failed recipe, and `io` for any other input or output fault,
-such as a pipe the runner could not read. It is `none` on success.
-
-`console_scheduling` is `enabled` when the graph declares at least one
-console-pool edge and `disabled` otherwise. The edge counter counts the
-configured graph rather than the edges Ninja actually executed, so it measures
-intent, not pool occupancy. The same fields appear on the `runner.ninja.build`
-span, whose `outcome` and `error_category` are recorded when the invocation
-returns.
-
-#### Bounded bundle-generation metrics
-
-Each runner-owned dyndep bundle generation records three bounded series in the
-drained `metrics snapshot`:
-
-- `netsuke_ninja_dyndep_bundle_generations_total` — a counter labelled with
-  `outcome` (`success` or `error`), `error_category`, and `console_scheduling`
-  (`enabled` or `disabled`).
-- `netsuke_ninja_dyndep_bundle_generation_duration_seconds` — a histogram with
-  the same three labels, recording wall-clock duration in seconds.
-- `netsuke_ninja_dyndep_bundle_console_edges_total` — a counter labelled with
-  `outcome` only, adding the number of configured console-enabled edges in the
-  graph the bundle describes.
-
-`error_category` is a bounded vocabulary rather than a message: `none` on
-success, and otherwise the generator failure class, such as `missing_action`,
-`console_pool_conflict`, or `reserved_output_path`. The same fields appear on
-the `runner.ninja.dyndep_bundle.generate` span, together with the aggregate
-graph counts.
-
-#### Bounded output-forwarding metrics
-
-When forwarding a child's output fails, Netsuke records
-`netsuke_ninja_forward_failures_total` with two bounded labels: `stream`
-(`stdout` or `stderr`) and `failure_kind` (`read`, `write`, `flush`, or
-`drain`). It also emits a warning event carrying the same labels and the
-underlying error. `read` means the child stream could not be read, `write` that
-the destination rejected a chunk, `flush` that publishing the chunk failed, and
-`drain` that the remaining output could not be discarded after an earlier
-failure. A drain failure never replaces the kind that stopped forwarding.
-
-Forwarding loss does not change the reported build result. The child's exit
-status remains authoritative, so `netsuke build | head` closing the pipe early
-is a successful build with a truncated stream, not a build failure.
-
-The warning normally travels on stderr, beside the output it describes. When
-stderr is the destination that failed — for example, when the caller closed it
-with `netsuke build 2>&-` — the closed pipe cannot carry its own report, so
-Netsuke writes a line beginning
-`netsuke: warning: failed to forward child stderr` to stdout instead. Only a
-rejected write or flush triggers that fallback: failing to read the child
-stream says nothing about the destination. JSON mode does not reach that
-fallback because it drains both child streams to a sink, so no write or flush
-can be rejected and stdout stays one result document. Reading a child stream,
-or draining it after a failure, can still fail there; that failure is counted
-and warned about like any other, but it is never reported on stdout.
+The Ninja build, bundle-generation, and output-forwarding series are listed in
+the [diagnostic metrics reference](#diagnostic-metrics-reference).
 
 ### Policy values and parsing
 
@@ -3100,13 +2722,6 @@ Custom `NINJA_STATUS` templates that preserve the recognized shape continue to
 work. Unsupported shapes produce no task-progress update. `--progress never`
 bypasses status parsing, while normal output forwarding remains unchanged.
 
-Netsuke uses semantic text labels as well as glyphs; meaning is not conveyed by
-colour alone. Emoji policy values are:
-
-- `always`: Unicode status symbols.
-- `never`: ASCII-safe prefixes.
-- `auto`: Unicode in standard output and ASCII in accessible output.
-
 ### Colour
 
 `--color` controls ANSI styling in Netsuke's own tracing messages on stderr,
@@ -3120,9 +2735,10 @@ subprocess.
 - `never` disables ANSI styling and acts like an internal `NO_COLOR` for
   automatic accessibility selection.
 
-All three help routes take their colour from the last `--color` value on the
-command line, then `NETSUKE_COLOR`, then `auto`; configuration files are never
-read to choose it. They do not all render in the same layer, though, and that
+`--help` and `--version`, `help`, and `help <subcommand>` take their colour
+from the last `--color` value on the command line, then `NETSUKE_COLOR`, then
+`auto`; configuration files are never read to choose it. (`help targets`
+differs; see below.) They do not all render in the same layer, though, and that
 decides what `--json` can suppress:
 
 - Clap renders `--help` and `--version` during parsing, before Netsuke starts.
@@ -3153,6 +2769,15 @@ alongside such a message — the ones carrying `operation` and `error_category` 
 do follow `--color`, so `--color always` styles them even on a pipe. The
 distinction is deliberate: the message is the guarantee, the diagnostic stream
 is an implementation detail with its own documented policy.
+
+### Emoji
+
+Netsuke uses semantic text labels as well as glyphs; meaning is not conveyed by
+colour alone. Emoji policy values are:
+
+- `always`: Unicode status symbols.
+- `never`: ASCII-safe prefixes.
+- `auto`: Unicode in standard output and ASCII in accessible output.
 
 ### Progress policy
 
@@ -3208,7 +2833,7 @@ stderr has this shape:
   "schema_version": 1,
   "generator": {
     "name": "netsuke",
-    "version": "0.1.0-beta4"
+    "version": "0.1.0"
   },
   "diagnostics": [
     {
@@ -3241,6 +2866,12 @@ Exactly one outcome branch is present:
     write it to standard output. In particular, `generate` embeds its Ninja
     manifest here when `--output` is not supplied. This field is `null` when
     the command produces no text artefact or writes it to a file.
+  - `help targets`, `check`, and `check --explain` carry command-specific
+    fields instead of `content`, with `command` set to `help-targets`, `check`,
+    and `check-explain` respectively; see
+    [Export dependency edges and raw recipes](#export-dependency-edges-and-raw-recipes)
+    and
+    [Lint a manifest with `netsuke check`](#lint-a-manifest-with-netsuke-check).
 - `diagnostics`: present only on failure and contains ordered diagnostic
   objects.
   - `message`, `code`, `severity`, `help`, and `url`: primary details.
@@ -3248,7 +2879,7 @@ Exactly one outcome branch is present:
   - `source`, `primary_span`, and `labels`: optional source locations.
   - `related`: nested diagnostics using the same shape.
 
-**Triage:** Treat schema version `1` as pre-stable for v0.1.0-beta4 and check
+**Triage:** Treat schema version `1` as pre-stable in v0.1.0 and check
 `schema_version` before parsing other fields.
 
 ## Configure network access
@@ -3302,6 +2933,15 @@ Host patterns may contain wildcards such as `*.example.com`. A block rule wins
 over an allow rule. `--fetch-default-deny` permits only explicitly allowed
 hosts.
 
+Exact and wildcard host matching ignores one terminal DNS dot: `example.com`
+matches `example.com.`, and `*.example.com` matches `sub.example.com.`. The
+wildcard does not match the apex, so `*.example.com` does not match
+`example.com.`.
+
+Avoid placing secrets in URLs. Netsuke logs hosts and cache keys rather than
+complete URLs, but downloaded content and commands still run within the host
+trust boundary.
+
 ## Control manifest environment access
 
 The Jinja `env()` helper can read process environment variables while rendering
@@ -3315,8 +2955,7 @@ env_allow_var = ["CI", "PACKAGE_REGISTRY_TOKEN"]
 env_block_var = ["AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"]
 ```
 
-The environment equivalents contain serialized JSON arrays, rather than bare
-variable names:
+This example writes the environment equivalents as serialized JSON arrays:
 
 <!-- tested-example: guide-manifest-environment-policy-env -->
 
@@ -3356,15 +2995,6 @@ This policy reduces secret ingress into rendered manifest fields. It does not
 make rendered manifest contents safe to log: allowed values still require the
 existing output and logging discipline.
 
-Exact and wildcard host matching ignores one terminal DNS dot: `example.com`
-matches `example.com.`, and `*.example.com` matches `sub.example.com.`. The
-wildcard does not match the apex, so `*.example.com` does not match
-`example.com.`.
-
-Avoid placing secrets in URLs. Netsuke logs hosts and cache keys rather than
-complete URLs, but downloaded content and commands still run within the host
-trust boundary.
-
 ## Configure file reading limits
 
 The `contents`, `linecount`, `hash`, and `digest` template filters read files
@@ -3393,7 +3023,7 @@ contents.
 
 The reading filters also refuse to follow a symlink as the final path component
 and reject anything that is not a regular file once opened, including FIFOs and
-device nodes. A symlinked directory used *inside* a path is followed only when
+device nodes. A symlinked directory used _inside_ a path is followed only when
 its target is written as a relative path and stays within the workspace: a
 target that leads outside is refused like any other escape, and a target
 written as an absolute path is refused even when it resolves inside, because
@@ -3418,7 +3048,7 @@ difference: a final symlink is refused with the same diagnostic either way.
 capability that anchors every read in the workspace is unaffected, so the
 absolute-target rule above still applies: such a link is refused with a
 diagnostic reporting that a path led outside the filesystem, even when the
-target is in fact inside the workspace. Relativity of the *link target*, not
+target is in fact inside the workspace. Relativity of the _link target_, not
 containment of the resolved path, is what that check tests.
 
 A relative-target link is the supported form, but it is resolved from the
@@ -3439,7 +3069,7 @@ read through a final symlink can pass the opt-in to accept it:
 ```
 
 A single call may lower the budget with `max_bytes`, but never raise it above
-the configured ceiling:
+the 8 MiB ceiling:
 
 <!-- tested-example: guide-file-max-bytes-expression -->
 
@@ -3448,9 +3078,10 @@ the configured ceiling:
 ```
 
 Reads that exceed the budget fail with a diagnostic naming the path and the
-limit, never the file contents. Raise the operator budget when legitimate
-builds hash large artefacts; prefer per-call `max_bytes` narrowing when a
-manifest merely wants to bound one input.
+limit, never the file contents. The 8 MiB ceiling is fixed for the `netsuke`
+command in this release: no configuration key, environment variable, or flag
+changes it. Use per-call `max_bytes` to narrow one input, and split or
+pre-process an input that legitimately exceeds the ceiling.
 
 ## Interpret failures
 
@@ -3560,8 +3191,8 @@ chain as fields in the single stderr document. Automation can therefore branch
 on `code` without parsing the summary, and an operator reading human output
 sees the same attribution.
 
-Terminal human-mode configuration-load events emitted by `config_err_to_exit`
-include structured `operation` and `error_category` fields. `operation` is
+When configuration loading fails in human mode, the trace event for the failure
+carries structured `operation` and `error_category` fields. `operation` is
 `diag_mode_resolution` for the early diagnostic preference phase or
 `config_merge` for the full configuration-merge phase; `error_category` is `io`,
 `validation`, or `parse`. Paths and display text are never recorded. JSON mode
@@ -3585,12 +3216,16 @@ be sensitive and unbounded.
 
 ## Review the safety boundary
 
+Do not run an untrusted `Netsukefile`. Prefer explicit inputs, avoid embedding
+secrets in commands or URLs, and pin dependencies used by recipes.
+
 Netsuke reduces some common quoting mistakes, but it is not a sandbox:
 
 - `{{ ins }}` and `{{ outs }}` are quoted as path arguments.
 - Arbitrary Jinja values in `command` and `script` are not automatically
   shell-quoted.
-- On Windows, legacy recipes use the PowerShell contract above unless
+- On Windows, legacy recipes use the
+  [Windows legacy recipe contract](#windows-legacy-recipe-contract) unless
   `NETSUKE_WINDOWS_SHELL=bash` selects the explicit Bash compatibility route.
   On Unix, scripts use `/bin/sh -e` as their final interpreter, including when
   the Bash compatibility route supplies the outer `bash.exe`, and their bytes
@@ -3637,116 +3272,10 @@ Netsuke reduces some common quoting mistakes, but it is not a sandbox:
   `script:` recipes; PowerShell routes use `$name` or `$env:NAME`. Netsuke
   escapes those dollars as `$$` only in generated Ninja so the shell receives
   them unchanged. `{{ ins }}` and `{{ outs }}` are the only Netsuke markers for
-  input and output paths. On POSIX and Bash routes, Netsuke encodes a marker
-  for its unquoted, single-quoted, or double-quoted shell context, and rejects
-  one in a command substitution or backticks. An unquoted `)` that would close
-  the region that opened an open backtick is rejected, as is a closing backtick
-  seen while a `$()` opened inside it is still open; both fail with an
-  invalid-command error, because the backtick's saved quote state must return
-  to the region that opened it. A `)` quoted inside the backtick body stays
-  literal. A `#` starts a comment only outside quotes, at the beginning of
-  input or after a space, tab, newline, or one of `;`, `&`, `|`, `(`, `)`, `<`,
-  and `>`. A `)` that closes `$(...)` or `$((...))` stays part of the
-  surrounding word, so `#` immediately after it does not start a comment. A `)`
-  that ends a `case` pattern is an operator, and the scanner recognizes a
-  `case` that starts a substitution or begins a command after `;`, `&`, `|`, a
-  newline, `(`, the opening `{` of a brace group, an unquoted `time` option
-  such as `-p`, or a `coproc` name, so `$( { case x in x) ... ;; esac; } )`,
-  `$(time -p case x in x) ... ;; esac)`, and
-  `$(coproc jobs case x in x) ... ;; esac)` all keep their bodies inside the
-  substitution. Bash's optional `(` before a pattern list is recognized too, so
-  `$(case x in (x) ... ;; esac)` interpolates normally. The opener starts the
-  pattern list, so a pattern spelled `esac`, as in
-  `$(case esac in (esac) ... ;; esac)`, is pattern text rather than the
-  construct's end; a marker in that arm is refused like any other marker inside
-  a substitution. A `case` hidden behind a quoted or expanded `coproc` name, a
-  quoted `time` word, or a variable assignment or redirection is not
-  recognized; Netsuke rejects the recipe with an invalid-command diagnostic
-  when a later path marker would otherwise be encoded for the wrong context, so
-  write such a case at the start of the substitution or of a brace group. That
-  rejection matches raw text too, so argument data such as `grep case in file`
-  in a substitution followed by a later marker is rejected as well. The scanner
-  cannot otherwise distinguish a pattern terminator from one that closes a
-  substitution, so a substitution containing the `case` reserved word is
-  rejected when a `)` is immediately followed by `#`. The guard matches a
-  whole-word `case` followed by a whole-word `in` in the substitution's raw
-  text, so quoted argument data that keeps them adjacent, such as
-  `printf %s 'x case in y'`, also trips it; that over-approximation keeps the
-  check independent of a second parse. A quote between the two words breaks the
-  pair, so a wholly quoted header such as `printf '%s' 'case in'` is accepted.
-  To clear a rejection, separate a real comment from the closer with
-  whitespace, or keep a literal `#` in a quoted region or escape it as `\#`; the
-  [v0.1.0 migration guide](v0-1-0-migration-guide.md#separate-a-substitution-closer-and-a-following-)
-  shows a form that preserves the emitted word and one that turns the text into
-  a comment. A non-breaking space or another non-ASCII space before `#` does
-  not start a comment, so a quote after it still opens or closes a quoted
-  region. A heredoc in a `script:` recipe has its own boundary: a marker in the
-  delimiter word is interpolated, while a marker in the body is copied
-  literally, because the body is inert text. The body ends at the line that
-  spells the delimiter, so a marker on a later line is interpolated again. The
-  body starts only at the unquoted newline that ends the command line declaring
-  it, so a newline inside a quoted argument on that line does not start it.
-  Netsuke rejects a declaration whose command-line newline would lie in a shell
-  region other than the one that declared it, such as `$()`, backticks,
-  `$(( ))`, an open `${ }`, or a substitution region that has already closed,
-  rather than guess where that body ends; a heredoc declared and completed
-  inside a single `$()` region remains supported. An escape-bearing ANSI-C
-  string, such as `$'a\'b'`, is rejected wherever the scanner reads command
-  text, because Bash and the POSIX quote rules end it at different quotes and
-  every later decision would be made in the wrong quote state. Heredoc bodies
-  and comments are copied without that check, so an ANSI-C string there is left
-  to the shell, which may expand it. An escape-free `$'...'` string is
-  accepted. A `<<-` heredoc allows a tab-indented delimiter line, and Netsuke
-  strips the leading tabs before comparing it. The delimiter word ends only
-  where the shell's token rule ends it: at an ASCII space, tab, or newline, or
-  at one of `;`, `&`, `|`, `(`, `)`, `<`, and `>`. A non-ASCII space, carriage
-  return, vertical tab, or form feed stays part of the delimiter, so the
-  closing line must spell the complete word. For a delimiter written `EOF`
-  followed by a no-break space and `X`, a body line spelling only `EOF` stays
-  body text, and the heredoc ends only at the line spelling all three
-  components. Netsuke rejects a delimiter form it cannot model rather than
-  guessing; see
-  [Heredoc delimiters and bodies](#heredoc-delimiters-and-bodies). Netsuke also
-  rejects a marker that directly follows an unpaired backslash, because that
-  backslash would escape the first character of the substituted path; write
-  `\\{{ outs }}` to keep one literal backslash, or place the marker inside
-  single quotes. On POSIX and Bash routes, Netsuke also rejects a marker inside
-  a Bash ANSI-C string (`$'…'`), because a backslash controls the character
-  after it there and the ordinary single-quoted encoding can close the string
-  early. Marker-free `$'…'` text is copied unchanged, and a marker after its
-  closing quote is encoded for its unquoted site; use an unquoted,
-  single-quoted, or double-quoted site for a marker that must appear alongside
-  ANSI-C text. The rejection is identical for `Posix` and `Bash` recipes even
-  when the host's `/bin/sh` has no `$'…'` syntax, because Netsuke cannot see
-  which interpreter finally runs the recipe. A string whose body contains a
-  backslash is refused outright, because its extent differs between the two
-  readings; an escape-free string such as `$'a b'` is accepted. A Bash locale
-  translation string (`$"…"`) is not an ANSI-C region: a marker in one takes
-  the ordinary double-quoted encoding. See
-  [ADR-0027](adrs/adr-0027-command-placeholder-contract.md). In PowerShell
-  `command:` and `script:` recipes, markers are valid only at unquoted sites.
-  Netsuke rejects markers in single-quoted strings, double-quoted strings,
-  here-strings, `$()`, and immediately after a backtick. Netsuke rejects
-  markers in the raw native-command region after PowerShell's `--%`
-  stop-parsing token. That region ends at a newline or pipeline character; a
-  semicolon does not end it, and scanning resumes after the boundary. Only
-  ASCII double quotes are modelled for pipeline detection; a single quote,
-  backtick, or typographic quote in the raw region makes later markers fail
-  closed. The path text otherwise reaches the native command literally instead
-  of being interpreted as Netsuke's quoted path literal. PowerShell scripts
-  have no inert comment regions: plain line-comment text leaves later markers
-  eligible for interpolation, while scanner-sensitive syntax after a comment
-  boundary or any mid-token `#` can make later markers fail closed. A mid-token
-  hash includes a compact comment after a static member access, such as
-  `[string]::Empty#`. This includes a block-comment opener, quotes, backticks,
-  or substitution syntax. In particular, an apostrophe in a comment can make a
-  later marker fail closed. Typographic PowerShell quote characters also make
-  later markers fail closed. A braced variable such as `${env:NAME}` or a
-  here-string opened inside `$()` also makes later markers fail closed.
-  PowerShell path bindings use a single-quoted literal that is unsafe inside an
-  existing string. Markers touching any PowerShell single-quote character,
-  including typographic forms, or another marker are also rejected because the
-  literals could merge with adjacent string or argument text.
+  input and output paths. The rules for where a marker may appear are in
+  [Path markers in POSIX and Bash recipes](#path-markers-in-posix-and-bash-recipes)
+  and
+  [Path markers in PowerShell recipes](#path-markers-in-powershell-recipes).
 - Build and default-target paths escape a literal space as a `$` followed by a
   space, Ninja's own path escape. They reject `|` and control characters, which
   Ninja's path grammar cannot represent, and also reject `$` and colon, which
@@ -3775,14 +3304,116 @@ The recipe interpolation terms have distinct roles:
 
 - **Marker:** a Netsuke-owned `{{ ins }}` or `{{ outs }}` placeholder that
   Netsuke rewrites to input or output paths.
-- **Internal token:** the `INS_TOKEN` or `OUTS_TOKEN` sentinel that exists only
-  between the first rendering stage and the later interpolation stage.
+- **Internal token:** a private sentinel that stands in for a marker between
+  the first rendering stage and the later interpolation stage. It can be left
+  in a generated recipe only where a marker sat in inert text, such as a
+  comment or a heredoc body.
 - **Shell variable:** handwritten shell text such as `$PATH`, `$in`, `$out`,
   `$ins`, or `$outs`, which Netsuke leaves unchanged before the Ninja backend
   doubles the dollar sign.
 
-Do not run an untrusted `Netsukefile`. Prefer explicit inputs, avoid embedding
-secrets in commands or URLs, and pin dependencies used by recipes.
+### Path markers in POSIX and Bash recipes
+
+On POSIX and Bash routes, Netsuke encodes a marker for its unquoted,
+single-quoted, or double-quoted shell context, and rejects one in a command
+substitution or backticks. An unquoted `)` that would close the region that
+opened an open backtick is rejected, as is a closing backtick seen while a
+`$()` opened inside it is still open; both fail with an invalid-command error,
+because the backtick's saved quote state must return to the region that opened
+it. A `)` quoted inside the backtick body stays literal.
+
+A `#` starts a comment only outside quotes, at the beginning of input or after
+a space, tab, newline, or one of `;`, `&`, `|`, `(`, `)`, `<`, and `>`. A `)`
+that closes `$(...)` or `$((...))` stays part of the surrounding word, so `#`
+immediately after it does not start a comment. A non-breaking space or another
+non-ASCII space before `#` does not start a comment, so a quote after it still
+opens or closes a quoted region.
+
+Netsuke also rejects a marker that directly follows an unpaired backslash,
+because that backslash would escape the first character of the substituted
+path; write `\\{{ outs }}` to keep one literal backslash, or place the marker
+inside single quotes.
+
+On POSIX and Bash routes, Netsuke also rejects a marker inside a Bash ANSI-C
+string (`$'…'`), because a backslash controls the character after it there and
+the ordinary single-quoted encoding can close the string early. Marker-free
+`$'…'` text is copied unchanged, and a marker after its closing quote is
+encoded for its unquoted site; use an unquoted, single-quoted, or double-quoted
+site for a marker that must appear alongside ANSI-C text. The rejection is
+identical for `Posix` and `Bash` recipes even when the host's `/bin/sh` has no
+`$'…'` syntax, because Netsuke cannot see which interpreter finally runs the
+recipe. A string whose body contains a backslash is refused outright, because
+its extent differs between the two readings; an escape-free string such as
+`$'a b'` is accepted. A Bash locale translation string (`$"…"`) is not an
+ANSI-C region: a marker in one takes the ordinary double-quoted encoding. See
+[ADR-0027](adrs/adr-0027-command-placeholder-contract.md).
+
+A heredoc in a `script:` recipe has its own boundary: a marker in the delimiter
+word is interpolated, while a marker in the body is copied literally, because
+the body is inert text. The body ends at the line that spells the delimiter, so
+a marker on a later line is interpolated again.
+[Heredoc delimiters and bodies](#heredoc-delimiters-and-bodies) gives the
+delimiter, boundary, and ANSI-C rules in full.
+
+### `case` inside a command substitution
+
+A `)` that ends a `case` pattern is an operator, and the scanner recognizes a
+`case` that starts a substitution or begins a command after `;`, `&`, `|`, a
+newline, `(`, the opening `{` of a brace group, an unquoted `time` option such
+as `-p`, or a `coproc` name, so `$( { case x in x) ... ;; esac; } )`,
+`$(time -p case x in x) … ;; esac)`, and
+`$(coproc jobs case x in x) … ;; esac)` all keep their bodies inside the
+substitution. Bash's optional `(` before a pattern list is recognized too, so
+`$(case x in (x) ... ;; esac)` interpolates normally. The opener starts the
+pattern list, so a pattern spelled `esac`, as in
+`$(case esac in (esac) ... ;; esac)`, is pattern text rather than the
+construct's end; a marker in that arm is refused like any other marker inside a
+substitution. A `case` hidden behind a quoted or expanded `coproc` name, a
+quoted `time` word, or a variable assignment or redirection is not recognized;
+Netsuke rejects the recipe with an invalid-command diagnostic when a later path
+marker would otherwise be encoded for the wrong context, so write such a case
+at the start of the substitution or of a brace group. That rejection matches
+raw text too, so argument data such as `grep case in file` in a substitution
+followed by a later marker is rejected as well. The scanner cannot otherwise
+distinguish a pattern terminator from one that closes a substitution, so a
+substitution containing the `case` reserved word is rejected when a `)` is
+immediately followed by `#`. The guard matches a whole-word `case` followed by
+a whole-word `in` in the substitution's raw text, so quoted argument data that
+keeps them adjacent, such as `printf %s 'x case in y'`, also trips it; that
+over-approximation keeps the check independent of a second parse. A quote
+between the two words breaks the pair, so a wholly quoted header such as
+`printf '%s' 'case in'` is accepted. To clear a rejection, separate a real
+comment from the closer with whitespace, or keep a literal `#` in a quoted
+region or escape it as `\#`; the
+[v0.1.0 migration guide](v0-1-0-migration-guide.md#separate-a-substitution-closer-and-a-following-)
+shows a form that preserves the emitted word and one that turns the text into
+a comment.
+
+### Path markers in PowerShell recipes
+
+In PowerShell `command:` and `script:` recipes, markers are valid only at
+unquoted sites. Netsuke rejects markers in single-quoted strings, double-quoted
+strings, here-strings, `$()`, and immediately after a backtick. Netsuke rejects
+markers in the raw native-command region after PowerShell's `--%` stop-parsing
+token. That region ends at a newline or pipeline character; a semicolon does
+not end it, and scanning resumes after the boundary. Only ASCII double quotes
+are modelled for pipeline detection; a single quote, backtick, or typographic
+quote in the raw region makes later markers fail closed. The path text
+otherwise reaches the native command literally instead of being interpreted as
+Netsuke's quoted path literal. PowerShell scripts have no inert comment
+regions: plain line-comment text leaves later markers eligible for
+interpolation, while scanner-sensitive syntax after a comment boundary or any
+mid-token `#` can make later markers fail closed. A mid-token hash includes a
+compact comment after a static member access, such as `[string]::Empty#`. This
+includes a block-comment opener, quotes, backticks, or substitution syntax. In
+particular, an apostrophe in a comment can make a later marker fail closed.
+Typographic PowerShell quote characters also make later markers fail closed. A
+braced variable such as `${env:NAME}` or a here-string opened inside `$()` also
+makes later markers fail closed. PowerShell path bindings use a single-quoted
+literal that is unsafe inside an existing string. Markers touching any
+PowerShell single-quote character, including typographic forms, or another
+marker are also rejected because the literals could merge with adjacent string
+or argument text.
 
 ### Heredoc delimiters and bodies
 
@@ -3790,9 +3421,15 @@ Netsuke tracks POSIX heredoc bodies so it never lowers a path marker into text
 the shell still expands. The rules below restate the shell's own word and line
 boundaries:
 
-- A delimiter word ends only at a blank, a newline, or a shell operator, so
-  Unicode whitespace such as a no-break space stays inside the delimiter. A
-  body line that repeats only the visible prefix does not end the body.
+- A `<<-` heredoc allows a tab-indented delimiter line, and Netsuke strips the
+  leading tabs before comparing it. The delimiter word ends only where the
+  shell's token rule ends it: at an ASCII space, tab, or newline, or at one of
+  `;`, `&`, `|`, `(`, `)`, `<`, and `>`. A non-ASCII space, carriage return,
+  vertical tab, or form feed stays part of the delimiter, so the closing line
+  must spell the complete word. For a delimiter written `EOF` followed by a
+  no-break space and `X`, a body line spelling only `EOF` stays body text, and
+  the heredoc ends only at the line spelling all three components. A body line
+  that repeats only the visible prefix does not end the body.
 - A delimiter form Netsuke cannot model safely is rejected rather than guessed.
   The rejected forms are a missing delimiter, a leading unquoted `#`, an
   unclosed quote, a trailing backslash, a backslash-newline continuation
@@ -3857,7 +3494,514 @@ boundaries:
   rejects an unmatched quote in that text as an invalid command, so keep the
   terminator inside the recipe.
 
+## Use a release candidate in downstream CI
+
+Downstream projects can use the public
+`.github/actions/install-release-candidate` action to run their quality gates
+against one exact Netsuke revision. Pin the action reference and both inputs to
+the proposed candidate, including its expected package version:
+
+<!-- tested-example: guide-release-candidate-action -->
+
+```yaml
+- name: Install Netsuke release candidate
+  id: netsuke
+  uses: leynos/netsuke/.github/actions/install-release-candidate@<candidate-sha>
+  with:
+    revision: <candidate-sha>
+    expected-version: 0.1.0
+
+- name: Run the selected Netsuke gate
+  env:
+    NETSUKE: ${{ steps.netsuke.outputs.binary }}
+  shell: bash
+  run: |
+    "$NETSUKE" build all
+```
+
+The required `revision` input is fetched and checked out, then compared with
+the resolved Git commit. It is fetched from the GitHub `owner/name` named by
+the optional `repository` input, which defaults to `leynos/netsuke`. Name the
+fork when testing a candidate that exists only there. The action builds that
+checkout with `cargo build --locked --release --bin netsuke`, in the same shape
+as a shipped release, so a hosted runner needs no `mold` linker, and runs
+`netsuke --version`. It fails before exposing outputs if either the revision or
+the reported version does not match the inputs, or if the locked build fails.
+
+On success, `steps.netsuke.outputs.binary` is the absolute path to the built
+binary, while `revision` and `version` report the verified commit and package
+version. The action selects `netsuke.exe` on Windows and `netsuke` elsewhere;
+the downstream workflow can therefore pass the same output to its selected gate
+on each platform.
+
+Netsuke's own release is admitted by three downstream migration canaries, which
+its release workflow runs against the exact candidate; see
+[release-admission migration canaries](release-admission-canaries.md). A
+downstream project using this action is testing its own gates, and needs
+nothing from Netsuke's release process to do so.
+
+## Reuse Netsuke's release workflow
+
+This section is for maintainers, and for repositories that call Netsuke's
+reusable release workflow from their own. Nothing here is needed to install or
+run `netsuke`.
+
+Linux package metadata comes from `[package]` in `Cargo.toml`: the first
+`authors` entry supplies the maintainer, while `homepage`, `license`, and
+`description` supply the corresponding package fields.
+
+Repositories that call Netsuke's reusable release workflow can select the
+`WixToolset.UI.wixext` version with the `wix-extension-version` input in the
+caller job's `with:` block:
+
+<!-- tested-example: guide-release-wix-extension-version -->
+
+```yaml
+with:
+  wix-extension-version: '7'
+```
+
+The workflow supplies `7` when the value is omitted or empty. The resolved
+version is used for Windows WiX packaging. The Python resolver rejects an
+unexpectedly empty value and values containing carriage returns or line feeds.
+
+### Choose whether a reusable release call publishes
+
+A reusable call does not publish unless the caller asks it to. The `publish`
+input defaults to `false`, so a caller that only stages a rehearsal keeps a
+draft release untouched. Pass `publish: true` to authorize the release write:
+
+<!-- tested-example: guide-release-publish-input -->
+
+```yaml
+with:
+  publish: true
+```
+
+These rules decide whether a run may write:
+
+- A caller that passes `dry-run: true` never publishes. This veto applies even
+  when `publish: true` is also set.
+- A reusable caller must pass `publish: true` to publish. This holds even when
+  the caller inherits a `push` trigger, so a tag or branch push reaching the
+  workflow does not by itself authorize a release write.
+- A direct `v*.*.*` tag push of `.github/workflows/release.yml` keeps its
+  existing publishing behaviour and needs no inputs.
+
+Authorization governs the draft release and its assets: the release write, the
+asset upload, and the finalization that un-drafts it all wait on the authorized
+decision. A run that is not authorized still builds, packages, and stages its
+artefacts. The authorization step reports every decision, authorized or denied,
+in its step outputs, in the run's job summary, and in a `Release authorization`
+notice annotation. The summary and the notice carry fixed fields only: the
+invocation origin, the effective publication, dry-run, and artefact-upload
+flags, and a bounded reason category. The human-readable reason stays in the
+step outputs. A dry run suppresses the build diagnostic artefacts, because they
+are a rehearsal aid rather than a release write. It still retains the
+`package-crate` job's bounded operation telemetry, because the job that
+consumes the packaged archive runs separately and diagnoses a failure from that
+retained record rather than from the run log.
+
+Before the `package-crate` job uploads its artefact, the action validates the
+retained candidate offline. It requires the package identity, the single
+recorded `.crate`, its SHA-256 digest, and the `Cargo.toml` at the archive's
+`<package>-<version>` root to agree with the run. A pull-request dry run is
+checked as a rehearsal and must record no release tag; a publishing run
+supplies the tag, and the identity must record exactly that tag. This step
+never contacts the registry.
+
+Publishing is gated on packaging and on release admission. Every job that
+writes -- the crates.io publisher, the release publisher, inventory
+verification, and finalization -- runs only when `package-crate` succeeded and
+the `release-admission-canaries` job admitted this run's candidate: enforcement
+is `true`, the gate outcome is `success`, and the gate's candidate commit is
+the run's own commit. Enforcement follows the run's mode, so a publishing run
+enforces while a pull-request dry run only observes. A publishing run refuses
+with `missing_evidence` and writes nothing until the release workflow produces a
+`release-admission-evidence` manifest for the candidate. The workflow's
+`release-admission-evidence` job writes that manifest after the downstream
+canary jobs conclude, including when they were skipped, as on a draft pull
+request's dry run. It records a canary whose provenance record is missing, or
+carries no completion time, as that canary's failure. A produced manifest is
+therefore not proof that every canary ran. Each canary result keeps the time
+its run completed, so a rerun cannot present an old result as fresh. The same
+manifest includes the history scan and candidate packaging results, with the
+original completion times. A caller supplies no new input for it. The admission
+job runs the gate from this repository's own workflow commit, so a calling
+workflow cannot substitute a gate that reports a more favourable decision. It
+also checks out the caller's candidate separately, because the gate fetches the
+candidate commit from the caller's repository; a calling workflow's own commit
+is therefore judged even when this repository does not contain it, and the two
+checkouts are what let the same job do both. The gate admits only evidence that
+names the repository, commit, tag, and workflow run under release, was issued
+inside its freshness window, reports every required result as successful, and
+hashes to the digest the producer job published. The identity fields are
+compared with the run, which shows the manifest agrees with the candidate. The
+digest is a content binding, not a statement of who uploaded the document: a
+manifest whose bytes differ from the producer's output does not hash to the
+published digest, so an enforcing run cannot admit it. If the manifest passes
+the identity and result checks, which run first, the refusal is reported as
+`untrusted_evidence`. Identical bytes from another job hash to the same digest,
+so the digest does not identify the uploading job. Attribution of the uploader
+rests on the producer's job output being nameable only by this workflow and on
+the workflow enabling `NETSUKE_RELEASE_ADMISSION_PRODUCER_TRUSTED`. A
+pull-request dry run still reports the manifest it reads in observation mode.
+
+A pull-request run is judged against the pull request's own head commit rather
+than the synthetic merge commit `GITHUB_SHA` names, so the dry run reaches the
+manifest check instead of failing at the workflow-run identity check; an
+enforcing run, including one reached from a pull request, still requires the
+run's head to be `GITHUB_SHA`. A rehearsal's observed `success` is evidence
+that the manifest verified, not approval to publish: every write job requires
+an enforcing run whose candidate is the run's own `github.sha`.
+
+When a publication is interrupted, rerun the crates.io publisher job. It
+re-probes the registry before any mutation: an absent version is published from
+the retained bytes, an identical version skips the upload and verifies the
+downloaded archive against the packaged digest, and a conflicting or yanked
+version, or an indeterminate response, stops without changing the registry.
+
+The publishing job attaches only the assets this run declared. Before it
+uploads anything it checks the retained producer records against the candidate
+commit and the workflow run, and refuses the release when a record belongs to
+an earlier commit or another run, when a configured target is missing or
+claimed twice, when a package is found in a sibling target's downloaded tree
+rather than its own, or when a staged file carries a release asset suffix but
+is not one of the declared names. Build material that ships inside the packages
+-- the binary, licences, completions, and manual pages -- carries no release
+suffix and is simply left out of the upload. The job then hashes the declared
+bytes and retains the declaration and the digest record as workflow artefacts,
+so what was uploaded stays on record. The release stays a draft until two later
+jobs have used them: the inventory verification job downloads every attached
+asset and checks it against that record, and the finalization job then
+un-drafts the release only when every declared asset already holds its trusted
+digest, taking the prerelease flag from the validated candidate identity. The
+finalization job reconciles the release against that record three times: from
+the plan the planner wrote, from a snapshot taken immediately before it
+un-drafts, and from the read-back taken afterwards. The pre-edit snapshot also
+refuses an attachment the record never declared: the inventory verification job
+ran earlier, so an asset added in between would otherwise be published with no
+digest check at all. The read-back asks that question too, and so does a rerun
+that finds the release already public, so a release that became public holding
+an inventory the record does not describe -- a declared asset whose bytes
+disagree, or an attachment the record never named -- is reported as a failure
+rather than recorded as a success, by the run that published it and by every
+pass after it.
+
+That guard governs the transition the job performs. It cannot make an already
+public release a draft again, so a rerun that begins with a public release
+leaves it public whether or not the verification and finalization jobs run: the
+guarantee is that this workflow never publishes an unverified draft, not that
+every public release it encounters has been verified.
+
+A publishing run then verifies what GitHub ended up holding. The
+`verify-release-inventory` job runs only on a publishing run, and only when
+`metadata`, `package-crate`, `release-admission-canaries`, `publish-crates-io`,
+and `publish-release` all succeeded and the admission gate admitted the
+candidate, and it never contacts the registry: it holds `contents: write` to
+read a draft's listing, the verifier step receives no token at all, and its own
+bytes are already on disk. It stops the run when the release carries an asset
+the declaration does not name, when a declared asset is missing, when a
+downloaded asset's digest differs from the recorded one, or when the record
+does not cover exactly the declared set -- including a package swapped for
+another build's, which travels without a sidecar of its own. It does not
+publish, un-draft, or replace anything.
+
+Only a release the workflow creates is a draft: when the tag already has one,
+the job attaches to that release whether or not it is public. An attached asset
+GitHub already reports with the recorded digest is skipped; an attached asset
+with different bytes stops the run, and the uploader never replaces an existing
+asset. An attached asset whose bytes cannot be established -- GitHub reports no
+usable digest for it and the download that would settle the question fails --
+stops the run too, but the upload plan records it apart from a conflict,
+because "the release holds the wrong bytes" and "nobody could read the bytes"
+call for different remedies. A plan that still owes an upload, or one that
+reports a conflicting or unverifiable asset, is refused before the release is
+read: the run makes no edit, and says only that, rather than claiming a state
+it has not observed. A refusal made from the snapshot taken just before the
+edit -- a declared asset that is missing, one whose bytes changed, an
+attachment the record never declared, or an unreadable record -- stops the run
+with the release still a draft. In either case, correct the cause and rerun the
+verification and finalization jobs, which read the retained records and never
+rebuild the release. Rerunning a job is therefore safe, and a rerun cannot swap
+a release's bytes for a second build's.
+
+A GitHub call that fails before the edit is different. The run has not edited
+the release, but it cannot say what state the release is in: a retry can begin
+after an earlier attempt already published it, and this attempt's first read is
+exactly what failed. The run therefore reports the state as **unknown** rather
+than claiming the release is still a draft. Inspect the release, or simply
+rerun the finalization job.
+
+A failed edit, or an unreadable read-back after one, is reported the same way,
+for the same reason: GitHub may have applied the edit before the response was
+lost. A rerun records an already-public release as finalized without editing it
+a second time, but only when its prerelease flag already matches the validated
+candidate and its inventory still matches the trusted record; a public release
+whose flag or inventory disagrees is refused, because it cannot be made a draft
+again. Either way the rerun is safe.
+
+A publishing run that has finalized the release then exercises it the way a
+consumer would. The `consumer-smoke` job runs after the verification and
+finalization jobs and holds `contents: read` alone: it declares no environment,
+neither it nor the action it calls reads a token, and it cannot publish,
+upload, or exchange a registry credential. It downloads the crate from
+`static.crates.io` and the cargo-binstall archive with its `sha256` sidecar
+from the release's public download URL. The crate is checked against the digest
+the package record retained, and the archive against the uploader's trusted
+digest record beside its own sidecar -- so an archive swapped for a different
+build is refused even when its sidecar was swapped with it. It downloads no
+platform bundle, compiles nothing, and never runs `cargo install`. Before
+extracting anything it judges the archive's whole member layout, refusing a
+member whose name would escape the extraction directory, a link, a device, or a
+second candidate binary; it then runs the one executable it verified under a
+fixed environment and requires it to report the candidate version exactly. A
+release whose version differs from the candidate is a failure, not a match. A
+refusal names the boundary that made it -- `crate-download`,
+`crate-verification`, `archive-download`, `archive-verification`, or
+`executable-probe` -- so an unavailable, empty, corrupt, or mismatched download
+is told apart without reading logs, and a rerun is safe because nothing in the
+smoke writes to the release or the registry.
+
+A caller that invokes `./.github/actions/upload-declared-assets` directly,
+rather than through `release.yml`, must pass `commit` as the **full, lowercase
+40-character hexadecimal** object name of the candidate -- the value
+`git rev-parse HEAD` prints in the checkout that built the release. An
+abbreviated SHA, an uppercase spelling, a tag such as `v0.1.0`, or a branch
+name is refused before the upload: the action compares the value against every
+producer record's `commit`, and none of those spellings equals the name the
+recorder wrote. The metadata job in `release.yml` validates the same rule and
+is the only place that derives the value, so a direct caller normally forwards
+that job's `candidate_commit` output rather than computing its own.
+
+`./.github/workflows/build-and-package.yml` takes the same `commit` input and
+applies the same rule, and there it is **required**: a caller that does not
+pass it is refused before the job starts. The producer checks out that commit,
+refuses to build when the checkout's `HEAD` differs, and records it in the
+producer record the upload action later binds against, so a workflow that calls
+the reusable workflow directly must pass the same full, lowercase 40-character
+commit the release publishes -- typically the value its own triggering event
+resolves to, rather than a tag or a branch name.
+
+## Explore complete examples
+
+The repository contains complete manifests for several domains:
+
+- [`examples/basic_c.yml`](../examples/basic_c.yml): rules and compilation.
+- [`examples/website.yml`](../examples/website.yml): `foreach` and a combined
+  landing page.
+- [`examples/photo_edit.yml`](../examples/photo_edit.yml): generated image
+  targets and an action.
+- [`examples/visual_design.yml`](../examples/visual_design.yml): SVG
+  rasterization.
+- [`examples/writing.yml`](../examples/writing.yml): ordered document inputs.
+- [`examples/hello-world/`](../examples/hello-world/): a minimal runnable
+  project.
+
+These manifests are compiled by the documentation-example test suite. External
+programs such as C compilers, Pandoc, Darktable, and Inkscape are still
+required to execute their recipes.
+
+## Find more information
+
+- [Quick-start guide](quickstart.md): a five-minute tutorial.
+- [Sample configuration](sample-netsuke.toml): annotated configuration keys.
+- [Design document](netsuke-design.md): architecture and rationale.
+- [Roadmap](roadmap.md): current completion and planned work.
+- [Translator guide](translators-guide.md): localization contributions.
+
+## Diagnostic metrics reference
+
+This appendix is for operators who collect or inspect Netsuke's in-process
+metrics. Building and authoring manifests need none of it. To see the series,
+pass `--verbose`: Netsuke emits one final `metrics snapshot` debug event on
+stderr before it exits. Every label vocabulary below is closed, and no label
+carries a manifest-controlled or process-controlled value.
+
+### Bounded configuration metrics
+
+Configuration loading is recorded as four bounded metric series, all emitted in
+the drained `metrics snapshot`:
+
+- `config_load_total` — a counter with the `phase` and `outcome` labels that
+  counts each configuration-loading phase. `phase` is `diag_mode` for the early
+  diagnostic-mode resolution or `merge` for the full configuration merge;
+  `outcome` is `success` or `failure`.
+- `config_load_duration_seconds` — a histogram with the `phase` label only,
+  recording each phase's duration in seconds.
+- `netsuke_cli_config_discovery_total` — a counter with a bounded `outcome`
+  label of `success` or `error` for the discovery pass reused by startup.
+- `netsuke_cli_config_discovery_duration_seconds` — a histogram recording the
+  discovery pass duration without labels.
+
+### Legacy recipe operation metrics
+
+Legacy recipe execution emits two bounded metric series in the drained
+`metrics snapshot`:
+
+- `netsuke_runner_legacy_recipe_executions_total` counts completed build,
+  generate, and Ninja-tool runner operations.
+- `netsuke_runner_legacy_recipe_execution_duration_seconds` records the full
+  duration of each such operation, including shell validation, graph lowering,
+  Ninja generation, and, for `build` and `ninja_tool` only, Ninja invocation.
+
+Both series use the same fixed labels. `operation` is `build`, `generate`, or
+`ninja_tool`; `recipe_shell` is `posix`, `powershell`, or `bash`; `outcome` is
+`success` or `error`; and `failure_category` is `none`, `manifest`, `graph`,
+`ninja_generation`, `ninja_io`, or `other`. The `ninja_tool` value identifies a
+Ninja-tool operation and does not imply that the tool executes a recipe. Metric
+labels contain no manifest-controlled or process-controlled values.
+
+### Manifest structure metrics
+
+Manifest structural summaries emit one further bounded series in the drained
+`metrics snapshot`:
+
+- `netsuke_runner_manifest_structures_total` — an unlabelled counter that
+  counts the manifest structural summaries the runner emits while loading a
+  manifest for graph generation.
+
+The summary records only fixed integer collection counts: variables, macros,
+rules, actions, targets, and defaults. Manifest text, paths, recipe contents,
+variable values, macro bodies, and descriptions are never recorded, because
+rendered manifest values can carry secret material interpolated through `env()`.
+
+### Manifest environment-lookup metrics
+
+Loading a manifest counts every `env()` lookup in one bounded series:
+
+- `netsuke_manifest_env_lookups_total` — a counter with a single `outcome`
+  label that counts each `env()` lookup. `outcome` is `success` when the lookup
+  produced a value, `blocked` when the
+  [environment access policy](#control-manifest-environment-access) denied the
+  name, `not_present` when the variable is absent and no default is available,
+  and `not_unicode` when its value is not valid UTF-8.
+
+The outcome tracks whether a value was produced, not whether the variable was
+present. A missing variable resolved through a supplied default is therefore
+counted as `success`: the manifest asked for a substitution and received one.
+Only a missing variable with no fallback available counts as `not_present`, so
+an absent variable does not by itself imply that outcome.
+
+The four outcomes are the complete vocabulary; a substituted fallback is not a
+fifth. That case is instead marked by a bounded `fallback_used` field on a
+`tracing::debug!` event emitted only on the substitution path. The field is not
+a metric outcome and carries no name or value of its own, but it lets an
+operator see an exported variable stop propagating even though the lookup still
+counts as a success.
+
+The `blocked` outcome is what makes an effective policy measurable: it is the
+rate at which the policy is refusing manifest access. Variable names and their
+values never appear in the label, and neither do the contents of a fallback,
+because environment variable names routinely identify credentials.
+
+### Manifest schema-admission metrics
+
+Every full load that reaches schema admission counts one decision against its
+declared `netsuke_version` in a single bounded series. A full load is one that
+evaluates the manifest for a Netsuke command or a direct library call such as
+`netsuke::manifest::from_str`, so an operator with a metrics recorder will see
+library admissions in the same series as command admissions. Three things are
+therefore not counted. YAML that does not parse, and a manifest refused by the
+source-size budget, both return before the gate. Discovery queries such as
+`help targets` reach the gate but do not count: they are not admissions of a
+user's manifest, so counting them would inflate both terms of a refusal rate.
+The gate still validates those loads, so a query naming an unsupported schema
+still fails — only the counting is withheld. A non-mapping root does reach the
+gate and is counted as admitted:
+
+- `netsuke_manifest_schema_admissions_total` — a counter with a single `outcome`
+  label. `outcome` is `admitted` when the declaration names a supported schema
+  in canonical form, `missing` when the manifest does not declare one,
+  `not_string` when the declaration is not a string, `invalid` when it is not
+  SemVer, `unsupported` when it names a major or minor this Netsuke does not
+  implement, and `not_canonical` when it is a supported version written with a
+  non-zero patch, pre-release, or build metadata.
+
+The six outcomes are the complete vocabulary. The declared version text, the
+manifest path, and the manifest body never appear in the label, so an operator
+can count version faults without collecting the versions themselves. The
+decision is recorded before it becomes a diagnostic, so each counted load
+increments exactly one series even though the manifest stops loading on a
+rejection. Read the counter as a count of full-load admission decisions — never
+as a denominator for total load attempts.
+
+### Bounded Ninja build metrics
+
+Every actual Ninja build invocation records three bounded series in the drained
+`metrics snapshot`:
+
+- `netsuke_runner_ninja_build_executions_total` — a counter labelled with
+  `outcome` (`success` or `error`), `error_category` (`none`, `io`, `launch`, or
+  `exit_status`), and `console_scheduling` (`enabled` or `disabled`).
+- `netsuke_runner_ninja_build_execution_duration_seconds` — a histogram with
+  the same three labels, recording wall-clock duration in seconds.
+- `netsuke_runner_ninja_build_console_edges_total` — a counter labelled with
+  `outcome` only, adding the number of console-enabled user edges in the
+  attempted graph.
+
+`error_category` is `launch` when Ninja never started, `exit_status` when it
+ran and reported a failed recipe, and `io` for any other input or output fault,
+such as a pipe the runner could not read. It is `none` on success.
+
+`console_scheduling` is `enabled` when the graph declares at least one
+console-pool edge and `disabled` otherwise. The edge counter counts the
+configured graph rather than the edges Ninja actually executed, so it measures
+intent, not pool occupancy. The same fields appear on the `runner.ninja.build`
+span, whose `outcome` and `error_category` are recorded when the invocation
+returns.
+
+### Bounded bundle-generation metrics
+
+Each runner-owned dyndep bundle generation records three bounded series in the
+drained `metrics snapshot`:
+
+- `netsuke_ninja_dyndep_bundle_generations_total` — a counter labelled with
+  `outcome` (`success` or `error`), `error_category`, and `console_scheduling`
+  (`enabled` or `disabled`).
+- `netsuke_ninja_dyndep_bundle_generation_duration_seconds` — a histogram with
+  the same three labels, recording wall-clock duration in seconds.
+- `netsuke_ninja_dyndep_bundle_console_edges_total` — a counter labelled with
+  `outcome` only, adding the number of configured console-enabled edges in the
+  graph the bundle describes.
+
+`error_category` is a bounded vocabulary rather than a message: `none` on
+success, and otherwise the generator failure class, such as `missing_action`,
+`console_pool_conflict`, or `reserved_output_path`. The same fields appear on
+the `runner.ninja.dyndep_bundle.generate` span, together with the aggregate
+graph counts.
+
+### Bounded output-forwarding metrics
+
+When forwarding a child's output fails, Netsuke records
+`netsuke_ninja_forward_failures_total` with two bounded labels: `stream`
+(`stdout` or `stderr`) and `failure_kind` (`read`, `write`, `flush`, or
+`drain`). It also emits a warning event carrying the same labels and the
+underlying error. `read` means the child stream could not be read, `write` that
+the destination rejected a chunk, `flush` that publishing the chunk failed, and
+`drain` that the remaining output could not be discarded after an earlier
+failure. A drain failure never replaces the kind that stopped forwarding.
+
+Forwarding loss does not change the reported build result. The child's exit
+status remains authoritative, so `netsuke build | head` closing the pipe early
+is a successful build with a truncated stream, not a build failure.
+
+The warning normally travels on stderr, beside the output it describes. When
+stderr is the destination that failed — for example, when the caller closed it
+with `netsuke build 2>&-` — the closed pipe cannot carry its own report, so
+Netsuke writes a line beginning
+`netsuke: warning: failed to forward child stderr` to stdout instead. Only a
+rejected write or flush triggers that fallback: failing to read the child
+stream says nothing about the destination. JSON mode does not reach that
+fallback because it drains both child streams to a sink, so no write or flush
+can be rejected and stdout stays one result document. Reading a child stream,
+or draining it after a failure, can still fail there; that failure is counted
+and warned about like any other, but it is never reported on stdout.
+
 ## Compatibility links for the imported `rstest-bdd` guides
+
+Netsuke users can skip this section. It exists only so that links in two
+imported contributor documents resolve.
 
 Netsuke imports two documents from the upstream `leynos/rstest-bdd` repository
 byte-for-byte, and keeps them unedited so their recorded digests still prove
@@ -3887,30 +4031,3 @@ imported reference at
 The complete mapping — renamed filenames, and the upstream files Netsuke does
 not carry — is in
 [`rstest-bdd-link-compatibility.md`](rstest-bdd-link-compatibility.md).
-
-## Explore complete examples
-
-The repository contains complete manifests for several domains:
-
-- [`examples/basic_c.yml`](../examples/basic_c.yml): rules and compilation.
-- [`examples/website.yml`](../examples/website.yml): `foreach` and a combined
-  landing page.
-- [`examples/photo_edit.yml`](../examples/photo_edit.yml): generated image
-  targets and an action.
-- [`examples/visual_design.yml`](../examples/visual_design.yml): SVG
-  rasterization.
-- [`examples/writing.yml`](../examples/writing.yml): ordered document inputs.
-- [`examples/hello-world/`](../examples/hello-world/): a minimal runnable
-  project.
-
-These manifests are compiled by the documentation-example test suite. External
-programs such as C compilers, Pandoc, Darktable, and Inkscape are still
-required to execute their recipes.
-
-## Find more information
-
-- [Quick-start guide](quickstart.md): a five-minute tutorial.
-- [Sample configuration](sample-netsuke.toml): annotated configuration keys.
-- [Design document](netsuke-design.md): architecture and rationale.
-- [Roadmap](roadmap.md): current completion and planned work.
-- [Translator guide](translators-guide.md): localization contributions.

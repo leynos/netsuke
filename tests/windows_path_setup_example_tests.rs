@@ -33,7 +33,7 @@ use windows_path_setup::{
     wrapper::SENTINEL_PATH,
 };
 
-/// Verify the whole documented `PATH` contract: each script appends its
+/// Verify the whole documented `PATH` contract: the script appends its
 /// directory and keeps the value expandable, changes nothing when the
 /// executable is absent, and a run killed after appending is repaired by the
 /// next process.
@@ -52,12 +52,9 @@ fn documented_path_setup_persists_the_directory() -> Result<()> {
     // repaired before the assertions that expect a settled value.
     assert_interrupted_run_is_recovered()?;
     assert_spent_backup_is_cleaned_up()?;
-    for example_id in ["guide-windows-path", "guide-windows-path-beta4"] {
-        let example = documented_example(example_id)?;
-        assert_example_persists_the_directory(&example)?;
-        assert_missing_executable_changes_nothing(&example)?;
-    }
-    Ok(())
+    let example = documented_example("guide-windows-path")?;
+    assert_example_persists_the_directory(&example)?;
+    assert_missing_executable_changes_nothing(&example)
 }
 
 /// Verify that a run killed after the example appends its directory is

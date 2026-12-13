@@ -141,7 +141,7 @@ impl<'a> RunReport<'a> {
     ///
     /// The user value must gain the directory and keep its expandable type,
     /// and the process value must gain the same directory for the rest of that
-    /// shell: both documented fences promise the second so that
+    /// shell: the documented fence promises the second so that
     /// `Get-Command` finds the executable in the same session.
     ///
     /// # Errors

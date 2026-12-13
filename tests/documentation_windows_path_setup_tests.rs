@@ -16,10 +16,9 @@ use anyhow::{Context, Result, ensure};
 use documentation_examples::{DocumentedExample, documented_example};
 use windows_installation_docs::{Document, RequiredProse, USERS_GUIDE};
 
-/// Fragments every documented Windows PATH setup shares.
+/// Fragments the documented Windows PATH setup must carry.
 ///
-/// The two scripts differ only in which program files directory they resolve,
-/// so the persistence contract is stated once: stop when the payload is
+/// The persistence contract is: stop when the payload is
 /// missing, open the user environment key for writing, read the raw value and
 /// its type, write the value back with that type, and release the handle. The
 /// provider key returned by `Get-Item` is read-only, so appending through it
@@ -38,7 +37,7 @@ const PATH_PERSISTENCE_FRAGMENTS: [&str; 7] = [
 #[test]
 fn windows_setup_examples_match_the_documented_install_locations() -> Result<()> {
     assert_native_windows_path_example()?;
-    assert_legacy_windows_path_example()?;
+    assert_upgrade_note_retires_the_legacy_path_entry()?;
     assert_windows_help_examples()
 }
 
@@ -75,45 +74,22 @@ fn assert_native_windows_path_example() -> Result<()> {
     assert_path_setup_checks_before_persisting(&example)
 }
 
-/// Assert the beta4 PATH setup that resolves the 32-bit program files directory.
-fn assert_legacy_windows_path_example() -> Result<()> {
-    // The linked beta4 MSI installs to the 32-bit directory, so the guide needs
-    // a second example: the native script would refuse a correct beta4 install.
-    let example = documented_example("guide-windows-path-beta4")?;
-    let beta4_path = Document::new(example.body.clone());
-    beta4_path.ensure_all(&[
-        RequiredProse {
-            expectation: "the beta4 PATH setup should persist the directory in the user PATH",
-            fragments: &PATH_PERSISTENCE_FRAGMENTS,
-        },
-        RequiredProse {
-            expectation: "the beta4 PATH setup should resolve the 32-bit MSI directory",
-            fragments: &[
-                "ProgramFiles(x86)",
-                "GetFolderPath('ProgramFilesX86')",
-                "$netsukeDirectory = Join-Path $legacyProgramFiles 'netsuke'",
-                "$netsukeExecutable = Join-Path $netsukeDirectory 'netsuke.exe'",
-                "Get-Command netsuke -CommandType Application",
-                "$resolved.Source -ne $netsukeExecutable",
-            ],
-        },
-    ])?;
-    ensure!(
-        !beta4_path.contains("ProgramW6432"),
-        "the beta4 PATH setup must not resolve the native directory"
-    );
-    assert_path_setup_checks_before_persisting(&example)?;
+/// Assert the setup section tells a beta4 upgrader to retire the old entry.
+fn assert_upgrade_note_retires_the_legacy_path_entry() -> Result<()> {
+    // The v0.1.0 MSI moves the payload and never edits `PATH`, and the guide
+    // carries only the native script. A reader upgrading from beta4 therefore
+    // depends on this note: without it their `PATH` keeps naming a directory
+    // the installer has emptied.
     let setup =
         Document::read(Path::new(USERS_GUIDE))?.collapsed_section("### Complete Windows setup")?;
     setup.ensure_all(&[RequiredProse {
-        expectation: "the users' guide should distinguish beta4 PATH setup from beta5 and later",
+        expectation: "the users' guide should tell a beta4 upgrader to retire the old PATH entry",
         fragments: &[
-            "The v0.1.0-beta4 MSI",
-            "32-bit program files directory",
-            "The beta5 and later MSIs",
+            "#### Upgrade from an earlier MSI",
+            "the v0.1.0-beta4 MSI placed its payload in the 32-bit program files directory",
+            "remove the old `C:\\Program Files (x86)\\netsuke` entry from `PATH` by hand",
             "`C:\\Program Files\\netsuke`",
             "disappears only when nothing else remains",
-            "Remove the beta4 `PATH` entry by hand",
         ],
     }])
 }
