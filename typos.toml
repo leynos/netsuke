@@ -37,6 +37,7 @@ extend-exclude = [
 [default]
 locale = "en-gb"
 extend-ignore-re = [
+    "#install-windows-msis-under-the-native-program-files-directory",
     "(?m)^            dist/\\$\\{\\{ inputs\\['bin-name'\\] \\}\\}-\\$\\{\\{ inputs\\.version \\}\\}-\\$\\{\\{ inputs\\['artifact-suffix'\\] \\}\\}\\.pkg$",
     "(?m)^          ARCHIVE_SUFFIX: \\$\\{\\{ inputs\\['artifact-suffix'\\] \\}\\}$",
     "(?m)^          name: \\$\\{\\{ inputs\\['artifact-name'\\] \\}\\}$",

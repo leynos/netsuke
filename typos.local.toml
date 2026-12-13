@@ -90,6 +90,9 @@ ignore = ["mis-grouping",
   "\\bNO_COLOR\\b",
   # Inventory IDs preserve this exact source symbol from `host::pattern`.
   "@host::pattern::normalise_host_pattern#consumer",
+  # Heading anchor in the v0.1.0 migration guide; the slug lowercases the
+  # plural `MSIs`, which the tokenizer then reads as a misspelt word.
+  "#install-windows-msis-under-the-native-program-files-directory",
 ]
 
 [files]
