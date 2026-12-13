@@ -66,10 +66,16 @@ impl Write for BoundedBuffer {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let remaining = self.limit.saturating_sub(self.bytes.len());
         if buf.len() > remaining {
+            // Charge the prefix retained before this crossing write plus the
+            // whole crossing write. Measuring the prefix after appending would
+            // count the retained slice of `buf` twice.
+            let retained_before = self.bytes.len();
             let head = buf.get(..remaining).unwrap_or(buf);
             self.bytes.extend_from_slice(head);
+            if !self.exceeded {
+                self.required = retained_before.saturating_add(buf.len());
+            }
             self.exceeded = true;
-            self.required = self.bytes.len().saturating_add(buf.len());
             return Err(io::Error::other(
                 "rendered graph artefact exceeds its byte budget",
             ));
@@ -145,6 +151,18 @@ mod tests {
         Ok(())
     }
 
+    /// Return the `(limit, required)` fields of an exceeded-artefact refusal.
+    fn refusal(error: &super::ArtifactBudgetError) -> (usize, usize) {
+        match error {
+            super::ArtifactBudgetError::Exceeded {
+                limit, required, ..
+            } => (*limit, *required),
+            other @ super::ArtifactBudgetError::NotUtf8 { .. } => {
+                panic!("the refusal must be a byte-budget overflow: {other}")
+            }
+        }
+    }
+
     #[test]
     fn overflow_refuses_the_crossing_write() -> Result<()> {
         let mut buffer = BoundedBuffer::new(4);
@@ -160,11 +178,24 @@ mod tests {
             .into_string()
             .expect_err("output past the ceiling must be refused");
         ensure!(
-            matches!(
-                &error,
-                super::ArtifactBudgetError::Exceeded { limit: 4, .. }
-            ),
-            "the refusal must carry the byte ceiling: {error}"
+            refusal(&error) == (4, 8),
+            "a four-byte prefix plus a four-byte write needs eight bytes: {error}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_crossing_write_into_an_empty_buffer_reports_its_own_length() -> Result<()> {
+        let mut buffer = BoundedBuffer::new(4);
+        buffer
+            .write_all(b"abcdef")
+            .expect_err("a write past the ceiling must be refused");
+        let error = buffer
+            .into_string()
+            .expect_err("the retained prefix must not be published");
+        ensure!(
+            refusal(&error) == (4, 6),
+            "a six-byte write into an empty four-byte buffer needs six bytes, not ten: {error}"
         );
         Ok(())
     }
@@ -183,11 +214,27 @@ mod tests {
             .into_string()
             .expect_err("the retained prefix must not be published");
         ensure!(
-            matches!(
-                &error,
-                super::ArtifactBudgetError::Exceeded { limit: 2, .. }
-            ),
-            "the refusal must carry the configured ceiling: {error}"
+            refusal(&error) == (2, 6),
+            "a six-byte write against a two-byte limit needs six bytes: {error}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn later_writes_do_not_raise_the_reported_lower_bound() -> Result<()> {
+        let mut buffer = BoundedBuffer::new(2);
+        buffer
+            .write_all(b"abc")
+            .expect_err("the crossing write must be refused");
+        buffer
+            .write_all(b"unbounded tail")
+            .expect_err("every write after the crossing must also be refused");
+        let error = buffer
+            .into_string()
+            .expect_err("the retained prefix must not be published");
+        ensure!(
+            refusal(&error) == (2, 3),
+            "the first crossing write fixes the required lower bound: {error}"
         );
         Ok(())
     }
