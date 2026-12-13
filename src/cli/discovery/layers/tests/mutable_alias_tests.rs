@@ -6,9 +6,14 @@
 
 use super::super::super::discover_file_layers_with_normalizer;
 use super::super::super::paths::PinnedProjectNormalizer;
+use super::super::{ProjectKey, RootProvenance, ScopedFileLayer, scope_selected_primary_layer};
 use super::{TestEnv, utf8_directory};
 use crate::cli::Cli;
 use anyhow::{Context, Result, ensure};
+use ortho_config::MergeLayer;
+use serde_json::json;
+use std::borrow::Cow;
+use std::path::Path;
 use tempfile::tempdir;
 
 /// An explicit project selector keeps project scope when its alias moves.
@@ -58,4 +63,72 @@ fn explicit_project_selector_is_quarantined_when_alias_target_moves() -> Result<
         "a project-spelling selector must quarantine environment grants"
     );
     Ok(())
+}
+
+/// A chain of `count` empty layers with distinct recorded paths.
+fn unscoped_chain(count: usize) -> Vec<MergeLayer<'static>> {
+    (0..count)
+        .map(|index| {
+            MergeLayer::file(
+                Cow::Owned(json!({})),
+                Some(format!("layer-{index}.toml").into()),
+            )
+        })
+        .collect()
+}
+
+/// Report whether every occurrence is quarantined to project scope.
+fn all_project_scoped(layers: &[ScopedFileLayer]) -> bool {
+    !layers.is_empty() && layers.iter().all(ScopedFileLayer::is_project_scope)
+}
+
+/// An unresolved selection quarantines the whole explicit chain.
+///
+/// An explicit selector whose identity could not be established may itself be
+/// the project file, so no occurrence in its chain can be proven distinct. The
+/// chain must be project-scoped rather than fall through to operator scope.
+#[test]
+fn unresolved_selection_quarantines_the_whole_chain() {
+    let boundary = Path::new("/projects/boundary");
+    let project_key = ProjectKey::classify(
+        &super::super::super::paths::FsPathNormalizer,
+        &boundary.join(".netsuke.toml"),
+    );
+
+    let scoped = scope_selected_primary_layer(
+        unscoped_chain(3),
+        RootProvenance::Untrusted,
+        Some(&project_key),
+        true,
+    );
+
+    assert!(
+        all_project_scoped(&scoped),
+        "an unresolved selection must quarantine the whole explicit chain"
+    );
+}
+
+/// An inconsistent identity quarantines the whole explicit chain.
+///
+/// The project path changed while the chain loaded, so the operator selection
+/// cannot be proven unrelated to the project file; the chain is quarantined.
+#[test]
+fn inconsistent_identity_quarantines_the_whole_chain() {
+    let boundary = Path::new("/projects/boundary");
+    let project_key = ProjectKey::classify(
+        &super::super::super::paths::FsPathNormalizer,
+        &boundary.join(".netsuke.toml"),
+    );
+
+    let scoped = scope_selected_primary_layer(
+        unscoped_chain(3),
+        RootProvenance::Operator,
+        Some(&project_key),
+        false,
+    );
+
+    assert!(
+        all_project_scoped(&scoped),
+        "an inconsistent identity must quarantine the whole explicit chain"
+    );
 }

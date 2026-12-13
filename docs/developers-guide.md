@@ -14308,19 +14308,31 @@ An explicitly selected ancestor remains operator-scoped.
 
 Authority is captured when a root is selected and is not reconstructed from a
 later filesystem observation. `ProjectKey::classify` stores the project path's
-absolute lexical spelling, and `ProjectIdentity::classify_root` resolves a
-candidate once, before `load_config_file_as_chain` reads it. A candidate whose
-spelling names the project path is the project file even when it resolves
-elsewhere; the project path is a mutable alias, so a later target is not
-evidence about which file the selector named. `RootProvenance::Project` scopes
-the whole chain as project configuration. An unresolved candidate is
-`RootProvenance::Untrusted` and is loaded with `FileScope::Project`, which
-quarantines `env_allow_var`, the fetch request, and manifest budgets while
+absolute lexical spelling, exposed through `ProjectKey::spelling` and compared
+with `ProjectKey::is_project_spelling`, and `ProjectIdentity::classify_root`
+resolves a candidate once through `ProjectIdentity::normalizer`, before
+`load_config_file_as_chain` reads it. `ProjectIdentity::project_spelling`
+exposes the classified spelling so the user pass can re-derive its key after a
+load. A candidate whose spelling names the project path is the project file
+even when it resolves elsewhere; the project path is a mutable alias, so a
+later target is not evidence about which file the selector named.
+`RootProvenance` is the closed authority answer (`Operator`, `Project`,
+`Untrusted`, with `is_trusted` and `is_project`). `RootProvenance::Project`
+scopes the whole chain as project configuration. An unresolved candidate is
+`RootProvenance::Untrusted` and is loaded through
+`ScopedFileLayer::quarantined`, which assigns `FileScope::Project` to quarantine
+`env_allow_var`, the fetch request, and manifest budgets while
 `RootAuthority::Untrusted` withholds `shells`. `ScopedFileLayer::untrusted`
 remains the explicit-selector case: operator scope for precedence, no
-executable authority. Do not reintroduce a post-load identity comparison that
-can promote an unmatched occurrence to operator scope, and compare spellings
-with `paths::absolute_spelling` rather than a filesystem query.
+executable authority. `scope_selected_primary_layer` takes the selection-time
+`RootProvenance`, so an unresolved selection or an inconsistent identity
+quarantines the whole explicit chain. Automatic discovery carries the same
+decision as `is_project_root` on `AutomaticChain` and `AutomaticLayers`, so a
+project-rooted chain is scoped without re-reading the alias. Do not reintroduce
+a post-load identity comparison that can promote an unmatched occurrence to
+operator scope, and compare spellings with `paths::absolute_spelling` rather
+than a filesystem query. Tests use `PinnedProjectNormalizer` to pin the alias
+target deterministically.
 
 Blocklists stay in the generic merge because they only restrict, but their
 shape is validated first. `retain_layers_and_resolve_json` validates

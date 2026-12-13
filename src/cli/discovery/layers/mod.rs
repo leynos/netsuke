@@ -287,7 +287,7 @@ fn scope_discovered_occurrence(
 /// project identity changed while the chain loaded, or its key is ambiguous.
 /// Then no occurrence can be proven distinct from the project file, so the
 /// whole chain is quarantined rather than promoted.
-pub(super) fn scope_selected_primary_layer(
+pub(in crate::cli::discovery) fn scope_selected_primary_layer(
     layers: Vec<MergeLayer<'static>>,
     selection: RootProvenance,
     project_key: Option<&ProjectKey>,

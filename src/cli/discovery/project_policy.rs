@@ -87,6 +87,12 @@ impl ScopedFileLayer {
     pub(super) const fn authority(&self) -> RootAuthority {
         self.authority
     }
+
+    /// Report whether this occurrence carries project scope.
+    #[cfg(test)]
+    pub(super) const fn is_project_scope(&self) -> bool {
+        matches!(self.scope, FileScope::Project)
+    }
 }
 
 /// Mark inherited parents through the selected project layer as project-scoped.
