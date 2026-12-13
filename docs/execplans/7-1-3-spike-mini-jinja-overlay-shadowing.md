@@ -190,13 +190,13 @@ and the document change made in EP-M5.
 ## Tolerances (exception triggers)
 
 ExecPlan files are excluded from every count, including this file. The
-comparison base is the literal commit `054ab2557`; if the branch is rebased
+comparison base is the literal commit `186c60caa`; if the branch is rebased
 again, update this line and record the new base under `Decision log`. Count
 committed work only (stage new files with `git add -N` first when counting a
 dirty tree):
 
 ```sh
-git diff --numstat 054ab2557 HEAD -- . ':(exclude)docs/execplans/' |
+git diff --numstat 186c60caa HEAD -- . ':(exclude)docs/execplans/' |
   awk '{ net = $1 - $2
          cat = ($3 ~ /^src\// || $3 ~ /proptest-regressions\//) ? "code" \
              : ($3 ~ /^docs\//) ? "docs" : "config"
@@ -387,7 +387,7 @@ a failure; record infrastructure faults separately from semantic failures.
   head) and twelve complete patches with file and hunk headers verified with
   `git apply --check`; and INV-7 and D23 claim only the extra frame and the
   measured 82/81 exemplar, with A5/A6 as sampled non-boundary coverage. Owner
-  acceptance of D16 (30 code files, 6,089 net lines) and D23 is required and
+  acceptance of D16 (30 code files, 6,094 net lines) and D23 is required and
   escalated; it cannot be obtained in this run because the interactive request
   to the plan owner was aborted.
 - [x] (2026-12-02) Fourth completeness assessment (assessment ID
@@ -480,7 +480,7 @@ a failure; record infrastructure faults separately from semantic failures.
   `SubstituteCase` to keep the argument list short.
 - [x] (2026-12-12) The plan owner accepted D23 and authorized the D16 budget
   exception, raising the code ceilings to 35 files and 7,000 net lines. The
-  branch was rebased onto `origin/main` at `054ab2557` (D24), its 32 commits
+  branch was rebased onto `origin/main` at `186c60caa` (D24), its 32 commits
   replayed 1:1, the three documentation conflicts resolved by keeping main's
   ADR-0092 material alongside this branch's ADR-0090 material, and the full
   gate set rerun on the rebased tree. The rebase exposed one expectation that
@@ -490,9 +490,13 @@ a failure; record infrastructure faults separately from semantic failures.
   and the full suite passes. Final gate results on `0c3390459`:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.47%),
   `make test` (8017 nextest tests passed, 16 skipped, plus doctests),
-  `make proptest`, `make markdownlint`, and `make nixie`. `Status` is
-  `COMPLETE`: both recorded deviations are approved and the final scope, 30
-  files and 6,089 net lines, is inside the authorized ceiling.
+  `make proptest`, `make markdownlint`, and `make nixie`. After the second
+  rebase onto the live PR base `186c60caa` (head `7a0290699`), the same set was
+  rerun: check-fmt, typecheck, lint, doc-coverage (98.47%), `make test` (8133
+  nextest tests passed, 16 skipped, plus doctests), proptest, markdownlint, and
+  nixie all exited 0. `Status` is `COMPLETE`: both recorded deviations are
+  approved and the final scope, 30 files and 6,094 net lines, is inside the
+  authorized ceiling.
 
 ## Surprises & discoveries
 
@@ -600,8 +604,8 @@ a failure; record infrastructure faults separately from semantic failures.
   observation comparison was also reduced to one tuple comparison to satisfy
   the conditional-branch lint.
 - Observation (EP-M3): implementation changed 30 code files against the
-  planning tolerance of 20 and 6,089 net code lines against 3,900, measured
-  against `054ab2557` after the assessment fixes; the plan owner authorized a
+  planning tolerance of 20 and 6,094 net code lines against 3,900, measured
+  against `186c60caa` after the assessment fixes; the plan owner authorized a
   35-file and 7,000-line exception on 2026-12-12 (D16). The file overage is
   structural: the 400-line module cap and the sibling-prefix layout contract
   force the production and test modules into smaller files. The line overage is
@@ -728,20 +732,23 @@ Entries are by the planning agent unless stated otherwise.
   remaining seven commits unchanged. Effect on remaining work: gates and the
   tolerance count were rerun on the rebased candidate.
 - D24 (2026-12-12). Decision: rebase the completed branch onto `origin/main`
-  at `054ab2557` before the final assessment; after ten days the PR had become
-  `CONFLICTING`. Replayed all 32 branch commits with Git's built-in text merge
-  (`zdiff3`) under the command-scoped Weave bypass, because user-wide managed
-  enrolment selects Weave for `*.rs` and this is an unattended multi-commit
-  replay. Three conflicts were resolved by keeping both intents:
-  `src/manifest/tests/macros/mod.rs` keeps main's `binding_order` module and
-  this branch's `substitution` module; `docs/contents.md` keeps main's
-  ADR-0088/0089/0091/0092 entries and inserts this branch's ADR-0090 entry in
-  numeric order; `docs/developers-guide.md` keeps main's ADR-0092 order-hint
-  paragraph and this branch's imports/order/installer paragraphs, with the
-  order-dependence paragraph now citing ADR-0092. The tolerance base moved from
-  `f50c3e8ed` to `054ab2557`; the range-diff maps every commit 1:1, and the
-  scope is unchanged at 30 code files and 6,089 net code lines. Effect: the
-  full gate set was rerun on the rebased candidate.
+  at `186c60caa` before the final assessment; after ten days the PR had become
+  `CONFLICTING`, and the base advanced twice more during the rebase (first to
+  `054ab2557`, then to the live PR base `186c60caa`). Replayed all 33 branch
+  commits with Git's built-in text merge (`zdiff3`) under the command-scoped
+  Weave bypass, because user-wide managed enrolment selects Weave for `*.rs`
+  and this is an unattended multi-commit replay. Three conflicts were resolved
+  by keeping both intents: `src/manifest/tests/macros/mod.rs` keeps main's
+  `binding_order` module and this branch's `substitution` module;
+  `docs/contents.md` keeps main's ADR-0088/0089/0091/0092 entries and inserts
+  this branch's ADR-0090 entry in numeric order; `docs/developers-guide.md`
+  keeps main's ADR-0092 order-hint paragraph and this branch's
+  imports/order/installer paragraphs, with the order-dependence paragraph now
+  citing ADR-0092. The tolerance base moved from `f50c3e8ed` to `186c60caa`;
+  the range-diff maps every commit 1:1, and the scope is 30 code files and
+  6,094 net lines (one line more than at `054ab2557`, from the ADR-0092
+  expectation repair). Effect: the full gate set was rerun on the rebased
+  candidate.
 - D21 (2026-12-01). Decision: filtered registration was not needed (A11). The
   rebinding mechanism discharged A3 to A10, in particular
   `kernel::every_bounded_prelude_rebinds_positionally`,
@@ -758,8 +765,8 @@ Entries are by the planning agent unless stated otherwise.
 - D16 (2026-12-01; amended 2026-12-12). Decision: continue past the original
   planning tolerances, then obtain an authorized budget exception. On
   2026-12-12 the plan owner raised this branch's code ceilings to **35 files
-  and 7,000 net code lines**. Final measurement against `054ab2557` (the D24
-  rebase target), with execplans excluded: **30 code files and 6,089 net code
+  and 7,000 net code lines**. Final measurement against `186c60caa` (the D24
+  rebase target), with execplans excluded: **30 code files and 6,094 net code
   lines**, inside the authorized ceiling. The spend is production 11 files and
   1,896 lines, tests 19 files and 4,193 lines, documentation 5 files and 227
   lines, and configuration 1 file and 1 line. Earlier measurements (4,827 lines
@@ -826,7 +833,7 @@ Planning only up to 2026-12-01; implementation then proceeded.
 - Lesson: the observer must be registered before wrappers compile, and any
   same-named recursive target self-binds; both are recorded as decisions D17
   and D20 so 7.3.3 does not rediscover them.
-- Scope: 30 code files and 6,089 net code lines changed against the original
+- Scope: 30 code files and 6,094 net code lines changed against the original
   planning tolerances of 20 and 3,900, caused by the 400-line and
   sibling-prefix rules and by the volume of tests A1 to A11 require; recorded
   as D16 with no functional scope growth. The plan owner authorized the D16
@@ -2150,7 +2157,7 @@ and the final implementation commits.
   feature set
   (`/tmp/subst-default2-netsuke-7-1-3-spike-mini-jinja-overlay-shadowing.out`).
   This candidate carries the valid later-parameter regression and the final
-  30-file/6,089-line scope; `cs delta f50c3e8ed` reports no findings.
+  30-file/6,094-line scope; `cs delta f50c3e8ed` reports no findings.
 - EP-M5 gate run (2026-12-01), all on the same candidate and each exiting 0:
   `make check-fmt`, `make typecheck`, `make lint`, `make doc-coverage` (98.43%),
   `make test` (6990 nextest tests passed, 12 skipped, plus doctests),
