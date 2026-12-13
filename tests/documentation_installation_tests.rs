@@ -13,6 +13,16 @@ use anyhow::{Context, Result, ensure};
 use documentation_examples::{documented_example, load_documented_examples};
 use test_support::fs as test_fs;
 
+/// Report whether `line` installs the current release from the registry.
+///
+/// `cargo binstall` fetches a prebuilt binary, and the migration guide's
+/// historical beta1 command pins its own version and flags, so neither is a
+/// source build of the current release.
+fn is_current_registry_install(line: &str) -> bool {
+    let is_exempt = line.contains("binstall") || line.contains("--version 0.1.0-beta1");
+    line.contains("install netsuke-build") && !is_exempt
+}
+
 /// Verify that installation examples and release details retain their user contract.
 #[test]
 fn installation_examples_match_source_and_release_contracts() -> Result<()> {
@@ -35,12 +45,14 @@ fn registry_install_examples_pin_the_toolchain() -> Result<()> {
     // does not apply, so every tagged example installing from crates.io must
     // select the pinned nightly itself; that nightly is what enables Polonius.
     // `cargo binstall` fetches a prebuilt binary and `cargo install --path .`
-    // runs inside a checkout, so both are exempt.
+    // runs inside a checkout, so both are exempt. So is the migration guide's
+    // historical beta1 command, which pins its own version and flags and is
+    // held by `beta1_install_example_keeps_its_pins`.
     let mut registry_install_ids = Vec::new();
     for example in load_documented_examples()? {
         let mut example_matches = false;
         for line in example.body.lines() {
-            if !line.contains("install netsuke-build") || line.contains("binstall") {
+            if !is_current_registry_install(line) {
                 continue;
             }
             ensure!(

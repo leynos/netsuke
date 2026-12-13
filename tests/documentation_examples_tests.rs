@@ -25,6 +25,12 @@ mod cli_examples;
 #[path = "documentation_examples_tests/lint_examples.rs"]
 mod lint_examples;
 
+#[path = "documentation_examples_tests/migration_commands.rs"]
+mod migration_commands;
+
+#[path = "documentation_examples_tests/migration_manifests.rs"]
+mod migration_manifests;
+
 #[path = "documentation_examples_tests/release_publish_input.rs"]
 mod release_publish_input;
 
@@ -97,7 +103,6 @@ const EXPECTED_EXAMPLE_IDS: &[&str] = &[
     "guide-windows-help",
     "guide-windows-help-install",
     "guide-windows-path",
-    "migration-windows-help-install",
     "readme-backtick-rejection-manifest",
     "readme-binstall-install",
     "readme-crates-io-install",
@@ -246,6 +251,8 @@ fn every_documented_fence_has_a_known_unique_identifier() -> Result<()> {
         .collect::<BTreeSet<_>>();
     let expected = EXPECTED_EXAMPLE_IDS
         .iter()
+        .chain(migration_commands::EXAMPLE_IDS)
+        .chain(migration_manifests::EXAMPLE_IDS)
         .copied()
         .collect::<BTreeSet<_>>();
     ensure!(

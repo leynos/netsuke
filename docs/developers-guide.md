@@ -11463,13 +11463,13 @@ is not valid UTF-8. The `test_support` test
 
 ### User-facing documentation examples
 
-Every fenced example in `README.md`, `docs/users-guide.md`, and
-`docs/stdlib-yaml-and-jinja-guide.md` has a stable `tested-example` marker
-immediately before its opening fence. The shared
-`tests/documentation_examples/mod.rs` loader owns this marker format and may be
-called only by documentation-focused integration or behavioural tests. It
-rejects unmarked fences, duplicate identifiers and unterminated examples. For
-every new fence, add its stable identifier to `EXPECTED_EXAMPLE_IDS` and
+Every fenced example in `README.md`, `docs/users-guide.md`,
+`docs/stdlib-yaml-and-jinja-guide.md`, and `docs/v0-1-0-migration-guide.md` has
+a stable `tested-example` marker immediately before its opening fence. The
+shared `tests/documentation_examples/mod.rs` loader owns this marker format and
+may be called only by documentation-focused integration or behavioural tests.
+It rejects unmarked fences, duplicate identifiers and unterminated examples.
+For every new fence, add its stable identifier to `EXPECTED_EXAMPLE_IDS` and
 validate its meaning in the domain it documents. The `yaml` fence language does
 not make a fragment a Netsukefile: for example, a reusable-workflow fragment
 needs a semantic workflow contract and must stay out of Netsukefile generation
@@ -11490,6 +11490,21 @@ are loaded and pinned to the doctests they mirror, and the style guide's marked
 users' guide carries no Rust examples. Its YAML fences include Netsukefile
 manifests and examples from other documented interfaces, such as
 reusable-workflow inputs.
+The migration guide's identifiers start with `migration-` and are registered
+beside their contracts, in the `EXAMPLE_IDS` lists of
+`tests/documentation_examples_tests/migration_manifests.rs` and
+`migration_commands.rs`; the exact-set check chains both lists onto
+`EXPECTED_EXAMPLE_IDS`. A migration guide teaches by contrast, so each half is
+checked against the current binary: a "before" manifest must still be refused,
+a documented message must be the text the refusal prints, and an "after"
+manifest must generate Ninja. Examples that install software or need Windows
+are bound to the source that owns the fact they state: the users' guide example
+they repeat, the Makefile, the composite action, or the runner constant. The
+guide's Rust examples are compiled as doctests through the `cfg(doctest)` item
+`MigrationGuideDoctests` in `test_support/src/lib.rs`, so `make doctest` runs
+them: tag an "after" example `rust,no_run`, and tag a "before" example that
+uses a removed name `rust,compile_fail`.
+
 
 `tests/documentation_examples_tests.rs` loads the exact fenced text, generates
 Ninja for the registered accepting manifest cases and each complete manifest

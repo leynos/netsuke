@@ -232,3 +232,16 @@ pub fn ensure_binaries_available(probes: &[(&str, &[&str])]) -> Result<(), Probe
         Err(ProbesError::Failures(failures))
     }
 }
+
+/// Compiles the Rust examples in the v0.1.0 migration guide as doctests.
+///
+/// The guide shows embedders a rewrite for each changed API. An "after"
+/// example is tagged `no_run`, so it must compile against the current API; a
+/// "before" example that uses a removed name is tagged `compile_fail`, so it
+/// must keep failing. Fences in other languages are not Rust and are skipped.
+///
+/// The hook lives here, not in the `netsuke` library, because the library's
+/// module closure is the Kani proof scope and the guide is not a proof input.
+#[cfg(doctest)]
+#[doc = include_str!("../../docs/v0-1-0-migration-guide.md")]
+pub struct MigrationGuideDoctests;
