@@ -121,6 +121,9 @@ output and some leaf files so the long-lived structure remains visible.
   `Progress` and `Outcomes & retrospective` sections, and its roadmap checkbox,
   are authoritative over that line. The status vocabulary is defined under
   *ExecPlan* in the [documentation style guide](documentation-style-guide.md).
+- `docs/ortho-config/`: Reader-facing copies generated from the pristine
+  OrthoConfig imports under `docs/`. Regenerate them with
+  `make ortho-config-guides`; do not edit a generated copy by hand.
 - `docs/adrs/`: Accepted architectural decisions, named
   `adr-nnnn-title-slug.md`. ADR numbers are unique within the repository,
   allocated independently of RFC numbers, and never reused or renumbered after
