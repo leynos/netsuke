@@ -509,6 +509,11 @@ same upstream text with its own links rewritten.
       condition; the
   escaped/span-skip test moved into a `_skip_opener` predicate. All gates pass
   with 452 tests.
+- [x] (2026-12-13 13:40Z) The remaining docstring requests were valid:
+      `marker_width`
+  now states its end-offset contract, `classify` documents its kinds, depth
+  arguments, flag and return, and `mask_comment_line` documents its offset
+  guarantee and both flags. Lint, tests (452), format, and typecheck pass.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

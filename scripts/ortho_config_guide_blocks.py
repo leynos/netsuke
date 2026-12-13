@@ -33,7 +33,16 @@ type Marker = re.Match[str]
 
 
 def marker_width(marker: Marker) -> int:
-    """Return the width of a list marker's bullet or ordinal delimiter."""
+    """Return the marker's end offset from the start of the matched line.
+
+    The value counts the bullet or the ordinal digits plus its delimiter, so
+    ``- `` and ``1.`` report their full extent rather than a run length.
+
+    Returns
+    -------
+    int
+        The end offset of the marker from the start of the matched line.
+    """
     if marker.group("number") is not None:
         return marker.end("number") + 1
     return marker.end("bullet")
@@ -67,7 +76,20 @@ def marker_interrupts(
 def classify(
     content: str, current_kind: str | None, depth: int, current_depth: int
 ) -> tuple[str, bool]:
-    """Return the block kind to start and whether a boundary was crossed."""
+    """Return the block kind to start and whether a boundary was crossed.
+
+    The kind is ``leaf`` for a heading, thematic break, setext underline, HTML
+    block, or a list item whose content is one of those; ``list`` for a list
+    item with paragraph content; otherwise ``paragraph``. ``depth`` is the
+    line's block-quote depth and ``current_depth`` the open block's depth. The
+    flag is true when the line begins a new block rather than continuing the
+    open paragraph.
+
+    Returns
+    -------
+    tuple[str, bool]
+        The block kind to start and whether the line begins a new block.
+    """
     if THEMATIC_BREAK_PATTERN.match(content) is not None:
         return "leaf", True
     marker = LIST_MARKER_PATTERN.match(content)

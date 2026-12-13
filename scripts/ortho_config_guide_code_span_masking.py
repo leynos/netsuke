@@ -173,7 +173,16 @@ def _code_span_positions(line: str) -> set[int]:
 
 
 def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
-    """Blank every comment part on one line and report an open comment."""
+    """Blank every comment part on one line, preserving character offsets.
+
+    ``in_comment`` reports whether an earlier line left a comment open. The
+    returned flag reports whether a comment is still open after this line.
+
+    Returns
+    -------
+    tuple[str, bool]
+        The line with comment characters blanked and the open-comment flag.
+    """
     characters = list(line)
     index = 0
     while index < len(line):
