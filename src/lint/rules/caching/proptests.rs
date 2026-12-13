@@ -30,6 +30,15 @@ fn delegation() -> impl Strategy<Value = StringOrList> {
     ]
 }
 
+/// A command list, including empty and mixed shapes.
+fn command_list() -> impl Strategy<Value = StringOrList> {
+    prop::collection::vec(
+        prop::sample::select(vec!["mkdir -p out", "echo plain"]),
+        0..=3,
+    )
+    .prop_map(|items| StringOrList::List(items.into_iter().map(str::to_owned).collect()))
+}
+
 /// A recipe of any supported shape.
 fn recipe() -> impl Strategy<Value = Recipe> {
     prop_oneof![
@@ -38,6 +47,10 @@ fn recipe() -> impl Strategy<Value = Recipe> {
                 isolation: CommandIsolation::Shared,
                 command: StringOrList::String(text.to_owned()),
             }),
+        2 => command_list().prop_map(|command| Recipe::Command {
+            isolation: CommandIsolation::Shared,
+            command,
+        }),
         1 => delegation().prop_map(|rule| Recipe::Rule { rule }),
         1 => prop::sample::select(vec!["mkdir -p out", "echo plain"])
             .prop_map(|text| Recipe::Script { script: text.to_owned() }),

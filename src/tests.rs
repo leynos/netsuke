@@ -343,3 +343,53 @@ fn config_load_errors_include_operational_context() -> Result<()> {
     );
     Ok(())
 }
+
+/// The application's startup collection path collects the lint warning.
+///
+/// `init_tracing` installs the real subscriber over a `StartupWriter`, and the
+/// caller's explicit-budget seam emits the classification warning through it.
+#[cfg(feature = "lint")]
+#[test]
+fn the_startup_collection_path_collects_the_classification_warning() -> Result<()> {
+    let yaml = concat!(
+        "netsuke_version: \"1.0.0\"\n",
+        "rules:\n",
+        "  - name: a\n",
+        "    command: \"mkdir -p out\"\n",
+        "  - name: b\n",
+        "    rule: a\n",
+        "  - name: c\n",
+        "    rule: b\n",
+        "targets:\n",
+        "  - name: build\n",
+        "    rule: c\n",
+        "  - name: build/report.txt\n",
+        "    deps: build\n",
+        "    command: \"report > {{ outs }}\"\n",
+    );
+    let manifest = netsuke::manifest::from_str(yaml)?;
+
+    let writer = StartupWriter::buffering();
+    crate::main_tracing::init_tracing(LevelFilter::WARN, writer.clone());
+    let targets =
+        netsuke::lint::rules::caching::directory_targets_with_budget_for_tests(&manifest, 1);
+    ensure!(
+        targets.is_empty(),
+        "a scan-truncated pass should not classify the selecting target: {targets:?}"
+    );
+
+    let recorded = String::from_utf8_lossy(&writer.buffered()).into_owned();
+    for expected in [
+        "operation=\"directory_rule_classification\"",
+        "budget=1",
+        "rules=3",
+        "classified=1",
+        "stage=\"scan\"",
+    ] {
+        ensure!(
+            recorded.contains(expected),
+            "expected {expected} in the startup collection path, got {recorded:?}"
+        );
+    }
+    Ok(())
+}

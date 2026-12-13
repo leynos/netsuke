@@ -25,10 +25,11 @@
 //! two units per declaration (indexing and scanning) and two per delegation
 //! entry (collecting and propagating it). A correct pass therefore always
 //! completes; only a traversal that repeats work can exhaust the budget.
-//! Exhaustion returns [`BudgetExhausted`] with the positive rules found so
-//! far and emits one structured warning, leaving the fallback policy to the
-//! caller. Truncation can omit findings for directory targets but cannot
-//! report a directory the full pass would reject.
+//! Exhaustion returns [`BudgetExhausted`] carrying the stage that stopped, the
+//! budget, the rule count, the number of rules classified so far, and the
+//! positive rules found. The caller logs the structured warning and chooses
+//! the fallback policy. Truncation can omit findings for directory targets but
+//! cannot report a directory the full pass would reject.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -64,6 +65,14 @@ impl ScanObserver for NoScanObserver {
 pub(super) struct BudgetExhausted<'a> {
     /// The positive rules found before the budget ran out.
     partial: DirectoryRules<'a>,
+    /// The stage that stopped the pass: `"scan"` or `"propagate"`.
+    stage: &'static str,
+    /// The total work the pass was allowed.
+    budget: usize,
+    /// The number of indexed rules.
+    rules: usize,
+    /// The number of rules classified before the pass stopped.
+    classified: usize,
 }
 
 impl<'a> BudgetExhausted<'a> {
@@ -73,6 +82,26 @@ impl<'a> BudgetExhausted<'a> {
     /// can miss findings but cannot report a directory the full pass rejects.
     pub(super) fn into_partial(self) -> DirectoryRules<'a> {
         self.partial
+    }
+
+    /// Report the stage that stopped the pass.
+    pub(super) const fn stage(&self) -> &'static str {
+        self.stage
+    }
+
+    /// Report the total work the pass was allowed.
+    pub(super) const fn budget(&self) -> usize {
+        self.budget
+    }
+
+    /// Report the number of indexed rules.
+    pub(super) const fn rules(&self) -> usize {
+        self.rules
+    }
+
+    /// Report the number of rules classified before the pass stopped.
+    pub(super) const fn classified(&self) -> usize {
+        self.classified
     }
 }
 
@@ -135,6 +164,8 @@ struct RuleGraph<'a> {
     directories: BTreeSet<&'a str>,
     /// Number of indexed rules, retained because scanning moves `recipes` out.
     rule_count: usize,
+    /// The stage that stopped the pass, when the budget ran out.
+    stopped_at: Option<&'static str>,
     /// Remaining work the pass may spend.
     work: WorkBudget,
 }
@@ -159,6 +190,7 @@ impl<'a> RuleGraph<'a> {
             recipes,
             delegators: BTreeMap::new(),
             directories: BTreeSet::new(),
+            stopped_at: None,
             work: WorkBudget::new(budget),
         }
     }
@@ -168,17 +200,22 @@ impl<'a> RuleGraph<'a> {
         mut self,
         observer: &mut dyn ScanObserver,
     ) -> Result<DirectoryRules<'a>, BudgetExhausted<'a>> {
-        let mut is_complete = self.scan_rules(observer);
-        if is_complete {
-            is_complete = self.propagate();
+        if self.scan_rules(observer) {
+            self.propagate();
         }
+        let classified = self.directories.len();
         let partial = DirectoryRules {
             directories: self.directories,
         };
-        if is_complete {
-            Ok(partial)
-        } else {
-            Err(BudgetExhausted { partial })
+        match self.stopped_at {
+            Some(stage) => Err(BudgetExhausted {
+                partial,
+                stage,
+                budget: self.work.limit(),
+                rules: self.rule_count,
+                classified,
+            }),
+            None => Ok(partial),
         }
     }
 
@@ -206,7 +243,7 @@ impl<'a> RuleGraph<'a> {
     fn scan_entries(&mut self, scan: &mut ScanContext<'a, '_>) -> bool {
         for (&name, &recipe) in scan.recipes {
             if !self.work.spend() {
-                self.report_exhaustion("scan");
+                self.stop("scan");
                 return false;
             }
             if !self.scan_rule(scan, name, recipe) {
@@ -265,7 +302,7 @@ impl<'a> RuleGraph<'a> {
         delegate: &str,
     ) -> bool {
         if !self.work.spend() {
-            self.report_exhaustion("scan");
+            self.stop("scan");
             return false;
         }
         scan.observer.delegation_scanned();
@@ -303,7 +340,7 @@ impl<'a> RuleGraph<'a> {
     fn mark_parents(&mut self, parents: Vec<&'a str>, stack: &mut Vec<&'a str>) -> bool {
         for parent in parents {
             if !self.work.spend() {
-                self.report_exhaustion("propagate");
+                self.stop("propagate");
                 return false;
             }
             if self.directories.insert(parent) {
@@ -313,19 +350,12 @@ impl<'a> RuleGraph<'a> {
         true
     }
 
-    /// Emit one structured warning when the pass gives up at `stage`.
+    /// Record the stage that stopped the pass.
     ///
-    /// The event carries bounded counts and no rule names, manifest text, or
-    /// command strings.
-    fn report_exhaustion(&self, stage: &'static str) {
-        tracing::warn!(
-            operation = "directory_rule_classification",
-            budget = self.work.limit(),
-            rules = self.rule_count,
-            classified = self.directories.len(),
-            stage,
-            "directory-rule classification exhausted its work budget"
-        );
+    /// The caller owns the warning and the fallback policy; the graph only
+    /// records where it gave up.
+    const fn stop(&mut self, stage: &'static str) {
+        self.stopped_at = Some(stage);
     }
 }
 

@@ -38,6 +38,18 @@ const SHARED_DIRECTORY: &str = concat!(
     "    command: \"report > {{ outs }}\"\n",
 );
 
+/// Return the byte offset and length of the `deps: <value>` scalar.
+fn dependency_span(value: &str) -> Result<(u64, u64)> {
+    let needle = format!("deps: {value}");
+    let start = SHARED_DIRECTORY
+        .find(&needle)
+        .with_context(|| format!("the fixture should contain {needle}"))?
+        + "deps: ".len();
+    let offset = u64::try_from(start).context("the dependency offset should fit in u64")?;
+    let length = u64::try_from(value.len()).context("the dependency length should fit in u64")?;
+    Ok((offset, length))
+}
+
 /// Run the fixture at the warning threshold, returning its JSON document.
 ///
 /// The run is expected to fail, so the findings live in the diagnostic
@@ -109,6 +121,21 @@ fn the_cli_reports_each_shared_branch_dependency() -> Result<()> {
         } else {
             anyhow::bail!("unexpected directory finding: {message}");
         };
+        let (offset, length) = dependency_span(dependency)?;
+        ensure!(
+            finding
+                .pointer("/primary_span/offset")
+                .and_then(Value::as_u64)
+                == Some(offset),
+            "the finding for {dependency} should start at byte {offset}: {finding:#?}"
+        );
+        ensure!(
+            finding
+                .pointer("/primary_span/length")
+                .and_then(Value::as_u64)
+                == Some(length),
+            "the finding for {dependency} should span {length} bytes: {finding:#?}"
+        );
         ensure!(
             snippet.contains(dependency),
             "the finding for {dependency} should locate it, got {snippet:?}"

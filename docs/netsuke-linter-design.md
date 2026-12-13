@@ -422,14 +422,16 @@ far, which can suppress findings but cannot invent them. The budget is a
 defence against a future traversal regression, not a limit on supported
 manifests.
 
-Exhaustion emits one structured `tracing::warn!` event naming the operation,
-budget, rule count, number of rules classified so far, and the stage that
-stopped. The event carries no rule names, manifest text, or command strings. A
-maintainer who sees it should treat the classifier as having regressed into
-repeated traversal and inspect the pass. The derived budget means a correct
-pass cannot emit it, so no supported manifest triggers the warning; tests drive
-the event through the same registry, level filter, and formatting layer the
-binary installs to verify its collection path.
+Exhaustion returns the stopping stage, budget, rule count, and classified count
+to the caller. `directory_targets` logs one structured `tracing::warn!` event
+with those fields and the operation name, then keeps the partial result
+conservatively. The event carries no rule names, manifest text, or command
+strings. A maintainer who sees it should treat the classifier as having
+regressed into repeated traversal and inspect the pass. The derived budget
+means a correct pass cannot emit it, so no supported manifest triggers the
+warning; tests drive the caller through the same registry, level filter, and
+formatting layer the binary installs, and exercise the binary's startup
+collection path.
 
 ## 6. Suppression
 

@@ -12,7 +12,7 @@ use crate::lint::resolve::{self, Provenance};
 use crate::lint::rule::{Category, FindingSink, ManifestContext, ManifestRule, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use classify::{DirectoryRules, NoScanObserver};
+use classify::{BudgetExhausted, DirectoryRules, NoScanObserver};
 
 mod budget;
 mod classify;
@@ -173,12 +173,38 @@ fn phony_names(manifest: &NetsukeManifest) -> Vec<&str> {
 /// the whole manifest, so every target reuses the same completed results.
 fn directory_targets(manifest: &NetsukeManifest) -> Vec<&str> {
     let mut observer = NoScanObserver;
-    let directory_rules = match DirectoryRules::classify(&manifest.rules, &mut observer) {
+    let classified = DirectoryRules::classify(&manifest.rules, &mut observer);
+    collect_directory_targets(manifest, classified)
+}
+
+/// Classify directory targets with an explicit work budget.
+///
+/// This is a doc-hidden seam for the binary's tracing-collection-path test;
+/// production derives the budget from the manifest.
+#[doc(hidden)]
+#[must_use]
+pub fn directory_targets_with_budget_for_tests(
+    manifest: &NetsukeManifest,
+    budget: usize,
+) -> Vec<&str> {
+    let mut observer = NoScanObserver;
+    let classified = DirectoryRules::classify_with_budget(&manifest.rules, budget, &mut observer);
+    collect_directory_targets(manifest, classified)
+}
+
+/// Keep the proven classification and collect the directory target names.
+fn collect_directory_targets<'a>(
+    manifest: &'a NetsukeManifest,
+    classified: Result<DirectoryRules<'a>, BudgetExhausted<'a>>,
+) -> Vec<&'a str> {
+    let directory_rules = match classified {
         Ok(completed) => completed,
-        // A truncated pass keeps only positive rules it already proved, so it
-        // can miss a finding but cannot invent one. The classification emits a
-        // warning when this branch is taken.
-        Err(exhausted) => exhausted.into_partial(),
+        Err(exhausted) => {
+            log_exhaustion(&exhausted);
+            // A truncated pass keeps only positive rules it already proved, so
+            // it can miss a finding but cannot invent one.
+            exhausted.into_partial()
+        }
     };
     manifest
         .targets
@@ -186,6 +212,21 @@ fn directory_targets(manifest: &NetsukeManifest) -> Vec<&str> {
         .filter(|target| directory_rules.creates_directory(&target.recipe))
         .flat_map(names)
         .collect()
+}
+
+/// Emit one structured warning for an exhausted classification pass.
+///
+/// The event carries bounded counts and no rule names, manifest text, or
+/// command strings.
+fn log_exhaustion(exhausted: &BudgetExhausted<'_>) {
+    tracing::warn!(
+        operation = "directory_rule_classification",
+        budget = exhausted.budget(),
+        rules = exhausted.rules(),
+        classified = exhausted.classified(),
+        stage = exhausted.stage(),
+        "directory-rule classification exhausted its work budget"
+    );
 }
 
 /// Collect the content-key entries of one target, paired with their key.

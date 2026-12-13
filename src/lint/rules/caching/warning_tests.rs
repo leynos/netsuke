@@ -75,57 +75,60 @@ impl<'a> fmt::MakeWriter<'a> for CapturedBytes {
     }
 }
 
-/// Budget exhaustion emits exactly one warning carrying the full contract.
+/// Budget exhaustion reports the stage, budget, and counts it stopped with.
 ///
 /// A budget of one stops during the scan after the mkdir seed `a` is
 /// classified, and a budget of six completes the scan and stops inside
-/// propagation after `b` is marked. Both events must report their own stage,
-/// budget, rule count, and the number of rules classified before stopping.
+/// propagation after `b` is marked. The partial classification is a strict
+/// subset of the full one.
 #[rstest]
 #[case(1, "scan", 1)]
 #[case(6, "propagate", 2)]
-fn budget_exhaustion_emits_one_structured_warning(
+fn budget_exhaustion_reports_its_stage_and_counts(
     #[case] budget: usize,
     #[case] stage: &str,
     #[case] classified: usize,
 ) {
     let manifest =
         crate::manifest::from_str(chained_rule_manifest()).expect("fixture manifest should parse");
-    let captured = crate::test_tracing_capture::with_test_subscriber(LevelFilter::WARN, |events| {
-        let mut observer = NoScanObserver;
-        let result = DirectoryRules::classify_with_budget(&manifest.rules, budget, &mut observer);
-        assert!(result.is_err(), "budget {budget} should exhaust");
-        events.snapshot()
-    });
+    let mut observer = NoScanObserver;
+    let exhausted = DirectoryRules::classify_with_budget(&manifest.rules, budget, &mut observer)
+        .expect_err("the budget should exhaust");
     assert_eq!(
-        captured.len(),
-        1,
-        "expected exactly one warning for budget {budget}: {captured:?}"
+        exhausted.stage(),
+        stage,
+        "the stop stage for budget {budget}"
     );
-    let event = captured
+    assert_eq!(exhausted.budget(), budget, "the reported budget");
+    assert_eq!(exhausted.rules(), 3, "the indexed rule count");
+    assert_eq!(
+        exhausted.classified(),
+        classified,
+        "the classified count for budget {budget}"
+    );
+
+    let target = manifest
+        .targets
         .first()
-        .expect("the length assertion guarantees one warning");
-    for expected in [
-        "operation=\"directory_rule_classification\"".to_owned(),
-        format!("budget={budget}"),
-        "rules=3".to_owned(),
-        format!("classified={classified}"),
-        format!("stage=\"{stage}\""),
-    ] {
-        assert!(
-            event.contains(&expected),
-            "expected {expected} in the captured warning: {event}"
-        );
-    }
+        .expect("fixture should declare the selected target");
+    let full = DirectoryRules::classify(&manifest.rules, &mut observer)
+        .expect("the derived budget should complete");
+    assert!(
+        full.creates_directory(&target.recipe),
+        "the full pass should classify the selected rule as a directory"
+    );
+    assert!(
+        !exhausted.into_partial().creates_directory(&target.recipe),
+        "a truncated pass must not claim a directory it did not prove"
+    );
 }
 
-/// The formatted tracing pipeline the binary installs collects the warning.
+/// The caller logs exhaustion through the formatted tracing pipeline.
 ///
-/// This uses the same registry, level filter, and formatting layer shape as
-/// `main_tracing::init_tracing`, rather than the test-only capture layer, so
-/// the event is shown to survive the application's collection path.
+/// This drives `directory_targets` itself with an explicit budget, using the
+/// same registry, level filter, and formatting layer shape the binary installs.
 #[test]
-fn the_formatted_collection_path_captures_the_exhaustion_warning() {
+fn the_caller_logs_exhaustion_through_the_formatted_pipeline() {
     let manifest =
         crate::manifest::from_str(chained_rule_manifest()).expect("fixture manifest should parse");
     let writer = CapturedBytes::default();
@@ -133,21 +136,23 @@ fn the_formatted_collection_path_captures_the_exhaustion_warning() {
         .with(LevelFilter::WARN)
         .with(fmt::layer().with_ansi(false).with_writer(writer.clone()));
     tracing::subscriber::with_default(subscriber, || {
-        let mut observer = NoScanObserver;
-        let result = DirectoryRules::classify_with_budget(&manifest.rules, 1, &mut observer);
-        assert!(result.is_err(), "budget 1 should exhaust");
+        let targets = super::directory_targets_with_budget_for_tests(&manifest, 1);
+        assert!(
+            targets.is_empty(),
+            "a scan-truncated pass should not classify the selecting target: {targets:?}"
+        );
     });
     let recorded = String::from_utf8_lossy(&writer.snapshot()).into_owned();
-    assert!(
-        recorded.contains("operation=\"directory_rule_classification\""),
-        "expected the classification operation in {recorded:?}"
-    );
-    assert!(
-        recorded.contains("classified=1"),
-        "expected the classified count in {recorded:?}"
-    );
-    assert!(
-        recorded.contains("stage=\"scan\""),
-        "expected the scan stage in {recorded:?}"
-    );
+    for expected in [
+        "operation=\"directory_rule_classification\"",
+        "budget=1",
+        "rules=3",
+        "classified=1",
+        "stage=\"scan\"",
+    ] {
+        assert!(
+            recorded.contains(expected),
+            "expected {expected} in the collected warning: {recorded:?}"
+        );
+    }
 }
