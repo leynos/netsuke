@@ -36,34 +36,56 @@ pub(super) struct Position {
 
 /// Compute positions for every node, laid out left-to-right by depth.
 pub(super) fn layout_positions(view: &dyn RenderGraph) -> BTreeMap<&Utf8Path, Position> {
-    let predecessors: BTreeMap<&Utf8Path, Vec<&Utf8Path>> = collect_predecessors(view);
-    let mut depths: BTreeMap<&Utf8Path, i32> = BTreeMap::new();
-    for index in 0..view.node_count() {
-        if let Some(node) = view.node(index) {
-            compute_depth(node.path, &predecessors, &mut depths);
-        }
+    let predecessors = collect_predecessors(view);
+    let depths = compute_depths(view, &predecessors);
+    let by_depth = group_by_depth(view, &depths);
+    assign_positions(&by_depth)
+}
+
+/// Compute the layout depth of every node from its predecessors.
+fn compute_depths<'a>(
+    view: &'a dyn RenderGraph,
+    predecessors: &BTreeMap<&'a Utf8Path, Vec<&'a Utf8Path>>,
+) -> BTreeMap<&'a Utf8Path, i32> {
+    let mut depths = BTreeMap::new();
+    for node in (0..view.node_count()).filter_map(|index| view.node(index)) {
+        compute_depth(node.path, predecessors, &mut depths);
     }
-    let mut by_depth: BTreeMap<i32, Vec<&Utf8Path>> = BTreeMap::new();
-    for index in 0..view.node_count() {
-        if let Some(node) = view.node(index) {
-            let depth = *depths.get(node.path).unwrap_or(&0);
-            by_depth.entry(depth).or_default().push(node.path);
-        }
+    depths
+}
+
+/// Group every node path by its computed layout depth.
+fn group_by_depth<'a>(
+    view: &'a dyn RenderGraph,
+    depths: &BTreeMap<&'a Utf8Path, i32>,
+) -> BTreeMap<i32, Vec<&'a Utf8Path>> {
+    let mut by_depth: BTreeMap<i32, Vec<&'a Utf8Path>> = BTreeMap::new();
+    for node in (0..view.node_count()).filter_map(|index| view.node(index)) {
+        let depth = depths.get(node.path).copied().unwrap_or(0);
+        by_depth.entry(depth).or_default().push(node.path);
     }
-    let mut positions = BTreeMap::new();
-    for (depth, paths) in &by_depth {
-        for (row, path) in paths.iter().enumerate() {
-            positions.insert(
-                *path,
-                Position {
-                    x: MARGIN + depth * COL_WIDTH,
-                    // `row * ROW_HEIGHT` fits in i32 for any realistic graph.
-                    y: MARGIN + i32::try_from(row).unwrap_or(i32::MAX) * ROW_HEIGHT,
-                },
-            );
-        }
-    }
-    positions
+    by_depth
+}
+
+/// Assign a canvas position to every path in each depth column.
+fn assign_positions<'a>(
+    by_depth: &BTreeMap<i32, Vec<&'a Utf8Path>>,
+) -> BTreeMap<&'a Utf8Path, Position> {
+    by_depth
+        .iter()
+        .flat_map(|(&depth, paths)| {
+            paths.iter().enumerate().map(move |(row, path)| {
+                (
+                    *path,
+                    Position {
+                        x: MARGIN + depth * COL_WIDTH,
+                        // `row * ROW_HEIGHT` fits in i32 for any realistic graph.
+                        y: MARGIN + i32::try_from(row).unwrap_or(i32::MAX) * ROW_HEIGHT,
+                    },
+                )
+            })
+        })
+        .collect()
 }
 
 /// Group every edge destination with its direct source nodes.

@@ -37,9 +37,20 @@ pub(super) fn write_svg(
     positions: &BTreeMap<&Utf8Path, Position>,
     header: SvgHeader<'_>,
 ) -> Result<(), GraphRenderError> {
-    let title = header.title;
-    let description = header.description;
     let (width, height) = canvas_extent(positions);
+    write_svg_header(sink, header, width, height)?;
+    write_svg_edges_and_nodes(sink, view, positions)?;
+    writeln!(sink, "  </svg>")?;
+    Ok(())
+}
+
+/// Write the SVG opening element and its accessible title and description.
+fn write_svg_header(
+    sink: &mut dyn Write,
+    header: SvgHeader<'_>,
+    width: i32,
+    height: i32,
+) -> Result<(), GraphRenderError> {
     writeln!(
         sink,
         "  <svg role=\"img\" aria-labelledby=\"svg-title svg-desc\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\" xmlns=\"http://www.w3.org/2000/svg\">"
@@ -47,24 +58,28 @@ pub(super) fn write_svg(
     writeln!(
         sink,
         "    <title id=\"svg-title\">{}</title>",
-        escape_text(title)
+        escape_text(header.title)
     )?;
     writeln!(
         sink,
         "    <desc id=\"svg-desc\">{}</desc>",
-        escape_text(description)
+        escape_text(header.description)
     )?;
-    for index in 0..view.edge_count() {
-        if let Some(edge) = view.edge(index) {
-            write_svg_edge(sink, edge, positions)?;
-        }
+    Ok(())
+}
+
+/// Draw every edge, then every node group over the edges.
+fn write_svg_edges_and_nodes(
+    sink: &mut dyn Write,
+    view: &dyn RenderGraph,
+    positions: &BTreeMap<&Utf8Path, Position>,
+) -> Result<(), GraphRenderError> {
+    for edge in (0..view.edge_count()).filter_map(|index| view.edge(index)) {
+        write_svg_edge(sink, edge, positions)?;
     }
-    for index in 0..view.node_count() {
-        if let Some(node) = view.node(index) {
-            write_svg_node(sink, node, positions)?;
-        }
+    for node in (0..view.node_count()).filter_map(|index| view.node(index)) {
+        write_svg_node(sink, node, positions)?;
     }
-    writeln!(sink, "  </svg>")?;
     Ok(())
 }
 

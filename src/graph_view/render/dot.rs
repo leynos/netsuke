@@ -33,33 +33,51 @@ pub(crate) fn render_dot(
     view: &dyn RenderGraph,
     sink: &mut dyn Write,
 ) -> Result<(), GraphRenderError> {
+    write_header(sink)?;
+    write_nodes(sink, view)?;
+    write_edges(sink, view)?;
+    write_default_targets(sink, view)?;
+    writeln!(sink, "}}")?;
+    Ok(())
+}
+
+/// Write the fixed digraph header.
+fn write_header(sink: &mut dyn Write) -> Result<(), GraphRenderError> {
     writeln!(sink, "digraph netsuke {{")?;
     writeln!(sink, "  rankdir=\"LR\"")?;
     writeln!(sink, "  node [shape=box, fontsize=10]")?;
     writeln!(sink, "  edge [fontsize=10]")?;
+    Ok(())
+}
 
-    for index in 0..view.node_count() {
-        if let Some(node) = view.node(index) {
-            write_node(sink, node)?;
-        }
+/// Write every node statement in projection order.
+fn write_nodes(sink: &mut dyn Write, view: &dyn RenderGraph) -> Result<(), GraphRenderError> {
+    for node in (0..view.node_count()).filter_map(|index| view.node(index)) {
+        write_node(sink, node)?;
     }
+    Ok(())
+}
 
-    for index in 0..view.edge_count() {
-        if let Some(edge) = view.edge(index) {
-            write_edge(sink, edge)?;
-        }
+/// Write every edge statement in projection order.
+fn write_edges(sink: &mut dyn Write, view: &dyn RenderGraph) -> Result<(), GraphRenderError> {
+    for edge in (0..view.edge_count()).filter_map(|index| view.edge(index)) {
+        write_edge(sink, edge)?;
     }
+    Ok(())
+}
 
-    if view.default_target_count() > 0 {
-        writeln!(sink, "  // default targets:")?;
-        for index in 0..view.default_target_count() {
-            if let Some(target) = view.default_target(index) {
-                writeln!(sink, "  // - {}", escape_dot(target.as_str()))?;
-            }
-        }
+/// Write the default-target comment block when the graph declares targets.
+fn write_default_targets(
+    sink: &mut dyn Write,
+    view: &dyn RenderGraph,
+) -> Result<(), GraphRenderError> {
+    if view.default_target_count() == 0 {
+        return Ok(());
     }
-
-    writeln!(sink, "}}")?;
+    writeln!(sink, "  // default targets:")?;
+    for target in (0..view.default_target_count()).filter_map(|index| view.default_target(index)) {
+        writeln!(sink, "  // - {}", escape_dot(target.as_str()))?;
+    }
     Ok(())
 }
 
