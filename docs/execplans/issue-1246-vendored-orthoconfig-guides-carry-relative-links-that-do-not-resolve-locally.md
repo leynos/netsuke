@@ -547,6 +547,13 @@ same upstream text with its own links rewritten.
   unquoted-known outer-list test is removed, and the rewriter cross-check now
   asserts exact mapped destinations before and after the rewrite, accepting a
   `GuideError` only for the unmapped fixture. All gates pass with 470 tests.
+- [x] (2026-12-13 21:36Z) Anchors now derive from the fence-aware scan mask and
+      restore
+  inline-code text before the first comment, so a comment opener inside a fence
+  no longer hides a later heading while a heading's inline code still
+  contributes to its slug. Added the tab-indented paragraph-continuation
+  regression, a mapped parenthesised upstream destination rewrite test, and a
+  Parameters section on `marker_interrupts`. All gates pass with 473 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

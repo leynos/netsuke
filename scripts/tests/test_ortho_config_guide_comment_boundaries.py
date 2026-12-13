@@ -77,6 +77,7 @@ BOUNDARY_CASES = (
     ("* * *\n  ~~~\n[x](mystery.md)\n", None, []),
     ("prefix \\<!-- [dev](developers-guide.md) -->\n", 0, ["developers-guide.md"]),
     ("\t[x](mystery.md)\n", None, []),
+    ("paragraph\n\t[dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
     ("- <!--\n[dev](developers-guide.md)\n", 1, ["developers-guide.md"]),
     ("- <!--\n  [x](mystery.md)\n", None, []),
     ("> - <!--\n>   [x](mystery.md)\n", None, []),

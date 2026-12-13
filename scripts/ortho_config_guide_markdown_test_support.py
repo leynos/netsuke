@@ -8,7 +8,6 @@ imports the code under test.
 
 import re
 
-from ortho_config_guide_markdown_code_span_test_support import mask_comments_lines
 from ortho_config_guide_markdown_scan_test_support import scan_lines
 
 LINK_PATTERN = re.compile(
@@ -60,15 +59,24 @@ def _heading_anchor(line: str) -> str | None:
     return slug(match.group(2)) if match is not None else None
 
 
+def _restore_code(raw: str, masked: str) -> str:
+    """Restore inline-code text the scanner blanked, keeping comments blank."""
+    if "<!--" in raw:
+        return masked
+    return "".join(
+        original if blanked == " " else blanked
+        for original, blanked in zip(raw, masked, strict=True)
+    )
+
+
 def anchors(text: str) -> set[str]:
     """Return the GitHub anchors declared outside fenced code."""
     counts: dict[str, int] = {}
     found: set[str] = set()
     lines = text.splitlines()
-    _masked, code = scan_lines(lines)
-    comments = mask_comments_lines(lines)
-    for comment_line, is_code in zip(comments, code, strict=True):
-        anchor = None if is_code else _heading_anchor(comment_line)
+    masked, code = scan_lines(lines)
+    for raw, masked_line, is_code in zip(lines, masked, code, strict=True):
+        anchor = None if is_code else _heading_anchor(_restore_code(raw, masked_line))
         if anchor is None:
             continue
         seen = counts.get(anchor, 0)

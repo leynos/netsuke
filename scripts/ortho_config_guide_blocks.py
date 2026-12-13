@@ -62,7 +62,24 @@ def starts_html_comment(content: str) -> bool:
 def marker_interrupts(
     marker: Marker, current_kind: str | None, depth: int, current_depth: int
 ) -> bool:
-    """Return whether a list marker begins a new block."""
+    """Return whether a list marker begins a new block.
+
+    Parameters
+    ----------
+    marker
+        The matched list marker.
+    current_kind
+        The block kind currently open, or ``None``.
+    depth
+        The line's block-quote depth.
+    current_depth
+        The open block's block-quote depth.
+
+    Returns
+    -------
+    bool
+        Whether the marker starts a new block rather than continuing prose.
+    """
     if depth > current_depth:
         return True
     if marker.group("bullet") is not None:

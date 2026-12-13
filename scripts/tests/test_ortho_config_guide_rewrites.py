@@ -298,6 +298,25 @@ def test_balanced_parentheses_local_destination_is_rewritten() -> None:
     assert rewritten.count("users-guide.md") == 2, "a local name was dropped"
 
 
+def test_balanced_parentheses_destination_is_rewritten() -> None:
+    """A mapped upstream destination with parentheses is rewritten whole."""
+    import dataclasses
+
+    from ortho_config_guide_model import LinkKind, UpstreamDestination
+
+    manifest = load_manifest(REPO_ROOT)
+    destinations = dict(manifest.destinations)
+    destinations["notes(v2).md"] = UpstreamDestination(
+        path="docs/notes(v2).md", kind=LinkKind.FILE
+    )
+    mapped = dataclasses.replace(manifest, destinations=destinations)
+    rewritten, changed = rewrite_links(
+        "[g](notes(v2).md)\n", manifest.guides[0], mapped
+    )
+    assert "docs/notes(v2).md" in rewritten, "the parenthesised destination was cut"
+    assert changed == {0}, "the destination line should change"
+
+
 def test_code_span_with_inner_backticks_is_preserved() -> None:
     """A code span with a shorter inner run keeps its link untouched."""
     manifest = load_manifest(REPO_ROOT)
