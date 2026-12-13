@@ -543,6 +543,10 @@ same upstream text with its own links rewritten.
       the production rewriter against markdown-it-py on eight fixtures,
       asserting no relative link survives and none is exposed in code or
       comments. All gates pass with 471 tests.
+- [x] (2026-12-13 20:19Z) The final two threads were tightened. The duplicate
+  unquoted-known outer-list test is removed, and the rewriter cross-check now
+  asserts exact mapped destinations before and after the rewrite, accepting a
+  `GuideError` only for the unmapped fixture. All gates pass with 470 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries
