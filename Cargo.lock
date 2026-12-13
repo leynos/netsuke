@@ -1763,6 +1763,7 @@ dependencies = [
  "clap_mangen",
  "digest",
  "dunce",
+ "encoding_rs",
  "fs-set-times",
  "fs4",
  "glob",

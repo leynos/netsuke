@@ -410,6 +410,7 @@ stdlib.path.contents.file_too_large = 파일 '{ $path }'이(가) { $limit }바�
 stdlib.path.contents.not_regular_file = 파일 '{ $path }'은(는) 일반 파일이 아닙니다.
 stdlib.path.contents.outside_workspace = 파일 '{ $path }'은(는) 작업 공간 밖에 있습니다. 파일 읽기 필터는 구성된 작업 공간 루트 안에서만 읽습니다.
 stdlib.path.contents.unsupported_encoding = 지원하지 않는 인코딩 '{ $encoding }'입니다.
+stdlib.path.contents.utf8_decoder_stalled = '{ $path }'을(를) UTF-8로 디코딩할 수 없습니다: 디코더가 멈췄습니다.
 stdlib.path.hash.unsupported_algorithm = 지원하지 않는 해시 알고리즘 '{ $algorithm }'입니다.
 stdlib.path.hash.unsupported_algorithm_legacy = 지원하지 않는 해시 알고리즘 '{ $algorithm }'입니다('{ $feature }' 기능을 켜세요).
 

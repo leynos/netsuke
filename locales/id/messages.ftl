@@ -410,6 +410,7 @@ stdlib.path.contents.file_too_large = Berkas "{ $path }" melampaui batas pembaca
 stdlib.path.contents.not_regular_file = Berkas "{ $path }" bukan berkas biasa.
 stdlib.path.contents.outside_workspace = Berkas "{ $path }" berada di luar ruang kerja; filter pembaca berkas hanya membaca di dalam akar ruang kerja yang dikonfigurasi.
 stdlib.path.contents.unsupported_encoding = Pengodean tidak didukung: "{ $encoding }".
+stdlib.path.contents.utf8_decoder_stalled = Tidak dapat mendekode "{ $path }" sebagai UTF-8: dekoder berhenti.
 stdlib.path.hash.unsupported_algorithm = Algoritme hash tidak didukung: "{ $algorithm }".
 stdlib.path.hash.unsupported_algorithm_legacy = Algoritme hash tidak didukung: "{ $algorithm }" (aktifkan fitur "{ $feature }").
 

@@ -147,7 +147,12 @@ read. Relative paths are resolved from the workspace in which Netsuke runs.
   Example: `{{ 'fixtures/message.txt' | contents }}`.
 - `path | size` returns the file length in bytes. Example:
   `{{ 'fixtures/message.txt' | size }}`.
-- `path | linecount` counts text lines using Rust's line semantics. Example:
+- `path | linecount` counts text lines. It validates the file as strict UTF-8
+  as the bytes arrive, so undecodable input is rejected rather than counted as
+  opaque bytes, and a final sequence left incomplete at end of file is an
+  error. A line ends at each LF byte, a trailing fragment after the last LF is
+  a line of its own, an empty file has no lines, and a leading byte-order mark
+  counts as content rather than a stripped prefix. Example:
   `{{ 'fixtures/message.txt' | linecount }}`.
 - `path | hash([algorithm])` returns the full hexadecimal digest. The default
   is `sha256`; `sha512` is also available. Example:
@@ -162,20 +167,27 @@ read stops at a shared byte budget (8 MiB by default). The budget counts bytes
 and is inclusive: empty input and input exactly at the limit are accepted, one
 byte more is refused, and every positive `u64` including `u64::MAX` is valid. A
 read that exceeds the budget fails with a localized diagnostic quoting the path
-and the byte limit, and returns no truncated content. An object that opens but
-is not a regular file (a FIFO or a device node) is refused with a diagnostic
-quoting the path alone; on Unix the open is non-blocking, so a FIFO cannot
-wedge the render worker first. A symlink final component is refused on both
-platforms, but not with the same diagnostic: on Unix the default open declines
-to follow it, so the failure comes from the open itself and names the path
-together with the platform's symbolic-link detail, while on Windows the open
-declines to traverse the reparse point, so the refusal comes from the opened
-handle and reuses the not-a-regular-file diagnostic. On Unix the refusal is
-stated to both the kernel flag and cap-std's logical resolver policy, so it
-also holds on macOS and on any host where `openat2` is unavailable and the path
-is resolved one component at a time. That Windows refusal covers every reparse
-tag, not only symlinks, and a relative-target link is the supported opt-in
-case. Two optional keyword arguments narrow a call:
+and the byte limit, and returns no truncated content. `linecount` alone
+validates bytes incrementally as it counts: a read that would itself exceed the
+budget fails before those bytes are validated, so the budget diagnostic wins
+for an over-limit chunk, while malformed input in an earlier admitted chunk is
+reported even when the file would later exceed the budget. `contents` instead
+validates the admitted bytes at end of file, so a later budget failure can
+precede an earlier invalid byte, and `hash` and `digest` never validate UTF-8.
+An object that opens but is not a regular file (a FIFO or a device node) is
+refused with a diagnostic quoting the path alone; on Unix the open is
+non-blocking, so a FIFO cannot wedge the render worker first. A symlink final
+component is refused on both platforms, but not with the same diagnostic: on
+Unix the default open declines to follow it, so the failure comes from the open
+itself and names the path together with the platform's symbolic-link detail,
+while on Windows the open declines to traverse the reparse point, so the
+refusal comes from the opened handle and reuses the not-a-regular-file
+diagnostic. On Unix the refusal is stated to both the kernel flag and cap-std's
+logical resolver policy, so it also holds on macOS and on any host where
+`openat2` is unavailable and the path is resolved one component at a time. That
+Windows refusal covers every reparse tag, not only symlinks, and a
+relative-target link is the supported opt-in case. Two optional keyword
+arguments narrow a call:
 
 - `max_bytes` lowers the budget for one call (a value above the configured
   budget is clamped to it). Example:

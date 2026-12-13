@@ -412,6 +412,7 @@ stdlib.path.contents.file_too_large = Filen ”{ $path }” överskred läsgrän
 stdlib.path.contents.not_regular_file = Filen ”{ $path }” är inte en vanlig fil.
 stdlib.path.contents.outside_workspace = Filen ”{ $path }” ligger utanför arbetsytan; filläsningsfilter läser endast inom den konfigurerade arbetsyteroten.
 stdlib.path.contents.unsupported_encoding = Teckenkodningen ”{ $encoding }” stöds inte.
+stdlib.path.contents.utf8_decoder_stalled = Det gick inte att avkoda ”{ $path }” som UTF-8: avkodaren stannade.
 stdlib.path.hash.unsupported_algorithm = Hashalgoritmen ”{ $algorithm }” stöds inte.
 stdlib.path.hash.unsupported_algorithm_legacy = Hashalgoritmen ”{ $algorithm }” stöds inte (aktivera funktionen ”{ $feature }”).
 
