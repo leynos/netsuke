@@ -9,6 +9,8 @@ use crate::power_shell_location::SystemDirectory;
 use crate::trusted_shell::error::{Inspection, SystemLocationCause, UnusableReason};
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
+#[cfg(windows)]
+use mockable::{DefaultEnv, Env};
 use rstest::{fixture, rstest};
 use std::path::PathBuf;
 use tempfile::TempDir;
@@ -240,14 +242,15 @@ fn an_unreadable_directory_candidate_is_unusable(
 /// Inspect the PowerShell App Execution Alias when this host has one.
 ///
 /// GitHub's Windows runner installs PowerShell 7 from an MSI, so no alias is
-/// expected there; the test skips explicitly when the alias is absent. The
-/// alias directory comes from the host's own `LOCALAPPDATA`, which this test
-/// reads as a capability probe rather than as resolver behaviour.
+/// expected there; the test reports the skip and returns. The alias directory
+/// comes from the host's own environment snapshot, which the test reads as a
+/// capability probe rather than as resolver behaviour.
 #[cfg(windows)]
 #[test]
 fn an_app_execution_alias_is_reported_executable() -> Result<()> {
-    let Some(alias) = power_shell_alias() else {
-        eprintln!("skipping: this host has no PowerShell App Execution Alias");
+    let env = DefaultEnv;
+    let Some(alias) = power_shell_alias(&env) else {
+        tracing::info!("skipping: this host has no PowerShell App Execution Alias");
         return Ok(());
     };
     ensure!(
@@ -259,8 +262,8 @@ fn an_app_execution_alias_is_reported_executable() -> Result<()> {
 
 /// Locate `pwsh.exe` in the per-user App Execution Alias directory.
 #[cfg(windows)]
-fn power_shell_alias() -> Option<Utf8PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA")?;
+fn power_shell_alias(env: &impl Env) -> Option<Utf8PathBuf> {
+    let base = env.os_string("LOCALAPPDATA")?;
     let alias = Utf8PathBuf::from_path_buf(
         PathBuf::from(base)
             .join("Microsoft")
