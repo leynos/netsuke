@@ -13103,10 +13103,10 @@ environment. Each compilation is bounded by `COMPILE_DEADLINE` from
 A suite supplies only its fixture, the output path, and any extra compiler
 arguments; it does not construct a `Command`, choose a deadline, or decode
 stderr itself. `tests/kani_cfg_ui_tests.rs`,
-`tests/ninja_gen_escape_ui_tests.rs`, and
-`tests/reserved_state_proof_ui_tests.rs` are the current callers. Fixtures are
-compiled as standalone binaries with no dependencies on this workspace, so a
-compile-time contract can be checked without building the crate it describes.
+`tests/ninja_gen_escape_ui_tests.rs`, `tests/reserved_state_proof_ui_tests.rs`,
+and `tests/strict_utf8_scratch_ui_tests.rs` are the current callers. Fixtures
+are compiled as standalone binaries with no dependencies on this workspace, so
+a compile-time contract can be checked without building the crate it describes.
 
 Because a fixture is standalone, it pins the diagnostic shape it declares, not
 the production API it describes: a fixture that mirrors a crate-private type

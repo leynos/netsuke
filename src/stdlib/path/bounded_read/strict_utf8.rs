@@ -14,19 +14,14 @@ use minijinja::Error;
 use super::invalid_utf8_error;
 use crate::localization::{self, keys};
 
-/// Smallest scratch buffer that can accept one four-byte UTF-8 scalar.
-///
-/// `encoding_rs` documents that a UTF-8 destination must hold at least four
-/// bytes; a smaller slice can make it report `OutputFull` without consuming
-/// input, the infinite loop the crate's own documentation warns about.
-pub(super) const MIN_SCRATCH_BYTES: usize = 4;
+// The constants, the minimum-scratch contract, and the build-time guard live
+// together in one dependency-free file, so the compile-fail fixture in
+// `tests/ui/` can include the guard itself. This module includes it with the
+// real production scratch, so the guard here proves the shipped size.
+#[path = "scratch_guard.rs"]
+mod scratch_guard;
 
-/// Scratch bytes the production caller reserves for discarded decoded output.
-///
-/// The value is fixed, so retained state cannot grow with the input. It is
-/// large enough to amortize decoder calls over many scalars instead of paying
-/// the four-byte minimum's call per character.
-pub(super) const PRODUCTION_SCRATCH_BYTES: usize = 1024;
+pub(super) use scratch_guard::{MIN_SCRATCH_BYTES, PRODUCTION_SCRATCH_BYTES};
 
 /// Consecutive `OutputFull` steps that may write output without reading input.
 ///
@@ -36,15 +31,6 @@ pub(super) const PRODUCTION_SCRATCH_BYTES: usize = 1024;
 /// hypothetical regression into a localized diagnostic instead of an endless
 /// loop.
 pub(super) const MAX_OUTPUT_ONLY_STEPS: usize = 8;
-
-// A production scratch smaller than one scalar could stall the decoder, so
-// refuse the configuration at build time rather than relying on the runtime
-// diagnostic for a value this crate chooses. `tests/ui/` holds the compile-fail
-// fixture that trips the same assertion.
-const _: () = assert!(
-    PRODUCTION_SCRATCH_BYTES >= MIN_SCRATCH_BYTES,
-    "the production UTF-8 scratch must hold at least one four-byte scalar"
-);
 
 /// How far one `OutputFull` decode step moved the decoder.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
