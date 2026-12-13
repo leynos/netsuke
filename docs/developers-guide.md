@@ -15847,15 +15847,14 @@ share one open-and-read policy under `src/stdlib/path/`:
   `read_utf8` reads `contents` as text, and `linecount` counts newlines in
   fixed chunks while validating UTF-8 incrementally through the strict decoder
   in `bounded_read/strict_utf8.rs`. Every chunk is charged through the
-  crate-private `charge_bytes` helper in
-  `src/stdlib/resource_bounds/bytes.rs`, which is the required accounting
-  boundary for a new bounded reader: it refuses a sum above the inclusive limit
-  and a `u64` overflow alike, and never saturates. Do not reintroduce
-  `saturating_add` for a running byte total, and do not express a one-byte
-  sentinel as `take(limit + 1)`: that addition is unrepresentable at
-  `u64::MAX`. Use the read-window pattern in `read_bounded_chunk`, or a
-  `take(limit)` cap followed by a one-byte probe, so a cap reaching its limit
-  is never mistaken for EOF.
+  crate-private `charge_bytes` helper in `src/stdlib/resource_bounds/bytes.rs`,
+  which is the required accounting boundary for a new bounded reader: it
+  refuses a sum above the inclusive limit and a `u64` overflow alike, and never
+  saturates. Do not reintroduce `saturating_add` for a running byte total, and
+  do not express a one-byte sentinel as `take(limit + 1)`: that addition is
+  unrepresentable at `u64::MAX`. Use the read-window pattern in
+  `read_bounded_chunk`, or a `take(limit)` cap followed by a one-byte probe, so
+  a cap reaching its limit is never mistaken for EOF.
 - `hash_utils.rs` owns `hash_stream`, `compute_hash`, and `compute_digest`,
   which stream through the same `open_file_checked` and `BoundedRead` pair
   rather than reading the file whole.
