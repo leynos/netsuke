@@ -505,7 +505,7 @@ graph.html.noscript.notice = Η JavaScript είναι απενεργοποιημ
 graph.projection.edge_budget_exceeded = Η προβολή γραφήματος απαιτεί { $required } ακμές εξάρτησης-εξόδου, αλλά το όριο είναι { $limit }.
 graph.projection.byte_budget_exceeded = Η προβολή γραφήματος απαιτεί περίπου { $required } byte, αλλά το όριο είναι { $limit }.
 graph.projection.reference_budget_exceeded = Η προβολή γραφήματος απαιτεί { $required } αναφορές κόμβων ή προεπιλεγμένων στόχων, αλλά το όριο είναι { $limit }.
-graph.render.budget_exceeded = Το απεικονισμένο τεχνούργημα γραφήματος υπερβαίνει το όριο των { $limit } byte.
+graph.render.budget_exceeded = Το απεικονισμένο τεχνούργημα γραφήματος απαιτεί τουλάχιστον { $required } byte, αλλά το όριο είναι { $limit }.
 
 # Σημασιολογικά προθέματα για την προσβάσιμη έξοδο.
 semantic.prefix.error = Σφάλμα:

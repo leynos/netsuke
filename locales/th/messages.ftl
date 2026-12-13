@@ -502,7 +502,7 @@ graph.html.noscript.notice = JavaScript ถูกปิดอยู่ โคร
 graph.projection.edge_budget_exceeded = การฉายกราฟต้องใช้ { $required } ขอบความสัมพันธ์แบบพึ่งพาไปยังเอาต์พุต แต่ขีดจำกัดคือ { $limit }
 graph.projection.byte_budget_exceeded = การฉายกราฟต้องใช้ประมาณ { $required } ไบต์ แต่ขีดจำกัดคือ { $limit }
 graph.projection.reference_budget_exceeded = การฉายกราฟต้องใช้ { $required } การอ้างอิงโหนดหรือเป้าหมายเริ่มต้น แต่ขีดจำกัดคือ { $limit }
-graph.render.budget_exceeded = อาร์ติแฟกต์กราฟที่เรนเดอร์แล้วเกินขีดจำกัด { $limit } ไบต์
+graph.render.budget_exceeded = อาร์ติแฟกต์กราฟที่เรนเดอร์แล้วต้องใช้อย่างน้อย { $required } ไบต์ แต่ขีดจำกัดคือ { $limit } ไบต์
 
 # คำนำหน้าเชิงความหมายสำหรับการแสดงผลที่เข้าถึงได้
 semantic.prefix.error = ข้อผิดพลาด:

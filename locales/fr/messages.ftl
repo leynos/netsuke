@@ -505,7 +505,7 @@ graph.html.noscript.notice = JavaScript est désactivé. Le plan textuel ci-dess
 graph.projection.edge_budget_exceeded = La projection du graphe nécessite { $required } arcs dépendance-sortie, mais la limite est de { $limit }.
 graph.projection.byte_budget_exceeded = La projection du graphe nécessite environ { $required } octets, mais la limite est de { $limit }.
 graph.projection.reference_budget_exceeded = La projection du graphe nécessite { $required } références de nœud ou de cible par défaut, mais la limite est de { $limit }.
-graph.render.budget_exceeded = L'artefact de graphe rendu dépasse la limite de { $limit } octets.
+graph.render.budget_exceeded = L'artefact de graphe rendu nécessite au moins { $required } octets, mais la limite est de { $limit }.
 
 # Préfixes sémantiques pour la sortie accessible.
 semantic.prefix.error = Erreur :

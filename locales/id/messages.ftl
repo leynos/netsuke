@@ -502,7 +502,7 @@ graph.html.noscript.notice = JavaScript dinonaktifkan. Kerangka teks di atas mem
 graph.projection.edge_budget_exceeded = Proyeksi graf membutuhkan { $required } sisi ketergantungan-ke-keluaran, tetapi batasnya { $limit }.
 graph.projection.byte_budget_exceeded = Proyeksi graf membutuhkan sekitar { $required } byte, tetapi batasnya { $limit }.
 graph.projection.reference_budget_exceeded = Proyeksi graf membutuhkan { $required } referensi simpul atau target bawaan, tetapi batasnya { $limit }.
-graph.render.budget_exceeded = Artefak graf yang dirender melebihi batas { $limit } byte.
+graph.render.budget_exceeded = Artefak graf yang dirender memerlukan setidaknya { $required } byte, tetapi batasnya { $limit }.
 
 # Awalan semantik untuk keluaran yang mudah diakses.
 semantic.prefix.error = Galat:

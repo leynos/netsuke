@@ -1998,9 +1998,12 @@ independent lists, so their product is measured against fixed ceilings of
 and 32 MiB of modelled edge and node text; a graph that would exceed any of
 them is refused with a diagnostic naming the ceiling and the size it required.
 Publication is bounded separately: DOT and HTML artefacts are limited to 16
-MiB, and the `--json` document that embeds an artefact is limited to 32 MiB.
-These ceilings keep a compact manifest from expanding into an unbounded graph;
-they are fixed safety bounds, not configuration keys.
+MiB, and the `--json` document that embeds an artefact is limited to 32 MiB. A
+publication refusal names the ceiling and a lower bound on the bytes the
+artefact needed, because rendering stops at the ceiling and the exact size of
+the refused document is never known. These ceilings keep a compact manifest
+from expanding into an unbounded graph; they are fixed safety bounds, not
+configuration keys.
 
 `netsuke graph` uses the full manifest loader, including normal template
 rendering, and is not a hermetic manifest query. For a side-effect-free JSON

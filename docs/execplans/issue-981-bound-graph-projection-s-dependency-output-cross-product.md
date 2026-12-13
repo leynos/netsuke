@@ -135,6 +135,10 @@ rather than by source growth.
 - [x] (2026-12-08) Added bounded publication: `BoundedBuffer`, streaming
   HTML-escaped `<noscript>` DOT, a JSON writer, and refusal tests for stdout,
   JSON, and file destinations.
+- [x] (2026-12-13) Hosted assessment follow-up: publication refusals now name a
+  lower bound on the required bytes, the owned and borrowed projections are
+  shown byte-identical for escaped paths and every edge class, and the CLI
+  regression asserts empty stdout. All 35 catalogues carry the new variable.
 - [x] (2026-12-09) Added the reference ceiling and its localization key in all
   35 catalogues.
 - [x] (2026-12-09) Updated the users' guide, developers' guide, design,

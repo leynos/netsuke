@@ -355,6 +355,11 @@ fn graph_refuses_projection_above_the_edge_budget() -> Result<()> {
         "an oversized graph projection must be refused; stdout: {}",
         String::from_utf8_lossy(&output.stdout)
     );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    ensure!(
+        stdout.trim().is_empty(),
+        "a refused projection must emit no success payload: {stdout:.120}"
+    );
     let stderr = String::from_utf8_lossy(&output.stderr);
     ensure!(
         stderr.contains("Graph projection")

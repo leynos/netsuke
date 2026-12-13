@@ -504,7 +504,7 @@ graph.html.noscript.notice = JavaScript staat uit. Het tekstoverzicht hierboven 
 graph.projection.edge_budget_exceeded = Graafprojectie vereist { $required } afhankelijkheid-naar-uitvoer-randen, maar de limiet is { $limit }.
 graph.projection.byte_budget_exceeded = Graafprojectie vereist ongeveer { $required } bytes, maar de limiet is { $limit }.
 graph.projection.reference_budget_exceeded = Graafprojectie vereist { $required } knoop- of standaarddoelverwijzingen, maar de limiet is { $limit }.
-graph.render.budget_exceeded = Het gerenderde graafartefact overschrijdt de limiet van { $limit } bytes.
+graph.render.budget_exceeded = Het gerenderde graafartefact vereist ten minste { $required } bytes, maar de limiet is { $limit }.
 
 # Semantische voorvoegsels voor toegankelijke uitvoer.
 semantic.prefix.error = Fout:

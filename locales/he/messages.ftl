@@ -508,7 +508,7 @@ graph.html.noscript.notice = ‏JavaScript מושבת. המתאר הטקסטוא
 graph.projection.edge_budget_exceeded = הקרנת הגרף דורשת { $required } קשתות תלות-פלט, אך המגבלה היא { $limit }.
 graph.projection.byte_budget_exceeded = הקרנת הגרף דורשת כ-{ $required } בתים, אך המגבלה היא { $limit }.
 graph.projection.reference_budget_exceeded = הקרנת הגרף דורשת { $required } הפניות לצומת או ליעד ברירת מחדל, אך המגבלה היא { $limit }.
-graph.render.budget_exceeded = תוצר הגרף המעובד עולה על מגבלת { $limit } הבתים.
+graph.render.budget_exceeded = תוצר הגרף המעובד דורש לפחות { $required } בתים, אך המגבלה היא { $limit }.
 
 # קידומות סמנטיות לפלט הנגיש.
 semantic.prefix.error = שגיאה:

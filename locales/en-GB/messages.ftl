@@ -504,7 +504,7 @@ graph.html.noscript.notice = JavaScript is disabled. The text outline above is t
 graph.projection.edge_budget_exceeded = Graph projection needs { $required } dependency-to-output edges but the limit is { $limit }.
 graph.projection.byte_budget_exceeded = Graph projection needs about { $required } bytes but the limit is { $limit }.
 graph.projection.reference_budget_exceeded = Graph projection needs { $required } node or default-target references but the limit is { $limit }.
-graph.render.budget_exceeded = The rendered graph artefact exceeds the { $limit }-byte limit.
+graph.render.budget_exceeded = The rendered graph artefact needs at least { $required } bytes but the limit is { $limit }.
 
 # Semantic prefixes for accessible output.
 semantic.prefix.error = Error:

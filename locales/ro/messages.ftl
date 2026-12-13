@@ -506,7 +506,7 @@ graph.html.noscript.notice = JavaScript este dezactivat. Schema text de mai sus 
 graph.projection.edge_budget_exceeded = Proiecția grafului necesită un număr de muchii dependență-ieșire egal cu { $required }, dar limita este { $limit }.
 graph.projection.byte_budget_exceeded = Proiecția grafului necesită aproximativ un număr de octeți egal cu { $required }, dar limita este { $limit }.
 graph.projection.reference_budget_exceeded = Proiecția grafului necesită un număr de referințe de nod sau de țintă implicită egal cu { $required }, dar limita este { $limit }.
-graph.render.budget_exceeded = Artefactul grafului redat depășește limita de octeți stabilită la { $limit }.
+graph.render.budget_exceeded = Artefactul grafului redat necesită cel puțin { $required } octeți, dar limita este { $limit }.
 
 # Prefixe semantice pentru ieșirea accesibilă.
 semantic.prefix.error = Eroare:

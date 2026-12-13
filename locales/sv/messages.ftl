@@ -504,7 +504,7 @@ graph.html.noscript.notice = JavaScript är avstängt. Textöversikten ovan är 
 graph.projection.edge_budget_exceeded = Grafprojektionen kräver { $required } beroende-till-utdata-kanter, men gränsen är { $limit }.
 graph.projection.byte_budget_exceeded = Grafprojektionen kräver ungefär { $required } byte, men gränsen är { $limit }.
 graph.projection.reference_budget_exceeded = Grafprojektionen kräver { $required } nod- eller standardmålreferenser, men gränsen är { $limit }.
-graph.render.budget_exceeded = Den renderade grafartefakten överskrider gränsen på { $limit } byte.
+graph.render.budget_exceeded = Den renderade grafartefakten behöver minst { $required } byte, men gränsen är { $limit }.
 
 # Semantiska prefix för tillgänglig utdata.
 semantic.prefix.error = Fel:

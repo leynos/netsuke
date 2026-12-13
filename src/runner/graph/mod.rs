@@ -224,11 +224,14 @@ fn log_projection_refusal(error: &GraphViewError) {
 /// Emit one bounded diagnostic when a publication ceiling refuses an artefact.
 fn log_artefact_refusal(error: &ArtifactBudgetError, surface: &'static str) {
     match error {
-        ArtifactBudgetError::Exceeded { limit, .. } => warn!(
+        ArtifactBudgetError::Exceeded {
+            limit, required, ..
+        } => warn!(
             target: "netsuke::graph",
             reason = "artefact_budget",
             surface,
             limit = *limit,
+            required_at_least = *required,
             "Graph artefact exceeded its byte budget"
         ),
         ArtifactBudgetError::NotUtf8 { .. } => warn!(

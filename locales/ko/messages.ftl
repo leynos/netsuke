@@ -502,7 +502,7 @@ graph.html.noscript.notice = JavaScript가 꺼져 있습니다. 위의 텍스트
 graph.projection.edge_budget_exceeded = 그래프 투영에는 { $required }개의 종속성-출력 간선이 필요하지만 한도는 { $limit }입니다.
 graph.projection.byte_budget_exceeded = 그래프 투영에는 약 { $required }바이트가 필요하지만 한도는 { $limit }입니다.
 graph.projection.reference_budget_exceeded = 그래프 투영에는 { $required }개의 노드 또는 기본 대상 참조가 필요하지만 한도는 { $limit }입니다.
-graph.render.budget_exceeded = 렌더링된 그래프 산출물이 { $limit }바이트 한도를 초과합니다.
+graph.render.budget_exceeded = 렌더링된 그래프 산출물에는 최소 { $required }바이트가 필요하지만 한도는 { $limit }바이트입니다.
 
 # 접근성 출력의 의미 접두어.
 semantic.prefix.error = 오류:

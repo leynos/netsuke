@@ -504,7 +504,7 @@ graph.html.noscript.notice = JavaScript kapalı. Yukarıdaki metin taslağı çi
 graph.projection.edge_budget_exceeded = Graf projeksiyonu { $required } bağımlılık-çıktı kenarı gerektirir, ancak sınır { $limit }.
 graph.projection.byte_budget_exceeded = Graf projeksiyonu yaklaşık { $required } bayt gerektirir, ancak sınır { $limit }.
 graph.projection.reference_budget_exceeded = Graf projeksiyonu { $required } düğüm veya varsayılan hedef başvurusu gerektirir, ancak sınır { $limit }.
-graph.render.budget_exceeded = İşlenen graf yapıtı { $limit } baytlık sınırı aşıyor.
+graph.render.budget_exceeded = İşlenen graf yapıtı en az { $required } bayt gerektiriyor, ancak sınır { $limit } bayt.
 
 # Erişilebilir çıktı için anlamsal önekler.
 semantic.prefix.error = Hata:

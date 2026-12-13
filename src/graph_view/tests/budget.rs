@@ -151,8 +151,15 @@ fn projection_equal_to_the_byte_ceiling_is_admitted_and_one_byte_short_is_refuse
         CommandGraphView::try_from_build_graph_with_limits(&graph, limits(usize::MAX, exact - 1))
             .expect_err("one modelled byte past the ceiling must be refused");
     assert!(
-        matches!(&error, GraphViewError::ProjectionTooLarge { .. }),
-        "the refusal must name the byte budget: {error}"
+        matches!(
+            &error,
+            GraphViewError::ProjectionTooLarge {
+                required,
+                limit,
+                ..
+            } if *required == exact && *limit == exact - 1
+        ),
+        "the refusal must name the required and admitted byte counts: {error}"
     );
 }
 

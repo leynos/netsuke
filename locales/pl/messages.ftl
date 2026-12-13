@@ -513,7 +513,7 @@ graph.html.noscript.notice = JavaScript jest wyłączony. Powyższy zarys teksto
 graph.projection.edge_budget_exceeded = Projekcja grafu wymaga { $required } krawędzi zależność-wyjście, ale limit wynosi { $limit }.
 graph.projection.byte_budget_exceeded = Projekcja grafu wymaga około { $required } bajtów, ale limit wynosi { $limit }.
 graph.projection.reference_budget_exceeded = Projekcja grafu wymaga { $required } odwołań do węzłów lub celów domyślnych, ale limit wynosi { $limit }.
-graph.render.budget_exceeded = Wyrenderowany artefakt grafu przekracza limit { $limit } bajtów.
+graph.render.budget_exceeded = Wyrenderowany artefakt grafu wymaga co najmniej { $required } bajtów, ale limit wynosi { $limit }.
 
 # Przedrostki semantyczne dostępnego wyjścia.
 semantic.prefix.error = Błąd:

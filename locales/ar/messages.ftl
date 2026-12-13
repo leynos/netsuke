@@ -512,7 +512,7 @@ graph.html.noscript.notice = ‏JavaScript معطّلة. المخطّط النص
 graph.projection.edge_budget_exceeded = يتطلب إسقاط الرسم البياني { $required } من حواف التبعية إلى المخرجات، لكن الحد هو { $limit }.
 graph.projection.byte_budget_exceeded = يتطلب إسقاط الرسم البياني نحو { $required } بايت، لكن الحد هو { $limit }.
 graph.projection.reference_budget_exceeded = يتطلب إسقاط الرسم البياني { $required } من مراجع العُقد أو الأهداف الافتراضية، لكن الحد هو { $limit }.
-graph.render.budget_exceeded = يتجاوز أثر الرسم البياني المُصيَّر حد { $limit } بايت.
+graph.render.budget_exceeded = يحتاج أثر الرسم البياني المُصيَّر إلى { $required } بايت على الأقل، لكن الحد هو { $limit } بايت.
 
 # البادئات الدلالية للإخراج الميسّر.
 semantic.prefix.error = خطأ:

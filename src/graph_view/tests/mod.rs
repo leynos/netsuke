@@ -12,6 +12,7 @@ use crate::snapshot_test_support::snapshot_settings;
 use super::{EdgeClass, GraphView, NodeKind};
 
 mod budget;
+mod command_tests;
 mod property;
 mod support;
 

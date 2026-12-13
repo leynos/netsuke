@@ -505,7 +505,7 @@ graph.html.noscript.notice = JavaScript è disattivato. Lo schema testuale qui s
 graph.projection.edge_budget_exceeded = La proiezione del grafo richiede { $required } archi dipendenza-output, ma il limite è { $limit }.
 graph.projection.byte_budget_exceeded = La proiezione del grafo richiede circa { $required } byte, ma il limite è { $limit }.
 graph.projection.reference_budget_exceeded = La proiezione del grafo richiede { $required } riferimenti a nodi o destinazioni predefinite, ma il limite è { $limit }.
-graph.render.budget_exceeded = L'artefatto del grafo renderizzato supera il limite di { $limit } byte.
+graph.render.budget_exceeded = L'artefatto del grafo renderizzato richiede almeno { $required } byte, ma il limite è { $limit }.
 
 # Prefissi semantici per l'output accessibile.
 semantic.prefix.error = Errore:

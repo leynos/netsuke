@@ -1164,12 +1164,15 @@ the hexagonal port/adapter pattern:
 - `BoundedBuffer` in
   [`src/graph_view/render/limit.rs`](../src/graph_view/render/limit.rs) retains
   at most a fixed byte ceiling while a renderer writes and refuses the write
-  that would cross it. `handle_graph` applies the 16 MiB artefact ceiling to
-  DOT and HTML and the 32 MiB ceiling to the JSON envelope, so publication is
-  bounded even for a `GraphView` assembled outside the projection path. Peak
-  publication memory is bounded by the rendered string, the encoded JSON
-  envelope, and the retained buffer together; the fixed caps keep that peak
-  within a small multiple of the artefact ceilings.
+  that would cross it. A refusal reports the ceiling and a lower bound on the
+  required bytes, charged as the retained prefix plus the whole crossing write;
+  rendering stops at the ceiling, so the refused document's exact size is never
+  known and the value is not presented as a total. `handle_graph` applies the
+  16 MiB artefact ceiling to DOT and HTML and the 32 MiB ceiling to the JSON
+  envelope, so publication is bounded even for a `GraphView` assembled outside
+  the projection path. Peak publication memory is bounded by the rendered
+  string, the encoded JSON envelope, and the retained buffer together; the
+  fixed caps keep that peak within a small multiple of the artefact ceilings.
 - `NodePathRegistry` owns graph-path deduplication in the owned projection. Its
   borrowed `entry_ref` lookup avoids cloning existing paths; conversion to
   `BTreeMap` at the projection boundary restores deterministic ordering. The

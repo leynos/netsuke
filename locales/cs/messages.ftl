@@ -508,7 +508,7 @@ graph.html.noscript.notice = JavaScript je vypnutý. Textový přehled výše ob
 graph.projection.edge_budget_exceeded = Projekce grafu vyžaduje { $required } hran závislost-výstup, ale limit je { $limit }.
 graph.projection.byte_budget_exceeded = Projekce grafu vyžaduje přibližně { $required } bajtů, ale limit je { $limit }.
 graph.projection.reference_budget_exceeded = Projekce grafu vyžaduje { $required } odkazů na uzly nebo výchozí cíle, ale limit je { $limit }.
-graph.render.budget_exceeded = Vykreslený artefakt grafu překračuje limit { $limit } bajtů.
+graph.render.budget_exceeded = Vykreslený artefakt grafu vyžaduje alespoň { $required } bajtů, ale limit je { $limit }.
 
 # Sémantické předpony přístupného výstupu.
 semantic.prefix.error = Chyba:

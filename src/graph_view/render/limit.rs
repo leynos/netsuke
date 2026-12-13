@@ -22,6 +22,13 @@ pub(crate) struct BoundedBuffer {
     limit: usize,
     /// Whether a write attempted to exceed the ceiling.
     exceeded: bool,
+    /// Lower bound on the bytes the refused stream would have produced.
+    ///
+    /// The buffer stops accepting writes at the ceiling, so the refused
+    /// artefact's exact size is never known. The crossing write's length is
+    /// counted fully, which makes this a lower bound rather than an exact
+    /// total.
+    required: usize,
 }
 
 impl BoundedBuffer {
@@ -32,10 +39,16 @@ impl BoundedBuffer {
             bytes: Vec::new(),
             limit,
             exceeded: false,
+            required: 0,
         }
     }
 
     /// Finish buffering, refusing output that exceeded the ceiling.
+    ///
+    /// A refusal reports the ceiling and a lower bound on the required bytes:
+    /// the retained prefix plus the whole crossing write. Rendering stops at
+    /// the ceiling, so the exact refused size is never known and must not be
+    /// presented as one.
     ///
     /// # Errors
     ///
@@ -43,7 +56,7 @@ impl BoundedBuffer {
     /// or the retained bytes are not valid UTF-8.
     pub(crate) fn into_string(self) -> Result<String, ArtifactBudgetError> {
         if self.exceeded {
-            return Err(ArtifactBudgetError::exceeded(self.limit));
+            return Err(ArtifactBudgetError::exceeded(self.limit, self.required));
         }
         String::from_utf8(self.bytes).map_err(ArtifactBudgetError::from)
     }
@@ -56,6 +69,7 @@ impl Write for BoundedBuffer {
             let head = buf.get(..remaining).unwrap_or(buf);
             self.bytes.extend_from_slice(head);
             self.exceeded = true;
+            self.required = self.bytes.len().saturating_add(buf.len());
             return Err(io::Error::other(
                 "rendered graph artefact exceeds its byte budget",
             ));
@@ -75,10 +89,14 @@ pub(crate) enum ArtifactBudgetError {
     /// More bytes were written than the ceiling admits.
     #[error("{message}")]
     Exceeded {
-        /// Localized diagnostic naming the ceiling.
+        /// Localized diagnostic naming the ceiling and required lower bound.
         message: LocalizedMessage,
         /// Byte ceiling that was exceeded.
         limit: usize,
+        /// Lower bound on the bytes the refused artefact needed: the retained
+        /// prefix plus the whole crossing write. Not an exact total, because
+        /// rendering stops at the ceiling.
+        required: usize,
     },
     /// Retained bytes were not valid UTF-8.
     #[error("rendered graph artefact is not valid UTF-8")]
@@ -91,11 +109,13 @@ pub(crate) enum ArtifactBudgetError {
 
 impl ArtifactBudgetError {
     /// Build the localized refusal for an exceeded artefact ceiling.
-    fn exceeded(limit: usize) -> Self {
+    fn exceeded(limit: usize, required: usize) -> Self {
         Self::Exceeded {
             message: localization::message(keys::GRAPH_RENDER_BUDGET_EXCEEDED)
+                .with_arg("required", required)
                 .with_arg("limit", limit),
             limit,
+            required,
         }
     }
 }

@@ -508,7 +508,7 @@ graph.html.noscript.notice = Tha JavaScript à comas. Is e an dealbh teacsa gu h
 graph.projection.edge_budget_exceeded = Feumaidh ro-mheasadh a' ghrafa { $required } oirean eisimeileachd-gu-toradh, ach 's e a' chrìoch { $limit }.
 graph.projection.byte_budget_exceeded = Feumaidh ro-mheasadh a' ghrafa mu { $required } baidht, ach 's e a' chrìoch { $limit }.
 graph.projection.reference_budget_exceeded = Feumaidh ro-mheasadh a' ghrafa { $required } iomraidhean nòd no targaidean bunaiteach, ach 's e a' chrìoch { $limit }.
-graph.render.budget_exceeded = Tha artefact a' ghrafa air a thoirt a-mach nas motha na a' chrìoch de { $limit } baidht.
+graph.render.budget_exceeded = Feumaidh artefact a' ghrafa air a thoirt a-mach co-dhiù { $required } baidht, ach 's e a' chrìoch { $limit }.
 
 # Ro-leasachain bhrìgheil airson an às-chuir so-ruigsinnich.
 semantic.prefix.error = Mearachd:
