@@ -505,6 +505,10 @@ same upstream text with its own links rewritten.
   span is correct as-is: CommonMark's inline-HTML rule closes the comment at
   `-->` regardless of the backtick span, matching markdown-it. All gates pass
   with 452 tests.
+- [x] (2026-12-13 12:29Z) CodeScene flagged `_next_opener`'s compound
+      condition; the
+  escaped/span-skip test moved into a `_skip_opener` predicate. All gates pass
+  with 452 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

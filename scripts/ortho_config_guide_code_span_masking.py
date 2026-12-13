@@ -153,9 +153,14 @@ def _next_opener(line: str, index: int) -> int:
     """Return the next unescaped opener outside a code span, or ``-1``."""
     spans = _code_span_positions(line)
     start = line.find("<!--", index)
-    while start != -1 and (start in spans or _is_escaped(line, start)):
+    while start != -1 and _skip_opener(line, start, spans):
         start = line.find("<!--", start + 1)
     return start
+
+
+def _skip_opener(line: str, start: int, spans: set[int]) -> bool:
+    """Return whether the opener at ``start`` is escaped or inside a span."""
+    return start in spans or _is_escaped(line, start)
 
 
 def _code_span_positions(line: str) -> set[int]:
