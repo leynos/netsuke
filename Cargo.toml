@@ -103,6 +103,12 @@ legacy-digests = ["sha1", "md5"]
 lint = ["dep:granit-parser"]
 
 [dependencies]
+# The fixed ring behind the Ninja output tail. Version 1.2.1 is pinned, not
+# 2.x, so the crate compiles under Kani's bundled compiler: 2.x unconditionally
+# requires the `maybe_uninit_slice` standard-library feature, which that
+# toolchain predates, while 1.2.1 gates that API behind its opt-in `unstable`
+# feature and falls back to manual `MaybeUninit` handling by default.
+circular-buffer = "1.2.1"
 # `error-context` is a clap default, but naming it documents that
 # `LocalizedValueParser` depends on `Error::insert` to attach the argument and
 # value context the localizer needs; see `src/cli/value_parser.rs`.

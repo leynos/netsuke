@@ -1373,10 +1373,15 @@ The lowering stages have deliberately separate responsibilities:
   identifier only for POSIX/Bash; PowerShell's `$$` automatic variable contains
   the last token received by the session.
 - `src/runner/process` forwards the command's output and recognizes the
-  bounded `netsuke command-list failure: action HASH, entry M` marker. A failed
-  list therefore retains the original exit status while adding the fixed-width
+  bounded `netsuke command-list failure: action HASH, entry M` marker. The
+  retained tail is a fixed 512-byte `circular_buffer::CircularBuffer` holding
+  only the bytes the forwarding writer accepted. `into_failure` copies its two
+  logical slices into a bounded stack buffer before scanning lines, so neither
+  retention nor parsing allocates in proportion to the output. A failed list
+  therefore retains the original exit status while adding the fixed-width
   hashed action fingerprint and one-based entry index to the Ninja failure
-  error.
+  error. The marker check is syntactic: the storage change does not
+  authenticate attribution, and #1018 owns that concern.
 
 The CLI runner builds an invocation-local target index from canonical graph
 edges before the graph is dropped. It includes only edges with a non-empty
@@ -2340,6 +2345,17 @@ toolchain rather than the checkout toolchain. `.cargo/config.toml` carried the
 Polonius flag until the pin moved past 2026-08-04; that file was deleted then
 and has since returned for the build standard alone, so look to *The build
 standard* above for what it holds now.
+
+That bundled toolchain is older than the checkout pin, so a dependency can
+compile for every ordinary target and still fail `kani-smoke`.
+`circular-buffer` is pinned to `1.2.1`, not 2.x, for this reason: 2.x
+unconditionally requires the `maybe_uninit_slice` standard-library feature,
+which the bundled `nightly-2025-11-21` predates, whereas 1.2.1 gates that API
+behind its opt-in `unstable` feature and falls back to manual `MaybeUninit`
+handling by default. The decisive local probe for a new dependency is
+`cargo kani --package netsuke-build --lib`, which ends with
+`VERIFICATION:- SUCCESSFUL` only when the whole graph compiles under that
+compiler.
 
 Makefile recipes set `RUSTFLAGS` through a small set of named variables rather
 than spelling a value out, and the variable a recipe composes states its policy.
