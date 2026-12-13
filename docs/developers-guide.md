@@ -2346,6 +2346,17 @@ Polonius flag until the pin moved past 2026-08-04; that file was deleted then
 and has since returned for the build standard alone, so look to *The build
 standard* above for what it holds now.
 
+That bundled toolchain is older than the checkout pin, so a dependency can
+compile for every ordinary target and still fail `kani-smoke`.
+`circular-buffer` is pinned to `1.2.1`, not 2.x, for this reason: 2.x
+unconditionally requires the `maybe_uninit_slice` standard-library feature,
+which the bundled `nightly-2025-11-21` predates, whereas 1.2.1 gates that API
+behind its opt-in `unstable` feature and falls back to manual `MaybeUninit`
+handling by default. The decisive local probe for a new dependency is
+`cargo kani --package netsuke-build --lib`, which ends with
+`VERIFICATION:- SUCCESSFUL` only when the whole graph compiles under that
+compiler.
+
 Makefile recipes set `RUSTFLAGS` through a small set of named variables rather
 than spelling a value out, and the variable a recipe composes states its policy.
 `GATE_RUSTFLAGS` appends `-D warnings` and the standard's flags, and every
