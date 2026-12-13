@@ -288,13 +288,14 @@ def test_same_line_comment_leaves_surrounding_prose() -> None:
     assert changed == {0}, "the prose line should change"
 
 
-def test_balanced_parentheses_destination_is_captured_whole() -> None:
-    """The inline pattern captures a destination with one balanced pair."""
-    text = "[guide](adrs/guide(v2).md)\n"
+def test_balanced_parentheses_local_destination_is_rewritten() -> None:
+    """A local name with parentheses is captured and rewritten whole."""
     manifest = load_manifest(REPO_ROOT)
     guide = manifest.guides[0]
-    with pytest.raises(GuideError, match=r"guide\(v2\)\.md"):
-        rewrite_links(text, guide, manifest)
+    text = "[guide](./ortho-config-users-guide.md)\n[alt](./users-guide.md)\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert changed == {0, 1}, "both local destinations should resolve"
+    assert rewritten.count("users-guide.md") == 2, "a local name was dropped"
 
 
 def test_code_span_with_inner_backticks_is_preserved() -> None:

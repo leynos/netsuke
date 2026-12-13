@@ -187,6 +187,24 @@ def _close_comment(characters: list[str], line: str, index: int) -> int:
     return end + 3
 
 
+def _next_opener(line: str, index: int) -> int:
+    """Return the next unescaped opener outside a code span, or ``-1``."""
+    spans = _code_span_positions(line)
+    start = line.find("<!--", index)
+    while start != -1 and (start in spans or is_escaped(line, start)):
+        start = line.find("<!--", start + 1)
+    return start
+
+
+def _code_span_positions(line: str) -> set[int]:
+    """Return the character positions covered by complete code spans."""
+    return {
+        position
+        for start, end in code_span_ranges(line)
+        for position in range(start, end)
+    }
+
+
 def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
     """Blank every comment part on one line and report an open comment."""
     characters = list(line)
@@ -199,9 +217,7 @@ def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
             in_comment = False
             index = closed
             continue
-        start = line.find("<!--", index)
-        while start != -1 and is_escaped(line, start):
-            start = line.find("<!--", start + 1)
+        start = _next_opener(line, index)
         if start == -1:
             break
         end = line.find("-->", start + 4)

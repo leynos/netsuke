@@ -497,6 +497,14 @@ same upstream text with its own links rewritten.
   cover the list-tab fence, the code-span suffix opener, and the second inline
   closer with and without a later closer. A rewriter capture test pins balanced
   parentheses. All gates pass with 450 tests.
+- [x] (2026-12-13 12:15Z) The fifth round's verdicts found the comment opener
+      search still
+  ran inside code spans. `mask_comment_line` now skips openers covered by a
+  complete code span in both modules. Added U+00A0 fence regressions for the
+  rewriter and oracle, and a local-name rewrite test. A closer inside a code
+  span is correct as-is: CommonMark's inline-HTML rule closes the comment at
+  `-->` regardless of the backtick span, matching markdown-it. All gates pass
+  with 452 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

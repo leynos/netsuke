@@ -149,6 +149,24 @@ def _close_comment(characters: list[str], line: str, index: int) -> int:
     return end + 3
 
 
+def _next_opener(line: str, index: int) -> int:
+    """Return the next unescaped opener outside a code span, or ``-1``."""
+    spans = _code_span_positions(line)
+    start = line.find("<!--", index)
+    while start != -1 and (start in spans or _is_escaped(line, start)):
+        start = line.find("<!--", start + 1)
+    return start
+
+
+def _code_span_positions(line: str) -> set[int]:
+    """Return the character positions covered by complete code spans."""
+    return {
+        position
+        for start, end in _code_span_ranges(line)
+        for position in range(start, end)
+    }
+
+
 def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
     """Blank every comment part on one line and report an open comment."""
     characters = list(line)
@@ -161,9 +179,7 @@ def mask_comment_line(line: str, *, in_comment: bool) -> tuple[str, bool]:
             in_comment = False
             index = closed
             continue
-        start = line.find("<!--", index)
-        while start != -1 and _is_escaped(line, start):
-            start = line.find("<!--", start + 1)
+        start = _next_opener(line, index)
         if start == -1:
             break
         end = line.find("-->", start + 4)
@@ -190,18 +206,12 @@ def mask_inline_comments(line: str, *, closer_ahead: bool) -> tuple[str, bool, b
         return line, False, False
     _depth, before = split_quote(line[:opener])
     head = line[:opener]
-    suffix = mask_line_code_spans(line[opener:])
-    masked_line, open_comment = mask_comment_line(suffix, in_comment=False)
+    masked_line, open_comment = mask_comment_line(line[opener:], in_comment=False)
     inline = bool(before.strip())
     unterminated = inline and open_comment
     if unterminated and not closer_ahead:
         return line, False, False
-    # Positions the suffix search blanked are real comments; keep them blank.
-    result = [
-        " " if searched == " " else current
-        for searched, current in zip(suffix, masked_line, strict=True)
-    ]
-    return head + "".join(result), open_comment, inline
+    return head + masked_line, open_comment, inline
 
 
 PARAGRAPH_BREAK_PATTERN = re.compile(

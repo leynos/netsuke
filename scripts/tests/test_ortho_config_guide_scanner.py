@@ -387,3 +387,9 @@ def test_link_scanner_keeps_full_destinations(text: str, expected: list[str]) ->
 def test_anchor_collector_handles_headings(text: str, expected: set[str]) -> None:
     """Headings yield anchors, except inside fenced code or inline comments."""
     assert anchors(text) == expected, "a heading anchor was mis-derived"
+
+
+def test_link_scanner_keeps_a_nbsp_fence_open() -> None:
+    """A NBSP after a closing fence does not end it."""
+    text = "~~~\n[x](mystery.md)\n~~~" + chr(0xA0) + "\n[dev](developers-guide.md)\n"
+    assert link_targets(text) == [], "a NBSP suffix closed the fence"

@@ -134,3 +134,13 @@ def test_boundary_scanner_finds_only_prose_links(
 ) -> None:
     """The independent scanner agrees with the rewriter on every boundary."""
     assert link_targets(text) == expected, "a boundary crossing changed the scan"
+
+
+def test_nbsp_does_not_close_a_fence() -> None:
+    """A NBSP after a closing fence keeps the fence open."""
+    manifest = load_manifest(REPO_ROOT)
+    guide = manifest.guides[0]
+    text = "~~~\n[x](mystery.md)\n~~~" + chr(0xA0) + "\n[dev](developers-guide.md)\n"
+    rewritten, changed = rewrite_links(text, guide, manifest)
+    assert rewritten == text, "a NBSP suffix closed the fence"
+    assert not changed, "a fenced line was marked as changed"
