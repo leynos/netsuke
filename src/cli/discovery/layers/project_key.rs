@@ -38,7 +38,7 @@ pub(super) enum CandidateIdentity {
 /// candidate is neither: it cannot be ruled out as the project file, so it
 /// carries no authority and is quarantined.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RootProvenance {
+pub(in crate::cli::discovery) enum RootProvenance {
     /// A candidate provably names a file other than the project file.
     Operator,
     /// The candidate names the project configuration path.
@@ -76,7 +76,7 @@ pub(in crate::cli::discovery) struct ProjectIdentity<'a> {
 
 impl<'a> ProjectIdentity<'a> {
     /// Pair `normalizer` with the key it classified.
-    pub(super) const fn new(
+    pub(in crate::cli::discovery) const fn new(
         normalizer: &'a dyn PathNormalizer,
         project_key: Option<&'a ProjectKey>,
     ) -> Self {
@@ -128,7 +128,7 @@ impl<'a> ProjectIdentity<'a> {
     /// loaded chain, and re-observing the filesystem after loading may only
     /// withhold authority: a target that changed while the chain loaded must
     /// not restore trust the root did not have when it was selected.
-    pub(super) fn classify_root(&self, candidate: &Path) -> RootProvenance {
+    pub(in crate::cli::discovery) fn classify_root(&self, candidate: &Path) -> RootProvenance {
         let Some(key) = self.project_key else {
             return RootProvenance::Operator;
         };

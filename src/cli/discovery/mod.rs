@@ -260,6 +260,12 @@ fn collect_file_layers_with_env(
             let project_key = project_file
                 .as_deref()
                 .map(|file| layers::ProjectKey::classify(normalizer, file));
+            // Decide the selector root's authority before it loads, exactly as
+            // automatic discovery does. The project path is a mutable alias,
+            // so classifying the selector only after the load could see a
+            // changed target and mistake the selected root for another file.
+            let selection =
+                layers::ProjectIdentity::new(normalizer, project_key.as_ref()).classify_root(path);
             let (load_warning, outcome) = load_layers_from_path_with_warning(path);
             let identity_is_consistent = project_file
                 .as_deref()
@@ -273,7 +279,7 @@ fn collect_file_layers_with_env(
                 outcome.map(|chain| {
                     layers::scope_selected_primary_layer(
                         chain,
-                        Some(path),
+                        selection,
                         project_key.as_ref(),
                         identity_is_consistent,
                     )

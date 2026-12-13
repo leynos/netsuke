@@ -1,6 +1,6 @@
 //! Tests for occurrence-level project policy quarantine.
 
-use super::super::layers::{ProjectKey, scope_selected_primary_layer};
+use super::super::layers::{ProjectIdentity, ProjectKey, scope_selected_primary_layer};
 use super::super::paths::FsPathNormalizer;
 use super::*;
 use crate::host_pattern::HostPattern;
@@ -115,7 +115,8 @@ fn explicit_project_chain_quarantines_primary_and_ancestor_grants() -> Result<()
     let project_key = ProjectKey::classify(&FsPathNormalizer, &project_file);
     let scoped = scope_selected_primary_layer(
         layers,
-        Some(project_file.as_path()),
+        ProjectIdentity::new(&FsPathNormalizer, Some(&project_key))
+            .classify_root(project_file.as_path()),
         Some(&project_key),
         true,
     );

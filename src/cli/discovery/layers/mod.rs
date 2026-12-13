@@ -25,8 +25,7 @@ pub(super) use super::project_policy::{ScopedFileLayer, retain_layers_and_resolv
 use super::project_policy::{scope_project_chain, scope_project_fetch_layers};
 
 mod project_key;
-use project_key::ProjectIdentity;
-pub(super) use project_key::ProjectKey;
+pub(super) use project_key::{ProjectIdentity, ProjectKey, RootProvenance};
 
 mod trace;
 pub(in crate::cli::discovery) use trace::{AutomaticTrace, ProjectScopeTrace};
@@ -275,37 +274,32 @@ fn scope_discovered_occurrence(
 
 /// Scope an explicit chain against the project identity captured before load.
 ///
-/// The selected primary is the chain's last layer. When its spelling is the
-/// project configuration path, every inherited layer is project-scoped: the
-/// project path is a mutable alias, so a target that resolves elsewhere cannot
-/// demote the selection. Otherwise a recorded occurrence that matches the
-/// pre-load key, and every ancestor before it, is project-scoped. An unrelated
-/// chain keeps operator scope so an explicit operator selection retains its
-/// precedence.
+/// `selection` is the selected root's [`RootProvenance`], decided before the
+/// chain loaded. The selected primary is the chain's last layer. When its
+/// spelling is the project configuration path, or the selection itself was the
+/// project file, every inherited layer is project-scoped: the project path is
+/// a mutable alias, so a target that resolves elsewhere cannot demote the
+/// selection. Otherwise a recorded occurrence that matches the pre-load key,
+/// and every ancestor before it, is project-scoped.
 ///
-/// When the project path may exist but its identity cannot be established, or
-/// the identity changed while the chain loaded, the whole chain is quarantined
-/// instead of being promoted: any of its occurrences might be the project file,
-/// so its grants must not reach operator policy.
+/// An unrelated chain keeps operator scope so an explicit operator selection
+/// retains its precedence — unless the selection was itself unresolved, or the
+/// project identity changed while the chain loaded, or its key is ambiguous.
+/// Then no occurrence can be proven distinct from the project file, so the
+/// whole chain is quarantined rather than promoted.
 pub(super) fn scope_selected_primary_layer(
     layers: Vec<MergeLayer<'static>>,
-    selected: Option<&Path>,
+    selection: RootProvenance,
     project_key: Option<&ProjectKey>,
     identity_is_consistent: bool,
 ) -> Vec<ScopedFileLayer> {
-    // An inconsistent identity or an ambiguous key leaves no way to prove any
-    // occurrence is not the project file. Quarantine the whole chain rather
-    // than letting an early match return the later layers to operator scope.
-    if !identity_is_consistent || project_key.is_some_and(ProjectKey::is_ambiguous) {
+    if must_quarantine_selection(selection, project_key, identity_is_consistent) {
         return layers
             .into_iter()
             .map(ScopedFileLayer::quarantined)
             .collect();
     }
-    if selected
-        .zip(project_key)
-        .is_some_and(|(spelled, key)| key.is_project_spelling(spelled))
-    {
+    if selection == RootProvenance::Project {
         let primary_index = layers.len().saturating_sub(1);
         return scope_project_fetch_layers(layers, primary_index);
     }
@@ -318,6 +312,21 @@ pub(super) fn scope_selected_primary_layer(
         return scope_project_fetch_layers(layers, index);
     }
     layers.into_iter().map(ScopedFileLayer::untrusted).collect()
+}
+
+/// Report whether an explicit selection must quarantine its whole chain.
+///
+/// An unresolved selection, an inconsistent identity, or an ambiguous key
+/// leaves no way to prove any occurrence is not the project file, so the chain
+/// is quarantined rather than letting an early match return the later layers to
+/// operator scope. An authoritative selection keeps the existing scoping.
+fn must_quarantine_selection(
+    selection: RootProvenance,
+    project_key: Option<&ProjectKey>,
+    identity_is_consistent: bool,
+) -> bool {
+    let is_ambiguous = project_key.is_some_and(ProjectKey::is_ambiguous);
+    !identity_is_consistent || selection == RootProvenance::Untrusted || is_ambiguous
 }
 
 /// Load the project-scope layers rooted at `project_file`, if one was found.
