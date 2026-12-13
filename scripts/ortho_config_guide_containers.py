@@ -5,8 +5,13 @@ list item a line still belongs to and what content remains after its quote and
 item indentation are removed.
 """
 
-from ortho_config_guide_blocks import LIST_MARKER_PATTERN
+from ortho_config_guide_blocks import (
+    LIST_MARKER_PATTERN,
+    content_kind,
+    marker_interrupts,
+)
 from ortho_config_guide_code_span_masking import (
+    fence_opener,
     indentation,
     quote_relative_indent,
     split_quote,
@@ -91,4 +96,25 @@ def opens_block(state: object, line: str, *, inline: bool) -> bool:
         return False
     if inline:
         return True
-    return indentation(split_quote(line)[1]) < INDENTED_CODE_INDENT
+    contexts = list(getattr(state, "list_contexts", []))
+    depth, content = split_quote(line)
+    survivors = surviving_contexts(contexts, depth, line)
+    inner, _indent = relative_content(content, survivors, line)
+    return indentation(inner) < INDENTED_CODE_INDENT
+
+
+def reaches_item(line: str, quote_depth: int, indent: int) -> bool:
+    """Return whether the line's content reaches the item's indentation."""
+    _depth, after_outer = split_quote(line, quote_depth)
+    return len(after_outer) - len(after_outer.lstrip(" ")) >= indent
+
+
+def continues_paragraph(state: object, inner: str, depth: int) -> bool:
+    """Return whether the item-relative text continues the paragraph."""
+    if content_kind(inner) == "leaf" or fence_opener(inner) is not None:
+        return False
+    marker = LIST_MARKER_PATTERN.match(inner)
+    if marker is None:
+        return True
+    current_kind = getattr(state, "current_kind", None)
+    return not marker_interrupts(marker, current_kind, depth, 0)

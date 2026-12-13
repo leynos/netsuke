@@ -529,6 +529,13 @@ same upstream text with its own links rewritten.
   `ortho_config_guide_containers.py`. The list-comment, indented-opener,
   thematic, NBSP, quote-exit, same-line, balanced-paren, and escaped cases all
   match markdown-it. All gates pass with 456 tests.
+- [x] (2026-12-13 17:47Z) Two more container cases: a list inside a block
+      quote, and an
+  ordered item whose content column exceeds four. `opens_block` now measures
+  indentation on the item-relative content, and the list-comment exit compares
+  quote-relative indentation. `reaches_item` and `continues_paragraph` moved
+  into the containers module. All gates pass with 462 tests and every container
+  case matches markdown-it.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

@@ -1,8 +1,7 @@
 """Mask fenced blocks, HTML comments, and code spans in Markdown.
 
-The guide rewriter only rewrites prose. This module owns the CommonMark rules
-that decide which characters are code: fences, HTML comments, equal-length
-backtick spans, escaped openers, and spans across line endings.
+The rewriter only rewrites prose. This module owns the code rules: fences,
+HTML comments, backtick spans, and escapes.
 """
 
 import dataclasses
@@ -12,7 +11,6 @@ from ortho_config_guide_blocks import (
     THEMATIC_BREAK_PATTERN,
     Marker,
     classify,
-    content_kind,
     marker_interrupts,
     marker_width,
 )
@@ -32,9 +30,11 @@ from ortho_config_guide_code_span_masking import (
 from ortho_config_guide_containers import (
     Contexts,
     ListContext,
+    continues_paragraph,
     item_column,
     opens_block,
     prune_lists,
+    reaches_item,
     relative_content,
     remove_indent,
     surviving_contexts,
@@ -165,22 +165,6 @@ def _advance(state: _ScanState, depth: int, inner: str, indent: int | None) -> b
     return run is not None
 
 
-def _reaches_item(line: str, quote_depth: int, indent: int) -> bool:
-    """Return whether the line's content reaches the item's indentation."""
-    _depth, after_outer = split_quote(line, quote_depth)
-    return len(after_outer) - len(after_outer.lstrip(" ")) >= indent
-
-
-def _continues_paragraph(state: _ScanState, inner: str, depth: int) -> bool:
-    """Return whether the item-relative text continues the paragraph."""
-    if content_kind(inner) == "leaf" or fence_opener(inner) is not None:
-        return False
-    marker = LIST_MARKER_PATTERN.match(inner)
-    if marker is None:
-        return True
-    return not marker_interrupts(marker, state.current_kind, depth, 0)
-
-
 def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
     """Return whether a line continues an open paragraph without its indent."""
     contexts = state.list_contexts
@@ -189,11 +173,11 @@ def _is_lazy(state: _ScanState, content: str, depth: int, line: str) -> bool:
     quote_depth, indent = contexts[-1]
     if depth > quote_depth:
         return False
-    if depth == quote_depth and _reaches_item(line, quote_depth, indent):
+    if depth == quote_depth and reaches_item(line, quote_depth, indent):
         return False
     survivors = surviving_contexts(list(contexts), depth, line)
     inner, _base = relative_content(content, survivors, line)
-    return _continues_paragraph(state, inner, depth)
+    return continues_paragraph(state, inner, depth)
 
 
 def _in_item_code(state: _ScanState, leading: int) -> bool:
@@ -297,7 +281,9 @@ def _comment_line(scan: _Scan, lines: list[str], index: int) -> bool:
         return _leave_comment(
             scan, line, closer_ahead=inline_comment_closer_ahead(lines, index)
         )
-    if scan.state.comment_list and indentation(line) < scan.state.comment_indent:
+    if scan.state.comment_list and (
+        indentation(split_quote(line)[1]) < scan.state.comment_indent
+    ):
         scan.state.in_comment = False
         return _rescan_line(scan, line)
     _masked_line, still_open = mask_comment_line(line, in_comment=True)
