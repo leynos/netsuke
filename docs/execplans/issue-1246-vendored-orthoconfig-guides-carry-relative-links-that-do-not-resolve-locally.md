@@ -536,6 +536,13 @@ same upstream text with its own links rewritten.
   quote-relative indentation. `reaches_item` and `continues_paragraph` moved
   into the containers module. All gates pass with 462 tests and every container
   case matches markdown-it.
+- [x] (2026-12-13 19:46Z) The last two non-stale threads are addressed.
+      `test_outer_list_ destinations` parametrizes the four quoted/unquoted
+      known/unknown outer-list
+      cases, and a new `test_ortho_config_guide_rewriter_renderer.py` compares
+      the production rewriter against markdown-it-py on eight fixtures,
+      asserting no relative link survives and none is exposed in code or
+      comments. All gates pass with 471 tests.
 - [ ] CodeRabbit re-review, PR readiness, and merge.
 
 ## Surprises & discoveries

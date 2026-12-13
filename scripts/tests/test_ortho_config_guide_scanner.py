@@ -297,27 +297,31 @@ def test_link_scanner_reads_a_link_after_a_lazy_nested_fence(
     assert link_targets(text) == expected, "the outer-item link was hidden"
 
 
-def test_link_scanner_keeps_a_quoted_outer_list() -> None:
-    """A nested quote inside a quoted list keeps the outer item."""
-    text = (
-        "> - outer\n>   > quote\n>   >\n>   ~~~\n>   code\n"
-        "> [dev](developers-guide.md)\n"
-    )
-    assert link_targets(text) == ["developers-guide.md"], (
-        "the quoted outer-list link was hidden"
-    )
-
-
-def test_link_scanner_keeps_a_quoted_outer_list_unknown() -> None:
-    """An unknown link after that nested quote remains a destination."""
-    text = "> - outer\n>   > quote\n>   >\n>   ~~~\n>   code\n> [x](mystery.md)\n"
-    assert link_targets(text) == ["mystery.md"], "the unknown link was hidden"
-
-
-def test_link_scanner_keeps_a_nested_quote_unknown_destination() -> None:
-    """An unknown link after the top-level nested quote remains a destination."""
-    text = "- outer\n  > quote\n  >\n  ~~~\n  code\n[x](mystery.md)\n"
-    assert link_targets(text) == ["mystery.md"], "the unknown link was hidden"
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            (
+                "> - outer\n>   > quote\n>   >\n>   ~~~\n>   code\n"
+                "> [dev](developers-guide.md)\n"
+            ),
+            ["developers-guide.md"],
+        ),
+        (
+            "> - outer\n>   > quote\n>   >\n>   ~~~\n>   code\n> [x](mystery.md)\n",
+            ["mystery.md"],
+        ),
+        (
+            "- outer\n  > quote\n  >\n  ~~~\n  code\n[dev](developers-guide.md)\n",
+            ["developers-guide.md"],
+        ),
+        ("- outer\n  > quote\n  >\n  ~~~\n  code\n[x](mystery.md)\n", ["mystery.md"]),
+    ],
+    ids=["quoted-known", "quoted-unknown", "unquoted-known", "unquoted-unknown"],
+)
+def test_outer_list_destinations(text: str, expected: list[str]) -> None:
+    """An outer item's link is a destination, quoted or not, known or unknown."""
+    assert link_targets(text) == expected, "the outer-item link was mis-scanned"
 
 
 def test_link_scanner_keeps_the_lazy_quoted_list_context() -> None:
