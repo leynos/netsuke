@@ -823,6 +823,15 @@ Entries are by the planning agent unless stated otherwise.
   re-exported from `substitution` under `#[cfg(test)]` because they are private
   to that module. No proptest regressions were committed: no genuine property
   failure occurred, and D9's fault-run regressions remain deleted.
+- D25 (2026-12-14). Decision: the default-order property generates only
+  MiniJinja-valid signatures. MiniJinja rejects a required parameter after a
+  defaulted one (`parser.rs` `parse_macro_args_and_defaults` requires `=` on
+  every parameter once any default is seen), so `stub(x=m(), m)` is a parse
+  error and does not exercise the guard's assignment-order path. The safe case
+  is therefore `p0, …, q=m(), m='Ada'` (`m` declared after the default, with
+  its own), and the rejecting case is `m, p0, …, q=m()` (`m` declared before
+  the default as a required parameter). The example test already used the valid
+  form `stub(x=greet, greet='Ada')`; this aligns the property with it.
 
 ## Outcomes & retrospective
 

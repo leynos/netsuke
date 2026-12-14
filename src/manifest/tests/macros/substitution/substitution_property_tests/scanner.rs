@@ -81,18 +81,23 @@ proptest! {
 
     /// A default referencing the public name is rejected exactly when no
     /// later parameter assigns it, which is the order the engine uses.
+    ///
+    /// Every generated signature is one `MiniJinja` accepts: once a parameter
+    /// carries a default, each later parameter carries one too
+    /// (`stub(x=m, m)` is a parse error). The safe case declares `m` after the
+    /// default with its own default, and the rejecting case declares `m`
+    /// before the default as a required parameter.
     #[test]
     fn a_default_is_safe_only_when_a_later_parameter_assigns_the_name(
-        slot in 0usize..3,
         filler in 0usize..3,
-        declares_after in any::<bool>(),
+        later in any::<bool>(),
     ) {
-        let signature = default_signature(slot, filler, declares_after);
+        let signature = default_signature(filler, later);
         let outcome = check_stand_in_source(PUBLIC, &signature, "ok");
         let is_rejected = matches!(outcome, Err(MacroDoubleError::StandInRecurses { .. }));
         prop_assert_eq!(
             is_rejected,
-            !declares_after,
+            !later,
             "default safety should follow assignment order for {:?}, got {:?}",
             signature,
             outcome
@@ -118,28 +123,30 @@ proptest! {
     }
 }
 
-/// Build a signature whose defaulted slot references `m`.
+/// Build a MiniJinja-valid signature whose defaulted slot references `m`.
 ///
-/// The defaulted parameter occupies `slot`. When `declares_after` is set, `m`
-/// is also declared last, so it is assigned before the default runs; otherwise
-/// `m` is never declared, so the default can never be satisfied. The filler
-/// parameters keep the two cases the same length apart from that difference.
-fn default_signature(slot: usize, filler: usize, declares_after: bool) -> String {
-    let total = slot + filler + 1;
-    let mut parts: Vec<String> = (0..total)
-        .map(|index| {
-            if index == slot {
-                "q=m()".to_owned()
-            } else {
-                format!("p{index}")
-            }
-        })
-        .collect();
-    // The defaulted slot and the filler count vary the shape, not whether the
-    // name is assigned, which `declares_after` alone decides.
-    if declares_after {
-        parts.push(PUBLIC.to_owned());
-    }
+/// Parameters are assigned last to first, and a default evaluates just before
+/// its own parameter is assigned, so `m` is available to `q=m()` only when it
+/// is declared *after* `q`. `MiniJinja` also requires every parameter after a
+/// default to carry a default, so both signatures put all required parameters
+/// first and only then the defaulted ones:
+///
+/// - the safe case is `p0, …, q=m(), m='Ada'` — `m` follows `q` with its own
+///   default, so it is assigned before `q`'s default runs and the call is safe;
+/// - the rejecting case is `m, p0, …, q=m()` — `m` precedes `q`, so it is
+///   assigned after `q`'s default has already reached the global and recursed.
+fn default_signature(filler: usize, later: bool) -> String {
+    let required = |start: usize| (start..start + filler).map(|index| format!("p{index}"));
+    let parts: Vec<String> = if later {
+        required(0)
+            .chain(["q=m()".to_owned(), format!("{PUBLIC}='Ada'")])
+            .collect()
+    } else {
+        std::iter::once(PUBLIC.to_owned())
+            .chain(required(0))
+            .chain(["q=m()".to_owned()])
+            .collect()
+    };
     format!("stub({})", parts.join(", "))
 }
 
