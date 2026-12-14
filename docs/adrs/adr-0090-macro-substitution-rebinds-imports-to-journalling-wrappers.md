@@ -86,8 +86,10 @@ statements insufficient:
 
 ## Consequences
 
-- ADR-0070 needs an amendment in 7.3.3 for the macro spy statement; its
-  function overlay mechanism is unchanged.
+- ADR-0070 carries an amendment (2026-12-14) for the macro spy statement; its
+  function overlay mechanism is unchanged. Promoting the installer through
+  `TemplateOverlays`, including any user-facing macro overlay syntax, remains
+  roadmap item 7.3.3.
 - The UX journal-namespace question (UX §8.4 `mocks.<name>` versus §8.5
   `substitutes.<name>`) stays open for 7.3.1.
 - The test-only installer and its acceptance suites are promoted through

@@ -225,3 +225,26 @@ remain `TestDisposition::Refused` in the `SURFACE` inventory, so a test load
 never reaches `ReadingRoot`; this addendum describes the build path only.
 Giving test mode a sandbox-rooted workspace remains roadmap item 7.4.1, and the
 scope recorded for it is unchanged.
+
+## Amendment — 2026-12-14: macro substitution and spying
+
+The function overlay mechanism is unchanged. This records a refinement of the
+macro-spy statement above, accepted for the test-only spike recorded in
+[ADR-0090](adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md),
+so this decision and that record agree.
+
+ADR-0090 established that a manifest macro is substituted or spied by rebinding
+its prelude import record, in place, to a generated journalling wrapper, rather
+than by replacing a function name through `TemplateOverlays`. The difference is
+forced by MiniJinja's semantics: a macro body captures its free names when it
+is built, so a macro calling an earlier import holds the imported value
+in-state, and replacing the global would not reach it. Rebinding the import
+record is what preserves call blocks and duplicate-name behaviour.
+
+This supersedes only the expectation that a macro spy would reuse the function
+capture above. The capture (`OverlayCall::shadowed`) remains the mechanism for
+the replaceable functions, and the overlay name validation, registration order,
+and collision diagnostics are unchanged. The macro installer is `#[cfg(test)]`
+and has no production caller; promoting it through `TemplateOverlays` is
+roadmap item 7.3.3, which also owns any user-facing overlay syntax for macros.
+The original decision and its recorded rationale are preserved as history.

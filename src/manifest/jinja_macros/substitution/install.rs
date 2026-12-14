@@ -63,7 +63,13 @@ fn validate_doubles(
     }
     let mut seen = BTreeSet::new();
     for double in doubles {
-        if double.public_name == OBSERVER_GLOBAL {
+        // The prelude string is itself a global: a double bound to that name
+        // would have its callable replace it in `install_globals`, silently
+        // dropping every later import.
+        if matches!(
+            double.public_name.as_str(),
+            OBSERVER_GLOBAL | MACRO_IMPORTS_GLOBAL
+        ) {
             return Err(MacroDoubleError::ReservedName {
                 name: double.public_name.clone(),
                 kind: ReservedNameKind::ExistingGlobal,
@@ -132,6 +138,10 @@ pub(super) fn compile_stand_ins(
                 detail: format!("{error:#}"),
             }
         })?;
+        // Reject reserved or recursive references before the validating render
+        // below can execute them; installation shares the caller's observer, so
+        // a side effect would outlive the discarded candidate.
+        check_stand_in_source(&double.public_name, &stand_in.signature, &stand_in.body)?;
         let template = stand_in_template(index, &double.public_name);
         let source = format!(
             "{{% macro {} %}}{}{{% endmacro %}}",
@@ -150,7 +160,6 @@ pub(super) fn compile_stand_ins(
             name: double.public_name.clone(),
             detail: format!("{error:#}"),
         })?;
-        check_stand_in_source(&double.public_name, &stand_in.signature, &stand_in.body)?;
         let target = capture_target(
             env,
             MacroSite {

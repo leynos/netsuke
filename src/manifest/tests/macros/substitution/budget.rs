@@ -11,7 +11,7 @@ use anyhow::{Context as _, Result as AnyResult, ensure};
 use minijinja::ErrorKind;
 use minijinja::value::Value;
 use rstest::rstest;
-use test_support::fluent::normalize_fluent_isolates;
+use test_support::{EnLocalizer, en_localizer, fluent::normalize_fluent_isolates};
 
 use super::support::{RecordingObserver, install_ok, observer, substitute};
 use super::{Probe, counting_probe, definition, macro_document, prelude, strict_env};
@@ -82,9 +82,11 @@ impl FuelPath {
 /// One unit of fuel is exhausted on either path with the matching stage.
 #[rstest]
 fn fuel_exhaustion_is_typed_on_both_paths(
+    en_localizer: EnLocalizer,
     observer: RecordingObserver,
     counting_probe: Probe,
 ) -> AnyResult<()> {
+    let _en = en_localizer;
     let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
     let installed = install_ok(
         &definitions,
@@ -123,7 +125,8 @@ fn fuel_exhaustion_is_typed_on_both_paths(
 /// must record the probe before the loop exhausts the remaining fuel. Searching
 /// a small range keeps the test independent of the exact instruction cost.
 #[rstest]
-fn fuel_exhaustion_inside_the_stand_in_is_not_vacuous() -> AnyResult<()> {
+fn fuel_exhaustion_inside_the_stand_in_is_not_vacuous(en_localizer: EnLocalizer) -> AnyResult<()> {
+    let _en = en_localizer;
     let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
     let stand_in = "{% do probe('stand_in_greet') %}{% for _ in range(100000) %}{% endfor %}S";
     let mut evidence = None;
@@ -168,7 +171,10 @@ fn fuel_exhaustion_inside_the_stand_in_is_not_vacuous() -> AnyResult<()> {
 /// charges the same counter a production load would; the stand-in probes once
 /// and then loops, and the search proves the probe ran before exhaustion.
 #[rstest]
-fn fuel_exhaustion_inside_the_stand_in_on_the_expression_path() -> AnyResult<()> {
+fn fuel_exhaustion_inside_the_stand_in_on_the_expression_path(
+    en_localizer: EnLocalizer,
+) -> AnyResult<()> {
+    let _en = en_localizer;
     let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
     let stand_in = "{% do probe('stand_in_greet') %}{% for _ in range(100000) %}{% endfor %}S";
     let mut evidence = None;
@@ -229,9 +235,11 @@ fn fuel_exhaustion_inside_the_stand_in_on_the_expression_path() -> AnyResult<()>
 /// the global wrapper charges the same counter a production load would.
 #[rstest]
 fn output_caps_report_the_boundary_that_owns_them(
+    en_localizer: EnLocalizer,
     observer: RecordingObserver,
     counting_probe: Probe,
 ) -> AnyResult<()> {
+    let _en = en_localizer;
     let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
     let limits = ManifestBudgetLimits {
         rendered_value_bytes: 8,
@@ -281,9 +289,11 @@ fn output_caps_report_the_boundary_that_owns_them(
 /// Source accounting accepts the exact rewritten prelude plus template.
 #[rstest]
 fn source_bytes_accept_the_exact_rewritten_prelude(
+    en_localizer: EnLocalizer,
     observer: RecordingObserver,
     counting_probe: Probe,
 ) -> AnyResult<()> {
+    let _en = en_localizer;
     let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
     let installed = install_ok(
         &definitions,

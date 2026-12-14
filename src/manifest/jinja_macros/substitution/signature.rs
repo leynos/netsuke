@@ -121,6 +121,11 @@ impl<'a> Text<'a> {
             start = offset + 1;
         }
         parts.push(Text(inside.get(start..)?));
+        // MiniJinja accepts a trailing comma (`stub(m,)`), so a final empty
+        // slice is not an empty parameter; interior blanks still are.
+        if parts.last().is_some_and(|part| part.0.trim().is_empty()) {
+            parts.pop();
+        }
         parts.into_iter().map(Text::parameter).collect()
     }
 

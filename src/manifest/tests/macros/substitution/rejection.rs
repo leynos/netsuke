@@ -9,7 +9,9 @@ use rstest::rstest;
 
 use super::support::{RecordingObserver, install_error, prepare, spy, substitute};
 use super::{Probe, definition};
-use crate::manifest::jinja_macros::{DoubleInstallation, MacroDoubleError, install_macro_doubles};
+use crate::manifest::jinja_macros::{
+    DoubleInstallation, MacroDoubleError, install_macro_doubles, macro_imports_global_name,
+};
 
 /// The observer global name the installer reserves.
 const OBSERVER_GLOBAL: &str = "__netsuke_double_observe";
@@ -27,6 +29,8 @@ enum Rejection {
     GeneratedPrefixParameter,
     /// A substitute whose public name is the observer global, with no record.
     UnboundObserverName,
+    /// A substitute whose public name is the macro-prelude global.
+    UnboundPreludeName,
 }
 
 impl Rejection {
@@ -38,6 +42,7 @@ impl Rejection {
             Self::ExistingObserverGlobal => "existing observer global",
             Self::GeneratedPrefixParameter => "generated-prefix parameter",
             Self::UnboundObserverName => "unbound observer name",
+            Self::UnboundPreludeName => "unbound prelude name",
         }
     }
 
@@ -70,6 +75,12 @@ impl Rejection {
                 observer,
                 counting_probe,
             ),
+            Self::UnboundPreludeName => install_error(
+                &definitions,
+                &[substitute(macro_imports_global_name(), "stub()", "S")],
+                observer,
+                counting_probe,
+            ),
             Self::ExistingObserverGlobal => {
                 let (mut env, budget) = prepare(&definitions, counting_probe)?;
                 env.add_global(OBSERVER_GLOBAL, "taken");
@@ -94,7 +105,8 @@ impl Rejection {
             Self::MissingSpyTarget => matches!(error, MacroDoubleError::MissingSpyTarget { .. }),
             Self::ExistingObserverGlobal
             | Self::GeneratedPrefixParameter
-            | Self::UnboundObserverName => matches!(error, MacroDoubleError::ReservedName { .. }),
+            | Self::UnboundObserverName
+            | Self::UnboundPreludeName => matches!(error, MacroDoubleError::ReservedName { .. }),
         }
     }
 }
@@ -108,6 +120,7 @@ fn invalid_installations_are_rejected() -> AnyResult<()> {
         Rejection::ExistingObserverGlobal,
         Rejection::GeneratedPrefixParameter,
         Rejection::UnboundObserverName,
+        Rejection::UnboundPreludeName,
     ];
     for rejection in rejections {
         let observer = RecordingObserver::new();
@@ -132,6 +145,33 @@ fn invalid_installations_are_rejected() -> AnyResult<()> {
 #[case::leading_marker_plus("{%+ raw %}{{ '{% endraw %}{{ greet() }}")]
 fn stand_in_scanner_cannot_be_bypassed(#[case] body: &'static str) -> AnyResult<()> {
     reject_recursive_stand_in("stub()", body)
+}
+
+/// A rejected stand-in must not run its body during the validating render.
+///
+/// Installation shares the caller's observer, so a side effect recorded while
+/// validating a candidate that is then discarded would outlive the failure.
+#[rstest]
+fn a_rejected_stand_in_records_no_observation() -> AnyResult<()> {
+    let definitions = [definition("greet(name)", "Hello {{ name }}")];
+    let body = concat!(
+        "{% endmacro %}{% do __netsuke_double_observe('greet', [], false) %}",
+        "{% macro unused() %}"
+    );
+    let doubles = [substitute("greet", "stub()", body)];
+    let observer = RecordingObserver::new();
+    let counting_probe = Probe::default();
+    let error = install_error(&definitions, &doubles, &observer, &counting_probe)?;
+    ensure!(
+        matches!(error, MacroDoubleError::ReservedName { .. }),
+        "the reserved observer reference should be rejected, got {error}"
+    );
+    ensure!(
+        observer.observations().is_empty(),
+        "the discarded candidate must not record an observation, got {:?}",
+        observer.names()
+    );
+    Ok(())
 }
 
 /// A call to the public name hidden in a stand-in default is rejected.

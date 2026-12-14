@@ -159,6 +159,20 @@ fn a_stand_in_parameter_may_share_the_public_name() -> AnyResult<()> {
     })
 }
 
+/// A trailing comma declares the same single parameter as no comma does.
+#[rstest]
+#[case::without_comma("stub(greet)")]
+#[case::with_comma("stub(greet,)")]
+fn a_trailing_comma_is_an_equivalent_stand_in(#[case] signature: &'static str) -> AnyResult<()> {
+    check_substitute_render(SubstituteCase {
+        signature,
+        body: "{{ greet }}",
+        template: "{{ greet('Ada') }}",
+        expected: "Ada",
+        arguments: vec![Value::from("Ada")],
+    })
+}
+
 /// A default may reference a later parameter, which the engine assigns first.
 #[rstest]
 fn a_default_may_reference_a_later_parameter() -> AnyResult<()> {

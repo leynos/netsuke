@@ -46,7 +46,17 @@ use invocation::{make_macro_fn, validate_macro};
 mod typed_exhaustion_tests;
 
 /// Global name holding accumulated import statements for manifest macros.
-const MACRO_IMPORTS_GLOBAL: &str = "__netsuke_manifest_macro_imports";
+pub(crate) const MACRO_IMPORTS_GLOBAL: &str = "__netsuke_manifest_macro_imports";
+
+/// Return the prelude global name for tests that assert its spelling.
+///
+/// The constant is private to the `jinja_macros` module tree in ordinary
+/// builds; the substitution suites compare against the same literal through
+/// this accessor rather than duplicating it.
+#[cfg(test)]
+pub(crate) const fn macro_imports_global_name() -> &'static str {
+    MACRO_IMPORTS_GLOBAL
+}
 
 /// Borrow the budget and refusal policy one `when` evaluation runs under.
 ///
