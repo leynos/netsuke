@@ -77,8 +77,7 @@ fn production_defaults_refuse_an_edge_overflow() {
     assert!(
         matches!(
             CommandGraphView::try_from_build_graph(&graph),
-            Err(GraphViewError::TooManyEdges { limit, .. })
-                if limit == DEFAULT_MAX_PROJECTED_EDGES
+            Err(GraphViewError::TooManyEdges { limit, .. }) if limit == 100_000
         ),
         "the default limits must refuse an edge overflow"
     );

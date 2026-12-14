@@ -11,10 +11,10 @@ use std::sync::Once;
 use metrics::{counter, describe_counter};
 
 /// Metric counting completed `graph` invocations by fixed outcome.
-const GRAPH_RENDERS_TOTAL: &str = "netsuke_runner_graph_renders_total";
+pub const GRAPH_RENDERS_TOTAL: &str = "netsuke_runner_graph_renders_total";
 
 /// Metric counting graph refusals by fixed reason.
-const GRAPH_REFUSALS_TOTAL: &str = "netsuke_runner_graph_refusals_total";
+pub const GRAPH_REFUSALS_TOTAL: &str = "netsuke_runner_graph_refusals_total";
 
 /// Register the graph metric descriptions once per process.
 fn describe_metrics() {

@@ -326,7 +326,10 @@ proptest! {
         let first = size.bytes();
         prop_assert!(first == left.saturating_mul(right));
         size.charge_product(usize::MAX, extra);
-        prop_assert_eq!(size.bytes(), usize::MAX);
+        prop_assert_eq!(
+            size.bytes(),
+            first.saturating_add(usize::MAX.saturating_mul(extra))
+        );
         let refused = matches!(
             size.check(ProjectionLimits {
                 edges: usize::MAX,

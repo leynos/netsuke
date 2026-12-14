@@ -88,7 +88,10 @@ impl<'a> CommandGraphView<'a> {
 
     /// Materialize the borrowed projection after its size has been admitted.
     fn project(graph: &'a BuildGraph) -> Self {
-        let mut builder = ProjectionBuilder::default();
+        let mut builder = ProjectionBuilder {
+            spellings: preferred_spellings(graph),
+            ..ProjectionBuilder::default()
+        };
         for edge in graph.edges() {
             builder.register_edge(graph, edge);
         }
@@ -118,7 +121,8 @@ struct ProjectionBuilder<'a> {
     nodes: BTreeMap<&'a Utf8Path, CommandNode<'a>>,
     /// Edges keyed by their endpoints and class.
     edges: BTreeSet<CommandEdge<'a>>,
-    /// One representative spelling per component-normalized path.
+    /// Preferred spelling per component-normalized path, chosen without
+    /// reference to declaration order.
     spellings: HashMap<PathKey, &'a Utf8Path>,
 }
 
@@ -193,13 +197,62 @@ impl<'a> ProjectionBuilder<'a> {
         }
     }
 
-    /// Return the representative spelling for `path`, recording the first seen.
+    /// Return the preferred representative spelling for `path`.
     fn claim_spelling(&mut self, path: &'a Utf8Path) -> &'a Utf8Path {
-        let key: PathKey = path.components().map(|c| c.as_str().to_owned()).collect();
-        self.spellings.entry(key).or_insert(path)
+        self.spellings.entry(path_key(path)).or_insert(path)
     }
 }
 
 /// Component-normalized key: each path is compared by its sequence of
 /// components, so `a/./b` and `a/b` collapse to one logical path.
 type PathKey = Vec<String>;
+
+/// Return the component-normalized key for `path`.
+fn path_key(path: &Utf8Path) -> PathKey {
+    path.components().map(|c| c.as_str().to_owned()).collect()
+}
+
+/// Choose one representative spelling for every component-equal path.
+///
+/// The choice is independent of declaration order: the spelling with the
+/// fewest components wins (a normalized path over one carrying `.`), and ties
+/// break on the lexicographically smallest string. Choosing by first
+/// appearance would make DOT identifiers depend on which edge the manifest
+/// declared first.
+fn preferred_spellings(graph: &BuildGraph) -> HashMap<PathKey, &Utf8Path> {
+    let mut preferred: HashMap<PathKey, &Utf8Path> = HashMap::new();
+    let candidates = graph.edges().flat_map(|edge| {
+        all_outputs(edge)
+            .map(Utf8PathBuf::as_path)
+            .chain(dependency_paths(edge).map(Utf8PathBuf::as_path))
+    });
+    for path in candidates {
+        let key = path_key(path);
+        preferred
+            .entry(key)
+            .and_modify(|current| {
+                if is_better_spelling(path, current) {
+                    *current = path;
+                }
+            })
+            .or_insert(path);
+    }
+    preferred
+}
+
+/// Report whether `candidate` is a better representative than `current`.
+///
+/// Counts the segments as written, not the normalized components, because
+/// [`Utf8Path::components`] drops interior `.` segments and would make a
+/// decorated spelling tie with its normalized form.
+fn is_better_spelling(candidate: &Utf8Path, current: &Utf8Path) -> bool {
+    (raw_segments(candidate), candidate.as_str()) < (raw_segments(current), current.as_str())
+}
+
+/// Count the `/`-separated segments of `path` as written.
+fn raw_segments(path: &Utf8Path) -> usize {
+    path.as_str()
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .count()
+}

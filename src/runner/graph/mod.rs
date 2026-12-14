@@ -8,7 +8,8 @@
 //! `-C/--directory` resolution for relative `--output` paths.
 
 pub(super) mod generation;
-mod telemetry;
+pub(crate) mod telemetry;
+pub use telemetry::{GRAPH_REFUSALS_TOTAL, GRAPH_RENDERS_TOTAL};
 
 use anyhow::{Context, Result};
 use std::path::Path;

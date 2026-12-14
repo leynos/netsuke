@@ -116,47 +116,87 @@ fn owned_and_borrowed_projections_render_identically_for_an_empty_graph() -> Res
     assert_projection_equivalence(&BuildGraph::default())
 }
 
-#[test]
-fn component_equal_spellings_share_one_node_and_edge_endpoint() {
+/// Build a graph where one edge declares `out/./gen.h` and the next consumes
+/// `out/gen.h`, so the producer and consumer disagree on the spelling.
+fn differing_spelling_graph(producer_first: bool) -> BuildGraph {
     let mut graph = BuildGraph::default();
     graph.actions.insert("gen".into(), make_action(None));
     graph.actions.insert("use".into(), make_action(None));
-    add_edge(
-        &mut graph,
-        EdgeFixture {
-            action_id: "gen",
-            explicit_outputs: &["out/./gen.h"],
-            ..EdgeFixture::default()
-        },
-    );
+    let (gen_output, use_input) = if producer_first {
+        ("out/./gen.h", "out/gen.h")
+    } else {
+        ("out/gen.h", "out/./gen.h")
+    };
+    if producer_first {
+        add_edge(
+            &mut graph,
+            EdgeFixture {
+                action_id: "gen",
+                explicit_outputs: &[gen_output],
+                ..EdgeFixture::default()
+            },
+        );
+    }
     add_edge(
         &mut graph,
         EdgeFixture {
             action_id: "use",
-            inputs: &["out/gen.h"],
+            inputs: &[use_input],
             explicit_outputs: &["out/app"],
             ..EdgeFixture::default()
         },
     );
-    let view = CommandGraphView::try_from_build_graph(&graph)
-        .expect("the fixture graph must fit the projection ceilings");
-    let spellings: std::collections::BTreeSet<&str> = view
-        .nodes
-        .iter()
-        .filter(|node| node.path.as_str().replace("/./", "/") == "out/gen.h")
-        .map(|node| node.path.as_str())
-        .collect();
-    assert_eq!(
-        spellings.len(),
-        1,
-        "one logical path must render as a single node: {spellings:?}"
-    );
-    for edge in &view.edges {
-        assert_eq!(
-            edge.to.as_str().replace("/./", "/"),
-            edge.to.as_str(),
-            "an edge endpoint must use the representative spelling: {}",
-            edge.to
+    if !producer_first {
+        add_edge(
+            &mut graph,
+            EdgeFixture {
+                action_id: "gen",
+                explicit_outputs: &[gen_output],
+                ..EdgeFixture::default()
+            },
         );
     }
+    graph
+}
+
+/// Assert one spelling for the shared path in nodes and edge endpoints, and
+/// that the DOT output names that path exactly once.
+fn assert_single_spelling(graph: &BuildGraph) -> Result<()> {
+    let view = CommandGraphView::try_from_build_graph(graph)
+        .expect("the fixture graph must fit the projection ceilings");
+    let representative = "out/gen.h";
+    let node_matches = view
+        .nodes
+        .iter()
+        .filter(|node| node.path.as_str().replace("/./", "/") == representative)
+        .count();
+    ensure!(
+        node_matches == 1,
+        "the shared path must register as a single node, found {node_matches}"
+    );
+    for edge in &view.edges {
+        for endpoint in [edge.from, edge.to] {
+            ensure!(
+                !endpoint.as_str().contains("/./"),
+                "an edge endpoint must use the representative spelling: {endpoint}"
+            );
+        }
+    }
+    let dot = dot_of(&view)?;
+    let emitted = dot.matches(&format!("\"{representative}\"")).count();
+    ensure!(
+        emitted >= 2,
+        "the DOT output must reference the one identifier for the node and its edges: {dot}"
+    );
+    ensure!(
+        !dot.contains("out/./gen.h"),
+        "the DOT output must not emit the non-representative spelling: {dot}"
+    );
+    Ok(())
+}
+
+#[test]
+fn component_equal_spellings_share_one_identifier_in_both_declaration_orders() -> Result<()> {
+    assert_single_spelling(&differing_spelling_graph(true))?;
+    assert_single_spelling(&differing_spelling_graph(false))
 }

@@ -69,6 +69,7 @@ mod recipe_shell;
 pub use build_targets::BuildTargets;
 #[cfg(feature = "lint")]
 pub use check::telemetry::{CHECK_DURATION, CHECK_TOTAL};
+pub use graph::{GRAPH_REFUSALS_TOTAL, GRAPH_RENDERS_TOTAL};
 pub use ninja::{NinjaContent, run_ninja, run_ninja_tool};
 pub use process::{
     CommandEnv, FORWARD_FAILURE_LABELS, FORWARD_FAILURES_TOTAL, MAX_RETAINED_DYNDEP_FILES,
