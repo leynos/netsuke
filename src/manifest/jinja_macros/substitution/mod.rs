@@ -21,6 +21,14 @@ mod scan;
 mod signature;
 mod wrapper;
 
+/// The stand-in source scanner, re-exported so the parent `jinja_macros`
+/// module can surface it to the A9 property suite.
+#[cfg(test)]
+pub(crate) use scan::check_stand_in_source;
+/// The signature splitter's name accessor, re-exported for the A9 suite.
+#[cfg(test)]
+pub(crate) use signature::parameter_names;
+
 pub(crate) use controls::{install_bare_stand_in, install_globals_only, install_self_calling_loop};
 pub(crate) use install::install_macro_doubles;
 pub(crate) use kernel::{ImportRecord, rebind, rebuild_records, render_prelude};

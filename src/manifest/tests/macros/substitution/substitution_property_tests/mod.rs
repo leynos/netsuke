@@ -5,6 +5,7 @@
 //! misnamed module would be skipped without failing anything.
 
 pub(crate) mod equivalence;
+pub(crate) mod scanner;
 
 use std::collections::BTreeMap;
 

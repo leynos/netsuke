@@ -810,6 +810,19 @@ Entries are by the planning agent unless stated otherwise.
   Effect: implementation starts at EP-M1; `Status` is `APPROVED` until the
   first milestone commit, and `COMPLETE` is claimed only when A1 to A11 are
   discharged and EP-M5 has landed.
+- D24 (2026-12-14). Decision: add an A9 property suite for the stand-in scanner
+  and signature splitter, `substitution_property_tests/scanner.rs`, closing the
+  formal review's `Testing (Property / Proof)` pre-merge warning. The suite
+  covers four invariants the example tests only sampled: a live public-name
+  call is rejected however much inert text surrounds it; a name confined to a
+  string, comment, or raw block is accepted; declared parameters round-trip in
+  order and a trailing comma adds none; and a default is rejected exactly when
+  no later parameter assigns the public name, matching engine assignment order.
+  The module name ends in `property_tests`, so `make proptest` selects it. The
+  scanner and splitter entry points (`check_stand_in_source`, `parameters`) are
+  re-exported from `substitution` under `#[cfg(test)]` because they are private
+  to that module. No proptest regressions were committed: no genuine property
+  failure occurred, and D9's fault-run regressions remain deleted.
 
 ## Outcomes & retrospective
 

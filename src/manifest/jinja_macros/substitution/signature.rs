@@ -169,6 +169,16 @@ pub(super) fn parameters(signature: &str) -> Option<Vec<Parameter<'_>>> {
     Text(signature).parameters()
 }
 
+/// Return just the declared parameter names, for the A9 property suite.
+///
+/// The suite compares names against a generated model, so it needs no default
+/// expressions; returning `&str` also keeps the private [`Parameter`] type out
+/// of a crate-visible signature.
+#[cfg(test)]
+pub(crate) fn parameter_names(signature: &str) -> Option<Vec<&str>> {
+    parameters(signature).map(|parsed| parsed.into_iter().map(|parameter| parameter.name).collect())
+}
+
 /// Return whether the signature defaults or body reference `public_name`.
 ///
 /// Parameters are assigned from last to first, and a default is evaluated

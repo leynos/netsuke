@@ -28,9 +28,9 @@ use query_classification::classify_query_evaluation;
 #[cfg(test)]
 pub(crate) use substitution::{
     CallerStyle, CapturedMacro, DoubleInstallation, DoubleMode, ImportRecord, MacroDouble,
-    MacroDoubleError, MacroObservation, MacroObserver, install_bare_stand_in, install_globals_only,
-    install_macro_doubles, install_self_calling_loop, rebind, rebuild_records, render_prelude,
-    wrapper_source,
+    MacroDoubleError, MacroObservation, MacroObserver, ReservedNameKind, check_stand_in_source,
+    install_bare_stand_in, install_globals_only, install_macro_doubles, install_self_calling_loop,
+    parameter_names, rebind, rebuild_records, render_prelude, wrapper_source,
 };
 pub(crate) mod telemetry;
 
