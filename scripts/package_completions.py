@@ -110,18 +110,34 @@ def _publish_pair(
     """Rename the archive and its sidecar into place as one recoverable pair.
 
     The published files are small, so their previous bytes are held in memory
-    and restored if either rename fails. That keeps a failed publication from
-    leaving the new archive beside the old digest.
+    and restored if either rename fails. Only a file whose rename actually
+    succeeded is restored, so a failure on the first rename leaves both
+    published files untouched. A rollback that itself fails is recorded as a
+    note on the publication error rather than replacing it, so the caller sees
+    why publication failed and that the pair may need attention.
     """
     previous_archive = _snapshot(archive)
     previous_sidecar = _snapshot(sidecar)
+    published: list[tuple[Path, bytes | None]] = []
     try:
         scratch_archive.replace(archive)
+        published.append((archive, previous_archive))
         scratch_sidecar.replace(sidecar)
-    except BaseException:
-        _restore(archive, previous_archive)
-        _restore(sidecar, previous_sidecar)
+        published.append((sidecar, previous_sidecar))
+    except BaseException as error:
+        _roll_back(published, error)
         raise
+
+
+def _roll_back(
+    published: list[tuple[Path, bytes | None]], error: BaseException
+) -> None:
+    """Restore each renamed file, noting rather than masking a rollback failure."""
+    for path, previous in reversed(published):
+        try:
+            _restore(path, previous)
+        except OSError as rollback_error:
+            error.add_note(f"rollback of {path.name} failed: {rollback_error}")
 
 
 def _snapshot(path: Path) -> bytes | None:
@@ -130,11 +146,21 @@ def _snapshot(path: Path) -> bytes | None:
 
 
 def _restore(path: Path, content: bytes | None) -> None:
-    """Return a published file to its prior bytes, removing it if it was new."""
+    """Return a published file to its prior bytes, removing it if it was new.
+
+    Restoring through a renamed scratch sibling keeps the published file whole:
+    writing its bytes in place would truncate it first, so a failure part-way
+    through would leave a partial file beside a stale digest.
+    """
     if content is None:
         path.unlink(missing_ok=True)
-    else:
-        path.write_bytes(content)
+        return
+    scratch = _scratch_sibling(path)
+    try:
+        scratch.write_bytes(content)
+        scratch.replace(path)
+    finally:
+        scratch.unlink(missing_ok=True)
 
 
 def _staged_source(directory: Path, name: str) -> Path:

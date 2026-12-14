@@ -185,5 +185,29 @@ fn assert_windows_help_examples() -> Result<()> {
     Document::read(Path::new(".github/release-staging.toml"))?.ensure_all(&[RequiredProse {
         expectation: "Windows release should stage the help consumed by Get-Help",
         fragments: &["Netsuke-help.xml", "about_Netsuke.help.txt"],
-    }])
+    }])?;
+    assert_migration_help_example_matches_the_users_guide()
+}
+
+/// Verify the migration guide's help import matches the users' guide verbatim.
+///
+/// The migration guide teaches the same MSI import the users' guide documents.
+/// Comparing the two published bodies means a drift in either the example or
+/// the guide it mirrors fails, rather than the migration copy going stale
+/// unnoticed because the guide is loaded only for its marked fences.
+fn assert_migration_help_example_matches_the_users_guide() -> Result<()> {
+    let migration = documented_example("migration-windows-help-install")?;
+    let users_guide = documented_example("guide-windows-help-install")?;
+    ensure!(
+        migration.body == users_guide.body,
+        "the migration guide's help import drifted from the users' guide:\n\
+         migration: {:?}\nusers' guide: {:?}",
+        migration.body,
+        users_guide.body,
+    );
+    ensure!(
+        migration.language == users_guide.language,
+        "the migration example must use the same fence language as the guide it mirrors",
+    );
+    Ok(())
 }

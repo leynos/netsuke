@@ -16,6 +16,7 @@ both modules inside the repository's 400-line file limit.
 Run via ``make test-workflow-contracts``.
 """
 
+import itertools
 import runpy
 import typing as typ
 from pathlib import Path
@@ -27,6 +28,7 @@ MODULE = runpy.run_path(str(REPO_ROOT / "scripts/package_completions.py"))
 COMPLETIONS: typ.Final = MODULE["COMPLETIONS"]
 SIDECAR_FAILURE = "simulated sidecar rename failure"
 ARCHIVE_FAILURE = "simulated archive rename failure"
+ROLLBACK_FAILURE = "simulated rollback failure"
 
 
 def _write_staged(directory: Path, binary: str, marker: bytes) -> None:
@@ -120,3 +122,97 @@ def test_failed_archive_rename_leaves_the_previous_pair(
     assert not _scratch_leftovers(tmp_path), (
         "A failed publication must remove its scratch siblings"
     )
+
+
+def test_rollback_failure_does_not_mask_the_publication_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fail publication and then the rollback, and keep the publication error.
+
+    A rollback that fails must be reported as a note on the original failure,
+    not replace it, so the caller learns why publication failed rather than only
+    that recovery failed. This test does not assert the archive is restored: the
+    point is the failure it is forced through, and the successful-restore path
+    is covered by ``test_publication_failure_restores_the_previous_pair``.
+    """
+    assemble = MODULE["package_completions"]
+    archive = tmp_path / "netsuke-target.tar.gz"
+    binary = tmp_path / "netsuke"
+    _write_staged(tmp_path, binary.name, b"first")
+    assemble(archive, binary)
+    _write_staged(tmp_path, binary.name, b"second")
+
+    calls = itertools.count(1)
+    rename = Path.replace
+
+    def fail_selected_renames(self: Path, target: Path) -> Path:
+        """Succeed the archive publish, fail the sidecar publish and archive restore.
+
+        Call order is the archive rename, the sidecar rename, then the archive
+        restore. Failing calls two and three forces both the publication fault
+        and a rollback fault, which is the masking case under test.
+
+        Returns
+        -------
+        Path
+            The destination, for the renames that are allowed to succeed.
+
+        Raises
+        ------
+        OSError
+            On the sidecar publish and the archive restore.
+        """
+        call = next(calls)
+        if call in {2, 3}:
+            raise OSError(SIDECAR_FAILURE if call == 2 else ROLLBACK_FAILURE)
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "replace", fail_selected_renames)
+    with pytest.raises(OSError, match=SIDECAR_FAILURE) as raised:
+        assemble(archive, binary)
+    monkeypatch.undo()
+
+    notes = getattr(raised.value, "__notes__", [])
+    assert any(ROLLBACK_FAILURE in note for note in notes), (
+        f"the rollback failure must be recorded as a note, got {notes!r}"
+    )
+
+
+def test_first_rename_failure_leaves_the_pair_unrestored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fail the first rename and prove no rollback rewrites either file."""
+    assemble = MODULE["package_completions"]
+    archive = tmp_path / "netsuke-target.tar.gz"
+    binary = tmp_path / "netsuke"
+    _write_staged(tmp_path, binary.name, b"first")
+    assemble(archive, binary)
+    previous_archive = archive.read_bytes()
+    previous_sidecar = archive.with_suffix(".gz.sha256").read_bytes()
+    _write_staged(tmp_path, binary.name, b"second")
+
+    writes: list[str] = []
+    real_write_bytes = Path.write_bytes
+
+    def fail_archive_rename(self: Path, target: Path) -> Path:
+        """Refuse the first rename so nothing is published."""
+        raise OSError(ARCHIVE_FAILURE)
+
+    def record_scratch_write(self: Path, data: bytes) -> int:
+        """Record any write the rollback must not perform."""
+        writes.append(self.name)
+        return real_write_bytes(self, data)
+
+    monkeypatch.setattr(Path, "replace", fail_archive_rename)
+    monkeypatch.setattr(Path, "write_bytes", record_scratch_write)
+    with pytest.raises(OSError, match=ARCHIVE_FAILURE):
+        assemble(archive, binary)
+    monkeypatch.undo()
+
+    assert archive.read_bytes() == previous_archive, (
+        "A failed first rename must leave the archive untouched"
+    )
+    assert archive.with_suffix(".gz.sha256").read_bytes() == previous_sidecar, (
+        "A failed first rename must leave the checksum untouched"
+    )
+    assert not writes, f"A failed first rename must not rewrite any file: {writes!r}"

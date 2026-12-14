@@ -274,6 +274,8 @@ Import-Module (Join-Path $moduleDirectory 'Netsuke.psd1') -Force
 After, the MSI installs the module and its help, so only the installed manifest
 needs importing:
 
+<!-- tested-example: migration-windows-help-install -->
+
 ```powershell
 $programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $env:ORTHOHELP_BIN_DIR = Join-Path $programFiles 'netsuke'
