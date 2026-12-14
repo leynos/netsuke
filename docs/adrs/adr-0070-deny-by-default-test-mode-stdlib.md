@@ -6,6 +6,9 @@ Accepted on 2026-11-01. The `netsuke test` manifest loader grants a
 deny-by-default stdlib surface, and template overlays replace withheld
 functions by name.
 
+Amended by ADR-0090 (2026-12-14) for the macro-spy statement; the function
+overlay mechanism is unchanged.
+
 ## Date
 
 2026-11-01
