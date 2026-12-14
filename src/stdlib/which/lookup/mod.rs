@@ -217,14 +217,30 @@ fn candidates_for_dir(env: &EnvSnapshot, dir: &Utf8Path, command: &str) -> Vec<U
 /// Returns a resolver error when metadata cannot be read for a reason other
 /// than the path not existing.
 pub(super) fn is_executable(path: &Utf8Path) -> Result<bool, ResolveError> {
-    match fs::metadata(path.as_std_path()) {
-        Ok(metadata) => Ok(is_executable_metadata(&metadata)),
+    match probe_executable(path) {
+        Ok(found) => Ok(found),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(source) => Err(ResolveError::IsExecutable {
             path: path.to_owned(),
             source,
         }),
     }
+}
+
+/// Check whether `path` names an executable file, keeping every I/O error.
+///
+/// Unlike [`is_executable`], absence is an error here. `which` reduces absence
+/// to `false`, while trusted shell inspection must distinguish an absent
+/// candidate from one it may not reach, so the probe keeps the error and each
+/// caller classifies it.
+///
+/// # Errors
+///
+/// Returns the metadata error unchanged, including `NotFound` and
+/// `NotADirectory`.
+pub(crate) fn probe_executable(path: &Utf8Path) -> io::Result<bool> {
+    let metadata = fs::metadata(path.as_std_path())?;
+    Ok(is_executable_metadata(&metadata))
 }
 
 /// Whether metadata describes an executable file on Unix.
@@ -294,5 +310,7 @@ pub(super) fn canonicalize(paths: Vec<Utf8PathBuf>) -> Result<Vec<Utf8PathBuf>, 
     Ok(resolved)
 }
 
+#[cfg(test)]
+mod probe_tests;
 #[cfg(test)]
 mod tests;

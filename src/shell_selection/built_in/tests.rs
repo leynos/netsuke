@@ -105,7 +105,7 @@ fn current_host_agrees_with_legacy_recipe_default() {
 #[case(BuiltInShell::Sh, BuiltInExecutable::AbsolutePath("/bin/sh"), &["-c"])]
 #[case(BuiltInShell::Bash, BuiltInExecutable::BareName("bash"), &["--noprofile", "--norc", "-c"])]
 #[case(BuiltInShell::Pwsh, BuiltInExecutable::BareName("pwsh"), &["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])]
-#[case(BuiltInShell::PowerShell, BuiltInExecutable::BareName("powershell.exe"), &["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])]
+#[case(BuiltInShell::PowerShell, BuiltInExecutable::TrustedSystemLocation, &["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])]
 fn fixed_invocations(
     #[case] shell: BuiltInShell,
     #[case] executable: BuiltInExecutable,
@@ -128,6 +128,13 @@ fn invocation_shapes_are_well_formed() {
         match shell.executable() {
             BuiltInExecutable::AbsolutePath(path) => assert!(path.starts_with('/')),
             BuiltInExecutable::BareName(name) => assert!(!name.contains(['/', '\\'])),
+            BuiltInExecutable::TrustedSystemLocation => {
+                assert_eq!(
+                    shell,
+                    BuiltInShell::PowerShell,
+                    "only Windows PowerShell uses the trusted location"
+                );
+            }
         }
     }
 }
@@ -144,6 +151,9 @@ fn built_in_registry_table() {
         let (kind, executable) = match shell.executable() {
             BuiltInExecutable::AbsolutePath(path) => ("absolute-path", path),
             BuiltInExecutable::BareName(name) => ("bare-name", name),
+            BuiltInExecutable::TrustedSystemLocation => {
+                ("trusted-location", "windows-powershell-v1.0")
+            }
         };
         writeln!(
             rendered,
