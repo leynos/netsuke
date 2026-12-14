@@ -203,7 +203,15 @@ provides and reuses its diagnostic and environment shapes.
 - [RFC 0007: Netsukefile testing framework](../rfcs/rfc-0007-netsukefile-testing-framework.md)
 - [Roadmap items 7.1.2 and 7.4.1](../roadmap.md#71-seams-and-loader-options)
 
-## Addendum — 2026-11-16: build-path reads are confined to the workspace
+## Amendments
+
+This accepted decision has two later records. The first confines build-path
+reads to the workspace without changing the deny-by-default test-mode decision;
+the second refines the macro-spy statement. The original decision and its
+rationale above are preserved as history, and neither record changes the
+function overlay mechanism.
+
+### Amendment 1: build-path reads are confined to the workspace (2026-11-16)
 
 The decision above is unchanged. This records a build-path boundary that landed
 after this ADR was accepted, so the inventory's build-path dispositions are not
@@ -225,11 +233,11 @@ is not claimed here.
 
 The deny-by-default test-mode decision is unaffected. All four reading filters
 remain `TestDisposition::Refused` in the `SURFACE` inventory, so a test load
-never reaches `ReadingRoot`; this addendum describes the build path only.
+never reaches `ReadingRoot`; this amendment describes the build path only.
 Giving test mode a sandbox-rooted workspace remains roadmap item 7.4.1, and the
 scope recorded for it is unchanged.
 
-## Amendment — 2026-12-14: macro substitution and spying
+### Amendment 2: macro substitution and spying (2026-12-14)
 
 The function overlay mechanism is unchanged. This records a refinement of the
 macro-spy statement above, accepted for the test-only spike recorded in
