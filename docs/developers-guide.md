@@ -3067,7 +3067,7 @@ Table: CI lane runner shapes and concurrency settings.
 | `ci.yml` `python-contracts`           | `ubuntu-latest`                   | pytest `-n auto`; no Cargo or nextest worker variables                                    |
 | `ci.yml` `release-admission`          | `ubuntu-latest`                   | pytest `-n auto`; no Cargo or nextest worker variables                                    |
 | `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                            |
-| `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                                      |
+| `ci.yml` `kani-smoke`                 | `ubuntu-latest`                   | `NEXTEST_TEST_JOBS=-j 4`; no Cargo worker variables                                       |
 | `netsukefile-test.yml` `netsukefile`  | `ubuntu-22.04`                    | `BUILD_JOBS=-j 4`                                                                         |
 | `release.yml` `build-linux`           | `ubuntu-24.04`                    | caller-selected packaging runner, hosted for the dry run and the real release; no sccache |
 | `ci-windows.yml` `lint-windows`       | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4`          |
@@ -3075,14 +3075,14 @@ Table: CI lane runner shapes and concurrency settings.
 
 #### The fork arm on the pull-request lanes
 
-A pull request from a fork cannot obtain a Ubicloud runner, so the two lanes
-that serve pull requests on Ubicloud, `build-test` and `kani-smoke`, name their
-runner through an expression rather than a label. A pull request Dependabot
-opened takes the same hosted arm: hosted minutes cost nothing on a public
-repository, and Dependabot opens many pull requests, which therefore build
-cold. The expression tests the pull request's author, not `github.actor`,
-because the actor is whoever triggered the run, so a person pushing to a
-Dependabot branch would flip the runner:
+A pull request from a fork cannot obtain a Ubicloud runner, so the one lane
+that serves pull requests on Ubicloud, `build-test`, names its runner through
+an expression rather than a label. A pull request Dependabot opened takes the
+same hosted arm: hosted minutes cost nothing on a public repository, and
+Dependabot opens many pull requests, which therefore build cold. The expression
+tests the pull request's author, not `github.actor`, because the actor is
+whoever triggered the run, so a person pushing to a Dependabot branch would
+flip the runner:
 
 ```yaml
 runs-on: >-
@@ -3095,9 +3095,9 @@ Without the arm the lane never starts on a fork's pull request, and the branch
 ruleset waits on a required check that will not report. It presents as a pull
 request stuck on a pending check rather than as a placement fault.
 
-Two of those lanes also serve `push`. No second condition is needed: on a push
-the pull-request properties are empty strings (falsy), so the expression takes
-the Ubicloud arm.
+`build-test` also serves `push`. No second condition is needed: on a push the
+pull-request properties are empty strings (falsy), so the expression takes the
+Ubicloud arm.
 
 The `default-features` lane is not a required check and nothing needs it, so it
 runs on `ubuntu-latest` outright and has no arm to pin.
@@ -3106,19 +3106,19 @@ runs on `ubuntu-latest` outright and has no arm to pin.
 event, by the repository owner's decision, so they carry no expression. Neither
 writes a cache, so nothing a pull request restores depends on the pool.
 `build-test` and `mutation-selection` stay on Ubicloud for a push, because each
-compiles Rust and so writes the sccache that pull requests restore;
-`kani-smoke` stays because, with sccache off, the push publishes the Kani
-generation that pull requests restore.
+compiles Rust and so writes the sccache that pull requests restore.
+`kani-smoke` runs hosted for every event and publishes the Kani generation from
+a hosted push; its payload key carries the runner environment.
 
 The fork arm is pinned per lane rather than shared, and `FORK_FALLBACK_RUNNERS`
 in `tests/workflow_contracts/fork_fallback.py` records which label each takes.
-`build-test` and `kani-smoke` fall back to `ubuntu-latest`. `netsukefile` has
-no fork arm: it runs on the hosted `ubuntu-22.04` label for every event,
-because that lane exists for Ubuntu 22.04's older glibc and keeps
-`NETSUKE_RUNNER_IMAGE: ubuntu2204`. Sending it to `ubuntu-latest` would run on
-a newer image, so the one regression the lane exists to catch would pass the
-required check and appear only after merge; `REQUIRED_RUNNER_ASSIGNMENTS` pins
-the label.
+`build-test` falls back to `ubuntu-latest`. `kani-smoke` has no fork arm: it
+runs on `ubuntu-latest` for every event. `netsukefile` has no fork arm: it runs
+on the hosted `ubuntu-22.04` label for every event, because that lane exists
+for Ubuntu 22.04's older glibc and keeps `NETSUKE_RUNNER_IMAGE: ubuntu2204`.
+Sending it to `ubuntu-latest` would run on a newer image, so the one regression
+the lane exists to catch would pass the required check and appear only after
+merge; `REQUIRED_RUNNER_ASSIGNMENTS` pins the label.
 
 The compiler cache follows the same arm without a guard of its own.
 `setup-rust` selects sccache's backend from the runner the job landed on, so a
@@ -3199,11 +3199,11 @@ of 16 GB. Discarding the instrumented tree before any cache save returns
 roughly 13 GB.
 
 The other Linux lanes stay on two vCPUs, because none of them runs the
-instrumented build: `kani-smoke`, whose payloads are prebuilt and which
-declares no worker variables at all; `netsukefile`, on the hosted
-`ubuntu-22.04` label with `BUILD_JOBS: -j 4`, deliberately pinned to the older
-image so the lane exercises the glibc it exists to test; and Linux release
-packaging, whose runner the caller selects.
+instrumented build: `kani-smoke`, whose payloads are prebuilt and which bounds
+only its nextest processes (`-j 4`, a hosted runner's four vCPUs);
+`netsukefile`, on the hosted `ubuntu-22.04` label with `BUILD_JOBS: -j 4`,
+deliberately pinned to the older image so the lane exercises the glibc it
+exists to test; and Linux release packaging, whose runner the caller selects.
 
 The Windows lane declares `WINDOWS_LANE_VCPUS` for the four vCPUs a
 GitHub-hosted `windows-latest` runner supplies, and bounds compilation and test
@@ -6195,7 +6195,7 @@ Table: runner placement for every repository-owned job.
 | `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404` | Linux merge gate, escalated on evidence                      |
 | `ci.yml` `python-contracts`                  | `ubicloud-standard-4-ubuntu-2404` | Pure Python suites, no compile                               |
 | `ci.yml` `release-admission`                 | `ubicloud-standard-4-ubuntu-2404` | Pure Python suites, no compile                               |
-| `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404` | Linux merge gate                                             |
+| `ci.yml` `kani-smoke`                        | `ubuntu-latest`                   | Linux merge gate, hosted                                     |
 | `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404` | Same instrumented workload as the gate                       |
 | `netsukefile-test.yml` `netsukefile`         | `ubuntu-22.04`                    | Deliberate Ubuntu 22.04 compatibility, hosted                |
 | `release.yml` `build-linux`                  | `ubuntu-24.04`                    | Linux packaging, hosted for the dry run and the real release |

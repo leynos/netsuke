@@ -63,10 +63,7 @@ GITHUB_HOSTED_LABELS: typ.Final[tuple[str, ...]] = (
     CALLER_SELECTED_RUNNER,
 )
 
-UBICLOUD_LABELS = (
-    UBICLOUD_DEFAULT_LABEL,
-    UBICLOUD_LARGE_LABEL,
-)
+UBICLOUD_LABELS = (UBICLOUD_LARGE_LABEL,)
 
 #: vCPU count of every runner shape the repository selects. Worker bounds are
 #: derived from these numbers, never chosen independently.
@@ -74,6 +71,7 @@ LANE_VCPUS = {
     UBICLOUD_DEFAULT_LABEL: 2,
     UBICLOUD_LARGE_LABEL: 4,
     COMPAT_HOSTED_LABEL: 4,
+    "ubuntu-latest": 4,
     "windows-latest": 4,
     "windows-11-arm": 4,
 }
@@ -89,7 +87,7 @@ REQUIRED_RUNNER_ASSIGNMENTS = {
     "ci-windows.windows-msi-upgrade.x64": "windows-latest",
     "ci-windows.windows-msi-upgrade.arm64": "windows-11-arm",
     "ci-macos.read-policy": "macos-latest",
-    "ci.kani-smoke": UBICLOUD_DEFAULT_LABEL,
+    "ci.kani-smoke": "ubuntu-latest",
     "ci-default-features.default-features": "ubuntu-latest",
     "coverage-main.coverage-upload": UBICLOUD_LARGE_LABEL,
     "delayed-pr-comment.delayed-comment": CALLEE_SELECTED_RUNNER,

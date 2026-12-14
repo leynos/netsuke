@@ -268,7 +268,6 @@ def owned_runner(declaration: object) -> str:
 #: fork arm to pin.
 FORK_FALLBACK_RUNNERS: typ.Final[dict[str, str]] = {
     "ci.build-test": FORK_FALLBACK_RUNNER,
-    "ci.kani-smoke": FORK_FALLBACK_RUNNER,
 }
 
 #: The lanes a fork's pull request can reach, derived from the mapping above so
