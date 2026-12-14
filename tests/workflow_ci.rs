@@ -195,6 +195,19 @@ fn ensure_kani_install_uses_shared_tool(install_step: &Mapping) -> Result<()> {
         mapping_get(install_step, YamlKey("run")).is_none(),
         "Kani smoke job should keep no install commands of its own"
     );
+    let makefile = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Makefile"))
+        .context("read the Makefile that owns PROVER_TOOLS_SOURCE")?;
+    let makefile_revision = makefile
+        .lines()
+        .find_map(|line| line.strip_prefix("PROVER_TOOLS_SOURCE ?="))
+        .and_then(|source| source.rsplit_once('@'))
+        .map(|(_, revision)| revision.trim())
+        .context("the Makefile should assign PROVER_TOOLS_SOURCE to a revision")?;
+    ensure!(
+        step_input(install_step, YamlKey("prover-tools-sha")) == Some(makefile_revision),
+        "Kani smoke job should pin the installer to the Makefile's rust-prover-tools revision \
+         ({makefile_revision}), not the shared action's default"
+    );
     Ok(())
 }
 
