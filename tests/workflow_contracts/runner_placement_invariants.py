@@ -43,8 +43,9 @@ INSTRUMENTED_BUILD_JOBS = (
     ("coverage-main.yml", "coverage-upload"),
 )
 UBICLOUD_LARGE_LABEL = "ubicloud-standard-4-ubuntu-2404"
-#: The deliberate Ubuntu 22.04 compatibility lane.
-UBICLOUD_COMPAT_LABEL = "ubicloud-standard-2-ubuntu-2204"
+#: The deliberate Ubuntu 22.04 compatibility lane runs on this hosted label for
+#: every event; the older image is what the lane exists to exercise.
+COMPAT_HOSTED_LABEL = "ubuntu-22.04"
 #: The runner labels GitHub hosts, written out rather than matched by prefix:
 #: the registry question needs an exact set, and a prefix test would absorb any
 #: new label that looks hosted. A name added here is a deliberate statement
@@ -65,7 +66,6 @@ GITHUB_HOSTED_LABELS: typ.Final[tuple[str, ...]] = (
 UBICLOUD_LABELS = (
     UBICLOUD_DEFAULT_LABEL,
     UBICLOUD_LARGE_LABEL,
-    UBICLOUD_COMPAT_LABEL,
 )
 
 #: vCPU count of every runner shape the repository selects. Worker bounds are
@@ -73,7 +73,7 @@ UBICLOUD_LABELS = (
 LANE_VCPUS = {
     UBICLOUD_DEFAULT_LABEL: 2,
     UBICLOUD_LARGE_LABEL: 4,
-    UBICLOUD_COMPAT_LABEL: 2,
+    COMPAT_HOSTED_LABEL: 4,
     "windows-latest": 4,
     "windows-11-arm": 4,
 }
@@ -93,7 +93,7 @@ REQUIRED_RUNNER_ASSIGNMENTS = {
     "ci-default-features.default-features": "ubuntu-latest",
     "coverage-main.coverage-upload": UBICLOUD_LARGE_LABEL,
     "delayed-pr-comment.delayed-comment": CALLEE_SELECTED_RUNNER,
-    "netsukefile-test.netsukefile": UBICLOUD_COMPAT_LABEL,
+    "netsukefile-test.netsukefile": COMPAT_HOSTED_LABEL,
     "release.metadata": "ubuntu-latest",
     "release.build-linux": UBICLOUD_DEFAULT_LABEL,
     "release.build-windows": "windows-latest",

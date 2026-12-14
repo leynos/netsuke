@@ -262,17 +262,13 @@ def owned_runner(declaration: object) -> str:
 #: `workflow_run`, which runs in this repository's context whatever the
 #: originating pull request was, so no fork ever selects their runner.
 #:
-#: Each key names the hosted runner its own fork arm must take, because a lane
-#: that exists to exercise one image is not served by the current one.
-#: `netsukefile` is the deliberate Ubuntu 22.04 compatibility lane: its comment
-#: says so, its `NETSUKE_RUNNER_IMAGE` stays `ubuntu2204`, and every cache key
-#: it writes carries that image. Falling back to `ubuntu-latest` would run a
-#: fork's pull request against a newer glibc, so the one regression the lane
-#: exists to catch would pass the required check and appear after merge.
+#: Each key names the hosted runner its own fork arm must take.
+#: `netsukefile`, the deliberate Ubuntu 22.04 compatibility lane, is not here:
+#: it runs on the hosted `ubuntu-22.04` label for every event, so it has no
+#: fork arm to pin.
 FORK_FALLBACK_RUNNERS: typ.Final[dict[str, str]] = {
     "ci.build-test": FORK_FALLBACK_RUNNER,
     "ci.kani-smoke": FORK_FALLBACK_RUNNER,
-    "netsukefile-test.netsukefile": "ubuntu-22.04",
 }
 
 #: The lanes a fork's pull request can reach, derived from the mapping above so

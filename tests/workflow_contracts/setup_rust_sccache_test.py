@@ -157,8 +157,8 @@ def expected_expect_cache(runs_on: object) -> str:
     Returns
     -------
     str
-        ``"any"`` when the lane has a fork arm on a GitHub-hosted runner,
-        else ``"ubicloud"``.
+        ``"any"`` when the lane runs on a plain GitHub-hosted label or has a
+        fork arm on one, else ``"ubicloud"``.
 
     Examples
     --------
@@ -170,7 +170,11 @@ def expected_expect_cache(runs_on: object) -> str:
     'any'
     >>> expected_expect_cache("ubicloud-standard-4-ubuntu-2404")
     'ubicloud'
+    >>> expected_expect_cache("ubuntu-22.04")
+    'any'
     """
+    if isinstance(runs_on, str) and runs_on in GITHUB_HOSTED_LABELS:
+        return "any"
     placement = read_placement(runs_on)
     if placement is not None and placement.fork in GITHUB_HOSTED_LABELS:
         return "any"
