@@ -20,6 +20,13 @@ PACKAGE_METADATA = {
 }
 READER_STEP = "Read Linux package metadata from Cargo.toml"
 PACKAGE_ACTION = "leynos/shared-actions/.github/actions/linux-packages"
+#: Debian and RPM build in separate steps, so each must be checked on its own.
+#: A mapping dropped or misdirected in either step would ship a package whose
+#: metadata disagrees with the manifest.
+PACKAGING_STEPS = (
+    "Package Debian artefacts with dependencies",
+    "Package RPM artefacts with dependencies",
+)
 
 
 def _package_inputs() -> dict[str, object]:
@@ -176,21 +183,20 @@ def test_package_workflow_inputs_are_optional_and_map_to_linux_action() -> None:
         "direct workflow callers must retain the root-manifest default"
     )
 
-    package_step = named_step(
-        job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build"),
-        "Package Debian artefacts with dependencies",
-    )
-    assert str(package_step.get("uses", "")).startswith(PACKAGE_ACTION), (
-        "Linux package step must use the shared linux-packages action"
-    )
-    action_inputs = require_mapping(
-        package_step.get("with"), "Linux package action inputs"
-    )
-    for field, (_, input_name) in PACKAGE_METADATA.items():
-        expected = "${{ inputs['" + input_name + "'] }}"
-        assert action_inputs.get(field) == expected, (
-            f"linux-packages must map {field} from {input_name}"
+    steps = job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build")
+    for step_name in PACKAGING_STEPS:
+        package_step = named_step(steps, step_name)
+        assert str(package_step.get("uses", "")).startswith(PACKAGE_ACTION), (
+            f"{step_name} must use the shared linux-packages action"
         )
+        action_inputs = require_mapping(
+            package_step.get("with"), f"{step_name} action inputs"
+        )
+        for field, (_, input_name) in PACKAGE_METADATA.items():
+            expected = "${{ inputs['" + input_name + "'] }}"
+            assert action_inputs.get(field) == expected, (
+                f"{step_name} must map {field} from {input_name}"
+            )
 
 
 def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> None:

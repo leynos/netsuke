@@ -263,8 +263,16 @@ def test_standalone_archive(tmp_path: Path, binary: str, defect: str) -> None:
             pass
         case _:
             pytest.fail(f"Unknown archive defect: {defect}")
+    good_archive = archive.read_bytes()
+    good_sidecar = archive.with_suffix(".gz.sha256").read_bytes()
     with pytest.raises(ValueError, match=r"netsuke\.elv"):
         assemble(archive, tmp_path / binary)
+    assert archive.read_bytes() == good_archive, (
+        "A rejected input must not truncate the previously built archive"
+    )
+    assert archive.with_suffix(".gz.sha256").read_bytes() == good_sidecar, (
+        "A rejected input must not rewrite the checksum beside the kept archive"
+    )
 
 
 _CORE = st.integers(min_value=0, max_value=65535)

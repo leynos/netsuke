@@ -99,16 +99,22 @@ def test_reject_transposed_linux_payload_paths() -> None:
         _check_linux_payload(transposed, "Debian", "vendor-completions")
 
 
+#: The macOS payload destinations the workflow compares, each with the staged
+#: source it must match. Every one is exercised so removing or misdirecting a
+#: single comparison fails the test rather than only the Zsh one.
+MACOS_DESTINATIONS = (
+    ("bash/netsuke", "bash-completion/completions/netsuke"),
+    ("zsh/_netsuke", "zsh/site-functions/_netsuke"),
+    ("fish/netsuke.fish", "fish/vendor_completions.d/netsuke.fish"),
+)
+
+
 def test_macos_payload_validation(tmp_path: Path) -> None:
     """Exercise the workflow comparisons with an expanded component fixture."""
     step = named_step(STEPS, "Verify macOS completion payload")
     assert step["if"] == "inputs.platform == 'macos'", "Check both macOS targets"
     share = tmp_path / "fixture/component.pkg/Payload/usr/local/share"
-    for source, destination in (
-        ("bash/netsuke", "bash-completion/completions/netsuke"),
-        ("zsh/_netsuke", "zsh/site-functions/_netsuke"),
-        ("fish/netsuke.fish", "fish/vendor_completions.d/netsuke.fish"),
-    ):
+    for source, destination in MACOS_DESTINATIONS:
         for path in (tmp_path / source, share / destination):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(source, encoding="utf-8")
@@ -119,9 +125,20 @@ def test_macos_payload_validation(tmp_path: Path) -> None:
     )
     bash = shutil.which("bash")
     assert bash, "The packaging workflow requires Bash"
-    for content, expected in ((b"zsh/_netsuke", 0), (b"wrong", 1)):
-        (share / "zsh/site-functions/_netsuke").write_bytes(content)
-        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - trusted step.
+
+    def run() -> int:
+        """Run the workflow's macOS comparison and return its exit status."""
+        return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - trusted step.
             [bash, "-c", script], cwd=tmp_path, check=False, timeout=30
+        ).returncode
+
+    assert run() == 0, "The shipped macOS payload must pass every comparison"
+    for _, destination in MACOS_DESTINATIONS:
+        target = share / destination
+        original = target.read_bytes()
+        target.write_bytes(b"wrong")
+        assert run() != 0, (
+            f"Corrupting {destination} must fail the macOS payload check; a "
+            "passing run means that comparison is missing or misdirected"
         )
-        assert result.returncode == expected, f"Unexpected cmp result for {content!r}"
+        target.write_bytes(original)
