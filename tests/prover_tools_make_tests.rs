@@ -21,7 +21,7 @@ mod cases;
 
 use cases::ProverMakeCase;
 
-const PROVER_TOOLS_SOURCE_ASSIGNMENT: &str = "PROVER_TOOLS_SOURCE ?= git+https://github.com/leynos/rust-prover-tools@592558f7183b554fc749696246984c5d7300d029";
+const PROVER_TOOLS_SOURCE_ASSIGNMENT: &str = "PROVER_TOOLS_SOURCE ?= git+https://github.com/leynos/rust-prover-tools@0576ff63a35f702c727a9db9598b4bddb9926434";
 
 struct FakeProverTools {
     _temp: TempDir,
