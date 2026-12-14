@@ -24,10 +24,15 @@ COMPLETIONS = (
 def package_completions(archive: Path, binary: Path) -> None:
     """Replace the binary-only archive and bind its sidecar to the final bytes.
 
-    The archive is assembled and validated in a temporary sibling file, then
-    moved into place only after every input is checked, so an invalid or empty
-    staged file never leaves a truncated archive beside a stale checksum. The
-    sidecar is rewritten last, from the final bytes.
+    The archive and its checksum are assembled in temporary siblings, and every
+    staged input is validated before either is written, so invalid input never
+    touches the published pair. Publication then renames both files in turn and
+    restores the previous bytes if the second rename fails, so a failure leaves
+    the old archive and checksum together rather than a new archive beside a
+    stale digest. Two renames are not atomic as a pair: a process killed between
+    them can still expose the new archive with the previous sidecar. The
+    workflow runs this script alone per target, so no concurrent writer can
+    interleave.
 
     Examples
     --------
@@ -35,33 +40,101 @@ def package_completions(archive: Path, binary: Path) -> None:
     call such as ``package_completions(staging / "netsuke-target.tar.gz",
     staging / "netsuke")`` writes that archive holding the six members and a
     matching ``netsuke-target.tar.gz.sha256`` sidecar. A missing, empty or
-    symlinked script raises ``ValueError`` and leaves any existing archive
+    symlinked script raises ``ValueError`` and leaves any existing pair
     untouched.
     """
     destinations = (binary.name, *COMPLETIONS)
     sources = [_staged_source(binary.parent, name) for name in destinations]
-    with tempfile.NamedTemporaryFile(
-        dir=archive.parent, suffix=".tar.gz", delete=False
-    ) as scratch:
-        scratch_path = Path(scratch.name)
-    # NamedTemporaryFile creates mode 0600; the archive it replaces was written
-    # under the umask, so restore that before the rename publishes it.
-    umask = os.umask(0)
-    os.umask(umask)
-    scratch_path.chmod(0o666 & ~umask)
+    sidecar = archive.with_name(f"{archive.name}.sha256")
+    scratch: list[Path] = []
     try:
-        with tarfile.open(scratch_path, "w:gz") as package:
-            for source, name in zip(sources, destinations, strict=True):
-                package.add(source, arcname=name, recursive=False)
-        with scratch_path.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        scratch_path.replace(archive)
+        scratch_archive = _scratch_sibling(archive)
+        scratch.append(scratch_archive)
+        scratch_sidecar = _scratch_sibling(sidecar)
+        scratch.append(scratch_sidecar)
+        _build_archive(scratch_archive, sources, destinations)
+        digest = _sha256(scratch_archive)
+        scratch_sidecar.write_text(
+            f"{digest}  {archive.name}\n", encoding="utf-8", newline="\n"
+        )
+        _publish_pair(scratch_archive, archive, scratch_sidecar, sidecar)
+    finally:
+        for path in scratch:
+            path.unlink(missing_ok=True)
+
+
+def _scratch_sibling(target: Path) -> Path:
+    """Create an empty sibling file for an atomic replacement of ``target``.
+
+    ``NamedTemporaryFile`` creates mode 0600; the files it replaces are written
+    under the umask, so restore that before publication. A failure while
+    adjusting the mode removes the scratch file rather than leaking it.
+
+    Returns
+    -------
+    Path
+        The scratch path, which the caller owns and must remove.
+    """
+    with tempfile.NamedTemporaryFile(
+        dir=target.parent, prefix=f".{target.name}.", suffix=".tmp", delete=False
+    ) as scratch:
+        path = Path(scratch.name)
+    try:
+        umask = os.umask(0)
+        os.umask(umask)
+        path.chmod(0o666 & ~umask)
     except BaseException:
-        scratch_path.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
         raise
-    archive.with_name(f"{archive.name}.sha256").write_text(
-        f"{digest}  {archive.name}\n", encoding="utf-8", newline="\n"
-    )
+    return path
+
+
+def _build_archive(
+    path: Path, sources: list[Path], destinations: tuple[str, ...]
+) -> None:
+    """Write the gzip archive holding each validated source under its name."""
+    with tarfile.open(path, "w:gz") as package:
+        for source, name in zip(sources, destinations, strict=True):
+            package.add(source, arcname=name, recursive=False)
+
+
+def _sha256(path: Path) -> str:
+    """Return the hexadecimal SHA-256 digest of a file's bytes."""
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _publish_pair(
+    scratch_archive: Path, archive: Path, scratch_sidecar: Path, sidecar: Path
+) -> None:
+    """Rename the archive and its sidecar into place as one recoverable pair.
+
+    The published files are small, so their previous bytes are held in memory
+    and restored if either rename fails. That keeps a failed publication from
+    leaving the new archive beside the old digest.
+    """
+    previous_archive = _snapshot(archive)
+    previous_sidecar = _snapshot(sidecar)
+    try:
+        scratch_archive.replace(archive)
+        scratch_sidecar.replace(sidecar)
+    except BaseException:
+        _restore(archive, previous_archive)
+        _restore(sidecar, previous_sidecar)
+        raise
+
+
+def _snapshot(path: Path) -> bytes | None:
+    """Return a file's bytes, or ``None`` when it does not exist yet."""
+    return path.read_bytes() if path.is_file() else None
+
+
+def _restore(path: Path, content: bytes | None) -> None:
+    """Return a published file to its prior bytes, removing it if it was new."""
+    if content is None:
+        path.unlink(missing_ok=True)
+    else:
+        path.write_bytes(content)
 
 
 def _staged_source(directory: Path, name: str) -> Path:
