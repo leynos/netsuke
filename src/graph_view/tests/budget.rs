@@ -51,6 +51,40 @@ const fn limits(edges: usize, bytes: usize) -> ProjectionLimits {
 }
 
 #[test]
+fn one_edge_byte_model_pins_every_charge() {
+    // One action `a` with ten 8-byte outputs crossed with ten 8-byte
+    // dependencies. Each literal below is one charge in
+    // `ProjectionSize::add_edge`, in source order:
+    let expected = 100 * 64 // candidate pairs at the structural allowance
+        + 10 * 8 * 10 // dependency paths across outputs
+        + 10 * (8 + 64) // dependency node paths and allowances
+        + 1 // action identifier `a`
+        + 10 * 8 // output paths, once in the registry
+        + 10 * 8 * 10 // output paths across dependencies
+        + 10 * (8 + 64) // output node paths and allowances
+        + 13; // "cross product" description
+    let graph = cross_product_graph(10, 10);
+    assert_eq!(
+        ProjectionSize::measure(&graph).bytes(),
+        expected,
+        "the one-edge byte model must pin every charge term"
+    );
+}
+
+#[test]
+fn production_defaults_refuse_an_edge_overflow() {
+    let graph = cross_product_graph(320, 640);
+    assert!(
+        matches!(
+            CommandGraphView::try_from_build_graph(&graph),
+            Err(GraphViewError::TooManyEdges { limit, .. })
+                if limit == DEFAULT_MAX_PROJECTED_EDGES
+        ),
+        "the default limits must refuse an edge overflow"
+    );
+}
+
+#[test]
 fn compact_cross_product_is_refused_at_the_default_edge_ceiling() {
     let graph = cross_product_graph(320, 640);
     let error = CommandGraphView::try_from_build_graph(&graph)

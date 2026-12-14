@@ -115,3 +115,48 @@ fn owned_and_borrowed_projections_render_identically_for_every_edge_class() -> R
 fn owned_and_borrowed_projections_render_identically_for_an_empty_graph() -> Result<()> {
     assert_projection_equivalence(&BuildGraph::default())
 }
+
+#[test]
+fn component_equal_spellings_share_one_node_and_edge_endpoint() {
+    let mut graph = BuildGraph::default();
+    graph.actions.insert("gen".into(), make_action(None));
+    graph.actions.insert("use".into(), make_action(None));
+    add_edge(
+        &mut graph,
+        EdgeFixture {
+            action_id: "gen",
+            explicit_outputs: &["out/./gen.h"],
+            ..EdgeFixture::default()
+        },
+    );
+    add_edge(
+        &mut graph,
+        EdgeFixture {
+            action_id: "use",
+            inputs: &["out/gen.h"],
+            explicit_outputs: &["out/app"],
+            ..EdgeFixture::default()
+        },
+    );
+    let view = CommandGraphView::try_from_build_graph(&graph)
+        .expect("the fixture graph must fit the projection ceilings");
+    let spellings: std::collections::BTreeSet<&str> = view
+        .nodes
+        .iter()
+        .filter(|node| node.path.as_str().replace("/./", "/") == "out/gen.h")
+        .map(|node| node.path.as_str())
+        .collect();
+    assert_eq!(
+        spellings.len(),
+        1,
+        "one logical path must render as a single node: {spellings:?}"
+    );
+    for edge in &view.edges {
+        assert_eq!(
+            edge.to.as_str().replace("/./", "/"),
+            edge.to.as_str(),
+            "an edge endpoint must use the representative spelling: {}",
+            edge.to
+        );
+    }
+}

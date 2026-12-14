@@ -8,6 +8,7 @@
 //! `-C/--directory` resolution for relative `--output` paths.
 
 pub(super) mod generation;
+mod telemetry;
 
 use anyhow::{Context, Result};
 use std::path::Path;
@@ -64,6 +65,7 @@ pub(super) fn handle_graph(
     let view = match CommandGraphView::try_from_build_graph(&graph) {
         Ok(view) => view,
         Err(error) => {
+            telemetry::record_refusal(projection_reason(&error), "projection");
             log_projection_refusal(&error);
             return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
         }
@@ -86,8 +88,23 @@ pub(super) fn handle_graph(
             limit: DEFAULT_MAX_RENDERED_BYTES,
         },
     )?;
+    telemetry::record_render("success", graph_format(args));
     reporter.report_complete(status_key);
     Ok(())
+}
+
+/// Return the fixed format label for the requested artefact.
+const fn graph_format(args: &GraphArgs) -> &'static str {
+    if args.html { "html" } else { "dot" }
+}
+
+/// Return the fixed refusal reason for a projection ceiling.
+const fn projection_reason(error: &GraphViewError) -> &'static str {
+    match error {
+        GraphViewError::TooManyEdges { .. } => "projection_edge_budget",
+        GraphViewError::ReferenceOverflow { .. } => "projection_reference_budget",
+        GraphViewError::ProjectionTooLarge { .. } => "projection_byte_budget",
+    }
 }
 
 /// One graph artefact render request.
@@ -128,6 +145,7 @@ fn render_artefact(request: ArtefactRequest<'_>) -> Result<String> {
     let rendered = match buffer.into_string() {
         Ok(rendered) => rendered,
         Err(error) => {
+            telemetry::record_refusal(artefact_reason(&error), "dot_html");
             log_artefact_refusal(&error, "dot_html");
             return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
         }
@@ -149,6 +167,7 @@ fn render_json_result(content: Option<&str>, limit: usize) -> Result<String> {
     let rendered = match buffer.into_string() {
         Ok(rendered) => rendered,
         Err(error) => {
+            telemetry::record_refusal(artefact_reason(&error), "json_result");
             log_artefact_refusal(&error, "json_result");
             return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
         }
@@ -218,6 +237,14 @@ fn log_projection_refusal(error: &GraphViewError) {
             limit = *limit,
             "Graph projection exceeded its byte budget"
         ),
+    }
+}
+
+/// Return the fixed refusal reason for a publication ceiling.
+const fn artefact_reason(error: &ArtifactBudgetError) -> &'static str {
+    match error {
+        ArtifactBudgetError::Exceeded { .. } => "artefact_byte_budget",
+        ArtifactBudgetError::NotUtf8 { .. } => "artefact_encoding",
     }
 }
 

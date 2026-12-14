@@ -8,7 +8,7 @@ use proptest::test_runner::TestCaseError;
 
 use crate::graph_view::CommandGraphView;
 use crate::graph_view::budget::{GraphViewError, ProjectionLimits};
-use crate::graph_view::render::BoundedBuffer;
+use crate::graph_view::render::{ArtifactBudgetError, BoundedBuffer};
 use crate::ir::BuildGraph;
 
 use super::support::{EdgeFixture, add_edge, make_action, project, render_dot, render_html};
@@ -262,5 +262,79 @@ proptest! {
             }
             Err(_) => prop_assert!(total > limit),
         }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 128,
+        .. ProptestConfig::default()
+    })]
+
+    /// Property: the reported required lower bound is the bytes retained
+    /// before the crossing write plus the whole crossing write, and it never
+    /// exceeds the bytes the stream actually contained.
+    #[test]
+    fn buffer_required_bound_is_prefix_plus_crossing_write(
+        limit in 0usize..32,
+        chunks in prop::collection::vec("[a-z]{0,7}", 0..8),
+    ) {
+        let stream: usize = chunks.iter().map(String::len).sum();
+        let mut prefix = 0usize;
+        let mut expected = None;
+        for chunk in &chunks {
+            if prefix + chunk.len() > limit && expected.is_none() {
+                expected = Some(prefix + chunk.len());
+            }
+            prefix += chunk.len();
+        }
+        let mut buffer = BoundedBuffer::new(limit);
+        for chunk in &chunks {
+            buffer.write_all(chunk.as_bytes()).ok();
+        }
+        match (expected, buffer.into_string()) {
+            (Some(bound), Err(error)) => {
+                prop_assert!(bound <= stream);
+                let ArtifactBudgetError::Exceeded { required, .. } = error else {
+                    panic!("expected a byte-budget refusal: {error}");
+                };
+                prop_assert_eq!(required, bound);
+            }
+            (None, Ok(text)) => prop_assert_eq!(text, chunks.concat()),
+            (None, Err(error)) => prop_assert!(false, "unexpected refusal: {error}"),
+            (Some(_), Ok(_)) => prop_assert!(false, "refused output was admitted"),
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 128,
+        .. ProptestConfig::default()
+    })]
+
+    /// Property: the modelled byte total never wraps; an unrepresentable
+    /// measurement saturates at `usize::MAX` and is refused.
+    #[test]
+    fn modelled_bytes_never_wrap(
+        left in any::<usize>(),
+        right in any::<usize>(),
+        extra in any::<usize>(),
+    ) {
+        let mut size = crate::graph_view::budget::ProjectionSize::default();
+        size.charge_product(left, right);
+        let first = size.bytes();
+        prop_assert!(first == left.saturating_mul(right));
+        size.charge_product(usize::MAX, extra);
+        prop_assert_eq!(size.bytes(), usize::MAX);
+        let refused = matches!(
+            size.check(ProjectionLimits {
+                edges: usize::MAX,
+                references: usize::MAX,
+                bytes: crate::graph_view::budget::DEFAULT_MAX_PROJECTED_BYTES,
+            }),
+            Err(GraphViewError::ProjectionTooLarge { .. })
+        );
+        prop_assert!(refused);
     }
 }

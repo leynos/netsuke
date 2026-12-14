@@ -7,7 +7,7 @@
 //! read-only renderer logic.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use camino::{Utf8Path, Utf8PathBuf};
 
@@ -88,10 +88,9 @@ impl<'a> CommandGraphView<'a> {
 
     /// Materialize the borrowed projection after its size has been admitted.
     fn project(graph: &'a BuildGraph) -> Self {
-        let mut nodes: BTreeMap<&'a Utf8Path, CommandNode<'a>> = BTreeMap::new();
-        let mut edges: BTreeSet<CommandEdge<'a>> = BTreeSet::new();
+        let mut builder = ProjectionBuilder::default();
         for edge in graph.edges() {
-            Self::register_edge(graph, edge, &mut nodes, &mut edges);
+            builder.register_edge(graph, edge);
         }
         let mut default_targets: Vec<&'a Utf8Path> = graph
             .default_targets
@@ -102,24 +101,38 @@ impl<'a> CommandGraphView<'a> {
         default_targets.dedup();
         Self {
             default_targets,
-            nodes: nodes.into_values().collect(),
-            edges: edges.into_iter().collect(),
+            nodes: builder.nodes.into_values().collect(),
+            edges: builder.edges.into_iter().collect(),
         }
     }
+}
 
+/// Accumulates the borrowed projection while each edge is registered.
+///
+/// The builder owns the mutable projection state, so one registration method
+/// can update nodes and edges without threading several mutable references
+/// through every helper.
+#[derive(Default)]
+struct ProjectionBuilder<'a> {
+    /// Nodes keyed by their representative path spelling.
+    nodes: BTreeMap<&'a Utf8Path, CommandNode<'a>>,
+    /// Edges keyed by their endpoints and class.
+    edges: BTreeSet<CommandEdge<'a>>,
+    /// One representative spelling per component-normalized path.
+    spellings: HashMap<PathKey, &'a Utf8Path>,
+}
+
+impl<'a> ProjectionBuilder<'a> {
     /// Register one canonical edge's nodes and dependency-output edges.
-    fn register_edge(
-        graph: &'a BuildGraph,
-        edge: &'a BuildEdge,
-        nodes: &mut BTreeMap<&'a Utf8Path, CommandNode<'a>>,
-        edges: &mut BTreeSet<CommandEdge<'a>>,
-    ) {
+    fn register_edge(&mut self, graph: &'a BuildGraph, edge: &'a BuildEdge) {
         let action = graph.actions.get(&edge.action_id);
         let action_id = Some(edge.action_id.as_str());
         let description = action.and_then(|metadata| metadata.description.as_deref());
-        for output in all_outputs(edge) {
-            let path = output.as_path();
-            nodes.insert(
+        let outputs: Vec<&'a Utf8Path> = all_outputs(edge)
+            .map(|output| self.claim_spelling(output.as_path()))
+            .collect();
+        for &path in &outputs {
+            self.nodes.insert(
                 path,
                 CommandNode {
                     path,
@@ -133,46 +146,45 @@ impl<'a> CommandGraphView<'a> {
             );
         }
         for dependency in dependency_paths(edge) {
-            let path = dependency.as_path();
-            nodes.entry(path).or_insert(CommandNode {
+            let path = self.claim_spelling(dependency.as_path());
+            self.nodes.entry(path).or_insert(CommandNode {
                 path,
                 kind: NodeKind::Source,
                 action_id: None,
                 description: None,
             });
         }
-        let outputs: Vec<&'a Utf8Path> = all_outputs(edge).map(Utf8PathBuf::as_path).collect();
         let implicit: BTreeSet<&'a Utf8Path> = edge
             .implicit_outputs
             .iter()
-            .map(Utf8PathBuf::as_path)
+            .map(|output| self.claim_spelling(output.as_path()))
             .collect();
-        Self::insert_dependency_edges(edge.inputs.as_slice(), &outputs, edges, |path| {
+        self.insert_dependency_edges(edge.inputs.as_slice(), &outputs, |path| {
             if implicit.contains(path) {
                 EdgeClass::ImplicitOutput
             } else {
                 EdgeClass::Explicit
             }
         });
-        Self::insert_dependency_edges(edge.implicit_deps.as_slice(), &outputs, edges, |_| {
+        self.insert_dependency_edges(edge.implicit_deps.as_slice(), &outputs, |_| {
             EdgeClass::ImplicitDep
         });
-        Self::insert_dependency_edges(edge.order_only_deps.as_slice(), &outputs, edges, |_| {
+        self.insert_dependency_edges(edge.order_only_deps.as_slice(), &outputs, |_| {
             EdgeClass::OrderOnly
         });
     }
 
     /// Insert one edge from every dependency to every output.
     fn insert_dependency_edges(
-        dependencies: &'a [camino::Utf8PathBuf],
+        &mut self,
+        dependencies: &'a [Utf8PathBuf],
         outputs: &[&'a Utf8Path],
-        edges: &mut BTreeSet<CommandEdge<'a>>,
         class_for: impl Fn(&Utf8Path) -> EdgeClass,
     ) {
         for dependency in dependencies {
-            let from = dependency.as_path();
+            let from = self.claim_spelling(dependency.as_path());
             for &output in outputs {
-                edges.insert(CommandEdge {
+                self.edges.insert(CommandEdge {
                     from,
                     to: output,
                     class: class_for(output),
@@ -180,4 +192,14 @@ impl<'a> CommandGraphView<'a> {
             }
         }
     }
+
+    /// Return the representative spelling for `path`, recording the first seen.
+    fn claim_spelling(&mut self, path: &'a Utf8Path) -> &'a Utf8Path {
+        let key: PathKey = path.components().map(|c| c.as_str().to_owned()).collect();
+        self.spellings.entry(key).or_insert(path)
+    }
 }
+
+/// Component-normalized key: each path is compared by its sequence of
+/// components, so `a/./b` and `a/b` collapse to one logical path.
+type PathKey = Vec<String>;
