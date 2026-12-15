@@ -197,6 +197,61 @@ fn projection_equal_to_the_byte_ceiling_is_admitted_and_one_byte_short_is_refuse
 }
 
 #[test]
+fn byte_budget_admits_zero_and_the_production_ceiling_and_refuses_one_byte_above() {
+    // Zero measured bytes: admitted under the production byte ceiling.
+    let zero = ProjectionSize::default();
+    assert!(
+        zero.check(ProjectionLimits {
+            edges: usize::MAX,
+            references: usize::MAX,
+            bytes: DEFAULT_MAX_PROJECTED_BYTES,
+        })
+        .is_ok(),
+        "zero modelled bytes must be admitted"
+    );
+
+    // Exactly the production byte ceiling: admitted, because the ceiling is
+    // inclusive.
+    let mut exact = ProjectionSize::default();
+    exact.charge_product(DEFAULT_MAX_PROJECTED_BYTES, 1);
+    assert!(
+        exact
+            .check(ProjectionLimits {
+                edges: usize::MAX,
+                references: usize::MAX,
+                bytes: DEFAULT_MAX_PROJECTED_BYTES,
+            })
+            .is_ok(),
+        "a measurement equal to the production byte ceiling must be admitted"
+    );
+
+    // One byte above the production byte ceiling: refused with the measured
+    // value and the ceiling named.
+    let mut above = ProjectionSize::default();
+    above.charge_product(DEFAULT_MAX_PROJECTED_BYTES, 1);
+    above.charge_product(1, 1);
+    let error = above
+        .check(ProjectionLimits {
+            edges: usize::MAX,
+            references: usize::MAX,
+            bytes: DEFAULT_MAX_PROJECTED_BYTES,
+        })
+        .expect_err("one byte above the production byte ceiling must be refused");
+    assert!(
+        matches!(
+            &error,
+            GraphViewError::ProjectionTooLarge {
+                required,
+                limit,
+                ..
+            } if *required == DEFAULT_MAX_PROJECTED_BYTES + 1
+                && *limit == DEFAULT_MAX_PROJECTED_BYTES
+        ),
+        "the refusal must name the required and admitted byte counts: {error}"
+    );
+}
+
+#[test]
 fn repeated_dependencies_are_charged_before_deduplication() -> Result<()> {
     let mut graph = BuildGraph::default();
     graph.actions.insert("a".into(), make_action(None));

@@ -1221,6 +1221,25 @@ they are per-invocation arguments tagged `#[serde(skip)]` on
 would silently change the artefact destination — a footgun the design avoids by
 construction.
 
+### Graph telemetry
+
+`src/runner/graph/telemetry.rs` records the `graph` command's outcomes at the
+runner boundary, mirroring the check-command telemetry above. Every invocation
+records one `netsuke_runner_graph_renders_total` counter labelled by a fixed
+`outcome` (`success`) and `format` (`dot` or `html`); every refusal records one
+`netsuke_runner_graph_refusals_total` counter labelled by a fixed `reason` and
+`surface`.
+
+The reason vocabulary is `projection_edge_budget`,
+`projection_reference_budget`, `projection_byte_budget`,
+`artefact_byte_budget`, and `artefact_encoding`; the surface vocabulary is
+`projection`, `dot_html`, and `json_result`. Do not add paths, descriptions,
+sizes, or other caller-controlled values to these labels. The production
+`ConfigMetricsRecorder` admits exactly these series, in
+[`src/observability/recorder/graph.rs`](../src/observability/recorder/graph.rs),
+and refuses any other label set or metric kind, so a graph metric that drifts
+from the vocabulary is dropped rather than exported.
+
 ## Command and recipe lowering
 
 Command recipes use the `StringOrList` AST type. A scalar command remains one
