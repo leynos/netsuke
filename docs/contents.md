@@ -387,6 +387,9 @@ operator, user, and contributor references are easier to find.
   lowering](adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md):
   One selected rule per entry, delegation rejected as a typed lowering error,
   and duplicate rule names settling as last-wins.
+- [ADR-0090: Macro substitution rebinds imports to journalling wrappers](adrs/adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md):
+  A manifest macro is substituted or spied by rebinding its prelude record, in
+  place, to a generated journalling wrapper; spies capture the template.
 - [ADR-0091: Query a private RPM copy through a fixed
   operand](adrs/adr-0091-query-a-private-rpm-copy-through-a-fixed-operand.md):
   A private, lead-checked RPM copy queried through `--nomanifest`, `--` and a
@@ -482,6 +485,9 @@ operator, user, and contributor references are easier to find.
     Proptest coverage for the manifest expansion invariants, the key-order
     defect its `C-2` clause fixed, and the mutation evidence behind each
     obligation.
+  - [MiniJinja macro overlay spike](execplans/7-1-3-spike-mini-jinja-overlay-shadowing.md):
+    Executable evidence for roadmap 7.1.3 macro substitution: per-record
+    prelude rebinding, journalling wrappers, and spy passthrough.
 
 ## Testing and quality references
 
