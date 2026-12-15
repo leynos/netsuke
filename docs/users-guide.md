@@ -5,7 +5,7 @@ running builds, configuring the tool, and reading its diagnostics.
 
 ## Where to start
 
-Pick the route that matches what you are doing today:
+Choose a route for the current task:
 
 - **New to Netsuke?** [Install Netsuke](#install-netsuke), then
   [run the first build](#run-the-first-build). The
@@ -23,7 +23,7 @@ Pick the route that matches what you are doing today:
 - **Something failed?** Go to [Interpret failures](#interpret-failures).
 - **Running someone else's manifest?** Read
   [Review the safety boundary](#review-the-safety-boundary) first: a
-  `Netsukefile` runs commands on your machine.
+  `Netsukefile` runs commands on the local machine.
 - **Upgrading from a v0.1.0 beta?** Follow the
   [migration guide](v0-1-0-migration-guide.md).
 
@@ -124,28 +124,32 @@ For v0.1.0, Debian and RPM packages install Bash and Fish scripts under
 `/usr/local/share`. Start a new shell with its completion system enabled.
 Discovery depends on the shell searching the package prefix.
 
-The distribution's own Bash (with the `bash-completion` package), Zsh, and Fish
-search those directories. A shell installed somewhere else, such as a Homebrew
-shell on macOS, may not; source the script from the path above in that shell's
-start-up file. The Windows MSI installs a PowerShell completer instead; see
-[Complete Windows setup](#complete-windows-setup). No package installs an
-Elvish script.
+The Linux distribution's own Bash (with the `bash-completion` package), Zsh,
+and Fish search those directories. On macOS, the release checks use Homebrew
+Bash with `bash-completion@2` enabled, the system Zsh with `compinit`, and Fish
+with its default vendor directories. Other shell configurations may omit the
+package prefix. In that case, source the installed Bash or Fish script in the
+corresponding shell's start-up file. For Zsh, add the directory containing
+`_netsuke` to `fpath` before running `compinit`. The Windows MSI installs a
+PowerShell completer. See [Complete Windows setup](#complete-windows-setup). No
+package installs an Elvish script.
 
 `cargo binstall` and `cargo install` place only the executable, so completions
 are a separate step for those routes. Download the matching target's `.tar.gz`
-release archive and verify its `.sha256` sidecar before extracting it. The
-scripts are under `completions/` in the extracted directory:
+release archive and verify its `.sha256` sidecar before extracting it. Keep the
+extracted `completions/` directory under `netsuke/` in the home directory. Add
+the following commands to the relevant shell start-up file so completion also
+works when the shell starts in another directory.
 
-- Bash: source `completions/bash/netsuke`.
-- Zsh: copy `completions/zsh/_netsuke` to a directory on `fpath` before
-  running `compinit`.
-- Fish: source `completions/fish/netsuke.fish`.
-- PowerShell: dot-source `completions/powershell/_netsuke.ps1`.
-- Elvish: load `completions/elvish/netsuke.elv` with
-  `eval (slurp < completions/elvish/netsuke.elv)`.
-
-Add the same line to the shell's start-up file to keep completion across
-sessions.
+- Bash: `source "$HOME/netsuke/completions/bash/netsuke"`.
+- Zsh: to load `completions/zsh/_netsuke`, add
+  `fpath=("$HOME/netsuke/completions/zsh" $fpath)` before running
+  `autoload -Uz compinit && compinit`.
+- Fish: `source "$HOME/netsuke/completions/fish/netsuke.fish"`.
+- PowerShell: `. "$HOME/netsuke/completions/powershell/_netsuke.ps1"`.
+- Elvish: `eval (slurp < $E:HOME/netsuke/completions/elvish/netsuke.elv)`.
+  The completion uses the interactive `edit:` namespace, which is unavailable
+  with `elvish -c`.
 
 ### Build from a source checkout
 
@@ -240,8 +244,8 @@ netsuke --version
 
 The v0.1.0 MSI includes the PowerShell help module and native completion script
 for both architectures. In PowerShell 7, import the installed module once per
-session, or add these lines to your profile. Set `ORTHOHELP_BIN_DIR` before
-importing: the module's generated `netsuke` wrapper uses it to find
+session, or add these lines to the PowerShell profile. Set `ORTHOHELP_BIN_DIR`
+before importing: the module's generated `netsuke` wrapper uses it to find
 `netsuke.exe`, which the MSI installs beside the module directory rather than
 where the wrapper looks by default.
 
@@ -253,8 +257,9 @@ $env:ORTHOHELP_BIN_DIR = Join-Path $programFiles 'netsuke'
 Import-Module (Join-Path $env:ORTHOHELP_BIN_DIR 'Netsuke\Netsuke.psd1') -Force
 ```
 
-The import registers completion and loads the external help. Inspect it with
-the following command.
+The import registers completion and loads the external help. Type `netsuke bu`
+and press Tab to complete `build`. Run `Get-Help about_Netsuke` for the
+overview and the following command for full command help.
 
 <!-- tested-example: guide-windows-help -->
 
@@ -888,9 +893,9 @@ removing it manually, confirm that `.netsuke` and `.netsuke/phony` are real
 directories: a symbolic link there would send the removal somewhere else, and
 the build refuses rather than following one. `.netsuke/phony` is reserved
 generated state, and `.netsuke/phony/force` may hold entries the selected
-`--file` manifest never names — inspect them and preserve anything you did not
-create before removing the path. Then check the selected `--file` manifest and
-every declared path the manifest names — outputs, inputs, implicit
+`--file` manifest never names — inspect them and preserve anything not created
+by the current task before removing the path. Then check the selected `--file`
+manifest and every declared path the manifest names — outputs, inputs, implicit
 dependencies, and order-only dependencies — against the node the way the build
 does. An absolute spelling, a `..` path that returns to the working directory,
 and a symbolic-link alias all resolve to the same node; if any of them names
@@ -2748,7 +2753,7 @@ decides what `--json` can suppress:
   configuration merge, so it applies the startup plan's colour. `--json`
   suppresses colour for these, but it does not turn them into a structured
   document: they still print help text, because a help topic has no JSON form.
-  Ask for `help targets` when you want JSON output.
+  Use `help targets` for JSON output.
 
 An explicit `--color always` can override the automatic colour suppression from
 `NO_COLOR` and `TERM=dumb`, on either layer. Treat `--help` as a parser-level
@@ -3233,8 +3238,10 @@ Netsuke reduces some common quoting mistakes, but it is not a sandbox:
 - `shell`, `grep`, `fetch`, filesystem helpers, and ordinary recipes interact
   with the host.
 - The file-reading filters (`contents`, `linecount`, `hash`, `digest`) process
-  at most the configured byte budget, open the final path entry without
-  following symlinks, and require the opened object to be a regular file. See
+  at most the configured byte budget, do not follow final symlinks by default,
+  and require the opened object to be a regular file. Set
+  `follow_symlinks=true` to follow a final symlink with a relative target
+  within the workspace capability. See
   [Configure file reading limits](#configure-file-reading-limits).
 - `glob` restricts its filesystem metadata access to a capability handle
   scoped to the pattern's literal directory prefix, so it cannot inspect
@@ -3306,8 +3313,9 @@ The recipe interpolation terms have distinct roles:
   Netsuke rewrites to input or output paths.
 - **Internal token:** a private sentinel that stands in for a marker between
   the first rendering stage and the later interpolation stage. It can be left
-  in a generated recipe only where a marker sat in inert text, such as a
-  comment or a heredoc body.
+  in a generated recipe only where a marker sat in text that Netsuke does not
+  interpolate, such as a comment or a heredoc body. The shell still processes a
+  heredoc body according to its normal expansion rules.
 - **Shell variable:** handwritten shell text such as `$PATH`, `$in`, `$out`,
   `$ins`, or `$outs`, which Netsuke leaves unchanged before the Ninja backend
   doubles the dollar sign.
@@ -3411,10 +3419,12 @@ its extent differs between the two readings; an escape-free string such as
 ANSI-C region: a marker in one takes the ordinary double-quoted encoding. See
 [ADR-0027](adrs/adr-0027-command-placeholder-contract.md).
 
-A heredoc in a `script:` recipe has its own boundary: a marker in the delimiter
-word is interpolated, while a marker in the body is copied literally, because
-the body is inert text. The body ends at the line that spells the delimiter, so
-a marker on a later line is interpolated again.
+A heredoc in a `script:` recipe has its own boundary: Netsuke interpolates a
+marker in the delimiter word, but leaves a marker in the body unchanged. The
+shell still processes the body according to its normal heredoc rules, including
+parameter and command substitutions when the delimiter is unquoted. The body
+ends at the line that spells the delimiter, so a marker on a later line is
+interpolated again.
 [Heredoc delimiters and bodies](#heredoc-delimiters-and-bodies) gives the
 delimiter, boundary, and ANSI-C rules in full.
 

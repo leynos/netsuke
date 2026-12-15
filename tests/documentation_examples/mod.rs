@@ -2,9 +2,9 @@
 //!
 //! Each fence in `README.md`, `docs/users-guide.md`, the template
 //! standard-library guide, and the v0.1.0 migration guide must be preceded by
-//! a `tested-example` marker. The
-//! developers’ guide and style guide holds many illustrative fences, so only its marked fences
-//! are loaded: the Rust API snippets that mirror executable doctests.
+//! a `tested-example` marker. The developers' guide and documentation style
+//! guide contribute only marked fences, including the Rust API snippets and
+//! the ADR serial sweep.
 //! Integration and behavioural tests share this module so they exercise the
 //! published text rather than copied fixtures.
 
@@ -155,7 +155,7 @@ pub(crate) fn parse_document_with_policy(
         {
             // Consume the unmarked body so a marker-like line inside it is
             // never read as a marker.
-            read_fence_body(source, line_index, opening, &mut lines)?;
+            read_fence_body(cursor, opening, &mut lines)?;
         } else {
             reject_invalid_example_line(&cursor, line)?;
         }
@@ -192,7 +192,7 @@ fn read_marked_example<'a>(
         "{}",
         fence_cursor.error("fence should declare a language")
     );
-    let body = read_fence_body(cursor.source, fence_index, opening, lines)?;
+    let body = read_fence_body(fence_cursor, opening, lines)?;
     Ok(DocumentedExample {
         id: id.to_owned(),
         language: language.to_owned(),
@@ -253,9 +253,9 @@ impl<'a> FenceOpening<'a> {
     }
 }
 
+/// Read through the closing fence or report the opening location.
 fn read_fence_body<'a>(
-    source: &str,
-    fence_index: usize,
+    cursor: Cursor,
     opening: FenceOpening<'_>,
     lines: &mut impl Iterator<Item = (usize, &'a str)>,
 ) -> Result<String> {
@@ -267,5 +267,5 @@ fn read_fence_body<'a>(
         body.push_str(line);
         body.push('\n');
     }
-    anyhow::bail!("{source}:{} fence is not terminated", fence_index + 1)
+    anyhow::bail!(cursor.error("fence is not terminated"))
 }

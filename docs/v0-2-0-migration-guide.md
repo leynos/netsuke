@@ -7,8 +7,9 @@ Read this guide when upgrading from v0.1.x to v0.2.0. One change is observable:
 edit.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
-changes carried over from v0.1.0, and follow the
-[v0.1.0 migration guide](v0-1-0-migration-guide.md) for the rest.
+changes below that arrived after beta4 and shipped in v0.1.0. They are repeated
+here because a direct upgrade skips the v0.1.0 release; follow the
+[v0.1.0 migration guide](v0-1-0-migration-guide.md) for the complete list.
 
 ## Impact at a glance
 

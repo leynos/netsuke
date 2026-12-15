@@ -222,6 +222,13 @@ Netsuke v0.1.0 fournit :
 - une évaluation bornée des manifestes, des politiques d'accès au réseau et à
   `env()` contrôlées par l'opérateur, et des filtres de lecture de fichiers
   bornés ;
+- une analyse sémantique en lecture seule avec `netsuke check` pour repérer
+  les erreurs probables de manifeste, les problèmes de portabilité et les
+  risques liés au cache ou au déterminisme ; activation facultative via la
+  fonctionnalité Cargo `lint` jusqu'à v0.2.0, absente des binaires de la
+  version v0.1.0 ; voir la section
+  [Analyser un manifeste avec `netsuke check`](docs/users-guide.md#lint-a-manifest-with-netsuke-check)
+  du guide de l'utilisateur ;
 - une couverture de tests unitaires, comportementaux, d'intégration, par
   propriétés, par snapshot, et une couverture initiale de vérification Kani.
 

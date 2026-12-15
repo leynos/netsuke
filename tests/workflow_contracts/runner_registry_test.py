@@ -376,3 +376,16 @@ def test_the_registry_reads_hosted_labels_by_name(
     assert is_self_hosted_label(label) is self_hosted, (
         f"`{label}` must be classified by name for the registry question"
     )
+
+
+@pytest.mark.parametrize(
+    ("arm", "x64"),
+    [("private-arm", "windows-latest"), ("windows-11-arm", "private-x64")],
+)
+def test_msi_runner_inventory_checks_both_arms(arm: str, x64: str) -> None:
+    """Keep an unregistered runner visible on either native MSI leg."""
+    selector = f"${{{{ inputs.msi-arch == 'arm64' && '{arm}' || '{x64}' }}}}"
+    labels = self_hosted_labels_in_use([{"runs-on": selector}])
+    assert labels == {arm, x64} - set(GITHUB_HOSTED_LABELS), (
+        f"the registry must report the private arm of {selector}, got {labels}"
+    )

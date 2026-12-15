@@ -79,6 +79,19 @@ PASSING_STUBS = {
     "netsuke": _pinned_stub("netsuke", VERSION_ARGV, "netsuke 0.1.0\\n"),
     "man": _pinned_stub("man", MAN_ARGV, "/usr/share/man/man1/netsuke.1.gz\\n"),
     "dpkg-query": _deb_stub("ninja-build"),
+    "verify-installed-manpage": _pinned_stub(
+        "verify-installed-manpage", ("netsuke", "/usr"), "manual checked\\n"
+    ),
+    "verify-installed-removals": _pinned_stub(
+        "verify-installed-removals",
+        ("/usr", "vendor-completions"),
+        "removals checked\n",
+    ),
+    "verify-installed-shells": _pinned_stub(
+        "verify-installed-shells",
+        ("netsuke", "/usr", "vendor-completions"),
+        "shells checked\\n",
+    ),
 }
 
 
@@ -123,6 +136,11 @@ def _run_verifier(
             {**PASSING_STUBS, "netsuke": "exit 1"},
             1,
             "FAIL: netsuke --version failed",
+        ),
+        (
+            {**PASSING_STUBS, "man": "exit 1"},
+            1,
+            "FAIL: man -w netsuke did not resolve a manual page",
         ),
         (
             {**PASSING_STUBS, "man": "exit 0"},
@@ -211,6 +229,17 @@ def test_verification_script_reads_rpm_requirements(
         "netsuke": PASSING_STUBS["netsuke"],
         "man": PASSING_STUBS["man"],
         "rpm": _rpm_stub(requirements),
+        "verify-installed-manpage": PASSING_STUBS["verify-installed-manpage"],
+        "verify-installed-removals": _pinned_stub(
+            "verify-installed-removals",
+            ("/usr", "site-functions"),
+            "removals checked\n",
+        ),
+        "verify-installed-shells": _pinned_stub(
+            "verify-installed-shells",
+            ("netsuke", "/usr", "site-functions"),
+            "shells checked\\n",
+        ),
     }
     result = _run_verifier(tmp_path, stubs)
     assert result.returncode == expected_status, (
@@ -258,4 +287,26 @@ def test_verification_script_fails_without_a_dependency_tool(tmp_path: Path) -> 
     )
     assert "neither dpkg-query nor rpm is available" in result.stderr, (
         f"the verifier must name the missing tools, got {result.stderr!r}"
+    )
+
+
+def test_completion_failure_rejects_the_package(tmp_path: Path) -> None:
+    """Propagate a broken installed completion through the package verifier."""
+    result = _run_verifier(
+        tmp_path, {**PASSING_STUBS, "verify-installed-shells": "exit 7"}
+    )
+    assert result.returncode == 7, (
+        "the package verifier must reject failed shell checks, got "
+        f"{result.returncode}: {result.stdout}{result.stderr}"
+    )
+
+
+def test_manual_payload_failure_rejects_the_package(tmp_path: Path) -> None:
+    """Reject a missing installed manual even when ambient man lookup succeeds."""
+    result = _run_verifier(
+        tmp_path, {**PASSING_STUBS, "verify-installed-manpage": "exit 8"}
+    )
+    assert result.returncode == 8, (
+        "a missing packaged manual must fail verification, got "
+        f"{result.returncode}: {result.stdout}{result.stderr}"
     )

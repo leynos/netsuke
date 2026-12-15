@@ -124,11 +124,11 @@ This table records the pinned downstream revisions and their selected targets.
 `tests/workflow_release_canaries.rs` holds the release workflow's matrix pins
 equal to this table.
 
-| Downstream repository      | Pinned revision                            | Selected targets                                                                                               | Lane selector (`MXD_BACKEND`)          | Platforms      |
-| -------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------- |
-| `leynos/repovec-appliance` | `e8f9d709a53f504344230ef52298aeb20b5b7721` | `all`                                                                                                          | —                                      | Linux          |
-| `leynos/mxd`               | `737048017901868a885ae23dcd4c0473242eb765` | `check-fmt`, `lint`, `test`                                                                                    | `postgres`, `sqlite`, `wireframe-only` | Linux          |
-| `leynos/ortho-config`      | `2e5c291a53720057d539fb4773efdbf25232f59f` | Linux: `check-fmt`, `lint`, `test`, `markdownlint`, `generated-config`; Windows: `powershell-wrapper-validate` | —                                      | Linux, Windows |
+| Downstream repository      | Pinned revision                            | Selected targets                                                                                               | Recorded lane selector                                                     | Platforms      |
+| -------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------- |
+| `leynos/repovec-appliance` | `e8f9d709a53f504344230ef52298aeb20b5b7721` | `all`                                                                                                          | `RUST_TEST_THREADS=1`                                                      | Linux          |
+| `leynos/mxd`               | `737048017901868a885ae23dcd4c0473242eb765` | `check-fmt`, `lint`, `test`                                                                                    | `MXD_BACKEND=postgres`, `MXD_BACKEND=sqlite`, `MXD_BACKEND=wireframe-only` | Linux          |
+| `leynos/ortho-config`      | `2e5c291a53720057d539fb4773efdbf25232f59f` | Linux: `check-fmt`, `lint`, `test`, `markdownlint`, `generated-config`; Windows: `powershell-wrapper-validate` | —                                                                          | Linux, Windows |
 
 Every pin is a commit on the downstream `issue-598-v010-netsuke-canary` branch,
 and is also retained by a `netsuke-canary/<commit>` tag in that repository. A
@@ -153,7 +153,13 @@ the canary branch and a new pin, as the current pins record.
   Whitaker over the complete workspace with `--all-targets --all-features`. The
   `package` gate creates the `repovec-core` package with
   `cargo package -p repovec-core --allow-dirty --no-verify`. Whitaker runs
-  unconditionally.
+  unconditionally. The pinned checkout runs Cargo's test harness with
+  `RUST_TEST_THREADS=1`. Its startup tests share a tracing callsite. If a test
+  without a subscriber first registers that callsite while a sibling test
+  captures logs, the capture can miss the systemd unit event. Running the test
+  cases serially prevents that overlap. The selector is recorded in provenance
+  and applies only to Repovec. It changes neither the set of tests nor the
+  compiler's parallelism. Reassess it when the pin changes.
 - **MXD** runs one matrix row per feature lane. `MXD_BACKEND` selects the lane,
   and the `Netsukefile` declares `lint` and `test` once per lane with a
   manifest-time `when`, so the other lanes are removed before Netsuke builds

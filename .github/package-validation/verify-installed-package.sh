@@ -3,9 +3,9 @@
 #
 # The shared validate-linux-packages action runs this command inside its
 # sandbox after installing the package, so it sees the same files an end user
-# would receive. It checks two runtime promises that package metadata alone
-# cannot prove: the binary starts and the manual page resolves. It also checks
-# that the package declares the `ninja-build` dependency.
+# would receive. It starts the binary, resolves the manual page,
+# and exercises each installed completion in a fresh shell. It also verifies
+# the declared dependency on `ninja-build`.
 #
 # Usage: verify-installed-package.sh PACKAGE-NAME
 set -eu
@@ -46,6 +46,7 @@ if command -v dpkg-query >/dev/null 2>&1; then
         printf 'FAIL: Debian package %s does not declare ninja-build\n' "$package_name" >&2
         exit 1
     fi
+    zsh_directory=vendor-completions
     printf 'PASS: Debian package %s declares ninja-build\n' "$package_name"
 elif command -v rpm >/dev/null 2>&1; then
     if ! requirements=$(rpm -q --requires "$package_name"); then
@@ -56,8 +57,13 @@ elif command -v rpm >/dev/null 2>&1; then
         printf 'FAIL: RPM package %s does not declare ninja-build\n' "$package_name" >&2
         exit 1
     fi
+    zsh_directory=site-functions
     printf 'PASS: RPM package %s declares ninja-build\n' "$package_name"
 else
     printf 'FAIL: neither dpkg-query nor rpm is available to inspect dependencies\n' >&2
     exit 1
 fi
+
+verify-installed-manpage "$package_name" /usr
+verify-installed-shells "$package_name" /usr "$zsh_directory"
+verify-installed-removals /usr "$zsh_directory"

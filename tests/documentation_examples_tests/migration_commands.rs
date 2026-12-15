@@ -136,14 +136,18 @@ fn build_tools_example_matches_the_makefile() -> Result<()> {
         "the example should run the build-tools target first"
     );
     ensure!(
-        MAKEFILE.contains("\ninstall-build-tools:"),
+        MAKEFILE
+            .lines()
+            .any(|line| line.starts_with("install-build-tools:")),
         "the Makefile should define install-build-tools"
     );
     ensure!(
         example
             .body
             .contains("${BUILD_TOOLS_PREFIX:-$HOME/.local}/bin")
-            && MAKEFILE.contains("\nBUILD_TOOLS_PREFIX ?= $(HOME)/.local\n"),
+            && MAKEFILE
+                .lines()
+                .any(|line| line == "BUILD_TOOLS_PREFIX ?= $(HOME)/.local"),
         "the example's PATH entry should follow the Makefile's default prefix"
     );
     Ok(())

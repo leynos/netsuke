@@ -282,3 +282,23 @@ def test_a_repeated_target_keeps_its_first_failure(canary: Canary) -> None:
         "the earlier failure must survive the later pass"
     )
     assert record["outcome"] == "failed", "the outcome must fail"
+
+
+def test_repovec_selector_reaches_the_full_gate(canary: Canary) -> None:
+    """Override an inherited thread count at the downstream process boundary."""
+    selector = "RUST_TEST_THREADS=1"
+    canary.write_tool(
+        "ninja",
+        "import os, sys\n"
+        "print('threads=' + os.environ['RUST_TEST_THREADS'])\n"
+        "sys.exit(0 if sys.argv[-1] == 'all' else 1)\n",
+    )
+    status = canary.step(
+        "generate", "--netsuke", str(canary.netsuke), "--selector", selector
+    )
+    assert status == 0, "Repovec generation must succeed before testing the gate"
+    result = canary.completed_step(
+        "run", "--target", "all", "--selector", selector, RUST_TEST_THREADS="4"
+    )
+    assert result.returncode == 0, f"the complete Repovec gate must run: {result}"
+    assert "threads=1" in result.stdout.splitlines(), result

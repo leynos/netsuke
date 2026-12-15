@@ -31,6 +31,9 @@ mod migration_commands;
 #[path = "documentation_examples_tests/migration_manifests.rs"]
 mod migration_manifests;
 
+#[path = "documentation_examples_tests/registry.rs"]
+mod registry;
+
 #[path = "documentation_examples_tests/release_publish_input.rs"]
 mod release_publish_input;
 
@@ -49,93 +52,24 @@ use test_support::fluent::normalize_fluent_isolates;
 use test_support::fs as test_fs;
 use test_support::netsuke::{NetsukeRun, run_netsuke_in, run_netsuke_in_with_env};
 
-const EXPECTED_EXAMPLE_IDS: &[&str] = &[
-    "adr-first-addition-lookup",
-    "adr-serial-sweep",
-    "devguide-clock-snippet",
-    "devguide-env-reader-snippet",
-    "devguide-ninja-request-snippet",
-    "devguide-verbose-timing-reporter",
-    "guide-accessible-output",
-    "guide-backtick-rejection-manifest",
-    "guide-binstall-install",
-    "guide-boolean-string-interpolation",
-    "guide-check-command",
-    "guide-check-config",
-    "guide-check-explain",
-    "guide-check-policy",
-    "guide-check-suppression",
-    "guide-cli-usage",
-    "guide-command-available-manifest",
-    "guide-command-list",
-    "guide-command-list-failure-ambiguous-diagnostic",
-    "guide-command-list-failure-unique-diagnostic",
-    "guide-complete-manifest",
-    "guide-console-target",
-    "guide-configuration-observability",
-    "guide-configured-shell-definition",
-    "guide-crates-io-install",
-    "guide-direct-command-list",
-    "guide-file-follow-symlinks-expression",
-    "guide-file-max-bytes-expression",
-    "guide-first-build-commands",
-    "guide-first-build-manifest",
-    "guide-foreach-manifest",
-    "guide-help-targets",
-    "guide-help-targets-edges-json",
-    "guide-order-only-cycle-manifest",
-    "guide-json-command",
-    "guide-json-output",
-    "guide-macro-call-block-manifest",
-    "guide-macro-manifest",
-    "guide-manifest-environment-policy",
-    "guide-manifest-environment-policy-cli",
-    "guide-manifest-environment-policy-env",
-    "guide-output-streams",
-    "guide-project-anchor",
-    "guide-project-config",
-    "guide-quoted-path-manifest",
-    "guide-release-candidate-action",
-    "guide-release-publish-input",
-    "guide-release-wix-extension-version",
-    "guide-serial-dependency-order-manifest",
-    "guide-source-install",
-    "guide-utility-commands",
-    "guide-windows-bash-compatibility",
-    "guide-windows-help",
-    "guide-windows-help-install",
-    "guide-windows-path",
-    "readme-binstall-install",
-    "readme-crates-io-install",
-    "readme-first-build-commands",
-    "readme-first-build-manifest",
-    "readme-safe-placeholder-manifest",
-    "readme-source-install",
-    "stdlib-fetch-expression",
-    "stdlib-file-tests-manifest",
-    "stdlib-host-context-manifest",
-    "stdlib-jinja-syntax-manifest",
-    "stdlib-optional-rustflags-manifest",
-    "stdlib-path-and-collection-manifest",
-    "stdlib-time-manifest",
-    "stdlib-yaml-syntax-manifest",
-];
-
 /// Assert that a developers' guide snippet is a Rust fence naming the given APIs.
 ///
 /// Several guide snippets duplicate an executable doctest, and pinning the copy
 /// to the same identifiers is what keeps the two from drifting silently. The
-/// label names the snippet so a failure reads in the guide's own vocabulary.
-fn assert_snippet_names(example_id: &str, label: &str, needles: &[&str]) -> Result<()> {
-    let example = documented_example(example_id)?;
+/// marker identifies the exact fence when a check fails.
+fn assert_snippet_names(
+    example: &documentation_examples::DocumentedExample,
+    needles: &[&str],
+) -> Result<()> {
+    let example_id = &example.id;
     ensure!(
         example.language == "rust",
-        "the {label} snippet should be a Rust fence"
+        "the {example_id} snippet should be a Rust fence"
     );
     for needle in needles {
         ensure!(
             example.body.contains(needle),
-            "the {label} snippet should mention {needle}"
+            "the {example_id} snippet should mention {needle}"
         );
     }
     Ok(())
@@ -147,8 +81,7 @@ fn assert_snippet_names(example_id: &str, label: &str, needles: &[&str]) -> Resu
 #[test]
 fn env_reader_snippet_mirrors_the_doctest() -> Result<()> {
     assert_snippet_names(
-        "devguide-env-reader-snippet",
-        "env-reader",
+        &documented_example("devguide-env-reader-snippet")?,
         &["from_str_with_env", "EnvReader", "env('PROFILE')"],
     )
 }
@@ -159,8 +92,7 @@ fn env_reader_snippet_mirrors_the_doctest() -> Result<()> {
 #[test]
 fn clock_snippet_mirrors_the_doctest() -> Result<()> {
     assert_snippet_names(
-        "devguide-clock-snippet",
-        "clock",
+        &documented_example("devguide-clock-snippet")?,
         &["with_clock", "fixed_clock", "StdlibConfig"],
     )
 }
@@ -173,8 +105,7 @@ fn clock_snippet_mirrors_the_doctest() -> Result<()> {
 #[test]
 fn ninja_request_snippet_names_both_request_types() -> Result<()> {
     assert_snippet_names(
-        "devguide-ninja-request-snippet",
-        "Ninja-request",
+        &documented_example("devguide-ninja-request-snippet")?,
         &[
             "NinjaBuildRequest",
             "NinjaToolRequest",
@@ -185,7 +116,9 @@ fn ninja_request_snippet_names_both_request_types() -> Result<()> {
     )
 }
 
-fn assert_default_edges_exist(ninja: &str, context: &str) -> Result<()> {
+/// Require every default target in the generated output to have an edge.
+fn assert_default_edges_exist(run: &NetsukeRun, context: impl std::fmt::Display) -> Result<()> {
+    let ninja = &run.stdout;
     for default in ninja
         .lines()
         .filter_map(|line| line.strip_prefix("default "))
@@ -200,13 +133,15 @@ fn assert_default_edges_exist(ninja: &str, context: &str) -> Result<()> {
     Ok(())
 }
 
-fn assert_generates_valid_ninja(run: &NetsukeRun, context: &str) -> Result<()> {
+/// Validate generated Ninja output for a guide marker or repository path.
+fn assert_generates_valid_ninja(run: &NetsukeRun, source: impl AsRef<str>) -> Result<()> {
+    let context = source.as_ref();
     assert_success(run, context)?;
     ensure!(
         run.stdout.contains("rule ") && run.stdout.contains("build "),
         "{context} should generate a Ninja manifest"
     );
-    assert_default_edges_exist(&run.stdout, context)
+    assert_default_edges_exist(run, context)
 }
 
 /// Assert that a documented configuration file is accepted by a command.
@@ -215,15 +150,13 @@ fn assert_generates_valid_ninja(run: &NetsukeRun, context: &str) -> Result<()> {
 /// which command reads it, so sharing the setup keeps the thing under test —
 /// that the documented file is accepted as written — in one place.
 fn documented_configuration_example_is_accepted(
-    example_id: &str,
-    config_filename: &str,
+    example: &documentation_examples::DocumentedExample,
+    config_filename: &camino::Utf8Path,
     command_arguments: &[&str],
-    context: &str,
 ) -> Result<()> {
-    let example = documented_example(example_id)?;
     let workspace = manifest_workspace("guide-first-build-manifest")?;
     let config_path = workspace.path().join(config_filename);
-    test_fs::write(&config_path, example.body)
+    test_fs::write(&config_path, &example.body)
         .with_context(|| format!("write documented config {config_filename}"))?;
     let config = config_path
         .to_str()
@@ -231,7 +164,7 @@ fn documented_configuration_example_is_accepted(
     let mut arguments = vec!["--config", config];
     arguments.extend_from_slice(command_arguments);
     let run = run_netsuke_in(workspace.path(), &arguments)?;
-    assert_success(&run, context)
+    assert_success(&run, &example.id)
 }
 
 fn run_with_fake_ninja(workspace: &Path, args: &[&str]) -> Result<NetsukeRun> {
@@ -249,7 +182,7 @@ fn every_documented_fence_has_a_known_unique_identifier() -> Result<()> {
         .iter()
         .map(|example| example.id.as_str())
         .collect::<BTreeSet<_>>();
-    let expected = EXPECTED_EXAMPLE_IDS
+    let expected = registry::EXPECTED_EXAMPLE_IDS
         .iter()
         .chain(migration_commands::EXAMPLE_IDS)
         .chain(migration_manifests::EXAMPLE_IDS)
@@ -370,21 +303,19 @@ fn command_list_failure_diagnostic_examples_match_exact_output(
 }
 
 #[rstest]
-#[case("readme-first-build-manifest", "readme-first-build-commands")]
-#[case("guide-first-build-manifest", "guide-first-build-commands")]
-fn documented_first_run_flow_builds(
-    #[case] manifest_id: &str,
-    #[case] commands_id: &str,
-) -> Result<()> {
-    let commands = documented_example(commands_id)?;
+#[case("readme-first-build")]
+#[case("guide-first-build")]
+fn documented_first_run_flow_builds(#[case] flow: &str) -> Result<()> {
+    let commands_id = format!("{flow}-commands");
+    let commands = documented_example(&commands_id)?;
     ensure!(
         commands.body == "netsuke\ncat hello.txt\n",
         "{commands_id} should describe the tested first-run flow"
     );
-    let workspace = manifest_workspace(manifest_id)?;
+    let workspace = manifest_workspace(&format!("{flow}-manifest"))?;
     let run = run_with_fake_ninja(workspace.path(), &[])?;
 
-    assert_success(&run, commands_id)?;
+    assert_success(&run, &commands_id)?;
     ensure!(
         normalize_fluent_isolates(&run.stderr).contains("Build complete."),
         "{commands_id} should finish the documented build"
@@ -393,17 +324,16 @@ fn documented_first_run_flow_builds(
 }
 
 #[rstest]
-#[case("examples/basic_c.yml")]
-#[case("examples/photo_edit.yml")]
-#[case("examples/visual_design.yml")]
-#[case("examples/website.yml")]
-#[case("examples/writing.yml")]
-#[case("examples/hello-world/Netsukefile")]
-fn linked_repository_example_generates_ninja(#[case] path: &str) -> Result<()> {
+#[case(camino::Utf8Path::new("examples/basic_c.yml"))]
+#[case(camino::Utf8Path::new("examples/photo_edit.yml"))]
+#[case(camino::Utf8Path::new("examples/visual_design.yml"))]
+#[case(camino::Utf8Path::new("examples/website.yml"))]
+#[case(camino::Utf8Path::new("examples/writing.yml"))]
+#[case(camino::Utf8Path::new("examples/hello-world/Netsukefile"))]
+fn linked_repository_example_generates_ninja(#[case] path: &camino::Utf8Path) -> Result<()> {
     let run = run_netsuke_in(
         Path::new("."),
-        &["--progress", "never", "--file", path, "generate"],
+        &["--progress", "never", "--file", path.as_str(), "generate"],
     )?;
     assert_generates_valid_ninja(&run, path)
 }
-// weave: run 'weave explain tests/documentation_examples_tests.rs' for per-hunk detail, 'weave check' to verify your resolution

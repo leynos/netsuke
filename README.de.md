@@ -217,6 +217,13 @@ Netsuke v0.1.0 bietet:
   Release-Paketen;
 - begrenzte Manifest-Auswertung, betreiberkontrollierte Richtlinien für
   Netzwerk- und `env()`-Zugriff sowie begrenzte Dateilesefilter;
+- eine schreibgeschützte semantische Analyse mit `netsuke check` auf
+  wahrscheinliche Manifestfehler, Portabilitätsprobleme sowie Cache- oder
+  Determinismusrisiken; bis v0.2.0 nur optional über das Cargo-Feature `lint`
+  aktiviert und nicht in den v0.1.0-Release-Binärdateien enthalten; siehe den
+  Abschnitt
+  [Manifest-Linting mit `netsuke check`](docs/users-guide.md#lint-a-manifest-with-netsuke-check)
+  im Benutzerhandbuch;
 - Unit-, Verhaltens-, Integrations-, Property-, Snapshot- und erste
   Kani-Verifikationsabdeckung.
 

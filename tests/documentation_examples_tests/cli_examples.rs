@@ -109,10 +109,9 @@ fn help_targets_example_lists_described_targets() -> Result<()> {
 #[test]
 fn project_configuration_example_is_accepted() -> Result<()> {
     documented_configuration_example_is_accepted(
-        "guide-project-config",
-        "example.toml",
+        &documented_example("guide-project-config")?,
+        camino::Utf8Path::new("example.toml"),
         &["--progress", "never", "generate"],
-        "project configuration example",
     )
 }
 

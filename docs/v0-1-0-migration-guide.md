@@ -7,9 +7,8 @@ reports.
 
 ## Who should read this
 
-Read this guide if you used any v0.1.0 beta and are moving to v0.1.0. A reader
-new to Netsuke needs none of it; start with the [quickstart](quickstart.md)
-instead.
+This guide covers upgrades from any v0.1.0 beta to v0.1.0. New installations
+can start with the [quickstart](quickstart.md).
 
 The guide serves five kinds of reader, and each has a table under
 [Impact at a glance](#impact-at-a-glance):
@@ -27,16 +26,16 @@ and linker sections.
 
 ## Start here
 
-1. Work through the [migration checklist](#migration-checklist) for your
-   kind of reader. Each item links to the section that explains it.
-2. If a build already fails, look the message up under
+1. Work through the [migration checklist](#migration-checklist) for the
+   applicable reader category. Each item links to the section that explains it.
+2. If a build fails, look the message up under
    [Common errors and fixes](#common-errors-and-fixes).
-3. Use the list below to skip changes you have already made.
+3. Skip changes that are already complete.
 
-### Changes by the beta you are upgrading from
+### Changes by the source beta
 
-Each release includes the changes of those before it, so read from your beta's
-entry to the end of the list.
+Each release includes the changes of those before it, so read from the source
+beta's entry to the end of the list.
 
 - **From beta1 or beta2**, everything in this guide applies. Beta3 introduced
   manifest-relative `glob()` expansion with the shell-inert filename rule,
@@ -79,6 +78,8 @@ entry to the end of the list.
   - the opt-in additions: `console`, `dependency_order: serial`,
     `command_isolation`, `[[shells]]`, and
     `netsuke --json help targets --edges`.
+  - dependency-only aggregates may omit a shell no-op recipe, and the `which`
+    resolver metrics include the `cwd_mode` label.
 
 No `v0.1.0-beta5` was published. Where an earlier draft of this guide said
 "beta5" or "the next pre-release", that change shipped in v0.1.0.
@@ -109,7 +110,7 @@ matters only if a manifest or configuration uses the feature named.
 | Required                          | Manifest schema version    | Declare `netsuke_version: "1.0.0"`; any other version is refused.                                                 | [Declare the manifest schema version](#declare-the-manifest-schema-version)                                                       |
 | Required                          | `script:` recipes          | Replace `$in` and `$out` path substitution with `{{ ins }}` and `{{ outs }}`.                                     | [Replace script `$in` and `$out` path substitution](#replace-script-in-and-out-path-substitution)                                 |
 | Required                          | Windows recipes            | Port POSIX recipe syntax to PowerShell, or set `NETSUKE_WINDOWS_SHELL=bash`.                                      | [Windows legacy recipe interpreter](#windows-legacy-recipe-interpreter)                                                           |
-| Required                          | Shared PowerShell lists    | Close each entry's regions, or merge it with the next entry.                                                      | [Close every shared PowerShell command-list entry](#close-every-shared-powershell-command-list-entry)                             |
+| Required                          | Shared PowerShell lists    | Close each entry's regions and keep markers at unquoted sites.                                                    | [Close every shared PowerShell command-list entry](#close-every-shared-powershell-command-list-entry)                             |
 | Required                          | Dependency cycles          | Remove cycles through `sources`, `deps`, or `order_only_deps`, even in targets Ninja is not asked to build.       | [Remove order-only dependency cycles](#remove-order-only-dependency-cycles)                                                       |
 | Required                          | Backslash before a marker  | Write `\\{{ outs }}`, or put the marker in single quotes.                                                         | [Remove a backslash before a path marker](#remove-a-backslash-before-a-path-marker)                                               |
 | Required                          | Shell ANSI-C recipes       | Move `{{ ins }}` and `{{ outs }}` outside `$'…'` for POSIX and Bash.                                              | [Remove markers from Bash ANSI-C strings](#remove-markers-from-bash-ansi-c-strings)                                               |
@@ -137,6 +138,7 @@ matters only if a manifest or configuration uses the feature named.
 | Optional                          | Command lists              | Add `command_isolation: isolated` to start each entry from a clean state.                                         | [Opting into ordered command lists](#opting-into-ordered-command-lists)                                                           |
 | Optional                          | Target discovery           | Add `description` values and run `netsuke help targets`.                                                          | [Discover targets and actions](#discover-targets-and-actions)                                                                     |
 | Optional                          | Graph export               | Run `netsuke --json help targets --edges` for a versioned graph.                                                  | [Graph export reference](users-guide.md#export-dependency-edges-and-raw-recipes)                                                  |
+| Optional                          | Dependency-only aggregates | Remove `command: ":"` when an action or target only groups dependencies.                                          | [Expect phony and always work to run](#expect-phony-and-always-work-to-run)                                                       |
 
 _Table 1: changes for manifest authors and command-line users._
 
@@ -158,6 +160,7 @@ _Table 1: changes for manifest authors and command-line users._
 | Optional | Configured shell definitions  | Declare `[[shells]]` only in system or user configuration.                             | [Configure shell definitions](#configure-shell-definitions)                                                                     |
 | Optional | Shell completions             | Use the Bash, Zsh, and Fish scripts the Linux and macOS packages install.              | [Enable shell completions](users-guide.md#enable-shell-completions)                                                             |
 | Optional | PowerShell help               | Import the module the MSI installs.                                                    | [Load help and completions after upgrading](#load-help-and-completions-after-upgrading)                                         |
+| Review   | `which` metric queries        | Include the `cwd_mode` label in fixed-label queries for both resolver counters.        | [Review `which` resolver metrics](#review-which-resolver-metrics)                                                               |
 
 _Table 2: changes for operators and automation authors._
 
@@ -354,7 +357,7 @@ Import-Module (Join-Path $env:ORTHOHELP_BIN_DIR 'Netsuke\Netsuke.psd1') -Force
 
 For Elvish or a `cargo binstall` installation, extract the matching target
 archive and
-[load the script for your shell](users-guide.md#enable-shell-completions).
+[load the script for the relevant shell](users-guide.md#enable-shell-completions).
 
 ## Exercise a v0.1.0 release candidate in downstream CI
 
@@ -707,6 +710,19 @@ trust-boundary decision: the recursive mode may resolve an executable supplied
 by the checkout. `NETSUKE_WHICH_WORKSPACE=0` remains a kill-switch for that
 explicit mode.
 
+## Review `which` resolver metrics
+
+The `netsuke_stdlib_which_cache_total` and
+`netsuke_stdlib_which_resolution_total` counters include a `cwd_mode` label.
+The label uses `auto`, `always`, `never`, or `workspace_recursive`. The
+manifest option is spelled `workspace-recursive`, with a hyphen, while the
+metric label uses an underscore. Update fixed-label queries, recording rules,
+dashboards, and alerts that match either counter. See the
+[users' guide](users-guide.md#which-resolver-observability) for the full label
+reference and
+[ADR-0024](adrs/adr-0024-require-explicit-recursive-which-search.md) for the
+decision.
+
 ## Environment and configuration value spellings
 
 Configuration files and environment variables now share one policy parser, so
@@ -901,7 +917,7 @@ the shell reads it as a string. A wholly quoted header such as
 the pair. Either way a recipe of that shape takes the same remedy as any other
 rejected one.
 
-The remedy depends on what the `#` means in your recipe.
+The remedy depends on what the `#` means in the recipe.
 
 - When `#` starts a comment, separate it from the closer with a space, a tab,
   or a newline. The shell then sees the comment it always did, and the text of
@@ -1025,10 +1041,12 @@ marker that binds more than one path renders a delimiter the shell would split;
 Netsuke rejects that rather than guessing which word the shell keeps. Use a
 literal delimiter when the word must stay unambiguous.
 
-Heredoc bodies follow the same inert-text rule. A marker in a heredoc body in a
-`script:` recipe is copied literally, while a marker in the delimiter word is
-interpolated. A recipe that needs a marker lowered on a body line must close
-the heredoc first, so the marker stands in ordinary script text instead.
+Netsuke does not interpolate markers in a heredoc body in a `script:` recipe.
+It copies them unchanged. The shell still processes the body according to its
+normal heredoc rules, including parameter and command substitutions when the
+delimiter is unquoted. Netsuke interpolates markers in the delimiter word. A
+recipe that needs a marker lowered on a body line must close the heredoc first,
+so the marker stands in ordinary script text instead.
 
 The delimiter word now follows the shell's token rule. Only an ASCII space,
 tab, or newline, or one of `;`, `&`, `|`, `(`, `)`, `<`, and `>`, ends it. A
@@ -1153,8 +1171,9 @@ rewrite. These cases need no change:
 - A backslash pair, which already decodes to one literal backslash.
 - A marker inside single quotes, where a backslash escapes nothing.
 - A backslash-newline continuation.
-- A marker in a heredoc body or a shell comment, which is inert; only the
-  heredoc delimiter word is scanned.
+- A marker in a heredoc body or a shell comment is not interpolated by Netsuke.
+  Only the heredoc delimiter word is scanned. The shell still processes a
+  heredoc body according to its normal expansion rules.
 - PowerShell `command:` and `script:` recipes, whose escape character is the
   backtick. They follow the marker rules in
   [Windows legacy recipe interpreter](#windows-legacy-recipe-interpreter).
@@ -1654,7 +1673,9 @@ behaviour. Previously such a path made the edge look up to date, so the recipe
 was skipped after its first run. `netsuke clean` now leaves that path alone and
 removes the generated output under `.netsuke/phony` instead. A dependency-only
 aggregate has no recipe and no generated recipe output; it keeps its
-dependency-only `phony` form whether or not it declares the flag.
+dependency-only `phony` form whether or not it declares the flag. If the
+aggregate's only work is its non-empty dependency list, remove a shell no-op
+such as `command: ":"`; Netsuke does not launch a recipe for that entry.
 
 A phony recipe may still write a nested output such as `build/report`. The
 generated plan creates that directory just before the recipe runs, and only for
@@ -1664,10 +1685,10 @@ A recipe that previously wrote a file at its declared name left that file
 behind as the edge's declared output. `netsuke clean` no longer removes it, and
 will not remove it after the upgrade either, because the generated
 `.netsuke/phony` output does not replace the old path. Identify stale build
-products from earlier runs and delete only the ones you have confirmed the
-recipe created. A recipe that still writes its declared name recreates it
-whenever the target is reached. Remove that file on every run only when it is
-no longer wanted. Do not delete unrelated files that merely share a target's
+products from earlier runs and delete only the ones confirmed to have been
+created by the recipe. A recipe that still writes its declared name recreates
+it whenever the target is reached. Remove that file on every run only when it
+is no longer wanted. Do not delete unrelated files that merely share a target's
 name.
 
 A target declaring `always: true` re-runs on every invocation that reaches it,
@@ -1898,8 +1919,8 @@ intent and unstable in practice: it may change shape, or vanish, in any release
 without a deprecation period. Reliance on it is conditional on tracking those
 changes.
 
-Skip this part unless your own Rust code calls the `netsuke` crate. Nothing in
-it affects the `netsuke` command or a `Netsukefile`.
+Skip this part unless custom Rust code calls the `netsuke` crate. Nothing in it
+affects the `netsuke` command or a `Netsukefile`.
 
 ### Rust callers may need migration changes
 
@@ -1956,9 +1977,11 @@ same choice with `console: true`.
 
 <!-- tested-example: migration-rust-request-before -->
 ```rust,compile_fail
+use netsuke::cli::Cli;
 use netsuke::runner::{BuildTargets, CommandEnv, NinjaBuildRequest, StderrMode};
 use std::path::Path;
 
+let cli = Cli::default();
 let targets = BuildTargets::default();
 let build = NinjaBuildRequest {
     program: Path::new("ninja"),
@@ -2007,8 +2030,8 @@ action that does not opt in keeps its digest and its generated text; an action
 that sets it serializes the `true`. A caller that constructs `Action` as a
 struct literal must now name the field. Manifest lowering always uses the
 default, because `Action` has no deserialization path. The
-[users' guide](users-guide.md#rely-on-phony-and-always-work-running) describes
-what opting in does and when a graph is refused for it.
+[users' guide](users-guide.md#build-a-graph-directly) describes what opting in
+does and when a graph is refused for it.
 
 #### `InvalidCommand` carries a fixed rejection reason
 
@@ -2128,7 +2151,7 @@ Rust callers of the output API must migrate:
 
 - `netsuke::output_prefs::resolve_from_theme` is removed. Use
   `resolve_from_signals` with captured `EnvSignals`, or the existing `resolve`
-  and `resolve_with` when an environment seam is what you hold.
+  and `resolve_with` when the caller holds an environment seam.
   `resolve_from_signals` takes the reduced signals directly so captured facts
   are not turned back into environment strings and reduced a second time.
   `resolve_from_theme_with` remains available for callers that hold a theme
@@ -2185,7 +2208,7 @@ interpreter returns `NinjaGenError::InterpreterBindingRequired`, while a
 dependency-only graph still renders because it has no command.
 
 Call `generate_with_interpreter` or `generate_bundle_with_interpreter` to
-supply the binding yourself. Construct the `InterpreterExecutable` with
+supply a binding. Construct the `InterpreterExecutable` with
 `InterpreterExecutable::from_absolute_path`, which rejects a relative path and
 a path containing a NUL byte. Recipe rendering is a pure function of the graph,
 shell, and binding, so the trust decision belongs to the embedder: no
@@ -2258,10 +2281,10 @@ so neither reuses an earlier discovery.
 
 ## For repositories that call Netsuke's release workflows
 
-Skip this part unless your repository's workflows call Netsuke's `release.yml`,
-`build-and-package.yml`, or the `upload-declared-assets` action, or you publish
-Netsuke releases. Nothing here affects the `netsuke` command, a `Netsukefile`,
-or the Rust API.
+Skip this part unless the repository's workflows call Netsuke's `release.yml`,
+`build-and-package.yml`, or the `upload-declared-assets` action, or publish
+Netsuke releases. Nothing in this section affects the `netsuke` command, a
+`Netsukefile`, or the Rust API.
 
 A caller has two things to do: pass `publish: true` when a reusable call should
 publish, and pass a full lowercase 40-character `commit` when calling the
@@ -2447,7 +2470,8 @@ for the caller-visible rules and the conditions the manifest must satisfy.
 
 ## Migration checklist
 
-Work through the group that describes you. Each item links to its section.
+Work through the group that describes the applicable reader category. Each item
+links to its section.
 
 ### Everyone
 
@@ -2487,8 +2511,9 @@ Work through the group that describes you. Each item links to its section.
   [Expect phony and always work to run](#expect-phony-and-always-work-to-run)
   and
   [Opting into serial dependency ordering](#opting-into-serial-dependency-ordering).
-- [ ] If a recipe relied on finding a tool in the workspace when `PATH` is
-  empty, opt in with `cwd_mode='workspace-recursive'`. See
+- [ ] If a manifest relies on finding a tool in the workspace when `PATH` is
+  empty, set `cwd_mode='workspace-recursive'` on its `which()` or
+  `command_available()` call. See
   [Opt into recursive workspace executable discovery](#opt-into-recursive-workspace-executable-discovery).
 - [ ] Use UTF-8 manifest and working-directory paths. See
   [Use UTF-8 manifest and working-directory paths](#use-utf-8-manifest-and-working-directory-paths).
@@ -2520,7 +2545,7 @@ Work through the group that describes you. Each item links to its section.
 - [ ] Replace indexed `NETSUKE_<KEY>__0` list variables with a scalar or a JSON
   array. See
   [Environment and configuration value spellings](#environment-and-configuration-value-spellings).
-- [ ] If you declare `[[shells]]`, declare it in system or user configuration,
+- [ ] If `[[shells]]` is declared, place it in system or user configuration,
   not a project file. See
   [Configure shell definitions](#configure-shell-definitions).
 

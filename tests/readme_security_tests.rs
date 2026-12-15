@@ -13,7 +13,7 @@ mod documentation_example_assertions;
 
 use anyhow::{Context, Result, bail, ensure};
 use documentation_example_assertions::assert_success;
-use documentation_examples::{documented_example, manifest_workspace};
+use documentation_examples::{DocumentedExample, documented_example, manifest_workspace};
 use googletest::{assert_that, matchers::contains_substring};
 use mockable::{DefaultEnv, Env};
 use netsuke::{
@@ -29,13 +29,30 @@ use pretty_assertions::assert_eq;
 use rstest::{fixture, rstest};
 use test_support::{fs as test_fs, netsuke::run_netsuke_in_with_env};
 
+/// Select the YAML key independently of the optional lint feature.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RecipeKind {
+    Command,
+    Script,
+}
+
+impl RecipeKind {
+    /// Return the manifest spelling exercised by the recipe cases.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Command => "command",
+            Self::Script => "script",
+        }
+    }
+}
+
 /// Load the published accepted manifest for table and boundary controls.
 ///
 /// # Errors
 /// Return an error if the README example is absent or malformed.
 #[fixture]
-fn safe_manifest() -> Result<String> {
-    Ok(documented_example("readme-safe-placeholder-manifest")?.body)
+fn safe_manifest() -> Result<DocumentedExample> {
+    documented_example("readme-safe-placeholder-manifest")
 }
 
 /// Return a lowered recipe and graph for the selected shell.
@@ -91,8 +108,10 @@ fn generate_for_shell(graph: &BuildGraph, shell: RecipeShell) -> Result<String, 
 }
 
 #[rstest]
-fn documented_safe_placeholder_manifest_builds(safe_manifest: Result<String>) -> Result<()> {
-    let source = safe_manifest?;
+fn documented_safe_placeholder_manifest_builds(
+    safe_manifest: Result<DocumentedExample>,
+) -> Result<()> {
+    let source = safe_manifest?.body;
     let ninja = generate_posix(&source)?;
     assert_that!(ninja, contains_substring("$$PATH"));
     let workspace = manifest_workspace("readme-safe-placeholder-manifest")?;
@@ -124,17 +143,17 @@ fn documented_safe_placeholder_manifest_builds(safe_manifest: Result<String>) ->
 #[case::output_variable("$output", "$$output")]
 #[case::path_variable("$PATH", "$$PATH")]
 fn dollar_forms_are_shell_variables_in_both_recipe_kinds(
-    safe_manifest: Result<String>,
+    safe_manifest: Result<DocumentedExample>,
     #[case] form: &str,
     #[case] expected: &str,
-    #[values("command", "script")] kind: &str,
+    #[values(RecipeKind::Command, RecipeKind::Script)] kind: RecipeKind,
 ) -> Result<()> {
-    let source = safe_manifest?.replace(
+    let source = safe_manifest?.body.replace(
         "command: 'cat {{ ins }} > {{ outs }} && test -n \"$PATH\"'",
-        &format!("{kind}: 'printf %s {form}'"),
+        &format!("{}: 'printf %s {form}'", kind.key()),
     );
     let ninja = generate_posix(&source)?;
-    let encoded_expected = if kind == "script" && form.starts_with('$') {
+    let encoded_expected = if kind == RecipeKind::Script && form.starts_with('$') {
         format!("\\{expected}")
     } else {
         expected.to_owned()
@@ -160,17 +179,17 @@ fn dollar_forms_are_shell_variables_in_both_recipe_kinds(
 fn inert_script_regions_preserve_rendered_markers(
     #[case] recipe: &str,
     #[case] expected_lowered: String,
-    #[values("command", "script")] kind: &str,
+    #[values(RecipeKind::Command, RecipeKind::Script)] kind: RecipeKind,
     #[values(RecipeShell::Posix, RecipeShell::Bash)] shell: RecipeShell,
 ) -> Result<()> {
     let indented_recipe = recipe.replace('\n', "\n      ");
-    let source = safe_manifest()?.replace(
+    let source = safe_manifest()?.body.replace(
         "command: 'cat {{ ins }} > {{ outs }} && test -n \"$PATH\"'",
-        &format!("{kind}: |\n      {indented_recipe}"),
+        &format!("{}: |\n      {indented_recipe}", kind.key()),
     );
     let (lowered, graph) = lower_recipe_for_shell(&source, shell)?;
     assert_eq!(lowered.trim_end_matches('\n'), expected_lowered);
-    if kind == "command" && recipe.contains('\n') {
+    if kind == RecipeKind::Command && recipe.contains('\n') {
         let error = generate_for_shell(&graph, shell)
             .expect_err("a multiline command cannot fit one Ninja binding");
         ensure!(
@@ -187,9 +206,9 @@ fn inert_script_regions_preserve_rendered_markers(
 
 #[rstest]
 fn heredoc_body_marker_remains_literal_when_ninja_runs(
-    safe_manifest: Result<String>,
+    safe_manifest: Result<DocumentedExample>,
 ) -> Result<()> {
-    let source = safe_manifest?.replace(
+    let source = safe_manifest?.body.replace(
         "command: 'cat {{ ins }} > {{ outs }} && test -n \"$PATH\"'",
         "script: |\n      cat <<EOF > {{ outs }}\n      {{ ins }}\n      EOF\n      cat {{ ins }} > /dev/null",
     );
@@ -313,16 +332,20 @@ fn documented_backtick_manifest_default_output_names_the_cause() -> Result<()> {
 }
 
 #[rstest]
-fn balanced_author_backticks_are_accepted(safe_manifest: Result<String>) -> Result<()> {
-    let source = safe_manifest?.replace("cat {{ ins }}", "echo `printf authored`");
+fn balanced_author_backticks_are_accepted(safe_manifest: Result<DocumentedExample>) -> Result<()> {
+    let source = safe_manifest?
+        .body
+        .replace("cat {{ ins }}", "echo `printf authored`");
     let ninja = generate_posix(&source)?;
     assert_that!(ninja, contains_substring("`printf authored`"));
     Ok(())
 }
 
 #[rstest]
-fn odd_backtick_count_without_markers_is_rejected(safe_manifest: Result<String>) -> Result<()> {
-    let source = safe_manifest?.replace(
+fn odd_backtick_count_without_markers_is_rejected(
+    safe_manifest: Result<DocumentedExample>,
+) -> Result<()> {
+    let source = safe_manifest?.body.replace(
         "cat {{ ins }} > {{ outs }} && test -n \"$PATH\"",
         "echo `authored",
     );
@@ -335,16 +358,16 @@ fn odd_backtick_count_without_markers_is_rejected(safe_manifest: Result<String>)
 }
 
 #[rstest]
-#[case::command("command", false)]
-#[case::script("script", true)]
+#[case::command(RecipeKind::Command, false)]
+#[case::script(RecipeKind::Script, true)]
 fn shlex_gate_applies_to_commands_not_scripts(
-    safe_manifest: Result<String>,
-    #[case] kind: &str,
+    safe_manifest: Result<DocumentedExample>,
+    #[case] kind: RecipeKind,
     #[case] accepted: bool,
 ) -> Result<()> {
-    let source = safe_manifest?.replace(
+    let source = safe_manifest?.body.replace(
         "command: 'cat {{ ins }} > {{ outs }} && test -n \"$PATH\"'",
-        &format!("{kind}: |\n      echo 'unterminated"),
+        &format!("{}: |\n      echo 'unterminated", kind.key()),
     );
     let result = generate_posix(&source);
     if accepted {

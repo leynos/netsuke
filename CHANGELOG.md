@@ -1,25 +1,36 @@
 # Changelog
 
-## Unreleased
+## [0.1.0]
 
 ### Added
 
-- Add `netsuke check`, a semantic linter for Netsukefiles, shipped behind the
-  off-by-default `lint` Cargo feature; it is absent from release binaries built
-  with the default feature set, and is planned to become standard in v0.2.0. It
-  analyses the compiler's own artefacts — the authored source with its spans,
-  the expanded manifest, and the lowered build graph — rather than the YAML
-  text, so a rule can tell an order-only directory dependency from a content
-  dependency and recognize that a literal path in a recipe is another target's
-  output. Twenty-four rules ship across nine categories, covering stale
-  escaping workarounds, non-portable shell constructs, dependency shapes that
-  defeat change detection, unused declarations, and the lint directives
-  themselves. Findings are the command's result rather than its failure mode:
-  `--fail-on` sets the severity at which they fail the command,
-  `--rule NAME=SEVERITY` configures one rule or a whole category, and
-  `--explain` prints the rule reference. Suppression is a comment that names
-  the rules it silences and states a reason; there is no blanket disable
-  ([#592](https://github.com/leynos/netsuke/issues/592))
+- Add `netsuke check`, a semantic linter for Netsukefiles, behind the
+  off-by-default `lint` Cargo feature. Default release binaries do not include
+  it; it is planned to become standard in v0.2.0. The linter analyses the
+  authored source, expanded manifest, and lowered build graph. Its rules cover
+  stale escaping workarounds, non-portable shell constructs, dependency shapes
+  that defeat change detection, unused declarations, and lint directives.
+  Configure severity with `--fail-on` and `--rule`, inspect guidance with
+  `--explain`, and suppress findings only with rule-naming comments that give a
+  reason ([#592](https://github.com/leynos/netsuke/issues/592)).
+- Add opt-in console scheduling for action and target edges with
+  `console: true`. Existing manifests retain buffered output unless they select
+  the console pool. Add `dependency_order: serial` for fail-fast ordering of
+  direct dependencies, and `command_isolation: isolated` to run each
+  command-list entry from the action's initial state. See the
+  [migration guide](docs/v0-1-0-migration-guide.md) for compatibility details.
+- Export dependency edges and raw recipes with
+  `netsuke --json help targets --edges`, a versioned graph representation
+  described in the
+  [users' guide](docs/users-guide.md#export-dependency-edges-and-raw-recipes).
+- Ship the generated PowerShell module, MAML help, about topic, and native
+  completion with both x64 and Arm64 MSIs. Debian, RPM, and macOS packages
+  install Bash, Zsh, and Fish completions alongside the binary and manual page.
+  Standalone archives include completion scripts for Bash, Elvish, Fish,
+  PowerShell, and Zsh; `cargo binstall` installs the binary, with the archive
+  available for users who also need completion scripts. See the
+  [installation guide](docs/users-guide.md#install-netsuke).
+
 - Allow operators to declare additional structured-command shells in system or
   user configuration with a `[[shells]]` registry whose `name`, `executable`,
   and fixed `args` are validated as they are read, and whose layers concatenate
@@ -37,6 +48,10 @@
 
 ### Changed
 
+- Allow dependency-only actions and targets to omit a shell no-op recipe. They
+  lower to a native Ninja `phony` node and preserve their dependency behaviour.
+- Add the `cwd_mode` label to the `which` resolver counters, allowing telemetry
+  consumers to distinguish the selected executable-search mode.
 - Reject an executable action whose key is `phony` with a localized
   `NinjaGenError::InvalidActionId` instead of emitting `rule phony`, which
   Ninja 1.11.1 rejects as a duplicate of the built-in rule that
@@ -114,6 +129,14 @@
   double-quoted string and inject shell syntax. Write `\\{{ outs }}` for a
   literal backslash, or place the marker inside single quotes
   ([#984](https://github.com/leynos/netsuke/issues/984))
+- **Breaking:** reject POSIX and Bash heredoc delimiters or boundaries whose
+  shell structure Netsuke cannot safely model. A heredoc body begins after the
+  unquoted newline that ends its declaring command line. Quote delimiter text
+  where necessary. The scanner also rejects ambiguous backtick nesting,
+  misplaced `case` patterns, markers in Bash ANSI-C strings, and a substitution
+  closer followed by a comment marker written as `)#`. See the
+  [v0.1.0 migration guide](docs/v0-1-0-migration-guide.md) for affected forms
+  and remedies.
 - **Breaking:** require `netsuke_version` to declare a manifest schema this
   reader supports. The current reader accepts only `1.0.0`, and reports an
   actionable diagnostic before any template evaluation when the declaration is
@@ -500,6 +523,7 @@ _If you are upgrading: see the
   [beta1 installation notice](docs/v0-1-0-migration-guide.md#published-beta1-installation)
   is the only available path.
 
+[0.1.0]: https://github.com/leynos/netsuke/releases/tag/v0.1.0
 [0.1.0-beta4]: https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4
 [0.1.0-beta3]: https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta3
 [0.1.0-beta2]: https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta2

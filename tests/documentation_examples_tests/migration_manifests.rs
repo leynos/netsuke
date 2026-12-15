@@ -8,12 +8,13 @@
 use super::documentation_example_assertions::assert_success;
 use super::documentation_examples::documented_example;
 use anyhow::{Context, Result, ensure};
+use mockable::{DefaultEnv, Env};
 use rstest::rstest;
 use serde_json::Value;
 use tempfile::tempdir;
 use test_support::fluent::normalize_fluent_isolates;
 use test_support::fs as test_fs;
-use test_support::netsuke::run_netsuke_in;
+use test_support::netsuke::{NetsukeRun, run_netsuke_in_with_env};
 
 /// Identifiers of the manifest, message, and fragment examples checked here.
 pub const EXAMPLE_IDS: &[&str] = &[
@@ -43,6 +44,21 @@ pub const EXAMPLE_IDS: &[&str] = &[
 /// Stable identifier of one documented example.
 #[derive(Clone, Copy, Debug)]
 struct ExampleId(&'static str);
+
+impl ExampleId {
+    /// Identify the guide sections that depend on POSIX lexical rules.
+    fn uses_posix_syntax(self) -> bool {
+        [
+            "migration-ansi-c-",
+            "migration-backslash-marker-",
+            "migration-case-hash-",
+            "migration-path-markers-",
+            "migration-protected-region-",
+        ]
+        .iter()
+        .any(|prefix| self.0.starts_with(prefix))
+    }
+}
 
 /// Complete text of a Netsukefile handed to the binary.
 struct Manifest(String);
@@ -83,6 +99,38 @@ struct Rejection {
     help: String,
 }
 
+/// Generate each manifest with the shell whose syntax the guide illustrates.
+///
+/// On Windows only the POSIX examples need the documented Bash route. Bash
+/// resolution probes the real executable, so pass the host PATH to that child
+/// alone. The PowerShell list examples exercise the Windows default.
+///
+/// # Errors
+///
+/// Report fixture setup, missing search path or child process errors.
+fn generate_example(
+    manifest: &Manifest,
+    example: ExampleId,
+    arguments: &[&str],
+) -> Result<NetsukeRun> {
+    let context = example.0;
+    let workspace = tempdir().with_context(|| format!("create workspace for {context}"))?;
+    test_fs::write(workspace.path().join("Netsukefile"), &manifest.0)
+        .with_context(|| format!("write Netsukefile for {context}"))?;
+    if cfg!(windows) && example.uses_posix_syntax() {
+        let path = DefaultEnv
+            .string("PATH")
+            .context("Bash requires a search path")?;
+        run_netsuke_in_with_env(
+            workspace.path(),
+            arguments,
+            &[("NETSUKE_WINDOWS_SHELL", "bash"), ("PATH", &path)],
+        )
+    } else {
+        run_netsuke_in_with_env(workspace.path(), arguments, &[])
+    }
+}
+
 /// Generate Ninja for `manifest` and return the diagnostic that refuses it.
 ///
 /// # Errors
@@ -91,10 +139,7 @@ struct Rejection {
 /// not carry a JSON diagnostic with a cause.
 fn rejection_for(manifest: &Manifest, example: ExampleId) -> Result<Rejection> {
     let context = example.0;
-    let workspace = tempdir().with_context(|| format!("create workspace for {context}"))?;
-    test_fs::write(workspace.path().join("Netsukefile"), &manifest.0)
-        .with_context(|| format!("write Netsukefile for {context}"))?;
-    let run = run_netsuke_in(workspace.path(), &["--json", "generate"])?;
+    let run = generate_example(manifest, example, &["--json", "generate"])?;
     ensure!(
         !run.success,
         "{context} should be rejected; stdout:\n{}",
@@ -123,12 +168,8 @@ fn rejection_for(manifest: &Manifest, example: ExampleId) -> Result<Rejection> {
 ///
 /// Returns an error carrying the captured output when generation fails.
 fn assert_accepted(manifest: &Manifest, example: ExampleId) -> Result<()> {
-    let context = example.0;
-    let workspace = tempdir().with_context(|| format!("create workspace for {context}"))?;
-    test_fs::write(workspace.path().join("Netsukefile"), &manifest.0)
-        .with_context(|| format!("write Netsukefile for {context}"))?;
-    let run = run_netsuke_in(workspace.path(), &["--progress", "never", "generate"])?;
-    assert_success(&run, context)
+    let run = generate_example(manifest, example, &["--progress", "never", "generate"])?;
+    assert_success(&run, example.0)
 }
 
 /// Return the one line of a documented message example.
@@ -181,8 +222,8 @@ fn documented_fix_generates_ninja(#[case] example: ExampleId) -> Result<()> {
 
 /// Every "before" manifest must still be refused, for the stated reason.
 ///
-/// The open PowerShell string is refused by whichever recipe shell the host
-/// selects, so only the shared prefix of that message is asserted.
+/// PowerShell reports the open command-list region directly. POSIX parsing
+/// diagnoses the same example as unparseable shell syntax.
 #[rstest]
 #[case(
     ExampleId("migration-schema-before"),
@@ -190,7 +231,11 @@ fn documented_fix_generates_ninja(#[case] example: ExampleId) -> Result<()> {
 )]
 #[case(
     ExampleId("migration-powershell-list-before"),
-    CauseFragment("Invalid command interpolation: ")
+    CauseFragment(if cfg!(windows) {
+        "PowerShell command-list entry 1 ends inside double_quoted_string"
+    } else {
+        "Invalid command interpolation: unparseable shell syntax"
+    })
 )]
 #[case(
     ExampleId("migration-case-hash-rejected"),

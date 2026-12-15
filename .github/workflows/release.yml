@@ -724,7 +724,9 @@ jobs:
             ref: e8f9d709a53f504344230ef52298aeb20b5b7721
             targets: all
             tools: whitaker
-            selectors: ''
+            # The pinned libtest suite shares tracing callsites across tests
+            # with and without a thread-local subscriber. Keep all tests.
+            selectors: RUST_TEST_THREADS=1
             forbid: ''
             postgres: false
           - canary: mxd-postgres

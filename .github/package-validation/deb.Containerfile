@@ -19,11 +19,23 @@ RUN set -eu; \
         fi; \
     done; \
     apt-get update; \
-    apt-get install -y --no-install-recommends man-db ninja-build; \
+    apt-get install -y --no-install-recommends man-db ninja-build bash bash-completion zsh fish; \
     mandb; \
     man -w man >/dev/null; \
     rm -rf /var/lib/apt/lists/*
 
 COPY verify-installed-package.sh /usr/local/bin/verify-installed-package
 
+COPY verify-installed-manpage.sh /usr/local/bin/verify-installed-manpage
+
+RUN chmod 0755 /usr/local/bin/verify-installed-manpage
+
+COPY verify-installed-shells.sh /usr/local/bin/verify-installed-shells
+
+RUN chmod 0755 /usr/local/bin/verify-installed-shells
+
 RUN chmod 0755 /usr/local/bin/verify-installed-package
+
+COPY verify-installed-removals.sh /usr/local/bin/verify-installed-removals
+
+RUN chmod 0755 /usr/local/bin/verify-installed-removals
