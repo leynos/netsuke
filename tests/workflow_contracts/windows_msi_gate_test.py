@@ -391,7 +391,9 @@ def test_the_msi_gate_requires_powershell_for_the_module_contract() -> None:
     run = str(step.get("run", ""))
     for fragment in (
         "tests/workflow_contracts/package_completions_test.py",
+        "tests/workflow_contracts/migration_help_example_test.py",
         "prepare_prerelease_module",
+        "migration_help_example",
     ):
         assert fragment in run, (
             f"the module contract must collect {fragment!r}, got {run!r}"

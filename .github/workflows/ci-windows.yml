@@ -452,14 +452,14 @@ jobs:
             --with pytest==9.0.2 --with hypothesis==6.151.9 `
             python -m pytest scripts/tests/test_windows_msi_release_rank.py
       - name: Test the MSI PowerShell module contract
-        # The module-import probe only runs where `pwsh` is installed, so the
-        # Linux contract lane cannot enforce it. This job itself only builds
-        # MSI fixtures and already runs PowerShell, so requiring it here costs
-        # almost nothing and makes a missing interpreter fail rather than skip,
-        # as `NETSUKE_REQUIRE_NINJA` does for the Ninja suites. Only this one
-        # case is collected: every other module in the directory belongs to
-        # the Linux contract lane, and conftest imports what the whole
-        # directory needs.
+        # The module-import probe and the migration help-example execution both
+        # run only where `pwsh` is installed, so the Linux contract lane cannot
+        # enforce them. This job itself only builds MSI fixtures and already
+        # runs PowerShell, so requiring them here costs almost nothing and makes
+        # a missing interpreter fail rather than skip, as `NETSUKE_REQUIRE_NINJA`
+        # does for the Ninja suites. Only these two cases are collected: every
+        # other module in the directory belongs to the Linux contract lane, and
+        # conftest imports what the whole directory needs.
         shell: pwsh
         env:
           NETSUKE_REQUIRE_PWSH: '1'
@@ -468,8 +468,10 @@ jobs:
             --with 'pytest>=8' --with 'pyyaml>=6' --with 'hypothesis>=6' `
             --with 'cmd-mox==0.2.0' --with 'cuprum==0.1.0' `
             --with 'cyclopts==4.25.3' `
-            python -m pytest tests/workflow_contracts/package_completions_test.py `
-              -k prepare_prerelease_module -q
+            python -m pytest `
+              tests/workflow_contracts/package_completions_test.py `
+              tests/workflow_contracts/migration_help_example_test.py `
+              -k 'prepare_prerelease_module or migration_help_example' -q
       - name: Validate Windows MSI upgrade paths
         uses: ./.github/actions/windows-msi-upgrade-validation
         with:
