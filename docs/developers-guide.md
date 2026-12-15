@@ -1224,11 +1224,13 @@ construction.
 ### Graph telemetry
 
 `src/runner/graph/telemetry.rs` records the `graph` command's outcomes at the
-runner boundary, mirroring the check-command telemetry above. Every invocation
-records one `netsuke_runner_graph_renders_total` counter labelled by a fixed
-`outcome` (`success`) and `format` (`dot` or `html`); every refusal records one
-`netsuke_runner_graph_refusals_total` counter labelled by a fixed `reason` and
-`surface`.
+runner boundary, mirroring the check-command telemetry above. A successful
+publication records one `netsuke_runner_graph_renders_total` counter labelled
+by a fixed `outcome` (`success`) and `format` (`dot` or `html`). A refusal
+records one `netsuke_runner_graph_refusals_total` counter labelled by a fixed
+`reason` and `surface`, and records no render counter: the projection,
+artefact-budget, and encoding refusals all return before publication, so the
+render counter increments only on the success path.
 
 The reason vocabulary is `projection_edge_budget`,
 `projection_reference_budget`, `projection_byte_budget`,

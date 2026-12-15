@@ -79,3 +79,4 @@ fn assert_budget_refusal(result: Result<String>, limit: usize) {
 mod artefact;
 mod json;
 mod publish;
+mod telemetry_tests;
