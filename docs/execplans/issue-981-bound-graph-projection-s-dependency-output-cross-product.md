@@ -135,6 +135,14 @@ rather than by source growth.
 - [x] (2026-12-08) Added bounded publication: `BoundedBuffer`, streaming
   HTML-escaped `<noscript>` DOT, a JSON writer, and refusal tests for stdout,
   JSON, and file destinations.
+- [x] (2026-12-15) Added bounded graph telemetry in
+  `src/runner/graph/telemetry.rs`: `netsuke_runner_graph_renders_total` (by
+  outcome and format) and `netsuke_runner_graph_refusals_total` (by reason and
+  surface), admitted in the production `ConfigMetricsRecorder` by
+  `src/observability/recorder/graph.rs`; covered by graph-emission tests
+  through that recorder, command-level `handle_graph` tests in
+  `src/runner/graph/tests/telemetry_tests.rs` (success, projection refusal,
+  artefact refusal), a JSON-refusal counter test, and a `NotUtf8` buffer test.
 - [x] (2026-12-13) Hosted assessment follow-up: publication refusals now name a
   lower bound on the required bytes, the owned and borrowed projections are
   shown byte-identical for escaped paths and every edge class, and the CLI
@@ -211,6 +219,13 @@ and assessments, squash-merge, and verify post-merge continuous integration.
   references it, so per-output charging would refuse graphs whose actual
   metadata cost is linear in the edge count. The owned projection is a library
   API and is not subject to the command limits. Date/Author: 2026-12-09.
+- D6. Decision: record the render counter only after publication succeeds, and
+  use fixed label vocabularies. Rationale: the projection, artefact-budget, and
+  encoding refusals return before publication, so a render counter on those
+  paths would claim work that never happened; a refusal therefore records only
+  the refusal counter. Labels are drawn from fixed vocabularies so no path,
+  description, or size can reach a metric label or span field. Date/Author:
+  2026-12-15.
 - D5. Decision: keep the rendered artefact and JSON caps independent.
   Rationale: the JSON envelope embeds the artefact, and a shared cap would
   admit a document that cannot be serialized within its own ceiling.

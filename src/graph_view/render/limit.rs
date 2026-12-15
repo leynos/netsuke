@@ -239,3 +239,27 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod error_tests {
+    //! Non-UTF-8 refusal coverage for the bounded buffer.
+
+    use std::io::Write as _;
+
+    use super::{ArtifactBudgetError, BoundedBuffer};
+
+    #[test]
+    fn invalid_utf8_is_reported_as_a_not_utf8_refusal() {
+        let mut buffer = BoundedBuffer::new(8);
+        buffer
+            .write_all(b"\xff")
+            .expect("the single byte is within the ceiling");
+        let error = buffer
+            .into_string()
+            .expect_err("invalid UTF-8 must be refused");
+        assert!(
+            matches!(error, ArtifactBudgetError::NotUtf8 { .. }),
+            "invalid UTF-8 must report the NotUtf8 refusal: {error}"
+        );
+    }
+}

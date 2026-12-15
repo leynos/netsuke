@@ -2005,6 +2005,22 @@ the refused document is never known. These ceilings keep a compact manifest
 from expanding into an unbounded graph; they are fixed safety bounds, not
 configuration keys.
 
+Every `netsuke graph` run records two bounded metric series in the drained
+`metrics snapshot`:
+
+- `netsuke_runner_graph_renders_total` — a counter incremented once after an
+  artefact is published successfully, labelled with `outcome` (`success`) and
+  `format` (`dot` or `html`).
+- `netsuke_runner_graph_refusals_total` — a counter incremented once per
+  refusal, labelled with a fixed `reason` (`projection_edge_budget`,
+  `projection_reference_budget`, `projection_byte_budget`,
+  `artefact_byte_budget`, or `artefact_encoding`) and `surface` (`projection`,
+  `dot_html`, or `json_result`).
+
+A refused run records only the refusal counter: the render counter increments
+on the success path alone, after publication returns. The label vocabularies
+are fixed, so a path, description, or size never appears in a metric label.
+
 `netsuke graph` uses the full manifest loader, including normal template
 rendering, and is not a hermetic manifest query. For a side-effect-free JSON
 catalogue with authored dependency edges and raw recipe bodies, use

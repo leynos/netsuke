@@ -166,3 +166,53 @@ fn handle_graph_records_a_projection_refusal_without_a_render() -> Result<()> {
     );
     Ok(())
 }
+
+/// Write a manifest whose rule description is amplified across many outputs.
+///
+/// The projection charges the description once per edge, so the modelled
+/// projection stays small while the DOT artefact repeats the description for
+/// every node and crosses the publication ceiling.
+fn write_render_budget_manifest(path: &std::path::Path) -> Result<()> {
+    let mut text =
+        String::from("netsuke_version: \"1.0.0\"\nrules:\n  - name: big\n    description: \"");
+    text.push_str(&"a".repeat(131_072));
+    text.push_str("\"\n    command: \"true\"\ntargets:\n  - name:\n");
+    for index in 0..1_000 {
+        writeln!(text, "      - \"out/{index:04}\"")?;
+    }
+    text.push_str("    rule: big\n");
+    test_fs::write(path, text).context("write render-budget manifest")
+}
+
+/// An oversized DOT artefact records one refusal counter and no render counter.
+#[test]
+fn handle_graph_records_an_artefact_refusal_without_a_render() -> Result<()> {
+    let temp = tempfile::tempdir().context("create telemetry tempdir")?;
+    let manifest = temp.path().join("Netsukefile");
+    write_render_budget_manifest(&manifest)?;
+    let cli = graph_cli(temp.path(), &manifest, GraphArgs::default())?;
+
+    let (result, snapshot) = run_recorded(&cli);
+    ensure!(
+        result.is_err(),
+        "the oversized artefact must be refused by the publication ceiling"
+    );
+    ensure!(
+        counter(
+            &snapshot,
+            "netsuke_runner_graph_refusals_total",
+            &[("reason", "artefact_byte_budget"), ("surface", "dot_html")],
+        ) == Some(1),
+        "an artefact refusal must record one refusal counter: {snapshot:?}"
+    );
+    ensure!(
+        counter(
+            &snapshot,
+            "netsuke_runner_graph_renders_total",
+            &[("outcome", "success"), ("format", "dot")],
+        )
+        .is_none(),
+        "a refused artefact must record no success render counter: {snapshot:?}"
+    );
+    Ok(())
+}

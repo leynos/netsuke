@@ -6,6 +6,7 @@ use rstest::rstest;
 use super::super::render_json_result;
 use super::assert_budget_refusal;
 use crate::result_json;
+use metrics_util::debugging::DebuggingRecorder;
 
 #[rstest]
 #[case::plain(Some("graph"))]
@@ -61,6 +62,44 @@ fn render_json_result_escapes_control_and_quote_content() -> Result<()> {
     ensure!(
         json.contains("line\\n\\\"quoted\\\""),
         "the envelope must JSON-escape content: {json:.120}"
+    );
+    Ok(())
+}
+
+/// A refused JSON envelope records the `json_result` refusal counter.
+#[test]
+fn render_json_result_refusal_records_json_result_surface() -> Result<()> {
+    let recorder = DebuggingRecorder::new();
+    let snapshotter = recorder.snapshotter();
+    let refused = metrics::with_local_recorder(&recorder, || {
+        let result = render_json_result(Some("graph"), 8);
+        (result, snapshotter.snapshot().into_vec())
+    });
+    let (result, snapshot) = refused;
+    let error = result.expect_err("an eight-byte ceiling must refuse the envelope");
+    ensure!(
+        error
+            .downcast_ref::<crate::graph_view::render::ArtifactBudgetError>()
+            .is_some(),
+        "the envelope refusal must be the typed budget error: {error}"
+    );
+    let refusal = snapshot.iter().find_map(|(metric, _, _, value)| {
+        let labels: Vec<(&str, &str)> = metric
+            .key()
+            .labels()
+            .map(|label| (label.key(), label.value()))
+            .collect();
+        (metric.key().name() == "netsuke_runner_graph_refusals_total"
+            && labels.contains(&("reason", "artefact_byte_budget"))
+            && labels.contains(&("surface", "json_result")))
+        .then_some(match value {
+            metrics_util::debugging::DebugValue::Counter(count) => *count,
+            _ => 0,
+        })
+    });
+    ensure!(
+        refusal == Some(1),
+        "the JSON refusal must record one json_result counter: {snapshot:?}"
     );
     Ok(())
 }
