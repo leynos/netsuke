@@ -819,12 +819,12 @@ Entries are by the planning agent unless stated otherwise.
   a string, comment, or raw block is accepted; declared parameters round-trip
   in order and a trailing comma adds none; and a default is rejected exactly
   when no later parameter assigns the public name, matching engine assignment
-  order.
-  The module name ends in `property_tests`, so `make proptest` selects it. The
-  scanner and splitter entry points (`check_stand_in_source`, `parameters`) are
-  re-exported from `substitution` under `#[cfg(test)]` because they are private
-  to that module. No proptest regressions were committed: no genuine property
-  failure occurred, and D9's fault-run regressions remain deleted.
+  order. The module name ends in `property_tests`, so `make proptest` selects
+  it. The scanner and splitter entry points (`check_stand_in_source`,
+  `parameters`) are re-exported from `substitution` under `#[cfg(test)]`
+  because they are private to that module. No proptest regressions were
+  committed: no genuine property failure occurred, and D9's fault-run
+  regressions remain deleted.
 - D25 (2026-12-14). Decision: the default-order property generates only
   MiniJinja-valid signatures. MiniJinja rejects a required parameter after a
   defaulted one (`parser.rs` `parse_macro_args_and_defaults` requires `=` on
