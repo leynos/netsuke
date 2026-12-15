@@ -330,14 +330,29 @@ proptest! {
             size.bytes(),
             first.saturating_add(usize::MAX.saturating_mul(extra))
         );
-        let refused = matches!(
-            size.check(ProjectionLimits {
-                edges: usize::MAX,
-                references: usize::MAX,
-                bytes: crate::graph_view::budget::DEFAULT_MAX_PROJECTED_BYTES,
-            }),
-            Err(GraphViewError::ProjectionTooLarge { .. })
-        );
-        prop_assert!(refused);
+        let ceiling = crate::graph_view::budget::DEFAULT_MAX_PROJECTED_BYTES;
+        let measured = size.bytes();
+        let admitted = size.check(ProjectionLimits {
+            edges: usize::MAX,
+            references: usize::MAX,
+            bytes: ceiling,
+        });
+        // The ceiling is an inclusive allowance: exactly `ceiling` is admitted,
+        // and only a larger total is refused.
+        if measured > ceiling {
+            // Bind the match first: `prop_assert!` formats its literal text,
+            // so the brace-bearing pattern cannot appear inside the macro.
+            let named = matches!(
+                admitted,
+                Err(GraphViewError::ProjectionTooLarge {
+                    required,
+                    limit,
+                    ..
+                }) if required == measured && limit == ceiling
+            );
+            prop_assert!(named);
+        } else {
+            prop_assert!(admitted.is_ok());
+        }
     }
 }

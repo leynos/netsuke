@@ -9,7 +9,10 @@
 
 pub(super) mod generation;
 pub(crate) mod telemetry;
-pub use telemetry::{GRAPH_REFUSALS_TOTAL, GRAPH_RENDERS_TOTAL};
+pub use telemetry::{
+    GRAPH_REFUSALS_TOTAL, GRAPH_RENDERS_TOTAL, record_refusal as record_graph_refusal,
+    record_render as record_graph_render,
+};
 
 use anyhow::{Context, Result};
 use std::path::Path;

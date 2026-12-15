@@ -32,13 +32,13 @@ fn describe_metrics() {
 }
 
 /// Record one completed render with its fixed outcome and format labels.
-pub(super) fn record_render(outcome: &'static str, format: &'static str) {
+pub fn record_render(outcome: &'static str, format: &'static str) {
     describe_metrics();
     counter!(GRAPH_RENDERS_TOTAL, "outcome" => outcome, "format" => format).increment(1);
 }
 
 /// Record one refusal with its fixed reason and surface labels.
-pub(super) fn record_refusal(reason: &'static str, surface: &'static str) {
+pub fn record_refusal(reason: &'static str, surface: &'static str) {
     describe_metrics();
     counter!(GRAPH_REFUSALS_TOTAL, "reason" => reason, "surface" => surface).increment(1);
 }
