@@ -29,6 +29,7 @@ COMPLETIONS: typ.Final = MODULE["COMPLETIONS"]
 SIDECAR_FAILURE = "simulated sidecar rename failure"
 ARCHIVE_FAILURE = "simulated archive rename failure"
 ROLLBACK_FAILURE = "simulated rollback failure"
+CLEANUP_FAILURE = "simulated scratch cleanup failure"
 
 
 def _write_staged(directory: Path, binary: str, marker: bytes) -> None:
@@ -216,3 +217,84 @@ def test_first_rename_failure_leaves_the_pair_unrestored(
         "A failed first rename must leave the checksum untouched"
     )
     assert not writes, f"A failed first rename must not rewrite any file: {writes!r}"
+
+
+def test_double_failure_preserves_the_previous_archive_for_recovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fail the sidecar publish and the archive restore, and keep a recovery copy.
+
+    When both the publication and its rollback fail, the previous archive bytes
+    cannot be restored in place, so they must survive at a ``.recovery`` sibling
+    for the operator. The publication error still propagates.
+    """
+    assemble = MODULE["package_completions"]
+    archive = tmp_path / "netsuke-target.tar.gz"
+    binary = tmp_path / "netsuke"
+    _write_staged(tmp_path, binary.name, b"first")
+    assemble(archive, binary)
+    previous_archive = archive.read_bytes()
+    _write_staged(tmp_path, binary.name, b"second")
+
+    calls = itertools.count(1)
+    rename = Path.replace
+
+    def fail_sidecar_and_archive_restore(self: Path, target: Path) -> Path:
+        """Succeed the archive publish, fail the sidecar publish and the restore.
+
+        Returns
+        -------
+        Path
+            The destination, for the rename that is allowed to succeed.
+
+        Raises
+        ------
+        OSError
+            On the sidecar publish and the archive restore.
+        """
+        call = next(calls)
+        if call == 2:
+            raise OSError(SIDECAR_FAILURE)
+        if call == 3:
+            raise OSError(ROLLBACK_FAILURE)
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "replace", fail_sidecar_and_archive_restore)
+    with pytest.raises(OSError, match=SIDECAR_FAILURE) as raised:
+        assemble(archive, binary)
+    monkeypatch.undo()
+
+    recovery = archive.with_name(f"{archive.name}.recovery")
+    assert recovery.read_bytes() == previous_archive, (
+        "The previous archive must be preserved for recovery when restore fails"
+    )
+    notes = getattr(raised.value, "__notes__", [])
+    assert any(recovery.name in note for note in notes), (
+        f"the recovery location must be recorded as a note, got {notes!r}"
+    )
+
+
+def test_scratch_cleanup_failure_does_not_mask_the_publication_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Make a scratch removal fail and keep the publication error as the cause."""
+    assemble = MODULE["package_completions"]
+    archive = tmp_path / "netsuke-target.tar.gz"
+    binary = tmp_path / "netsuke"
+    _write_staged(tmp_path, binary.name, b"first")
+    assemble(archive, binary)
+    _write_staged(tmp_path, binary.name, b"second")
+
+    def fail_archive_rename(self: Path, target: Path) -> Path:
+        """Refuse the first rename so publication fails on the archive."""
+        raise OSError(ARCHIVE_FAILURE)
+
+    def fail_unlink(self: Path, *, missing_ok: bool = False) -> None:
+        """Refuse every scratch removal, as a full or locked filesystem might."""
+        raise OSError(CLEANUP_FAILURE)
+
+    monkeypatch.setattr(Path, "replace", fail_archive_rename)
+    monkeypatch.setattr(Path, "unlink", fail_unlink)
+    with pytest.raises(OSError, match=ARCHIVE_FAILURE):
+        assemble(archive, binary)
+    monkeypatch.undo()

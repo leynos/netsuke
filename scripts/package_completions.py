@@ -59,8 +59,7 @@ def package_completions(archive: Path, binary: Path) -> None:
         )
         _publish_pair(scratch_archive, archive, scratch_sidecar, sidecar)
     finally:
-        for path in scratch:
-            path.unlink(missing_ok=True)
+        _discard(scratch)
 
 
 def _scratch_sibling(target: Path) -> Path:
@@ -112,9 +111,10 @@ def _publish_pair(
     The published files are small, so their previous bytes are held in memory
     and restored if either rename fails. Only a file whose rename actually
     succeeded is restored, so a failure on the first rename leaves both
-    published files untouched. A rollback that itself fails is recorded as a
-    note on the publication error rather than replacing it, so the caller sees
-    why publication failed and that the pair may need attention.
+    published files untouched. If a restore itself fails, the previous bytes are
+    also written to a preserved ``.recovery`` sibling and noted on the original
+    error, so the lost archive is recoverable after the process exits and the
+    publication error still propagates rather than being masked.
     """
     previous_archive = _snapshot(archive)
     previous_sidecar = _snapshot(sidecar)
@@ -132,12 +132,37 @@ def _publish_pair(
 def _roll_back(
     published: list[tuple[Path, bytes | None]], error: BaseException
 ) -> None:
-    """Restore each renamed file, noting rather than masking a rollback failure."""
+    """Restore each renamed file, preserving its bytes if the restore fails."""
     for path, previous in reversed(published):
         try:
             _restore(path, previous)
         except OSError as rollback_error:
-            error.add_note(f"rollback of {path.name} failed: {rollback_error}")
+            _note_failed_restore(path, previous, error, rollback_error)
+
+
+def _note_failed_restore(
+    path: Path,
+    previous: bytes | None,
+    error: BaseException,
+    rollback_error: OSError,
+) -> None:
+    """Record a failed restore, preserving the bytes it could not write back."""
+    recovery = path.with_name(f"{path.name}.recovery")
+    try:
+        if previous is None:
+            recovery.unlink(missing_ok=True)
+        else:
+            recovery.write_bytes(previous)
+    except OSError as save_error:
+        error.add_note(
+            f"rollback of {path.name} failed: {rollback_error}; "
+            f"could not preserve previous bytes at {recovery}: {save_error}"
+        )
+        return
+    error.add_note(
+        f"rollback of {path.name} failed: {rollback_error}; "
+        f"previous bytes preserved at {recovery}"
+    )
 
 
 def _snapshot(path: Path) -> bytes | None:
@@ -160,7 +185,18 @@ def _restore(path: Path, content: bytes | None) -> None:
         scratch.write_bytes(content)
         scratch.replace(path)
     finally:
-        scratch.unlink(missing_ok=True)
+        _discard([scratch])
+
+
+def _discard(paths: list[Path]) -> None:
+    """Remove scratch files without letting a removal failure mask a real error."""
+    for path in paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            # A leftover scratch file is harmless; a masked publication error
+            # is not, so removal failures here are deliberately swallowed.
+            continue
 
 
 def _staged_source(directory: Path, name: str) -> Path:
