@@ -41,7 +41,11 @@
          the built package: C:\Program Files for the x64 and Arm64 packages the
          release builds, and the 32-bit directory only for an x86 package. -->
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="INSTALLFOLDER" Name="$(env.PRODUCT_NAME)" />
+      <Directory Id="INSTALLFOLDER" Name="$(env.PRODUCT_NAME)">
+        <Directory Id="ModuleFolder" Name="Netsuke">
+          <Directory Id="HelpFolder" Name="en-US" />
+        </Directory>
+      </Directory>
     </StandardDirectory>
   </Fragment>
 
@@ -60,6 +64,21 @@
             Name="ReleaseRank"
             Type="string"
             Value="$(env.NETSUKE_RELEASE_RANK)" />
+      </Component>
+      <Component Id="ModuleScript" Directory="ModuleFolder" Guid="*">
+        <File Source="$(env.NETSUKE_STAGE)\Netsuke\Netsuke.psm1" KeyPath="yes" />
+      </Component>
+      <Component Id="ModuleManifest" Directory="ModuleFolder" Guid="*">
+        <File Source="$(env.NETSUKE_STAGE)\Netsuke\Netsuke.psd1" KeyPath="yes" />
+      </Component>
+      <Component Id="ModuleHelp" Directory="HelpFolder" Guid="*">
+        <File Source="$(env.NETSUKE_STAGE)\Netsuke\en-US\Netsuke-help.xml" KeyPath="yes" />
+      </Component>
+      <Component Id="AboutHelp" Directory="HelpFolder" Guid="*">
+        <File Source="$(env.NETSUKE_STAGE)\Netsuke\en-US\about_Netsuke.help.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="NativeCompletion" Directory="ModuleFolder" Guid="*">
+        <File Source="$(env.NETSUKE_STAGE)\completions\powershell\_netsuke.ps1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
   </Fragment>

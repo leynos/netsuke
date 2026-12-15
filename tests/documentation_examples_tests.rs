@@ -98,6 +98,7 @@ const EXPECTED_EXAMPLE_IDS: &[&str] = &[
     "guide-windows-help-install",
     "guide-windows-path",
     "guide-windows-path-beta4",
+    "migration-windows-help-install",
     "readme-backtick-rejection-manifest",
     "readme-binstall-install",
     "readme-crates-io-install",

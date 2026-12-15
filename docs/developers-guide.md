@@ -2760,6 +2760,9 @@ The workflow builds the images with `podman build --arch`, mapping
 `localhost/` and never pushed, so the packaging job keeps `contents: read`
 permissions.
 
+Both validators set `refresh-base-images` to `false` so the action uses the
+images built by the job without first pulling them from a registry.
+
 The shared action resolves Polythene for itself, but its revision predates the
 local-image probe and would treat `localhost/...` as a registry host. The
 repository therefore passes
@@ -2884,6 +2887,15 @@ Keep the adapter scoped to this repository's deterministic MSI fixtures; it
 must not replace or rewrite caller-provided WiX authoring. An architecture the
 gate does not exercise is not proven, and because the payload directory follows
 the package architecture, one leg cannot stand in for the other.
+
+The job also runs `test_prepare_prerelease_module` from
+`tests/workflow_contracts/package_completions_test.py` under
+`NETSUKE_REQUIRE_PWSH=1`. The Linux contract lane has no `pwsh`, so that probe
+skips there and no hosted run enforced the module import; this job already has
+PowerShell, so the requirement turns a missing interpreter into a failure, as
+`NETSUKE_REQUIRE_NINJA` does for the Ninja suites.
+`tests/workflow_contracts/windows_msi_gate_test.py` holds the step, its shell,
+its requirement, and the case it collects.
 
 The MSI `UpgradeCode` in `installer/Package.wxs` is a stable upgrade-family
 identifier and must not change between releases. The `ProductCode` is not
@@ -8226,10 +8238,29 @@ invalid.
 
 Shell completions are generated separately by `build.rs` through the shared
 configured command factory for Bash, Elvish, Fish, PowerShell, and Zsh. Release
-staging copies these portable completion sidecars into each standalone archive
-under `completions/<shell>/`. They remain separate files for users to copy into
-the completion location documented by their shell; package installation does
-not claim to install them.
+staging supplies the binary and the five files to
+`scripts/package_completions.py`. It rebuilds the target archive from those six
+inputs and replaces its SHA-256 sidecar before producer provenance is recorded.
+The release declaration still names the archive and checksum. Linux and macOS
+consume the staged Bash, Zsh, and Fish files through `additional-files`. Linux
+destinations are absolute. Separate Debian and RPM packaging calls place Zsh
+completion in the respective `vendor-completions` and `site-functions` search
+directories. Each Linux validator requires all three completion paths in its
+package. The macOS job expands the installer with `pkgutil --expand-full` and
+compares the three files under `/usr/local/share` with the staged scripts
+before recording provenance. WiX reads `NETSUKE_STAGE` for the module,
+localized help, and PowerShell completion. The module loads the completion
+script after the generator registers its placeholder. The MSI preparation step
+removes prerelease and build suffixes from the generated `ModuleVersion`
+because PowerShell parses it as a numeric `System.Version`. It validates the
+manifest before staging. The Cargo version and MSI release rank remain
+unchanged. Each Windows packaging job copies the staged files into a temporary
+MSI layout, imports the module in PowerShell, checks generated help and the
+about topic, and completes `netsuke bu` to `build`. This checks the inputs
+before WiX runs. It cannot establish installed behaviour. Installing each
+package and exercising the delivered help, manual page, and completions from a
+real install is tracked separately in
+[#1271](https://github.com/leynos/netsuke/issues/1271).
 
 Keep `[package.metadata.ortho_config]` in `Cargo.toml` aligned with the CLI
 when adding, renaming, or removing user-facing options. Changes to CLI

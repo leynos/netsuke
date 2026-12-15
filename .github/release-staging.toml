@@ -80,7 +80,7 @@ bin_ext = ".exe"
 [[targets.windows-x86_64.artefacts]]
 source = "target/orthohelp/{target}/release/powershell/Netsuke/Netsuke.psm1"
 destination = "Netsuke/Netsuke.psm1"
-required = false
+required = true
 
 [[targets.windows-x86_64.artefacts]]
 source = "target/orthohelp/{target}/release/powershell/Netsuke/Netsuke.psd1"
@@ -106,7 +106,7 @@ bin_ext = ".exe"
 [[targets.windows-aarch64.artefacts]]
 source = "target/orthohelp/{target}/release/powershell/Netsuke/Netsuke.psm1"
 destination = "Netsuke/Netsuke.psm1"
-required = false
+required = true
 
 [[targets.windows-aarch64.artefacts]]
 source = "target/orthohelp/{target}/release/powershell/Netsuke/Netsuke.psd1"
