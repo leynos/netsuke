@@ -814,10 +814,12 @@ Entries are by the planning agent unless stated otherwise.
   and signature splitter, `substitution_property_tests/scanner.rs`, closing the
   formal review's `Testing (Property / Proof)` pre-merge warning. The suite
   covers four invariants the example tests only sampled: a live public-name
-  call is rejected however much inert text surrounds it; a name confined to a
-  string, comment, or raw block is accepted; declared parameters round-trip in
-  order and a trailing comma adds none; and a default is rejected exactly when
-  no later parameter assigns the public name, matching engine assignment order.
+  call is rejected even when inert text surrounds it (the prefix and suffix are
+  drawn from four fixed inert bodies, not arbitrary prose); a name confined to
+  a string, comment, or raw block is accepted; declared parameters round-trip
+  in order and a trailing comma adds none; and a default is rejected exactly
+  when no later parameter assigns the public name, matching engine assignment
+  order.
   The module name ends in `property_tests`, so `make proptest` selects it. The
   scanner and splitter entry points (`check_stand_in_source`, `parameters`) are
   re-exported from `substitution` under `#[cfg(test)]` because they are private

@@ -1,16 +1,16 @@
 //! A9: the scanner and signature parser agree with a reference model.
 //!
 //! The installer's recursion guard rests on two claims the example tests can
-//! only sample: a public name in code position is rejected however much inert
+//! only sample: a public name in code position is rejected even when inert
 //! text surrounds it, and a name confined to quotes, comments, or raw blocks
 //! is accepted; and the signature parser reports declared names in order while
-//! its default-safety decision follows the engine's assignment order. These
-//! properties generate the surrounding constructs rather than enumerate them.
+//! its default-safety decision follows the engine's assignment order.
 //!
-//! The acceptance property samples only inert bodies and the rejection
-//! property composes inert prose around a live call, so neither restates the
-//! scanner: a region the scanner wrongly skipped shows up as an accepted live
-//! call, and a region it wrongly scanned shows up as a rejected inert name.
+//! The inert-region properties do not generate arbitrary prose: they select
+//! the prefix and suffix from four fixed `INERT_BODIES`. That is enough to
+//! show neither property restates the scanner — a region the scanner wrongly
+//! skipped shows up as an accepted live call, and a region it wrongly scanned
+//! shows up as a rejected inert name — while keeping the cases readable.
 
 use proptest::prelude::*;
 
@@ -33,8 +33,9 @@ const INERT_BODIES: [&str; 4] = [
 ];
 
 proptest! {
-    /// A live call is rejected however much inert prose surrounds it, so a
-    /// region the scanner skips cannot also swallow a call after it.
+    /// A live call is rejected when inert text selected from `INERT_BODIES`
+    /// surrounds it, so a region the scanner skips cannot also swallow a call
+    /// after it. The prefix and suffix are sampled, not generated arbitrarily.
     #[test]
     fn a_live_call_is_rejected_between_inert_regions(
         prefix in prop::sample::select(INERT_BODIES.to_vec()),
