@@ -125,7 +125,9 @@ def test_kani_installs_through_the_shared_action() -> None:
     assert "run" not in install_step, "the job keeps no install commands of its own"
     makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     source = re.search(
-        r"^PROVER_TOOLS_SOURCE \?= .*@(?P<revision>[0-9a-f]{40})$", makefile, re.M
+        r"^PROVER_TOOLS_SOURCE \?= .*@(?P<revision>[0-9a-f]{40})$",
+        makefile,
+        re.MULTILINE,
     )
     assert source is not None, "the Makefile assigns PROVER_TOOLS_SOURCE to a SHA"
     assert inputs.get("prover-tools-sha") == source.group("revision"), (

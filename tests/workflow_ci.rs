@@ -3,7 +3,7 @@
 mod common;
 
 use anyhow::{Context, Result, ensure};
-use common::workflow_contents;
+use common::{repo_file_contents, workflow_contents};
 use serde_yaml::{Mapping, Value};
 
 #[derive(Clone, Copy)]
@@ -195,7 +195,7 @@ fn ensure_kani_install_uses_shared_tool(install_step: &Mapping) -> Result<()> {
         mapping_get(install_step, YamlKey("run")).is_none(),
         "Kani smoke job should keep no install commands of its own"
     );
-    let makefile = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Makefile"))
+    let makefile = repo_file_contents(&["Makefile"])
         .context("read the Makefile that owns PROVER_TOOLS_SOURCE")?;
     let makefile_revision = makefile
         .lines()
