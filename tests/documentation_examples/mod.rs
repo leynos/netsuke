@@ -2,11 +2,12 @@
 //!
 //! Each fence in `README.md`, `docs/users-guide.md`, and the template
 //! standard-library guide must be preceded by a `tested-example` marker. The
-//! developers' guide and the documentation style guide hold many illustrative
-//! fences, so only their marked fences are loaded: the Rust API snippets that
-//! mirror executable doctests, and the ADR serial sweep. Integration and
-//! behavioural tests share this module so they exercise the published text
-//! rather than copied fixtures.
+//! developers' guide, the documentation style guide, and the migration guide
+//! hold many illustrative fences, so only their marked fences are loaded: the
+//! Rust API snippets that mirror executable doctests, the ADR serial sweep,
+//! and the migration guide's help import. Integration and behavioural tests
+//! share this module so they exercise the published text rather than copied
+//! fixtures.
 
 use anyhow::{Context, Result, ensure};
 use camino::Utf8PathBuf;
@@ -23,6 +24,7 @@ const DOCUMENTS: &[(&str, FencePolicy)] = &[
     ),
     ("docs/developers-guide.md", FencePolicy::MarkedOnly),
     ("docs/documentation-style-guide.md", FencePolicy::MarkedOnly),
+    ("docs/v0-1-0-migration-guide.md", FencePolicy::MarkedOnly),
 ];
 const MARKER_PREFIX: &str = "<!-- tested-example: ";
 const MARKER_SUFFIX: &str = " -->";

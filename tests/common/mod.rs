@@ -8,12 +8,19 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::path::PathBuf;
 
+/// Load a file addressed by path components below the repository root.
+pub fn repo_file_contents(relative: &[&str]) -> Result<String> {
+    let path = relative
+        .iter()
+        .fold(PathBuf::from(env!("CARGO_MANIFEST_DIR")), |root, part| {
+            root.join(part)
+        });
+    fs::read_to_string(&path).with_context(|| format!("read file contents from {}", path.display()))
+}
+
 /// Load a workflow file from `.github/workflows`.
 pub fn workflow_contents(name: &str) -> Result<String> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let path = root.join(".github").join("workflows").join(name);
-    fs::read_to_string(&path)
-        .with_context(|| format!("read workflow contents from {}", path.display()))
+    repo_file_contents(&[".github", "workflows", name])
 }
 
 #[cfg(test)]

@@ -20,6 +20,13 @@ PACKAGE_METADATA = {
 }
 READER_STEP = "Read Linux package metadata from Cargo.toml"
 PACKAGE_ACTION = "leynos/shared-actions/.github/actions/linux-packages"
+#: Debian and RPM build in separate steps, so each must be checked on its own.
+#: A mapping dropped or misdirected in either step would ship a package whose
+#: metadata disagrees with the manifest.
+PACKAGING_STEPS = (
+    "Package Debian artefacts with dependencies",
+    "Package RPM artefacts with dependencies",
+)
 
 
 def _package_inputs() -> dict[str, object]:
@@ -176,21 +183,20 @@ def test_package_workflow_inputs_are_optional_and_map_to_linux_action() -> None:
         "direct workflow callers must retain the root-manifest default"
     )
 
-    package_step = named_step(
-        job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build"),
-        "Package Linux artefacts with dependencies",
-    )
-    assert str(package_step.get("uses", "")).startswith(PACKAGE_ACTION), (
-        "Linux package step must use the shared linux-packages action"
-    )
-    action_inputs = require_mapping(
-        package_step.get("with"), "Linux package action inputs"
-    )
-    for field, (_, input_name) in PACKAGE_METADATA.items():
-        expected = "${{ inputs['" + input_name + "'] }}"
-        assert action_inputs.get(field) == expected, (
-            f"linux-packages must map {field} from {input_name}"
+    steps = job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build")
+    for step_name in PACKAGING_STEPS:
+        package_step = named_step(steps, step_name)
+        assert str(package_step.get("uses", "")).startswith(PACKAGE_ACTION), (
+            f"{step_name} must use the shared linux-packages action"
         )
+        action_inputs = require_mapping(
+            package_step.get("with"), f"{step_name} action inputs"
+        )
+        for field, (_, input_name) in PACKAGE_METADATA.items():
+            expected = "${{ inputs['" + input_name + "'] }}"
+            assert action_inputs.get(field) == expected, (
+                f"{step_name} must map {field} from {input_name}"
+            )
 
 
 def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> None:
@@ -199,7 +205,8 @@ def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> Non
     step_indices = [
         step_index_by_key(steps, "name", name)
         for name in (
-            "Package Linux artefacts with dependencies",
+            "Package Debian artefacts with dependencies",
+            "Package RPM artefacts with dependencies",
             "Prune packaging metadata",
             "Install Python 3.14 for Linux package metadata validation",
             "Validate Linux package metadata",
@@ -211,7 +218,14 @@ def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> Non
         "install its Python runtime before running, then precede Linux "
         "artefact upload"
     )
+    assert "always()" not in str(
+        named_step(steps, "Upload Linux artefacts").get("if", "")
+    ), "Linux artefact upload must not bypass a failed validation step"
 
+
+def test_metadata_validator_python_baseline() -> None:
+    """Provision the Linux validator with isolated Python tooling."""
+    steps = job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build")
     python_setup = named_step(
         steps, "Install Python 3.14 for Linux package metadata validation"
     )
@@ -229,6 +243,10 @@ def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> Non
         "the release validator must not share the setup-uv cache"
     )
 
+
+def test_metadata_validator_requires_all_package_fields() -> None:
+    """Fail before installing tools when the release metadata is incomplete."""
+    steps = job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build")
     validation = named_step(steps, "Validate Linux package metadata")
     assert validation.get("if") == "inputs.platform == 'linux'", (
         "package metadata validation must be Linux-gated"
@@ -278,7 +296,3 @@ def test_linux_package_metadata_gate_runs_after_packaging_before_upload() -> Non
         < command.index("uv run --no-project --python 3.14")
         < command.index("scripts/validate_linux_package_metadata.py")
     ), "metadata must be checked before installing tools or validating packages"
-
-    assert "always()" not in str(
-        named_step(steps, "Upload Linux artefacts").get("if", "")
-    ), "Linux artefact upload must not bypass a failed validation step"
