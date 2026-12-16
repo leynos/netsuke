@@ -278,7 +278,7 @@ TYPOS_CONFIG_BUILDER = $(PUBLIC_GIT_SOURCE_ENV) $(UV_ENV) $(UV) tool run \
 	--python $(PYTHON_BASELINE) \
 	--from "git+https://github.com/leynos/typos-config-builder.git@$(TYPOS_CONFIG_BUILDER_VERSION)" \
 	typos-config-builder
-PROVER_TOOLS_SOURCE ?= git+https://github.com/leynos/rust-prover-tools@592558f7183b554fc749696246984c5d7300d029
+PROVER_TOOLS_SOURCE ?= git+https://github.com/leynos/rust-prover-tools@0576ff63a35f702c727a9db9598b4bddb9926434
 PROVER_TOOLS ?= $(PUBLIC_GIT_SOURCE_ENV) $(UV_ENV) $(UV) tool run \
 	--python $(PYTHON_BASELINE) --from "$(PROVER_TOOLS_SOURCE)" prover-tools
 RUSTDOC_FLAGS ?= --cfg docsrs -D warnings
