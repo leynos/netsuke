@@ -7,10 +7,13 @@ the expected location for the later release steps. The example-based,
 rollback, and generated-layout suites all stage workspaces through the fixture
 and helpers here, so the staging shape and invocation seam live in one place.
 CI evidence tests use a shared attempt fixture for consistent API responses.
+PowerShell child processes take an allowlisted environment from
+``child_environment`` rather than inheriting the host's.
 
 Run via ``make test-workflow-contracts``.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -173,3 +176,33 @@ def assert_nothing_moved(dist: Path, names: list[str]) -> None:
         assert not (dist / f"{name}.sha256").exists(), (
             f"{name}.sha256 must not reach the dist root on a validation failure"
         )
+
+
+# PowerShell cannot start on Windows without these, and they carry no test
+# input; everything else, including `PSModulePath`, stays behind.
+_PLATFORM_VARIABLES = (
+    "SystemRoot",
+    "windir",
+    "ComSpec",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+)
+
+
+@pytest.fixture
+def child_environment(tmp_path: Path) -> dict[str, str]:
+    """Return an allowlisted environment with a private home for PowerShell children."""
+    home = tmp_path / "home"
+    home.mkdir()
+    platform = {
+        name: value
+        for name in _PLATFORM_VARIABLES
+        if (value := os.environ.get(name)) is not None
+    }
+    return {**platform, "PATH": os.environ.get("PATH", os.defpath), "HOME": str(home)}

@@ -36,16 +36,20 @@ REQUIRED_PAYLOADS = (
 )
 
 
-def _run_probe(tmp_path: Path) -> subprocess.CompletedProcess[str]:
+def _run_probe(
+    tmp_path: Path, environment: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
     """Run the installed checks in a fresh session rooted in the test prefix."""
     pwsh = shutil.which("pwsh")
     if not pwsh:
         pytest.skip("PowerShell is required to exercise the installed MSI probe")
     probe = tmp_path / "probe.ps1"
     shutil.copyfile(REPO_ROOT / "scripts/windows-installed-package-probe.ps1", probe)
-    env = os.environ.copy()
-    env["ProgramFiles"] = str(tmp_path)
-    env["ProgramW6432"] = str(tmp_path)
+    env = {
+        **environment,
+        "ProgramFiles": str(tmp_path),
+        "ProgramW6432": str(tmp_path),
+    }
     return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - trusted probe.
         [
             pwsh,
@@ -69,7 +73,7 @@ def _run_probe(tmp_path: Path) -> subprocess.CompletedProcess[str]:
 
 @pytest.mark.parametrize("missing", REQUIRED_PAYLOADS)
 def test_installed_msi_probe_names_each_missing_affordance(
-    tmp_path: Path, missing: str
+    tmp_path: Path, child_environment: dict[str, str], missing: str
 ) -> None:
     """Refuse each omitted payload before import can hide it with cached help."""
     for relative in REQUIRED_PAYLOADS:
@@ -77,7 +81,7 @@ def test_installed_msi_probe_names_each_missing_affordance(
         payload.parent.mkdir(parents=True, exist_ok=True)
         payload.write_text("fixture", encoding="utf-8")
     (tmp_path / "netsuke" / missing).unlink()
-    result = _run_probe(tmp_path)
+    result = _run_probe(tmp_path, child_environment)
     assert result.returncode != 0, f"the probe accepted missing {missing}"
     assert f"MSI missing required affordance: {missing}" in result.stderr, (
         f"the probe must name missing {missing}, got {result.stderr}"
@@ -85,7 +89,9 @@ def test_installed_msi_probe_names_each_missing_affordance(
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the executable stand-in uses /bin/sh")
-def test_installed_msi_help_requires_generated_syntax(tmp_path: Path) -> None:
+def test_installed_msi_help_requires_generated_syntax(
+    tmp_path: Path, child_environment: dict[str, str]
+) -> None:
     """Accept generated MAML without a top-level description and reject stub syntax."""
     root = tmp_path / "netsuke"
     module = root / "Netsuke"
@@ -128,12 +134,12 @@ def test_installed_msi_help_requires_generated_syntax(tmp_path: Path) -> None:
       </command:command>
     </helpItems>"""
     help_file.write_text(maml, encoding="utf-8")
-    result = _run_probe(tmp_path)
+    result = _run_probe(tmp_path, child_environment)
     assert result.returncode == 0, f"valid generated syntax rejected: {result.stderr}"
     help_file.write_text(
         maml.replace("--manifest-evaluation-fuel", "RemainingArgs"), encoding="utf-8"
     )
-    result = _run_probe(tmp_path)
+    result = _run_probe(tmp_path, child_environment)
     assert result.returncode != 0, "the probe accepted wrapper syntax"
     assert "missing generated Get-Help" in result.stderr, (
         f"the synopsis alone must not qualify stub syntax: {result}"
@@ -200,7 +206,7 @@ if ($env:Scenario -eq 'reject-restored' -and (Test-Path 'removed')) { exit 1 }
 
 
 def _validate_install(
-    root: Path, scenario: str, cleanup: int = 0
+    root: Path, environment: dict[str, str], scenario: str, cleanup: int = 0
 ) -> subprocess.CompletedProcess[str]:
     """Exercise the real validation driver against a disposable installer and probe."""
     pwsh = shutil.which("pwsh")
@@ -242,6 +248,7 @@ def _validate_install(
             str(cleanup),
         ],
         cwd=root,
+        env=environment,
         capture_output=True,
         text=True,
         check=False,
@@ -250,9 +257,11 @@ def _validate_install(
 
 
 @pytest.mark.parametrize("field", ["commit", "platform", "target", "digest"])
-def test_msi_refuses_unmatched_producer(tmp_path: Path, field: str) -> None:
+def test_msi_refuses_unmatched_producer(
+    tmp_path: Path, child_environment: dict[str, str], field: str
+) -> None:
     """Reject mismatched provenance before invoking the installer."""
-    result = _validate_install(tmp_path, field)
+    result = _validate_install(tmp_path, child_environment, field)
     assert result.returncode != 0, f"accepted mismatched {field}"
     assert "does not match the candidate producer record" in result.stderr, (
         result.stderr
@@ -260,23 +269,32 @@ def test_msi_refuses_unmatched_producer(tmp_path: Path, field: str) -> None:
     assert not (tmp_path / "calls").exists(), "installer ran before provenance passed"
 
 
+class InstallCase(typ.NamedTuple):
+    """Name one driver scenario, its uninstall exit code, and the expected error."""
+
+    scenario: str
+    cleanup: int
+    error: str
+
+
 @pytest.mark.parametrize(
-    ("scenario", "cleanup", "error"),
+    "case",
     [
-        ("ok", 0, ""),
-        ("ok", 1605, ""),
-        ("ok", 3010, ""),
-        ("ok", 1603, "MSI cleanup failed: 1603"),
-        ("accept-broken", 0, "MSI mutation was not rejected"),
-        ("wrong-name", 0, "MSI mutation was not rejected"),
-        ("reject-restored", 0, "Restored MSI payload failed verification"),
+        InstallCase("ok", 0, ""),
+        InstallCase("ok", 1605, ""),
+        InstallCase("ok", 3010, ""),
+        InstallCase("ok", 1603, "MSI cleanup failed: 1603"),
+        InstallCase("accept-broken", 0, "MSI mutation was not rejected"),
+        InstallCase("wrong-name", 0, "MSI mutation was not rejected"),
+        InstallCase("reject-restored", 0, "Restored MSI payload failed verification"),
     ],
 )
 def test_msi_requires_rejection_restoration_and_cleanup(
-    tmp_path: Path, scenario: str, cleanup: int, error: str
+    tmp_path: Path, child_environment: dict[str, str], case: InstallCase
 ) -> None:
     """Require named failures, intact restored files and cleanup on every exit."""
-    result = _validate_install(tmp_path, scenario, cleanup)
+    scenario, cleanup, error = case
+    result = _validate_install(tmp_path, child_environment, scenario, cleanup)
     assert (result.returncode == 0) == (not error), result
     assert error in result.stderr, result.stderr
     calls = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
@@ -303,7 +321,9 @@ def test_msi_requires_rejection_restoration_and_cleanup(
 
 
 @pytest.mark.parametrize("count", [0, 1, 2])
-def test_native_msi_step_invokes_the_driver(tmp_path: Path, count: int) -> None:
+def test_native_msi_step_invokes_the_driver(
+    tmp_path: Path, child_environment: dict[str, str], count: int
+) -> None:
     """Pass exactly one downloaded package to the driver and propagate failure."""
     pwsh = shutil.which("pwsh")
     if not pwsh:
@@ -342,7 +362,7 @@ def test_native_msi_step_invokes_the_driver(tmp_path: Path, count: int) -> None:
         text=True,
         timeout=180,
         env={
-            **os.environ,
+            **child_environment,
             "MSI_ARCH": "arm64",
             "RELEASE_VERSION": "0.1.0",
             "CANDIDATE_COMMIT": "candidate",

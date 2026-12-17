@@ -52,11 +52,18 @@ def _payload(prefix: Path) -> None:
         path.write_text(body, encoding="utf-8")
 
 
+def _child_environment(home: Path) -> dict[str, str]:
+    """Return only the host ``PATH`` and a private ``HOME`` for a child shell."""
+    # Inheriting the host environment would leak startup hooks such as
+    # `BASH_ENV` into the shells under test, so every child starts here.
+    return {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(home)}
+
+
 def _run(
     prefix: Path, *, discovery_data: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
     """Run the production completion verifier against the installed prefix."""
-    environment = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(prefix)}
+    environment = _child_environment(prefix)
     if discovery_data is not None:
         environment["PATH"] = os.pathsep.join((
             str(prefix / "bin"),
@@ -231,6 +238,7 @@ def test_removals_restore_each_payload(tmp_path: Path, *, accept_broken: bool) -
         (tmp_path / SCRIPT.name).write_text("exit 0\n", encoding="utf-8")
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - private installation.
         ["/bin/sh", str(tmp_path / probe.name), str(tmp_path), "site-functions"],
+        env=_child_environment(tmp_path),
         capture_output=True,
         text=True,
         timeout=30,
@@ -318,7 +326,7 @@ def test_archive_startup_outside_extraction_directory(
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed commands only.
         [shell, *options, f"{command}; {check}"],
         cwd=work,
-        env={**os.environ, "HOME": str(tmp_path)},
+        env=_child_environment(tmp_path),
         capture_output=True,
         text=True,
         timeout=180,

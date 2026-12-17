@@ -557,11 +557,13 @@ remain ordered and fail fast on a non-zero status.
 A _legacy recipe_ is a `command` or `script` given as shell text, which is the
 only recipe form in v0.1.x. On Windows, v0.1.x interprets every legacy
 `command` string, `command` list, and `script` with **Windows PowerShell**
-(`powershell.exe`), not with the shell that launched `netsuke`. Netsuke invokes
-it explicitly with an encoded, non-interactive, no-profile command before Ninja
-executes a recipe. A build started from PowerShell, `cmd.exe`, an IDE, or Git
-Bash therefore uses the same recipe interpreter. This is a Windows PowerShell
-contract, not a PowerShell Core (`pwsh`) contract.
+(`powershell.exe`) by default, not with the shell that launched `netsuke`.
+Setting `NETSUKE_WINDOWS_SHELL=bash` selects the Bash compatibility route
+instead; see [Use Bash on Windows](#use-bash-on-windows). Netsuke invokes
+Windows PowerShell explicitly with an encoded, non-interactive, no-profile
+command before Ninja executes a recipe. A build started from PowerShell,
+`cmd.exe`, an IDE, or Git Bash therefore uses the same recipe interpreter. This
+is a Windows PowerShell contract, not a PowerShell Core (`pwsh`) contract.
 
 Each generated Windows PowerShell command names the interpreter by an absolute
 path beneath the Windows system directory,
@@ -3294,7 +3296,7 @@ Netsuke reduces some common quoting mistakes, but it is not a sandbox:
   characters in those fields. A recipe that must name an executable phony
   edge's hidden output cannot use any of those spellings; it opts in to the
   reserved `NETSUKE_PHONY_OUT` variable described under
-  [Rely on phony and always work running](#rely-on-phony-and-always-work-running).
+  [Build a graph directly](#build-a-graph-directly).
 - Because that dollar is a literal, a description does not expand Ninja
   variables. A description of `CC $out` prints `CC $out`, not the output path.
   Dynamic metadata has no replacement mechanism yet; a description that names

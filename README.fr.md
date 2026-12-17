@@ -210,8 +210,8 @@ Netsuke v0.1.0 fournit :
 - la génération et l'exécution de Ninja, ainsi que `clean` et la génération
   autonome de manifestes ;
 - des cibles `console: true` à activation explicite, qui affichent au fil de
-  l'eau la sortie des tâches longues, et `dependency_order: serial` pour les
-  étapes qui doivent s'exécuter dans l'ordre ;
+  l'eau la sortie des tâches longues, et `dependency_order: serial` pour
+  exécuter dans l'ordre une liste `deps` directe ;
 - des graphes de dépendances reproductibles au format Graphviz DOT ou en
   HTML autonome et accessible ;
 - une configuration en couches, une sortie localisée, des préférences

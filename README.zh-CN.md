@@ -155,13 +155,14 @@ Netsuke v0.1.0提供以下功能：
 - 默认通过Windows PowerShell执行Windows传统配方，并提供显式选用的Git
   Bash或MSYS2兼容路径；
 - Ninja文件的生成与执行，以及`clean`和独立清单生成；
-- 可选启用的`console: true`目标，可实时显示长时间运行任务的输出，以及用于必须按顺序运行的步骤的`dependency_order: serial`；
+- 可选启用的`console: true`目标，可实时显示长时间运行任务的输出，
+  以及用于按顺序运行直接`deps`列表的`dependency_order: serial`；
 - 可复现的依赖图，格式为Graphviz DOT或自包含、无障碍的HTML；
 - 分层配置、本地化输出、无障碍偏好设置、进度报告、阶段耗时，以及带版本号的JSON结果或诊断信息；
 - 发行软件包中的shell补全、手册页和PowerShell帮助；
 - 有界的清单求值、由操作者控制的网络与`env()`访问策略
   ，以及有界的文件读取过滤器；
-- 使用`netsuke check`进行只读语义分析，检测可能的清单错误、可移植性问题，以及缓存或确定性风险；截至v0.2.0，该命令仅通过Cargo的`lint`功能选择启用，且不包含在v0.1.0发行二进制文件中；详见用户指南中的
+- 使用`netsuke check`进行只读语义分析，检测可能的清单错误、可移植性问题，以及缓存或确定性风险；在v0.2.0之前，该命令仅通过Cargo的`lint`功能选择启用，且不包含在v0.1.0发行二进制文件中；计划自v0.2.0起包含在所有构建中；详见用户指南中的
   [清单Lint](docs/users-guide.md#lint-a-manifest-with-netsuke-check)章节；
 - 单元测试、行为测试、集成测试、属性测试、快照测试，以及初步的Kani验证覆盖。
 

@@ -207,7 +207,7 @@ Netsuke v0.1.0 provides:
 - Ninja generation and execution, plus `clean` and standalone manifest
   generation;
 - opt-in `console: true` targets that stream long-running output as it
-  happens, and `dependency_order: serial` for steps that must run in order;
+  happens, and `dependency_order: serial` to run a direct `deps` list in order;
 - reproducible dependency graphs as Graphviz DOT or self-contained,
   accessible HTML;
 - layered configuration, localized output, accessibility preferences,
