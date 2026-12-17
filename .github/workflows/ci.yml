@@ -458,17 +458,13 @@ jobs:
     # A dispatch cannot publish a generation, since the save gates on a push
     # to `main`, so all it can do
     # here is measure a warm restore, which is the one the exit gate needs.
-    # A pull request from a fork cannot obtain a Ubicloud runner, so the
-    # fork arm falls back to a GitHub-hosted one. On a push the pull
-    # request context is null, so this lane takes the Ubicloud arm without
-    # a second condition. Keep the continuation at this indent: a deeper
-    # one keeps its break inside the folded scalar and puts a newline in
-    # the expression, which GitHub evaluates anyway.
-    runs-on: >-
-      ${{ (vars.UBICLOUD_RUNNERS == 'off'
-      || github.event.pull_request.head.repo.fork
-      || github.event.pull_request.user.login == 'dependabot[bot]')
-      && 'ubuntu-latest' || 'ubicloud-standard-2-ubuntu-2404' }}
+    # The job runs on a GitHub-hosted runner for every event, by the repository
+    # owner's decision: the repository is public, so the minutes are free. The
+    # proofs take about the same time as on the Ubicloud shape they left
+    # (median 1,123 s there; Dependabot runs on hosted measured 1,065 s). The
+    # Kani payload key carries the runner environment, so the hosted family
+    # starts cold and the next push to `main` publishes it.
+    runs-on: ubuntu-latest
     # One hundred minutes, not thirty. The compile gate at the end of this job
     # builds the whole dependency graph through the Kani frontend, and a cold
     # `CARGO_TARGET_DIR` plus the frontend's own toolchain download is what the
@@ -496,10 +492,11 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       # The mutation compile gate runs through nextest, so this lane declares a
-      # test-process bound like every other nextest lane. Two vCPUs, two test
+      # test-process bound like every other nextest lane. A GitHub-hosted
+      # runner supplies four vCPUs on a public repository, so four test
       # processes.
-      LINUX_LANE_VCPUS: '2'
-      NEXTEST_TEST_JOBS: -j 2
+      LINUX_LANE_VCPUS: '4'
+      NEXTEST_TEST_JOBS: -j 4
       # The toolchain this job builds with is exported as
       # NETSUKE_RUST_TOOLCHAIN by the "Resolve the pinned toolchain" step,
       # which reads rust-toolchain.toml so no workflow restates the date. The
@@ -792,6 +789,17 @@ jobs:
         # tests/workflow_contracts/test_execution_coverage_test.py does not read
         # it as a second workspace-suite execution.
         run: make test-kani-mutations
+      - name: Report disk use
+        # The job's build trees are still on disk here, so the free space this
+        # shows is the floor a hosted runner's volume had to cover. A hosted
+        # image is smaller than the Ubicloud shape this job left.
+        if: steps.scope.outputs.run-proofs == 'true'
+        run: |
+          {
+            printf '### Disk use\n\n```\n'
+            df -h / "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Save Kani payloads
         if: steps.scope.outputs.run-proofs == 'true'
         # This job owns the Kani key and nothing else; the action restricts
