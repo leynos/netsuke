@@ -51,7 +51,7 @@ The 24 harnesses live in four verification modules:
 `cfg(kani)` support code those harnesses use, not a harness location.
 
 The Makefile pins `rust-prover-tools` to
-[`0576ff63a35f702c727a9db9598b4bddb9926434`][upstream]. Kani and Verus
+[`b7e3c3e1b42f74b0b4742367f2972f813f66d69c`][upstream]. Kani and Verus
 installation and Verus proof execution delegate to that pinned CLI through
 `uv tool run`. Kani version checking does not: `make kani-check` is a local
 read-only query that reads `tools/kani/VERSION` and asks the installed
