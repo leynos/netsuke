@@ -559,11 +559,12 @@ only recipe form in v0.1.x. On Windows, v0.1.x interprets every legacy
 `command` string, `command` list, and `script` with **Windows PowerShell**
 (`powershell.exe`) by default, not with the shell that launched `netsuke`.
 Setting `NETSUKE_WINDOWS_SHELL=bash` selects the Bash compatibility route
-instead; see [Use Bash on Windows](#use-bash-on-windows). Netsuke invokes
-Windows PowerShell explicitly with an encoded, non-interactive, no-profile
-command before Ninja executes a recipe. A build started from PowerShell,
-`cmd.exe`, an IDE, or Git Bash therefore uses the same recipe interpreter. This
-is a Windows PowerShell contract, not a PowerShell Core (`pwsh`) contract.
+instead; see [Use Bash on Windows](#use-bash-on-windows). On the default route,
+Netsuke invokes Windows PowerShell explicitly with an encoded, non-interactive,
+no-profile command before Ninja executes a recipe, so a build started from
+PowerShell, `cmd.exe`, an IDE, or Git Bash uses the same recipe interpreter.
+The Bash route does not use this invocation. The default is a Windows
+PowerShell contract, not a PowerShell Core (`pwsh`) contract.
 
 Each generated Windows PowerShell command names the interpreter by an absolute
 path beneath the Windows system directory,

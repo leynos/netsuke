@@ -343,3 +343,52 @@ def test_archive_install_requires_identical_binary(
             verify()
     else:
         verify()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the recording stub uses /bin/sh")
+@pytest.mark.parametrize("status", [0, 1])
+def test_native_archive_check_runs_both_binaries(
+    tmp_path: Path,
+    payload: dict[str, bytes],
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+) -> None:
+    """Run `--version` on both qualified binaries and propagate its failure."""
+    log = tmp_path / "calls.log"
+    # The log path lives in the stub's bytes, so both copies stay identical
+    # and the digest check still passes before the native branch runs.
+    payload["netsuke"] = (
+        f"#!/bin/sh\nprintf '%s %s\\n' \"$0\" \"$*\" >> '{log}'\nexit {status}\n"
+    ).encode()
+    archive = _archive(tmp_path, payload)
+    installed = tmp_path / "installed"
+    installed.write_bytes(payload["netsuke"])
+    installed.chmod(0o755)
+    monkeypatch.setattr(
+        verify_completion_archive, "install_binstall", lambda *_: installed
+    )
+
+    def verify() -> None:
+        """Run the native check against the stubbed installation."""
+        verify_completion_archive.main(
+            archive=archive,
+            target="aarch64-unknown-linux-gnu",
+            manifest=REPO_ROOT / "Cargo.toml",
+            native=True,
+        )
+
+    if status:
+        with pytest.raises(RuntimeError, match="failed with 1"):
+            verify()
+    else:
+        verify()
+    calls = log.read_text(encoding="utf-8").splitlines()
+    expected = 1 if status else 2
+    assert len(calls) == expected, f"expected {expected} --version runs, got {calls}"
+    assert calls[0].endswith("/standalone/netsuke --version"), (
+        f"the standalone binary must run first with --version: {calls}"
+    )
+    if not status:
+        assert calls[1] == f"{installed} --version", (
+            f"the installed binary must receive --version: {calls}"
+        )
