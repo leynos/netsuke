@@ -370,8 +370,9 @@ fn dependabot_updates_have_expected_policy() -> Result<()> {
     assert_group_policy("cargo", &cargo_update.groups, CARGO_LOCKSTEP_GROUPS)?;
     let rust_toolchain_update = update_for(&config, "rust-toolchain")?;
     // The estate moves nightly pins only to Thursday-dated nightlies. The
-    // Thursday nightly is published by about 01:15 UTC, so 09:00 UTC leaves
-    // hours of margin.
+    // Thursday nightly is published by about 01:15 UTC, so a run before 02:00
+    // UTC could pick up Wednesday's. Start times are spread across repositories,
+    // so the exact time is not pinned.
     assert_update_policy(
         rust_toolchain_update,
         "weekly",
@@ -381,9 +382,9 @@ fn dependabot_updates_have_expected_policy() -> Result<()> {
     let schedule = &rust_toolchain_update.schedule;
     ensure!(
         schedule.day.as_deref() == Some("thursday")
-            && schedule.time.as_deref() == Some("09:00")
+            && schedule.time.as_deref().is_some_and(|time| time >= "02:00")
             && schedule.timezone.as_deref() == Some("Etc/UTC"),
-        "rust-toolchain updates should run on Thursday at 09:00 UTC"
+        "rust-toolchain updates should run on Thursday at 02:00 UTC or later"
     );
     assert_group_policy("rust-toolchain", &rust_toolchain_update.groups, &[])?;
     ensure!(
