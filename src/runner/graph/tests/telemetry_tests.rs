@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 use anyhow::{Context, Result, ensure};
 use camino::Utf8PathBuf;
 use metrics_util::debugging::{DebugValue, DebuggingRecorder};
+use rstest::rstest;
 use test_support::fs as test_fs;
 
 use crate::cli::{Cli, Commands, GraphArgs};
@@ -131,29 +132,50 @@ fn handle_graph_records_a_success_render_counter() -> Result<()> {
     Ok(())
 }
 
-/// A projection refusal records a refusal counter and no render counter.
-#[test]
-fn handle_graph_records_a_projection_refusal_without_a_render() -> Result<()> {
+/// Which over-budget manifest a refusal case drives.
+#[derive(Clone, Copy)]
+enum RefusalCase {
+    /// A 320 × 640 cross product, refused by the projection edge ceiling.
+    Projection,
+    /// An amplified description, refused by the publication byte ceiling.
+    Artefact,
+}
+
+/// Write the manifest for `case` and return the refusal labels it must record.
+fn write_refusal_manifest(
+    case: RefusalCase,
+    path: &std::path::Path,
+) -> Result<&'static [(&'static str, &'static str)]> {
+    match case {
+        RefusalCase::Projection => {
+            write_cross_product_manifest(path)?;
+            Ok(&[
+                ("reason", "projection_edge_budget"),
+                ("surface", "projection"),
+            ])
+        }
+        RefusalCase::Artefact => {
+            write_render_budget_manifest(path)?;
+            Ok(&[("reason", "artefact_byte_budget"), ("surface", "dot_html")])
+        }
+    }
+}
+
+/// A refused run records one refusal counter and no success render counter.
+#[rstest]
+#[case::projection(RefusalCase::Projection)]
+#[case::artefact(RefusalCase::Artefact)]
+fn handle_graph_records_a_refusal_without_a_render(#[case] case: RefusalCase) -> Result<()> {
     let temp = tempfile::tempdir().context("create telemetry tempdir")?;
     let manifest = temp.path().join("Netsukefile");
-    write_cross_product_manifest(&manifest)?;
+    let labels = write_refusal_manifest(case, &manifest)?;
     let cli = graph_cli(temp.path(), &manifest, GraphArgs::default())?;
 
     let (result, snapshot) = run_recorded(&cli);
+    ensure!(result.is_err(), "the over-budget graph must be refused");
     ensure!(
-        result.is_err(),
-        "the cross product must be refused by the projection ceiling"
-    );
-    ensure!(
-        counter(
-            &snapshot,
-            "netsuke_runner_graph_refusals_total",
-            &[
-                ("reason", "projection_edge_budget"),
-                ("surface", "projection"),
-            ],
-        ) == Some(1),
-        "a projection refusal must record one refusal counter: {snapshot:?}"
+        counter(&snapshot, "netsuke_runner_graph_refusals_total", labels) == Some(1),
+        "the refusal must record one refusal counter: {snapshot:?}"
     );
     ensure!(
         counter(
@@ -162,7 +184,7 @@ fn handle_graph_records_a_projection_refusal_without_a_render() -> Result<()> {
             &[("outcome", "success"), ("format", "dot")],
         )
         .is_none(),
-        "a refused projection must record no success render counter: {snapshot:?}"
+        "a refused run must record no success render counter: {snapshot:?}"
     );
     Ok(())
 }
@@ -182,37 +204,4 @@ fn write_render_budget_manifest(path: &std::path::Path) -> Result<()> {
     }
     text.push_str("    rule: big\n");
     test_fs::write(path, text).context("write render-budget manifest")
-}
-
-/// An oversized DOT artefact records one refusal counter and no render counter.
-#[test]
-fn handle_graph_records_an_artefact_refusal_without_a_render() -> Result<()> {
-    let temp = tempfile::tempdir().context("create telemetry tempdir")?;
-    let manifest = temp.path().join("Netsukefile");
-    write_render_budget_manifest(&manifest)?;
-    let cli = graph_cli(temp.path(), &manifest, GraphArgs::default())?;
-
-    let (result, snapshot) = run_recorded(&cli);
-    ensure!(
-        result.is_err(),
-        "the oversized artefact must be refused by the publication ceiling"
-    );
-    ensure!(
-        counter(
-            &snapshot,
-            "netsuke_runner_graph_refusals_total",
-            &[("reason", "artefact_byte_budget"), ("surface", "dot_html")],
-        ) == Some(1),
-        "an artefact refusal must record one refusal counter: {snapshot:?}"
-    );
-    ensure!(
-        counter(
-            &snapshot,
-            "netsuke_runner_graph_renders_total",
-            &[("outcome", "success"), ("format", "dot")],
-        )
-        .is_none(),
-        "a refused artefact must record no success render counter: {snapshot:?}"
-    );
-    Ok(())
 }
