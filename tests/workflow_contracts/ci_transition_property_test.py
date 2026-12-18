@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 from workflow_loading import job_steps, load_workflow
 
 #: The Linux sequence that makes Nixie available before Mermaid validation.
-LINUX_JOB = "build-test"
+LINUX_JOB = "non-rust-gates"
 NIXIE_VALIDATION_STEPS = (
     "Setup uv",
     "Install Nixie",

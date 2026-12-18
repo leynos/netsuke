@@ -440,14 +440,85 @@ jobs:
             "target/orthohelp/$TARGET/release" \
             "$HELP_MODULE_NAME"
 
+      - name: Prepare the PowerShell module for the MSI
+        if: inputs.platform == 'windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          $module = "target/orthohelp/$env:TARGET/release/powershell/Netsuke/Netsuke.psm1"
+          # PowerShell requires a numeric ModuleVersion even for prerelease builds.
+          $manifest = [IO.Path]::ChangeExtension($module, 'psd1')
+          $text = Get-Content -LiteralPath $manifest -Raw
+          $pattern = "(?m)^(\s*ModuleVersion\s*=\s*'\d+\.\d+\.\d+)[-+][^']+(?=')"
+          Set-Content -LiteralPath $manifest -Value ($text -replace $pattern, '$1') -NoNewline
+          [version]::Parse((Import-PowerShellDataFile $manifest).ModuleVersion) | Out-Null
+          Add-Content -LiteralPath $module -Value @'
+
+          . (Join-Path $PSScriptRoot '_netsuke.ps1')
+          '@
+
       - name: Stage artefacts
         id: stage
-        uses: leynos/shared-actions/.github/actions/stage-release-artefacts@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/stage-release-artefacts@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           config-file: .github/release-staging.toml
           target: ${{ inputs['stage-target'] }}
           ps-module-name: ${{ inputs.platform == 'windows' && 'Netsuke' || '' }}
           normalize-windows-paths: ${{ inputs.platform == 'windows' }}
+
+      - name: Exercise the staged MSI module in PowerShell
+        if: inputs.platform == 'windows'
+        shell: pwsh
+        env:
+          STAGE: ${{ steps.stage.outputs['artifact-dir'] }}
+        run: |
+          # Reproduce the WiX layout without changing any staged bytes or digests.
+          $root = [IO.Directory]::CreateTempSubdirectory('netsuke-msi-')
+          try {
+            Copy-Item -LiteralPath (Join-Path $env:STAGE 'Netsuke') -Destination $root.FullName -Recurse
+            Copy-Item -LiteralPath (Join-Path $env:STAGE 'completions/powershell/_netsuke.ps1') `
+              -Destination (Join-Path $root.FullName 'Netsuke')
+            Import-Module (Join-Path $root.FullName 'Netsuke/Netsuke.psd1') -Force
+            if ((Get-Help Netsuke -Full).Synopsis -notmatch 'Ninja') { throw 'Missing generated help' }
+            if ((Get-Help about_Netsuke | Out-String) -notmatch 'Ninja') { throw 'Missing about topic' }
+            if ('build' -notin (TabExpansion2 'netsuke bu' 10).CompletionMatches.CompletionText) {
+              throw 'Native completion missing for netsuke bu'
+            }
+          } finally {
+            Remove-Item -LiteralPath $root.FullName -Recurse -Force
+          }
+
+      - name: Include shell completions in the standalone archive
+        shell: bash
+        env:
+          ARCHIVE: ${{ steps.stage.outputs['binstall-archive-path'] }}
+          BINARY: ${{ steps.stage.outputs['binary-path'] }}
+        run: |
+          set -euo pipefail
+          uv run --no-project --python "$UV_PYTHON" scripts/package_completions.py "$ARCHIVE" "$BINARY"
+
+      - name: Install Elvish for archive completion validation
+        if: inputs.platform == 'linux' && inputs.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y elvish
+
+      - name: Verify standalone archive and cargo-binstall installation
+        shell: bash
+        timeout-minutes: 12
+        env:
+          ARCHIVE: ${{ steps.stage.outputs['binstall-archive-path'] }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          extra=()
+          case "$TARGET" in
+            x86_64-unknown-linux-gnu) extra+=(--native) ;;
+            *-apple-darwin) extra+=(--native) ;;
+            x86_64-pc-windows-msvc) extra+=(--native) ;;
+          esac
+          uv run --script --python "$UV_PYTHON" scripts/verify_completion_archive.py \
+            --archive "$ARCHIVE" --target "$TARGET" --manifest Cargo.toml "${extra[@]}"
 
       - name: Expose Windows global tool path
         if: inputs.platform == 'windows'
@@ -469,19 +540,55 @@ jobs:
           }
           "NETSUKE_RELEASE_RANK=$releaseRank" | Out-File -FilePath $Env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Package Linux artefacts with dependencies
+      # Debian and RPM distributions search different system Zsh directories.
+      - name: Package Debian artefacts with dependencies
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/linux-packages@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
           bin-name: ${{ inputs['bin-name'] }}
           target: ${{ inputs.target }}
           version: ${{ inputs.version }}
-          formats: deb,rpm
+          formats: deb
           man-paths: ${{ steps.stage.outputs['man-path'] }}
+          additional-files: >-
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/bash/netsuke
+            |/usr/share/bash-completion/completions/netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/zsh/_netsuke
+            |/usr/share/zsh/vendor-completions/_netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/fish/netsuke.fish
+            |/usr/share/fish/vendor_completions.d/netsuke.fish
           outdir: dist
           deb-depends: ninja-build
+          maintainer: ${{ inputs['package-maintainer'] }}
+          homepage: ${{ inputs['package-homepage'] }}
+          license: ${{ inputs['package-license'] }}
+          description: ${{ inputs['package-description'] }}
+
+      - name: Package RPM artefacts with dependencies
+        if: inputs.platform == 'linux'
+        uses: leynos/shared-actions/.github/actions/linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        with:
+          project-dir: .
+          package-name: ${{ inputs['bin-name'] }}
+          bin-name: ${{ inputs['bin-name'] }}
+          target: ${{ inputs.target }}
+          version: ${{ inputs.version }}
+          formats: rpm
+          man-paths: ${{ steps.stage.outputs['man-path'] }}
+          additional-files: >-
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/bash/netsuke
+            |/usr/share/bash-completion/completions/netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/zsh/_netsuke
+            |/usr/share/zsh/site-functions/_netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/fish/netsuke.fish
+            |/usr/share/fish/vendor_completions.d/netsuke.fish
+          outdir: dist
           rpm-depends: ninja-build
           maintainer: ${{ inputs['package-maintainer'] }}
           homepage: ${{ inputs['package-homepage'] }}
@@ -640,7 +747,7 @@ jobs:
 
       - name: Validate Debian package
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/validate-linux-packages@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/validate-linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
@@ -649,8 +756,13 @@ jobs:
           version: ${{ steps.validation_version.outputs.deb_version }}
           formats: deb
           packages-dir: dist
-          expected-paths: /usr/share/man/man1/netsuke.1.gz
+          expected-paths: |-
+            /usr/share/man/man1/netsuke.1.gz
+            /usr/share/bash-completion/completions/netsuke
+            /usr/share/zsh/vendor-completions/_netsuke
+            /usr/share/fish/vendor_completions.d/netsuke.fish
           verify-command: /usr/local/bin/verify-installed-package ${{ inputs['bin-name'] }}
+          refresh-base-images: 'false'
           deb-base-image: ${{ steps.validation_deb_image.outputs.image }}
           rpm-base-image: ${{ steps.validation_rpm_image.outputs.image }}
           # The shared action's own Polythene revision predates its local-image
@@ -661,7 +773,7 @@ jobs:
 
       - name: Validate RPM package
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/validate-linux-packages@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/validate-linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
@@ -670,14 +782,19 @@ jobs:
           version: ${{ steps.validation_version.outputs.rpm_version }}
           formats: rpm
           packages-dir: dist
-          expected-paths: /usr/share/man/man1/netsuke.1.gz
+          expected-paths: |-
+            /usr/share/man/man1/netsuke.1.gz
+            /usr/share/bash-completion/completions/netsuke
+            /usr/share/zsh/site-functions/_netsuke
+            /usr/share/fish/vendor_completions.d/netsuke.fish
           verify-command: /usr/local/bin/verify-installed-package ${{ inputs['bin-name'] }}
+          refresh-base-images: 'false'
           deb-base-image: ${{ steps.validation_deb_image.outputs.image }}
           rpm-base-image: ${{ steps.validation_rpm_image.outputs.image }}
           polythene-path: ${{ github.workspace }}/.github/package-validation/polythene_cli.py
 
-      - name: Install packages under emulation
-        if: inputs.platform == 'linux' && steps.validation_sandbox.outputs.cross-arch == 'true'
+      - name: Install packages in Podman
+        if: inputs.platform == 'linux'
         shell: bash
         env:
           PACKAGE_ARCH: ${{ steps.validation_sandbox.outputs.arch }}
@@ -686,12 +803,9 @@ jobs:
           BIN_NAME: ${{ inputs['bin-name'] }}
         run: |
           set -euo pipefail
-          # The shared action skips its sandbox whenever the package
-          # architecture differs from the runner's, and skips the architecture
-          # check with it. That is exactly the arm64 lane on an x64 runner, so
-          # without this step arm64 packages would be published having never
-          # run. The sandbox step registered the QEMU binfmt handlers the
-          # emulated container needs, so install there and verify as usual.
+          # Native installs exercise Fish discovery outside PRoot. For a
+          # foreign architecture the shared action skips installation, so
+          # the same Podman check runs under the registered QEMU handlers.
           shopt -s nullglob
           debs=(dist/*.deb)
           rpms=(dist/*.rpm)
@@ -706,7 +820,7 @@ jobs:
           packages=("${debs[@]}" "${rpms[@]}")
           # Group the evidence so a release reviewer can see how many packages
           # of each format this step installs and verifies.
-          printf '::group::Install %d .deb and %d .rpm package(s) under emulation\n' \
+          printf '::group::Install %d .deb and %d .rpm package(s) in Podman\n' \
             "${#debs[@]}" "${#rpms[@]}"
           for package in "${packages[@]}"; do
             case "$package" in
@@ -717,13 +831,15 @@ jobs:
               "$image" "$PACKAGE_ARCH" "$package" "$BIN_NAME"
           done
           printf '::endgroup::\n'
-          printf 'Verified %d .deb and %d .rpm package(s) under emulation\n' \
+          printf 'Verified %d .deb and %d .rpm package(s) in Podman\n' \
             "${#debs[@]}" "${#rpms[@]}"
 
       - name: Build Windows installer package
         if: inputs.platform == 'windows'
         id: package_windows
-        uses: leynos/shared-actions/.github/actions/windows-package@a5765019912a8ab6882b12db049c7cde635f3a85
+        uses: leynos/shared-actions/.github/actions/windows-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        env:
+          NETSUKE_STAGE: ${{ steps.stage.outputs['artifact-dir'] }}
         with:
           wxs-path: installer/Package.wxs
           product-name: ${{ inputs['bin-name'] }}
@@ -743,14 +859,76 @@ jobs:
       - name: Build macOS installer package
         if: inputs.platform == 'macos'
         id: package_macos
-        uses: leynos/shared-actions/.github/actions/macos-package@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/macos-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           name: ${{ inputs['bin-name'] }}
           identifier: com.leynos.${{ inputs['bin-name'] }}
           binary: ${{ steps.stage.outputs['binary-path'] }}
           manpage: ${{ steps.stage.outputs['man-path'] }}
+          additional-files: >-
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/bash/netsuke
+            |share/bash-completion/completions/netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/zsh/_netsuke
+            |share/zsh/site-functions/_netsuke
+
+            ${{ steps.stage.outputs['artifact-dir'] }}/completions/fish/netsuke.fish
+            |share/fish/vendor_completions.d/netsuke.fish
           license-file: LICENSE
           version: ${{ inputs.version }}
+
+      - name: Verify macOS completion payload
+        if: inputs.platform == 'macos'
+        shell: bash
+        env:
+          PKG_PATH: ${{ steps.package_macos.outputs.pkg-path }}
+          STAGED: ${{ steps.stage.outputs['artifact-dir'] }}/completions
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          pkgutil --expand-full "$PKG_PATH" "$scratch/expanded"
+          payload=("$scratch/expanded"/*.pkg/Payload/usr/local/share)
+          test "${#payload[@]}" -eq 1
+          share=${payload[0]}
+          cmp "$STAGED/bash/netsuke" "$share/bash-completion/completions/netsuke"
+          cmp "$STAGED/zsh/_netsuke" "$share/zsh/site-functions/_netsuke"
+          cmp "$STAGED/fish/netsuke.fish" "$share/fish/vendor_completions.d/netsuke.fish"
+
+      - name: Install and exercise macOS package
+        if: inputs.platform == 'macos'
+        shell: bash
+        env:
+          PKG_PATH: ${{ steps.package_macos.outputs.pkg-path }}
+        run: |
+          set -euo pipefail
+          # Intel macOS lacks a Fish bottle. Building LLVM from source would
+          # consume the job budget before the installer is exercised.
+          fish_root=$(mktemp -d)
+          trap 'rm -rf "$fish_root"' EXIT
+          archive=fish-4.9.3.app.zip
+          digest=3619fa92d540ed0dff4816594429290550d21b92226e0523457e5f0242c5e9a8
+          curl --fail --silent --show-error --location --max-time 120 \
+            "https://github.com/fish-shell/fish-shell/releases/download/4.9.3/$archive" \
+            --output "$fish_root/$archive"
+          printf '%s  %s\n' "$digest" "$fish_root/$archive" | shasum -a 256 -c -
+          unzip -q "$fish_root/$archive" -d "$fish_root"
+          fish_bin="$fish_root/fish-4.9.3.app/Contents/Resources/base/usr/local/bin"
+          test -x "$fish_bin/fish"
+          brew install bash bash-completion@2
+          brew_prefix=$(brew --prefix)
+          export PATH="$fish_bin:$brew_prefix/bin:$PATH"
+          fish --version
+          sudo installer -pkg "$PKG_PATH" -target /
+          /usr/local/bin/netsuke --version
+          sh .github/package-validation/verify-installed-manpage.sh \
+            netsuke /usr/local
+          # Keep user profiles and completion caches out of discovery.
+          mkdir "$fish_root/home"
+          HOME="$fish_root/home" sh .github/package-validation/verify-installed-shells.sh \
+            netsuke /usr/local site-functions
+          sh .github/package-validation/verify-installed-removals.sh \
+            /usr/local site-functions
 
       - name: Stamp architecture into package name
         if: inputs.platform == 'macos'
@@ -861,3 +1039,47 @@ jobs:
           path: |
             ${{ steps.stage.outputs['artifact-dir'] }}
             dist/${{ inputs['bin-name'] }}-${{ inputs.version }}-${{ inputs['artifact-suffix'] }}.pkg
+
+  validate-installed-windows:
+    name: Install and exercise ${{ inputs.msi-arch }} MSI natively
+    needs: build
+    if: inputs.platform == 'windows'
+    runs-on: ${{ inputs.msi-arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Download the producer MSI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        # v8.0.1
+        with:
+          name: ${{ inputs['artifact-name'] }}
+          path: native-msi
+      - name: Install and exercise the MSI in fresh PowerShell sessions
+        shell: pwsh
+        env:
+          MSI_ARCH: ${{ inputs.msi-arch }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          CANDIDATE_COMMIT: ${{ inputs.commit }}
+        run: |
+          $packages = @(Get-ChildItem -LiteralPath native-msi -Filter *.msi -Recurse)
+          if ($packages.Count -ne 1) { throw 'Expected exactly one producer MSI' }
+          $records = @(Get-ChildItem -LiteralPath native-msi -Filter producer-provenance.json -Recurse)
+          if ($records.Count -ne 1) { throw 'Expected exactly one producer record' }
+          ./scripts/windows-installed-package-validation.ps1 `
+            -Msi $packages[0].FullName -Architecture $env:MSI_ARCH `
+            -Version $env:RELEASE_VERSION -Candidate $env:CANDIDATE_COMMIT `
+            -ProducerRecord $records[0].FullName `
+            -ReceiptDirectory native-msi-receipt
+      - name: Retain native MSI installation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        # v7.0.1
+        with:
+          name: install-evidence-${{ inputs['artifact-name'] }}-native-msi
+          path: native-msi-receipt
+          if-no-files-found: error

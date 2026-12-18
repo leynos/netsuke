@@ -1548,15 +1548,16 @@ Objective: deliver the `netsuke test` command and YAML test dialect specified in
   - [x] Add differential tests showing the build path is unchanged
     (invariants I4 and I7).
 
-- [ ] 7.1.3. Spike MiniJinja overlay shadowing for macro substitution.
+- [x] 7.1.3. Spike MiniJinja overlay shadowing for macro substitution.
   Requires: 7.1.2. See
-  [technical design §5.4](netsuke-test-framework-technical-design.md).
-  - [ ] Pin `add_function` replacement semantics with a test.
-  - [ ] Rewrite the `MACRO_IMPORTS_GLOBAL` prelude for substituted names;
+  [technical design §5.4](netsuke-test-framework-technical-design.md) and
+  [ADR-0090](adrs/adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md).
+  - [x] Pin `add_function` replacement semantics with a test.
+  - [x] Rewrite the `MACRO_IMPORTS_GLOBAL` prelude for substituted names;
     `add_function` alone is shadowed by the generated
     `{% from ... import %}` statement at render time.
-  - [ ] Pin runner-side handle capture for spy passthrough.
-  - [ ] Fall back to filtered macro registration if shadowing fails.
+  - [x] Pin runner-side handle capture for spy passthrough.
+  - [x] Fall back to filtered macro registration if shadowing fails.
 
 - [ ] 7.1.4. Dogfood the seams before dialect work begins. Requires:
   7.1.1, 7.1.2, 7.1.3.
@@ -1618,6 +1619,14 @@ Objective: deliver the `netsuke test` command and YAML test dialect specified in
 - [ ] 7.3.3. Implement macro substitution doubles. Requires: 7.1.3, 7.3.1.
   - [ ] Register journalling wrappers over compiled stand-in macros.
   - [ ] Journal calls under `substitutes.<name>`.
+  - [ ] Promote the 7.1.3 test-only installer through `TemplateOverlays`
+    (ADR-0090) and remove its `#[cfg(test)]` gate.
+  - [ ] Add the `macro_substitutions` loader option deferred by 7.1.3.
+  - [ ] Amend ADR-0070's spy statement for macros; functions keep the
+    `shadowed` handle.
+  - [ ] Settle the journal namespace with 7.3.1 (`mocks.<name>` versus
+    `substitutes.<name>`).
+  - [ ] Decide whether manifest templates may reach the observer global.
 
 ### 7.4. Fixture engine
 
@@ -2521,15 +2530,17 @@ outside the execution domain.
     names, executable shapes, argument bounds, reserved names, duplicates,
     untrusted project definitions, and layered composition with actionable
     configuration-key errors.
-- [ ] 11.2.3. Resolve selections into a complete execution value.
+- [x] 11.2.3. Resolve selections into a complete execution value.
   - Requires 11.2.1 and 11.2.2.
   - Build a feature-private registry from `CliConfig` and resolve bare
     executables from trusted host `PATH` and Windows `PATHEXT` through
     `mockable::Env`, before applying a command environment overlay.
-  - Before invoking `which`, reject every empty or non-absolute trusted `PATH`
-    component. Never convert a rejected component relative to the current
-    directory or pass it to `which`; reject with a typed trusted-environment
-    misconfiguration naming only a bounded component index. Reuse executable
+  - Before invoking `which`, skip every inadmissible trusted `PATH` component,
+    as the ADR-0019 addendum of 2026-11-30 defines it. Never convert a skipped
+    component relative to the current directory, pass it to `which`, or
+    substitute another directory; record its bounded index and kind and report
+    them when nothing is found. Locate Windows PowerShell through the trusted
+    Known Folder locator, reading neither `PATH` nor `PATHEXT`. Reuse executable
     probing where appropriate, but disable current-directory and workspace
     fallback so repository content cannot replace an allow-listed shell.
   - On Windows, read `PATHEXT` through `mockable::Env`. An unset value uses the
@@ -2540,21 +2551,21 @@ outside the execution domain.
     entry, add its leading dot, and deduplicate while preserving first order.
     Reject malformed entries rather than skipping them or using the default.
   - For a bare executable, try extensions in normalized `PATHEXT` order within
-    each absolute `PATH` directory in `PATH` order, selecting the first regular
-    executable. An already extended executable receives no `PATHEXT` suffix.
-    Reject malformed `PATH` or `PATHEXT` before invoking `which`, with no
-    fallback or skip. Report typed trusted-environment misconfiguration with
-    the variable and only a bounded entry or component index; retain distinct
-    unknown, unsupported, unavailable, and misconfigured outcomes.
+    each admissible `PATH` directory in `PATH` order, selecting the first
+    regular executable. An already extended executable receives no `PATHEXT`
+    suffix. Reject malformed `PATHEXT` before invoking `which`, with no
+    fallback or skip. Report typed trusted-environment misconfiguration naming
+    `PATHEXT` and only a bounded entry index; retain distinct unknown,
+    unsupported, unavailable, and misconfigured outcomes.
   - Add deterministic `MockEnv` and probe acceptance cases for ordered matching,
     duplicate and first-order preservation, the fixed unset default, already
-    extended executables, empty and invalid `PATHEXT`, and all existing `PATH`
-    rejection cases on Unix-like and Windows paths. Include a repository-local
-    candidate beneath a relative component and assert it is never probed.
-  - Classify unknown, unsupported, unavailable, and misconfigured outcomes in a
-    crate-internal typed error, convert it to user diagnostics once, and carry
-    only the resolved name, executable, and fixed arguments into the execution
-    value.
+    extended executables, empty and invalid `PATHEXT`, and every skipped `PATH`
+    form on Unix-like and Windows paths. Include a repository-local candidate
+    beneath a relative component and assert it is never probed.
+  - Classify unknown, unsupported, unavailable, misconfigured, and
+    trusted-environment-misconfiguration outcomes in a crate-internal typed
+    error, convert it to user diagnostics once, and carry only the resolved
+    name, executable, and fixed arguments into the execution value.
   - Success: injected-environment and probe tests cover each failure class,
     host-default and named resolution, absolute and bare configured
     executables, bounded diagnostics, and resistance to command `PATH` and
@@ -2564,11 +2575,15 @@ outside the execution domain.
 
 - [ ] 11.2.4. Property-test shell selection invariants.
   - Requires 11.2.1, 11.2.2, and 11.2.3.
+  - Reuse the 11.2.3 generators (D13 of its ExecPlan): that task generates raw
+    host environments against a fixed registry and probe outcomes against
+    admitted search paths; this task generates selections, registries, YAML
+    values, and configuration layers together with environments.
   - Generate valid and invalid registry names and Boolean-or-string YAML
     values, merged definitions with bounded fixed-argument lists, and injected
     `PATH` and `PATHEXT` states.
   - Check that direct, platform-default, and named selections lower to their
-    respective invariants, including rejection of empty and relative trusted
+    respective invariants, including skipping of empty and relative trusted
     `PATH` components without probing repository-local candidates.
   - Success: bounded property runs reproduce failures from their seeds and
     prove that configured names remain representable while built-in names stay

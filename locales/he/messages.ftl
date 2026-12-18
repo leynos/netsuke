@@ -416,6 +416,7 @@ stdlib.path.contents.file_too_large = הקובץ '{ $path }' חרג ממגבלת
 stdlib.path.contents.not_regular_file = הקובץ '{ $path }' אינו קובץ רגיל.
 stdlib.path.contents.outside_workspace = הקובץ '{ $path }' נמצא מחוץ לסביבת העבודה; מסנני קריאת קבצים קוראים רק בתוך שורש סביבת העבודה המוגדר.
 stdlib.path.contents.unsupported_encoding = קידוד שאינו נתמך: „{ $encoding }”.
+stdlib.path.contents.utf8_decoder_stalled = לא ניתן היה לפענח את „{ $path }” כ-UTF-8: המפענח נתקע.
 stdlib.path.hash.unsupported_algorithm = אלגוריתם גיבוב שאינו נתמך: „{ $algorithm }”.
 stdlib.path.hash.unsupported_algorithm_legacy = אלגוריתם גיבוב שאינו נתמך: „{ $algorithm }” (הפעילו את התכונה „{ $feature }”).
 
@@ -566,3 +567,37 @@ status.tool.check = בדיקה
 config.discovery.dangling_link = היעד של הקישור הסמלי חסר.
 config.discovery.present_without_layer = הרשומה קיימת אך לא סיפקה שכבת תצורה.
 config.discovery.inspection_failed = לא ניתן היה לבדוק את הרשומה.
+
+# פתרון מעטפת מהימן. אסימוני הבורר הם מזהי אבחון באותיות קטנות; הטקסט שסביבם מתורגם, והממלאי מקום מכילים קטעים שהתוכנית מציירת ושמילותיהם הפנימיות נשארות מזהים.
+shell_selection.unknown = מעטפת „{ $name }” אינה מעטפת מובנית ואינה מעטפת שהמפעיל הצהיר עליה.
+shell_selection.unsupported = המעטפת המובנית „{ $name }” אינה נתמכת במארח זה.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] ה־PATH המהימן אינו מוגדר, ולכן לא ניתן לפתור את המעטפת „{ $name }”.
+    [no_admissible] אין רשומת PATH שהיא ספרייה מוחלטת קבילה, ולכן לא ניתן לפתור את המעטפת „{ $name }”. רשומות PATH שדולגו: { $skipped }.
+    [not_on_search_path] הקובץ בר־ההפעלה „{ $executable }” עבור המעטפת „{ $name }” אינו נמצא באף ספריית PATH קבילה. רשומות PATH שדולגו: { $skipped }. הרשומה הראשונה שאינה שמישה: { $first_unusable }.
+    [system_location_directory] המיקום המהימן של Windows PowerShell עבור המעטפת „{ $name }” אינו זמין במארח זה.
+    [system_location_missing] הקובץ בר־ההפעלה המהימן של Windows PowerShell עבור המעטפת „{ $name }” חסר במיקום { $expected }.
+    [system_location_not_regular] הנתיב המהימן של Windows PowerShell עבור המעטפת „{ $name }” אינו קובץ רגיל: { $expected }.
+    [system_location_inspection] לא ניתן היה לבדוק את הנתיב המהימן של Windows PowerShell עבור המעטפת „{ $name }”.
+    [missing] הקובץ בר־ההפעלה „{ $executable }” עבור המעטפת „{ $name }” אינו קיים.
+    [unusable] לא ניתן להפעיל את הקובץ „{ $executable }” עבור המעטפת „{ $name }”: { $reason }.
+    [unsafe_name] הקובץ בר־ההפעלה „{ $executable }” עבור המעטפת „{ $name }” אינו שם קובץ Windows בטוח. רשומות PATH שדולגו: { $skipped }.
+   *[inspection] בדיקת הקובץ בר־ההפעלה עבור המעטפת „{ $name }” נכשלה. רשומות PATH שדולגו: { $skipped }.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] הגדרת המעטפת במיקום { $key } מכנה את „{ $name }”, שהיא מעטפת מובנית.
+    [duplicate] הגדרת המעטפת במיקום { $key } מכנה את „{ $name }”, שהגדרה קודמת כבר מצהירה עליה.
+   *[spelling] הגדרת המעטפת במיקום { $key } מכנה את „{ $name }”, אך הקובץ בר־ההפעלה שלה אינו כתיב תקף במארח זה.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] הערך של { $variable } אינו Unicode תקף.
+    [nul] הערך של { $variable } מכיל תו NUL.
+   *[empty] הערך של { $variable } ריק.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] הרשומה { $index } של { $variable } ריקה לאחר הסרת רווחים וטאבים.
+   *[malformed] הרשומה { $index } של { $variable } אינה סיומת תקפה.
+}
+shell_selection.help.registry = בחרו מעטפת מובנית הנתמכת במארח זה ({ $builtins }), או הצהירו על מעטפת עם מפתח התצורה [[shells]].
+shell_selection.help.install = התקינו את התוכנית שהמעטפת מכנה, או כוונו את ההגדרה לקובץ בר־הפעלה מוחלט עם מפתח התצורה [[shells]].
+shell_selection.help.environment = פרטו את רשומות { $variable }, ממוספרות מאפס, באמצעות: { $command }

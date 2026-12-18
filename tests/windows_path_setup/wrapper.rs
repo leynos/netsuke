@@ -24,7 +24,7 @@ pub const SENTINEL_PATH: &str = "%SystemRoot%\\netsuke-path-sentinel";
 ///
 /// Its variables carry a `$wrapper` prefix because the documented script is
 /// dot-sourced into this scope so that its failures propagate unchanged. A
-/// script that declares `$environmentKey` — both documented fences do — would
+/// script that declares `$environmentKey` — the documented fence does — would
 /// otherwise replace the wrapper's handle, and the `Dispose()` call at the end
 /// of the script would close the key the wrapper still needs to read.
 ///

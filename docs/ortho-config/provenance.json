@@ -1,0 +1,113 @@
+{
+  "upstream_repository": "https://github.com/leynos/ortho-config",
+  "blob_template": "https://github.com/leynos/ortho-config/blob/{commit}/{path}",
+  "tree_template": "https://github.com/leynos/ortho-config/tree/{commit}/{path}",
+  "generated_directory": "docs/ortho-config",
+  "local_aliases": {
+    "ortho-config-users-guide.md": "users-guide.md"
+  },
+  "upstream_destinations": [
+    {
+      "link": "../CHANGELOG.md",
+      "path": "CHANGELOG.md",
+      "kind": "file"
+    },
+    {
+      "link": "../README.md",
+      "path": "README.md",
+      "kind": "file"
+    },
+    {
+      "link": "../examples/hello_world/",
+      "path": "examples/hello_world",
+      "kind": "directory"
+    },
+    {
+      "link": "../ortho_l10n/README.md",
+      "path": "ortho_l10n/README.md",
+      "kind": "file"
+    },
+    {
+      "link": "adrs/adr-0004-cargo-external-subcommand-entry-point.md",
+      "path": "docs/adrs/adr-0004-cargo-external-subcommand-entry-point.md",
+      "kind": "file"
+    },
+    {
+      "link": "adrs/adr-0016-dual-renderer-metadata-surface.md",
+      "path": "docs/adrs/adr-0016-dual-renderer-metadata-surface.md",
+      "kind": "file"
+    },
+    {
+      "link": "adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md",
+      "path": "docs/adrs/adr-0029-windows-path-shapes-in-injected-working-directories.md",
+      "kind": "file"
+    },
+    {
+      "link": "cargo-orthohelp-api-guide.md",
+      "path": "docs/cargo-orthohelp-api-guide.md",
+      "kind": "file"
+    },
+    {
+      "link": "cargo-orthohelp-design.md",
+      "path": "docs/cargo-orthohelp-design.md",
+      "kind": "file"
+    },
+    {
+      "link": "developers-guide.md",
+      "path": "docs/developers-guide.md",
+      "kind": "file"
+    }
+  ],
+  "guides": [
+    {
+      "pristine": "docs/ortho-config-users-guide.md",
+      "generated": "docs/ortho-config/users-guide.md",
+      "upstream_path": "docs/users-guide.md",
+      "source_tag": "v0.12.0",
+      "source_commit": "00d273c3bf3fa0b8009195c67be354df907c4a41",
+      "link_commit": "00d273c3bf3fa0b8009195c67be354df907c4a41",
+      "upstream_sha256": "cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf",
+      "pristine_sha256": "cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf"
+    },
+    {
+      "pristine": "docs/ortho-config-v0-9-0-migration-guide.md",
+      "generated": "docs/ortho-config/v0-9-0-migration-guide.md",
+      "upstream_path": "docs/v0-9-0-migration-guide.md",
+      "source_tag": "v0.9.0",
+      "source_commit": "9fba1ed061bbfaeecaa1fb0ea81881e55fbac474",
+      "link_commit": "00d273c3bf3fa0b8009195c67be354df907c4a41",
+      "upstream_sha256": "c174c424f91c055201d6a8ec644b0a3b2c7aa681ffbd052d9d6152d78eb2f49d",
+      "pristine_sha256": "2f0b0f9cd54180c6242a2413f72aa8adf4995bc6ee96362cda19fad71f9d5360"
+    },
+    {
+      "pristine": "docs/ortho-config-v0-10-0-migration-guide.md",
+      "generated": "docs/ortho-config/v0-10-0-migration-guide.md",
+      "upstream_path": "docs/v0-10-0-migration-guide.md",
+      "source_tag": "v0.10.0",
+      "source_commit": "38812c563e3953a490e3efc202609f37e21a0517",
+      "link_commit": "38812c563e3953a490e3efc202609f37e21a0517",
+      "upstream_sha256": "b5331aa6cfcc07b3dcd188c620db98d0a1a1f13b0c8ef96d88913d701bca25bf",
+      "pristine_sha256": "b5331aa6cfcc07b3dcd188c620db98d0a1a1f13b0c8ef96d88913d701bca25bf"
+    },
+    {
+      "pristine": "docs/ortho-config-v0-11-0-migration-guide.md",
+      "generated": "docs/ortho-config/v0-11-0-migration-guide.md",
+      "upstream_path": "docs/v0-11-0-migration-guide.md",
+      "source_tag": "v0.12.0",
+      "source_commit": "00d273c3bf3fa0b8009195c67be354df907c4a41",
+      "link_commit": "00d273c3bf3fa0b8009195c67be354df907c4a41",
+      "upstream_sha256": "b19d19d05c644829585e5e78f7972d7d68487ff35501695890ea4fddad5f98da",
+      "pristine_sha256": "b19d19d05c644829585e5e78f7972d7d68487ff35501695890ea4fddad5f98da"
+    },
+    {
+      "pristine": "docs/ortho-config-v0-12-0-migration-guide.md",
+      "generated": "docs/ortho-config/v0-12-0-migration-guide.md",
+      "upstream_path": "docs/v0-12-0-migration-guide.md",
+      "source_tag": "v0.12.0",
+      "source_commit": "00d273c3bf3fa0b8009195c67be354df907c4a41",
+      "link_commit": "00d273c3bf3fa0b8009195c67be354df907c4a41",
+      "upstream_sha256": "1df1d8a62835f0208af65ea88121fb4c6a8a2c174bfe1e8a679077a9d77447e1",
+      "pristine_sha256": "1df1d8a62835f0208af65ea88121fb4c6a8a2c174bfe1e8a679077a9d77447e1"
+    }
+  ]
+}

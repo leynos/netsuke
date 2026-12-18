@@ -3,7 +3,7 @@
 mod common;
 
 use anyhow::{Context, Result, ensure};
-use common::workflow_contents;
+use common::{repo_file_contents, workflow_contents};
 use serde_yaml::{Mapping, Value};
 
 #[derive(Clone, Copy)]
@@ -13,8 +13,6 @@ struct YamlKey(pub &'static str);
 enum StepField {
     Runs,
 }
-
-const INSTALL_NIXIE_ACTION: &str = "leynos/shared-actions/.github/actions/install-nixie";
 
 const INSTALL_WHITAKER_ACTION: &str = "leynos/shared-actions/.github/actions/install-whitaker";
 
@@ -194,6 +192,19 @@ fn ensure_kani_install_uses_shared_tool(install_step: &Mapping) -> Result<()> {
     ensure!(
         mapping_get(install_step, YamlKey("run")).is_none(),
         "Kani smoke job should keep no install commands of its own"
+    );
+    let makefile = repo_file_contents(&["Makefile"])
+        .context("read the Makefile that owns PROVER_TOOLS_SOURCE")?;
+    let makefile_revision = makefile
+        .lines()
+        .find_map(|line| line.strip_prefix("PROVER_TOOLS_SOURCE ?="))
+        .and_then(|source| source.rsplit_once('@'))
+        .map(|(_, revision)| revision.trim())
+        .context("the Makefile should assign PROVER_TOOLS_SOURCE to a revision")?;
+    ensure!(
+        step_input(install_step, YamlKey("prover-tools-sha")) == Some(makefile_revision),
+        "Kani smoke job should pin the installer to the Makefile's rust-prover-tools revision \
+         ({makefile_revision}), not the shared action's default"
     );
     Ok(())
 }
@@ -392,34 +403,6 @@ fn behavioural_ci_workflow_uses_shared_tool_installers() -> Result<()> {
     );
     ensure_windows_whitaker_wrapper(&windows_workflow)?;
 
-    let linux_steps = steps(job(&workflow, "build-test")?)?;
-    let nixie = named_step(linux_steps, "Install Nixie")?;
-    let uses = mapping_get(nixie, YamlKey("uses"))
-        .and_then(Value::as_str)
-        .context("Install Nixie should reference the shared installer action")?;
-    ensure!(
-        is_pinned_action_ref(uses, INSTALL_NIXIE_ACTION),
-        "Install Nixie should use a commit-pinned shared installer, found {uses:?}"
-    );
-    ensure!(
-        step_input(nixie, YamlKey("python-version")) == Some("3.14"),
-        "Install Nixie should use Python 3.14, which nixie-cli requires"
-    );
-    ensure!(
-        step_index(linux_steps, "Setup uv")? < step_index(linux_steps, "Install Nixie")?
-            && step_index(linux_steps, "Install Nixie")?
-                < step_index(linux_steps, "Validate Mermaid diagrams")?,
-        "Nixie should install after uv and before Mermaid validation"
-    );
-    ensure!(
-        mapping_get(nixie, YamlKey("run")).is_none(),
-        "Install Nixie should not retain an ad hoc installation script"
-    );
-    let validation = named_step(linux_steps, "Validate Mermaid diagrams")?;
-    ensure!(
-        mapping_get(validation, YamlKey("run")).and_then(Value::as_str) == Some("make nixie"),
-        "Validate Mermaid diagrams should run the canonical make target"
-    );
     Ok(())
 }
 

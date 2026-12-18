@@ -387,6 +387,9 @@ operator, user, and contributor references are easier to find.
   lowering](adrs/adr-0089-select-one-rule-and-reject-delegation-during-lowering.md):
   One selected rule per entry, delegation rejected as a typed lowering error,
   and duplicate rule names settling as last-wins.
+- [ADR-0090: Macro substitution rebinds imports to journalling wrappers](adrs/adr-0090-macro-substitution-rebinds-imports-to-journalling-wrappers.md):
+  A manifest macro is substituted or spied by rebinding its prelude record, in
+  place, to a generated journalling wrapper; spies capture the template.
 - [ADR-0091: Query a private RPM copy through a fixed
   operand](adrs/adr-0091-query-a-private-rpm-copy-through-a-fixed-operand.md):
   A private, lead-checked RPM copy queried through `--nomanifest`, `--` and a
@@ -408,49 +411,51 @@ operator, user, and contributor references are easier to find.
 - [v0-1-0-migration-guide.md](v0-1-0-migration-guide.md): Migration notes for
   the v0.1.0 child-environment API, glob behaviour, and serial-dependency
   additions, plus the stability caveat that covers them.
+- [Package installation checks](package-install-checks.md) describes the
+  release rehearsal and pull-request package probes.
 - [release-admission-canaries.md](release-admission-canaries.md): Pinned
   downstream v0.1.0 release-admission canaries, their shared bootstrap, and
   intentional Makefile and helper-script boundaries.
-- [v0-1-1-migration-guide.md](v0-1-1-migration-guide.md): Migration notes for
-  replacing no-op aggregate recipes with dependency-only actions or targets,
-  plus the `cwd_mode` label added to the `which` resolver counters.
+- [v0-1-1-migration-guide.md](v0-1-1-migration-guide.md): Pointers to the v0.1.0
+  changes for dependency-only aggregates and `which` resolver counters.
 - [v0-2-0-migration-guide.md](v0-2-0-migration-guide.md): Migration signpost
-  for the `netsuke check` linter and its rule, severity, and suppression policy.
+  for the `netsuke check` linter and its rule, severity, and suppression
+  policy, with pointers to the v0.1.0 changes a beta upgrader still owes.
 - [users-guide.md](users-guide.md): End-user reference for authoring and
   running Netsuke manifests, including executable discovery and
   `command_available` branch selection.
 - [stdlib-yaml-and-jinja-guide.md](stdlib-yaml-and-jinja-guide.md): Complete
   template standard-library reference with executable YAML and Jinja examples.
-- [ortho-config-users-guide.md](ortho-config-users-guide.md): Configuration
-  system guide and precedence reference. Vendored byte-for-byte from
-  <https://github.com/leynos/ortho-config> at tag `v0.12.0`, so its relative
-  links and its code examples are written for that repository. Treat those
-  links as an intended mapping, not as their literal destination: a
-  `users-guide.md` link resolves to Netsuke's own `docs/users-guide.md`, and a
-  `v0-*-migration-guide.md` link names a file that exists here only under the
-  `ortho-config-` prefix. Use this index to reach the intended copy:
-  `ortho-config-users-guide.md` stands in for `users-guide.md`, the four
-  `ortho-config-v0-*-migration-guide.md` files stand in for their unprefixed
-  names, and `adrs/...` and `cargo-orthohelp-api-guide.md` have no local copy.
-  Issue #1246 tracks giving readers a link-corrected route. Its examples are
-  upstream text and are not executed by `make test-documentation-contracts`,
-  which reads only the local guides, so a `tested-example` marker inside a
-  vendored file is documentation of upstream's intent rather than a contract
-  this repository enforces.
-- [ortho-config-v0-9-0-migration-guide.md](ortho-config-v0-9-0-migration-guide.md):
-  Migration guidance for the OrthoConfig v0.9.0 release.
-- [ortho-config-v0-10-0-migration-guide.md](ortho-config-v0-10-0-migration-guide.md):
-  Migration guidance for the OrthoConfig v0.10.0 release. Vendored
-  byte-for-byte on the same terms, so read its `users-guide.md` links as meaning
-  `ortho-config-users-guide.md`, also indexed here.
-- [ortho-config-v0-11-0-migration-guide.md](ortho-config-v0-11-0-migration-guide.md):
-  Migration guidance for the OrthoConfig v0.11.0 release. Vendored on the same
-  terms and under the same `users-guide.md` link mapping.
-- [ortho-config-v0-12-0-migration-guide.md](ortho-config-v0-12-0-migration-guide.md):
-  Migration guidance for the OrthoConfig v0.12.0 release. Vendored on the same
-  terms; read its `users-guide.md` links as meaning
-  `ortho-config-users-guide.md`, and its `adrs/...` and
-  `cargo-orthohelp-api-guide.md` links have no local copy.
+
+- [ortho-config/README.md](ortho-config/README.md): Provenance, regeneration
+  commands, and link policy for the generated OrthoConfig guides and the
+  pristine imports they are built from.
+- [ortho-config/users-guide.md](ortho-config/users-guide.md): Configuration
+  system guide and precedence reference, with its relative links rewritten for
+  this repository. Generated by `make ortho-config-guides` from
+  [ortho-config-users-guide.md](ortho-config-users-guide.md), a byte-for-byte
+  import from <https://github.com/leynos/ortho-config> at tag `v0.12.0`. The
+  upstream text's examples are not executed by
+  `make test-documentation-contracts`, so a `tested-example` marker inside a
+  vendored file records upstream's intent rather than a contract this
+  repository enforces.
+- [ortho-config/v0-9-0-migration-guide.md](ortho-config/v0-9-0-migration-guide.md):
+  Migration guidance for the OrthoConfig v0.9.0 release. Generated from the
+  pristine import
+  [ortho-config-v0-9-0-migration-guide.md](ortho-config-v0-9-0-migration-guide.md),
+  which carries a local adaptation and so differs from the upstream file.
+- [ortho-config/v0-10-0-migration-guide.md](ortho-config/v0-10-0-migration-guide.md):
+  Migration guidance for the OrthoConfig v0.10.0 release. Generated from the
+  pristine import
+  [ortho-config-v0-10-0-migration-guide.md](ortho-config-v0-10-0-migration-guide.md).
+- [ortho-config/v0-11-0-migration-guide.md](ortho-config/v0-11-0-migration-guide.md):
+  Migration guidance for the OrthoConfig v0.11.0 release. Generated from the
+  pristine import
+  [ortho-config-v0-11-0-migration-guide.md](ortho-config-v0-11-0-migration-guide.md).
+- [ortho-config/v0-12-0-migration-guide.md](ortho-config/v0-12-0-migration-guide.md):
+  Migration guidance for the OrthoConfig v0.12.0 release. Generated from the
+  pristine import
+  [ortho-config-v0-12-0-migration-guide.md](ortho-config-v0-12-0-migration-guide.md).
 - [translators-guide.md](translators-guide.md): Localization workflow,
   translation guidance, the locale registry that owns the supported-tag list,
   and the fallback policy that keeps regional and script variants distinct.
@@ -482,6 +487,9 @@ operator, user, and contributor references are easier to find.
     Proptest coverage for the manifest expansion invariants, the key-order
     defect its `C-2` clause fixed, and the mutation evidence behind each
     obligation.
+  - [MiniJinja macro overlay spike](execplans/7-1-3-spike-mini-jinja-overlay-shadowing.md):
+    Executable evidence for roadmap 7.1.3 macro substitution: per-record
+    prelude rebinding, journalling wrappers, and spy passthrough.
 
 ## Testing and quality references
 

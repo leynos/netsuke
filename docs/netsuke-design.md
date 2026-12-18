@@ -1910,8 +1910,12 @@ Implementation notes:
   sum above the inclusive limit and a `u64` overflow, with no saturating
   arithmetic. The read window asks for at most one byte past the remaining
   budget; when that sum cannot be represented, the full buffer is the safe cap
-  and the charge still enforces the limit. See the
-  [developer's guide](developers-guide.md#file-reading-filter-boundary).
+  and the charge still enforces the limit. `linecount` validates each admitted
+  chunk through `StrictUtf8Decoder` in
+  `src/stdlib/path/bounded_read/strict_utf8.rs`, a private adapter over
+  `encoding_rs`'s no-replacement streaming UTF-8 decoder that writes decoded
+  characters into a fixed scratch buffer and retains only one split scalar. See
+  the [developer's guide](developers-guide.md#file-reading-filter-boundary).
 - The configured ceiling is `DEFAULT_FILE_MAX_READ_BYTES` (8 MiB) in
   `src/stdlib/config_types.rs`, stored as `FileConfig::max_read_bytes` and set
   through `StdlibConfig::with_file_max_read_bytes`; a zero budget is rejected
@@ -1963,7 +1967,13 @@ Implementation notes:
   for the action (the `stdlib.path.io.failed` family) instead of the
   regular-file diagnostic, because the refusal happens while opening.
   `linecount` validates UTF-8 incrementally as it counts, so a file that is not
-  text is rejected rather than silently counted as opaque bytes.
+  text is rejected rather than silently counted as opaque bytes. Validation
+  runs on each chunk the budget admitted, so malformed bytes in an earlier
+  chunk are reported before a later over-limit read, while a read that would
+  itself exceed the budget is rejected without being validated. A leading UTF-8
+  byte-order mark is content, a sequence still incomplete at end of file is
+  rejected, and a decoder that cannot make progress raises the path-bearing
+  `stdlib.path.contents.utf8_decoder_stalled` diagnostic.
 - Each of the four filter closures records its call through
   `src/stdlib/path/read_telemetry/mod.rs`: one sample of the bounded counter
   `netsuke_stdlib_file_read_total`, labelled `filter` (`contents`, `linecount`,
@@ -3119,6 +3129,99 @@ interpretation. `!!bool true` cannot be deserialized by the current direct
 tagged-scalar path, while `.inf` fails the initial generic-value parse; neither
 path accepts either value as a shell selection. These parser-specific outcomes
 are evidence for the later YAML contract review, not new coercion rules.
+
+#### Trusted shell resolution
+
+`src/trusted_shell/` turns a shell selection, the operator's definitions, and
+the host's own environment into a complete execution value or one typed
+failure. It is crate-private and has no production caller until roadmap task
+11.3.1; nothing in the manifest, IR, Ninja generator, runner, MiniJinja
+helpers, legacy recipe shells, shebang handling, or general executable
+discovery uses it.
+
+The module separates a pure domain from adapters:
+
+- Domain modules — `search_path`, `registry`, `resolver`, `resolved`, and
+  `error` — import only `std`, `camino`, `indexmap`, `thiserror`, and
+  `crate::shell_selection`.
+- Adapters — `config`, `environment`, `filesystem`, and `diagnostic` — import
+  the outside world on the domain's behalf: the CLI configuration types, the
+  `mockable::Env` seam, the sanctioned executable probe and the trusted Windows
+  PowerShell locator, and `miette` plus the localization registry.
+
+`TrustedEnvironment` owns the raw `PATH` value and, on Windows, the raw
+`PATHEXT` value, captured once. Its `Debug` implementation reports presence
+only. `SearchPath` records the admissible directories in order and every
+skipped component by index and kind; an `AdmittedDirectory` can only be built
+by admission, so confinement is structural rather than a convention.
+`ShellResolver::new` consumes the captured environment and the translated
+definitions and fails only as misconfigured; `resolve` is total over the
+selection and cannot fail for configuration reasons. `ResolvedShell` carries
+the name as an owned string, one absolute executable, and the fixed arguments,
+with read-only accessors and no serialization; the persisted form belongs to
+the action-plan codec.
+
+Resolution order is fixed. `Direct` returns immediately. `PlatformDefault`
+becomes the host default built-in. A named selection is looked up among the
+built-ins and then among the configured entries. An unsupported built-in fails
+before the environment is consulted. A bare name validates `PATHEXT` on
+Windows, admits the search path, applies the unsafe-name rule, and inspects the
+candidate grid in directory-major, extension-minor order. An absolute
+executable is inspected exactly as spelled. `powershell` calls the trusted
+locator and inspects nothing.
+
+#### Resolution model and invariants
+
+The resolution model is a grid of `kept` directories by extension columns,
+scanned row-major, with each cell mapped by an arbitrary probe to hit, miss, or
+fault. Admission is a partition of the component sequence; the search is a scan
+for the least decisive cell; a faulted extension input returns before any
+inspection. The Verus kernel `verus/trusted_shell/` proves, over unbounded
+sequence lengths:
+
+- the kept and skipped index lists partition the input, ascending, and admit
+  exactly the admissible components (`L-ADMIT-FILTER`);
+- the search reports `Found` exactly at the least decisive hit, `Faulted`
+  exactly at the least decisive fault, and `Exhausted` exactly when every cell
+  misses (`L-SEARCH-EXACT`, with `L-SEARCH-UNIQUE`);
+- the inspected trace is strictly ascending and is exactly the row-major prefix
+  up to and including the decision (`L-SEARCH-TRACE`);
+- a faulted extension input implies an empty trace, whatever the components
+  hold (`L-CLOSED`);
+- every inspected cell indexes a kept directory whose component admission
+  accepted (`L-CONFINE`);
+- an exhausted search reports the admission's own skipped list (`L-REPORT`).
+
+Property tests check admission, extension normalization, and the join against
+independent oracles, and exhaustive enumeration runs every probe assignment on
+every grid up to three by three over the shipped traversal. The `PATHEXT`
+grammar is checked by property against a regular-expression oracle rather than
+proved, and classification by an exhaustive table.
+
+The model's classifier is a parameter, so the partition proof does not restate
+the production predicate; the production predicate is pinned by tables for both
+families. `AXIOM-ENV`, `AXIOM-OSSTR`, `AXIOM-META`, `AXIOM-LOCATOR`,
+`AXIOM-PROBE`, and `AXIOM-MERGE` are the trusted boundary and are exercised by
+the adapter tests.
+
+Residual gaps: the proof covers the model, not the compiled traversal;
+correspondence beyond the enumerated bounds is sampled; the file system can
+change between inspection and launch; and launch behaviour, including the
+Windows `.exe` substitution and batch-file quoting hazards, is outside this
+task.
+
+#### API consequences driven by the proof
+
+Admission must partition the whole component sequence before the search starts,
+so skipped entries can be reported and the partition lemma can be stated; a
+lazy combined iterator cannot satisfy `L-REPORT`. A fault must be an outcome
+rather than a miss, or `L-SEARCH-EXACT` is false; the filesystem adapter
+classifies permission-denied candidates as unusable before the model sees them.
+The extension columns are a non-empty sequence distinct from the entries, so an
+already extended name is one empty suffix while the entries are still
+validated. Confinement needs the join invariant, which is why candidate joining
+stays private to `search_path` and why `AdmittedDirectory` has no other
+constructor.
 
 #### Legacy recipe shell selection
 
@@ -4740,6 +4843,18 @@ An occurrence with no recorded path has unknown provenance and is untrusted.
 Only a trusted occurrence may declare the `shells` key, and that key is
 rejected from environment ingress by its normalized top-level spelling.
 
+Authority is fixed when the root is selected and carried with the chain it
+loads. The project-scope path is a mutable alias, so the candidate's absolute
+lexical spelling identifies it as well as resolution does: a target observed
+after selection cannot prove that the candidate names a different file.
+Classifying a candidate resolves it exactly once, before the chain loads, and a
+later comparison may only withhold authority. A root that is neither the
+project spelling nor a resolved distinct file is unresolved and loads with
+project scope, so grant-bearing fields are quarantined alongside executable
+authority. This replaces the earlier rule that reconstructed authority from a
+post-load path comparison and promoted an unmatched occurrence to operator
+scope.
+
 1. **Explicit override**: `--config <PATH>` and `NETSUKE_CONFIG` are evaluated
    in that precedence order before discovery. These explicit selectors bypass
    automatic discovery. A relative explicit selector resolves from the process
@@ -4951,7 +5066,7 @@ The migration to `ortho_config` 0.12.0 accepts the upstream bound on one
 `extends` chain, recorded as `D10` in the migration ExecPlan. The upstream
 source is `ortho_config::MAX_EXTENDS_DEPTH` and
 `OrthoError::ExtendsDepthExceeded`, introduced in the release documented by
-`docs/ortho-config-v0-12-0-migration-guide.md`. A chain may name at most 64
+`docs/ortho-config/v0-12-0-migration-guide.md`. A chain may name at most 64
 files, counting the file that starts it, and the loader stops before reading
 the file that would exceed the limit, so a chain that 0.10.0 loaded can now
 fail. The acceptance is recorded because evading the bound would mean
@@ -5062,13 +5177,14 @@ is explicit: `x86_64-unknown-linux-gnu` selects `amd64` and
 `aarch64-unknown-linux-gnu` selects `arm64`. The job runs the action once per
 format, because nfpm spells a prerelease differently in each: RPM replaces the
 hyphens inside it with underscores while Debian keeps them. The action installs
-the package, checks the expected manual-page path, and runs
+the package, checks the manual page and completion paths, and runs
 `.github/package-validation/verify-installed-package.sh`, which proves the
-binary answers `--version`, that `man -w` resolves a page, and that the package
-metadata declares the `ninja-build` dependency. A missing inspection tool fails
-the gate rather than passing vacuously. The action's own Polythene revision
-predates its local-image probe, so the job passes a repository-owned PEP 723
-wrapper that probes the local Podman store before any registry.
+binary answers `--version`, that `man -w` resolves a page, that Bash, Zsh, and
+Fish load their installed completions, and that the package metadata declares
+the `ninja-build` dependency. A missing inspection tool fails the gate rather
+than passing vacuously. The action's own Polythene revision predates its
+local-image probe, so the job passes a repository-owned PEP 723 wrapper that
+probes the local Podman store before any registry.
 
 Cross-architecture lanes need a second path. The shared action skips its
 sandbox whenever the package architecture differs from the runner's, which is
@@ -5083,21 +5199,22 @@ every verifier result to one package. Validation therefore precedes upload in
 both the native and emulated cases.
 
 Windows and macOS builds use the same staging composite from
-`leynos/shared-actions`; Windows staging also carries the PowerShell help files
-as release artefacts alongside the MSI package. Every standalone release
-archive also carries the generated shell completion sidecars under
-`completions/<shell>/`. The composite shells out to a Cyclopts-driven script
-that reads the `.github/release-staging.toml` configuration (Tom's Obvious,
-Minimal Language (TOML)), merges the `[common]` configuration with the
-target-specific overrides, and copies the configured artefacts into a fresh
-`dist/{bin}_{platform}_{arch}` directory. It installs Astral's Python package
-manager (uv) with `astral-sh/setup-uv`, double-checks the tool is present, and
-only then launches the Python entry point so workflows stay declarative. The
-helper writes SHA-256 sums for every staged file and exports a JSON map of the
-artefact outputs, allowing the workflow to hydrate downstream steps without
-hard-coded path logic. Figure 8.1 summarizes the configuration entities,
-including optional keys reserved for templated directories and explicit
-artefact destinations that the helper can adopt without breaking compatibility.
+`leynos/shared-actions`; the MSI embeds the staged PowerShell module and
+completion script. Linux and macOS packages install the staged Bash, Zsh, and
+Fish scripts. Every standalone release archive also carries the generated shell
+completion sidecars under `completions/<shell>/`. The composite shells out to a
+Cyclopts-driven script that reads the `.github/release-staging.toml`
+configuration (Tom's Obvious, Minimal Language (TOML)), merges the `[common]`
+configuration with the target-specific overrides, and copies the configured
+artefacts into a fresh `dist/{bin}_{platform}_{arch}` directory. It installs
+Astral's Python package manager (uv) with `astral-sh/setup-uv`, double-checks
+the tool is present, and only then launches the Python entry point so workflows
+stay declarative. The helper writes SHA-256 sums for every staged file and
+exports a JSON map of the artefact outputs, allowing the workflow to hydrate
+downstream steps without hard-coded path logic. Figure 8.1 summarizes the
+configuration entities, including optional keys reserved for templated
+directories and explicit artefact destinations that the helper can adopt
+without breaking compatibility.
 
 Figure 8.1: Entity relationship for the staging configuration schema.
 
@@ -5156,8 +5273,12 @@ the minimal UI appropriate for a CLI tool. The package installs under
 add that directory manually if they want global command resolution. The Unix
 manual page remains in the staged artefacts for parity with the other platforms
 but is not bundled into the installer to avoid shipping an inaccessible help
-format. Windows PowerShell help is staged as sidecar release artefacts in the
-`Netsuke` module layout so users can inspect it with `Get-Help Netsuke -Full`.
+format. The MSI installs the `Netsuke` module under
+`C:\Program Files\netsuke\Netsuke`. After the
+[documented import](users-guide.md#complete-windows-setup), PowerShell 7
+resolves `Get-Help Netsuke -Full` and `Get-Help about_Netsuke` and offers tab
+completion. The [installation checks](package-install-checks.md) run against
+the producer MSI on each native Windows architecture.
 
 The MSI keeps a stable WiX `UpgradeCode` for the release family while WiX
 generates a fresh `ProductCode` for each package. Since Windows Installer
@@ -5185,12 +5306,12 @@ The beta4 directory is removed only once nothing remains in it, but removing
 the directory does not touch `PATH`: Windows never rewrites `PATH` during an
 install or an upgrade, so a user who upgraded keeps a stale entry for the old
 location until it is removed by hand, and that entry outlives the directory it
-names. The users' guide therefore documents two `PATH` setups: one resolving
-the native directory for beta5 and later, and one resolving the 32-bit
-directory for the linked v0.1.0-beta4 MSI, which still installs there. The
-documentation contracts pin both examples, and the Windows job executes them
-against a temporary install tree so that a script which reads correctly but
-cannot write the user environment fails the build.
+names. The users' guide therefore documents one `PATH` setup, resolving the
+native directory that v0.1.0 and later use, and tells a reader upgrading from
+v0.1.0-beta4 to remove the stale entry by hand. The documentation contracts pin
+the example and that note, and the Windows job executes the example against a
+temporary install tree so that a script which reads correctly but cannot write
+the user environment fails the build.
 
 macOS releases execute the shared action twice: once on an Intel runner and
 again on Apple Silicon. The same composite action interprets the TOML

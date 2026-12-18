@@ -1,7 +1,7 @@
 """Contract tests for the workflow's emulated-install step.
 
-The Linux packaging job runs `Install packages under emulation` after the
-shared validator skips a foreign-architecture package. The step must fail when
+The Linux packaging job runs `Install packages in Podman` on both Linux
+architectures. The step must fail when
 `dist` holds only one format, and it must hand each package the image,
 architecture, and binary name it needs. The driver script those calls reach is
 covered in `linux_package_emulation_test.py`; keeping the step contracts here
@@ -23,7 +23,7 @@ from workflow_loading import (
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
-EMULATION_STEP = "Install packages under emulation"
+PODMAN_STEP = "Install packages in Podman"
 #: The path the workflow step spells out; it runs from the repository root, so
 #: the step passes this relative path rather than the absolute one.
 INSTALL_SCRIPT = ".github/package-validation/install-emulated-package.sh"
@@ -34,7 +34,7 @@ RPM_IMAGE = "localhost/netsuke-package-validation-rpm:arm64"
 def _step_script() -> str:
     """Return the Linux packaging job's emulation step script."""
     steps = job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build")
-    return str(named_step(steps, EMULATION_STEP)["run"])
+    return str(named_step(steps, PODMAN_STEP)["run"])
 
 
 @pytest.mark.parametrize(
@@ -164,12 +164,9 @@ def _assert_grouped_summary(
 ) -> None:
     """Require exact counts around a group that wraps every install."""
     group_line = (
-        f"::group::Install {deb_count} .deb and {rpm_count} .rpm "
-        "package(s) under emulation"
+        f"::group::Install {deb_count} .deb and {rpm_count} .rpm package(s) in Podman"
     )
-    summary = (
-        f"Verified {deb_count} .deb and {rpm_count} .rpm package(s) under emulation"
-    )
+    summary = f"Verified {deb_count} .deb and {rpm_count} .rpm package(s) in Podman"
     assert group_line in result.stdout, (
         f"the step must open a group with the per-format counts, got {result.stdout!r}"
     )
@@ -225,3 +222,20 @@ def test_workflow_step_installs_each_format_in_its_own_image(
     calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     _assert_complete_argument_lists(calls, packages)
     _assert_grouped_summary(result, packages, deb_count, rpm_count)
+
+
+def test_podman_failure_stops_the_lane(tmp_path: Path) -> None:
+    """Stop after a failed Debian install without reporting the RPM as verified."""
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    packages = _fixture_packages(dist, 1, 1)
+    log = tmp_path / "calls"
+    _write_recording_sh(tmp_path, log)
+    with (tmp_path / "sh").open("a", encoding="utf-8") as script:
+        script.write("exit 17\n")
+    result = _run_step(tmp_path, tmp_path)
+    assert result.returncode == 17, f"Podman failure was lost: {result}"
+    _assert_complete_argument_lists(
+        log.read_text(encoding="utf-8").splitlines(), packages[:1]
+    )
+    assert "Verified " not in result.stdout, "failed installation reported success"

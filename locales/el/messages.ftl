@@ -413,6 +413,7 @@ stdlib.path.contents.file_too_large = Το αρχείο «{ $path }» υπερέ
 stdlib.path.contents.not_regular_file = Το αρχείο «{ $path }» δεν είναι κανονικό αρχείο.
 stdlib.path.contents.outside_workspace = Το αρχείο «{ $path }» βρίσκεται έξω από τον χώρο εργασίας· τα φίλτρα ανάγνωσης αρχείων διαβάζουν μόνο εντός της ρυθμισμένης ρίζας του χώρου εργασίας.
 stdlib.path.contents.unsupported_encoding = Μη υποστηριζόμενη κωδικοποίηση «{ $encoding }».
+stdlib.path.contents.utf8_decoder_stalled = Δεν ήταν δυνατή η αποκωδικοποίηση «{ $path }» ως UTF-8: ο αποκωδικοποιητής σταμάτησε.
 stdlib.path.hash.unsupported_algorithm = Μη υποστηριζόμενος αλγόριθμος κατακερματισμού «{ $algorithm }».
 stdlib.path.hash.unsupported_algorithm_legacy = Μη υποστηριζόμενος αλγόριθμος κατακερματισμού «{ $algorithm }» (ενεργοποιήστε τη δυνατότητα «{ $feature }»).
 
@@ -559,3 +560,37 @@ status.tool.check = Έλεγχος
 config.discovery.dangling_link = ο στόχος του συμβολικού συνδέσμου λείπει.
 config.discovery.present_without_layer = η καταχώριση υπάρχει αλλά δεν παρείχε επίπεδο ρυθμίσεων.
 config.discovery.inspection_failed = δεν ήταν δυνατός ο έλεγχος της καταχώρισης.
+
+# Αξιόπιστη επίλυση κελύφους. Τα διακριτικά επιλογέα είναι πεζά διαγνωστικά αναγνωριστικά· το κείμενο γύρω τους μεταφράζεται και οι θέσεις κράτησης περιέχουν αποσπάσματα που παράγει το πρόγραμμα, των οποίων οι εσωτερικές λέξεις παραμένουν αναγνωριστικά.
+shell_selection.unknown = Το κέλυφος «{ $name }» δεν είναι ούτε ενσωματωμένο κέλυφος ούτε κέλυφος που έχει δηλώσει ο χειριστής.
+shell_selection.unsupported = Το ενσωματωμένο κέλυφος «{ $name }» δεν υποστηρίζεται σε αυτόν τον κόμβο.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Η έμπιστη μεταβλητή PATH δεν έχει οριστεί, επομένως το κέλυφος «{ $name }» δεν μπορεί να επιλυθεί.
+    [no_admissible] Καμία καταχώριση του PATH δεν είναι αποδεκτός απόλυτος κατάλογος, επομένως το κέλυφος «{ $name }» δεν μπορεί να επιλυθεί. Καταχωρίσεις PATH που παραλείφθηκαν: { $skipped }.
+    [not_on_search_path] Το εκτελέσιμο «{ $executable }» για το κέλυφος «{ $name }» δεν βρίσκεται σε κανέναν αποδεκτό κατάλογο PATH. Καταχωρίσεις PATH που παραλείφθηκαν: { $skipped }. Πρώτη μη χρησιμοποιήσιμη καταχώριση: { $first_unusable }.
+    [system_location_directory] Η έμπιστη θέση του Windows PowerShell για το κέλυφος «{ $name }» δεν είναι διαθέσιμη σε αυτόν τον κόμβο.
+    [system_location_missing] Το έμπιστο εκτελέσιμο του Windows PowerShell για το κέλυφος «{ $name }» λείπει στο { $expected }.
+    [system_location_not_regular] Η έμπιστη διαδρομή του Windows PowerShell για το κέλυφος «{ $name }» δεν είναι κανονικό αρχείο: { $expected }.
+    [system_location_inspection] Δεν ήταν δυνατή η επιθεώρηση της έμπιστης διαδρομής του Windows PowerShell για το κέλυφος «{ $name }».
+    [missing] Το εκτελέσιμο «{ $executable }» για το κέλυφος «{ $name }» δεν υπάρχει.
+    [unusable] Το εκτελέσιμο «{ $executable }» για το κέλυφος «{ $name }» δεν μπορεί να εκτελεστεί: { $reason }.
+    [unsafe_name] Το εκτελέσιμο «{ $executable }» για το κέλυφος «{ $name }» δεν είναι ασφαλές όνομα αρχείου των Windows. Καταχωρίσεις PATH που παραλείφθηκαν: { $skipped }.
+   *[inspection] Η επιθεώρηση του εκτελέσιμου για το κέλυφος «{ $name }» απέτυχε. Καταχωρίσεις PATH που παραλείφθηκαν: { $skipped }.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Ο ορισμός κελύφους στο { $key } ονομάζει «{ $name }», το οποίο είναι ενσωματωμένο κέλυφος.
+    [duplicate] Ο ορισμός κελύφους στο { $key } ονομάζει «{ $name }», το οποίο ένας προηγούμενος ορισμός έχει ήδη δηλώσει.
+   *[spelling] Ο ορισμός κελύφους στο { $key } ονομάζει «{ $name }», αλλά το εκτελέσιμό του δεν είναι έγκυρη γραφή σε αυτόν τον κόμβο.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Η τιμή του { $variable } δεν είναι έγκυρο Unicode.
+    [nul] Η τιμή του { $variable } περιέχει χαρακτήρα NUL.
+   *[empty] Η τιμή του { $variable } είναι κενή.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Η καταχώριση { $index } του { $variable } είναι κενή μετά την αφαίρεση διαστημάτων και στηλοθετών.
+   *[malformed] Η καταχώριση { $index } του { $variable } δεν είναι έγκυρη επέκταση.
+}
+shell_selection.help.registry = Απαριθμήστε ένα ενσωματωμένο κέλυφος που υποστηρίζεται σε αυτόν τον κόμβο ({ $builtins }) ή δηλώστε ένα με το κλειδί ρυθμίσεων [[shells]].
+shell_selection.help.install = Εγκαταστήστε το πρόγραμμα που ονομάζει το κέλυφος ή κατευθύνετε τον ορισμό σε ένα απόλυτο εκτελέσιμο με το κλειδί ρυθμίσεων [[shells]].
+shell_selection.help.environment = Απαριθμήστε τις καταχωρίσεις του { $variable }, αριθμημένες από το μηδέν, με: { $command }

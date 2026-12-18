@@ -116,7 +116,7 @@ def _check(env: dict[str, str], anchored: str, name: str, cases: int) -> None:
     found_indices = {int(match["index"]) for _, match in matches if match is not None}
     missing = sorted(set(range(1, cases + 1)) - found_indices)
     if stray or missing:
-        command = f"cargo nextest list --filterset {anchored}"
+        command = f"cargo nextest list --workspace --filterset {anchored}"
         fail(
             f"{anchored!r} must match one instance per `#[case]` of {name} "
             f"({cases} declared) and nothing else; it matched "
@@ -127,7 +127,7 @@ def _check(env: dict[str, str], anchored: str, name: str, cases: int) -> None:
     legacy = LEGACY_SELECTOR.format(name=name)
     over_selected = selected(env, legacy)
     if over_selected:
-        command = f"cargo nextest list --filterset {legacy}"
+        command = f"cargo nextest list --workspace --filterset {legacy}"
         fail(
             f"{legacy!r} must match no instance of {name}, because the "
             f"whole-name form cannot match `{name}::case_1`; it matched "
@@ -167,7 +167,10 @@ def _check_every_filter_selects_something(env: dict[str, str]) -> None:
         )
     for alternative in alternatives:
         if not selected(env, alternative):
-            command = f"cargo nextest list --run-ignored all --filterset {alternative}"
+            command = (
+                "cargo nextest list --workspace --run-ignored all "
+                f"--filterset {alternative}"
+            )
             fail(
                 f"the filter {alternative!r} selects no test, so the policy it "
                 f"carries applies to nothing and the test it names runs under "

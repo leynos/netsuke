@@ -413,6 +413,7 @@ stdlib.path.contents.file_too_large = Il file «{ $path }» ha superato il limit
 stdlib.path.contents.not_regular_file = Il file «{ $path }» non è un file regolare.
 stdlib.path.contents.outside_workspace = Il file «{ $path }» è fuori dall'area di lavoro; i filtri di lettura dei file leggono solo all'interno della radice configurata dell'area di lavoro.
 stdlib.path.contents.unsupported_encoding = Codifica non supportata «{ $encoding }».
+stdlib.path.contents.utf8_decoder_stalled = Impossibile decodificare «{ $path }» come UTF-8: il decodificatore si è bloccato.
 stdlib.path.hash.unsupported_algorithm = Algoritmo di hash non supportato «{ $algorithm }».
 stdlib.path.hash.unsupported_algorithm_legacy = Algoritmo di hash non supportato «{ $algorithm }» (abilita la funzionalità «{ $feature }»).
 
@@ -562,3 +563,37 @@ status.tool.check = Verifica
 config.discovery.dangling_link = la destinazione del collegamento simbolico è assente.
 config.discovery.present_without_layer = la voce esiste ma non ha fornito alcun livello di configurazione.
 config.discovery.inspection_failed = non è stato possibile esaminare la voce.
+
+# Risoluzione della shell attendibile. I token dei selettori sono identificatori diagnostici in minuscolo; la prosa circostante è tradotta e i segnaposto contengono frammenti generati dal programma le cui parole interne restano identificatori.
+shell_selection.unknown = La shell «{ $name }» non è né una shell integrata né una shell dichiarata dall'operatore.
+shell_selection.unsupported = La shell integrata «{ $name }» non è supportata su questo host.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Il PATH attendibile non è impostato, quindi la shell «{ $name }» non può essere risolta.
+    [no_admissible] Nessuna voce di PATH è una directory assoluta ammissibile, quindi la shell «{ $name }» non può essere risolta. Voci di PATH ignorate: { $skipped }.
+    [not_on_search_path] L'eseguibile «{ $executable }» della shell «{ $name }» non si trova in alcuna directory PATH ammissibile. Voci di PATH ignorate: { $skipped }. Prima voce inutilizzabile: { $first_unusable }.
+    [system_location_directory] Il percorso attendibile di Windows PowerShell per la shell «{ $name }» non è disponibile su questo host.
+    [system_location_missing] L'eseguibile attendibile di Windows PowerShell per la shell «{ $name }» è assente in { $expected }.
+    [system_location_not_regular] Il percorso attendibile di Windows PowerShell per la shell «{ $name }» non è un file regolare: { $expected }.
+    [system_location_inspection] Non è stato possibile ispezionare il percorso attendibile di Windows PowerShell per la shell «{ $name }».
+    [missing] L'eseguibile «{ $executable }» della shell «{ $name }» non esiste.
+    [unusable] L'eseguibile «{ $executable }» della shell «{ $name }» non può essere eseguito: { $reason }.
+    [unsafe_name] L'eseguibile «{ $executable }» della shell «{ $name }» non è un nome di file Windows sicuro. Voci di PATH ignorate: { $skipped }.
+   *[inspection] L'ispezione dell'eseguibile della shell «{ $name }» non è riuscita. Voci di PATH ignorate: { $skipped }.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] La definizione di shell in { $key } denomina «{ $name }», che è una shell integrata.
+    [duplicate] La definizione di shell in { $key } denomina «{ $name }», che una definizione precedente dichiara già.
+   *[spelling] La definizione di shell in { $key } denomina «{ $name }», ma il suo eseguibile non è una grafia valida su questo host.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Il valore di { $variable } non è Unicode valido.
+    [nul] Il valore di { $variable } contiene un carattere NUL.
+   *[empty] Il valore di { $variable } è vuoto.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] La voce { $index } di { $variable } è vuota dopo la rimozione di spazi e tabulazioni.
+   *[malformed] La voce { $index } di { $variable } non è un'estensione valida.
+}
+shell_selection.help.registry = Selezionare una shell integrata supportata su questo host ({ $builtins }) oppure dichiararne una con la chiave di configurazione [[shells]].
+shell_selection.help.install = Installare il programma denominato dalla shell oppure impostare la definizione su un eseguibile assoluto con la chiave di configurazione [[shells]].
+shell_selection.help.environment = Elencare le voci di { $variable }, numerate da zero, con: { $command }

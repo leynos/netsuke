@@ -221,6 +221,29 @@ def dry_run_runner_arms(value: str) -> tuple[str, str] | None:
     return match["dry"], match["real"]
 
 
+def msi_runner_arms(value: str) -> tuple[str, str] | None:
+    """Read both literal labels from the native MSI architecture selector.
+
+    Returns
+    -------
+    tuple[str, str] | None
+        Arm64 and x64 labels, or no match for an unknown guard or dynamic arm.
+
+    Examples
+    --------
+    >>> msi_runner_arms("${{ inputs.msi-arch == 'arm64' && 'arm' || 'x64' }}")
+    ('arm', 'x64')
+    >>> msi_runner_arms("${{ inputs.msi-arch == 'arm64' && vars.A || 'x64' }}") is None
+    True
+    """
+    match = re.fullmatch(
+        r"\$\{\{\s*inputs\.msi-arch\s*==\s*'arm64'\s*"
+        r"&&\s*'(?P<arm>[^']+)'\s*\|\|\s*'(?P<x64>[^']+)'\s*\}\}",
+        value.strip(),
+    )
+    return (match["arm"], match["x64"]) if match else None
+
+
 def matrix_axis(value: str) -> str | None:
     """Return the matrix axis a whole expression reads, if it reads one.
 

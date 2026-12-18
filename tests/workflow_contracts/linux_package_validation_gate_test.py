@@ -45,46 +45,47 @@ if typ.TYPE_CHECKING:
 
 PACKAGING_ACTION = "leynos/shared-actions/.github/actions/linux-packages"
 VALIDATION_ACTION = "leynos/shared-actions/.github/actions/validate-linux-packages"
-PACKAGING_STEP = "Package Linux artefacts with dependencies"
+PACKAGING_STEP = "Package Debian artefacts with dependencies"
+RPM_PACKAGING_STEP = "Package RPM artefacts with dependencies"
 SANDBOX_STEP = "Prepare Linux package validation sandbox"
 DEB_IMAGE_STEP = "Build Debian validation image"
 RPM_IMAGE_STEP = "Build RPM validation image"
 VERSION_STEP = "Normalise Linux package validation version"
 DEB_VALIDATION_STEP = "Validate Debian package"
 RPM_VALIDATION_STEP = "Validate RPM package"
-EMULATION_STEP = "Install packages under emulation"
+PODMAN_STEP = "Install packages in Podman"
 UPLOAD_STEP = "Upload Linux artefacts"
 
 #: The gate's steps in the order that makes it a gate: the packages exist, the
 #: sandbox exists, the validator installs them, and only then may they upload.
 GATE_ORDER = (
     PACKAGING_STEP,
+    RPM_PACKAGING_STEP,
     SANDBOX_STEP,
     DEB_IMAGE_STEP,
     RPM_IMAGE_STEP,
     VERSION_STEP,
     DEB_VALIDATION_STEP,
     RPM_VALIDATION_STEP,
-    EMULATION_STEP,
+    PODMAN_STEP,
     UPLOAD_STEP,
 )
 
 LINUX_ONLY = "inputs.platform == 'linux'"
-CROSS_ARCH_ONLY = (
-    f"{LINUX_ONLY} && steps.validation_sandbox.outputs.cross-arch == 'true'"
-)
 #: Every step this gate adds, with the condition that keeps it unskippable.
 GATE_CONDITIONS = {
+    PACKAGING_STEP: LINUX_ONLY,
+    RPM_PACKAGING_STEP: LINUX_ONLY,
     SANDBOX_STEP: LINUX_ONLY,
     DEB_IMAGE_STEP: LINUX_ONLY,
     RPM_IMAGE_STEP: LINUX_ONLY,
     VERSION_STEP: LINUX_ONLY,
     DEB_VALIDATION_STEP: LINUX_ONLY,
     RPM_VALIDATION_STEP: LINUX_ONLY,
-    EMULATION_STEP: CROSS_ARCH_ONLY,
+    PODMAN_STEP: LINUX_ONLY,
 }
 #: The steps this issue adds, each of which must be Linux-only and unskippable.
-NEW_GATE_STEPS = GATE_ORDER[1:-1]
+NEW_GATE_STEPS = GATE_ORDER[:-1]
 
 MAN_PAGE_PATH = "/usr/share/man/man1/netsuke.1.gz"
 
@@ -170,7 +171,10 @@ def test_validation_installs_the_packages_the_lane_built(
     the two, so each must be handed the normalised spelling for its own
     format.
     """
-    packaging = _inputs(PACKAGING_STEP)
+    packaging = _inputs(
+        PACKAGING_STEP if package_format == "deb" else RPM_PACKAGING_STEP
+    )
+    assert packaging["formats"] == package_format, "Build each format separately"
     validation = _inputs(step_name)
     assert validation["formats"] == package_format, (
         f"{step_name!r} must validate only the {package_format} package, got "
@@ -188,6 +192,9 @@ def test_validation_installs_the_packages_the_lane_built(
     assert validation["version"] == expected_version, (
         f"{step_name!r} must use the {package_format}-normalised version, not "
         "the Cargo spelling"
+    )
+    assert validation["refresh-base-images"] == "false", (
+        f"{step_name} must not pull the locally built sandbox from a registry"
     )
     assert validation["deb-base-image"] == (
         "${{ steps.validation_deb_image.outputs.image }}"
@@ -215,7 +222,7 @@ def test_validation_installs_the_packages_the_lane_built(
 
 
 def test_cross_architecture_packages_are_installed_under_emulation() -> None:
-    """Bind the emulation step to the lane that skips its packages.
+    """Bind the Podman install to both native and emulated images.
 
     The action skips both its sandbox install and its architecture check when
     the package architecture differs from the runner's, which is the arm64 lane
@@ -226,8 +233,8 @@ def test_cross_architecture_packages_are_installed_under_emulation() -> None:
     ``linux_package_emulation_step_test.py``; the driver it reaches is covered
     in ``linux_package_emulation_test.py``.
     """
-    step = named_step(_linux_steps(), EMULATION_STEP)
-    env = require_mapping(step.get("env"), f"the {EMULATION_STEP} environment")
+    step = named_step(_linux_steps(), PODMAN_STEP)
+    env = require_mapping(step.get("env"), f"the {PODMAN_STEP} environment")
     expected_env = {
         "PACKAGE_ARCH": "${{ steps.validation_sandbox.outputs.arch }}",
         "DEB_IMAGE": "${{ steps.validation_deb_image.outputs.image }}",
@@ -236,7 +243,7 @@ def test_cross_architecture_packages_are_installed_under_emulation() -> None:
     }
     for key, value in expected_env.items():
         assert env.get(key) == value, (
-            f"{EMULATION_STEP!r} must read {key} from {value!r}, got {env.get(key)!r}"
+            f"{PODMAN_STEP!r} must read {key} from {value!r}, got {env.get(key)!r}"
         )
 
 

@@ -879,6 +879,12 @@ default byte budget per read. Hosts embedding Netsuke can raise or lower it with
 `StdlibConfig::with_file_max_read_bytes` before registering the standard
 library; a per-call `max_bytes` argument can only narrow that budget.
 
+A read that would itself exceed the budget fails before its bytes are
+validated, so the budget diagnostic wins for an over-limit chunk. `linecount`
+validates each chunk the budget admitted as it arrives, so malformed bytes in
+an earlier chunk are reported even when the file would later exceed the budget;
+newline counting runs only on admitted, validated chunks.
+
 ## Localization
 
 `src/locale/catalogues.rs` is the authoritative registry of shipped catalogues.
@@ -1047,9 +1053,10 @@ them: the build audit rejects a missing key, an orphaned key, or a variable set
 that differs from `en-US`. The `netsuke check` keys live in
 `src/localization/check_keys.rs`, the clap error keys in
 `src/localization/clap_error_keys.rs`, the manifest-loading keys in
-`src/localization/manifest_keys.rs`, and the recipe-shell filter keys in
-`src/localization/shell_keys.rs`, all re-exported by `keys.rs`; the audit reads
-all five files as one key set and rejects a key declared twice.
+`src/localization/manifest_keys.rs`, and the recipe-shell filter keys and
+trusted shell resolution diagnostics in `src/localization/shell_keys.rs`, all
+re-exported by `keys.rs`; the audit reads all five files as one key set and
+rejects a key declared twice.
 
 `LocalizedMessage::with_message` is a crate-private builder for a bounded
 message nested inside another Fluent argument. Use it when the nested fragment
@@ -1274,16 +1281,36 @@ or execute a shell, and this module is not wired into the AST, IR, or Ninja
 generation yet.
 
 Keep dependency direction narrow: `src/cli/` may use `src/shell_selection/`,
-but the vocabulary must not depend on CLI configuration. The future 11.2.3
-resolver belongs in a sibling module and accepts definitions rather than
+but the vocabulary must not depend on CLI configuration. The 11.2.3 resolver
+lives in `src/trusted_shell/` and accepts translated definitions rather than
 `CliConfig`. Within the vocabulary, `built_in/mod.rs` may depend on
 `name/mod.rs`; the name module must not depend on the built-in registry. That
 keeps `name/mod.rs` standalone for the future build-script slice, where its
 production imports remain limited to `std`, `serde`, and `thiserror`.
 
+`src/trusted_shell/` separates a pure domain from adapters. Domain modules
+(`search_path`, `registry`, `resolver`, `resolved`, and `error`) import only
+`std`, `camino`, `indexmap`, `thiserror`, and `crate::shell_selection`; the
+adapters (`config`, `environment`, `filesystem`, and `diagnostic`) import the
+CLI configuration types, the `mockable::Env` seam, the sanctioned executable
+probe and trusted PowerShell locator, and `miette` plus the localization
+registry. Nothing outside the module may read `PATH` or `PATHEXT` for shell
+resolution, call `which` directly, or build a user-facing shell message; the
+composition root (11.3.1) supplies `CliConfig`, `mockable::Env`, and the two
+lookups.
+
+Three seams are shared rather than reimplemented.
+`HostFamily::is_absolute_path` in `src/shell_selection/host_path/` is the
+single host path predicate, used by configuration spelling and by admission.
+`probe_executable` in `src/stdlib/which/` is the single regular-executable
+probe, re-exported at `crate::stdlib::probe_executable`; the filesystem adapter
+alone translates its outcome into the domain's `Inspection`. The inspection
+closure passed to `ShellResolver::resolve` is the only way the resolver reaches
+the filesystem, so tests enumerate candidates without touching the host.
+
 `HostFamily` makes host-dependent table queries explicit and has one
 compile-time `cfg!(windows)` source in `HostFamily::current()`. The resolver
-and 11.3.1 manifest lowering may consume it. Do not extend it to legacy
+consumes it, and 11.3.1 manifest lowering may. Do not extend it to legacy
 `RecipeShell`, MiniJinja helpers, or the `which` subsystem without a separate
 design decision; those are distinct policies with existing contracts.
 
@@ -1426,10 +1453,15 @@ The lowering stages have deliberately separate responsibilities:
   identifier only for POSIX/Bash; PowerShell's `$$` automatic variable contains
   the last token received by the session.
 - `src/runner/process` forwards the command's output and recognizes the
-  bounded `netsuke command-list failure: action HASH, entry M` marker. A failed
-  list therefore retains the original exit status while adding the fixed-width
+  bounded `netsuke command-list failure: action HASH, entry M` marker. The
+  retained tail is a fixed 512-byte `circular_buffer::CircularBuffer` holding
+  only the bytes the forwarding writer accepted. `into_failure` copies its two
+  logical slices into a bounded stack buffer before scanning lines, so neither
+  retention nor parsing allocates in proportion to the output. A failed list
+  therefore retains the original exit status while adding the fixed-width
   hashed action fingerprint and one-based entry index to the Ninja failure
-  error.
+  error. The marker check is syntactic: the storage change does not
+  authenticate attribution, and #1018 owns that concern.
 
 The CLI runner builds an invocation-local target index from canonical graph
 edges before the graph is dropped. It includes only edges with a non-empty
@@ -2013,6 +2045,35 @@ The macros (`assert_lint_silent!` and friends) take fixture text alone and are
 for the indifferent case; a test that needs a pinned shell calls `Fixture`
 directly.
 
+### Following rule delegation
+
+A stage-2 rule sees the expanded manifest, where a target's recipe may select a
+named rule and that rule may itself delegate to further rules. A rule that
+interprets delegated command text must resolve those selections against
+`ctx.manifest.rules`. Do not write a recursive walk that carries only the rules
+on the current path: a graph whose branches share a subgraph then costs time
+exponential in its depth, which is
+[issue #1023](https://github.com/leynos/netsuke/issues/1023).
+
+`src/lint/rules/caching/classify.rs` computes the directory classification used
+by `directory-dep-not-order-only` in one iterative pass: one scan per named
+rule and per delegation entry, reverse propagation from the directory seeds,
+and an explicit work budget derived from the rule section. Reuse that shape for
+any new traversal: classify each node once, keep the result in the visited set,
+and drive the walk from an explicit work stack, so cycles terminate, and depth
+does not consume the call stack. The classifier returns an explicit
+`BudgetExhausted` result carrying the stop stage and counts. The rule keeps the
+partial result conservatively and returns a `ClassificationIncomplete` report,
+which the engine passes to `lint::telemetry`; that adapter, never the rule,
+emits the one structured warning, so the rule-level `tracing` ban in the design
+document's stage-traits section still holds. Work is reported through an
+injected `ScanObserver`: production passes the no-op observer and tests pass a
+counting one, so the traversal never writes to test state. Keep one work-count
+regression on that observer, and keep the generated-graph proptests that
+compare the classifier with a depth-first oracle. The scan counters and the
+counting observer in `src/lint/rules/caching/scan_counter.rs` are compiled only
+under `cfg(test)`, so non-test builds carry no counter state.
+
 ### Linter pipeline interfaces
 
 The lint domain exposes a small pipeline rather than a command-specific
@@ -2394,6 +2455,17 @@ Polonius flag until the pin moved past 2026-08-04; that file was deleted then
 and has since returned for the build standard alone, so look to *The build
 standard* above for what it holds now.
 
+That bundled toolchain is older than the checkout pin, so a dependency can
+compile for every ordinary target and still fail `kani-smoke`.
+`circular-buffer` is pinned to `1.2.1`, not 2.x, for this reason: 2.x
+unconditionally requires the `maybe_uninit_slice` standard-library feature,
+which the bundled `nightly-2025-11-21` predates, whereas 1.2.1 gates that API
+behind its opt-in `unstable` feature and falls back to manual `MaybeUninit`
+handling by default. The decisive local probe for a new dependency is
+`cargo kani --package netsuke-build --lib`, which ends with
+`VERIFICATION:- SUCCESSFUL` only when the whole graph compiles under that
+compiler.
+
 Makefile recipes set `RUSTFLAGS` through a small set of named variables rather
 than spelling a value out, and the variable a recipe composes states its policy.
 `GATE_RUSTFLAGS` appends `-D warnings` and the standard's flags, and every
@@ -2727,12 +2799,23 @@ deliberately does not: `rpm -i --nodeps` skips resolution, so an installed copy
 would only weaken the check. In both cases the verifier reads the package's
 declared metadata, so a package that omits the dependency still fails.
 
-Inside the sandbox, `/usr/local/bin/verify-installed-package` (built from
-`.github/package-validation/verify-installed-package.sh`) checks that
-`netsuke --version` succeeds, that `man -w netsuke` resolves to a non-empty
-path, and that the package declares `ninja-build` through `dpkg-query` or
-`rpm -q --requires`. It fails when neither tool is available rather than
-passing vacuously.
+Inside the sandbox, `/usr/local/bin/verify-installed-package` comes from
+`.github/package-validation/verify-installed-package.sh`. It checks
+`netsuke --version` and uses `dpkg-query` or `rpm -q --requires` to verify the
+declared `ninja-build` dependency. The check fails if neither tool is
+available. Three helpers in `.github/package-validation/` also run on macOS.
+
+- `verify-installed-manpage.sh` requires `man -w netsuke` to resolve the
+  installed manual page.
+- `verify-installed-shells.sh` loads and exercises Bash, Zsh, and Fish
+  completions. The macOS job checks discovery with Homebrew Bash and
+  `bash-completion@2`, system Zsh, and Fish in a clean home directory.
+- `verify-installed-removals.sh` removes and restores the manual page and
+  each completion in turn on every Unix target. Each removal must fail
+  verification with a diagnostic naming the package and missing file.
+
+See [package installation checks](package-install-checks.md) for the full
+procedure.
 
 The workflow builds the images with `podman build --arch`, mapping
 `x86_64-unknown-linux-gnu` to `amd64` and `aarch64-unknown-linux-gnu` to
@@ -2740,6 +2823,9 @@ The workflow builds the images with `podman build --arch`, mapping
 `qemu-user-static` and restarts `systemd-binfmt` first. Images are tagged under
 `localhost/` and never pushed, so the packaging job keeps `contents: read`
 permissions.
+
+Both validators set `refresh-base-images` to `false` so the action uses the
+images built by the job without first pulling them from a registry.
 
 The shared action resolves Polythene for itself, but its revision predates the
 local-image probe and would treat `localhost/...` as a registry host. The
@@ -2753,27 +2839,24 @@ imports.
 The shared action skips both its sandbox install and its architecture check
 when the package architecture differs from the host's. Both Linux lanes run on
 x64 runners, so an arm64 package would otherwise reach upload having never run.
-The workflow therefore follows the action with an
-`Install packages under emulation` step, guarded on the sandbox step's
-`cross-arch` output. That step first requires both a `.deb` and an `.rpm` in
-`dist`, because it is the only install these packages get and a packaging
-failure that produced one format must stop the lane rather than publish the
-other having never run. It then runs
-`.github/package-validation/install-emulated-package.sh` for each package in
-the architecture-tagged image under the QEMU binfmt handlers the sandbox step
-registered. The script installs with `dpkg -i` or
-`rpm -i --nodeps --nosignature` and then runs the same verifier, so the arm64
-lane cannot pass without executing the package. It prints the package file,
-format, image, and target architecture before each install, and the step closes
-with a count of the `.deb` and `.rpm` files it verified, so every verifier
-`PASS:` line is attributable to one format in the release log.
+The workflow follows the action with an `Install packages in Podman` step on
+both Linux architectures. It requires both a `.deb` and an `.rpm` in `dist` and
+runs `.github/package-validation/install-emulated-package.sh` for each package
+in its architecture-tagged image. The script installs with `dpkg -i` or
+`rpm -i --nodeps --nosignature` and runs the same verifier. The native run
+checks default Fish discovery outside PRoot, where Fish autoloading is
+unreliable. The cross-architecture run uses the registered QEMU binfmt
+handlers. It prints the package file, format, image, and target architecture
+before each install, and the step closes with a count of the `.deb` and `.rpm`
+files it verified, so every verifier `PASS:` line is attributable to one format
+in the release log.
 
 For screen readers: the following sequence shows how the workflow builds a
 validation image, hands the package to the shared action, installs it in the
-sandbox, runs the verifier's three checks against the installed package, and
+sandbox, runs the verifier's checks against the installed package, and
 publishes only when validation passes. On the cross-architecture lane the
-shared action skips its install, and the `Install packages under emulation`
-step performs the same install and verification through
+shared action skips its install, and the `Install packages in Podman` step
+performs the same install and verification through
 `install-emulated-package.sh` in the architecture-tagged image.
 
 ```mermaid
@@ -2796,6 +2879,8 @@ sequenceDiagram
     Package-->>Verifier: Manual page path
     Verifier->>Package: dpkg-query -W or rpm -q --requires
     Package-->>Verifier: Declared dependencies
+    Verifier->>Package: Load Bash, Zsh, and Fish completions
+    Package-->>Verifier: Completion results
     alt Validation passes
         Verifier-->>Workflow: Success
         Workflow->>Upload: Publish packages
@@ -2807,10 +2892,10 @@ sequenceDiagram
 
 **Figure**: Linux package installation validation sequence from image build
 through sandboxed install and verification to publication. The verifier asks
-the installed package for its startup result, its manual page path, and its
-declared dependencies; only a passing validation lets the workflow reach the
-upload step. The figure follows the shared action's sandbox path; the
-cross-architecture lane repeats the install and verification in the
+the installed package for its startup result, its manual page path, its shell
+completions, and its declared dependencies. Only a passing validation lets the
+workflow reach the upload step. The figure follows the shared action's sandbox
+path. Both Linux lanes also install and verify packages in the
 architecture-tagged image, as described above.
 
 To reproduce locally from the repository root:
@@ -2865,6 +2950,17 @@ Keep the adapter scoped to this repository's deterministic MSI fixtures; it
 must not replace or rewrite caller-provided WiX authoring. An architecture the
 gate does not exercise is not proven, and because the payload directory follows
 the package architecture, one leg cannot stand in for the other.
+
+The job also runs `test_prepare_prerelease_module` from
+`tests/workflow_contracts/package_completions_test.py` under
+`NETSUKE_REQUIRE_PWSH=1`. The Linux `python-contracts` lane runs on
+`ubuntu-latest` and takes Bash and `pwsh` from the runner image, so the
+PowerShell probe and driver tests run there, but nothing in that lane requires
+the interpreter, and a runner image without `pwsh` would skip them silently.
+This job always has PowerShell, so the requirement turns a missing interpreter
+into a failure, as `NETSUKE_REQUIRE_NINJA` does for the Ninja suites.
+`tests/workflow_contracts/windows_msi_gate_test.py` holds the step, its shell,
+its requirement, and the case it collects.
 
 The MSI `UpgradeCode` in `installer/Package.wxs` is a stable upgrade-family
 identifier and must not change between releases. The `ProductCode` is not
@@ -3045,20 +3141,20 @@ Table: CI lane runner shapes and concurrency settings.
 | Lane                                  | Runner                            | Concurrency configuration                                                                 |
 | ------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                         |
-| `ci.yml` `python-contracts`           | `ubicloud-standard-4-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                                    |
-| `ci.yml` `release-admission`          | `ubicloud-standard-4-ubuntu-2404` | pytest `-n auto`; no Cargo or nextest worker variables                                    |
+| `ci.yml` `non-rust-gates`             | `ubuntu-24.04`                    | Markdown, spelling, Mermaid, Python and Actions lint, script tests; no Rust, no cache     |
+| `ci.yml` `python-contracts`           | `ubuntu-latest`                   | pytest `-n auto`; no Cargo or nextest worker variables                                    |
+| `ci.yml` `release-admission`          | `ubuntu-latest`                   | pytest `-n auto`; no Cargo or nextest worker variables                                    |
 | `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                            |
-| `ci.yml` `kani-smoke`                 | `ubicloud-standard-2-ubuntu-2404` | no Cargo or nextest worker variables                                                      |
-| `netsukefile-test.yml` `netsukefile`  | `ubicloud-standard-2-ubuntu-2204` | `BUILD_JOBS=-j 2`                                                                         |
+| `ci.yml` `kani-smoke`                 | `ubuntu-latest`                   | `NEXTEST_TEST_JOBS=-j 4`; no Cargo worker variables                                       |
+| `netsukefile-test.yml` `netsukefile`  | `ubuntu-22.04`                    | `BUILD_JOBS=-j 4`                                                                         |
 | `release.yml` `build-linux`           | `ubuntu-24.04`                    | caller-selected packaging runner, hosted for the dry run and the real release; no sccache |
 | `ci-windows.yml` `lint-windows`       | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4`          |
 | `ci-windows.yml` `build-test-windows` | `windows-latest`                  | `BUILD_JOBS=-j 4`, `NEXTEST_BUILD_JOBS=--build-jobs 4`, `NEXTEST_TEST_JOBS=-j 4`          |
 
 #### The fork arm on the pull-request lanes
 
-A pull request from a fork cannot obtain a Ubicloud runner, so the five lanes
-that serve pull requests on Ubicloud, `build-test`, `python-contracts`,
-`release-admission`, `kani-smoke`, and `netsukefile`, name their runner through
+A pull request from a fork cannot obtain a Ubicloud runner, so the one lane
+that serves pull requests on Ubicloud, `build-test`, names its runner through
 an expression rather than a label. A pull request Dependabot opened takes the
 same hosted arm: hosted minutes cost nothing on a public repository, and
 Dependabot opens many pull requests, which therefore build cold. The expression
@@ -3077,43 +3173,41 @@ Without the arm the lane never starts on a fork's pull request, and the branch
 ruleset waits on a required check that will not report. It presents as a pull
 request stuck on a pending check rather than as a placement fault.
 
-Two of those lanes also serve `push`. No second condition is needed: on a push
-the pull-request properties are empty strings (falsy), so the expression takes
-the Ubicloud arm.
+`build-test` also serves `push`. No second condition is needed: on a push the
+pull-request properties are empty strings (falsy), so the expression takes the
+Ubicloud arm.
 
 The `default-features` lane is not a required check and nothing needs it, so it
 runs on `ubuntu-latest` outright and has no arm to pin.
 
-`python-contracts` and `release-admission` take the hosted arm on a push to
-`main` as well, and so test `github.event_name == 'push'` first
-(`PUSH_HOSTED_GUARD` in `fork_fallback.py`). Neither writes a cache, so nothing
-a pull request restores depends on the pool, and nobody waits on a post-merge
-run (#1264). `build-test` and `mutation-selection` stay on Ubicloud for a push,
-because each compiles Rust and so writes the sccache that pull requests restore;
-`kani-smoke` stays because, with sccache off, the push publishes the Kani
-generation that pull requests restore.
+`python-contracts` and `release-admission` run on `ubuntu-latest` for every
+event, by the repository owner's decision, so they carry no expression. Neither
+writes a cache, so nothing a pull request restores depends on the pool.
+`build-test` and `mutation-selection` stay on Ubicloud for a push, because each
+compiles Rust and so writes the sccache that pull requests restore.
+`kani-smoke` runs hosted for every event and publishes the Kani generation from
+a hosted push; its payload key carries the runner environment.
 
 The fork arm is pinned per lane rather than shared, and `FORK_FALLBACK_RUNNERS`
 in `tests/workflow_contracts/fork_fallback.py` records which label each takes.
-`build-test`, `python-contracts`, `release-admission` and `kani-smoke` fall
-back to `ubuntu-latest`; `netsukefile` falls back to `ubuntu-22.04`, because
-that lane exists for Ubuntu 22.04's older glibc and keeps
-`NETSUKE_RUNNER_IMAGE: ubuntu2204`. A fork's pull request sent to
-`ubuntu-latest` would run on a newer image, so the one regression the lane
-exists to catch would pass the required check and appear only after merge. The
-mapping is proved by a mutation that sends `netsukefile` to `ubuntu-latest`:
-hosted, Linux, and the right answer for every other lane, so nothing but a
-per-lane expectation separates it.
+`build-test` falls back to `ubuntu-latest`. `kani-smoke` has no fork arm: it
+runs on `ubuntu-latest` for every event. `netsukefile` has no fork arm: it runs
+on the hosted `ubuntu-22.04` label for every event, because that lane exists
+for Ubuntu 22.04's older glibc and keeps `NETSUKE_RUNNER_IMAGE: ubuntu2204`.
+Sending it to `ubuntu-latest` would run on a newer image, so the one regression
+the lane exists to catch would pass the required check and appear only after
+merge; `REQUIRED_RUNNER_ASSIGNMENTS` pins the label.
 
 The compiler cache follows the same arm without a guard of its own.
 `setup-rust` selects sccache's backend from the runner the job landed on, so a
 fork's run on a GitHub-hosted runner gets local disk and a run on Ubicloud gets
-the cache proxy. The two lanes with a fork arm, `build-test` and `netsukefile`,
-therefore pass `expect-cache: any`, and `coverage-upload`, which has no fork
-arm, passes `expect-cache: ubicloud`, so a missing proxy fails it rather than
-letting it compile cold. `setup_rust_sccache_test.py` derives each lane's value
-from its placement, so moving `coverage-upload` onto a fork arm fails the
-contract until its value moves too.
+the cache proxy. The lanes with a fork arm or a plain hosted label,
+`build-test` and `netsukefile`, therefore pass `expect-cache: any`, and
+`coverage-upload`, which has no fork arm, passes `expect-cache: ubicloud`, so a
+missing proxy fails it rather than letting it compile cold.
+`setup_rust_sccache_test.py` derives each lane's value from its placement, so
+moving `coverage-upload` onto a fork arm fails the contract until its value
+moves too.
 
 The pin is `a84a9e93` (it includes shared-actions #546), which gives the
 sccache server a 60 s startup timeout and makes a start that still fails fall
@@ -3154,9 +3248,9 @@ GitHub-hosted equivalent. The toggle term is the first term of the lane's guard
 (`PUSH_HOSTED_GUARD` and `HOSTED_GUARD` are read through it by `_strip_toggle`
 in `fork_fallback.py`), so the fork and Dependabot terms still decide those
 pull requests first. A lane no fork reaches takes the toggle alone.
-`python-contracts` and `release-admission` already run hosted on a push to
-`main`; `mutation-selection`, `validate-toolchain` and the Linux release builds
-run hosted outright, because none feeds a cache an Ubicloud job restores. The
+`python-contracts` and `release-admission` run hosted for every event;
+`mutation-selection`, `validate-toolchain` and the Linux release builds run
+hosted outright, because none feeds a cache an Ubicloud job restores. The
 release workflow's PR CI does not exercise the real release job. Tests that
 pinned these jobs' exact runner labels, and the dry-run runner contract, were
 deleted under the waiver on tests that pin runner labels or placement.
@@ -3183,11 +3277,11 @@ of 16 GB. Discarding the instrumented tree before any cache save returns
 roughly 13 GB.
 
 The other Linux lanes stay on two vCPUs, because none of them runs the
-instrumented build: `kani-smoke`, whose payloads are prebuilt and which
-declares no worker variables at all; `netsukefile`, on
-`ubicloud-standard-2-ubuntu-2204` with `BUILD_JOBS: -j 2`, deliberately pinned
-to the older image so the lane exercises the glibc it exists to test; and Linux
-release packaging, whose runner the caller selects.
+instrumented build: `kani-smoke`, whose payloads are prebuilt and which bounds
+only its nextest processes (`-j 4`, a hosted runner's four vCPUs);
+`netsukefile`, on the hosted `ubuntu-22.04` label with `BUILD_JOBS: -j 4`,
+deliberately pinned to the older image so the lane exercises the glibc it
+exists to test; and Linux release packaging, whose runner the caller selects.
 
 The Windows lane declares `WINDOWS_LANE_VCPUS` for the four vCPUs a
 GitHub-hosted `windows-latest` runner supplies, and bounds compilation and test
@@ -3210,6 +3304,17 @@ Table: cache owners, their paths, and the key inputs that invalidate them.
 | A    | `windows-gate-cache`          | `~/.cargo/registry`, `~/.cargo/git`                                                           | lockfile, toolchain, `runner.os`/arch  |
 | C+D  | `windows-gate-cache`          | `~/.cargo/bin`, `~/.local/bin`, `.chocolatey-cache`                                           | workflow pins, `runner.os`/arch        |
 | E    | `windows-gate-cache`          | `~/AppData/Roaming/github`                                                                    | `dylint.toml`, workflow pins           |
+
+For the Linux gate, "tool pins" and "installer pin" mean the installation
+inputs in `ci.yml`, not the whole file: the version and checksum variables, the
+`version`, `installer-version`, `tool` and `python-version` inputs, every
+`uses:` line and every pinned action revision, plus the cache action itself.
+`tests/workflow_contracts/gate_cache_fingerprint_test.py` renders the keys and
+requires a pin change to move the tools and Whitaker keys while an unrelated
+edit, such as a new run-only step, a changed command or a re-indented
+installation input, leaves them alone. A new `uses:` step always changes them,
+because every `uses:` line is part of the fingerprint. The Windows and
+Netsukefile lanes still hash their whole workflow files.
 
 Every key carries an explicit `v1` generation so the whole family can be
 invalidated deliberately, and `runner.os`, `runner.arch`, `runner.environment`,
@@ -5459,13 +5564,12 @@ one from the other.
 *Table 6: The package-versus-binary identity contract.* (ADR-0007 records why
 the crate cannot be called `netsuke`.)
 
-The trusted-publication plan targets a flat set of twenty names: the six
+The publication job uploads only the twenty declared assets. They comprise six
 cargo-binstall archives, one `.sha256` sidecar for each, and eight
-operating-system packages. This is the planned declaration, not the current
-release workflow's output, which contains twenty-nine names. No name is
-hard-coded in the planned declaration. Archive names and sidecars come from the
-hoist adapter's `expected_archive_names` function, while packages are counted
-from the staged tree against the per-platform format list in
+operating-system packages. The separate dry-run upload plan inspects the
+staging directory without publishing its contents. Archive names and sidecars
+come from the hoist adapter's `expected_archive_names` function, while packages
+are counted from the staged tree against the per-platform format list in
 `release_package_formats.PLATFORM_FORMATS` — two `.deb` and two `.rpm` for
 Linux, two `.pkg` for macOS, two `.msi` for Windows.
 
@@ -5474,7 +5578,7 @@ Linux, two `.pkg` for macOS, two `.msi` for Windows.
 | Hoist adapter's `expected_archive_names`        | six archives and their six sidecars |
 | `PLATFORM_FORMATS` held against the staged tree | eight operating-system packages     |
 
-*Table 7: The two sources of the planned twenty-name declaration.*
+*Table 7: The two sources of the twenty-name declaration.*
 
 Holding the staged tree to a count is what makes a failed package build a
 refusal rather than a smaller declaration. The
@@ -6168,9 +6272,9 @@ Table: runner placement for every repository-owned job.
 | `ci.yml` `build-test`                        | `ubicloud-standard-4-ubuntu-2404` | Linux merge gate, escalated on evidence                      |
 | `ci.yml` `python-contracts`                  | `ubicloud-standard-4-ubuntu-2404` | Pure Python suites, no compile                               |
 | `ci.yml` `release-admission`                 | `ubicloud-standard-4-ubuntu-2404` | Pure Python suites, no compile                               |
-| `ci.yml` `kani-smoke`                        | `ubicloud-standard-2-ubuntu-2404` | Linux merge gate                                             |
+| `ci.yml` `kani-smoke`                        | `ubuntu-latest`                   | Linux merge gate, hosted                                     |
 | `coverage-main.yml` `coverage-upload`        | `ubicloud-standard-4-ubuntu-2404` | Same instrumented workload as the gate                       |
-| `netsukefile-test.yml` `netsukefile`         | `ubicloud-standard-2-ubuntu-2204` | Deliberate Ubuntu 22.04 compatibility                        |
+| `netsukefile-test.yml` `netsukefile`         | `ubuntu-22.04`                    | Deliberate Ubuntu 22.04 compatibility, hosted                |
 | `release.yml` `build-linux`                  | `ubuntu-24.04`                    | Linux packaging, hosted for the dry run and the real release |
 | `ci-windows.yml` `lint-windows`              | `windows-latest`                  | No Ubicloud Windows image                                    |
 | `ci-windows.yml` `build-test-windows`        | `windows-latest`                  | No Ubicloud Windows image                                    |
@@ -6244,7 +6348,9 @@ combination becomes a leg of its own.
 selector against those legs, and
 `tests/workflow_contracts/actions_expressions.py` decides what the selector
 names: `matrix_axis` recognizes a whole `${{ matrix.<axis> }}` expression and
-`static_label` recognizes a whole expression holding one quoted literal. A
+`static_label` recognizes a whole expression holding one quoted literal.
+`msi_runner_arms` reads both literal labels from the native MSI architecture
+selector so that the registry checks the Arm64 and x64 runners independently. A
 selector the job does not declare is counted as a label, so an unreadable
 selector fails the comparison instead of excusing whatever runner it hides.
 
@@ -7908,6 +8014,32 @@ manages the pin alongside the other actions. It reads
 globs as the Makefile, so the local and CI gates agree on rules and coverage.
 Spelling stays in `make spelling`, which CI runs as its own step.
 
+### OrthoConfig guide copies
+
+Four of the five OrthoConfig guides under `docs/ortho-config-*.md` are
+byte-for-byte imports and the v0.9.0 guide is an adapted import, so its
+recorded pristine digest differs from the upstream digest; their reader-facing
+copies live under `docs/ortho-config/`. `make ortho-config-guides` regenerates
+the copies from the manifest, `make check-ortho-config-guides` verifies that
+the copies are current and that every import still matches its recorded SHA-256
+digest, and `make check-ortho-config-guides-pristine` checks only the imports.
+`make fmt` and `make check-fmt` run the guide checks when
+`docs/ortho-config/provenance.json` exists, so a stale copy or a modified
+import fails the ordinary formatting gate. The `-text` rules in
+`.gitattributes` keep line endings stable across checkouts.
+
+Generation stages the raw output, formats it with the pinned `mdtablefix`, and
+only then moves the files into place, so a formatter failure leaves the tree
+unchanged. The rewriter touches only relative links that have a local
+destination or a manifest-recorded upstream destination; an unknown relative
+link fails with a diagnostic naming the file, line, and destination.
+
+The tests under `scripts/tests/test_ortho_config_guide*.py` include an
+independent Markdown scanner and a `markdown-it-py` 4.2.0 oracle that compares
+destination sets for the five imports and five copies. `markdown-it-py` is a
+test-only dependency pinned as `MARKDOWN_IT_VERSION` in the Makefile; it is not
+a product dependency.
+
 ### Markdown lint ignore baseline
 
 `.markdownlint-cli2.jsonc` is JSONC, and it is the single configuration both
@@ -8050,7 +8182,7 @@ The adapter is also where generated metadata is reconciled with the parser
 Netsuke actually ships. It replaces every `help_id` with the corresponding key
 from `src/localization/keys.rs`, which is why the OrthoConfig v0.10.0
 identifier re-keying described in
-[the imported migration guide](ortho-config-v0-10-0-migration-guide.md) does
+[the imported migration guide](ortho-config/v0-10-0-migration-guide.md) does
 not reach Netsuke's catalogues: no generated identifier survives to be looked
 up.
 
@@ -8173,10 +8305,79 @@ invalid.
 
 Shell completions are generated separately by `build.rs` through the shared
 configured command factory for Bash, Elvish, Fish, PowerShell, and Zsh. Release
-staging copies these portable completion sidecars into each standalone archive
-under `completions/<shell>/`. They remain separate files for users to copy into
-the completion location documented by their shell; package installation does
-not claim to install them.
+staging supplies the binary and the five files to
+`scripts/package_completions.py`. It rebuilds the target archive from those six
+inputs and replaces its SHA-256 sidecar before producer provenance is recorded.
+The release declaration still names the archive and checksum. Linux and macOS
+consume the staged Bash, Zsh, and Fish files through `additional-files`. Linux
+destinations are absolute. Separate Debian and RPM packaging calls place Zsh
+completion in the respective `vendor-completions` and `site-functions` search
+directories. Each Linux validator requires all three completion paths in its
+package. The macOS job expands the installer with `pkgutil --expand-full` and
+compares the three files under `/usr/local/share` with the staged scripts
+before recording provenance. WiX reads `NETSUKE_STAGE` for the module,
+localized help, and PowerShell completion. The module loads the completion
+script after the generator registers its placeholder. The MSI preparation step
+removes prerelease and build suffixes from the generated `ModuleVersion`
+because PowerShell parses it as a numeric `System.Version`. It validates the
+manifest before staging. The Cargo version and MSI release rank remain
+unchanged. Each Windows packaging job copies the staged files into a temporary
+MSI layout, imports the module in PowerShell, checks generated help and the
+about topic, and completes `netsuke bu` to `build`. This checks the inputs
+before WiX runs.
+
+The [package installation checks](package-install-checks.md) exercise the
+resulting packages in both pull requests and release rehearsals. Linux and
+macOS run the installed binary, resolve the manual page, and load Bash, Zsh,
+and Fish completions. A separate Windows job downloads the producer's MSI on a
+native x64 or Arm64 runner. It runs
+`scripts/windows-installed-package-validation.ps1` to check the architecture,
+install the package, and run the users' guide import in a fresh PowerShell 7
+process. The validation script runs
+`scripts/windows-installed-package-probe.ps1` with `-File` in a new,
+non-interactive, profile-free PowerShell process for each check. Generated
+command help, `about_Netsuke`, and completion of `netsuke bu` to `build` must
+all work. Each missing module, help, or completion file must also cause a fresh
+probe to fail. The producer's SHA-256 record identifies the bytes to compare
+with the installation evidence.
+
+`scripts/verify_completion_archive.py` checks the final tarball and its
+checksum. It serves the tarball over loopback to `cargo binstall` with the
+candidate manifest and compilation disabled. The installed binary must match
+the standalone binary byte for byte. The Linux x86-64 job also runs the
+documented Elvish import in an interactive shell and checks completion of
+`build`.
+
+Four workflow-contract modules hold these package checks, and each skips a case
+whose tool is missing, naming that tool:
+
+- `tests/workflow_contracts/unix_package_affordances_test.py` removes each
+  installed Unix completion file and the manual page in turn and requires a
+  failure, exercises the installed completions in fresh shells, loads each
+  archived completion script (Bash, Zsh, Fish, and PowerShell) from a shell
+  started outside its extraction directory without running the archive binary,
+  and binds the native macOS install to the built package. It runs children
+  with only `PATH` and a private `HOME`. Running it without skips needs Bash,
+  Zsh, Fish, `pwsh`, and a Unix host.
+- `tests/workflow_contracts/archive_installation_test.py` covers archive
+  extraction, its rejection cases, the identical-binary rule, the native
+  `--version` check, and a real `cargo binstall` install. Running it without
+  skips needs `cargo-binstall`, Elvish, and `script` on a Unix host.
+- `tests/workflow_contracts/macos_package_execution_test.py` executes the macOS
+  package step under Bash with stand-ins for macOS tools, including the clean
+  home discovery policy and the Fish archive verification. It needs Bash and
+  `shasum`.
+- `tests/workflow_contracts/windows_installed_package_test.py` runs the
+  installed-package probe, the MSI driver, and the native validation step
+  against fixture installs. It needs `pwsh`, and its executable stand-in needs
+  a Unix host.
+
+The `python-contracts` lane installs none of Zsh, Fish, Elvish, or
+`cargo-binstall`, so the dependent cases skip there. The packaging jobs in
+`build-and-package.yml` own the real-tool evidence: the Debian and RPM
+containers install Bash, `bash-completion`, Zsh, and Fish; the archive lane
+installs Elvish and `cargo-binstall`; and the macOS lane uses Homebrew Bash with
+`bash-completion@2`, the system Zsh, and a checksum-verified Fish release.
 
 Keep `[package.metadata.ortho_config]` in `Cargo.toml` aligned with the CLI
 when adding, renaming, or removing user-facing options. Changes to CLI
@@ -8239,6 +8440,10 @@ Do not rewrite established tests only to introduce either library.
 [Lading](https://github.com/leynos/lading), the configuration-driven release
 tool for Rust workspaces. Its `[preflight]` configuration sets
 `unit_tests_only = true`, so release validation runs unit tests.
+
+The `exclude` list under `[bump]` keeps `netsuke-build-slice-fixture` and
+`netsuke-public-api-fixture` at the sentinel version `0.0.0`. Both crates are
+unpublished compile-time probes and retain that version across releases.
 
 The `[bump.documentation].globs` configuration targets `README.md` and
 `docs/users-guide.md`. It directs Lading to update workspace-crate version
@@ -9384,21 +9589,23 @@ Use the Make targets for day-to-day formal-verification checks:
   make verus VERUS_FLAGS='--proof-file "verus/first proof.rs" --proof-file verus/second.rs'
   ```
 
-  The repository holds three proofs, and the default selects only one of them.
+  The repository holds four proofs, and the default selects only one of them.
   `verus/canonical_value/main.rs` is the default,
-  `verus/configured_shells/main.rs` is the trusted shell-composition rule, and
+  `verus/configured_shells/main.rs` is the trusted shell-composition rule,
   `verus/resource_bounds/main.rs` is the combinatorial and running-total
-  arithmetic. The latter two are run by:
+  arithmetic, and `verus/trusted_shell/main.rs` is the trusted shell admission
+  and search model. The latter three are run by:
 
   ```bash
   make verus VERUS_FLAGS='--proof-file verus/configured_shells/main.rs'
   make verus VERUS_FLAGS='--proof-file verus/resource_bounds/main.rs'
+  make verus VERUS_FLAGS='--proof-file verus/trusted_shell/main.rs'
   ```
 
-  `.github/workflows/proofs.yml` runs all three selections as three steps of the
-  `Verus` job, so a green job means every repository proof verified; the
-  estate prover-tooling rule PT-006 requires CI to run the proofs a repository
-  holds, and the default selection alone does not cover them.
+  `.github/workflows/proofs.yml` runs all four selections as four steps of the
+  `Verus` job, so a green job means every repository proof verified; the estate
+  prover-tooling rule PT-006 requires CI to run the proofs a repository holds,
+  and the default selection alone does not cover them.
 
   The pinned CLI runs files in order, stops at the first failed proof, and
   returns the verifier's exit status. `make test-prover-tools-integration`
@@ -10394,19 +10601,20 @@ Kani is the only supported and gated formal-verification tool today. Verus is
 optional, proof-kernel-only, and not installed or run by default. The dedicated
 `Proofs` workflow is the only job that runs Verus; it runs each repository
 proof and is not a required gate. Any Verus work must stay outside ordinary
-Cargo and is limited to small, self-contained kernels. Four are accepted: the
+Cargo and is limited to small, self-contained kernels. Five are accepted: the
 cycle canonicalization model derived from `src/ir/cycle/mod.rs`, the canonical
 value key and equality relation (`src/stdlib/canonical_value/`, proved in
 `verus/canonical_value/main.rs`), the configured-shell name-sequence rule
 (`verus/configured_shells/main.rs`, described under
-[Configured shell definitions](#configured-shell-definitions) below), and the
+[Configured shell definitions](#configured-shell-definitions) below), the
 resource-bounds combinatorial and running-total arithmetic
-(`src/stdlib/resource_bounds/`, proved in `verus/resource_bounds/main.rs`).
-Verus remains outside `formal-pr`, which runs Kani only, and outside every
-routine gate. Stateright is deferred entirely until Netsuke gains an accepted
-stateful concurrent subsystem such as a daemon, watch service, remote-execution
-coordinator, actor protocol, or internal scheduler with long-lived mutable
-control-plane state. See
+(`src/stdlib/resource_bounds/`, proved in `verus/resource_bounds/main.rs`), and
+the trusted-shell admission and search model (`src/trusted_shell/`, proved in
+`verus/trusted_shell/main.rs`). Verus remains outside `formal-pr`, which runs
+Kani only, and outside every routine gate. Stateright is deferred entirely
+until Netsuke gains an accepted stateful concurrent subsystem such as a daemon,
+watch service, remote-execution coordinator, actor protocol, or internal
+scheduler with long-lived mutable control-plane state. See
 [`docs/formal-verification-methods-in-netsuke.md`](formal-verification-methods-in-netsuke.md)
 for the design rationale and re-entry criteria.
 
@@ -11376,13 +11584,13 @@ is not valid UTF-8. The `test_support` test
 
 ### User-facing documentation examples
 
-Every fenced example in `README.md`, `docs/users-guide.md`, and
-`docs/stdlib-yaml-and-jinja-guide.md` has a stable `tested-example` marker
-immediately before its opening fence. The shared
-`tests/documentation_examples/mod.rs` loader owns this marker format and may be
-called only by documentation-focused integration or behavioural tests. It
-rejects unmarked fences, duplicate identifiers and unterminated examples. For
-every new fence, add its stable identifier to `EXPECTED_EXAMPLE_IDS` and
+Every fenced example in `README.md`, `docs/users-guide.md`,
+`docs/stdlib-yaml-and-jinja-guide.md`, and `docs/v0-1-0-migration-guide.md` has
+a stable `tested-example` marker immediately before its opening fence. The
+shared `tests/documentation_examples/mod.rs` loader owns this marker format and
+may be called only by documentation-focused integration or behavioural tests.
+It rejects unmarked fences, duplicate identifiers and unterminated examples.
+For every new fence, add its stable identifier to `EXPECTED_EXAMPLE_IDS` and
 validate its meaning in the domain it documents. The `yaml` fence language does
 not make a fragment a Netsukefile: for example, a reusable-workflow fragment
 needs a semantic workflow contract and must stay out of Netsukefile generation
@@ -11403,6 +11611,21 @@ are loaded and pinned to the doctests they mirror, and the style guide's marked
 users' guide carries no Rust examples. Its YAML fences include Netsukefile
 manifests and examples from other documented interfaces, such as
 reusable-workflow inputs.
+
+The migration guide's identifiers start with `migration-` and are registered
+beside their contracts, in the `EXAMPLE_IDS` lists of
+`tests/documentation_examples_tests/migration_manifests.rs` and
+`migration_commands.rs`; the exact-set check chains both lists onto
+`EXPECTED_EXAMPLE_IDS`. A migration guide teaches by contrast, so each half is
+checked against the current binary: a "before" manifest must still be refused,
+a documented message must be the text the refusal prints, and an "after"
+manifest must generate Ninja. Examples that install software or need Windows
+are bound to the source that owns the fact they state: the users' guide example
+they repeat, the Makefile, the composite action, or the runner constant. The
+guide's Rust examples are compiled as doctests through the `cfg(doctest)` item
+`MigrationGuideDoctests` in `test_support/src/lib.rs`, so `make doctest` runs
+them: tag an "after" example `rust,no_run`, and tag a "before" example that
+uses a removed name `rust,compile_fail`.
 
 `tests/documentation_examples_tests.rs` loads the exact fenced text, generates
 Ninja for the registered accepting manifest cases and each complete manifest
@@ -13150,10 +13373,10 @@ environment. Each compilation is bounded by `COMPILE_DEADLINE` from
 A suite supplies only its fixture, the output path, and any extra compiler
 arguments; it does not construct a `Command`, choose a deadline, or decode
 stderr itself. `tests/kani_cfg_ui_tests.rs`,
-`tests/ninja_gen_escape_ui_tests.rs`, and
-`tests/reserved_state_proof_ui_tests.rs` are the current callers. Fixtures are
-compiled as standalone binaries with no dependencies on this workspace, so a
-compile-time contract can be checked without building the crate it describes.
+`tests/ninja_gen_escape_ui_tests.rs`, `tests/reserved_state_proof_ui_tests.rs`,
+and `tests/strict_utf8_scratch_ui_tests.rs` are the current callers. Fixtures
+are compiled as standalone binaries with no dependencies on this workspace, so
+a compile-time contract can be checked without building the crate it describes.
 
 Because a fixture is standalone, it pins the diagnostic shape it declares, not
 the production API it describes: a fixture that mirrors a crate-private type
@@ -14348,6 +14571,34 @@ both operator and project roots, each occurrence keeps its own authority: the
 operator occurrence retains its grants and the project occurrence loses them.
 An explicitly selected ancestor remains operator-scoped.
 
+Authority is captured when a root is selected and is not reconstructed from a
+later filesystem observation. `ProjectKey::classify` stores the project path's
+absolute lexical spelling, exposed through `ProjectKey::spelling` and compared
+with `ProjectKey::is_project_spelling`, and `ProjectIdentity::classify_root`
+resolves a candidate once through `ProjectIdentity::normalizer`, before
+`load_config_file_as_chain` reads it. `ProjectIdentity::project_spelling`
+exposes the classified spelling so the user pass can re-derive its key after a
+load. A candidate whose spelling names the project path is the project file
+even when it resolves elsewhere; the project path is a mutable alias, so a
+later target is not evidence about which file the selector named.
+`RootProvenance` is the closed authority answer (`Operator`, `Project`,
+`Untrusted`, with `is_trusted` and `is_project`). `RootProvenance::Project`
+scopes the whole chain as project configuration. An unresolved candidate is
+`RootProvenance::Untrusted` and is loaded through
+`ScopedFileLayer::quarantined`, which assigns `FileScope::Project` to quarantine
+`env_allow_var`, the fetch request, and manifest budgets while
+`RootAuthority::Untrusted` withholds `shells`. `ScopedFileLayer::untrusted`
+remains the explicit-selector case: operator scope for precedence, no
+executable authority. `scope_selected_primary_layer` takes the selection-time
+`RootProvenance`, so an unresolved selection or an inconsistent identity
+quarantines the whole explicit chain. Automatic discovery carries the same
+decision as `is_project_root` on `AutomaticChain` and `AutomaticLayers`, so a
+project-rooted chain is scoped without re-reading the alias. Do not reintroduce
+a post-load identity comparison that can promote an unmatched occurrence to
+operator scope, and compare spellings with `paths::absolute_spelling` rather
+than a filesystem query. Tests use `PinnedProjectNormalizer` to pin the alias
+target deterministically.
+
 Blocklists stay in the generic merge because they only restrict, but their
 shape is validated first. `retain_layers_and_resolve_json` validates
 `env_block_var` as `Vec<String>` for occurrences that are project-scoped or
@@ -15427,13 +15678,15 @@ comparison, and tests alongside the main discovery flow:
   and appended layer counts after filtering without exposing paths.
 - `discovery/paths/mod.rs` — `normalized_path_key` resolves a path to a
   comparable, canonicalized form and returns canonicalization errors to its
-  caller. The discovery-side `comparison_key` fallback uses the original path
-  literally when resolution fails, continues discovery, and emits a bounded
-  post-filter layer-count event. This lets relative or symlinked `--directory`
-  values match OrthoConfig's canonicalized layer paths without making an
-  unresolved path fatal. `FsPathNormalizer` uses `dunce::canonicalize` to
-  mirror OrthoConfig's native Windows identity (without UNC-prefix or
-  short-name divergence); on other platforms it follows
+  caller; it is test-only. `absolute_spelling` returns a path's absolute
+  lexical spelling through `std::path::absolute` for authority comparisons, so
+  a selector and the project key agree without a filesystem query that a
+  concurrent writer could change. Authority decisions never re-read a resolved
+  identity to grant trust: `ProjectKey::still_matches` performs one post-load
+  observation that may only withhold authority, and `ProjectIdentity` resolves
+  each candidate exactly once before its chain loads. `FsPathNormalizer` uses
+  `dunce::canonicalize` to mirror OrthoConfig's native Windows identity
+  (without UNC-prefix or short-name divergence); on other platforms it follows
   `std::fs::canonicalize`. The `PathNormalizer` seam also answers `exists` with
   an `io::Result<bool>`, because the caller has to distinguish an absent
   project file from an unreadable one and `Path::exists` collapses every error
@@ -15892,22 +16145,37 @@ share one open-and-read policy under `src/stdlib/path/`:
 - `bounded_read/mod.rs` owns the read boundary built on that open: `BoundedRead`
   tracks the running byte total, `read_bounded_chunk` reads through the budget,
   `read_utf8` reads `contents` as text, and `linecount` counts newlines in
-  fixed chunks while validating UTF-8 incrementally. Every chunk is charged
-  through the crate-private `charge_bytes` helper in
-  `src/stdlib/resource_bounds/bytes.rs`, which is the required accounting
-  boundary for a new bounded reader: it refuses a sum above the inclusive limit
-  and a `u64` overflow alike, and never saturates. Do not reintroduce
-  `saturating_add` for a running byte total, and do not express a one-byte
-  sentinel as `take(limit + 1)`: that addition is unrepresentable at
-  `u64::MAX`. Use the read-window pattern in `read_bounded_chunk`, or a
-  `take(limit)` cap followed by a one-byte probe, so a cap reaching its limit
-  is never mistaken for EOF.
+  fixed chunks while validating UTF-8 incrementally through the strict decoder
+  in `bounded_read/strict_utf8.rs`. Every chunk is charged through the
+  crate-private `charge_bytes` helper in `src/stdlib/resource_bounds/bytes.rs`,
+  which is the required accounting boundary for a new bounded reader: it
+  refuses a sum above the inclusive limit and a `u64` overflow alike, and never
+  saturates. Do not reintroduce `saturating_add` for a running byte total, and
+  do not express a one-byte sentinel as `take(limit + 1)`: that addition is
+  unrepresentable at `u64::MAX`. Use the read-window pattern in
+  `read_bounded_chunk`, or a `take(limit)` cap followed by a one-byte probe, so
+  a cap reaching its limit is never mistaken for EOF.
 - `hash_utils.rs` owns `hash_stream`, `compute_hash`, and `compute_digest`,
   which stream through the same `open_file_checked` and `BoundedRead` pair
   rather than reading the file whole.
 - `filters.rs` owns registration and the kwarg contract: `path_call_limits`
   resolves `max_bytes` and `follow_symlinks`, and each filter then calls
   `kwargs.assert_all_used()` so an unrecognized keyword is an error.
+
+`linecount` validates through `StrictUtf8Decoder`, a private adapter over
+`encoding_rs`'s no-replacement streaming UTF-8 decoder; the direct dependency
+replaces the handwritten pending-buffer state machine the issue retired. The
+decoder writes decoded characters into a fixed 1 KiB scratch buffer that the
+counter discards, so retained state is one split scalar and no buffer grows
+with the input. A leading UTF-8 byte-order mark is decoded as content, an
+incomplete sequence at end of file is rejected by the finalizing call, and an
+`OutputFull` result resubmits the unread suffix. A pure progress guard rejects
+a step that consumes no input and writes no output, and bounds consecutive
+write-only steps, raising the path-bearing
+`stdlib.path.contents.utf8_decoder_stalled` diagnostic. Correctness depends
+only on the crate's documented contract — the four-byte minimum destination,
+the unconsumed suffix on `OutputFull`, and the `last` flag — not on internal
+buffer arithmetic.
 
 The ceiling starts at `DEFAULT_FILE_MAX_READ_BYTES` (8 MiB) and is overridden
 with the public `StdlibConfig::with_file_max_read_bytes`, which rejects zero.
@@ -16002,9 +16270,10 @@ A capability escape reported while opening the parent or the file is translated
 to the same `outside_workspace_error`, so the wording does not reveal whether a
 lexical check or the capability made the decision. All of them, like the
 invalid-UTF-8 diagnostic that `contents` and `linecount` raise for undecodable
-input, are MiniJinja `InvalidOperation` errors. See
-[Digest rendering](#digest-rendering) for the hashing loop that consumes this
-boundary.
+input and the decoder-stalled diagnostic that `linecount` raises when the
+strict decoder cannot make progress, are MiniJinja `InvalidOperation` errors.
+See [Digest rendering](#digest-rendering) for the hashing loop that consumes
+this boundary.
 
 ### File-read telemetry
 
@@ -16874,6 +17143,37 @@ unchanged, including budget exhaustion, a query refusal whose marker
 `is_manifest_query_disabled_error` reads, and an unrelated invalid operation
 such as an invalid range step. See
 [ADR-0092](adrs/adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md).
+
+`src/manifest/jinja_macros/imports.rs` owns the prelude format:
+`macro_template_name` and `import_statement` are the only producers of template
+names and `{% from ... import ... %}` text, and `register_macro_import` and
+`macro_imports` read and append the `MACRO_IMPORTS_GLOBAL` string. Callers are
+limited to `jinja_macros` and its descendants, which keeps the prelude a plain
+string that templates can read and whose length is charged to the source budget.
+`compile_macro_template` (in `jinja_macros/mod.rs`) charges, registers, and
+validates one generated macro template; manifest registration and the test-only
+substitution installer share it so a generated template is accounted for and
+diagnosed exactly like a manifest one.
+
+Macro-to-macro calls are order-dependent, and the behaviour is characterized
+rather than accidental. A macro body captures its free names when the prelude
+imports it: a callee imported earlier in the same render is captured in-state,
+so a call block reaches it; a callee imported later resolves through the global
+function, whose fresh render state cannot accept a caller macro and fails with
+"template state went away"; and a macro whose name matches its own free
+reference binds itself. ADR-0092 records the dependency and its remedy hint,
+and roadmap 7.1.3's characterization suite pins all three.
+
+The substitution installer under `src/manifest/jinja_macros/substitution/` and
+its acceptance suites under `src/manifest/tests/macros/substitution/` are
+`#[cfg(test)]`. They have no production caller until roadmap 7.3.3 promotes the
+installer through `TemplateOverlays`; AGENTS.md forbids dead-code expectations,
+so the gate is removed only when the caller exists. The installer's
+`MacroObserver` seam mirrors `OverlayCallable` and is intended to become the
+journal boundary. Focused commands while working on it:
+`cargo nextest run --lib --all-features -E 'test(/macros::substitution/)'` (use
+the gate `RUSTFLAGS` from the Makefile to reuse build caches), and
+`make proptest` for the `substitution_property_tests` properties.
 
 ### Manifest telemetry: template render and macro invocation
 

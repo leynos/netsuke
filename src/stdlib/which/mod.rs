@@ -20,6 +20,7 @@ mod options;
 mod resolve_error;
 mod telemetry;
 mod workspace_switch;
+pub(crate) use lookup::probe_executable;
 pub(crate) use lookup::{WORKSPACE_SKIP_DIRS, WorkspaceSkipList};
 pub use telemetry::{
     RESOLVE_ERROR_CATEGORY_VALUES, WHICH_CACHE_OUTCOME_VALUES, WHICH_CACHE_TOTAL,

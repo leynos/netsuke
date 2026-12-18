@@ -1,5 +1,6 @@
 //! Tests for occurrence-level project policy quarantine.
 
+use super::super::layers::{ProjectIdentity, ProjectKey, scope_selected_primary_layer};
 use super::super::paths::FsPathNormalizer;
 use super::*;
 use crate::host_pattern::HostPattern;
@@ -91,8 +92,9 @@ fn operator_occurrence_retains_environment_grants() {
 #[test]
 fn explicit_project_chain_quarantines_primary_and_ancestor_grants() -> Result<()> {
     let project = tempfile::tempdir()?;
+    let project_file = project.path().join(".netsuke.toml");
     let ancestor_path = utf8_path(&project.path().join("base.toml"))?;
-    let primary_path = utf8_path(&project.path().join(".netsuke.toml"))?;
+    let primary_path = utf8_path(&project_file)?;
     let layers = vec![
         file_layer(
             json!({
@@ -110,7 +112,14 @@ fn explicit_project_chain_quarantines_primary_and_ancestor_grants() -> Result<()
         ),
     ];
 
-    let scoped = scope_selected_primary_layer(layers, Some(project.path()), &FsPathNormalizer);
+    let project_key = ProjectKey::classify(&FsPathNormalizer, &project_file);
+    let scoped = scope_selected_primary_layer(
+        layers,
+        ProjectIdentity::new(&FsPathNormalizer, Some(&project_key))
+            .classify_root(project_file.as_path()),
+        Some(&project_key),
+        true,
+    );
     ensure!(
         scoped.len() == 2,
         "both explicit occurrences should be retained"

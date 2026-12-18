@@ -22,7 +22,7 @@ use tracing::debug;
 
 use super::super::diagnostics::path_hash;
 use super::super::paths::{SanitisedUserBases, user_scope_candidates};
-use super::project_key::ProjectIdentity;
+use super::project_key::{ProjectIdentity, ProjectKey};
 use super::{chain_layers, config_discovery, first_automatic_chain};
 use crate::localization::{LocalizedMessage, keys};
 
@@ -41,6 +41,8 @@ pub(super) struct AutomaticLayers {
     pub(super) layers: Vec<MergeLayer<'static>>,
     /// Whether the root that supplied the chain may donate operator authority.
     pub(super) is_trusted_root: bool,
+    /// Whether the chain descends from the project configuration file.
+    pub(super) is_project_root: bool,
     /// Which scope supplied the chain.
     pub(super) user_scope: UserScopeTrace,
     /// Closed categories of load errors a later automatic candidate superseded.
@@ -145,6 +147,7 @@ pub(super) fn automatic_base_layers_with_probe(
     Ok(AutomaticLayers {
         layers: chain.layers,
         is_trusted_root: chain.is_trusted_root,
+        is_project_root: chain.is_project_root,
         user_scope: UserScopeTrace::Fallback,
         discarded_categories: chain.discarded_categories,
     })
@@ -161,6 +164,9 @@ pub(super) fn automatic_base_layers_with_probe(
 /// being tried — so a project file cannot silently promote a different user
 /// file over the system layers. A candidate whose identity cannot be established
 /// is refused for the same reason: it cannot be ruled out as the project file.
+/// Identity is decided before the candidate is read and confirmed after it
+/// loads; either observation that the candidate is not provably distinct
+/// refuses adoption, so a target change during the read cannot grant trust.
 ///
 /// The adoption decision travels back with the layers for replay; nothing is
 /// logged here, because the tracing filter is not yet raised.
@@ -177,10 +183,22 @@ fn user_scope_base_layers(
     identity: ProjectIdentity<'_>,
 ) -> OrthoResult<Option<AutomaticLayers>> {
     for candidate in user_candidates {
+        // Snapshot trust before reading the candidate. The path may be a
+        // mutable alias, so an observation made after the load may only
+        // withhold adoption, never grant it.
+        let trusted_before = identity.candidate_is_trusted(candidate);
         let Some(chain) = load_user_candidate(probe, candidate)? else {
             continue;
         };
-        if !identity.candidate_is_trusted(candidate) {
+        // Re-derive the project key after the load as well. The project path
+        // is a mutable alias, so a candidate that was unrelated when the scan
+        // began may now resolve to the project file; comparing only against the
+        // stale key would adopt it with operator authority.
+        let key_after = identity
+            .project_spelling()
+            .map(|path| ProjectKey::classify(identity.normalizer(), path));
+        let identity_after = ProjectIdentity::new(identity.normalizer(), key_after.as_ref());
+        if !trusted_before || !identity_after.candidate_is_trusted(candidate) {
             return Ok(None);
         }
         return Ok(Some(AutomaticLayers {
@@ -188,6 +206,8 @@ fn user_scope_base_layers(
             // Adoption requires a trusted root, so the adopted chain always
             // reports one; the field still distinguishes the fallback's root.
             is_trusted_root: true,
+            // An adopted user chain is provably not the project file.
+            is_project_root: false,
             user_scope: UserScopeTrace::Adopted {
                 path_hash: path_hash(candidate),
             },

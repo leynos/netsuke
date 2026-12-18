@@ -49,6 +49,7 @@ exit @STATUS@
 
 _VERIFIER_STUB = """\
 #!/bin/sh
+[ "$NETSUKE_VERIFY_FISH_DISCOVERY" = 1 ] || exit 9
 printf 'verify %s\\n' "$*" >> "@LOG@"
 """
 

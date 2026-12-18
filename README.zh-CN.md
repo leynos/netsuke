@@ -41,19 +41,15 @@ ______________________________________________________________________
 
 ### 前提条件
 
-Netsuke目前需要：
+Netsuke需要位于`PATH`中的[Ninja](https://ninja-build.org/)。下文的Linux软件包会自动安装它。
 
-- 位于`PATH`中的[Ninja](https://ninja-build.org/)；
-- 若从源码安装，则需要[`rust-toolchain.toml`](rust-toolchain.toml)
-  中锁定的带日期Rust nightly工具链（在检出的仓库中`rustup`会自动安装它
-  ）；Netsuke使用Polonius借用检查器构建，该检查器在nightly中默认启用，并在稳定之前将持续保持nightly专属，参见
-  [ADR-0006](docs/adrs/adr-0006-adopt-the-polonius-borrow-checker-on-a-pinned-nightly-toolchain.md)。
+若从源码构建Netsuke，还需要[`rust-toolchain.toml`](rust-toolchain.toml)中锁定的带日期Rust
+nightly工具链；在检出的仓库中`rustup`会自动安装它。Netsuke使用Polonius借用检查器构建，该检查器在稳定之前将持续保持nightly专属，参见[ADR-0006](docs/adrs/adr-0006-adopt-the-polonius-borrow-checker-on-a-pinned-nightly-toolchain.md)。使用预构建的二进制文件或软件包时，完全不需要Rust工具链。
 
 ### 安装
 
-最新发布的预发布版本是Netsuke v0.1.0-beta4，可从crates.io获取；若可以使用
-[`cargo binstall`](https://github.com/cargo-bins/cargo-binstall)
-，则优先使用它：它会获取预构建的发行版二进制文件，从而避免下文提到的工具链要求。
+Netsuke
+v0.1.0可从crates.io获取；若可以使用[`cargo binstall`](https://github.com/cargo-bins/cargo-binstall)，则优先使用它：它会获取预构建的发行版二进制文件，从而避免下文提到的工具链要求。
 
 ```sh
 cargo binstall netsuke-build
@@ -62,12 +58,12 @@ cargo binstall netsuke-build
 改为从注册表构建时是在仓库检出之外运行的，因此不会自动应用锁定的工具链；需要显式选择该工具链：
 
 ```sh
-rustup toolchain install nightly-2026-10-22
-cargo +nightly-2026-10-22 install netsuke-build
+rustup toolchain install nightly-2026-11-10
+cargo +nightly-2026-11-10 install netsuke-build
 ```
 
 预构建的安装程序可从
-[v0.1.0-beta4 GitHub release](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4)
+[v0.1.0 GitHub release](https://github.com/leynos/netsuke/releases/tag/v0.1.0)
 获取：
 
 | 平台    | 架构                                | 软件包                          |
@@ -76,12 +72,13 @@ cargo +nightly-2026-10-22 install netsuke-build
 | macOS   | Intel x86-64和Apple silicon Arm64   | 安装包（`.pkg`）                |
 | Windows | x64和Arm64                          | Windows Installer（`.msi`）     |
 
-Linux软件包会安装`netsuke`的手册页，并声明`ninja-build`为依赖项
-；使用macOS或Windows安装程序时，必须单独安装Ninja；Windows MSI不会更新`PATH`
-；上方链接的v0.1.0-beta4安装包会安装到`C:\Program Files (x86)\netsuke`，因为该版本将64位可执行文件放入了32位程序目录
-；后续MSI会安装到`C:\Program Files\netsuke`，并就地升级beta4安装
-；SHA-256校验和文件会随附独立二进制文件以及配套的帮助文档和许可证文件；在v0.1.0-beta4中，安装程序包不附带校验和文件；关于平台专属命令和Windows设置，参见
-[用户指南](docs/users-guide.md#install-netsuke)。
+Linux和macOS软件包会安装`netsuke`的手册页，以及Bash、Zsh和Fish的shell补全脚本。Linux软件包还声明`ninja-build`为依赖项；使用macOS或Windows安装程序时，请单独安装Ninja。
+
+Windows
+MSI会安装到`C:\Program Files\netsuke`，附带PowerShell帮助和补全，并且不会更新`PATH`。
+它会就地升级v0.1.0-beta4安装，并将其移出`C:\Program Files (x86)\netsuke`；请删除仍指向旧目录的`PATH`条目。
+
+安装程序包不附带校验和文件；`cargo binstall`使用的归档文件则附带。关于平台专属命令、shell补全设置以及[Windows设置](docs/users-guide.md#complete-windows-setup)，参见[用户指南](docs/users-guide.md#install-netsuke)。
 
 要使用Cargo安装当前的源码检出：
 
@@ -90,6 +87,8 @@ git clone https://github.com/leynos/netsuke.git
 cd netsuke
 cargo install --path .
 ```
+
+在Linux上，从检出的仓库构建时会使用[`mold`](https://github.com/rui314/mold)链接，因此请先安装它：`make install-build-tools`会将锁定的发行版解压到`~/.local/bin`，随后该目录必须位于`PATH`中。macOS和Windows不需要额外准备。[用户指南](docs/users-guide.md#build-from-a-source-checkout)说明了构建标准以及如何不使用它。
 
 ### 你的第一次构建
 
@@ -143,23 +142,28 @@ Netsuke的发布准入金丝雀是三个持续维护的下游仓库，它们各�
 
 ______________________________________________________________________
 
-## 目前已支持的功能
+## 功能
 
-Netsuke v0.1.0-beta4的核心构建系统编译器提供以下功能：
+Netsuke v0.1.0提供以下功能：
 
 - YAML 1.2清单解析，包含重复键检测和模式验证；
 - Jinja变量、宏、`foreach`、`when`
   、glob匹配、环境辅助函数、可执行文件发现，以及可选启用的网络辅助函数；
-- 可复用的规则、目标、操作、默认值，以及显式、隐式和仅顺序依赖项；
+- 可复用的规则、目标、操作、默认值，以及显式、隐式和仅顺序依赖项，包括无需配方的仅依赖聚合；
 - 通过`netsuke help targets`进行目标和操作发现，包括不渲染配方的条件性条目；
 - 具有确定性的中间构建图，包含重复输出、缺失规则和循环依赖检查；
 - 默认通过Windows PowerShell执行Windows传统配方，并提供显式选用的Git
   Bash或MSYS2兼容路径；
 - Ninja文件的生成与执行，以及`clean`和独立清单生成；
+- 可选启用的`console: true`目标，可实时显示长时间运行任务的输出，
+  以及用于按顺序运行直接`deps`列表的`dependency_order: serial`；
 - 可复现的依赖图，格式为Graphviz DOT或自包含、无障碍的HTML；
 - 分层配置、本地化输出、无障碍偏好设置、进度报告、阶段耗时，以及带版本号的JSON结果或诊断信息；
+- 发行软件包中的shell补全、手册页和PowerShell帮助；
 - 有界的清单求值、由操作者控制的网络与`env()`访问策略
   ，以及有界的文件读取过滤器；
+- 使用`netsuke check`进行只读语义分析，检测可能的清单错误、可移植性问题，以及缓存或确定性风险；在v0.2.0之前，该命令仅通过Cargo的`lint`功能选择启用，且不包含在v0.1.0发行二进制文件中；计划自v0.2.0起包含在所有构建中；详见用户指南中的
+  [清单Lint](docs/users-guide.md#lint-a-manifest-with-netsuke-check)章节；
 - 单元测试、行为测试、集成测试、属性测试、快照测试，以及初步的Kani验证覆盖。
 
 确定性输出是一项已发布的保证：在清单、环境、平台、配方 shell 选择和 Netsuke
@@ -167,59 +171,27 @@ Netsuke v0.1.0-beta4的核心构建系统编译器提供以下功能：
 附属文件。跨 Netsuke 版本、跨平台或跨 shell
 选择的字节稳定性**不予**保证。[确定性契约](docs/adrs/adr-0030-ninja-emission-determinism-contract.md)阐述了该保证、其前提条件以及排除项。
 
-自beta3起，Netsuke还支持仅依赖的操作和目标聚合：
-`deps`列表非空的节点可以省略配方。
-
 ______________________________________________________________________
 
 ## 安全与命令插值
 
-`Netsukefile`会执行命令，也可以使用有副作用的模板辅助函数。请像对待
-`Makefile`一样谨慎：运行不受信任的清单之前先进行审查。Netsuke可以减少
-某些引号错误，但它不是沙箱。在POSIX shell路径中，你写入的反引号对
-如果用于命令替换，就会由shell执行。
+`Netsukefile`会执行命令，并且可以使用非纯的模板辅助函数。
+请像对待`Makefile`一样谨慎：运行不受信任的清单之前先行审查。
+Netsuke能减少一些引号错误，但它不是沙箱。
 
-**Netsuke无法防护的内容。** 手写反引号和 `$( … )` 都可以执行命令。
-在Unix上，Ninja会将命令文本传给 `sh -c`；Netsuke不会清理这些文本。
+- **Netsuke只改写两个标记。**
+  `{{ ins }}`和`{{ outs }}`会变成输入路径和输出路径，`command:`与`script:`配方皆然。
+  `$in`、`$out`、`$ins`、`$outs`、`$input`、`$output`和`$PATH`仍是shell变量。
+- **Netsuke只为自己的路径加引号。**
+  每个被替换的路径都会按运行该配方的shell加引号。
+  任意Jinja值、`raw`块和手写的shell片段不会被加引号，
+  因此不要把不受信任的值插入命令。
+- **Netsuke拒绝不安全的标记位置。**
+  位于反引号或`$( … )`之内，或位于PowerShell字符串之内的标记，会在Ninja运行之前被拒绝。
+  未显式标记的反引号和`$( … )`仍会执行。
 
-**模板中的值不会自动加引号。** 任意Jinja值、`raw` 块和手写shell片段
-都会成为普通配方文本。不要将不受信任的值插入shell命令：路径占位符的
-加引号处理无法保护这些值。
-
-**Netsuke会改写什么。** 只有 `{{ ins }}` 和 `{{ outs }}` 是Netsuke 标记。
-`command:` 和 `script:` 配方使用相同的标记集合。下表中的所有 美元符号形式以及
-`$PATH` 在两种配方中仍然是shell变量。Netsuke会为
-Ninja将美元符号加倍，使所选shell收到的内容保持不变；它不会暴露Ninja
-自身的规则变量 `$in` 和 `$out`。
-
-表1：会被改写为输入或输出路径的形式（`yes` 表示在配方的有效文本中改写；
-请参阅下方说明）。
-
-| 形式                                                | `command:`  | `script:`   |
-| --------------------------------------------------- | ----------- | ----------- |
-| `{{ ins }}`                                         | yes[^inert] | yes[^inert] |
-| `{{ outs }}`                                        | yes[^inert] | yes[^inert] |
-| `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output` | no          | no          |
-
-[^inert]: 在 POSIX 和 Bash 路径中，Netsuke 会将注释和 heredoc 正文中的标记原样
-    复制为内部令牌，而不会展开；heredoc 分隔符中的标记会展开。关于 heredoc 分隔符和
-    正文的规则（包括 Netsuke 拒绝的形式），请参阅
-    [用户指南中的安全边界](docs/users-guide.md#review-the-safety-boundary)。
-    PowerShell 的
-    `command:` 和 `script:` 配方都会拒绝单引号或双引号字符串、here-string、`$()`
-    以及反引号后紧跟的标记。紧邻 PowerShell 识别为单引号的字符（包括排版引号）
-    或另一个标记的标记也会被拒绝，因为独立的单引号字面量可能与相邻字符串或参数文本合并。
-    PowerShell 脚本不会将注释视为不活跃区域：普通注释
-    文本后仍可插入未加引号的标记，但注释边界或 token 内的 `#` 后出现会影响扫描器的
-    语法时，后续标记可能被安全地拒绝。这包括块注释起始符、引号、反引号和替换语法。
-    注释中的撇号也可能导致后续标记被拒绝。
-    PowerShell 的排版引号也会导致后续标记被安全地拒绝。`--%` 后的原生命令字面
-    参数区域会拒绝标记，直到下一个换行符或管道符；之后会恢复扫描。分号不会结束
-    该区域。请勿在 POSIX 和 Bash
-    注释或 heredoc 正文中使用标记：内部令牌可能会保留在生成的配方中。
-
-例如，若已有 `input.txt`，以下POSIX清单会将其内容复制到 `output.txt`，
-并检查shell的 `PATH` 是否非空：
+在已有`input.txt`的情况下，下面这个POSIX清单会把它的内容复制到`output.txt`，
+并检查shell的`PATH`非空：
 
 ```yaml
 netsuke_version: '1.0.0'
@@ -230,75 +202,21 @@ targets:
 defaults: [output.txt]
 ```
 
-**Netsuke会为哪些内容加引号。** 只有Netsuke自己的路径替换会自动进行
-shell加引号。POSIX和Bash使用 `shell-quote` 及基于上下文的编码；
-PowerShell仅在不带引号的位置将路径编码为单引号字面量。这种编码在已有的
-PowerShell字符串内部并不安全。若已有
-`input file.txt`，以下POSIX示例会将输入路径作为一个参数传递，并生成
-`output.txt`：
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input file.txt
-    command: 'cat {{ ins }} > {{ outs }}'
-defaults: [output.txt]
-```
-
-**反引号与命令替换。** POSIX和Bash中，Netsuke会拒绝位于反引号命令
-替换中的标记；所有shell路径中也会拒绝位于 `$( … )` 中的标记，两条
-规则均适用于两种配方。PowerShell使用反引号作为转义符；两种配方中，
-反引号后紧跟的标记和 `$( … )` 中的标记都会被拒绝。这一标记边界是明确
-保证的不变量。
-
-此外，POSIX和Bash的 `command:` 配方目前会拒绝替换后反引号总数为奇数
-的命令。这项保守计数也包括单引号内的反引号；它不是shell解析器。 `script:`
-配方和PowerShell不执行此计数。未来版本可能在不造成破坏性
-变更的情况下接受更多内容。作者写入且反引号成对的命令替换仍可使用。
-
-以下POSIX清单会在Ninja运行前被拒绝，因为其中的标记位于反引号命令替换内部。 运行
-`netsuke --locale en-GB generate` 可查看原因：默认的人类可读输出会指出
-`Invalid command interpolation:`，其后是
-`recipe marker inside a protected shell region`。诊断不会重复命令内容，
-因为渲染后的命令可能已包含从环境解析出的值。
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input.txt
-    command: 'echo `cat {{ ins }}` > {{ outs }}'
-defaults: [output.txt]
-```
-
-**`shlex` 检查。** POSIX和Bash的 `command:` 配方在替换后必须通过 `shlex::split`
-，否则会在转换为中间表示时收到相同的本地化诊断。`script:`
-配方和PowerShell跳过此检查。Netsuke不会执行返回的令牌。`shlex` 不会
-进行展开，并将反引号视为普通字符：通过检查并不意味着命令安全。不要
-将它用作注入检查。
-
-拒绝行为属于可观察契约的一部分，但确切的可接受输入集合不属于稳定性
-承诺：它取决于构建Netsuke时解析到的 `shlex` 版本。未来版本接受以前拒绝
-的文本不属于破坏性变更；拒绝以前接受的文本则是缺陷，应记录在变更日志
-中，而不是作为策略变更处理。
-
-**稳定性与延伸阅读。** Netsuke尚未达到1.0；接口仍可能变化。上述有限
-保证并不意味着任意配方都是安全的。shell路径的具体机制见
-[用户指南中的安全边界](docs/users-guide.md#review-the-safety-boundary)，
-相关决策见[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md)。
+各shell的完整规则，以及Netsuke加引号和拒绝的实例，见
+[用户指南的安全边界](docs/users-guide.md#review-the-safety-boundary)；
+相关决策记录在[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md)中。
+Netsuke尚未到1.0，接口仍可能变化。
 
 ______________________________________________________________________
 
 ## 发布与开发状态
 
-v0.1.0-beta4版本是面向早期采用者的实用预览版，并不代表Netsuke已经完成，也不代表每个接口都已稳定；编译器管线和普通本地构建工作流已相当完善，但命令行界面、配置词汇和高级配方模型仍处于预稳定阶段。
+Netsuke
+v0.1.0是首个正式版本，可用于日常的本地构建。这并不代表Netsuke已经完成，也不代表每个接口都已稳定：编译器管线和普通本地构建工作流已相当完善，但命令行界面、配置词汇和高级配方模型仍处于预稳定阶段。
 
 在自动化流程中锁定Netsuke的版本号，并预期在1.0版本发布之前，部分命令名称、标志、诊断模式和清单细节可能发生变化。
 
-以下限制适用于beta4版本。
-
-已知限制包括：
+v0.1.0的已知限制：
 
 - 配方仍然是shell字符串：Unix脚本使用`/bin/sh -e`
   ，Windows传统配方默认使用Windows
@@ -308,12 +226,9 @@ v0.1.0-beta4版本是面向早期采用者的实用预览版，并不代表Netsu
   ，但其模式在1.0版本之前仍可能变化；
 - 无障碍功能仍需通过辅助技术进行验证。
 
-beta3版本通过引入Ninja感知的转义，修复了beta2中shell美元符号（`$`
-）的限制，因此可以正常编写普通的shell表达式；使用字面shell美元符号表达式的beta2清单需要迁移，参见
-[用户指南中的安全边界](docs/users-guide.md#review-the-safety-boundary)。
-beta4对`script:`配方中的`$in`和`$out`采用同样的处理
-，将其视为shell变量；依赖它们进行路径替换的beta3清单必须改用
-`{{ ins }}`和`{{ outs }}`，参见 [迁移指南](docs/v0-1-0-migration-guide.md)。
+正在从v0.1.0的某个beta版本升级？
+[迁移指南](docs/v0-1-0-migration-guide.md)按所用的beta版本列出了需要修改的内容。大多数清单会遇到的变化是：
+`$in`和`$out`现在在所有配方中都是普通的shell变量；Netsuke的路径替换请使用`{{ ins }}`和`{{ outs }}`。
 
 详见[安全与命令插值](#安全与命令插值)以及
 [用户指南中的安全边界](docs/users-guide.md#review-the-safety-boundary)。
@@ -322,7 +237,7 @@ ______________________________________________________________________
 
 ## 未来规划
 
-首个正式版本发布之后的工作将围绕三个优先事项展开：
+v0.1.0之后的工作将围绕三个优先事项展开：
 
 1. **稳定命令行契约**：加固规范的命令与标志名称、非交互式安全保障、稳定的退出状态、有边界的输出，以及带版本号的
    `--json`文档。
@@ -338,6 +253,8 @@ ______________________________________________________________________
 
 - [快速入门指南](docs/quickstart.md)：五分钟内构建出成果。
 - [用户指南](docs/users-guide.md)：清单与命令参考。
+- [模板标准库指南](docs/stdlib-yaml-and-jinja-guide.md)：每个Jinja辅助函数及其示例。
+- [迁移指南](docs/v0-1-0-migration-guide.md)：从v0.1.0的beta版本升级。
 - [设计文档](docs/netsuke-design.md)：架构与设计理念。
 - [开发者指南](docs/developers-guide.md)：开发工作流与质量门禁。
 - [路线图](docs/roadmap.md)：已完成的基础工作与计划中的工作。

@@ -16,10 +16,9 @@ use anyhow::{Context, Result, ensure};
 use documentation_examples::{DocumentedExample, documented_example};
 use windows_installation_docs::{Document, RequiredProse, USERS_GUIDE};
 
-/// Fragments every documented Windows PATH setup shares.
+/// Fragments the documented Windows PATH setup must carry.
 ///
-/// The two scripts differ only in which program files directory they resolve,
-/// so the persistence contract is stated once: stop when the payload is
+/// The persistence contract is: stop when the payload is
 /// missing, open the user environment key for writing, read the raw value and
 /// its type, write the value back with that type, and release the handle. The
 /// provider key returned by `Get-Item` is read-only, so appending through it
@@ -38,7 +37,7 @@ const PATH_PERSISTENCE_FRAGMENTS: [&str; 7] = [
 #[test]
 fn windows_setup_examples_match_the_documented_install_locations() -> Result<()> {
     assert_native_windows_path_example()?;
-    assert_legacy_windows_path_example()?;
+    assert_upgrade_note_retires_the_legacy_path_entry()?;
     assert_windows_help_examples()
 }
 
@@ -75,45 +74,22 @@ fn assert_native_windows_path_example() -> Result<()> {
     assert_path_setup_checks_before_persisting(&example)
 }
 
-/// Assert the beta4 PATH setup that resolves the 32-bit program files directory.
-fn assert_legacy_windows_path_example() -> Result<()> {
-    // The linked beta4 MSI installs to the 32-bit directory, so the guide needs
-    // a second example: the native script would refuse a correct beta4 install.
-    let example = documented_example("guide-windows-path-beta4")?;
-    let beta4_path = Document::new(example.body.clone());
-    beta4_path.ensure_all(&[
-        RequiredProse {
-            expectation: "the beta4 PATH setup should persist the directory in the user PATH",
-            fragments: &PATH_PERSISTENCE_FRAGMENTS,
-        },
-        RequiredProse {
-            expectation: "the beta4 PATH setup should resolve the 32-bit MSI directory",
-            fragments: &[
-                "ProgramFiles(x86)",
-                "GetFolderPath('ProgramFilesX86')",
-                "$netsukeDirectory = Join-Path $legacyProgramFiles 'netsuke'",
-                "$netsukeExecutable = Join-Path $netsukeDirectory 'netsuke.exe'",
-                "Get-Command netsuke -CommandType Application",
-                "$resolved.Source -ne $netsukeExecutable",
-            ],
-        },
-    ])?;
-    ensure!(
-        !beta4_path.contains("ProgramW6432"),
-        "the beta4 PATH setup must not resolve the native directory"
-    );
-    assert_path_setup_checks_before_persisting(&example)?;
+/// Assert the setup section tells a beta4 upgrader to retire the old entry.
+fn assert_upgrade_note_retires_the_legacy_path_entry() -> Result<()> {
+    // The v0.1.0 MSI moves the payload and never edits `PATH`, and the guide
+    // carries only the native script. A reader upgrading from beta4 therefore
+    // depends on this note: without it their `PATH` keeps naming a directory
+    // the installer has emptied.
     let setup =
         Document::read(Path::new(USERS_GUIDE))?.collapsed_section("### Complete Windows setup")?;
     setup.ensure_all(&[RequiredProse {
-        expectation: "the users' guide should distinguish beta4 PATH setup from beta5 and later",
+        expectation: "the users' guide should tell a beta4 upgrader to retire the old PATH entry",
         fragments: &[
-            "The v0.1.0-beta4 MSI",
-            "32-bit program files directory",
-            "The beta5 and later MSIs",
+            "#### Upgrade from an earlier MSI",
+            "the v0.1.0-beta4 MSI placed its payload in the 32-bit program files directory",
+            "remove the old `C:\\Program Files (x86)\\netsuke` entry from `PATH` by hand",
             "`C:\\Program Files\\netsuke`",
             "disappears only when nothing else remains",
-            "Remove the beta4 `PATH` entry by hand",
         ],
     }])
 }
@@ -174,31 +150,40 @@ fn assert_windows_help_examples() -> Result<()> {
     );
     let windows_help_install =
         Document::new(documented_example("guide-windows-help-install")?.body);
-    // One release selection drives both the release tag and the installed
-    // module directory, so a beta5 reader cannot download beta4 help into a
-    // directory named after a different version. The default tracks the crate
-    // version, which is the release this guide documents.
-    let expected_release_selection = format!("$releaseVersion = '{}'", env!("CARGO_PKG_VERSION"));
     windows_help_install.ensure_all(&[RequiredProse {
-        expectation: "Windows help setup should import the downloaded sidecars",
+        expectation: "Windows help setup should import the MSI module",
         fragments: &[
-            "Import-Module",
-            "tags/v$releaseVersion",
-            "$moduleDirectory = Join-Path $moduleRoot \"Netsuke\\$releaseVersion\"",
-            "Import-Module (Join-Path $moduleDirectory 'Netsuke.psd1')",
-            "*windows-$architecture*",
+            "$programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }",
+            "$env:ORTHOHELP_BIN_DIR = Join-Path $programFiles 'netsuke'",
+            r"Import-Module (Join-Path $env:ORTHOHELP_BIN_DIR 'Netsuke\Netsuke.psd1')",
         ],
     }])?;
-    ensure!(
-        windows_help_install.contains(&expected_release_selection),
-        "Windows help setup should default to the crate version: {expected_release_selection}"
-    );
-    ensure!(
-        !windows_help_install.contains("/tags/v0.1.0-beta4"),
-        "Windows help setup must derive the release tag from its release selection"
-    );
     Document::read(Path::new(".github/release-staging.toml"))?.ensure_all(&[RequiredProse {
         expectation: "Windows release should stage the help consumed by Get-Help",
         fragments: &["Netsuke-help.xml", "about_Netsuke.help.txt"],
-    }])
+    }])?;
+    assert_migration_help_example_matches_the_users_guide()
+}
+
+/// Verify the migration guide's help import matches the users' guide verbatim.
+///
+/// The migration guide teaches the same MSI import the users' guide documents.
+/// Comparing the two published bodies means a drift in either the example or
+/// the guide it mirrors fails, rather than the migration copy going stale
+/// unnoticed because the guide is loaded only for its marked fences.
+fn assert_migration_help_example_matches_the_users_guide() -> Result<()> {
+    let migration = documented_example("migration-windows-help-install")?;
+    let users_guide = documented_example("guide-windows-help-install")?;
+    ensure!(
+        migration.body == users_guide.body,
+        "the migration guide's help import drifted from the users' guide:\n\
+         migration: {:?}\nusers' guide: {:?}",
+        migration.body,
+        users_guide.body,
+    );
+    ensure!(
+        migration.language == users_guide.language,
+        "the migration example must use the same fence language as the guide it mirrors",
+    );
+    Ok(())
 }

@@ -9,7 +9,7 @@
 //! [`GraphRule::check_reporting`]: crate::lint::rule::GraphRule::check_reporting
 //! [`RuleReport`]: crate::lint::rule::RuleReport
 
-use crate::lint::rule::{RuleReport, ScanOutcome};
+use crate::lint::rule::{ClassificationOutcome, RuleReport, ScanOutcome};
 
 /// Counter for recipe analyses stopped by the cumulative budget.
 pub const INCOMPLETE_SCAN_COUNTER: &str = "netsuke_lint_recipe_scan_incomplete_total";
@@ -19,6 +19,8 @@ pub const SCAN_BUDGET_RULE: &str = "undeclared_target_input";
 pub const SCAN_BUDGET_OUTCOME: &str = "budget_exhausted";
 /// Stable operation name for the scan-budget refusal event.
 const SCAN_BUDGET_OPERATION: &str = "undeclared_target_input.scan_budget";
+/// Stable operation name for the classification-budget refusal event.
+const CLASSIFICATION_OPERATION: &str = "directory_rule_classification";
 
 /// Emit the telemetry for one rule report, if the rule produced one.
 ///
@@ -26,8 +28,12 @@ const SCAN_BUDGET_OPERATION: &str = "undeclared_target_input.scan_budget";
 /// number of targets visited, and closed label vocabularies; no recipe text or
 /// path leaves the process.
 pub fn emit(report: Option<RuleReport>) {
-    if let Some(RuleReport::ScanIncomplete(outcome)) = report {
-        scan_incomplete(outcome);
+    match report {
+        Some(RuleReport::ScanIncomplete(outcome)) => scan_incomplete(outcome),
+        Some(RuleReport::ClassificationIncomplete(outcome)) => {
+            classification_incomplete(outcome);
+        }
+        None => {}
     }
 }
 
@@ -46,6 +52,21 @@ fn scan_incomplete(outcome: ScanOutcome) {
         "outcome" => SCAN_BUDGET_OUTCOME
     )
     .increment(1);
+}
+
+/// Emit the classification-budget warning for `outcome`.
+///
+/// The event carries bounded counts and the fixed stage label; no rule names,
+/// manifest text, or command strings leave the process.
+fn classification_incomplete(outcome: ClassificationOutcome) {
+    tracing::warn!(
+        operation = CLASSIFICATION_OPERATION,
+        budget = outcome.budget,
+        rules = outcome.rules,
+        classified = outcome.classified,
+        stage = outcome.stage,
+        "directory-rule classification exhausted its work budget"
+    );
 }
 
 #[cfg(test)]

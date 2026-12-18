@@ -60,11 +60,12 @@ NEXTEST_JOBS = (
     (CI_DEFAULT_FEATURES_WORKFLOW_PATH, "default-features"),
 )
 
-#: The jobs that run the Markdown formatter check and therefore install
-#: mdtablefix. A subset of `SETUP_RUST_JOBS`: on Windows only the lint job
-#: runs `check-fmt`, so only it needs the formatter.
+#: The jobs that need mdtablefix: `check-fmt` runs it, and the hosted
+#: `non-rust-gates` job runs script tests that skip their guide round-trip
+#: cases without it. On Windows only the lint job runs `check-fmt`.
 MDTABLEFIX_JOBS = (
     (CI_WORKFLOW_PATH, "build-test"),
+    (CI_WORKFLOW_PATH, "non-rust-gates"),
     (CI_WINDOWS_WORKFLOW_PATH, "lint-windows"),
 )
 

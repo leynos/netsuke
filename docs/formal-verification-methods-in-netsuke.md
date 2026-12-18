@@ -51,7 +51,7 @@ The 24 harnesses live in four verification modules:
 `cfg(kani)` support code those harnesses use, not a harness location.
 
 The Makefile pins `rust-prover-tools` to
-[`592558f7183b554fc749696246984c5d7300d029`][upstream]. Kani and Verus
+[`b7e3c3e1b42f74b0b4742367f2972f813f66d69c`][upstream]. Kani and Verus
 installation and Verus proof execution delegate to that pinned CLI through
 `uv tool run`. Kani version checking does not: `make kani-check` is a local
 read-only query that reads `tools/kani/VERSION` and asks the installed
@@ -63,15 +63,16 @@ changing the global PATH order used to select the pinned `mold`. The repository
 no longer carries a Kani downloader. `make install-kani` uses the verified
 prebuilt release on Linux x86_64 and keeps the Cargo compile fallback for other
 local hosts. CI passes explicit paths for the Kani front-end and verified
-archives. Three Verus kernels are committed: `verus/canonical_value/main.rs`,
-`verus/configured_shells/main.rs`, and `verus/resource_bounds/main.rs`.
-`make verus` defaults to the first, so a maintainer proof run covers one kernel
-unless `VERUS_FLAGS` selects more; callers repeat `--proof-file` through that
-variable to run an ordered batch. The runner stops at the first failed proof
-and returns the verifier's status. `proofs.yml` runs the canonical-value,
-configured-shells, and resource-bounds proofs as three separate steps, so the
-latter two are selected with `VERUS_FLAGS` rather than left to the default. The
-developers' guide documents the commands and their local usage.
+archives. Four Verus kernels are committed: `verus/canonical_value/main.rs`,
+`verus/configured_shells/main.rs`, `verus/resource_bounds/main.rs`, and
+`verus/trusted_shell/main.rs`. `make verus` defaults to the first, so a
+maintainer proof run covers one kernel unless `VERUS_FLAGS` selects more;
+callers repeat `--proof-file` through that variable to run an ordered batch.
+The runner stops at the first failed proof and returns the verifier's status.
+`proofs.yml` runs the canonical-value, configured-shells, resource-bounds, and
+trusted-shell proofs as four separate steps, so the latter three are selected
+with `VERUS_FLAGS` rather than left to the default. The developers' guide
+documents the commands and their local usage.
 
 The composite [Kani cache action](../.github/actions/kani-cache/action.yml) owns
 `.kani-cargo`, `.kani-home`, and `.kani-rustup` under a key that includes the
@@ -192,8 +193,8 @@ CI through `make verus` (`proofs.yml`, one step per proof), and keeps Verus
 files outside ordinary Cargo.
 
 Verus is not the correct first tool for the manifest or command-interpolation
-layers. Three kernels are accepted, and all three are narrow normalization or
-algorithm models rather than production subsystems.
+layers. Five kernels are accepted, and all five are narrow normalization,
+algorithm, or resolution models rather than production subsystems.
 
 The first is a cycle canonicalization model related to `src/ir/cycle/mod.rs`.
 That model is appropriate because `canonicalize_cycle` exposes a clear
@@ -246,8 +247,22 @@ are outside it; seven Kani harnesses in
 instead, and each has a committed mutation patch under
 `docs/verification/mutations/`.
 
+The fifth is the trusted-shell admission and search model, proved in
+`verus/trusted_shell/main.rs` across seven files under one crate root. It
+establishes the admission partition (a component is kept exactly when it is
+nonempty, Unicode, NUL-free, free of quotes and the device namespace, and
+absolute for the host family), the order and unicity of the kept directories,
+the walk's exactness (a hit, a fault, or exhaustion, and nothing else), the
+trace order and coverage, and the closed, confined, and reporting lemmas that
+relate the search to the admitted directories. Non-vacuity witnesses pin a hit,
+a fault, and exhaustion. The kernel models the production traversal over an
+abstract path and probe; the filesystem adapter, the `PATH` and `PATHEXT`
+parsers, and the diagnostic conversion are outside it, and the deterministic
+property and enumeration suites in `src/trusted_shell/tests/` carry runtime
+correspondence.
+
 Production `HashMap` structures, MiniJinja values, filesystem helpers, and
-subprocess orchestration remain outside all four proof boundaries. The second
+subprocess orchestration remain outside all five proof boundaries. The second
 kernel's keys are an abstract sort standing in for the runtime's byte strings,
 so the template-to-key conversion, the runtime's own membership structure, and
 the production adapter are each outside what it proves, and the kernel carries
@@ -311,10 +326,10 @@ stands; parts of it were never adopted. The `tools/` entries are real, and
 `tools/verus/VERSION` and `tools/verus/SHA256SUMS` are the pins that
 `make install-verus` and `make verus` read. The `verus/` filenames and the three
 `src/` harness modules are illustrative: the repository instead colocated its
-Kani harnesses beside the helpers they exercise, and its three Verus kernels are
-`verus/canonical_value/main.rs`, `verus/configured_shells/main.rs`, and
-`verus/resource_bounds/main.rs`. The `## Current repository state` section
-above records the actual layout.
+Kani harnesses beside the helpers they exercise, and its four Verus kernels are
+`verus/canonical_value/main.rs`, `verus/configured_shells/main.rs`,
+`verus/resource_bounds/main.rs`, and `verus/trusted_shell/main.rs`. The
+`## Current repository state` section above records the actual layout.
 
 Kani and Verus installation and execution should be delegated to the
 `rust-prover-tools` CLI rather than repository-local shell scripts. Netsuke
@@ -456,11 +471,14 @@ that fails the current `shlex` guard — run only on `command:` text; scripts ma
 legitimately contain heredocs and other syntax `shlex` cannot model.[^8]
 PowerShell treats a backtick as an escape.
 
-**Settled.** Roadmap item 4.4.1 documents this contract for users in the
+**Settled.** Roadmap item 4.4.1 documents this contract for users. The
 [README](../README.md#security-and-command-interpolation) and all six
-translated editions under *Security and command interpolation*. The decisions
-are recorded in [ADR-0027](adrs/adr-0027-command-placeholder-contract.md). The
-three questions this section raised are now answered:
+translated editions summarize it under *Security and command interpolation*,
+and the users' guide gives it in full under
+[Review the safety boundary](users-guide.md#review-the-safety-boundary). The
+decisions are recorded in
+[ADR-0027](adrs/adr-0027-command-placeholder-contract.md). The three questions
+this section raised are now answered:
 
 - The supported placeholder set is `{{ ins }}` and `{{ outs }}`, and nothing
   else, identically in both recipe kinds. Every dollar-prefixed form is a shell
@@ -495,12 +513,12 @@ document this contract.
 
 ### Determinism contract
 
-The README's [What works today](../README.md#what-works-today) section
-publishes the determinism guarantee, and the generator already sorts its output
-to support deterministic emission.[^4][^6] The formal-verification work has
-since strengthened that contract by deciding which statements are public
-guarantees and which are implementation details, and by stating the parameter
-tuple each is a function of. The result is
+The README's [Features](../README.md#features) section publishes the
+determinism guarantee, and the generator already sorts its output to support
+deterministic emission.[^4][^6] The formal-verification work has since
+strengthened that contract by deciding which statements are public guarantees
+and which are implementation details, and by stating the parameter tuple each
+is a function of. The result is
 [ADR-030](adrs/adr-0030-ninja-emission-determinism-contract.md), which the
 README now cites in place of a bare reproducibility claim. The earlier form of
 this paragraph cited "README line 17" and a phrase, "a reproducible, fully

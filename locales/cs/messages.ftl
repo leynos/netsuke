@@ -416,6 +416,7 @@ stdlib.path.contents.file_too_large = Soubor „{ $path }“ překročil limit �
 stdlib.path.contents.not_regular_file = Soubor „{ $path }“ není běžný soubor.
 stdlib.path.contents.outside_workspace = Soubor „{ $path }“ je mimo pracovní prostor; filtry pro čtení souborů čtou pouze v rámci nakonfigurovaného kořene pracovního prostoru.
 stdlib.path.contents.unsupported_encoding = Nepodporované kódování „{ $encoding }“.
+stdlib.path.contents.utf8_decoder_stalled = Nepodařilo se dekódovat „{ $path }“ jako UTF-8: dekodér se zasekl.
 stdlib.path.hash.unsupported_algorithm = Nepodporovaný hashovací algoritmus „{ $algorithm }“.
 stdlib.path.hash.unsupported_algorithm_legacy = Nepodporovaný hashovací algoritmus „{ $algorithm }“ (zapněte funkci „{ $feature }“).
 
@@ -567,3 +568,37 @@ status.tool.check = Kontrola
 config.discovery.dangling_link = cíl symbolického odkazu chybí.
 config.discovery.present_without_layer = záznam existuje, ale neposkytl žádnou konfigurační vrstvu.
 config.discovery.inspection_failed = záznam nebylo možné prozkoumat.
+
+# Rozlišení důvěryhodného shellu. Tokeny selektorů jsou malými písmeny psané diagnostické identifikátory; okolní próza se překládá a zástupné symboly obsahují fragmenty vykreslené programem, jejichž vnitřní slova zůstávají identifikátory.
+shell_selection.unknown = Shell „{ $name }“ není ani vestavěný shell, ani shell deklarovaný operátorem.
+shell_selection.unsupported = Vestavěný shell „{ $name }“ není na tomto hostiteli podporován.
+shell_selection.unavailable = { $cause ->
+    [search_path_unset] Důvěryhodná proměnná PATH není nastavena, takže shell „{ $name }“ nelze určit.
+    [no_admissible] Žádná položka PATH není přípustný absolutní adresář, takže shell „{ $name }“ nelze určit. Přeskočené položky PATH: { $skipped }.
+    [not_on_search_path] Spustitelný soubor „{ $executable }“ pro shell „{ $name }“ není v žádném přípustném adresáři PATH. Přeskočené položky PATH: { $skipped }. První nepoužitelná položka: { $first_unusable }.
+    [system_location_directory] Důvěryhodné umístění Windows PowerShell pro shell „{ $name }“ není na tomto hostiteli dostupné.
+    [system_location_missing] Důvěryhodný spustitelný soubor Windows PowerShell pro shell „{ $name }“ chybí v { $expected }.
+    [system_location_not_regular] Důvěryhodná cesta Windows PowerShell pro shell „{ $name }“ není běžný soubor: { $expected }.
+    [system_location_inspection] Důvěryhodnou cestu Windows PowerShell pro shell „{ $name }“ se nepodařilo zkontrolovat.
+    [missing] Spustitelný soubor „{ $executable }“ pro shell „{ $name }“ neexistuje.
+    [unusable] Spustitelný soubor „{ $executable }“ pro shell „{ $name }“ nelze spustit: { $reason }.
+    [unsafe_name] Spustitelný soubor „{ $executable }“ pro shell „{ $name }“ není bezpečný název souboru Windows. Přeskočené položky PATH: { $skipped }.
+   *[inspection] Kontrola spustitelného souboru pro shell „{ $name }“ selhala. Přeskočené položky PATH: { $skipped }.
+}
+shell_selection.misconfigured = { $fault ->
+    [reserved] Definice shellu na { $key } pojmenovává „{ $name }“, což je vestavěný shell.
+    [duplicate] Definice shellu na { $key } pojmenovává „{ $name }“, který již deklaruje dřívější definice.
+   *[spelling] Definice shellu na { $key } pojmenovává „{ $name }“, ale její spustitelný soubor není na tomto hostiteli platný zápis.
+}
+shell_selection.environment.value = { $fault ->
+    [not_unicode] Hodnota { $variable } není platné Unicode.
+    [nul] Hodnota { $variable } obsahuje znak NUL.
+   *[empty] Hodnota { $variable } je prázdná.
+}
+shell_selection.environment.entry = { $fault ->
+    [blank] Položka { $index } z { $variable } je po odstranění mezer a tabulátorů prázdná.
+   *[malformed] Položka { $index } z { $variable } není platná přípona.
+}
+shell_selection.help.registry = Vyberte vestavěný shell podporovaný na tomto hostiteli ({ $builtins }), nebo jej deklarujte pomocí konfiguračního klíče [[shells]].
+shell_selection.help.install = Nainstalujte program, který shell pojmenovává, nebo v definici uveďte absolutní spustitelný soubor pomocí konfiguračního klíče [[shells]].
+shell_selection.help.environment = Vypište položky { $variable }, číslované od nuly, pomocí: { $command }
