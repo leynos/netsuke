@@ -258,7 +258,7 @@ def test_build_job_lints_markdown_through_the_upstream_action() -> None:
     the annotated tag object of the same release fails here. Nothing else
     catches that: both objects are forty hex characters.
     """
-    steps = job_steps(load_workflow(), "build-test")
+    steps = job_steps(load_workflow(), "non-rust-gates")
     lint_steps = [
         step
         for step in steps
@@ -266,7 +266,7 @@ def test_build_job_lints_markdown_through_the_upstream_action() -> None:
     ]
 
     assert len(lint_steps) == 1, (
-        f"build-test must lint Markdown through {MARKDOWNLINT_ACTION} exactly once"
+        f"non-rust-gates must lint Markdown through {MARKDOWNLINT_ACTION} exactly once"
     )
     uses = str(lint_steps[0]["uses"])
     ref = uses.removeprefix(MARKDOWNLINT_ACTION)

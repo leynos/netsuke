@@ -152,7 +152,7 @@ def test_ci_runs_the_publication_target() -> None:
     job, so no order between the two is meaningful; what matters is that the
     lane invokes the target and not an inlined copy of it.
     """
-    steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "build-test")
+    steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "non-rust-gates")
     step = named_step(steps, CI_STEP_NAME)
     assert step.get("run") == f"make {TARGET}", (
         f"CI must invoke the dedicated target with `make {TARGET}`, "

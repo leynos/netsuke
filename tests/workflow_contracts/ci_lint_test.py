@@ -157,12 +157,27 @@ def test_test_shell_step_runs_the_staging_script_through_uv() -> None:
     )
 
 
-def test_workflow_runs_make_lint() -> None:
-    """CI runs the lint gate through the trusted Makefile binary."""
-    runs = step_runs(job_steps(load_workflow(), "build-test"))
-    expected = '/usr/bin/make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint'
-    assert expected in runs, (
-        f"the build-test job must run `{expected}`, got run steps: {runs!r}"
+def test_the_two_lint_jobs_together_run_everything_make_lint_runs() -> None:
+    """Splitting `make lint` across jobs must not drop a prerequisite.
+
+    The Rust half runs in `build-test` and the Python and GitHub Actions half
+    in `non-rust-gates`; between them they must name every prerequisite of the
+    Makefile's `lint` target, so a target added to `lint` cannot be skipped.
+    """
+    makefile = MAKEFILE_PATH.read_text(encoding="utf-8")
+    match = re.search(r"^lint:\s*([^#\n]+?)\s*(?:##.*)?$", makefile, re.MULTILINE)
+    assert match is not None, "the Makefile must define a `lint` target"
+    required = set(match.group(1).split())
+    runs = [
+        str(run)
+        for job in ("build-test", "non-rust-gates")
+        for run in step_runs(job_steps(load_workflow(), job))
+        if run
+    ]
+    run_text = " ".join(runs)
+    named = {word for word in run_text.split() if word in required}
+    assert named == required, (
+        f"`make lint` runs {sorted(required)}; the CI jobs run only {sorted(named)}"
     )
 
 

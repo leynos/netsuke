@@ -192,38 +192,8 @@ jobs:
         # The gate cache owns `~/.local/bin`, so a warm run finds it present.
         with:
           version: ${{ env.MDTABLEFIX_VERSION }}
-      - name: Install yamllint
-        run: |
-          uv tool install "yamllint==${YAMLLINT_VERSION}"
-          echo "${UV_TOOL_BIN_DIR}" >> "$GITHUB_PATH"
-      - name: Download actionlint
-        id: get_actionlint
-        # The gate cache owns `actionlint`; the script reuses it only at the
-        # pinned version, so a bump cannot reuse a stale executable, and
-        # otherwise installs the checksum-verified release archive.
-        env:
-          INPUT_ACTIONLINT_VERSION: '1.7.12'
-          INPUT_ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-        run: uv run --script scripts/ci/install_actionlint.py
-      - name: Install Nixie
-        uses: >-
-          leynos/shared-actions/.github/actions/install-nixie@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
-        with:
-          python-version: '3.14'
-      - name: CI helper script tests
-        run: make test-ci-scripts
       - name: Format
         run: make check-fmt
-      - name: Lint Markdown
-        # The upstream action rather than an installation of our own: its
-        # release carries the linter's whole dependency graph, so nothing is
-        # resolved from the registry at run time, and Dependabot manages the
-        # pin alongside the other actions. It reads .markdownlint-cli2.jsonc
-        # from the workspace, so the rules and ignores match `make
-        # markdownlint`. Spelling stays in `make spelling` below.
-        uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff  # v24.2.0
-        with:
-          globs: '**/*.md'
       - name: Install Whitaker
         uses: >-
           leynos/shared-actions/.github/actions/install-whitaker@0eabb6bc07148981de5da395e30cd78d83f5c7c2
@@ -233,31 +203,23 @@ jobs:
           # action must not create a second owner for the same paths.
           cache-provider: external
       - name: Lint
-        run: /usr/bin/make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint
+        # `make lint` is these two targets plus `lint-python` and
+        # `github-actions-lint`, which the `non-rust-gates` job runs.
+        run: make lint-clippy lint-whitaker
       - name: Typecheck
         run: make typecheck
       - name: Doc coverage
         # Gated on the 80% threshold in AGENTS.md; after `make lint`.
         run: make doc-coverage
-      - name: Spelling
-        run: make spelling
-      - name: Validate Mermaid diagrams
-        run: make nixie
-      - name: Linux package metadata tests
-        run: make test-linux-package-metadata
       - name: Package verification
         # `cargo publish --dry-run` compiles the extracted package with the
         # shipped default features. It left the test suite because that cold
         # compile cannot be bounded by a per-test allowance (ADR-0059); what
         # Cargo packages does not vary by platform, so this lane alone runs it.
         run: make test-package-verify
-      - name: Release publication tests
-        run: make test-release-publication
       - name: Fetch dependencies
         # Tests start their own cargo offline; fetch once so none resolves cold.
         run: cargo fetch --locked
-      - name: Downstream canary tooling tests
-        run: make test-downstream-canary
       - name: Test and Measure Coverage
         # The only test execution on this lane: measuring and testing in one
         # instrumented run costs one compile instead of two, so the flags must
@@ -344,6 +306,78 @@ jobs:
           registry-hit: ${{ steps.caches.outputs['registry-hit'] }}
           tools-hit: ${{ steps.caches.outputs['tools-hit'] }}
           whitaker-hit: ${{ steps.caches.outputs['whitaker-hit'] }}
+
+  non-rust-gates:
+    # The gates here read the repository and never compile Rust, so they run
+    # beside `build-test` on a GitHub-hosted runner rather than inside the
+    # Ubicloud build job. The job writes no cache. Required, like
+    # `python-contracts`.
+    name: Non-Rust gates
+    runs-on: ubuntu-24.04
+    # The nightly schedule exists for the Kani proofs alone.
+    if: github.event_name != 'schedule'
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      YAMLLINT_VERSION: '1.38.0'
+      UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
+      UV_TOOL_DIR: ${{ github.workspace }}/.uv-tools
+      UV_TOOL_BIN_DIR: ${{ github.workspace }}/.uv-bin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup uv
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          python-version: ${{ env.PYTHON_BASELINE }}
+          enable-cache: 'false'
+      - name: Install yamllint
+        run: |
+          uv tool install "yamllint==${YAMLLINT_VERSION}"
+          echo "${UV_TOOL_BIN_DIR}" >> "$GITHUB_PATH"
+      - name: Download actionlint
+        id: get_actionlint
+        # The gate cache owns `actionlint`; the script reuses it only at the
+        # pinned version, so a bump cannot reuse a stale executable, and
+        # otherwise installs the checksum-verified release archive.
+        env:
+          INPUT_ACTIONLINT_VERSION: '1.7.12'
+          INPUT_ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: uv run --script scripts/ci/install_actionlint.py
+      - name: Install Nixie
+        uses: >-
+          leynos/shared-actions/.github/actions/install-nixie@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        with:
+          python-version: '3.14'
+      - name: CI helper script tests
+        run: make test-ci-scripts
+      - name: Lint Markdown
+        # The upstream action rather than an installation of our own: its
+        # release carries the linter's whole dependency graph, so nothing is
+        # resolved from the registry at run time, and Dependabot manages the
+        # pin alongside the other actions. It reads .markdownlint-cli2.jsonc
+        # from the workspace, so the rules and ignores match `make
+        # markdownlint`. Spelling stays in `make spelling` below.
+        uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff  # v24.2.0
+        with:
+          globs: '**/*.md'
+      - name: Python and GitHub Actions lint
+        # The other half of `make lint`; `build-test` runs `lint-clippy` and
+        # `lint-whitaker`.
+        run: make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint-python github-actions-lint
+      - name: Spelling
+        run: make spelling
+      - name: Validate Mermaid diagrams
+        run: make nixie
+      - name: Linux package metadata tests
+        run: make test-linux-package-metadata
+      - name: Release publication tests
+        run: make test-release-publication
+      - name: Downstream canary tooling tests
+        run: make test-downstream-canary
 
   python-contracts:
     # The workflow contracts are pure Python: they read the repository's files

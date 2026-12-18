@@ -15,7 +15,6 @@ import subprocess
 import typing as typ
 
 import pytest
-import yaml
 from action_references import require_external_action_sha
 from actionlint_installer_contract import (
     ACTIONLINT_INSTALL_COMMAND,
@@ -73,34 +72,10 @@ def _step_position(steps: list[dict[str, object]], name: str) -> int:
     return steps.index(named_step(steps, name))
 
 
-#: The Linux gate's cache steps live in a composite action so `ci.yml` stays
-#: inside the repository's 400-line file limit; the tool directories this
-#: module cares about are declared there.
-GATE_CACHE_ACTION = (
-    REPO_ROOT / ".github" / "actions" / "linux-gate-cache" / "action.yml"
-)
-
-
-def _gate_cache_paths() -> str:
-    """Return every path the Linux gate's cache action claims."""
-    document = yaml.safe_load(GATE_CACHE_ACTION.read_text(encoding="utf-8"))
-    runs = require_mapping(
-        require_mapping(document, "linux-gate-cache").get("runs"), "runs"
-    )
-    steps = runs.get("steps")
-    assert isinstance(steps, list), "the gate cache action must declare steps"
-    return "\n".join(
-        str(require_mapping(step.get("with"), "cache inputs").get("path", ""))
-        for step in steps
-        if "/cache/" in str(step.get("uses", ""))
-    )
-
-
 def _assert_yamllint_ci_contract(steps: list[dict[str, object]]) -> None:
-    """Assert that Linux CI provisions the pinned yamllint installation."""
+    """Assert that the non-Rust gates job provisions the pinned yamllint."""
     setup_uv = named_step(steps, "Setup uv")
     install_yamllint = named_step(steps, "Install yamllint")
-    cached_paths = [line.strip() for line in _gate_cache_paths().splitlines()]
 
     require_external_action_sha(
         setup_uv.get("uses"),
@@ -112,10 +87,6 @@ def _assert_yamllint_ci_contract(steps: list[dict[str, object]]) -> None:
     assert setup_uv_inputs.get("enable-cache") == "false", (
         "setup-uv must not add a second owner beside the gate cache"
     )
-    for uv_path in (".uv-bin", ".uv-cache", ".uv-tools"):
-        assert uv_path in cached_paths, (
-            f"the gate cache must own the uv directory {uv_path}"
-        )
     assert install_yamllint.get("run") == (
         'uv tool install "yamllint==${YAMLLINT_VERSION}"\n'
         'echo "${UV_TOOL_BIN_DIR}" >> "$GITHUB_PATH"\n'
@@ -125,10 +96,8 @@ def _assert_yamllint_ci_contract(steps: list[dict[str, object]]) -> None:
 def _assert_actionlint_ci_contract(steps: list[dict[str, object]]) -> None:
     """Assert that Linux CI provisions actionlint and invokes trusted Make."""
     download_actionlint = named_step(steps, "Download actionlint")
-    lint = named_step(steps, "Lint")
-    cached_paths = [line.strip() for line in _gate_cache_paths().splitlines()]
+    lint = named_step(steps, "Python and GitHub Actions lint")
 
-    assert "actionlint" in cached_paths, "the gate cache must own the actionlint binary"
     assert (
         str(download_actionlint.get("run", "")).strip() == ACTIONLINT_INSTALL_COMMAND
     ), "the actionlint step must run the checked-in installer script and nothing else"
@@ -145,8 +114,8 @@ def _assert_actionlint_ci_contract(steps: list[dict[str, object]]) -> None:
         steps, "Download actionlint"
     ), "uv must be set up before the installer script runs through it"
     assert lint.get("run") == (
-        '/usr/bin/make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint'
-    ), "the Linux CI job must use trusted `/usr/bin/make` with the cached actionlint"
+        'make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint-python github-actions-lint'
+    ), "the non-Rust gates job must run the linters with the installed actionlint"
 
 
 def _assert_workflow_linter_provisioning_order(
@@ -156,10 +125,9 @@ def _assert_workflow_linter_provisioning_order(
     assert all(
         _step_position(steps, earlier) < _step_position(steps, later)
         for earlier, later in [
-            ("Restore gate caches", "Setup uv"),
             ("Setup uv", "Install yamllint"),
             ("Install yamllint", "Download actionlint"),
-            ("Download actionlint", "Lint"),
+            ("Download actionlint", "Python and GitHub Actions lint"),
         ]
     ), "the Linux CI job must provision both linters before the trusted lint step"
 
@@ -248,7 +216,7 @@ def test_yamllint_policy_supports_github_actions_workflows() -> None:
 
 def test_ci_installs_and_invokes_pinned_workflow_linters() -> None:
     """Linux CI provisions the pinned tools before the trusted lint invocation."""
-    steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "build-test")
+    steps = job_steps(load_workflow(CI_WORKFLOW_PATH), "non-rust-gates")
     _assert_yamllint_ci_contract(steps)
     _assert_actionlint_ci_contract(steps)
     _assert_workflow_linter_provisioning_order(steps)
