@@ -352,6 +352,14 @@ jobs:
           leynos/shared-actions/.github/actions/install-nixie@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
         with:
           python-version: '3.14'
+      - name: Install mdtablefix
+        # `scripts/tests/test_ortho_config_guides.py` skips its generation
+        # round-trip tests when the formatter is absent, and runs under
+        # `make test-ci-scripts` below.
+        uses: >-
+          leynos/shared-actions/.github/actions/install-mdtablefix@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        with:
+          version: ${{ env.MDTABLEFIX_VERSION }}
       - name: CI helper script tests
         run: make test-ci-scripts
       - name: Lint Markdown

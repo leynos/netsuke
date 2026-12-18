@@ -174,8 +174,17 @@ def test_the_two_lint_jobs_together_run_everything_make_lint_runs() -> None:
         for run in step_runs(job_steps(load_workflow(), job))
         if run
     ]
-    run_text = " ".join(runs)
-    named = {word for word in run_text.split() if word in required}
+    goals: set[str] = set()
+    for run in runs:
+        for invocation in re.finditer(
+            r"^\s*(?:/usr/bin/)?make\s+(?P<arguments>[^\n;&|]*)", run, re.MULTILINE
+        ):
+            goals.update(
+                word
+                for word in invocation["arguments"].split()
+                if not word.startswith("-") and "=" not in word
+            )
+    named = goals & required
     assert named == required, (
         f"`make lint` runs {sorted(required)}; the CI jobs run only {sorted(named)}"
     )
