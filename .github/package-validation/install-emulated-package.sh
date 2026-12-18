@@ -1,6 +1,7 @@
 #!/bin/sh
-# Install one built package in an emulated container and verify it.
+# Install one built package in a native or emulated container and verify it.
 #
+# Native installs exercise default Fish discovery outside PRoot.
 # The shared validate-linux-packages action skips both its sandbox install and
 # its architecture check whenever the package architecture differs from the
 # runner's. That is exactly the arm64 lane on an x64 release runner, so without
@@ -59,5 +60,5 @@ printf '  architecture: %s\n' "$arch"
 podman run --rm --arch "$arch" \
   --volume "$directory:/packages:ro,z" \
   "$image" \
-  sh -c "$install \"/packages/\$1\" && /usr/local/bin/verify-installed-package \"\$2\"" \
+  sh -c "$install \"/packages/\$1\" && NETSUKE_VERIFY_FISH_DISCOVERY=1 /usr/local/bin/verify-installed-package \"\$2\"" \
   sh "$name" "$bin_name"

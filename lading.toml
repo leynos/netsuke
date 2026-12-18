@@ -1,3 +1,8 @@
+[bump]
+# The fixture crates are unpublished compile-time probes pinned at the
+# `0.0.0` sentinel; they do not track the release version.
+exclude = ["netsuke-build-slice-fixture", "netsuke-public-api-fixture"]
+
 [preflight]
 unit_tests_only = true
 

@@ -5170,13 +5170,14 @@ is explicit: `x86_64-unknown-linux-gnu` selects `amd64` and
 `aarch64-unknown-linux-gnu` selects `arm64`. The job runs the action once per
 format, because nfpm spells a prerelease differently in each: RPM replaces the
 hyphens inside it with underscores while Debian keeps them. The action installs
-the package, checks the expected manual-page path, and runs
+the package, checks the manual page and completion paths, and runs
 `.github/package-validation/verify-installed-package.sh`, which proves the
-binary answers `--version`, that `man -w` resolves a page, and that the package
-metadata declares the `ninja-build` dependency. A missing inspection tool fails
-the gate rather than passing vacuously. The action's own Polythene revision
-predates its local-image probe, so the job passes a repository-owned PEP 723
-wrapper that probes the local Podman store before any registry.
+binary answers `--version`, that `man -w` resolves a page, that Bash, Zsh, and
+Fish load their installed completions, and that the package metadata declares
+the `ninja-build` dependency. A missing inspection tool fails the gate rather
+than passing vacuously. The action's own Polythene revision predates its
+local-image probe, so the job passes a repository-owned PEP 723 wrapper that
+probes the local Podman store before any registry.
 
 Cross-architecture lanes need a second path. The shared action skips its
 sandbox whenever the package architecture differs from the runner's, which is
@@ -5265,8 +5266,12 @@ the minimal UI appropriate for a CLI tool. The package installs under
 add that directory manually if they want global command resolution. The Unix
 manual page remains in the staged artefacts for parity with the other platforms
 but is not bundled into the installer to avoid shipping an inaccessible help
-format. The MSI installs Windows PowerShell help in the `Netsuke` module layout
-so users can inspect it with `Get-Help Netsuke -Full`.
+format. The MSI installs the `Netsuke` module under
+`C:\Program Files\netsuke\Netsuke`. After the
+[documented import](users-guide.md#complete-windows-setup), PowerShell 7
+resolves `Get-Help Netsuke -Full` and `Get-Help about_Netsuke` and offers tab
+completion. The [installation checks](package-install-checks.md) run against
+the producer MSI on each native Windows architecture.
 
 The MSI keeps a stable WiX `UpgradeCode` for the release family while WiX
 generates a fresh `ProductCode` for each package. Since Windows Installer
@@ -5294,12 +5299,12 @@ The beta4 directory is removed only once nothing remains in it, but removing
 the directory does not touch `PATH`: Windows never rewrites `PATH` during an
 install or an upgrade, so a user who upgraded keeps a stale entry for the old
 location until it is removed by hand, and that entry outlives the directory it
-names. The users' guide therefore documents two `PATH` setups: one resolving
-the native directory for beta5 and later, and one resolving the 32-bit
-directory for the linked v0.1.0-beta4 MSI, which still installs there. The
-documentation contracts pin both examples, and the Windows job executes them
-against a temporary install tree so that a script which reads correctly but
-cannot write the user environment fails the build.
+names. The users' guide therefore documents one `PATH` setup, resolving the
+native directory that v0.1.0 and later use, and tells a reader upgrading from
+v0.1.0-beta4 to remove the stale entry by hand. The documentation contracts pin
+the example and that note, and the Windows job executes the example against a
+temporary install tree so that a script which reads correctly but cannot write
+the user environment fails the build.
 
 macOS releases execute the shared action twice: once on an Intel runner and
 again on Apple Silicon. The same composite action interprets the TOML

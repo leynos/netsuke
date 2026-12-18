@@ -7,9 +7,10 @@ The validators' own payload assertions, and the macOS payload comparison, live
 in ``package_payload_validation_test.py`` so both modules stay inside the
 repository's 400-line file limit.
 
-The Windows cases need PowerShell. The Linux contract lane has no `pwsh`, and
-`shutil.which` cannot tell that apart from a developer host, so the suite skips
-when it is missing. The `windows-msi-upgrade` job runs
+The Windows cases need PowerShell. The Linux contract lane takes `pwsh` from
+its runner image, but `shutil.which` cannot tell a runner without it apart from
+a developer host, so the suite skips when it is missing. The
+`windows-msi-upgrade` job runs
 `test_prepare_prerelease_module` with `NETSUKE_REQUIRE_PWSH=1` instead, which
 turns a missing interpreter into a failure rather than a silent skip.
 """

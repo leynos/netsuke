@@ -1,129 +1,217 @@
 # Migrating to v0.1.0
 
+Netsuke v0.1.0 is the first full release. This guide lists what to change when
+moving to it from any of the v0.1.0 betas. Most projects have a short list:
+check the declared schema version, run a build, and fix whatever Netsuke
+reports.
+
 ## Who should read this
 
-Read this guide when upgrading within the v0.1.0 beta series. It records
-changes through beta4 and migration notes for the next pre-release, beta5.
-Manifest authors, source-build users, and Rust API callers should follow the
-sections that match the features they use.
+This guide covers upgrades from any v0.1.0 beta to v0.1.0. New installations
+can start with the [quickstart](quickstart.md).
+
+The guide serves five kinds of reader, and each has a table under
+[Impact at a glance](#impact-at-a-glance):
+
+- **Manifest authors and command-line users**, who write a `Netsukefile` and
+  run `netsuke`.
+- **Operators and automation authors**, who own configuration files, the
+  environment, an installed package, or a script that parses Netsuke's output.
+- **People who build Netsuke from a checkout.**
+- **Callers of the unstable Rust API.**
+- **Repositories that call Netsuke's release workflows.**
+
+Anyone who installs a package or uses `cargo binstall` can skip the toolchain
+and linker sections.
+
+## Start here
+
+1. Work through the [migration checklist](#migration-checklist) for the
+   applicable reader category. Each item links to the section that explains it.
+2. If a build fails, look the message up under
+   [Common errors and fixes](#common-errors-and-fixes).
+3. Skip changes that are already complete.
+
+### Changes by the source beta
+
+Each release includes the changes of those before it, so read from the source
+beta's entry to the end of the list.
+
+- **From beta1 or beta2**, everything in this guide applies. Beta3 introduced
+  manifest-relative `glob()` expansion with the shell-inert filename rule,
+  UTF-8 path boundaries, PowerShell as the default Windows recipe shell,
+  brace-only `{{ ins }}` and `{{ outs }}` path markers, target and action
+  `description` values with `netsuke help targets`, and, for Rust callers, the
+  injectable child environment, the named Ninja request types, and cached
+  configuration discovery. The beta2 MSI must be
+  [uninstalled by hand](#install-windows-msis-under-the-native-program-files-directory).
+- **From beta3**, add the beta4 changes: manifest evaluation budgets, optional
+  `env()` allow and block lists, bounded file-reading filters, executable
+  discovery that searches only `PATH`, `$in` and `$out` as shell variables in
+  `script:` recipes, the project fetch-policy boundary, redirect revalidation,
+  and the `mold` linker for Linux checkout builds. The beta3 MSI must also be
+  uninstalled by hand.
+- **From beta4**, only the changes made after it apply. They are:
+  - the [manifest schema version](#declare-the-manifest-schema-version) must
+    be exactly `1.0.0`;
+  - the stricter recipe scanning rules for
+    [backslashes](#remove-a-backslash-before-a-path-marker),
+    [`)#`](#separate-a-substitution-closer-and-a-following-),
+    [`case`](#keep-a-case-pattern-list-inside-its-command-substitution),
+    heredoc [delimiters](#update-heredoc-delimiters-netsuke-cannot-model) and
+    [boundaries](#update-heredoc-boundaries-netsuke-cannot-place),
+    [backticks](#backtick-substitutions-restore-their-owning-region),
+    [ANSI-C strings](#remove-markers-from-bash-ansi-c-strings), and
+    [shared PowerShell lists](#close-every-shared-powershell-command-list-entry);
+  - [commas in `glob()` matches](#reject-commas-in-glob-matched-paths),
+    [workspace confinement](#file-reading-filters-are-bounded-and-confined-to-the-workspace)
+    of the file-reading filters,
+    [`extends` chain length](#bound-extends-chains), and
+    [dependency cycles](#remove-order-only-dependency-cycles);
+  - [configuration precedence](#review-automatic-configuration-precedence),
+    [project blocklists](#write-project-blocklists-as-arrays), and
+    [environment value spellings](#environment-and-configuration-value-spellings);
+  - the
+    [Windows MSI location](#install-windows-msis-under-the-native-program-files-directory),
+    [Ninja failure diagnostics](#read-the-new-ninja-failure-diagnostics), and
+    [human-mode failure causes](#human-mode-failure-causes);
+  - the opt-in additions: `console`, `dependency_order: serial`,
+    `command_isolation`, `[[shells]]`, and
+    `netsuke --json help targets --edges`.
+  - dependency-only aggregates may omit a shell no-op recipe, and the `which`
+    resolver metrics include the `cwd_mode` label.
+
+No `v0.1.0-beta5` was published. Where an earlier draft of this guide said
+"beta5" or "the next pre-release", that change shipped in v0.1.0.
+
+## Terms used in this guide
+
+- **Path marker:** `{{ ins }}` or `{{ outs }}` in a recipe, which Netsuke
+  replaces with the input or output paths.
+- **Legacy recipe:** a `command:` or `script:` written as shell text. Every
+  recipe in v0.1.0 is one; structured commands are planned for v0.2.0.
+- **Lowering:** the step that turns a loaded manifest into Ninja build
+  statements. An error "at lowering" appears after the manifest has parsed and
+  before Ninja starts.
+- **Fails closed:** Netsuke rejects the manifest instead of building it from a
+  guess.
+- **Operator:** whoever controls the system and user configuration files, the
+  environment, and the command line, as opposed to the checked-out project.
 
 ## Impact at a glance
 
-| Priority                                   | Area                               | What to do                                                                                                                                                                                                        |
-| ------------------------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Required                                   | Checkout source builds             | Use the pinned Rust toolchain before building from a checkout.                                                                                                                                                    |
-| Required                                   | Linux checkout builds              | Install the pinned `mold` linker before building from a checkout.                                                                                                                                                 |
-| Required                                   | Windows MSI installations          | Remove the old `PATH` entry; uninstall beta2 and beta3 by hand.                                                                                                                                                   |
-| Review if enabled                          | Manifest scheduling                | Opt in only where immediate console output is useful.                                                                                                                                                             |
-| Required                                   | `Target` literals                  | Add `description` and `console` to every literal.                                                                                                                                                                 |
-| Required                                   | `BuildEdge` literals               | Add `output_visibility` to every literal.                                                                                                                                                                         |
-| Review if enabled                          | Rust `Action.pool` choices         | Move console scheduling onto the edge; keep custom pools off it.                                                                                                                                                  |
-| Required                                   | `NinjaGenError` matches            | Add arms for the two new console variants.                                                                                                                                                                        |
-| Required                                   | `InvalidCommand` matches           | Bind `reason` instead of the removed `snippet` field.                                                                                                                                                             |
-| Required                                   | Shared PowerShell lists            | Close each entry's regions, or merge it with the next entry.                                                                                                                                                      |
-| Required                                   | File-reading filters               | Move reads that leave the workspace into it, or name a path beneath it.                                                                                                                                           |
-| Review if enabled                          | `compact` collection limits        | Expect a resource-limit error above 100,000 members per call or 1,000,000 per manifest.                                                                                                                           |
-| Optional                                   | Existing manifests                 | Omit `console` to retain ordinary scheduling; it defaults to false.                                                                                                                                               |
-| Optional                                   | Scripts parsing stdout             | Tolerate the forwarding-failure warning on stdout.                                                                                                                                                                |
-| Optional                                   | Scripts parsing stderr             | Tolerate the additional cause lines in human output.                                                                                                                                                              |
-| Optional                                   | Configured shell definitions       | Declare `[[shells]]` only in operator configuration.                                                                                                                                                              |
-| Required                                   | Reusable release callers           | Pass `publish: true` to publish from a reusable call.                                                                                                                                                             |
-| Review if automation parses Netsuke errors | Ninja failure diagnostics          | Match the two diagnostic codes instead of the old summary text.                                                                                                                                                   |
-| Required                                   | `RunnerError` matches              | Add arms for `NinjaSpawnFailed` and `NinjaFailed`, or a wildcard arm.                                                                                                                                             |
-| Required                                   | Shell ANSI-C recipes               | Move `{{ ins }}` and `{{ outs }}` outside `$'…'` for POSIX and Bash.                                                                                                                                              |
-| Required for plans still executed          | Stored `generate` output           | Regenerate it; an old plan keeps the old edge shapes.                                                                                                                                                             |
-| Required                                   | Backtick substitutions             | Move markers out of the newly rejected nesting; see [the section below](#backtick-substitutions-restore-their-owning-region).                                                                                     |
-| Review if enabled                          | Large `foreach` expansions         | Raise `manifest_expanded_bytes` if retained clones exceed 256 MiB.                                                                                                                                                |
-| Review if enabled                          | Delayed path-placeholder expansion | Raise `manifest_rendered_manifest_bytes` if expanded `{{ ins }}`/`{{ outs }}` path lists exceed the 16 MiB default.                                                                                               |
-| Review if enabled                          | Phony and `always` targets         | No manifest edit unless a declared path sits under `.netsuke/phony`, which must move; regenerate stored plans; see [rely on phony and always work running](users-guide.md#rely-on-phony-and-always-work-running). |
-| Required                                   | `extends` chains                   | Flatten any chain longer than 64 files; a longer chain now fails to load.                                                                                                                                         |
+Each table is sorted with required changes first. "Review" means the change
+matters only if a manifest or configuration uses the feature named.
 
-_Table 1: migration obligations for the beta series and console-pool option._
+### Manifest authors and command-line users
 
-This guide covers the changes released in the v0.1.0 beta series through
-v0.1.0-beta4, plus migration notes for the next pre-release.
+| Priority                          | Area                       | What to do                                                                                                        | Section                                                                                                                           |
+| --------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Required                          | Manifest schema version    | Declare `netsuke_version: "1.0.0"`; any other version is refused.                                                 | [Declare the manifest schema version](#declare-the-manifest-schema-version)                                                       |
+| Required                          | `script:` recipes          | Replace `$in` and `$out` path substitution with `{{ ins }}` and `{{ outs }}`.                                     | [Replace script `$in` and `$out` path substitution](#replace-script-in-and-out-path-substitution)                                 |
+| Required                          | Windows recipes            | Port POSIX recipe syntax to PowerShell, or set `NETSUKE_WINDOWS_SHELL=bash`.                                      | [Windows legacy recipe interpreter](#windows-legacy-recipe-interpreter)                                                           |
+| Required                          | Shared PowerShell lists    | Close each entry's regions and keep markers at unquoted sites.                                                    | [Close every shared PowerShell command-list entry](#close-every-shared-powershell-command-list-entry)                             |
+| Required                          | Dependency cycles          | Remove cycles through `sources`, `deps`, or `order_only_deps`, even in targets Ninja is not asked to build.       | [Remove order-only dependency cycles](#remove-order-only-dependency-cycles)                                                       |
+| Required                          | Backslash before a marker  | Write `\\{{ outs }}`, or put the marker in single quotes.                                                         | [Remove a backslash before a path marker](#remove-a-backslash-before-a-path-marker)                                               |
+| Required                          | Shell ANSI-C recipes       | Move `{{ ins }}` and `{{ outs }}` outside `$'…'` for POSIX and Bash.                                              | [Remove markers from Bash ANSI-C strings](#remove-markers-from-bash-ansi-c-strings)                                               |
+| Required                          | Backtick substitutions     | Move markers out of the newly rejected nesting.                                                                   | [Backtick substitutions restore their owning region](#backtick-substitutions-restore-their-owning-region)                         |
+| Required                          | `)` followed by `#`        | Put a space before a comment's `#`, or quote a literal `#`.                                                       | [Separate a substitution closer and a following `#`](#separate-a-substitution-closer-and-a-following-)                            |
+| Required                          | `case` in a substitution   | Start the `case` at the beginning of the substitution or of a brace group.                                        | [Keep a `case` pattern list inside its command substitution](#keep-a-case-pattern-list-inside-its-command-substitution)           |
+| Required                          | Heredoc delimiters         | Quote the literal part of a delimiter Netsuke cannot model, for example `<<'$DELIM'`.                             | [Update heredoc delimiters Netsuke cannot model](#update-heredoc-delimiters-netsuke-cannot-model)                                 |
+| Required                          | Heredoc boundaries         | Move a heredoc declaration so its body starts on its own line.                                                    | [Update heredoc boundaries Netsuke cannot place](#update-heredoc-boundaries-netsuke-cannot-place)                                 |
+| Required                          | `glob()` matches           | Rename matched files whose names hold whitespace, commas, or shell punctuation.                                   | [Check filenames used by manifest `glob()`](#check-filenames-used-by-manifest-glob)                                               |
+| Required                          | File-reading filters       | Move reads that leave the workspace into it, or name a path beneath it.                                           | [File-reading filters are bounded and confined to the workspace](#file-reading-filters-are-bounded-and-confined-to-the-workspace) |
+| Required                          | `extends` chains           | Flatten any configuration chain longer than 64 files.                                                             | [Bound `extends` chains](#bound-extends-chains)                                                                                   |
+| Required                          | Executable discovery       | Expect `which` and `command_available` to search only `PATH`; opt in to the workspace search where it is trusted. | [Opt into recursive workspace executable discovery](#opt-into-recursive-workspace-executable-discovery)                           |
+| Required                          | Non-UTF-8 paths            | Use UTF-8 manifest and working-directory paths.                                                                   | [Use UTF-8 manifest and working-directory paths](#use-utf-8-manifest-and-working-directory-paths)                                 |
+| Required for plans still executed | Stored `generate` output   | Regenerate it; an old plan keeps the old edge shapes.                                                             | [Expect phony and always work to run](#expect-phony-and-always-work-to-run)                                                       |
+| Review                            | Phony and `always` targets | Move any declared path out of `.netsuke/phony`; no other manifest edit is needed.                                 | [Expect phony and always work to run](#expect-phony-and-always-work-to-run)                                                       |
+| Review                            | Large `foreach` expansions | Raise `manifest_expanded_bytes` if retained clones exceed 256 MiB.                                                | [Bound manifest evaluation](#bound-manifest-evaluation)                                                                           |
+| Review                            | Long path lists            | Raise `manifest_rendered_manifest_bytes` if expanded `{{ ins }}` or `{{ outs }}` lists exceed 16 MiB.             | [Bound delayed path-placeholder expansion](#bound-delayed-path-placeholder-expansion)                                             |
+| Review                            | `flatten`                  | Reduce nesting or split the work if a load exceeds the fixed ceilings.                                            | [Bound `flatten` traversal](#bound-flatten-traversal)                                                                             |
+| Review                            | `uniq` and `group_by`      | Group by a smaller value if a call exceeds the key allowance.                                                     | [Bound `uniq` and `group_by` key hashing](#bound-uniq-and-group_by-key-hashing)                                                   |
+| Review                            | `compact`                  | Expect a resource-limit error above 100,000 members per call or 1,000,000 per manifest.                           | [Bound `compact` collection](#bound-compact-collection)                                                                           |
+| Review                            | `shell_join`               | Split a join whose encoded command line exceeds 1 MiB.                                                            | [Bound `shell_join` output](#bound-shell_join-output)                                                                             |
+| Review                            | `fetch()` redirects        | Allow every redirect destination in the network policy.                                                           | [Revalidate every redirected fetch](#revalidate-every-redirected-fetch)                                                           |
+| Optional                          | Console output             | Add `console: true` only where immediate output is useful; it defaults to false.                                  | [Opting into console output](#opting-into-console-output)                                                                         |
+| Optional                          | Serial dependencies        | Add `dependency_order: serial` to run direct `deps` in declaration order.                                         | [Opting into serial dependency ordering](#opting-into-serial-dependency-ordering)                                                 |
+| Optional                          | Command lists              | Add `command_isolation: isolated` to start each entry from a clean state.                                         | [Opting into ordered command lists](#opting-into-ordered-command-lists)                                                           |
+| Optional                          | Target discovery           | Add `description` values and run `netsuke help targets`.                                                          | [Discover targets and actions](#discover-targets-and-actions)                                                                     |
+| Optional                          | Graph export               | Run `netsuke --json help targets --edges` for a versioned graph.                                                  | [Graph export reference](users-guide.md#export-dependency-edges-and-raw-recipes)                                                  |
+| Optional                          | Dependency-only aggregates | Remove `command: ":"` when an action or target only groups dependencies.                                          | [Expect phony and always work to run](#expect-phony-and-always-work-to-run)                                                       |
 
-The v0.1.0-beta3 release added the injectable child environment (`CommandEnv`),
-the named Ninja request types, narrow process options (`NinjaProcessOptions`),
-target/action discovery through `description` and `netsuke help targets`, and
-cached configuration discovery. It also introduced manifest-relative glob
-expansion, UTF-8 CLI path boundaries, the Windows PowerShell-default legacy
-recipe contract, and brace-only `{{ ins }}` and `{{ outs }}` path markers.
+_Table 1: changes for manifest authors and command-line users._
 
-The v0.1.0-beta4 release adds manifest evaluation budgets, optional `env()`
-allow and block lists, and bounded file-reading filters. It also contains
-breaking changes: default executable discovery searches only `PATH`, `$in` and
-`$out` in `script:` recipes are shell variables, the primary project
-configuration can no longer widen the operator's fetch policy, every fetch
-redirect is revalidated against that policy, mapping-root manifests must declare
-`netsuke_version: "1.0.0"`, and checkout builds on Linux link with `mold` by
-default.
+### Operators and automation authors
 
-The schema declaration is checked before any Jinja evaluation, so a missing,
-malformed, or unsupported version fails the load rather than reaching a
-template helper. See
-[Declare the manifest schema version](#declare-the-manifest-schema-version).
+| Priority | Area                          | What to do                                                                             | Section                                                                                                                         |
+| -------- | ----------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Required | Windows MSI installations     | Remove the old `PATH` entry; uninstall beta2 and beta3 by hand.                        | [Install Windows MSIs under the native program files directory](#install-windows-msis-under-the-native-program-files-directory) |
+| Required | Configuration precedence      | Copy any restriction that lives only in a system file into the user file.              | [Review automatic configuration precedence](#review-automatic-configuration-precedence)                                         |
+| Required | Project blocklists            | Write project `env_block_var` and `fetch_block_host` as arrays.                        | [Write project blocklists as arrays](#write-project-blocklists-as-arrays)                                                       |
+| Required | Project fetch policy          | Grant fetch access from operator configuration; a project file can no longer widen it. | [Review the project fetch-policy boundary](#review-the-project-fetch-policy-boundary)                                           |
+| Review   | Environment list variables    | Replace indexed `NETSUKE_<KEY>__0` variables with a scalar or a JSON array.            | [Environment and configuration value spellings](#environment-and-configuration-value-spellings)                                 |
+| Review   | `NO_COLOR`                    | Give `NO_COLOR` a non-empty value; an empty one no longer suppresses colour.           | [Colour, emoji and progress are resolved once](#colour-emoji-and-progress-are-resolved-once)                                    |
+| Review   | Scripts matching Ninja errors | Match the two diagnostic codes instead of the old summary text.                        | [Read the new Ninja failure diagnostics](#read-the-new-ninja-failure-diagnostics)                                               |
+| Review   | Windows Bash route            | Put `bash.exe` on `PATH` before `netsuke generate`; it now fails without one.          | [Windows legacy recipe interpreter](#windows-legacy-recipe-interpreter)                                                         |
+| Optional | Scripts parsing stdout        | Tolerate the forwarding-failure warning on stdout.                                     | [Tolerate the forwarding-failure warning on stdout](#tolerate-the-forwarding-failure-warning-on-stdout)                         |
+| Optional | Scripts parsing stderr        | Tolerate the additional cause lines in human output.                                   | [Human-mode failure causes](#human-mode-failure-causes)                                                                         |
+| Optional | Manifest environment access   | Add `env()` allow and block lists; without them every variable stays readable.         | [Control manifest environment access](#control-manifest-environment-access)                                                     |
+| Optional | Configured shell definitions  | Declare `[[shells]]` only in system or user configuration.                             | [Configure shell definitions](#configure-shell-definitions)                                                                     |
+| Optional | Shell completions             | Use the Bash, Zsh, and Fish scripts the Linux and macOS packages install.              | [Enable shell completions](users-guide.md#enable-shell-completions)                                                             |
+| Optional | PowerShell help               | Import the module the MSI installs.                                                    | [Load help and completions after upgrading](#load-help-and-completions-after-upgrading)                                         |
+| Review   | `which` metric queries        | Include the `cwd_mode` label in fixed-label queries for both resolver counters.        | [Review `which` resolver metrics](#review-which-resolver-metrics)                                                               |
 
-Beta4 also adds the opt-in `netsuke --json help targets --edges` graph export.
-`--edges` requires the root-level `--json` option before `help`. Omitting
-`--edges` preserves the existing catalogue output, and existing manifests need
-no changes. See the
-[graph export reference](users-guide.md#export-dependency-edges-and-raw-recipes).
+_Table 2: changes for operators and automation authors._
 
-The next pre-release (`v0.1.0-beta5`) adds the opt-in `console` field for
-actions and targets. It selects Ninja's special console pool for that build
-edge. Ninja runs one console edge at a time; other edges keep running, but
-Ninja buffers their output and progress while a console edge is active. Ninja
-inherits rule-level bindings by edge, so a shared rule that sets
-`pool = console` would otherwise widen console scheduling to every edge
-generated from it; Netsuke clears that inherited binding on edges that did not
-opt in, which is why only the edges a manifest marks with `console: true` run
-in the console pool. Netsuke forwards Ninja's output as it reads it outside
-JSON mode, but recipes receive a pipe rather than a PTY and may buffer their
-own output. See the [console-pool guidance][console].
+### Building from a checkout
+
+| Priority | Area                   | What to do                                                        | Section                                                                                   |
+| -------- | ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Required | Checkout source builds | Use the pinned Rust toolchain before building from a checkout.    | [Select the pinned Rust toolchain](#select-the-pinned-rust-toolchain)                     |
+| Required | Linux checkout builds  | Install the pinned `mold` linker before building from a checkout. | [Install the linker the build standard uses](#install-the-linker-the-build-standard-uses) |
+
+_Table 3: changes for source builds._
+
+### Rust API callers
+
+The Rust API is unstable; see
+[Netsuke is a build tool, not a library](#netsuke-is-a-build-tool-not-a-library).
+Every row here is required only for code that calls the API named.
+
+| Priority         | Area                     | What to do                                                                                            | Section                                                                                                 |
+| ---------------- | ------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Required if used | `Target` literals        | Add `console` to every literal, and `description` when coming from beta2.                             | [Rust callers may need migration changes](#rust-callers-may-need-migration-changes)                     |
+| Required if used | `BuildEdge` literals     | Add `output_visibility` and `progress_label` to every literal.                                        | [Rust callers may need migration changes](#rust-callers-may-need-migration-changes)                     |
+| Required if used | `Recipe::Command`        | Add `isolation: CommandIsolation::Shared` to literals and exhaustive patterns.                        | [Rust callers may need migration changes](#rust-callers-may-need-migration-changes)                     |
+| Required if used | `NinjaGenError` matches  | Add arms for the ten new variants, or a wildcard arm.                                                 | [Rust callers may need migration changes](#rust-callers-may-need-migration-changes)                     |
+| Required if used | `IrGenError` matches     | Add arms for `AmbiguousSubstitutionBoundary` and `RecipeExpansionBudgetExceeded`, or a wildcard arm.  | [Rust callers may need migration changes](#rust-callers-may-need-migration-changes)                     |
+| Required if used | `InvalidCommand` matches | Bind `reason` instead of the removed `snippet` field.                                                 | [`InvalidCommand` carries a fixed rejection reason](#invalidcommand-carries-a-fixed-rejection-reason)   |
+| Required if used | `RunnerError` matches    | Add arms for `NinjaSpawnFailed`, `NinjaFailed`, and `HelpTargetsEdgesRequireJson`, or a wildcard arm. | [Read the new Ninja failure diagnostics](#read-the-new-ninja-failure-diagnostics)                       |
+| Required if used | Request types            | Pass `options: &options` in place of `cli: &cli`, and `&Utf8Path` paths.                              | [Rust callers may need migration changes](#rust-callers-may-need-migration-changes)                     |
+| Required if used | Build graph              | Read outputs through the graph accessors; `BuildGraph::targets` is no longer public.                  | [Resolve build-graph outputs through the accessors](#resolve-build-graph-outputs-through-the-accessors) |
+| Required if used | Action keyed `phony`     | Rename an executable action keyed `phony` and every edge that names it.                               | [Rename an executable action keyed `phony`](#rename-an-executable-action-keyed-phony)                   |
+| Required if used | Cached configuration API | Use the cached discovery flow with a `ConfigEnvProvider`.                                             | [Rust API: cached configuration discovery](#rust-api-cached-configuration-discovery)                    |
+| Required if used | Output API               | Pass a `DisplayPlan` to the runner in place of `OutputPrefs`.                                         | [Rust API: resolve a display plan](#rust-api-resolve-a-display-plan)                                    |
+| Required if used | Policy enums             | Parse with `str::parse`; the enums no longer implement `clap::ValueEnum`.                             | [Policy enum parsing](#policy-enum-parsing)                                                             |
+| Required if used | Recipe interpreter       | Supply an interpreter binding when rendering Bash recipes, or PowerShell recipes off Windows.         | [Bind the interpreter through the Rust API](#bind-the-interpreter-through-the-rust-api)                 |
+| Review           | `Action.pool`            | Move console scheduling onto the edge; keep custom pools off it.                                      | [Rust callers may need migration changes](#rust-callers-may-need-migration-changes)                     |
+| Optional         | Child environment        | Use `CommandEnv` for additive variable overrides and an injected `PATH`.                              | [Rust API: pass an explicit child environment](#rust-api-pass-an-explicit-child-environment)            |
+| Optional         | Timing output            | Use `VerboseTimingReporter::with_writer` to capture timing summaries.                                 | [Developers' guide](developers-guide.md#verbose-timing-sink)                                            |
+
+_Table 4: changes for callers of the unstable Rust API._
+
+### Repositories that call Netsuke's release workflows
+
+| Priority | Area                                | What to do                                                                | Section                                                                                                 |
+| -------- | ----------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Required | Reusable release callers            | Pass `publish: true` to publish from a reusable call.                     | [Reusable release calls must request publication](#reusable-release-calls-must-request-publication)     |
+| Required | Direct action and packaging callers | Pass a full lowercase 40-character `commit`.                              | [Release uploads only the assets this run declared](#release-uploads-only-the-assets-this-run-declared) |
+| Optional | Release packaging                   | No new input is needed; the candidate is validated offline before upload. | [Release packaging validates its candidate offline](#release-packaging-validates-its-candidate-offline) |
+
+_Table 5: changes for callers of Netsuke's release workflows._
 
 [console]: users-guide.md#stream-long-running-output-with-the-console-pool
-
-Most existing manifests remain compatible, and callers of the convenience
-wrappers retain their child-process behaviour. Manifests using Jinja `glob()`
-must use shell-inert matched paths. The cached configuration discovery API is a
-breaking change for callers of the unstable Rust API; ordinary CLI users need
-no action. Non-UTF-8 build-file and working-directory paths are rejected at
-their input boundary.
-
-Rust callers that construct `Target` with a struct literal must add the new
-`description` field (set it to `None` or `Some(...)`) and the `console` field
-(set it to `false` or `true`). Callers that construct `BuildEdge` with a struct
-literal must add `output_visibility` for the same reason: both types expose
-public fields and neither is `#[non_exhaustive]`. Use
-`EdgeOutputVisibility::Buffered` for ordinary edges and `Immediate` when the
-manifest's `console: true` behaviour is required.
-
-`NinjaGenError` gains three variants: `ConsoleDependencyOnly` and
-`ConsolePoolConflict`, because generation now rejects a dependency-only edge
-that asked for console scheduling and a console edge whose action selects a
-different pool, and `HiddenOutputUnavailable`, because generation refuses an
-action that asks to name its edge's phony output on an edge that has none. The
-enum is public and is not `#[non_exhaustive]`, so a caller that matches it
-exhaustively must add an arm for each variant, or a `_` arm. Callers that only
-format or propagate the error need no change.
-
-The edge, not the action, now selects the console pool. An `Action::pool` of
-`Some("console")` no longer gives a `Buffered` edge console scheduling, because
-Netsuke clears the inherited rule-level binding on edges that did not opt in. A
-caller that relied on the action pool alone must set
-`output_visibility = EdgeOutputVisibility::Immediate` to keep it. `Immediate`
-and a custom action pool are mutually exclusive: generation rejects a pool
-other than `console` on a console edge, so clear the pool or set it to
-`console`. `Action::pool` has no manifest counterpart; a manifest expresses the
-same choice with `console: true`.
-
-Deserialized manifests remain compatible because `console` defaults to `false`.
-Callers constructing `NinjaBuildRequest` or `NinjaToolRequest` must replace
-`cli: &cli` with `options: &options`. Callers that read `BuildGraph::targets`
-must use the graph accessors instead; see
-[Resolve build-graph outputs through the accessors](#resolve-build-graph-outputs-through-the-accessors).
-Every other addition is opt-in.
 
 ## Select the pinned Rust toolchain
 
@@ -132,9 +220,10 @@ Source builds from a checkout require the dated nightly pinned in
 automatically, so no command-line argument is required. Registry installs run
 outside the checkout and must select the same nightly explicitly:
 
+<!-- tested-example: migration-crates-io-install -->
 ```sh
-rustup toolchain install nightly-2026-10-22
-cargo +nightly-2026-10-22 install netsuke-build
+rustup toolchain install nightly-2026-11-10
+cargo +nightly-2026-11-10 install netsuke-build
 ```
 
 ### Published beta1 installation
@@ -148,6 +237,7 @@ packaging, not published artefacts.
 For beta1, compiling `netsuke-build` from crates.io is the only available
 installation path:
 
+<!-- tested-example: migration-beta1-install-posix -->
 ```sh
 rustup toolchain install nightly-2026-06-25
 RUSTFLAGS=-Zpolonius=next cargo +nightly-2026-06-25 install netsuke-build --version 0.1.0-beta1 --locked
@@ -156,6 +246,7 @@ RUSTFLAGS=-Zpolonius=next cargo +nightly-2026-06-25 install netsuke-build --vers
 PowerShell cannot use that `RUSTFLAGS=...` prefix, so set the variable in the
 environment before running `cargo`:
 
+<!-- tested-example: migration-beta1-install-powershell -->
 ```powershell
 rustup toolchain install nightly-2026-06-25
 $env:RUSTFLAGS = "-Zpolonius=next"
@@ -168,7 +259,7 @@ compiler contract recorded for beta1, and `-Zpolonius=next` is required because
 that nightly predates 2026-08-04; nightlies from that date enable Polonius by
 default.
 
-Do not mix this command with the current `nightly-2026-10-22` command above:
+Do not mix this command with the current `nightly-2026-11-10` command above:
 each selects the toolchain its release was built with. The command installs the
 `netsuke` executable, and Ninja must be on `PATH` when it runs.
 
@@ -183,6 +274,7 @@ Linux is the exception. That configuration also passes `-fuse-ld=mold`, and
 `mold` is a separate program the compiler must be able to find. On Linux,
 install it before the first build:
 
+<!-- tested-example: migration-install-build-tools -->
 ```sh
 make install-build-tools
 export PATH="${BUILD_TOOLS_PREFIX:-$HOME/.local}/bin:$PATH"
@@ -201,10 +293,13 @@ linker is named explicitly, so gcc reports that it cannot find `mold` and
 stops. macOS and Windows name no linker and need no extra prerequisite; so does
 any platform once `.cargo/config.toml` is removed.
 
-Two build shapes are deliberately excluded and keep the platform linker: a
-release or packaging build, whose output ships, and a coverage build, whose
-output is a measurement. Both assign `RUSTFLAGS` at the point they run, which
-displaces every table in the configuration file.
+Three build shapes are deliberately excluded and keep the platform linker: a
+release or packaging build, whose output ships; a coverage build, whose output
+is a measurement; and a Kani run. Each assigns `RUSTFLAGS`, which displaces the
+`rustflags` tables in the configuration file, and sets
+`NETSUKE_PLATFORM_LINKER=1`, which makes the `.cargo/mold-linker` wrapper drop
+mold. Exporting `RUSTFLAGS` alone does not opt out: the `linker` key still
+selects mold, so `mold` must be installed.
 
 The opt-in `install-dev-fast` and `dev-fast-check` targets are gone. The
 acceleration is the default now, so there is nothing to opt into:
@@ -221,28 +316,30 @@ standard's rationale and its exclusions.
 ## Install Windows MSIs under the native program files directory
 
 The x64 and Arm64 MSIs now install the payload under `C:\Program Files\netsuke`
-instead of `C:\Program Files (x86)\netsuke`. The earlier authoring named
-`ProgramFilesFolder`, which WiX resolves to the 32-bit directory even for a
-64-bit package, so a 64-bit `netsuke.exe` was installed beneath the directory
-reserved for 32-bit programs. The root now names `ProgramFiles6432Folder`,
-which follows the package architecture: both shipping MSIs install natively,
-and only an x86 package would use the 32-bit directory.
+instead of `C:\Program Files (x86)\netsuke`. What to do depends on the MSI
+already installed:
 
-Installing beta5 over a beta4 installation moves the payload. Windows Installer
-removes the installed MSI payload, but the old directory disappears only when
-nothing else remains in it; leave any unrelated files alone. The MSI does not
-edit `PATH`, so a beta4 entry still names `C:\Program Files (x86)\netsuke`
-after the upgrade and must be removed by hand. Follow
-[Complete Windows setup](users-guide.md#complete-windows-setup) to add the
-directory beta5 uses instead. The executable's target location changed, which
-Windows Installer treats as a new component, so the component that owns it also
-carries a new identity; the previous identity remains only in a frozen fixture
-that the release's MSI gate builds to prove the migration.
+- **beta4:** install the v0.1.0 MSI over it, then remove the old
+  `C:\Program Files (x86)\netsuke` entry from `PATH` by hand.
+- **beta2 or beta3:** uninstall that version from Installed apps first, then
+  install v0.1.0.
+
+Installing v0.1.0 over a v0.1.0-beta4 installation moves the payload. Windows
+Installer removes the installed MSI payload, but the old directory disappears
+only when nothing else remains in it; leave any unrelated files alone. The MSI
+does not edit `PATH`, so a beta4 entry still names
+`C:\Program Files (x86)\netsuke` after the upgrade and must be removed by hand.
+Follow [Complete Windows setup](users-guide.md#complete-windows-setup) to add
+the directory v0.1.0 uses instead.
 
 The beta2 and beta3 MSIs were built from generated authoring with a different
-upgrade identity, so beta5 does not replace them. Uninstall either version from
-Installed apps first, then install beta5. A beta4 installation does not need to
-be uninstalled first: installing beta5 replaces it in place.
+upgrade identity, so v0.1.0 does not replace them. A beta4 installation does
+not need to be uninstalled first: installing v0.1.0 replaces it in place.
+
+The move itself corrects an authoring defect. The earlier MSIs named
+`ProgramFilesFolder`, which WiX resolves to the 32-bit directory even for a
+64-bit package. The root now names `ProgramFiles6432Folder`, which follows the
+package architecture, so both shipping MSIs install natively.
 
 ### Load help and completions after upgrading
 
@@ -251,31 +348,7 @@ PowerShell module from loose release files. The MSI now includes the module and
 its localized help. In PowerShell 7, point the wrapper at the executable and
 import the installed manifest to register completion.
 
-Before, beta4 published the module pieces as loose release assets, and the
-profile script downloaded each into a versioned module directory, placing the
-localized help under `en-US`, before importing:
-
-```powershell
-# beta4: fetch each loose release asset, then import the rebuilt module.
-$release = Invoke-RestMethod 'https://api.github.com/repos/leynos/netsuke/releases/tags/v0.1.0-beta4'
-$moduleDirectory = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PowerShell\Modules\Netsuke\0.1.0-beta4'
-$helpDirectory = Join-Path $moduleDirectory 'en-US'
-New-Item -ItemType Directory -Path $helpDirectory -Force | Out-Null
-$localized = 'Netsuke-help.xml', 'about_Netsuke.help.txt'
-foreach ($name in 'Netsuke.psm1', 'Netsuke.psd1', @localized) {
-    $asset = $release.assets | Where-Object { $_.name -like "*windows-amd64*$name" } | Select-Object -First 1
-    if ($null -eq $asset) { throw "Release asset not found: $name" }
-    $destination = if ($name -in $localized) { $helpDirectory } else { $moduleDirectory }
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile (Join-Path $destination $name) -UseBasicParsing
-}
-Import-Module (Join-Path $moduleDirectory 'Netsuke.psd1') -Force
-```
-
-After, the MSI installs the module and its help, so only the installed manifest
-needs importing:
-
 <!-- tested-example: migration-windows-help-install -->
-
 ```powershell
 $programFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
 $env:ORTHOHELP_BIN_DIR = Join-Path $programFiles 'netsuke'
@@ -283,7 +356,8 @@ Import-Module (Join-Path $env:ORTHOHELP_BIN_DIR 'Netsuke\Netsuke.psd1') -Force
 ```
 
 For Elvish or a `cargo binstall` installation, extract the matching target
-archive and [load the script for your shell](users-guide.md#install-netsuke).
+archive and
+[load the script for the relevant shell](users-guide.md#enable-shell-completions).
 
 ## Exercise a v0.1.0 release candidate in downstream CI
 
@@ -292,13 +366,14 @@ migration problems before the release. Pin the installer action reference and
 its `revision` input to the same candidate commit, and state the package
 version that the candidate must report:
 
+<!-- tested-example: migration-release-candidate-steps -->
 ```yaml
 - name: Install Netsuke release candidate
   id: netsuke
   uses: leynos/netsuke/.github/actions/install-release-candidate@<candidate-sha>
   with:
     revision: <candidate-sha>
-    expected-version: 0.1.0-beta4
+    expected-version: 0.1.0
 
 - name: Run the selected Netsuke gate
   env:
@@ -320,56 +395,6 @@ Netsuke's own v0.1.0 release is admitted by three pinned downstream migration
 canaries, which its release workflow runs against the exact candidate; see
 [release-admission migration canaries](release-admission-canaries.md). A
 downstream gate like the one above needs nothing from that process.
-
-## Netsuke is a build tool, not a library
-
-Netsuke is intended to be used as a command-line build tool. The only surfaces
-it commits to are the Netsukefile manifest format and the graph export.
-Everything else — the Rust API described below included — is private in intent
-and unstable in practice: it may change shape, or vanish, in any release of the
-beta series without a deprecation period. Reliance on it is conditional on
-tracking those changes.
-
-## At-a-glance changes
-
-<!-- markdownlint-disable-next-line MD013 -->
-Table: documented v0.1.0 additions, including `netsuke help targets`, and their
-impact
-
-| Obligation         | Area                         | Impact                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Where to read more                                                                                                                        |
-| ------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Optional           | Shell completions            | Debian and RPM install Bash, Zsh and Fish scripts under `/usr/share`, and macOS under `/usr/local/share`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | [installed paths](users-guide.md#install-netsuke)                                                                                         |
-| Optional           | PowerShell help              | The MSI includes the Netsuke module, Microsoft Assistance Markup Language (MAML) help and native completer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | [Windows setup](users-guide.md#complete-windows-setup)                                                                                    |
-| Optional           | Convenience wrappers         | Unchanged. `run_ninja` and `run_ninja_tool` behave exactly as before, inheriting the process environment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | [Users' guide](users-guide.md)                                                                                                            |
-| Optional           | Child environment            | New opt-in `netsuke::runner::CommandEnv` carries additive variable overrides and an injected `PATH` for Ninja child processes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | [Developers' guide](developers-guide.md#ninja-invocation-with-an-explicit-environment)                                                    |
-| Required if called | Request types                | New `netsuke::runner::NinjaBuildRequest` and `netsuke::runner::NinjaToolRequest` name the program, `NinjaProcessOptions`, build file, targets or tool, a child environment, and a required `stderr_mode: StderrMode` policy for the `*_with` run functions. A direct `NinjaBuildRequest` or `NinjaToolRequest` literal stops compiling until it gains `options` and `stderr_mode`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | [Developers' guide](developers-guide.md#ninja-invocation-with-an-explicit-environment)                                                    |
-| Required if called | Cached CLI configuration API | Breaking for callers of the unstable Rust API: use the opt-in cached discovery flow with `ConfigEnvProvider`; `ConfigStdEnvProvider` supplies process-backed access.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | [Developers' guide](developers-guide.md#cached-configuration-merge)                                                                       |
-| Optional           | Timing output                | Existing `VerboseTimingReporter::new` keeps its stderr sink; Rust callers can opt into an owned `Write + Send` sink with `with_writer`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | [Developers' guide](developers-guide.md#verbose-timing-sink)                                                                              |
-| Review if enabled  | Glob expansion               | Parent-relative patterns such as `glob('../shared/*.h')` now expand. The Jinja helper rejects matched paths that are not portable unquoted shell words. Metadata checks use a capability rooted at the pattern's longest literal directory prefix; missing or non-directory prefixes return no matches, and unresolvable symlink matches are skipped.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | [Users' guide](users-guide.md) and [ADR-0010](adrs/adr-0010-scope-the-glob-metadata-capability-to-the-literal-prefix.md)                  |
-| Required if called | Executable discovery         | **Breaking:** default `which` and `command_available` no longer recursively discover workspace executables when `PATH` is empty or unset. Opt in with `cwd_mode='workspace-recursive'` only for trusted workspaces.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | [Users' guide](users-guide.md#template-helpers)                                                                                           |
-| Review if enabled  | Command recipes              | On Windows, legacy scalar commands, lists, and scripts use Windows PowerShell by default; YAML command lists remain opt-in, ordered, and fail-fast.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | [Windows legacy recipe contract](users-guide.md#windows-legacy-recipe-contract)                                                           |
-| Required if called | Ninja text escaping          | Write shell dollars normally. In `command:` and `script:` recipes, `$in`, `$out`, `$ins`, and `$outs` are shell variables, so Ninja emits their dollars doubled and the selected shell receives their ordinary single-dollar spelling. `{{ ins }}` and `{{ outs }}` are the only Netsuke path markers. A manifest that used script `$in` or `$out` for Netsuke path substitution must use `{{ ins }}` or `{{ outs }}` instead. Spaces in build and default-target paths are escaped for Ninja as a `$` followed by a space, so whitespace-containing outputs remain valid. Paths containing `\|` or control characters remain rejected, as do paths containing `$` or colon, which Ninja can escape but Netsuke does not yet accept. Emitted metadata is escaped separately: a literal dollar in a description, `depfile`, `deps`, or `pool` is doubled, so `depfile: $out.d` is written as `$$out.d` and Ninja reads the literal name. Newline, carriage-return, and NUL metadata values are rejected. | [Users' guide](users-guide.md#review-the-safety-boundary)                                                                                 |
-| Optional           | Manifest discovery           | Optional target/action `description` values are shown by the new `netsuke help targets` command. Manifests without them and existing build output are unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | [Users' guide](users-guide.md)                                                                                                            |
-| Required           | Manifest schema version      | **Breaking:** a mapping-root manifest must declare `netsuke_version: "1.0.0"`. Missing, non-string, malformed, and unsupported declarations fail during parsing, before any Jinja evaluation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | [Declare the manifest schema version](#declare-the-manifest-schema-version) and [Users' guide](users-guide.md#declare-the-schema-version) |
-| Optional           | Serial dependencies          | New opt-in `dependency_order: serial` runs an action or target's direct `deps` list in declaration order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | [Serial dependency ordering](users-guide.md#run-direct-dependencies-serially)                                                             |
-| Optional           | Graph export                 | New opt-in `netsuke --json help targets --edges` output exposes a versioned graph beside the existing catalogue; root-level `--json` must precede `help`; omitting `--edges` preserves current output, and manifests need no changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | [Graph export reference](users-guide.md#export-dependency-edges-and-raw-recipes)                                                          |
-| Review if enabled  | Fetch redirects              | Every redirect destination is now evaluated against the network policy before it is requested, so a redirect can no longer reach a host, scheme, or address the policy refuses. Chains stop after five redirects, a repeated destination is refused as a loop, and URL credentials are removed when the origin changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | [Users' guide](users-guide.md#network-fetch-policy) and [ADR-0023](adrs/adr-0023-revalidate-every-fetch-redirect.md)                      |
-| Optional           | Manifest environment access  | New optional exact-name `env()` allow and block lists. Existing manifests retain default-allow behaviour when neither list is configured; an active allowlist enables default-deny and a block always wins.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | [Users' guide](users-guide.md#control-manifest-environment-access)                                                                        |
-| Review if enabled  | File-reading filters         | The `contents`, `linecount`, `hash`, and `digest` filters now read under one 8 MiB default byte budget; a symlink final component is rejected unless `follow_symlinks=true` opts in, while FIFOs and devices are rejected outright, and per-call `max_bytes` can only narrow the budget.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | [Configure file reading limits](users-guide.md#configure-file-reading-limits)                                                             |
-| Review if enabled  | Shell joining                | `shell_join` now fails with `netsuke::jinja::shell::join_limit` when a join's encoded command line exceeds a fixed 1 MiB ceiling; reduce the joined input or split the join into smaller fragments.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | [Resource budgets](users-guide.md#resource-budgets)                                                                                       |
-| Review if enabled  | Flatten traversal            | `flatten` now has fixed ceilings of 1,000,000 traversal visits, 100,000 retained leaves, and a nesting depth of 128. The visit and leaf ceilings are shared by every `flatten` call in one manifest load, so a template loop cannot multiply the work. A breach fails with an `InvalidOperation` error that names the ceiling; reduce the nesting or the shared expansion, or split the work across manifests.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | [Resource budgets](users-guide.md#resource-budgets)                                                                                       |
-| Review if enabled  | `compact` collection limits  | `compact` now charges each member it examines against fixed ceilings of 100,000 per call and 1,000,000 per manifest; no call retains more than 100,000. When the per-call ceiling binds, a call that would need more fails with `Manifest resource budget exhausted during collection` after the 100,001st pull; when the manifest allowance runs out first, the call fails earlier at the `collection_aggregate` stage. Only the manifest-wide ceiling is shared by every `compact` call in one load; each call has its own 100,000 ceiling. Engine work that happens before a member exists, such as a repetition of an empty sequence or a slice with a very large start, is outside the per-member allowance.                                                                                                                                                                                                                                                                                       | [Resource budgets](users-guide.md#resource-budgets)                                                                                       |
-| Review if enabled  | `uniq`/`group_by` key limits | `uniq` and `group_by` now validate candidate keys with a fixed per-call allowance of 100,000 value occurrences, nesting depth 128, and 8 MiB of string and byte payload. A breach fails with an `InvalidOperation` error naming the filter. Values the engine marks invalid are refused, and a refused `group_by` lookup returns no match. Group by a smaller attribute value, or split the work across manifests.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | [Resource budgets](users-guide.md#resource-budgets)                                                                                       |
-| Required if called | Script shell variables       | **Breaking:** `$in` and `$out` in `script:` recipes are shell variables, as they already were in `command:` recipes. Use `{{ ins }}` and `{{ outs }}` for Netsuke path substitution.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | [Script shell variables](#replace-script-in-and-out-path-substitution)                                                                    |
-| Required if called | Build graph                  | **Breaking for callers of the unstable Rust API:** each logical build edge is stored once and indexed by output through `EdgeId`; `BuildGraph::targets` is no longer public.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | [Graph accessors](#resolve-build-graph-outputs-through-the-accessors)                                                                     |
-| Required if called | Build graph (`phony`)        | **Breaking for callers of the unstable Rust API:** an executable `BuildGraph.actions` entry keyed `phony` now fails with `NinjaGenError::InvalidActionId`; rename the action key and every `BuildEdge.action_id` that references it. A dependency-only `phony` action remains valid.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | [Rename an executable action keyed `phony`](#rename-an-executable-action-keyed-phony)                                                     |
-| Required           | Cycle detection              | **Breaking:** cycles through `sources`, `deps`, or `order_only_deps` are rejected during IR validation, even when Ninja would not be asked to build the affected target. Remove latent prerequisite cycles; the whole manifest is checked before Ninja starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | [Dependency and build-graph semantics](users-guide.md#dependency-and-build-graph-semantics)                                               |
-| Optional           | Release packaging            | The release workflow validates the packaged candidate offline before upload: the identity, the archive digest, and the packaged manifest must agree, and a dry run must record no release tag.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | [Release packaging validation](#release-packaging-validates-its-candidate-offline)                                                        |
-| Optional           | Release upload               | The publishing lane uploads only the assets this run declared: producer records are bound to the candidate commit and the workflow run, and a stale, missing, doubled, or undeclared release-shaped artefact is refused before any release asset is transferred. The job may already have checked for or created the draft release, which touches the release API; selection and declaration come after that and before the upload. An attached asset with the recorded digest is skipped; one with different bytes stops the run and is never replaced.                                                                                                                                                                                                                                                                                                                                                                                                                                                | [Release uploads](#release-uploads-only-the-assets-this-run-declared)                                                                     |
-| Required if called | POSIX heredoc delimiters     | **Breaking:** a delimiter form whose quote removal Netsuke cannot reproduce now fails closed instead of being copied: a missing delimiter, a leading unquoted `#`, an unclosed quote, a trailing backslash, a line continuation, and an unescaped `$` or backtick outside single quotes. Quote the literal part instead, for example `<<'$DELIM'`; quoting any part of the delimiter also stops expansion in the body, so keep an unquoted literal delimiter such as `<<END` when the body must expand.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | [Heredoc delimiters](#update-heredoc-delimiters-the-tracker-cannot-model)                                                                 |
-| Required           | Configuration precedence     | **Breaking:** automatic discovery checks every user location before any system location, so on Unix a user file now overrides `/etc/xdg` system configuration when `XDG_CONFIG_HOME` is unset. A user file that exists but cannot load stops discovery instead of falling back to a system file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | [Review automatic configuration precedence](#review-automatic-configuration-precedence)                                                   |
-| Required if called | POSIX heredoc boundaries     | **Breaking:** a heredoc body starts only at the unquoted newline that ends its declaring command line, and a boundary the tracker cannot place now fails closed instead of starting the body early: a command-line newline in another shell region (a command substitution, backticks, arithmetic, an open `${ }`, or an already-closed region). Separately, an escape-bearing ANSI-C string such as `$'a\'b'` is rejected wherever command text is scanned, whether or not a heredoc is pending. Move the declaration so its body starts on its own line, and remove the escape or use an ordinary quoted string.                                                                                                                                                                                                                                                                                                                                                                                      | [Heredoc boundaries](#update-heredoc-boundaries-the-tracker-cannot-place)                                                                 |
-| Required if called | Project blocklists           | **Breaking:** project `env_block_var` and `fetch_block_host` values must be arrays; a non-array or invalid element stops loading with a field-named validation error instead of clearing the operator's block entries.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | [Write project blocklists as arrays](#write-project-blocklists-as-arrays)                                                                 |
 
 ## Remove order-only dependency cycles
 
@@ -431,10 +456,10 @@ project configuration and its `extends` chain may only narrow the value. A
 build failure records one `netsuke_manifest_budget_exhausted_total` count
 labelled `stage="graph_construction"` and `budget="recipe_expansion_bytes"`,
 and the build path reports `error_category="recipe_expansion_budget_exceeded"`
-in its graph-generation telemetry. Manifest-query loads (`check` and
-`help targets`) report the diagnostic without that counter. See the
-[resource budgets](users-guide.md#resource-budgets) section for the complete
-reference and diagnostic.
+in its graph-generation telemetry. Manifest-query loads (`help targets`, and
+`check` in a build with the `lint` feature) report the diagnostic without that
+counter. See the [resource budgets](users-guide.md#resource-budgets) section
+for the complete reference and diagnostic.
 
 ## Bound `flatten` traversal
 
@@ -470,6 +495,30 @@ deduplicate or regroup them before use. The ceiling is fixed, so an input that
 exceeds it needs a smaller key or preprocessing rather than a larger limit. See
 [resource budgets](users-guide.md#resource-budgets).
 
+## Bound `compact` collection
+
+The `compact` filter now charges each member it examines against two fixed
+ceilings: 100,000 members per call and 1,000,000 per manifest load. No call
+retains more than 100,000 members. Only the manifest-wide ceiling is shared by
+every `compact` call in one load; each call has its own 100,000 ceiling.
+
+A call that needs more than the per-call ceiling fails with
+`Manifest resource budget exhausted during collection`. When the manifest
+allowance runs out first, the call fails earlier, at the `collection_aggregate`
+stage. Engine work that happens before a member exists, such as a repetition of
+an empty sequence or a slice with a very large start, is outside the per-member
+allowance.
+
+The ceilings are fixed. Reduce the sequence, or split the work across
+manifests. See [resource budgets](users-guide.md#resource-budgets).
+
+## Bound `shell_join` output
+
+`shell_join` now fails with `netsuke::jinja::shell::join_limit` when one join's
+encoded command line exceeds a fixed 1 MiB ceiling. Reduce the joined input, or
+split the join into smaller fragments. See
+[resource budgets](users-guide.md#resource-budgets).
+
 ## Bound `extends` chains
 
 A configuration file's `extends` chain may now name at most 64 files, counting
@@ -488,19 +537,24 @@ carries settings.
 
 ## Declare the manifest schema version
 
-A manifest whose root is a mapping must now declare the schema it is written
-against. The current reader accepts exactly `1.0.0`.
+Earlier betas required `netsuke_version` but accepted any semantic version
+there. v0.1.0 admits exactly `1.0.0`, the release of the manifest schema it
+reads. This is the schema's version, not Netsuke's: a manifest for Netsuke
+v0.1.0 declares `"1.0.0"`, not `"0.1.0"`.
 
-### Before: a mapping-root manifest
+### Before: a declaration earlier betas accepted
 
+<!-- tested-example: migration-schema-before -->
 ```yaml
+netsuke_version: "0.1.0"
 targets:
   - name: hello
     command: echo hello
 ```
 
-### After: the same manifest with a declaration
+### After: the one schema release v0.1.0 admits
 
+<!-- tested-example: migration-schema-after -->
 ```yaml
 netsuke_version: "1.0.0"
 targets:
@@ -526,6 +580,7 @@ both schemas.
 
 Each rejection prints one of three messages. A missing declaration prints:
 
+<!-- tested-example: migration-schema-missing-message -->
 ```text
 [netsuke::manifest::schema_version] The manifest must declare 'netsuke_version'.
 ```
@@ -533,6 +588,7 @@ Each rejection prints one of three messages. A missing declaration prints:
 A value that is not a string, is not a semantic version, or is semantic but not
 canonical prints:
 
+<!-- tested-example: migration-schema-noncanonical-message -->
 ```text
 [netsuke::manifest::schema_version] 'netsuke_version' must be a semantic-version release in MAJOR.MINOR.0 form.
 ```
@@ -541,6 +597,7 @@ An unsupported version names the manifest as the loader knew it — the path
 given to `--file` or discovered by default — together with the declared
 `MAJOR.MINOR` and the schema this release accepts:
 
+<!-- tested-example: migration-schema-mismatch-message -->
 ```text
 [netsuke::manifest::schema_version] Netsukefile declares manifest schema 1.1, but this Netsuke supports schema 1.0.
 ```
@@ -548,6 +605,7 @@ given to `--file` or discovered by default — together with the declared
 Every case carries the same remedy line, which is not part of the bracketed
 message:
 
+<!-- tested-example: migration-schema-help-message -->
 ```text
 Declare the exact supported schema release in MAJOR.MINOR.0 form, without prerelease or build metadata.
 ```
@@ -570,171 +628,6 @@ for which failures show which.
 Before changing `netsuke_version`, verify that the reader supports the schema
 features used by the manifest. Changing the declaration alone does not migrate
 unsupported syntax.
-
-## Rust callers may need migration changes
-
-The convenience wrappers keep their child-process behaviour: the child inherits
-the calling process's environment, and Ninja is resolved exactly as before.
-Their program and build-file path parameters now use `&Utf8Path`, so callers
-using `std::path::Path` must convert those values. A caller that constructs
-`NinjaBuildRequest`/`NinjaToolRequest` directly must pass `options: &options`
-and supply the required `stderr_mode: StderrMode` field.
-
-### Before: a beta2 request literal
-
-```rust,no_run
-use netsuke::runner::{BuildTargets, CommandEnv, NinjaBuildRequest, StderrMode};
-use std::path::Path;
-
-let targets = BuildTargets::default();
-let build = NinjaBuildRequest {
-    program: Path::new("ninja"),
-    cli: &cli,
-    build_file: Path::new("build.ninja"),
-    targets: &targets,
-    env: &CommandEnv::inherit(),
-    stderr_mode: StderrMode::from_json_enabled(cli.json),
-};
-```
-
-### After: the same literal on the beta3 shape
-
-```rust,no_run
-use netsuke::runner::{
-    BuildTargets, CommandEnv, NinjaBuildRequest, NinjaProcessOptions, StderrMode,
-};
-use camino::Utf8Path;
-
-let targets = BuildTargets::default();
-let options = NinjaProcessOptions::default();
-let build = NinjaBuildRequest {
-    program: Utf8Path::new("ninja"),
-    options: &options,
-    build_file: Utf8Path::new("build.ninja"),
-    targets: &targets,
-    env: &CommandEnv::inherit(),
-    stderr_mode: StderrMode::Forward,
-};
-```
-
-`NinjaToolRequest` changes the same way, with `tool:` in place of `targets:`.
-
-Existing callers that construct `VerboseTimingReporter::new` continue to
-receive timing summaries on stderr. Callers that need to capture or redirect
-those summaries can opt into `VerboseTimingReporter::with_writer`; the
-[developers' guide](developers-guide.md#verbose-timing-sink) documents the
-owned sink and completion-ordering contract.
-
-### `Action` gains the hidden-output opt-in
-
-`netsuke::ir::Action` gains `names_hidden_output: bool`. It defaults to `false`
-and is omitted from the serialized action **only at that default**, so an
-action that does not opt in keeps its digest and its generated text; an action
-that sets it serializes the `true`. A caller that constructs `Action` as a
-struct literal must now name the field. Manifest lowering always uses the
-default, because `Action` has no deserialization path. The
-[users' guide](users-guide.md#rely-on-phony-and-always-work-running) describes
-what opting in does and when a graph is refused for it.
-
-### `InvalidCommand` carries a fixed rejection reason
-
-The next pre-release (`v0.1.0-beta5`) changes `IrGenError::InvalidCommand`: its
-`snippet: String` field is replaced by `reason: &'static str`. A rejection now
-names the syntax it refused instead of quoting the rejected command, because a
-rendered recipe can contain a value resolved from the environment. A pattern
-match that binds or destructures `snippet` must change to bind the new field or
-ignore it.
-
-Before:
-
-```rust,no_run
-use netsuke::ir::IrGenError;
-
-fn describe(err: IrGenError) -> String {
-    match err {
-        IrGenError::InvalidCommand { snippet, .. } => snippet,
-        other => other.to_string(),
-    }
-}
-```
-
-After:
-
-```rust,no_run
-use netsuke::ir::IrGenError;
-
-fn describe(err: IrGenError) -> String {
-    match err {
-        IrGenError::InvalidCommand { reason, .. } => reason.to_owned(),
-        other => other.to_string(),
-    }
-}
-```
-
-The variant still carries the rejected command in its `command` field for
-callers that inspect it; its `Display` renders the localized message alone.
-Since issue #1178, the bounded cause inside that message follows the selected
-locale, while `reason` remains the static English description. The command is
-retained for Rust callers and is not rendered.
-
-### Rename an executable action keyed `phony`
-
-The next pre-release (`v0.1.0-beta5`) rejects an executable action keyed
-`phony` with `NinjaGenError::InvalidActionId`. Ninja registers its built-in
-`phony` rule before reading the manifest, so the generated `rule phony` was a
-duplicate declaration that Ninja refused. A dependency-only action keyed
-`phony` remains valid because it emits no rule and its edges use the built-in
-one.
-
-Before:
-
-```rust,no_run
-use netsuke::ast::{CommandIsolation, Recipe};
-use netsuke::ir::{Action, BuildGraph};
-
-let mut graph = BuildGraph::default();
-let action = Action {
-    recipe: Recipe::Command {
-        command: "touch out".into(),
-        isolation: CommandIsolation::Shared,
-    },
-    description: None,
-    depfile: None,
-    deps_format: None,
-    pool: None,
-    restat: false,
-    names_hidden_output: false,
-};
-
-graph.actions.insert("phony".into(), action);
-```
-
-After, rename both the action key and every referencing edge:
-
-```rust,no_run
-use netsuke::ast::{CommandIsolation, Recipe};
-use netsuke::ir::{Action, BuildGraph};
-
-let mut graph = BuildGraph::default();
-let action = Action {
-    recipe: Recipe::Command {
-        command: "touch out".into(),
-        isolation: CommandIsolation::Shared,
-    },
-    description: None,
-    depfile: None,
-    deps_format: None,
-    pool: None,
-    restat: false,
-    names_hidden_output: false,
-};
-
-graph.actions.insert("build-phony".into(), action);
-// Every BuildEdge that used action_id "phony" now uses "build-phony".
-```
-
-Manifest lowering generates SHA-256 action keys, so manifests are unaffected.
-See [Build a graph directly](users-guide.md#build-a-graph-directly).
 
 ## Use UTF-8 manifest and working-directory paths
 
@@ -762,7 +655,7 @@ The beta3 release tightens the Jinja `glob()` helper. A manifest that expands a
 matched path containing whitespace, control characters, or shell punctuation
 now fails during manifest loading. Beta3 accepted ASCII letters, digits, `/`,
 `:`, full stop, underscore, hyphen, and comma. The
-[beta5 subsection](#reject-commas-in-glob-matched-paths) drops the comma from
+[v0.1.0 subsection](#reject-commas-in-glob-matched-paths) drops the comma from
 that set, so only ASCII letters, digits, `/`, `:`, full stop, underscore, and
 hyphen remain accepted. This beta3 change prevents a checkout filename from
 becoming executable shell syntax when a `foreach` item is interpolated into a
@@ -778,11 +671,11 @@ downstream escaping boundary.
 
 ### Reject commas in `glob()` matched paths
 
-The next pre-release (`v0.1.0-beta5`) also rejects a matched path that contains
-a comma. PowerShell cmdlet argument parsing treats a bare comma as an array
-separator, so a pattern such as `foreach: glob('assets/*.txt')` could turn one
-matched path into several arguments of a trusted recipe. Such a manifest now
-fails during manifest loading with `characters that require shell quoting`.
+v0.1.0 also rejects a matched path that contains a comma. PowerShell cmdlet
+argument parsing treats a bare comma as an array separator, so a pattern such as
+`foreach: glob('assets/*.txt')` could turn one matched path into several
+arguments of a trusted recipe. Such a manifest now fails during manifest
+loading with `characters that require shell quoting`.
 
 Rename the file so the comma is gone, or remove the matching `glob()` call or
 narrow its pattern so the path is excluded. The rejection happens while
@@ -817,36 +710,42 @@ trust-boundary decision: the recursive mode may resolve an executable supplied
 by the checkout. `NETSUKE_WHICH_WORKSPACE=0` remains a kill-switch for that
 explicit mode.
 
-## Policy enum parsing
+## Review `which` resolver metrics
 
-The public policy enums no longer implement `clap::ValueEnum`. This removes the
-Clap parsing dependency from the domain configuration schema. Rust callers that
-parse `ColourPolicy`, `ProgressPolicy`, `EmojiPolicy`, or `AccessibilityPolicy`
-should use `str::parse` or `FromStr`; accepted spellings remain
-case-insensitive and are listed in the users' guide's
-[policy values and parsing](users-guide.md#policy-values-and-parsing) section.
-Clap-specific validation and help metadata remain an internal CLI concern.
+The `netsuke_stdlib_which_cache_total` and
+`netsuke_stdlib_which_resolution_total` counters include a `cwd_mode` label.
+The label uses `auto`, `always`, `never`, or `workspace_recursive`. The
+manifest option is spelled `workspace-recursive`, with a hyphen, while the
+metric label uses an underscore. Update fixed-label queries, recording rules,
+dashboards, and alerts that match either counter. See the
+[users' guide](users-guide.md#which-resolver-observability) for the full label
+reference and
+[ADR-0024](adrs/adr-0024-require-explicit-recursive-which-search.md) for the
+decision.
 
-Configuration-file and environment deserialization now delegates to the same
-`FromStr`, so mixed-case policy values such as `color = "AlWaYs"` and
-`NETSUKE_COLOR=ALWAYS` are accepted alongside the canonical lowercase
-spellings. Surrounding whitespace is still not part of a policy spelling: a
-quoted file value such as `color = " always "` is rejected, while the
-environment value parser trims it, so `NETSUKE_COLOR=' always '` is accepted.
-Boolean environment variables additionally accept `1` and `0`, while
-configuration files keep strict Boolean typing. `NETSUKE_NO_INPUT` carries a
-policy check as well, so `NETSUKE_NO_INPUT=0` parses to `false` and is then
-rejected; only `true` and `1` are usable. List variables accept a scalar or a
-serialized JSON array; the indexed `NETSUKE_<KEY>__0` spelling remains
-unsupported and must be replaced with one of the supported forms. See
+## Environment and configuration value spellings
+
+Configuration files and environment variables now share one policy parser, so
+mixed-case policy values such as `color = "AlWaYs"` and `NETSUKE_COLOR=ALWAYS`
+are accepted alongside the canonical lowercase spellings. Surrounding
+whitespace is still not part of a policy spelling: a quoted file value such as
+`color = " always "` is rejected, while the environment value parser trims it,
+so `NETSUKE_COLOR=' always '` is accepted. Boolean environment variables
+additionally accept `1` and `0`, while configuration files keep strict Boolean
+typing. `NETSUKE_NO_INPUT` carries a policy check as well, so
+`NETSUKE_NO_INPUT=0` parses to `false` and is then rejected; only `true` and
+`1` are usable. List variables accept a scalar or a serialized JSON array. The
+indexed `NETSUKE_<KEY>__0` spelling is not a list form: replace it with a
+scalar or a JSON array. See
 [ADR-0083](adrs/adr-0083-accept-environment-boolean-digits-and-case-insensitive-policies.md).
 
 ## Colour, emoji and progress are resolved once
 
 Netsuke now resolves colour, emoji, progress, accessibility and JSON into a
 single display plan before any output is written. Existing command lines and
-configuration files keep working; the change is visible in behaviour and in the
-Rust API.
+configuration files keep working. The behaviour changes are listed here; Rust
+callers should also read
+[Rust API: resolve a display plan](#rust-api-resolve-a-display-plan).
 
 Behaviour users should know about:
 
@@ -874,34 +773,20 @@ See [Colour](users-guide.md#colour) and
 [Accessible output](users-guide.md#accessible-output) for the full precedence
 rules.
 
-Rust callers of the output API must migrate:
+## Opting into console output
 
-- `netsuke::output_prefs::resolve_from_theme` is removed. Use
-  `resolve_from_signals` with captured `EnvSignals`, or the existing `resolve`
-  and `resolve_with` when an environment seam is what you hold.
-  `resolve_from_signals` takes the reduced signals directly so captured facts
-  are not turned back into environment strings and reduced a second time.
-  `resolve_from_theme_with` remains available for callers that hold a theme
-  preference and an environment reader rather than captured signals.
-- `netsuke::display_plan` is new. `resolve_display_plan` is a `const fn` over
-  `DisplayPolicies` and `TerminalFacts` that returns the whole `DisplayPlan`,
-  so a caller can make every presentation decision once instead of re-deriving
-  it per adapter.
-- `netsuke::output_mode::resolve` is removed, because it read the environment
-  itself and so could not take part in the single resolution above. Capture
-  `EnvSignals::read` with the caller's own environment seam and pass it to
-  `EnvSignals::resolve_output_mode`, or use `resolve_with`, which keeps its
-  signature and now delegates to those two steps.
-- `netsuke::runner::run` and `run_with_ninja_program` take a `DisplayPlan` in
-  place of the `OutputPrefs` they used to accept. Pass the plan the caller has
-  already resolved; the runner reads the reporter, progress, and colour
-  decisions from it rather than re-deriving them.
-- `netsuke::cli::parse_with_localizer_from` takes a third argument, the Clap
-  `ColorChoice` for help and version output. `netsuke::cli::ColorChoice` is
-  re-exported so a caller need not depend on Clap directly.
-- `Cli::display_policies` is new, and `AccessibilityPolicy::explicit_override`,
-  `EmojiPolicy::unicode_override` and `ProgressPolicy::is_enabled` expose the
-  policy values a caller needs to build `DisplayPolicies` by hand.
+v0.1.0 adds the opt-in `console` field for actions and targets. It selects
+Ninja's special console pool for that build edge, so a long-running recipe can
+show its output as it runs. Existing manifests need no change: `console`
+defaults to `false`.
+
+Ninja runs one console edge at a time; other edges keep running, but Ninja
+buffers their output and progress while a console edge is active. Only the
+edges a manifest marks with `console: true` use the pool: where a shared rule
+sets `pool = console`, Netsuke clears that inherited binding on edges that did
+not opt in. Netsuke forwards Ninja's output as it reads it outside JSON mode,
+but recipes receive a pipe rather than a PTY and may buffer their own output.
+See the [console-pool guidance][console].
 
 ## Opting into ordered command lists
 
@@ -930,7 +815,9 @@ region.
 Before, the first entry leaves a double-quoted string open and the second
 entry's marker is parsed inside it:
 
+<!-- tested-example: migration-powershell-list-before -->
 ```yaml
+netsuke_version: "1.0.0"
 targets:
   - name: out.txt
     sources: input.txt
@@ -942,7 +829,9 @@ targets:
 After, the quote closes in the first entry, so the marker is lowered at its own
 unquoted site:
 
+<!-- tested-example: migration-powershell-list-after -->
 ```yaml
+netsuke_version: "1.0.0"
 targets:
   - name: out.txt
     sources: input.txt
@@ -971,6 +860,7 @@ whatever those shell variables hold, which is usually nothing.
 
 Replace each such use with the Netsuke path markers:
 
+<!-- tested-example: migration-path-markers-manifest -->
 ```yaml
 netsuke_version: '1.0.0'
 targets:
@@ -986,7 +876,27 @@ further quoting is needed. See the
 [users' guide safety boundary](users-guide.md#review-the-safety-boundary) for
 the full marker contract.
 
+Write every other shell dollar normally. `$PATH`, `$in`, `$out`, `$ins`, and
+`$outs` are shell variables in both recipe forms; Netsuke doubles the dollar
+only in the generated Ninja file, so the shell receives the single-dollar
+spelling. Remove any `$$PATH` workaround a manifest carried for an earlier beta.
+
+Paths and metadata are escaped separately from recipe text:
+
+- A space in a build or default-target path is escaped for Ninja, so outputs
+  whose names contain spaces remain valid.
+- A path containing `|`, a control character, `$`, or a colon is rejected.
+- A literal dollar in a `description`, `depfile`, `deps`, or `pool` value is
+  doubled, so `depfile: $out.d` names a file called `$out.d` rather than
+  expanding a Ninja variable. Newline, carriage-return, and NUL characters in
+  those fields are rejected.
+
 ## Separate a substitution closer and a following `#`
+
+**What to do:** if a recipe is rejected with an invalid-command diagnostic that
+names an ambiguous substitution boundary, find the `)#` it points at. Put a
+space before the `#` when it starts a comment, or quote it when it is data. The
+rest of this section explains why and shows both forms.
 
 Netsuke now rejects a POSIX or Bash `command:` or `script:` recipe when a `)`
 that closes a `$(...)` or `$((...))` substitution is immediately followed by
@@ -1007,7 +917,7 @@ the shell reads it as a string. A wholly quoted header such as
 the pair. Either way a recipe of that shape takes the same remedy as any other
 rejected one.
 
-The remedy depends on what the `#` means in your recipe.
+The remedy depends on what the `#` means in the recipe.
 
 - When `#` starts a comment, separate it from the closer with a space, a tab,
   or a newline. The shell then sees the comment it always did, and the text of
@@ -1018,6 +928,7 @@ The remedy depends on what the `#` means in your recipe.
 
 This recipe triggers the rejection:
 
+<!-- tested-example: migration-case-hash-rejected -->
 ```yaml
 netsuke_version: '1.0.0'
 targets:
@@ -1034,6 +945,7 @@ The `#` there is word data: the double quote that opens before `$(` closes after
 rejection while keeping that output: it closes the double quote after the
 closer and reopens a single-quoted region for the literal hash.
 
+<!-- tested-example: migration-case-hash-quoted-fix -->
 ```yaml
       echo "$(case x in x) :;; esac)"'# trailing comment'
 ```
@@ -1048,6 +960,7 @@ A separate unquoted recipe takes the other rewrite, escaping the `#`. Escaping
 is not an option inside the quoted recipe above, because a backslash inside
 double quotes does not escape `#`:
 
+<!-- tested-example: migration-case-hash-escaped-fix -->
 ```yaml
       echo $(case x in x) :;; esac)\#literal
 ```
@@ -1062,24 +975,8 @@ the `#` from the closer, including the `\#` escape, lifts the rejection whether
 or not the `case` was a real keyword. A rejection therefore means "the scanner
 cannot prove which `)` this is", not "this recipe is unsafe".
 
-Heredoc bodies follow the same inert-text rule. A marker in a heredoc body in a
-`script:` recipe is copied literally, while a marker in the delimiter word is
-interpolated. A recipe that needs a marker lowered on a body line must close
-the heredoc first, so the marker stands in ordinary script text instead.
-
-The delimiter word now follows the same token rule as the comment boundary
-above. Only an ASCII space, tab, or newline, or one of `;`, `&`, `|`, `(`, `)`,
-`<`, and `>`, ends it. A non-ASCII space, carriage return, vertical tab, or
-form feed stays part of the delimiter, so the closing line must spell the
-complete word. A recipe that wrote a delimiter such as `EOF` followed by a
-no-break space and `X` used to close its body at a line spelling `EOF`; that
-line is body text now, and the recipe must either spell the whole delimiter on
-the closing line or change the delimiter.
-
 Recipes that do not place `#` directly after a substitution closer are
-unaffected by the ambiguity rejection. The heredoc delimiter rule above applies
-independently of `)#`, so a recipe whose delimiter carries a non-ASCII space
-changes behaviour whether or not it places `#` after a substitution closer. The
+unaffected by the ambiguity rejection. The
 [users' guide safety boundary](users-guide.md#review-the-safety-boundary)
 describes the full comment and substitution rules.
 
@@ -1105,13 +1002,13 @@ The check also scans raw source, so a substitution whose text reads as a
 marker follows. Move the marker before that substitution, or pass the word
 through a variable so the substitution no longer contains the header.
 
-## Update heredoc delimiters the tracker cannot model
+## Update heredoc delimiters Netsuke cannot model
 
 Netsuke tracks POSIX heredoc bodies so it never lowers a path marker into text
-the shell still expands. The tracker now reproduces the shell's own word and
-line rules and fails closed instead of copying a delimiter it cannot model. A
-recipe that used one of the rejected forms below now fails at IR lowering with
-an `ir.invalid_command` diagnostic naming the reason, for example
+the shell still expands. It now reproduces the shell's own word and line rules
+and fails closed instead of copying a delimiter it cannot model. A recipe that
+used one of the rejected forms below now fails at IR lowering with an
+`ir.invalid_command` diagnostic naming the reason, for example
 `unsupported heredoc delimiter syntax: unclosed quote`.
 
 - **Missing delimiter**, or a leading unquoted `#` that the shell reads as a
@@ -1126,15 +1023,15 @@ an `ir.invalid_command` diagnostic naming the reason, for example
 - **Unescaped `$` or backtick outside single quotes**: `cat <<$DELIM`,
   `` cat <<`delim` ``, `cat <<"$DELIM"`, and `` cat <<"`delim`" ``. The shell
   performs quote removal on a delimiter word and no expansion, so these words
-  are valid shell. Netsuke rejects them because its tracker does not model an
-  expansion in a delimiter word, and double quotes do not change that. Use an
-  unquoted literal delimiter, such as `cat <<END` with a terminating `END`
-  line, when the body needs parameter expansion, command substitution, or
-  arithmetic expansion. Quoting or escaping the delimiter, as in
-  `cat <<'$DELIM'`, `` cat <<'`delim`' ``, or `cat <<\$DELIM`, suppresses those
-  expansions throughout the body, because the shell treats a delimiter word
-  with any quoted part as quoted. Use a quoted or escaped delimiter only when
-  the body must stay literal.
+  are valid shell. Netsuke rejects them because it does not model an expansion
+  in a delimiter word, and double quotes do not change that. Use an unquoted
+  literal delimiter, such as `cat <<END` with a terminating `END` line, when
+  the body needs parameter expansion, command substitution, or arithmetic
+  expansion. Quoting or escaping the delimiter, as in `cat <<'$DELIM'`,
+  `` cat <<'`delim`' ``, or `cat <<\$DELIM`, suppresses those expansions
+  throughout the body, because the shell treats a delimiter word with any
+  quoted part as quoted. Use a quoted or escaped delimiter only when the body
+  must stay literal.
 
 The comment and unclosed-quote entries also apply to a rendered delimiter: if a
 marker inside the delimiter lowers to a path that would introduce one of those
@@ -1144,20 +1041,33 @@ marker that binds more than one path renders a delimiter the shell would split;
 Netsuke rejects that rather than guessing which word the shell keeps. Use a
 literal delimiter when the word must stay unambiguous.
 
-Three rules are unchanged in intent and now stated explicitly. A delimiter word
-ends only at a POSIX blank, a newline, or a shell operator, so Unicode
-whitespace such as a no-break space stays inside the delimiter and a line
-reading only the visible prefix does not end the body. A `<<` inside a `$(( ))`
-arithmetic expansion is a left shift, not a heredoc, so arithmetic expressions
-pass through unchanged. A `#` inside a `${ }` parameter expansion is expansion
-syntax rather than a comment — `${name# #}` is one such pattern removal — so a
-heredoc declared later on that line is still tracked.
+Netsuke does not interpolate markers in a heredoc body in a `script:` recipe.
+It copies them unchanged. The shell still processes the body according to its
+normal heredoc rules, including parameter and command substitutions when the
+delimiter is unquoted. Netsuke interpolates markers in the delimiter word. A
+recipe that needs a marker lowered on a body line must close the heredoc first,
+so the marker stands in ordinary script text instead.
+
+The delimiter word now follows the shell's token rule. Only an ASCII space,
+tab, or newline, or one of `;`, `&`, `|`, `(`, `)`, `<`, and `>`, ends it. A
+non-ASCII space, carriage return, vertical tab, or form feed stays part of the
+delimiter, so the closing line must spell the complete word. A recipe that
+wrote a delimiter such as `EOF` followed by a no-break space and `X` used to
+close its body at a line spelling `EOF`; that line is body text now, and the
+recipe must either spell the whole delimiter on the closing line or change the
+delimiter.
+
+Two rules are unchanged in intent and now stated explicitly. A `<<` inside a
+`$(( ))` arithmetic expansion is a left shift, not a heredoc, so arithmetic
+expressions pass through unchanged. A `#` inside a `${ }` parameter expansion
+is expansion syntax rather than a comment — `${name# #}` is one such pattern
+removal — so a heredoc declared later on that line is still tracked.
 
 See the
 [users' guide safety boundary](users-guide.md#review-the-safety-boundary) for
 the full heredoc contract.
 
-## Update heredoc boundaries the tracker cannot place
+## Update heredoc boundaries Netsuke cannot place
 
 Netsuke starts a queued heredoc body only at the unquoted newline that ends the
 command line declaring it, and rejects a boundary it cannot place rather than
@@ -1192,6 +1102,84 @@ example `unsupported heredoc boundary: command substitution newline`.
 See the
 [users' guide safety boundary](users-guide.md#review-the-safety-boundary) for
 the full heredoc contract.
+
+## Remove a backslash before a path marker
+
+Netsuke now rejects a `{{ ins }}` or `{{ outs }}` marker that directly follows
+an unpaired backslash in POSIX and Bash `command:` and `script:` text and in a
+heredoc delimiter. The backslash would escape the first character of the
+substituted path, so a path beginning with `"` could close a double-quoted
+string and inject shell syntax.
+
+Choose the fix by what the backslash was for:
+
+- To keep one literal backslash before the path, write `\\{{ outs }}`. Each
+  escaped pair renders one backslash.
+- To keep the path literal, drop the backslash and place the marker inside
+  single quotes, as in `'{{ outs }}'`.
+- Where the backslash was a leftover escape, delete it. Netsuke already quotes
+  the substituted path for its shell context.
+
+The rejection reads:
+
+<!-- tested-example: migration-backslash-marker-message -->
+```text
+Invalid command interpolation: escape sequence before a recipe marker.
+```
+
+### Before: a marker after a single backslash
+
+<!-- tested-example: migration-backslash-marker-before -->
+
+```yaml
+netsuke_version: "1.0.0"
+
+targets:
+  - name: greeting.txt
+    command: printf 'Hello from %s\n' \{{ outs }} > greeting.txt
+```
+
+### After: a backslash pair, or single quotes
+
+Write a pair when the recipe needs a literal backslash:
+
+<!-- tested-example: migration-backslash-marker-pair -->
+
+```yaml
+netsuke_version: "1.0.0"
+
+targets:
+  - name: greeting.txt
+    command: printf 'Hello from %s\n' \\{{ outs }} > greeting.txt
+```
+
+Or place the marker inside single quotes, where backslashes are literal:
+
+<!-- tested-example: migration-backslash-marker-quoted -->
+
+```yaml
+netsuke_version: "1.0.0"
+
+targets:
+  - name: greeting.txt
+    command: printf 'Hello from %s\n' '{{ outs }}' > greeting.txt
+```
+
+Only a marker whose preceding run of backslashes has odd length needs a
+rewrite. These cases need no change:
+
+- A backslash pair, which already decodes to one literal backslash.
+- A marker inside single quotes, where a backslash escapes nothing.
+- A backslash-newline continuation.
+- A marker in a heredoc body or a shell comment is not interpolated by Netsuke.
+  Only the heredoc delimiter word is scanned. The shell still processes a
+  heredoc body according to its normal expansion rules.
+- PowerShell `command:` and `script:` recipes, whose escape character is the
+  backtick. They follow the marker rules in
+  [Windows legacy recipe interpreter](#windows-legacy-recipe-interpreter).
+
+The decision is recorded in
+[ADR-0027](adrs/adr-0027-command-placeholder-contract.md).
 
 ## Backtick substitutions restore their owning region
 
@@ -1257,6 +1245,7 @@ shell syntax (CWE-78).
 
 ### Before: a marker inside the ANSI-C string
 
+<!-- tested-example: migration-ansi-c-before -->
 ```yaml
 netsuke_version: '1.0.0'
 targets:
@@ -1269,6 +1258,7 @@ defaults: [output.txt]
 
 ### After: the marker outside the string
 
+<!-- tested-example: migration-ansi-c-after -->
 ```yaml
 netsuke_version: '1.0.0'
 targets:
@@ -1294,15 +1284,16 @@ readings, so such a recipe must be rewritten rather than merely moved.
 PowerShell is unchanged, because `$'` is ordinary text there rather than an
 ANSI-C opener. The rejection is reported as
 
+<!-- tested-example: migration-protected-region-message -->
 ```text
 Invalid command interpolation: recipe marker inside a protected shell region.
 ```
 
-and a `Posix` marker whose quote state depends on whether the interpreter
-honours `$'…'` is reported as
+and a string whose body holds a backslash is reported as
 
+<!-- tested-example: migration-ansi-c-escape-message -->
 ```text
-Invalid command interpolation: recipe marker inside a region that reads `$'` differently across shells.
+Invalid command interpolation: escape-bearing ANSI-C quote.
 ```
 
 Both use the existing localized `ir.invalid_command` diagnostic, so no new
@@ -1312,35 +1303,34 @@ The [users' guide safety boundary](users-guide.md#review-the-safety-boundary)
 documents the full marker contract, and
 [ADR-0027](adrs/adr-0027-command-placeholder-contract.md) records the decision.
 
-## Resolve build-graph outputs through the accessors
-
-The intermediate build graph now owns each logical build edge once, however
-many outputs it declares, and indexes every output alias, explicit and
-implicit, to a stable `EdgeId`. The public `BuildGraph::targets` map, which
-held one cloned edge per output, is gone. Rust callers of this unstable API
-should use:
-
-- `BuildGraph::edges` to iterate each logical edge exactly once;
-- `BuildGraph::output_paths` to iterate every output alias, explicit and
-  implicit;
-- `BuildGraph::target_for_output` to fetch an output together with its edge;
-- `BuildGraph::edge_id_for_output` to obtain the edge's stable identity.
-
-Code should count logical edges with `edge_count()`. Note that `output_paths()`
-and `output_count()` also include implicit outputs, which the old `targets` map
-never held. Code that needs only the declared explicit outputs, as the old map
-provided, should iterate `edges()` and read each edge's `explicit_outputs`.
-Manifests, generated Ninja files, and graph exports are unaffected.
-
 ## Windows legacy recipe interpreter
 
-v0.1.x makes Windows legacy-recipe execution explicit. Netsuke starts
-`powershell.exe` for every scalar command, ordered list, and script, regardless
-of whether the CLI was launched by `pwsh`, `cmd.exe`, an IDE, or Git Bash. The
-default is Windows PowerShell, not PowerShell Core. Existing Windows manifests
-that contain POSIX-only syntax must either move to PowerShell syntax or opt
-into the Bash compatibility route:
+A _legacy recipe_ is a `command:` or `script:` written as shell text. v0.1.0
+makes the shell that runs one on Windows explicit: Netsuke starts Windows
+PowerShell for every scalar command, ordered list, and script, regardless of
+whether `netsuke` was launched from `pwsh`, `cmd.exe`, an IDE, or Git Bash. The
+default is Windows PowerShell, not PowerShell Core.
 
+**What to do:** a Windows manifest that contains POSIX-only syntax must either
+move to PowerShell syntax or opt into the Bash compatibility route. Moving a
+recipe looks like this:
+
+<!-- tested-example: migration-windows-recipe-syntax -->
+```yaml
+# Before: POSIX syntax
+command: "mkdir -p out && cp {{ ins }} {{ outs }}"
+# After: PowerShell syntax
+command: "New-Item -ItemType Directory -Force out | Out-Null; Copy-Item {{ ins }} {{ outs }}"
+```
+
+Netsuke runs the system's Windows PowerShell by absolute path with
+`-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass`, so a recipe does
+not load a PowerShell profile: aliases, functions, and `PATH` edits made there
+are not available.
+
+To keep POSIX recipes, select the Bash route:
+
+<!-- tested-example: migration-windows-bash-route -->
 ```powershell
 choco install git --yes --no-progress
 $env:PATH = "C:\Program Files\Git\bin;$env:PATH"
@@ -1355,21 +1345,22 @@ found failure. `generate` resolves the selected runtime before graph generation
 and writes no plan when resolution fails; `help targets` does not run recipes
 and does not require the optional runtime.
 
-In the default route, write `$name` for a PowerShell variable and `$env:NAME`
-for an environment variable. PowerShell parses the braced variable name in
-`${VAR:-default}`, but does not perform POSIX default-value expansion. The
-v0.1.0 dollar-escaping fix means these are ordinary, single dollars, not
-Ninja-escaped `$$` forms. With `command_isolation: shared` (the default),
-ordered lists share one PowerShell process. Netsuke checks `$LASTEXITCODE`
-immediately after each generated list entry, so a non-zero status or
-terminating error stops the list before a later entry can overwrite it.
-Multiple native commands inside one entry are not individually instrumented.
-Variables, environment assignments, and current-directory changes persist
-between entries in this mode. With `command_isolation: isolated`, each ordered
-entry runs in a child process starting from the action's initial working
-directory and environment. Netsuke checks each child's exit status before
-starting the next entry, preserving fail-fast behaviour. Each scalar, script,
-action, and target has a fresh shell process.
+In the default PowerShell route:
+
+- Write `$name` for a PowerShell variable and `$env:NAME` for an environment
+  variable. These are ordinary single dollars, not Ninja-escaped `$$` forms.
+  PowerShell parses the braced variable name in `${VAR:-default}`, but does not
+  perform POSIX default-value expansion.
+- With `command_isolation: shared` (the default), an ordered list shares one
+  PowerShell process. Variables, environment assignments, and current-directory
+  changes persist between entries.
+- With `command_isolation: isolated`, each ordered entry runs in a child
+  process starting from the action's initial working directory and environment.
+- Both modes are fail-fast. Netsuke checks `$LASTEXITCODE`, or the child's
+  exit status, immediately after each list entry, so a non-zero status or
+  terminating error stops the list before a later entry can overwrite it.
+  Multiple native commands inside one entry are not individually instrumented.
+- Each scalar, script, action, and target has a fresh shell process.
 
 In both PowerShell `command:` and `script:` recipes, `{{ ins }}` and
 `{{ outs }}` are valid only at unquoted insertion sites. If a marker is inside
@@ -1389,22 +1380,20 @@ PowerShell shell variables, not Netsuke path markers.
 
 Build and default-target paths containing spaces are escaped for Ninja, so
 whitespace-containing outputs remain valid; quote any other path or argument
-with the selected shell's syntax. Encoded PowerShell commands are retained
-while they fit the Windows command-line limit. Larger recipes up to 1 MiB use
-Ninja's `rspfile` and `rspfile_content` bindings, with a unique `$out`-derived
-`.ps1` name per edge, created in that edge's working directory, containing an
-ASCII PowerShell bootstrap and the Base64 UTF-16LE recipe payload. Recipes
-above that limit are rejected before Netsuke allocates their encoded payload.
-The command invokes it with `powershell.exe -File "$rspfile"`. The bootstrap
-removes its own `$PSCommandPath` in a `finally` block after the recipe succeeds
-or fails. Queries do not create response files. On POSIX and Bash routes, `$$`
-means the process identifier; in PowerShell, `$$` is the automatic variable
-containing the last token received by the session.
+with the selected shell's syntax. Recipes up to 1 MiB are supported; a larger
+one is rejected. A recipe too long for the Windows command line is passed
+through a temporary `.ps1` response file that removes itself; the
+[Windows legacy recipe contract](users-guide.md#windows-legacy-recipe-contract)
+describes that transport. On POSIX and Bash routes, `$$` means the process
+identifier; in PowerShell, `$$` is the automatic variable containing the last
+token received by the session.
 
-For reproducible Windows CI, use a `pwsh` step and let Netsuke select
-PowerShell; do not use a workflow-level `shell: bash` setting as evidence of
-recipe behaviour. If selecting Bash, install Git with Chocolatey as above,
-prepend `C:\Program Files\Git\bin` to that step's `PATH`, and set
+In Windows CI, the workflow step's shell does not choose the recipe shell:
+whether the step runs under `pwsh`, `cmd`, or `bash`, Netsuke runs recipes
+under Windows PowerShell unless `NETSUKE_WINDOWS_SHELL=bash` is set. Do not
+treat a workflow-level `shell: bash` setting as evidence of recipe behaviour.
+If selecting Bash, install Git with Chocolatey as above, prepend
+`C:\Program Files\Git\bin` to that step's `PATH`, and set
 `NETSUKE_WINDOWS_SHELL=bash` explicitly.
 
 This is deliberately a v0.1.x shell-string compatibility boundary. The
@@ -1414,106 +1403,13 @@ are planned for v0.2.0 to remove shell-dependent quoting, paths, variable
 expansion, and exit-status ambiguity. They are not backported through an
 implicit change to legacy recipes.
 
-### Bind the interpreter through the Rust API
-
-v0.1.x closes the same search-path hazard for embedders. The library entry
-points `generate`, `generate_into`, `generate_with_shell`, and
-`generate_bundle` resolve the platform default before rendering. On Windows
-they bind `<System>\WindowsPowerShell\v1.0\powershell.exe` for PowerShell
-recipes through the known-folder locator; for Bash, and on every other
-platform, they bind nothing. Rendering a recipe that needs an unbound
-interpreter returns `NinjaGenError::InterpreterBindingRequired`, while a
-dependency-only graph still renders because it has no command.
-
-Call `generate_with_interpreter` or `generate_bundle_with_interpreter` to
-supply the binding yourself. Construct the `InterpreterExecutable` with
-`InterpreterExecutable::from_absolute_path`, which rejects a relative path and
-a path containing a NUL byte. Recipe rendering is a pure function of the graph,
-shell, and binding, so the trust decision belongs to the embedder: no
-Authenticode signature is checked, and a file replaced at the bound path
-between resolution and launch is still executed. Ninja launches whatever file
-occupies the bound path at execution time, so the embedder must choose a
-location it controls.
-
-## Opting into an explicit child environment
-
-Construct a `CommandEnv`, name the variables to add, and pass it through the
-request forms:
-
-- `run_ninja_with` runs a build described by a `NinjaBuildRequest`;
-- `run_ninja_tool_with` runs `ninja -t <tool>` described by a
-  `NinjaToolRequest`.
-
-Overrides are additive: variables not named are inherited. The injected `PATH`
-governs what commands the Ninja child can see. Relative program names remain
-valid and resolve through that child `PATH`; supply an absolute or otherwise
-resolved `program` only when executable selection must stay isolated from the
-injected `PATH`.
-
-Both request types borrow their fields, so one `CommandEnv` and one
-`NinjaProcessOptions` can serve several invocations. Direct request callers now
-pass `options: &options` in place of `cli: &cli`.
-`NinjaProcessOptions::working_dir` is `Option<Utf8PathBuf>`. Non-UTF-8 `--file`
-and `--directory` values fail during CLI parsing. Configuration-file and
-`NETSUKE_FILE` manifest values fail at their configuration or environment
-boundary before runner setup. Worked examples live in the developers' guide's
-[Ninja invocation with an explicit environment](developers-guide.md#ninja-invocation-with-an-explicit-environment)
-section.
-
-## Cached CLI configuration API
-
-Callers of the unstable Rust configuration API must update to the cached
-configuration discovery flow. `ConfigEnvProvider` is the public environment
-seam, and `ConfigStdEnvProvider` supplies process-backed access for production
-callers. Deterministic tests and other adapters can implement
-`ConfigEnvProvider` without mutating the process environment. This is a
-breaking change without a deprecation period or stable compatibility guarantee.
-
-Published beta2 already provides `merge_with_cached_file_layers`. The
-observer-based `CachedMergeInput` flow described below is a beta3 change and is
-not available in that release.
-
-For the normal flow:
-
-1. Call `resolve_json_and_layers_outcome_with_env` with a
-   `ConfigEnvProvider`.
-2. Call `emit_diagnostics()` after tracing is configured, then call
-   `into_layers()` on the returned `DiscoveryOutcome`.
-3. Pass the resulting `DiscoveredLayers` to
-   `merge_with_cached_file_layers` with the same environment provider.
-
-`DiscoveryOutcome` owns the deferred diagnostics until `emit_diagnostics()` and
-the discovered layers until `into_layers()`.
-
-Reusing the same discovered layers avoids a second configuration-file discovery
-and loading pass. `merge_with_config` and `merge_with_config_and_env` remain
-standalone alternatives: each discovers and merges configuration in one call,
-so neither reuses an earlier discovery.
-
-v0.1.0 also instruments configuration loading itself. The internal phase-level
-series are `config_load_total`, labelled `phase=diag_mode|merge` and
-`outcome=success|failure`, and `config_load_duration_seconds`, labelled only
-`phase=diag_mode|merge`. The operator-facing startup-attempt series are
-`netsuke_config_load_total`, labelled only `outcome=success|failure`, and
-`netsuke_config_load_duration_seconds`, with no labels. Configuration-load
-failures add bounded `operation` and `error_category` fields. Cached discovery
-also records `netsuke_cli_config_discovery_total`, labelled
-`outcome=success|error`, and `netsuke_cli_config_discovery_duration_seconds`
-without labels. Neither exposes configuration paths. See the users' guide's
-[bounded configuration metrics](users-guide.md#bounded-configuration-metrics)
-and [interpret failures](users-guide.md#interpret-failures) sections.
-
-Manifest schema admission has its own series,
-`netsuke_manifest_schema_admissions_total`, labelled only `outcome` with one of
-`admitted`, `missing`, `not_string`, `invalid`, `unsupported`, or
-`not_canonical`. It counts admission decisions, not load attempts: YAML that
-does not parse and manifests refused by the source-size budget return before
-the gate and are not counted. Discovery queries and `netsuke test` runs reach
-the gate but do not record. See the users' guide's
-[manifest schema-admission metrics](users-guide.md#manifest-schema-admission-metrics)
-section.
-
 ## Review automatic configuration precedence
+
+**What to do:** if a restriction such as `fetch_default_deny`, `env_block_var`,
+or `env_allow_var` lives only in a system file such as
+`/etc/xdg/netsuke/config.toml`, and a user configuration file also exists, copy
+the restriction into the user file. The user file now replaces the system file;
+the two are not merged.
 
 Automatic configuration discovery now checks every user location before any
 system location. On Unix, with `XDG_CONFIG_HOME` unset, `$HOME/.netsuke.toml`
@@ -1528,6 +1424,8 @@ applies to every other system-only setting. Operators who keep both files must
 review their fetch and `env_allow_var` policy and move any restriction they
 still require into the user file or into another layer they trust, since a
 restriction left only in the system file no longer takes effect.
+
+### When the home directory is the project directory
 
 That advice does not apply to a user location that is also the project
 configuration: `$HOME/.netsuke.toml` when `netsuke` runs from `$HOME`, or a
@@ -1553,6 +1451,8 @@ Change the selected project directory, not only the shell's working directory:
 `-C/--directory` takes precedence over the working directory, so an invocation
 that still passes `-C "$HOME"` keeps `$HOME/.netsuke.toml` selected and must
 drop or retarget that argument.
+
+### Unloadable files and relative locations
 
 A user file that exists but cannot be loaded now stops discovery; it no longer
 falls back to a system file. That covers malformed TOML, an `extends` parent
@@ -1628,6 +1528,7 @@ The Jinja `env()` helper can read process environment variables while rendering
 a manifest. The new policy is optional and keeps existing behaviour when no
 list is configured. Use arrays in configuration files:
 
+<!-- tested-example: migration-env-policy-config -->
 ```toml
 env_allow_var = ["CI", "PACKAGE_REGISTRY_TOKEN"]
 env_block_var = ["AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"]
@@ -1637,6 +1538,7 @@ The corresponding `NETSUKE_ENV_ALLOW_VAR` and `NETSUKE_ENV_BLOCK_VAR`
 environment values are serialized JSON arrays. The command-line options take
 one name and can be repeated:
 
+<!-- tested-example: migration-env-policy-environment -->
 ```sh
 export NETSUKE_ENV_ALLOW_VAR='["CI","PACKAGE_REGISTRY_TOKEN"]'
 export NETSUKE_ENV_BLOCK_VAR='["AWS_SECRET_ACCESS_KEY","GITHUB_TOKEN"]'
@@ -1652,9 +1554,10 @@ every file reached through `extends` in an automatically discovered project
 chain are quarantined before policy composition. A checkout-controlled ancestor
 therefore cannot widen the operator allowlist or activate default-deny.
 `env_block_var` entries remain cumulative because they only restrict access.
-Operator chains retain their grants, and ancestors in an explicitly selected
-configuration chain retain operator authority; a selected primary project file
-remains quarantined.
+Operator chains retain their grants. An explicitly selected configuration chain
+that does not contain the project `.netsuke.toml` retains operator authority;
+when the selected chain does contain it, that file and the `extends` parents it
+inherits remain quarantined.
 
 This policy reduces secret ingress into rendered manifest fields. It does not
 make rendered manifest contents safe to log: allowed values still require the
@@ -1678,6 +1581,7 @@ restrictions.
 
 ### Before
 
+<!-- tested-example: migration-blocklist-before -->
 ```toml
 # .netsuke.toml: a non-array blocklist. Earlier releases accepted this and the
 # merge cleared the operator's block entries; loading is now refused.
@@ -1687,6 +1591,7 @@ fetch_block_host = inf
 
 ### After: blocklists written as arrays
 
+<!-- tested-example: migration-blocklist-after -->
 ```toml
 # .netsuke.toml: name the additional entries explicitly.
 env_block_var = ["CI_TOKEN"]
@@ -1734,13 +1639,12 @@ execution scope and the independent-reachability boundary.
 
 ### Refuse an aliased generated-state directory
 
-The next pre-release (`v0.1.0-beta5`) also refuses to use `.netsuke` or
-`.netsuke/dyndep` when either part of the generated-state directory is a
-symbolic link, a Windows junction, or not a directory. `build`, `clean`, and
-`generate` report a localized error naming the offending path. Retention
-resolved both parts through the workspace before this change, so a
-project-supplied alias could make unrelated files look like disposable sidecar
-entries.
+v0.1.0 also refuses to use `.netsuke` or `.netsuke/dyndep` when either part of
+the generated-state directory is a symbolic link, a Windows junction, or not a
+directory. `build`, `clean`, and `generate` report a localized error naming the
+offending path. Retention resolved both parts through the workspace before this
+change, so a project-supplied alias could make unrelated files look like
+disposable sidecar entries.
 
 Replace the alias with a real directory before retrying. A command carrying
 sidecars refuses before it does any work. A bundle with no sidecars checks the
@@ -1769,7 +1673,9 @@ behaviour. Previously such a path made the edge look up to date, so the recipe
 was skipped after its first run. `netsuke clean` now leaves that path alone and
 removes the generated output under `.netsuke/phony` instead. A dependency-only
 aggregate has no recipe and no generated recipe output; it keeps its
-dependency-only `phony` form whether or not it declares the flag.
+dependency-only `phony` form whether or not it declares the flag. If the
+aggregate's only work is its non-empty dependency list, remove a shell no-op
+such as `command: ":"`; Netsuke does not launch a recipe for that entry.
 
 A phony recipe may still write a nested output such as `build/report`. The
 generated plan creates that directory just before the recipe runs, and only for
@@ -1779,10 +1685,10 @@ A recipe that previously wrote a file at its declared name left that file
 behind as the edge's declared output. `netsuke clean` no longer removes it, and
 will not remove it after the upgrade either, because the generated
 `.netsuke/phony` output does not replace the old path. Identify stale build
-products from earlier runs and delete only the ones you have confirmed the
-recipe created. A recipe that still writes its declared name recreates it
-whenever the target is reached. Remove that file on every run only when it is
-no longer wanted. Do not delete unrelated files that merely share a target's
+products from earlier runs and delete only the ones confirmed to have been
+created by the recipe. A recipe that still writes its declared name recreates
+it whenever the target is reached. Remove that file on every run only when it
+is no longer wanted. Do not delete unrelated files that merely share a target's
 name.
 
 A target declaring `always: true` re-runs on every invocation that reaches it,
@@ -1811,6 +1717,7 @@ Existing manifests without these fields remain valid.
 
 Use the new command to inspect the selected manifest:
 
+<!-- tested-example: migration-help-targets -->
 ```sh
 netsuke help targets
 ```
@@ -1824,11 +1731,12 @@ fail. The command remains side-effect-free: it prints actions and targets
 without running recipes or creating build outputs.
 
 Queries allow only the lexical path filters `basename`, `dirname`,
-`with_suffix`, and `relative_to`, the collection filters `uniq`, `flatten`, and
-`group_by`, and the clock-independent `timedelta` function. Query mode rejects
-direct evaluation of all query-disabled, host-dependent, or side-effecting
-helpers in this surface, including `env()` and `glob()`, file tests, filesystem
-metadata filters such as `size` and `linecount`, `hash`, `digest`, `contents`,
+`with_suffix`, and `relative_to`, the collection filters `uniq`, `flatten`,
+`compact`, and `group_by`, the quoting filters `shell_quote` and `shell_join`,
+and the clock-independent `timedelta` function. Query mode rejects direct
+evaluation of all query-disabled, host-dependent, or side-effecting helpers in
+this surface, including `env()` and `glob()`, file tests, filesystem metadata
+filters such as `size` and `linecount`, `hash`, `digest`, `contents`,
 `realpath`, and `expanduser`, executable discovery through `which` and
 `command_available`, network and command helpers (`fetch`, `shell`, and
 `grep`), and the clock-dependent `now()` function. When a `when` expression
@@ -1846,20 +1754,21 @@ library and its existing semantics; these restrictions apply only to
 manifest-query rendering. See the detailed
 [help targets documentation](users-guide.md#generate-and-inspect-artefacts). Add
 `--json` to receive the versioned JSON result document; its `result.command` is
-`help-targets`. The command and the new descriptions are beta-series additions
-and remain subject to the stability caveat above.
+`help-targets`. `description` is part of the manifest format. The
+human-readable layout of `netsuke help targets` may change, so a script should
+read the `--json` document.
 
 ## Configure shell definitions
 
-The next pre-release (`v0.1.0-beta5`) lets an operator declare additional
-structured-command shells with a `[[shells]]` registry. A definition names the
-shell, the program that name would run, and the fixed arguments that program
-receives. Declare the key only in system or user operator configuration: a
-project `.netsuke.toml`, a file selected with `--config` or `NETSUKE_CONFIG`,
-and the environment each reject it with a configuration-key error before any
-manifest is compiled, so a checked-in Netsukefile cannot widen the shells a
-build may run. The definitions merge by concatenation, and the merged registry
-may not reuse a built-in name or declare a name twice.
+v0.1.0 lets an operator declare additional structured-command shells with a
+`[[shells]]` registry. A definition names the shell, the program that name
+would run, and the fixed arguments that program receives. Declare the key only
+in system or user operator configuration: a project `.netsuke.toml`, a file
+selected with `--config` or `NETSUKE_CONFIG`, and the environment each reject
+it with a configuration-key error before any manifest is compiled, so a
+checked-in Netsukefile cannot widen the shells a build may run. The definitions
+merge by concatenation, and the merged registry may not reuse a built-in name
+or declare a name twice.
 
 A configuration that declares no `[[shells]]` key keeps the built-in shells and
 needs no change. One that does declare the key must declare it in system or
@@ -1870,39 +1779,519 @@ startup now fails the authority check before compiling a manifest. See the
 [users' guide](users-guide.md#configure-shell-definitions) for the definition
 fields, the merge rules, and the validation diagnostics.
 
-## Configure file reading limits
+## File-reading filters are bounded and confined to the workspace
 
 The `contents`, `linecount`, `hash`, and `digest` filters now read through a
 single bounded stream. One read is limited to 8 MiB by default, and a final
 symlink component is rejected unless the manifest opts in; the opened object
 must always be a regular file, so FIFOs and devices are rejected outright.
 
-Raise or lower the ceiling for the whole environment with
-`StdlibConfig::with_file_max_read_bytes`. A per-call `max_bytes` argument can
-only narrow that budget: a larger request is clamped to the configured ceiling
-rather than rejected. Pass `follow_symlinks=true` to any of the four filters
-when following a symlink is intended.
+The `netsuke` command always uses the 8 MiB ceiling; it has no flag,
+environment variable, or configuration key for it. A per-call `max_bytes`
+argument can only narrow that budget: a larger request is clamped to the
+ceiling rather than rejected. A manifest that reads a larger file through these
+filters must read less, or split the file. Rust embedders set the ceiling with
+`StdlibConfig::with_file_max_read_bytes`. Pass `follow_symlinks=true` to any of
+the four filters when following a symlink is intended.
 
 The `contents` and `linecount` filters require UTF-8 input and report an error
 for other byte sequences; `hash` and `digest` stay byte-oriented and accept any
 content. See the [users' guide](users-guide.md#configure-file-reading-limits)
 for the full policy and its diagnostics.
 
-The next pre-release also confines these four filters to the configured
-workspace ([#968](https://github.com/leynos/netsuke/issues/968)). Relative
-paths now resolve beneath the workspace root rather than the process working
-directory, an absolute path is accepted only when it lies beneath that root,
-and a request that climbs above the root — at its start or after naming a
-directory — or that reaches outside it through a link in an intermediate
-component is refused before any file is opened. A `..` component keeps the
-meaning the filesystem gives it. A template that reads outside the workspace
-must move that file inside it or name it beneath the root. A directory link on
-the way to the file is followed only when its target is written as a relative
-path; an absolute target is refused even when it resolves inside the workspace,
-so an existing absolute-target directory link must be recreated with a relative
-one.
+v0.1.0 also confines these four filters to the configured workspace
+([#968](https://github.com/leynos/netsuke/issues/968)). Relative paths now
+resolve beneath the workspace root rather than the process working directory,
+an absolute path is accepted only when it lies beneath that root, and a request
+that climbs above the root — at its start or after naming a directory — or that
+reaches outside it through a link in an intermediate component is refused
+before any file is opened. A `..` component keeps the meaning the filesystem
+gives it. A template that reads outside the workspace must move that file
+inside it or name it beneath the root. A directory link on the way to the file
+is followed only when its target is written as a relative path; an absolute
+target is refused even when it resolves inside the workspace, so an existing
+absolute-target directory link must be recreated with a relative one.
 
-## Release packaging validates its candidate offline
+## New diagnostic metrics
+
+No action is needed for the series in this section; they are listed so that an
+operator who collects metrics knows what appears.
+
+v0.1.0 also instruments configuration loading itself. The internal phase-level
+series are `config_load_total`, labelled `phase=diag_mode|merge` and
+`outcome=success|failure`, and `config_load_duration_seconds`, labelled only
+`phase=diag_mode|merge`. The operator-facing startup-attempt series are
+`netsuke_config_load_total`, labelled only `outcome=success|failure`, and
+`netsuke_config_load_duration_seconds`, with no labels. Configuration-load
+failures add bounded `operation` and `error_category` fields. Cached discovery
+also records `netsuke_cli_config_discovery_total`, labelled
+`outcome=success|error`, and `netsuke_cli_config_discovery_duration_seconds`
+without labels. Neither exposes configuration paths. See the users' guide's
+[bounded configuration metrics](users-guide.md#bounded-configuration-metrics)
+and [interpret failures](users-guide.md#interpret-failures) sections.
+
+Manifest schema admission has its own series,
+`netsuke_manifest_schema_admissions_total`, labelled only `outcome` with one of
+`admitted`, `missing`, `not_string`, `invalid`, `unsupported`, or
+`not_canonical`. It counts admission decisions, not load attempts: YAML that
+does not parse and manifests refused by the source-size budget return before
+the gate and are not counted. Discovery queries such as `help targets` reach
+the gate but do not record. See the users' guide's
+[manifest schema-admission metrics](users-guide.md#manifest-schema-admission-metrics)
+section.
+
+## Tolerate the forwarding-failure warning on stdout
+
+Netsuke counts every child-output forwarding failure in
+`netsuke_ninja_forward_failures_total`, labelled by `stream` and
+`failure_kind`, and emits a warning beside the output it describes. Forwarding
+loss does not change the build result: the child's exit status remains
+authoritative, so a build whose output a closed pipe truncated is reported as
+the build it was.
+
+One case moves a line onto stdout. When stderr is the destination that rejected
+a write or a flush — for example under `netsuke build 2>&-` — the closed pipe
+cannot carry its own warning, so Netsuke writes a line beginning
+`netsuke: warning: failed to forward child stderr` to stdout instead. A script
+that parses stdout must tolerate that line where it previously saw only build
+output. JSON mode never reaches the fallback, because it drains both child
+streams to a sink, so stdout stays one result document.
+
+See
+[Bounded output-forwarding metrics](users-guide.md#bounded-output-forwarding-metrics)
+for the labels, the fallback condition, and what forwarding loss does and does
+not change.
+
+## Read the new Ninja failure diagnostics
+
+A Ninja that cannot be started and a Ninja that ran and reported a failed
+recipe now carry separate diagnostics. Automation that matches the previous
+summary text must change:
+
+- A missing or non-executable Ninja reports
+  `netsuke::runner::ninja_spawn_failed` instead of the previous
+  `running ninja with build file …` summary. Its message names the program that
+  was attempted, and its help offers both remedies: install Ninja, or set
+  `NETSUKE_NINJA`.
+- A failed recipe reports `netsuke::runner::ninja_failed`, and its summary
+  carries the status Ninja exited with.
+
+Neither summary names the temporary build file. Under `--json`, `code` is now
+set for both, where the invocation-context diagnostic left it null. Automation
+that expects `code: null`, or that matches the old summary text, must accept
+the new values. See
+[Read a Ninja failure in human and JSON mode](users-guide.md#read-a-ninja-failure-in-human-and-json-mode)
+for the fields and the remedies.
+
+The change also breaks compilation for an exhaustive `match` on the public
+`RunnerError`: it is not `#[non_exhaustive]`, so its new variants,
+`NinjaSpawnFailed` and `NinjaFailed`, must gain arms, or the match needs a
+wildcard arm. See
+[Rust callers may need migration changes](#rust-callers-may-need-migration-changes)
+for the full list of new variants.
+
+## Human-mode failure causes
+
+v0.1.0 prints the ordinary cause chain beneath the context line in default
+human output for graph, interpolation, and Ninja-generation failures. A missing
+rule therefore reports both the enclosing build step and the failing reference.
+A cause that repeats the context line or the cause above it is omitted, so each
+message appears once.
+
+An interpolation rejection names the refused syntax, such as
+`unmatched backtick`, instead of quoting the recipe. A rendered recipe can
+contain a value resolved from the environment, so repeating it would disclose
+that value. Since issue #1178, the bounded syntax cause follows the selected
+locale in both human and JSON output. JSON output already listed the same chain
+in its `causes` array, so the two modes agree at the same depth, except that
+human output omits a message repeated by the layer above it.
+
+No action is needed unless a script parses human-readable standard error; such
+a script must tolerate the additional cause lines. See
+[Interpret failures](users-guide.md#interpret-failures).
+
+## Netsuke is a build tool, not a library
+
+Netsuke is intended to be used as a command-line build tool. The only surfaces
+it commits to are the Netsukefile manifest format and the graph export.
+Everything else — the Rust API described in this part included — is private in
+intent and unstable in practice: it may change shape, or vanish, in any release
+without a deprecation period. Reliance on it is conditional on tracking those
+changes.
+
+Skip this part unless custom Rust code calls the `netsuke` crate. Nothing in it
+affects the `netsuke` command or a `Netsukefile`.
+
+### Rust callers may need migration changes
+
+The convenience wrappers `run_ninja` and `run_ninja_tool` keep their
+child-process behaviour: the child inherits the calling process's environment,
+and Ninja is resolved exactly as before. Their program and build-file path
+parameters now use `&Utf8Path`, so callers using `std::path::Path` must convert
+those values. A caller that constructs `NinjaBuildRequest` or
+`NinjaToolRequest` directly must pass `options: &options` in place of
+`cli: &cli`; a caller coming from beta2 must also supply the required
+`stderr_mode: StderrMode` field.
+
+Several public types gained fields. Each exposes public fields and none is
+`#[non_exhaustive]`, so a struct literal stops compiling until it names them:
+
+- `Target` gains `console` (`false` or `true`). A caller coming from beta2
+  must also add `description` (`None` or `Some(...)`).
+- `BuildEdge` gains `output_visibility` and `progress_label`. Use
+  `EdgeOutputVisibility::Buffered` for ordinary edges and `Immediate` when the
+  manifest's `console: true` behaviour is required; use `None` for the default
+  progress label.
+- `Recipe::Command` gains `isolation`. Add
+  `isolation: CommandIsolation::Shared` to a literal, and add the field or `..`
+  to a pattern that destructures the variant.
+
+Deserialized manifests remain compatible, because each new field has a default.
+
+Three public error enums gained variants. None is `#[non_exhaustive]`, so an
+exhaustive `match` must add an arm for each, or a `_` arm; callers that only
+format or propagate the error need no change:
+
+- `NinjaGenError` gains ten: `InvalidActionId`, `HiddenOutputUnavailable`,
+  `ConsoleDependencyOnly`, `ConsolePoolConflict`, `DepfileDeclaredAsOutput`,
+  `InvalidCommandIsolation`, `InterpreterBindingRequired`,
+  `InterpreterResolutionFailed`, `PowerShellParentCommandLineTooLong`, and
+  `PowerShellCommandLineTooLong`.
+- `IrGenError` gains `AmbiguousSubstitutionBoundary` and
+  `RecipeExpansionBudgetExceeded`.
+- `RunnerError` gains `NinjaSpawnFailed`, `NinjaFailed`, and
+  `HelpTargetsEdgesRequireJson`, plus `LintThresholdExceeded`, `CheckPolicy`,
+  and `CheckSourceIndex` in a build with the `lint` feature.
+
+The edge, not the action, now selects the console pool. An `Action::pool` of
+`Some("console")` no longer gives a `Buffered` edge console scheduling, because
+Netsuke clears the inherited rule-level binding on edges that did not opt in. A
+caller that relied on the action pool alone must set
+`output_visibility = EdgeOutputVisibility::Immediate` to keep it. `Immediate`
+and a custom action pool are mutually exclusive: generation rejects a pool
+other than `console` on a console edge, so clear the pool or set it to
+`console`. `Action::pool` has no manifest counterpart; a manifest expresses the
+same choice with `console: true`.
+
+#### Before: a beta2 request literal
+
+<!-- tested-example: migration-rust-request-before -->
+```rust,compile_fail
+use netsuke::cli::Cli;
+use netsuke::runner::{BuildTargets, CommandEnv, NinjaBuildRequest, StderrMode};
+use std::path::Path;
+
+let cli = Cli::default();
+let targets = BuildTargets::default();
+let build = NinjaBuildRequest {
+    program: Path::new("ninja"),
+    cli: &cli,
+    build_file: Path::new("build.ninja"),
+    targets: &targets,
+    env: &CommandEnv::inherit(),
+    stderr_mode: StderrMode::from_json_enabled(cli.json),
+};
+```
+
+#### After: the same literal on the beta3 shape
+
+<!-- tested-example: migration-rust-request-after -->
+```rust,no_run
+use netsuke::runner::{
+    BuildTargets, CommandEnv, NinjaBuildRequest, NinjaProcessOptions, StderrMode,
+};
+use camino::Utf8Path;
+
+let targets = BuildTargets::default();
+let options = NinjaProcessOptions::default();
+let build = NinjaBuildRequest {
+    program: Utf8Path::new("ninja"),
+    options: &options,
+    build_file: Utf8Path::new("build.ninja"),
+    targets: &targets,
+    env: &CommandEnv::inherit(),
+    stderr_mode: StderrMode::Forward,
+};
+```
+
+`NinjaToolRequest` changes the same way, with `tool:` in place of `targets:`.
+
+Existing callers that construct `VerboseTimingReporter::new` continue to
+receive timing summaries on stderr. Callers that need to capture or redirect
+those summaries can opt into `VerboseTimingReporter::with_writer`; the
+[developers' guide](developers-guide.md#verbose-timing-sink) documents the
+owned sink and completion-ordering contract.
+
+#### `Action` gains the hidden-output opt-in
+
+`netsuke::ir::Action` gains `names_hidden_output: bool`. It defaults to `false`
+and is omitted from the serialized action **only at that default**, so an
+action that does not opt in keeps its digest and its generated text; an action
+that sets it serializes the `true`. A caller that constructs `Action` as a
+struct literal must now name the field. Manifest lowering always uses the
+default, because `Action` has no deserialization path. The
+[users' guide](users-guide.md#build-a-graph-directly) describes what opting in
+does and when a graph is refused for it.
+
+#### `InvalidCommand` carries a fixed rejection reason
+
+v0.1.0 changes `IrGenError::InvalidCommand`: its `snippet: String` field is
+replaced by `reason: &'static str`. A rejection now names the syntax it refused
+instead of quoting the rejected command, because a rendered recipe can contain
+a value resolved from the environment. A pattern match that binds or
+destructures `snippet` must change to bind the new field or ignore it.
+
+Before:
+
+<!-- tested-example: migration-rust-invalid-command-before -->
+```rust,compile_fail
+use netsuke::ir::IrGenError;
+
+fn describe(err: IrGenError) -> String {
+    match err {
+        IrGenError::InvalidCommand { snippet, .. } => snippet,
+        other => other.to_string(),
+    }
+}
+```
+
+After:
+
+<!-- tested-example: migration-rust-invalid-command-after -->
+```rust,no_run
+use netsuke::ir::IrGenError;
+
+fn describe(err: IrGenError) -> String {
+    match err {
+        IrGenError::InvalidCommand { reason, .. } => reason.to_owned(),
+        other => other.to_string(),
+    }
+}
+```
+
+The variant still carries the rejected command in its `command` field for
+callers that inspect it; its `Display` renders the localized message alone.
+Since issue #1178, the bounded cause inside that message follows the selected
+locale, while `reason` remains the static English description. The command is
+retained for Rust callers and is not rendered.
+
+#### Rename an executable action keyed `phony`
+
+v0.1.0 rejects an executable action keyed `phony` with
+`NinjaGenError::InvalidActionId`. Ninja registers its built-in `phony` rule
+before reading the manifest, so the generated `rule phony` was a duplicate
+declaration that Ninja refused. A dependency-only action keyed `phony` remains
+valid because it emits no rule and its edges use the built-in one.
+
+Before, with the current field set and the old key:
+
+<!-- tested-example: migration-rust-action-key-before -->
+```rust,no_run
+use netsuke::ast::{CommandIsolation, Recipe};
+use netsuke::ir::{Action, BuildGraph};
+
+let mut graph = BuildGraph::default();
+let action = Action {
+    recipe: Recipe::Command {
+        command: "touch out".into(),
+        isolation: CommandIsolation::Shared,
+    },
+    description: None,
+    depfile: None,
+    deps_format: None,
+    pool: None,
+    restat: false,
+    names_hidden_output: false,
+};
+
+graph.actions.insert("phony".into(), action);
+```
+
+After, rename both the action key and every referencing edge:
+
+<!-- tested-example: migration-rust-action-key-after -->
+```rust,no_run
+use netsuke::ast::{CommandIsolation, Recipe};
+use netsuke::ir::{Action, BuildGraph};
+
+let mut graph = BuildGraph::default();
+let action = Action {
+    recipe: Recipe::Command {
+        command: "touch out".into(),
+        isolation: CommandIsolation::Shared,
+    },
+    description: None,
+    depfile: None,
+    deps_format: None,
+    pool: None,
+    restat: false,
+    names_hidden_output: false,
+};
+
+graph.actions.insert("build-phony".into(), action);
+// Every BuildEdge that used action_id "phony" now uses "build-phony".
+```
+
+Manifest lowering generates SHA-256 action keys, so manifests are unaffected.
+See [Build a graph directly](users-guide.md#build-a-graph-directly).
+
+### Policy enum parsing
+
+The public policy enums no longer implement `clap::ValueEnum`. This removes the
+Clap parsing dependency from the domain configuration schema. Rust callers that
+parse `ColourPolicy`, `ProgressPolicy`, `EmojiPolicy`, or `AccessibilityPolicy`
+should use `str::parse` or `FromStr`; accepted spellings remain
+case-insensitive and are listed in the users' guide's
+[policy values and parsing](users-guide.md#policy-values-and-parsing) section.
+Clap-specific validation and help metadata remain an internal CLI concern.
+
+### Rust API: resolve a display plan
+
+Rust callers of the output API must migrate:
+
+- `netsuke::output_prefs::resolve_from_theme` is removed. Use
+  `resolve_from_signals` with captured `EnvSignals`, or the existing `resolve`
+  and `resolve_with` when the caller holds an environment seam.
+  `resolve_from_signals` takes the reduced signals directly so captured facts
+  are not turned back into environment strings and reduced a second time.
+  `resolve_from_theme_with` remains available for callers that hold a theme
+  preference and an environment reader rather than captured signals.
+- `netsuke::display_plan` is new. `resolve_display_plan` is a `const fn` over
+  `DisplayPolicies` and `TerminalFacts` that returns the whole `DisplayPlan`,
+  so a caller can make every presentation decision once instead of re-deriving
+  it per adapter.
+- `netsuke::output_mode::resolve` is removed, because it read the environment
+  itself and so could not take part in the single resolution above. Capture
+  `EnvSignals::read` with the caller's own environment seam and pass it to
+  `EnvSignals::resolve_output_mode`, or use `resolve_with`, which keeps its
+  signature and now delegates to those two steps.
+- `netsuke::runner::run` and `run_with_ninja_program` take a `DisplayPlan` in
+  place of the `OutputPrefs` they used to accept. Pass the plan the caller has
+  already resolved; the runner reads the reporter, progress, and colour
+  decisions from it rather than re-deriving them.
+- `netsuke::cli::parse_with_localizer_from` takes a third argument, the Clap
+  `ColorChoice` for help and version output. `netsuke::cli::ColorChoice` is
+  re-exported so a caller need not depend on Clap directly.
+- `Cli::display_policies` is new, and `AccessibilityPolicy::explicit_override`,
+  `EmojiPolicy::unicode_override` and `ProgressPolicy::is_enabled` expose the
+  policy values a caller needs to build `DisplayPolicies` by hand.
+
+### Resolve build-graph outputs through the accessors
+
+The intermediate build graph now owns each logical build edge once, however
+many outputs it declares, and indexes every output alias, explicit and
+implicit, to a stable `EdgeId`. The public `BuildGraph::targets` map, which
+held one cloned edge per output, is gone. Rust callers of this unstable API
+should use:
+
+- `BuildGraph::edges` to iterate each logical edge exactly once;
+- `BuildGraph::output_paths` to iterate every output alias, explicit and
+  implicit;
+- `BuildGraph::target_for_output` to fetch an output together with its edge;
+- `BuildGraph::edge_id_for_output` to obtain the edge's stable identity.
+
+Code should count logical edges with `edge_count()`. Note that `output_paths()`
+and `output_count()` also include implicit outputs, which the old `targets` map
+never held. Code that needs only the declared explicit outputs, as the old map
+provided, should iterate `edges()` and read each edge's `explicit_outputs`.
+Manifests, generated Ninja files, and graph exports are unaffected.
+
+### Bind the interpreter through the Rust API
+
+v0.1.x closes the same search-path hazard for embedders. The library entry
+points `generate`, `generate_into`, `generate_with_shell`, and
+`generate_bundle` resolve the platform default before rendering. On Windows
+they bind `<System>\WindowsPowerShell\v1.0\powershell.exe` for PowerShell
+recipes through the known-folder locator; for Bash, and on every other
+platform, they bind nothing. Rendering a recipe that needs an unbound
+interpreter returns `NinjaGenError::InterpreterBindingRequired`, while a
+dependency-only graph still renders because it has no command.
+
+Call `generate_with_interpreter` or `generate_bundle_with_interpreter` to
+supply a binding. Construct the `InterpreterExecutable` with
+`InterpreterExecutable::from_absolute_path`, which rejects a relative path and
+a path containing a NUL byte. Recipe rendering is a pure function of the graph,
+shell, and binding, so the trust decision belongs to the embedder: no
+Authenticode signature is checked, and a file replaced at the bound path
+between resolution and launch is still executed. Ninja launches whatever file
+occupies the bound path at execution time, so the embedder must choose a
+location it controls.
+
+### Rust API: pass an explicit child environment
+
+This is an opt-in addition. Construct a `CommandEnv`, name the variables to
+add, and pass it through the request forms:
+
+- `run_ninja_with` runs a build described by a `NinjaBuildRequest`;
+- `run_ninja_tool_with` runs `ninja -t <tool>` described by a
+  `NinjaToolRequest`.
+
+Overrides are additive: variables not named are inherited. The injected `PATH`
+governs what commands the Ninja child can see. Relative program names remain
+valid and resolve through that child `PATH`; supply an absolute or otherwise
+resolved `program` only when executable selection must stay isolated from the
+injected `PATH`.
+
+Both request types borrow their fields, so one `CommandEnv` and one
+`NinjaProcessOptions` can serve several invocations. Direct request callers now
+pass `options: &options` in place of `cli: &cli`.
+`NinjaProcessOptions::working_dir` is `Option<Utf8PathBuf>`. Non-UTF-8 `--file`
+and `--directory` values fail during CLI parsing. Configuration-file and
+`NETSUKE_FILE` manifest values fail at their configuration or environment
+boundary before runner setup. Worked examples live in the developers' guide's
+[Ninja invocation with an explicit environment](developers-guide.md#ninja-invocation-with-an-explicit-environment)
+section.
+
+Ninja subprocess spans and warn events carry two bounded fields,
+`env_override_count` and `path_overridden`, so environment-caused failures are
+diagnosable from logs. Variable names and values are never recorded;
+`CommandEnv`'s `Debug` output is redacted to counts in the same way, under the
+field name `override_count`.
+
+### Rust API: cached configuration discovery
+
+Callers of the unstable Rust configuration API must update to the cached
+configuration discovery flow. `ConfigEnvProvider` is the public environment
+seam, and `ConfigStdEnvProvider` supplies process-backed access for production
+callers. Deterministic tests and other adapters can implement
+`ConfigEnvProvider` without mutating the process environment. This is a
+breaking change without a deprecation period or stable compatibility guarantee.
+
+Published beta2 already provides `merge_with_cached_file_layers`, which remains
+the entry point. Callers that need the merge events use
+`merge_with_cached_file_layers_with_observer` with a `CachedMergeInput`; that
+form arrived in beta3.
+
+For the normal flow:
+
+1. Call `resolve_json_and_layers_outcome_with_env` with a
+   `ConfigEnvProvider`.
+2. Call `emit_diagnostics()` after tracing is configured, then call
+   `into_layers()` on the returned `DiscoveryOutcome`.
+3. Pass the resulting `DiscoveredLayers` to
+   `merge_with_cached_file_layers` with the same environment provider.
+
+`DiscoveryOutcome` owns the deferred diagnostics until `emit_diagnostics()` and
+the discovered layers until `into_layers()`.
+
+Reusing the same discovered layers avoids a second configuration-file discovery
+and loading pass. `merge_with_config` and `merge_with_config_and_env` remain
+standalone alternatives: each discovers and merges configuration in one call,
+so neither reuses an earlier discovery.
+
+## For repositories that call Netsuke's release workflows
+
+Skip this part unless the repository's workflows call Netsuke's `release.yml`,
+`build-and-package.yml`, or the `upload-declared-assets` action, or publish
+Netsuke releases. Nothing in this section affects the `netsuke` command, a
+`Netsukefile`, or the Rust API.
+
+A caller has two things to do: pass `publish: true` when a reusable call should
+publish, and pass a full lowercase 40-character `commit` when calling the
+upload action or `build-and-package.yml` directly. The rest of this part
+explains the checks behind those two rules.
+
+### Release packaging validates its candidate offline
 
 The release workflow no longer uploads a packaged crate before checking it. The
 `package-crate` job's action validates the retained candidate offline: the
@@ -1913,11 +2302,13 @@ release tag; a publishing run supplies the tag, and the identity must record
 exactly that tag. The step never contacts the registry.
 
 Manifests, local builds, and the crate's published contents are unchanged. Only
-the release workflow runs this check, and it needs no new input. The
-[users' guide](users-guide.md) states the candidate contract and the recovery
-path for an interrupted publication.
+the release workflow runs this check, and it needs no new input. The users'
+guide section
+[Choose whether a reusable release call publishes](users-guide.md#choose-whether-a-reusable-release-call-publishes)
+states the candidate contract and the recovery path for an interrupted
+publication.
 
-## Release uploads only the assets this run declared
+### Release uploads only the assets this run declared
 
 The publishing lane now hands the downloaded tree to
 `./.github/actions/upload-declared-assets` rather than uploading everything it
@@ -1970,9 +2361,11 @@ Two consequences matter to anyone re-running a release:
 
 Manifests, local builds, and the published contents are unchanged, and no new
 release input was added: the dry run and the publishing lane keep using the same
-`dry-run` output. The [users' guide](users-guide.md) describes the upload
-policy and the [developers' guide](developers-guide.md#release-publication)
-records the job graph and the runbook.
+`dry-run` output. The users' guide section
+[Choose whether a reusable release call publishes](users-guide.md#choose-whether-a-reusable-release-call-publishes)
+describes the upload policy and the
+[developers' guide](developers-guide.md#release-publication) records the job
+graph and the runbook.
 
 **Breaking for direct callers of the action:** the action's `commit` input now
 carries a binding requirement it did not have before. It must be the full,
@@ -1995,7 +2388,7 @@ passes an abbreviated SHA, an uppercase spelling, a tag, or a branch name is
 refused at the checkout check rather than building bytes it cannot attribute to
 a commit.
 
-## Reusable release calls must request publication
+### Reusable release calls must request publication
 
 A reusable call to `release.yml` no longer publishes merely because a push
 trigger reached it. The workflow decides publication from the caller's own
@@ -2023,7 +2416,7 @@ states the rules, and
 [ADR-0082](adrs/adr-0082-authorize-release-writes-from-the-callers-policy.md)
 records the decision.
 
-## Release publication requires packaging and enforced admission
+### Release publication requires packaging and enforced admission
 
 A publishing run now requires the `package-crate` and
 `release-admission-canaries` jobs to succeed before any job that writes starts.
@@ -2058,149 +2451,209 @@ gate that reports a more favourable decision. The manifest includes the
 `release_candidate` result from candidate packaging and offline validation.
 Publication requires a successful enforcing admission for the tagged commit.
 
-See [Install Netsuke](users-guide.md#install-netsuke) for the caller-visible
-rules and the conditions the manifest must satisfy.
-
-## Tolerate the forwarding-failure warning on stdout
-
-Netsuke counts every child-output forwarding failure in
-`netsuke_ninja_forward_failures_total`, labelled by `stream` and
-`failure_kind`, and emits a warning beside the output it describes. Forwarding
-loss does not change the build result: the child's exit status remains
-authoritative, so a build whose output a closed pipe truncated is reported as
-the build it was.
-
-One case moves a line onto stdout. When stderr is the destination that rejected
-a write or a flush — for example under `netsuke build 2>&-` — the closed pipe
-cannot carry its own warning, so Netsuke writes
-`netsuke: warning: failed to forward child stderr` to stdout instead. A script
-that parses stdout must tolerate that line where it previously saw only build
-output. JSON mode never reaches the fallback, because it drains both child
-streams to a sink, so stdout stays one result document.
-
 See
-[Bounded output-forwarding metrics](users-guide.md#bounded-output-forwarding-metrics)
-for the labels, the fallback condition, and what forwarding loss does and does
-not change.
-
-## Read the new Ninja failure diagnostics
-
-A Ninja that cannot be started and a Ninja that ran and reported a failed
-recipe now carry separate diagnostics. Automation that matches the previous
-summary text must change:
-
-- A missing or non-executable Ninja reports
-  `netsuke::runner::ninja_spawn_failed` instead of the previous
-  `running ninja with build file …` summary. Its message names the program that
-  was attempted, and its help offers both remedies: install Ninja, or set
-  `NETSUKE_NINJA`.
-- A failed recipe reports `netsuke::runner::ninja_failed`, and its summary
-  carries the status Ninja exited with.
-
-Neither summary names the temporary build file. Under `--json`, `code` is now
-set for both, where the invocation-context diagnostic left it null. Automation
-that expects `code: null`, or that matches the old summary text, must accept
-the new values. See
-[Read a Ninja failure in human and JSON mode](users-guide.md#read-a-ninja-failure-in-human-and-json-mode)
-for the fields and the remedies.
-
-The change also breaks compilation for an exhaustive `match` on the public
-`RunnerError`: it is not `#[non_exhaustive]`, so its two new variants must gain
-arms, or the match needs a wildcard arm.
-
-## Human-mode failure causes
-
-The next pre-release (`v0.1.0-beta5`) prints the ordinary cause chain beneath
-the context line in default human output for graph, interpolation, and
-Ninja-generation failures. A missing rule therefore reports both the enclosing
-build step and the failing reference. A cause that repeats the context line or
-the cause above it is omitted, so each message appears once.
-
-An interpolation rejection names the refused syntax, such as
-`unmatched backtick`, instead of quoting the recipe. A rendered recipe can
-contain a value resolved from the environment, so repeating it would disclose
-that value. Since issue #1178, the bounded syntax cause follows the selected
-locale in both human and JSON output. JSON output already listed the same chain
-in its `causes` array, so the two modes agree at the same depth, except that
-human output omits a message repeated by the layer above it.
-
-No action is needed unless a script parses human-readable standard error; such
-a script must tolerate the additional cause lines. See
-[Interpret failures](users-guide.md#interpret-failures).
+[Choose whether a reusable release call publishes](users-guide.md#choose-whether-a-reusable-release-call-publishes)
+for the caller-visible rules and the conditions the manifest must satisfy.
 
 ## What does not need to change
 
-The convenience wrappers keep their child-process behaviour: the child inherits
-the calling process's environment, and Ninja is resolved exactly as before.
-Their program and build-file path parameters now use `&Utf8Path`, so callers
-using `std::path::Path` must convert those values. A caller that constructs
-`NinjaBuildRequest`/`NinjaToolRequest` directly must pass `options: &options`
-and supply the required `stderr_mode: StderrMode` field.
-
-Existing callers that construct `VerboseTimingReporter::new` continue to
-receive timing summaries on stderr. Callers that need to capture or redirect
-those summaries can opt into `VerboseTimingReporter::with_writer`; the
-[developers' guide](developers-guide.md#verbose-timing-sink) documents the
-owned sink and completion-ordering contract.
+- A manifest that already declares `netsuke_version: "1.0.0"` and uses none of
+  the constructs listed in this guide needs no edit.
+- `console`, `dependency_order`, `command_isolation`, `description`, the
+  `env()` allow and block lists, and `[[shells]]` are all opt-in. Leaving them
+  out keeps the earlier behaviour.
+- Scalar `command:` recipes and existing command lists keep their meaning.
+- `netsuke build`, `clean`, `generate`, and `graph` keep their command lines.
+- For Rust callers, the convenience wrappers `run_ninja` and `run_ninja_tool`
+  still inherit the calling process's environment, and
+  `VerboseTimingReporter::new` still writes timing summaries to stderr.
 
 ## Migration checklist
 
-- [ ] Install the pinned Rust toolchain before building from a checkout.
-- [ ] On Linux, install the pinned linker before the first source build.
-- [ ] Review the migration sections for manifest or API features in use.
+Work through the group that describes the applicable reader category. Each item
+links to its section.
+
+### Everyone
+
+- [ ] Declare `netsuke_version: "1.0.0"` in every manifest. See
+  [Declare the manifest schema version](#declare-the-manifest-schema-version).
+- [ ] Regenerate any stored `netsuke generate` plan that is still executed. See
+  [Expect phony and always work to run](#expect-phony-and-always-work-to-run).
+- [ ] Run `netsuke build` once and look up any failure under
+  [Common errors and fixes](#common-errors-and-fixes).
+
+### Manifest authors
+
+- [ ] In `script:` recipes, replace `$in` and `$out` path substitution with
+  `{{ ins }}` and `{{ outs }}`. See
+  [Replace script `$in` and `$out` path substitution](#replace-script-in-and-out-path-substitution).
+- [ ] Remove any cycle through `sources`, `deps`, or `order_only_deps`. See
+  [Remove order-only dependency cycles](#remove-order-only-dependency-cycles).
+- [ ] Move markers out of `$'…'` strings and rejected backtick nesting, and
+  remove a backslash directly before a marker. Three sections cover these:
+  - [Remove markers from Bash ANSI-C strings](#remove-markers-from-bash-ansi-c-strings)
+  - [Backtick substitutions restore their owning region](#backtick-substitutions-restore-their-owning-region)
+  - [Remove a backslash before a path marker](#remove-a-backslash-before-a-path-marker)
+- [ ] Rewrite heredoc delimiters and boundaries Netsuke rejects. See
+  [Update heredoc delimiters Netsuke cannot model](#update-heredoc-delimiters-netsuke-cannot-model)
+  and
+  [Update heredoc boundaries Netsuke cannot place](#update-heredoc-boundaries-netsuke-cannot-place).
+- [ ] Separate a `)` that closes a substitution from a following `#`. See
+  [Separate a substitution closer and a following `#`](#separate-a-substitution-closer-and-a-following-).
+- [ ] Rename files matched by `glob()` whose names contain whitespace, commas,
+  or shell punctuation. See
+  [Check filenames used by manifest `glob()`](#check-filenames-used-by-manifest-glob).
+- [ ] Move any `contents`, `linecount`, `hash`, or `digest` read that leaves the
+  workspace into it. See
+  [File-reading filters are bounded and confined to the workspace](#file-reading-filters-are-bounded-and-confined-to-the-workspace).
+- [ ] Move any declared path out of `.netsuke/phony`, `.netsuke/dyndep`, and
+  `.netsuke/serial`. See
+  [Expect phony and always work to run](#expect-phony-and-always-work-to-run)
+  and
+  [Opting into serial dependency ordering](#opting-into-serial-dependency-ordering).
+- [ ] If a manifest relies on finding a tool in the workspace when `PATH` is
+  empty, set `cwd_mode='workspace-recursive'` on its `which()` or
+  `command_available()` call. See
+  [Opt into recursive workspace executable discovery](#opt-into-recursive-workspace-executable-discovery).
+- [ ] Use UTF-8 manifest and working-directory paths. See
+  [Use UTF-8 manifest and working-directory paths](#use-utf-8-manifest-and-working-directory-paths).
 - [ ] Before opting into `console`, use Ninja 1.5 or later.
-- [ ] Add `console: false` or `console: true` to Rust `Target` literals.
-- [ ] Add `output_visibility: EdgeOutputVisibility::Buffered` or `Immediate`
-  to Rust `BuildEdge` literals.
-- [ ] Move console scheduling that relied on `Action.pool` onto
-  `BuildEdge::output_visibility`.
-- [ ] Add `NinjaGenError::ConsoleDependencyOnly` and
-  `NinjaGenError::ConsolePoolConflict` arms to exhaustive matches on generation
-  errors.
-- [ ] Bind `reason` instead of the removed `snippet` field in Rust matches on
-  `IrGenError::InvalidCommand`.
-- [ ] If a script parses `netsuke` stdout, tolerate the
-  `netsuke: warning: failed to forward child stderr` line.
+
+### Windows users
+
+- [ ] Port POSIX recipe syntax to PowerShell, or set
+  `NETSUKE_WINDOWS_SHELL=bash`. See
+  [Windows legacy recipe interpreter](#windows-legacy-recipe-interpreter).
+- [ ] Close every shared PowerShell command-list entry. See
+  [Close every shared PowerShell command-list entry](#close-every-shared-powershell-command-list-entry).
+- [ ] Remove the old `PATH` entry after upgrading from the beta4 MSI; uninstall
+  a beta2 or beta3 MSI by hand first. See
+  [Install Windows MSIs under the native program files directory](#install-windows-msis-under-the-native-program-files-directory).
+
+### Operators
+
+- [ ] Copy any restriction that lives only in system configuration into user
+  configuration. See
+  [Review automatic configuration precedence](#review-automatic-configuration-precedence).
+- [ ] Grant redirect destinations explicitly, and trust a project's fetch
+  policy only deliberately. See
+  [Review the project fetch-policy boundary](#review-the-project-fetch-policy-boundary).
+- [ ] Write project `env_block_var` and `fetch_block_host` values as arrays.
+  See [Write project blocklists as arrays](#write-project-blocklists-as-arrays).
+- [ ] Flatten any `extends` chain longer than 64 files. See
+  [Bound `extends` chains](#bound-extends-chains).
+- [ ] Replace indexed `NETSUKE_<KEY>__0` list variables with a scalar or a JSON
+  array. See
+  [Environment and configuration value spellings](#environment-and-configuration-value-spellings).
+- [ ] If `[[shells]]` is declared, place it in system or user configuration,
+  not a project file. See
+  [Configure shell definitions](#configure-shell-definitions).
+
+### Scripts that parse Netsuke output
+
+- [ ] If a script parses `netsuke` stdout, tolerate a line beginning
+  `netsuke: warning: failed to forward child stderr`.
 - [ ] If automation parses `netsuke` errors, match
   `netsuke::runner::ninja_spawn_failed` and `netsuke::runner::ninja_failed`
   rather than the old summary text.
-- [ ] If you match `RunnerError` exhaustively, add arms for its
-  `NinjaSpawnFailed` and `NinjaFailed` variants, or a wildcard arm.
 - [ ] If a script parses human-readable stderr, tolerate the additional cause
   lines.
-- [ ] Write project `env_block_var` and `fetch_block_host` values as arrays.
-- [ ] If you declare `[[shells]]`, declare it in system or user configuration,
-  not a project file.
-- [ ] Move any `contents`, `linecount`, `hash`, or `digest` read that leaves the
-  workspace into it; those filters no longer resolve outside the root.
+- [ ] If a script relies on an empty `NO_COLOR` to suppress colour, give it a
+  non-empty value.
+
+### Source builds
+
+- [ ] Install the pinned Rust toolchain before building from a checkout.
+- [ ] On Linux, install the pinned linker before the first source build.
+
+### Callers of the Rust API
+
+- [ ] Add `console` to `Target` literals, and `description` when coming from
+  beta2.
+- [ ] Add `output_visibility` and `progress_label` to `BuildEdge` literals.
+- [ ] Add `isolation: CommandIsolation::Shared` to `Recipe::Command` literals
+  and exhaustive patterns.
+- [ ] Move console scheduling that relied on `Action.pool` onto
+  `BuildEdge::output_visibility`.
+- [ ] Add arms, or a wildcard arm, for the new `NinjaGenError`, `IrGenError`,
+  and `RunnerError` variants.
+- [ ] Bind `reason` instead of the removed `snippet` field in matches on
+  `IrGenError::InvalidCommand`.
+- [ ] Read build-graph outputs through the accessors instead of
+  `BuildGraph::targets`, and rename any executable action keyed `phony`.
+- [ ] Pass `&Utf8Path` to the convenience wrappers, and `options: &options` in
+  request literals.
+- [ ] Pass a `DisplayPlan` to `runner::run` in place of `OutputPrefs`.
+
+### Release-workflow callers
+
 - [ ] If a reusable call publishes the release, pass `publish: true`; a dry run
   or an omitted `publish` never publishes.
+- [ ] If a workflow calls `upload-declared-assets` or `build-and-package.yml`
+  directly, pass a full lowercase 40-character `commit`.
 
 ## Common errors and fixes
 
-- **Error:** `Validation failed for 'env_block_var': invalid type: null,
-  expected a sequence`
-  - **Fix:** Replace the project `env_block_var` value with an array of
-    variable names. Use `[]` only when the project adds no entry; an empty
-    array removes no operator restriction.
-- **Error:** `Validation failed for 'fetch_block_host': invalid type: null,
-  expected a sequence`
-  - **Fix:** Replace the project `fetch_block_host` value with an array of
-    valid host patterns. Use `[]` only when the project adds no entry.
+Messages are shown in the default `en-US` locale. Text in angle brackets varies.
+
+- **Error:** `The manifest must declare 'netsuke_version'.`
+  - **Fix:** Add `netsuke_version: "1.0.0"` at the top of the manifest. See
+    [Declare the manifest schema version](#declare-the-manifest-schema-version).
+- **Error:** `<manifest> declares manifest schema <declared>, but this Netsuke
+  supports schema 1.0.`
+  - **Fix:** Change the declaration to `"1.0.0"`. It names the manifest
+    schema, not the Netsuke release.
+- **Error:** `Circular dependency detected`
+  - **Fix:** Remove the cycle; order-only dependencies now count. See
+    [Remove order-only dependency cycles](#remove-order-only-dependency-cycles).
+- **Error:** `Invalid command interpolation: escape sequence before a recipe
+  marker.`
+  - **Fix:** Remove the backslash before `{{ ins }}` or `{{ outs }}`, or
+    double it. See
+    [Remove a backslash before a path marker](#remove-a-backslash-before-a-path-marker).
+- **Error:** `Invalid command interpolation: recipe marker inside a protected
+  shell region.` or `Invalid command interpolation: escape-bearing ANSI-C
+  quote.`
+  - **Fix:** Move the marker outside the `$'…'` string, or rewrite the string
+    without a backslash. See
+    [Remove markers from Bash ANSI-C strings](#remove-markers-from-bash-ansi-c-strings).
+- **Error:** `Invalid command interpolation: unmatched backtick.`
+  - **Fix:** Close the backtick substitution, or move the marker out of it. See
+    [Backtick substitutions restore their owning region](#backtick-substitutions-restore-their-owning-region).
+- **Error:** `Windows legacy recipes selected Bash, but PATH contains no
+  bash.exe`
+  - **Fix:** Install Git for Windows or MSYS2 and add its Bash directory to
+    `PATH`, or unset `NETSUKE_WINDOWS_SHELL` to use PowerShell. See
+    [Windows legacy recipe interpreter](#windows-legacy-recipe-interpreter).
+- **Error:** `Manifest path '<path>' is not valid UTF-8.` or `Working directory
+  path '<path>' is not valid UTF-8.`
+  - **Fix:** Rename the file or directory. See
+    [Use UTF-8 manifest and working-directory paths](#use-utf-8-manifest-and-working-directory-paths).
+- **Error:** `Redirect URL '<url>' is disallowed: <details>.`
+  - **Fix:** Allow the redirect destination in operator configuration. See
+    [Revalidate every redirected fetch](#revalidate-every-redirected-fetch).
+- **Error:** `Redirect limit of 5 exceeded while fetching '<url>'.`
+  - **Fix:** Fetch the final URL directly.
+- **Error:** `The generated dyndep path <path> is a symbolic link, junction, or
+  not a directory; replace it with a real directory.`
+  - **Fix:** Replace the link with a real directory. See
+    [Refuse an aliased generated-state directory](#refuse-an-aliased-generated-state-directory).
+- **Error:** a message beginning `Validation failed for 'env_block_var':` or
+  `Validation failed for 'fetch_block_host':`. The rest names the rejected
+  shape, for example `invalid type: null, expected a sequence`.
+  - **Fix:** Replace the project value with an array. Use `[]` only when the
+    project adds no entry; an empty array removes no operator restriction. See
+    [Write project blocklists as arrays](#write-project-blocklists-as-arrays).
 - **Error:** `Dependency-only entries cannot select the console pool.`
   - **Fix:** Remove `console: true` from any dependency-only target.
 - **Error:** `Build edge 'build/stamp' cannot select the console pool because its
   action is dependency-only.`
   - **Fix:** Enable console scheduling only on an executable action or target.
+- **Error code:** `netsuke::runner::ninja_spawn_failed`
+  - **Fix:** Install Ninja, or set `NETSUKE_NINJA` to its path. See
+    [Read the new Ninja failure diagnostics](#read-the-new-ninja-failure-diagnostics).
 - **Rust API error (`Action.pool`):**
   `Build edge 'build/stamp' selects the console pool but its action requests
   custom pool 'compile'.`
   - **Fix:** For Rust callers, remove the conflicting `Action.pool` value or
     set it to `console` when that edge should use the console pool.
-
-## Diagnostics
-
-Ninja subprocess spans and warn events carry two bounded fields,
-`env_override_count` and `path_overridden`, so environment-caused failures are
-diagnosable from logs. Variable names and values are never recorded;
-`CommandEnv`'s `Debug` output is redacted to the same counts.

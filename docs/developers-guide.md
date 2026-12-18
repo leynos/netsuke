@@ -2746,12 +2746,23 @@ deliberately does not: `rpm -i --nodeps` skips resolution, so an installed copy
 would only weaken the check. In both cases the verifier reads the package's
 declared metadata, so a package that omits the dependency still fails.
 
-Inside the sandbox, `/usr/local/bin/verify-installed-package` (built from
-`.github/package-validation/verify-installed-package.sh`) checks that
-`netsuke --version` succeeds, that `man -w netsuke` resolves to a non-empty
-path, and that the package declares `ninja-build` through `dpkg-query` or
-`rpm -q --requires`. It fails when neither tool is available rather than
-passing vacuously.
+Inside the sandbox, `/usr/local/bin/verify-installed-package` comes from
+`.github/package-validation/verify-installed-package.sh`. It checks
+`netsuke --version` and uses `dpkg-query` or `rpm -q --requires` to verify the
+declared `ninja-build` dependency. The check fails if neither tool is
+available. Three helpers in `.github/package-validation/` also run on macOS.
+
+- `verify-installed-manpage.sh` requires `man -w netsuke` to resolve the
+  installed manual page.
+- `verify-installed-shells.sh` loads and exercises Bash, Zsh, and Fish
+  completions. The macOS job checks discovery with Homebrew Bash and
+  `bash-completion@2`, system Zsh, and Fish in a clean home directory.
+- `verify-installed-removals.sh` removes and restores the manual page and
+  each completion in turn on every Unix target. Each removal must fail
+  verification with a diagnostic naming the package and missing file.
+
+See [package installation checks](package-install-checks.md) for the full
+procedure.
 
 The workflow builds the images with `podman build --arch`, mapping
 `x86_64-unknown-linux-gnu` to `amd64` and `aarch64-unknown-linux-gnu` to
@@ -2775,27 +2786,24 @@ imports.
 The shared action skips both its sandbox install and its architecture check
 when the package architecture differs from the host's. Both Linux lanes run on
 x64 runners, so an arm64 package would otherwise reach upload having never run.
-The workflow therefore follows the action with an
-`Install packages under emulation` step, guarded on the sandbox step's
-`cross-arch` output. That step first requires both a `.deb` and an `.rpm` in
-`dist`, because it is the only install these packages get and a packaging
-failure that produced one format must stop the lane rather than publish the
-other having never run. It then runs
-`.github/package-validation/install-emulated-package.sh` for each package in
-the architecture-tagged image under the QEMU binfmt handlers the sandbox step
-registered. The script installs with `dpkg -i` or
-`rpm -i --nodeps --nosignature` and then runs the same verifier, so the arm64
-lane cannot pass without executing the package. It prints the package file,
-format, image, and target architecture before each install, and the step closes
-with a count of the `.deb` and `.rpm` files it verified, so every verifier
-`PASS:` line is attributable to one format in the release log.
+The workflow follows the action with an `Install packages in Podman` step on
+both Linux architectures. It requires both a `.deb` and an `.rpm` in `dist` and
+runs `.github/package-validation/install-emulated-package.sh` for each package
+in its architecture-tagged image. The script installs with `dpkg -i` or
+`rpm -i --nodeps --nosignature` and runs the same verifier. The native run
+checks default Fish discovery outside PRoot, where Fish autoloading is
+unreliable. The cross-architecture run uses the registered QEMU binfmt
+handlers. It prints the package file, format, image, and target architecture
+before each install, and the step closes with a count of the `.deb` and `.rpm`
+files it verified, so every verifier `PASS:` line is attributable to one format
+in the release log.
 
 For screen readers: the following sequence shows how the workflow builds a
 validation image, hands the package to the shared action, installs it in the
-sandbox, runs the verifier's three checks against the installed package, and
+sandbox, runs the verifier's checks against the installed package, and
 publishes only when validation passes. On the cross-architecture lane the
-shared action skips its install, and the `Install packages under emulation`
-step performs the same install and verification through
+shared action skips its install, and the `Install packages in Podman` step
+performs the same install and verification through
 `install-emulated-package.sh` in the architecture-tagged image.
 
 ```mermaid
@@ -2818,6 +2826,8 @@ sequenceDiagram
     Package-->>Verifier: Manual page path
     Verifier->>Package: dpkg-query -W or rpm -q --requires
     Package-->>Verifier: Declared dependencies
+    Verifier->>Package: Load Bash, Zsh, and Fish completions
+    Package-->>Verifier: Completion results
     alt Validation passes
         Verifier-->>Workflow: Success
         Workflow->>Upload: Publish packages
@@ -2829,10 +2839,10 @@ sequenceDiagram
 
 **Figure**: Linux package installation validation sequence from image build
 through sandboxed install and verification to publication. The verifier asks
-the installed package for its startup result, its manual page path, and its
-declared dependencies; only a passing validation lets the workflow reach the
-upload step. The figure follows the shared action's sandbox path; the
-cross-architecture lane repeats the install and verification in the
+the installed package for its startup result, its manual page path, its shell
+completions, and its declared dependencies. Only a passing validation lets the
+workflow reach the upload step. The figure follows the shared action's sandbox
+path. Both Linux lanes also install and verify packages in the
 architecture-tagged image, as described above.
 
 To reproduce locally from the repository root:
@@ -2890,10 +2900,12 @@ the package architecture, one leg cannot stand in for the other.
 
 The job also runs `test_prepare_prerelease_module` from
 `tests/workflow_contracts/package_completions_test.py` under
-`NETSUKE_REQUIRE_PWSH=1`. The Linux contract lane has no `pwsh`, so that probe
-skips there and no hosted run enforced the module import; this job already has
-PowerShell, so the requirement turns a missing interpreter into a failure, as
-`NETSUKE_REQUIRE_NINJA` does for the Ninja suites.
+`NETSUKE_REQUIRE_PWSH=1`. The Linux `python-contracts` lane runs on
+`ubuntu-latest` and takes Bash and `pwsh` from the runner image, so the
+PowerShell probe and driver tests run there, but nothing in that lane requires
+the interpreter, and a runner image without `pwsh` would skip them silently.
+This job always has PowerShell, so the requirement turns a missing interpreter
+into a failure, as `NETSUKE_REQUIRE_NINJA` does for the Ninja suites.
 `tests/workflow_contracts/windows_msi_gate_test.py` holds the step, its shell,
 its requirement, and the case it collects.
 
@@ -5498,13 +5510,12 @@ one from the other.
 *Table 6: The package-versus-binary identity contract.* (ADR-0007 records why
 the crate cannot be called `netsuke`.)
 
-The trusted-publication plan targets a flat set of twenty names: the six
+The publication job uploads only the twenty declared assets. They comprise six
 cargo-binstall archives, one `.sha256` sidecar for each, and eight
-operating-system packages. This is the planned declaration, not the current
-release workflow's output, which contains twenty-nine names. No name is
-hard-coded in the planned declaration. Archive names and sidecars come from the
-hoist adapter's `expected_archive_names` function, while packages are counted
-from the staged tree against the per-platform format list in
+operating-system packages. The separate dry-run upload plan inspects the
+staging directory without publishing its contents. Archive names and sidecars
+come from the hoist adapter's `expected_archive_names` function, while packages
+are counted from the staged tree against the per-platform format list in
 `release_package_formats.PLATFORM_FORMATS` — two `.deb` and two `.rpm` for
 Linux, two `.pkg` for macOS, two `.msi` for Windows.
 
@@ -5513,7 +5524,7 @@ Linux, two `.pkg` for macOS, two `.msi` for Windows.
 | Hoist adapter's `expected_archive_names`        | six archives and their six sidecars |
 | `PLATFORM_FORMATS` held against the staged tree | eight operating-system packages     |
 
-*Table 7: The two sources of the planned twenty-name declaration.*
+*Table 7: The two sources of the twenty-name declaration.*
 
 Holding the staged tree to a count is what makes a failed package build a
 refusal rather than a smaller declaration. The
@@ -6283,7 +6294,9 @@ combination becomes a leg of its own.
 selector against those legs, and
 `tests/workflow_contracts/actions_expressions.py` decides what the selector
 names: `matrix_axis` recognizes a whole `${{ matrix.<axis> }}` expression and
-`static_label` recognizes a whole expression holding one quoted literal. A
+`static_label` recognizes a whole expression holding one quoted literal.
+`msi_runner_arms` reads both literal labels from the native MSI architecture
+selector so that the registry checks the Arm64 and x64 runners independently. A
 selector the job does not declare is counted as a label, so an unreadable
 selector fails the comparison instead of excusing whatever runner it hides.
 
@@ -8257,10 +8270,60 @@ manifest before staging. The Cargo version and MSI release rank remain
 unchanged. Each Windows packaging job copies the staged files into a temporary
 MSI layout, imports the module in PowerShell, checks generated help and the
 about topic, and completes `netsuke bu` to `build`. This checks the inputs
-before WiX runs. It cannot establish installed behaviour. Installing each
-package and exercising the delivered help, manual page, and completions from a
-real install is tracked separately in
-[#1271](https://github.com/leynos/netsuke/issues/1271).
+before WiX runs.
+
+The [package installation checks](package-install-checks.md) exercise the
+resulting packages in both pull requests and release rehearsals. Linux and
+macOS run the installed binary, resolve the manual page, and load Bash, Zsh,
+and Fish completions. A separate Windows job downloads the producer's MSI on a
+native x64 or Arm64 runner. It runs
+`scripts/windows-installed-package-validation.ps1` to check the architecture,
+install the package, and run the users' guide import in a fresh PowerShell 7
+process. The validation script runs
+`scripts/windows-installed-package-probe.ps1` with `-File` in a new,
+non-interactive, profile-free PowerShell process for each check. Generated
+command help, `about_Netsuke`, and completion of `netsuke bu` to `build` must
+all work. Each missing module, help, or completion file must also cause a fresh
+probe to fail. The producer's SHA-256 record identifies the bytes to compare
+with the installation evidence.
+
+`scripts/verify_completion_archive.py` checks the final tarball and its
+checksum. It serves the tarball over loopback to `cargo binstall` with the
+candidate manifest and compilation disabled. The installed binary must match
+the standalone binary byte for byte. The Linux x86-64 job also runs the
+documented Elvish import in an interactive shell and checks completion of
+`build`.
+
+Four workflow-contract modules hold these package checks, and each skips a case
+whose tool is missing, naming that tool:
+
+- `tests/workflow_contracts/unix_package_affordances_test.py` removes each
+  installed Unix completion file and the manual page in turn and requires a
+  failure, exercises the installed completions in fresh shells, loads each
+  archived completion script (Bash, Zsh, Fish, and PowerShell) from a shell
+  started outside its extraction directory without running the archive binary,
+  and binds the native macOS install to the built package. It runs children
+  with only `PATH` and a private `HOME`. Running it without skips needs Bash,
+  Zsh, Fish, `pwsh`, and a Unix host.
+- `tests/workflow_contracts/archive_installation_test.py` covers archive
+  extraction, its rejection cases, the identical-binary rule, the native
+  `--version` check, and a real `cargo binstall` install. Running it without
+  skips needs `cargo-binstall`, Elvish, and `script` on a Unix host.
+- `tests/workflow_contracts/macos_package_execution_test.py` executes the macOS
+  package step under Bash with stand-ins for macOS tools, including the clean
+  home discovery policy and the Fish archive verification. It needs Bash and
+  `shasum`.
+- `tests/workflow_contracts/windows_installed_package_test.py` runs the
+  installed-package probe, the MSI driver, and the native validation step
+  against fixture installs. It needs `pwsh`, and its executable stand-in needs
+  a Unix host.
+
+The `python-contracts` lane installs none of Zsh, Fish, Elvish, or
+`cargo-binstall`, so the dependent cases skip there. The packaging jobs in
+`build-and-package.yml` own the real-tool evidence: the Debian and RPM
+containers install Bash, `bash-completion`, Zsh, and Fish; the archive lane
+installs Elvish and `cargo-binstall`; and the macOS lane uses Homebrew Bash with
+`bash-completion@2`, the system Zsh, and a checksum-verified Fish release.
 
 Keep `[package.metadata.ortho_config]` in `Cargo.toml` aligned with the CLI
 when adding, renaming, or removing user-facing options. Changes to CLI
@@ -8323,6 +8386,10 @@ Do not rewrite established tests only to introduce either library.
 [Lading](https://github.com/leynos/lading), the configuration-driven release
 tool for Rust workspaces. Its `[preflight]` configuration sets
 `unit_tests_only = true`, so release validation runs unit tests.
+
+The `exclude` list under `[bump]` keeps `netsuke-build-slice-fixture` and
+`netsuke-public-api-fixture` at the sentinel version `0.0.0`. Both crates are
+unpublished compile-time probes and retain that version across releases.
 
 The `[bump.documentation].globs` configuration targets `README.md` and
 `docs/users-guide.md`. It directs Lading to update workspace-crate version
@@ -11463,13 +11530,13 @@ is not valid UTF-8. The `test_support` test
 
 ### User-facing documentation examples
 
-Every fenced example in `README.md`, `docs/users-guide.md`, and
-`docs/stdlib-yaml-and-jinja-guide.md` has a stable `tested-example` marker
-immediately before its opening fence. The shared
-`tests/documentation_examples/mod.rs` loader owns this marker format and may be
-called only by documentation-focused integration or behavioural tests. It
-rejects unmarked fences, duplicate identifiers and unterminated examples. For
-every new fence, add its stable identifier to `EXPECTED_EXAMPLE_IDS` and
+Every fenced example in `README.md`, `docs/users-guide.md`,
+`docs/stdlib-yaml-and-jinja-guide.md`, and `docs/v0-1-0-migration-guide.md` has
+a stable `tested-example` marker immediately before its opening fence. The
+shared `tests/documentation_examples/mod.rs` loader owns this marker format and
+may be called only by documentation-focused integration or behavioural tests.
+It rejects unmarked fences, duplicate identifiers and unterminated examples.
+For every new fence, add its stable identifier to `EXPECTED_EXAMPLE_IDS` and
 validate its meaning in the domain it documents. The `yaml` fence language does
 not make a fragment a Netsukefile: for example, a reusable-workflow fragment
 needs a semantic workflow contract and must stay out of Netsukefile generation
@@ -11490,6 +11557,21 @@ are loaded and pinned to the doctests they mirror, and the style guide's marked
 users' guide carries no Rust examples. Its YAML fences include Netsukefile
 manifests and examples from other documented interfaces, such as
 reusable-workflow inputs.
+
+The migration guide's identifiers start with `migration-` and are registered
+beside their contracts, in the `EXAMPLE_IDS` lists of
+`tests/documentation_examples_tests/migration_manifests.rs` and
+`migration_commands.rs`; the exact-set check chains both lists onto
+`EXPECTED_EXAMPLE_IDS`. A migration guide teaches by contrast, so each half is
+checked against the current binary: a "before" manifest must still be refused,
+a documented message must be the text the refusal prints, and an "after"
+manifest must generate Ninja. Examples that install software or need Windows
+are bound to the source that owns the fact they state: the users' guide example
+they repeat, the Makefile, the composite action, or the runner constant. The
+guide's Rust examples are compiled as doctests through the `cfg(doctest)` item
+`MigrationGuideDoctests` in `test_support/src/lib.rs`, so `make doctest` runs
+them: tag an "after" example `rust,no_run`, and tag a "before" example that
+uses a removed name `rust,compile_fail`.
 
 `tests/documentation_examples_tests.rs` loads the exact fenced text, generates
 Ninja for the registered accepting manifest cases and each complete manifest

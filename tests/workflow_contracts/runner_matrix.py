@@ -21,7 +21,12 @@ Examples
 ['${{ matrix.os }}']
 """
 
-from actions_expressions import dry_run_runner_arms, matrix_axis, static_label
+from actions_expressions import (
+    dry_run_runner_arms,
+    matrix_axis,
+    msi_runner_arms,
+    static_label,
+)
 from matrix_legs import matrix_legs
 
 #: The path prefix that makes a reusable-workflow call local to this repository.
@@ -107,6 +112,9 @@ def selected_labels(value: str, job: dict[str, object]) -> list[str]:
     fixed = static_label(value)
     if fixed is not None:
         return [fixed]
+    arms = msi_runner_arms(value)
+    if arms is not None:
+        return list(arms)
     axis = matrix_axis(value)
     if axis is None:
         return [value]

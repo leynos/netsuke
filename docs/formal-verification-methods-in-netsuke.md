@@ -471,11 +471,14 @@ that fails the current `shlex` guard — run only on `command:` text; scripts ma
 legitimately contain heredocs and other syntax `shlex` cannot model.[^8]
 PowerShell treats a backtick as an escape.
 
-**Settled.** Roadmap item 4.4.1 documents this contract for users in the
+**Settled.** Roadmap item 4.4.1 documents this contract for users. The
 [README](../README.md#security-and-command-interpolation) and all six
-translated editions under *Security and command interpolation*. The decisions
-are recorded in [ADR-0027](adrs/adr-0027-command-placeholder-contract.md). The
-three questions this section raised are now answered:
+translated editions summarize it under *Security and command interpolation*,
+and the users' guide gives it in full under
+[Review the safety boundary](users-guide.md#review-the-safety-boundary). The
+decisions are recorded in
+[ADR-0027](adrs/adr-0027-command-placeholder-contract.md). The three questions
+this section raised are now answered:
 
 - The supported placeholder set is `{{ ins }}` and `{{ outs }}`, and nothing
   else, identically in both recipe kinds. Every dollar-prefixed form is a shell
@@ -510,12 +513,12 @@ document this contract.
 
 ### Determinism contract
 
-The README's [What works today](../README.md#what-works-today) section
-publishes the determinism guarantee, and the generator already sorts its output
-to support deterministic emission.[^4][^6] The formal-verification work has
-since strengthened that contract by deciding which statements are public
-guarantees and which are implementation details, and by stating the parameter
-tuple each is a function of. The result is
+The README's [Features](../README.md#features) section publishes the
+determinism guarantee, and the generator already sorts its output to support
+deterministic emission.[^4][^6] The formal-verification work has since
+strengthened that contract by deciding which statements are public guarantees
+and which are implementation details, and by stating the parameter tuple each
+is a function of. The result is
 [ADR-030](adrs/adr-0030-ninja-emission-determinism-contract.md), which the
 README now cites in place of a bare reproducibility claim. The earlier form of
 this paragraph cited "README line 17" and a phrase, "a reproducible, fully

@@ -52,11 +52,16 @@ WRAPPER_REQUIRED = (
     [
         (
             "deb.Containerfile",
-            ("man-db", "ninja-build"),
+            ("man-db", "ninja-build", "bash-completion", "zsh", "fish"),
             (),
             "path-exclude",
         ),
-        ("rpm.Containerfile", ("man-db",), ("ninja-build",), "%_excludedocs"),
+        (
+            "rpm.Containerfile",
+            ("man-db", "bash-completion", "zsh", "fish"),
+            ("ninja-build",),
+            "%_excludedocs",
+        ),
     ],
 )
 def test_validation_images_are_pinned_and_carry_the_right_tools(
@@ -105,6 +110,12 @@ def test_validation_images_are_pinned_and_carry_the_right_tools(
     for marker in (
         "COPY verify-installed-package.sh /usr/local/bin/verify-installed-package",
         "chmod 0755 /usr/local/bin/verify-installed-package",
+        "COPY verify-installed-manpage.sh /usr/local/bin/verify-installed-manpage",
+        "chmod 0755 /usr/local/bin/verify-installed-manpage",
+        "COPY verify-installed-removals.sh /usr/local/bin/verify-installed-removals",
+        "chmod 0755 /usr/local/bin/verify-installed-removals",
+        "COPY verify-installed-shells.sh /usr/local/bin/verify-installed-shells",
+        "chmod 0755 /usr/local/bin/verify-installed-shells",
     ):
         assert marker in text, (
             f"{containerfile} must install the verification script with {marker!r}"

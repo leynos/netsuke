@@ -97,13 +97,12 @@ fn check_explain_and_policy_examples_run() -> Result<()> {
 /// the file is accepted would pass just as well if it were ignored.
 #[test]
 fn check_configuration_example_is_accepted() -> Result<()> {
-    documented_configuration_example_is_accepted(
-        "guide-check-config",
-        "check.toml",
-        &["--json", "check", "--explain"],
-        "check configuration example",
-    )?;
     let example = documented_example("guide-check-config")?;
+    documented_configuration_example_is_accepted(
+        &example,
+        camino::Utf8Path::new("check.toml"),
+        &["--json", "check", "--explain"],
+    )?;
     let workspace = tempfile::tempdir().context("create the configuration workspace")?;
     test_fs::write(
         workspace.path().join("Netsukefile"),

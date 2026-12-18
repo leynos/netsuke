@@ -48,20 +48,20 @@ ______________________________________________________________________
 
 ### Pré-requisitos
 
-Atualmente, o Netsuke requer:
+O Netsuke precisa do [Ninja](https://ninja-build.org/) no `PATH`. Os pacotes
+Linux abaixo o instalam para você.
 
-- [Ninja](https://ninja-build.org/) no `PATH`;
-- ao instalar a partir do código-fonte, a toolchain nightly do Rust com data
-  fixada em [`rust-toolchain.toml`](rust-toolchain.toml) (o `rustup` a instala
-  automaticamente em um checkout). O Netsuke é compilado com o verificador de
-  empréstimos (borrow checker) Polonius, que a nightly habilita por padrão e
-  que permanece exclusivo da nightly até ser estabilizado; veja a
-  [ADR-0006](docs/adrs/adr-0006-adopt-the-polonius-borrow-checker-on-a-pinned-nightly-toolchain.md).
+Compilar o Netsuke a partir do código-fonte também exige a toolchain nightly do
+Rust com data fixada em [`rust-toolchain.toml`](rust-toolchain.toml); o
+`rustup` a instala automaticamente em um checkout. O Netsuke é compilado com o
+verificador de empréstimos (borrow checker) Polonius, que permanece exclusivo
+da nightly até ser estabilizado; veja a
+[ADR-0006](docs/adrs/adr-0006-adopt-the-polonius-borrow-checker-on-a-pinned-nightly-toolchain.md).
+Um binário pré-compilado ou um pacote não precisa de nenhuma toolchain do Rust.
 
 ### Instalação
 
-A versão prévia mais recente publicada é o Netsuke v0.1.0-beta4, disponível no
-crates.io. Onde o
+O Netsuke v0.1.0 está disponível no crates.io. Onde o
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) estiver
 disponível, prefira-o: ele busca um binário de release pré-compilado e evita o
 requisito de toolchain descrito abaixo.
@@ -75,12 +75,12 @@ repositório, então a toolchain fixada não é detectada automaticamente;
 selecione-a explicitamente:
 
 ```sh
-rustup toolchain install nightly-2026-10-22
-cargo +nightly-2026-10-22 install netsuke-build
+rustup toolchain install nightly-2026-11-10
+cargo +nightly-2026-11-10 install netsuke-build
 ```
 
 Instaladores pré-compilados estão disponíveis na
-[release v0.1.0-beta4 do GitHub](https://github.com/leynos/netsuke/releases/tag/v0.1.0-beta4):
+[release v0.1.0 do GitHub](https://github.com/leynos/netsuke/releases/tag/v0.1.0):
 
 | Plataforma | Arquiteturas                       | Pacotes                        |
 | ---------- | ---------------------------------- | ------------------------------ |
@@ -88,18 +88,21 @@ Instaladores pré-compilados estão disponíveis na
 | macOS      | Intel x86-64 e Apple silicon Arm64 | Pacote instalador (`.pkg`)     |
 | Windows    | x64 e Arm64                        | Instalador do Windows (`.msi`) |
 
-Os pacotes Linux instalam a página de manual do `netsuke` e declaram
-`ninja-build` como dependência. O Ninja deve ser instalado separadamente ao
-usar o instalador do macOS ou do Windows. O MSI do Windows não atualiza o
-`PATH`. O pacote v0.1.0-beta4 vinculado acima instala em
-`C:\Program Files (x86)\netsuke`, porque essa versão colocava um executável de
-64 bits no diretório de programas de 32 bits; um MSI posterior instala em
-`C:\Program Files\netsuke` e atualiza uma instalação beta4 no local. Arquivos
-de checksum SHA-256 acompanham os binários independentes e os arquivos de ajuda
-e licença preparados. Os pacotes instaladores não têm arquivos de checksum
-associados na v0.1.0-beta4. Veja o
+Os pacotes Linux e macOS instalam a página de manual do `netsuke` e o
+autocompletar de shell para Bash, Zsh e Fish. Os pacotes Linux também declaram
+`ninja-build` como dependência; instale o Ninja separadamente ao usar o
+instalador do macOS ou do Windows.
+
+O MSI do Windows instala em `C:\Program Files\netsuke`, traz a ajuda e o
+autocompletar do PowerShell e não atualiza o `PATH`. Ele atualiza no local uma
+instalação v0.1.0-beta4 e a move para fora de `C:\Program Files (x86)\netsuke`;
+remova qualquer entrada do `PATH` que ainda aponte para o diretório antigo.
+
+Os pacotes instaladores não têm arquivos de checksum associados; os arquivos do
+`cargo binstall` têm. Veja o
 [guia do usuário](docs/users-guide.md#install-netsuke) para comandos
-específicos de cada plataforma e para a configuração no Windows.
+específicos de cada plataforma, a configuração do autocompletar de shell e a
+[configuração no Windows](docs/users-guide.md#complete-windows-setup).
 
 Para instalar o checkout atual do código-fonte com o Cargo:
 
@@ -108,6 +111,13 @@ git clone https://github.com/leynos/netsuke.git
 cd netsuke
 cargo install --path .
 ```
+
+No Linux, um build a partir de um checkout faz a ligação com o
+[`mold`](https://github.com/rui314/mold), então instale-o primeiro:
+`make install-build-tools` descompacta a release fixada em `~/.local/bin`, que
+depois precisa estar no `PATH`. macOS e Windows não precisam de nada além
+disso. O [guia do usuário](docs/users-guide.md#build-from-a-source-checkout)
+explica o padrão de build e como dispensá-lo.
 
 ### Seu primeiro build
 
@@ -173,16 +183,17 @@ comportamento das verificações orientativas é descrito na
 
 ______________________________________________________________________
 
-## O que funciona hoje
+## Recursos
 
-O compilador de sistema de build principal do Netsuke v0.1.0-beta4 oferece:
+O Netsuke v0.1.0 oferece:
 
 - análise de manifestos YAML 1.2 com validação de chaves duplicadas e de
   esquema;
 - variáveis, macros, `foreach`, `when`, globbing, auxiliares de ambiente,
   descoberta de executáveis e auxiliares de rede opcionais do Jinja;
 - regras, alvos, ações e padrões reutilizáveis, além de dependências
-  explícitas, implícitas e apenas de ordem;
+  explícitas, implícitas e apenas de ordem, incluindo agregados
+  apenas-de-dependência, que não precisam de receita;
 - descoberta de alvos e ações por meio de `netsuke help targets`, incluindo
   entradas condicionais sem renderização de receita;
 - um grafo de build intermediário determinístico com verificações de saída
@@ -191,13 +202,24 @@ O compilador de sistema de build principal do Netsuke v0.1.0-beta4 oferece:
   padrão, com uma rota de compatibilidade explícita via Git Bash ou MSYS2;
 - geração e execução do Ninja, além do `clean` e da geração autônoma de
   manifesto;
+- alvos opcionais com `console: true`, que exibem a saída de longa duração
+  à medida que ela acontece, e `dependency_order: serial` para executar em
+  ordem uma lista `deps` direta;
 - grafos de dependências reproduzíveis em Graphviz DOT ou em HTML acessível
   e autocontido;
 - configuração em camadas, saída localizada, preferências de acessibilidade,
   relatório de progresso, tempos de estágio e resultados ou diagnósticos JSON
   versionados;
+- autocompletar de shell, uma página de manual e ajuda do PowerShell nos
+  pacotes da release;
 - avaliação limitada de manifestos, políticas de acesso à rede e a `env()`
   controladas pelo operador e filtros de leitura de arquivos limitados;
+- análise semântica somente de leitura com `netsuke check` para detectar
+  prováveis erros no manifesto, problemas de portabilidade e riscos para cache
+  ou determinismo; opcional por meio do recurso Cargo `lint` até v0.2.0 e
+  ausente dos binários da release v0.1.0; consulte a seção
+  [Lint de um manifesto com `netsuke check`](docs/users-guide.md#lint-a-manifest-with-netsuke-check)
+  do guia do usuário;
 - cobertura de testes unitários, comportamentais, de integração, de
   propriedade, de snapshot e verificação inicial com Kani.
 
@@ -209,71 +231,30 @@ entre plataformas ou entre seleções de shell **não** é garantida. O
 [contrato de determinismo](docs/adrs/adr-0030-ninja-emission-determinism-contract.md)
 enuncia a garantia, suas precondições e suas exclusões.
 
-Desde a beta3, o Netsuke também oferece suporte a agregados de ações e alvos
-apenas-de-dependência: nós com uma lista `deps` não vazia podem omitir uma
-receita.
-
 ______________________________________________________________________
 
 ## Segurança e interpolação de comandos
 
-Um `Netsukefile` executa comandos e pode usar auxiliares de modelo impuros.
-Trate-o como um `Makefile`: revise manifestos não confiáveis antes de
-executá-los. O Netsuke reduz alguns erros de aspas, mas não é um sandbox. Nas
-rotas POSIX, o shell executa os pares de crases que você escreveu quando são
-usados como substituição de comando.
+Um `Netsukefile` executa comandos e pode usar auxiliares de template impuros.
+Trate-o com o mesmo cuidado que um `Makefile`: revise manifestos não confiáveis
+antes de executá-los. O Netsuke reduz alguns erros de aspas; ele não é um
+sandbox.
 
-**Do que o Netsuke não protege você.** Crases escritas à mão e `$( … )` podem
-executar comandos. No Unix, o Ninja passa o texto do comando para `sh -c`; o
-Netsuke não higieniza esse texto.
+- **O Netsuke reescreve apenas dois marcadores.** `{{ ins }}` e
+  `{{ outs }}` tornam-se caminhos de entrada e de saída, tanto em receitas
+  `command:` quanto `script:`. `$in`, `$out`, `$ins`, `$outs`, `$input`,
+  `$output` e `$PATH` continuam sendo variáveis do shell.
+- **O Netsuke coloca aspas apenas nos próprios caminhos.** Cada caminho
+  substituído recebe aspas para o shell que executa a receita. Valores Jinja
+  arbitrários, blocos `raw` e fragmentos de shell escritos à mão não recebem
+  aspas; portanto, não interpole valores não confiáveis em um comando.
+- **O Netsuke recusa posições de marcador inseguras.** Um marcador dentro de
+  crases ou de `$( … )`, ou dentro de uma string do PowerShell, é rejeitado
+  antes de o Ninja ser executado. Crases e `$( … )` que você escreve sem
+  marcador continuam sendo executados.
 
-**Os valores interpolados não são colocados entre aspas.** Valores arbitrários
-do Jinja, blocos `raw` e trechos de shell escritos à mão tornam-se texto comum
-de receita. Não interpole valores não confiáveis em comandos de shell: as aspas
-dos marcadores de caminho não protegem esses valores.
-
-**O que o Netsuke reescreve.** Somente `{{ ins }}` e `{{ outs }}` são
-marcadores do Netsuke. O conjunto é idêntico nas receitas `command:` e
-`script:`. Todas as formas com cifrão abaixo, assim como `$PATH`, continuam
-sendo variáveis de shell nos dois tipos de receita. O Netsuke duplica os
-cifrões para o Ninja, para que o shell selecionado os receba sem alterações;
-isso não expõe as variáveis de regra próprias do Ninja `$in` e `$out`.
-
-Tabela 1: formas reescritas como caminhos de entrada ou saída (`yes` significa
-que a forma é reescrita no texto ativo da receita; consulte a nota abaixo).
-
-| Forma                                               | `command:`  | `script:`   |
-| --------------------------------------------------- | ----------- | ----------- |
-| `{{ ins }}`                                         | yes[^inert] | yes[^inert] |
-| `{{ outs }}`                                        | yes[^inert] | yes[^inert] |
-| `$in`, `$out`, `$ins`, `$outs`, `$input`, `$output` | no          | no          |
-
-[^inert]: Nas rotas POSIX e Bash, o Netsuke copia marcadores em comentários e
-    no corpo de heredocs como tokens internos, sem expandi-los; marcadores nos
-    delimitadores de heredoc são expandidos. Consulte a
-    [fronteira de segurança do guia do usuário](docs/users-guide.md#review-the-safety-boundary)
-    para as regras de delimitadores e corpos de heredoc, incluindo as formas
-    rejeitadas. Receitas `command:` e `script:` do
-    PowerShell rejeitam marcadores entre aspas simples ou duplas, em here-strings,
-    em `$()` e logo após uma crase. Um marcador também é rejeitado quando está
-    diretamente junto a qualquer caractere de aspa simples reconhecido pelo
-    PowerShell, inclusive as formas tipográficas, ou a outro marcador: literais
-    independentes entre aspas simples podem se unir ao texto
-    de uma string ou argumento vizinho. Scripts PowerShell não tratam comentários
-    como regiões inertes: texto comum de comentário permite interpolar marcadores
-    posteriores sem aspas, mas sintaxe sensível ao analisador após um limite de
-    comentário ou qualquer `#` dentro de um token pode levar à rejeição de
-    marcadores posteriores. Isso inclui o início de um comentário em bloco,
-    aspas, crases e sintaxe de substituição. Um apóstrofo em
-    um comentário também pode levar à rejeição de um marcador posterior. Aspas tipográficas do PowerShell também levam à rejeição
-    conservadora de marcadores posteriores. Na região literal do comando nativo
-    após `--%`, os marcadores são rejeitados até a próxima quebra de linha ou
-    caractere de pipe; a análise é retomada depois desse limite. O ponto e vírgula
-    não encerra essa região. Evite marcadores em comentários e
-    corpos de heredoc POSIX e Bash: tokens internos podem permanecer na receita.
-
-Se `input.txt` existir, este manifesto POSIX copia seu conteúdo para
-`output.txt` e verifica se o `PATH` do shell não está vazio:
+Com um `input.txt` existente, este manifesto POSIX copia o conteúdo para
+`output.txt` e verifica que o `PATH` do shell não está vazio:
 
 ```yaml
 netsuke_version: '1.0.0'
@@ -284,90 +265,27 @@ targets:
 defaults: [output.txt]
 ```
 
-**O que o Netsuke coloca entre aspas.** Somente as substituições de caminho
-próprias do Netsuke recebem aspas de shell automaticamente. POSIX e Bash usam
-`shell-quote` e codificação sensível ao contexto; o PowerShell codifica
-caminhos como literais entre aspas simples somente em posições sem aspas. Essa
-codificação não é segura dentro de uma string PowerShell existente. Se
-`input file.txt` existir, este exemplo POSIX passa o caminho como um único
-argumento e produz `output.txt`:
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input file.txt
-    command: 'cat {{ ins }} > {{ outs }}'
-defaults: [output.txt]
-```
-
-**Crases e substituição de comando.** O Netsuke rejeita marcadores dentro de
-substituições com crases no POSIX e no Bash, e dentro de `$( … )` em todas as
-rotas de shell, nos dois tipos de receita. O PowerShell usa crases como
-escapes; por isso rejeita marcadores logo após uma crase e dentro de `$( … )`
-nos dois tipos de receita. Esse limite dos marcadores é um invariante garantido.
-
-Separadamente, receitas `command:` de POSIX e Bash rejeitam atualmente uma
-contagem total ímpar de crases após a substituição. A contagem conservadora
-inclui crases dentro de aspas simples; não é um analisador de shell. Receitas
-`script:` e PowerShell ignoram essa contagem. Uma versão futura poderá aceitar
-mais casos sem alteração incompatível. Substituições equilibradas escritas pelo
-autor continuam ativas.
-
-Este manifesto POSIX é rejeitado antes da execução do Ninja, porque seus
-marcadores estão dentro de uma substituição de comando com crases. Execute
-`netsuke --locale en-GB generate` para ver a causa: a saída legível padrão
-informa `Invalid command interpolation:` seguido de
-`recipe marker inside a protected shell region`. O diagnóstico nunca repete a
-receita, cujo texto renderizado pode já conter um valor resolvido a partir do
-ambiente.
-
-```yaml
-netsuke_version: '1.0.0'
-targets:
-  - name: output.txt
-    sources: input.txt
-    command: 'echo `cat {{ ins }}` > {{ outs }}'
-defaults: [output.txt]
-```
-
-**A verificação de `shlex`.** Receitas `command:` de POSIX e Bash precisam
-passar por `shlex::split` após a substituição; caso contrário, recebem o mesmo
-diagnóstico localizado durante a conversão para a representação intermediária.
-Receitas `script:` e PowerShell ignoram essa verificação. O Netsuke não executa
-os tokens retornados. `shlex` não faz expansão e trata crases como caracteres
-comuns: passar pela verificação não torna o comando seguro. Não a use para
-verificar injeções.
-
-A rejeição faz parte do contrato observável, mas o conjunto preciso de entradas
-aceitas não é um compromisso de estabilidade: depende da versão de `shlex`
-resolvida ao compilar o Netsuke. Se uma versão futura aceitar texto antes
-rejeitado, isso não será uma alteração incompatível; rejeitar texto antes
-aceito é defeito a registrar no changelog, não uma mudança de política.
-
-**Estabilidade e outras leituras.** O Netsuke é pré-1.0; as interfaces ainda
-podem mudar. Essas garantias delimitadas não tornam receitas arbitrárias
-seguras. Consulte a mecânica das rotas de shell na
-[fronteira de segurança do guia do usuário](docs/users-guide.md#review-the-safety-boundary)
-e as decisões em
-[ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md).
+O
+[limite de segurança do guia do usuário](docs/users-guide.md#review-the-safety-boundary)
+traz as regras completas de cada shell, com exemplos do que o Netsuke protege
+e rejeita, e [ADR-0027](docs/adrs/adr-0027-command-placeholder-contract.md)
+registra as decisões. O Netsuke ainda é pré-1.0; as interfaces podem mudar.
 
 ______________________________________________________________________
 
 ## Status da release e do desenvolvimento
 
-A release v0.1.0-beta4 é uma prévia útil para adotantes iniciais, não uma
-declaração de que o Netsuke está concluído ou de que todas as interfaces são
-estáveis. O pipeline do compilador e o fluxo de trabalho comum de build local
-já são substanciais; a interface de linha de comando, o vocabulário de
-configuração e o modelo avançado de receitas permanecem pré-estáveis.
+O Netsuke v0.1.0 é a primeira release completa e é útil para builds locais do
+dia a dia. Não é uma declaração de que o Netsuke está concluído ou de que todas
+as interfaces são estáveis: o pipeline do compilador e o fluxo de trabalho
+comum de build local já são substanciais, enquanto a interface de linha de
+comando, o vocabulário de configuração e o modelo avançado de receitas
+permanecem pré-estáveis.
 
 Fixe a versão do Netsuke em automações e espere que alguns nomes de comando,
 flags, esquemas de diagnóstico e detalhes de manifesto mudem antes da 1.0.
 
-As limitações a seguir se aplicam à beta4.
-
-Limitações conhecidas incluem:
+Limitações conhecidas na v0.1.0:
 
 - as receitas continuam sendo strings de shell: scripts Unix usam
   `/bin/sh -e`, receitas legadas do Windows usam o Windows PowerShell por
@@ -380,17 +298,13 @@ Limitações conhecidas incluem:
   diagnóstico para cada comando, mas o esquema ainda pode mudar antes da 1.0;
 - a acessibilidade ainda precisa de verificação com tecnologia assistiva.
 
-A release beta3 corrige a limitação do cifrão de shell da beta2 com escape
-sensível ao Ninja, de modo que expressões de shell comuns podem ser escritas
-normalmente. Manifestos da beta2 que usam expressões literais de cifrão de
-shell exigem migração; veja a
-[fronteira de segurança do guia do usuário](docs/users-guide.md#review-the-safety-boundary).
-A beta4 aplica o mesmo tratamento a `$in` e `$out` em receitas `script:`;
-manifestos da beta3 que os usavam para substituição de caminhos devem usar
-`{{ ins }}` e `{{ outs }}` no lugar deles; veja o
-[guia de migração](docs/v0-1-0-migration-guide.md).
+Está atualizando a partir de uma beta da v0.1.0? O
+[guia de migração](docs/v0-1-0-migration-guide.md) lista o que mudar,
+organizado pela beta de onde você vem. A mudança que a maioria dos manifestos
+encontra é que `$in` e `$out` agora são variáveis de shell comuns em todas as
+receitas: use `{{ ins }}` e `{{ outs }}` para a substituição de caminhos do
+Netsuke.
 
-Consulte
 [segurança e interpolação de comandos](#segurança-e-interpolação-de-comandos) e
 a
 [fronteira de segurança do guia do usuário](docs/users-guide.md#review-the-safety-boundary).
@@ -399,7 +313,7 @@ ______________________________________________________________________
 
 ## O caminho adiante
 
-O trabalho após a primeira release está organizado em torno de três prioridades:
+O trabalho após a v0.1.0 está organizado em torno de três prioridades:
 
 1. **Estabilizar o contrato de linha de comando**: consolidar os nomes
    canônicos de comandos e flags, salvaguardas não interativas, códigos de
@@ -424,6 +338,10 @@ ______________________________________________________________________
   minutos.
 - [Guia do usuário](docs/users-guide.md) — referência de manifesto e
   comandos.
+- [Biblioteca padrão de templates](docs/stdlib-yaml-and-jinja-guide.md) —
+  todos os auxiliares do Jinja, com exemplos.
+- [Guia de migração](docs/v0-1-0-migration-guide.md) — atualização a partir
+  de uma beta da v0.1.0.
 - [Documento de design](docs/netsuke-design.md) — arquitetura e
   justificativa de design.
 - [Guia do desenvolvedor](docs/developers-guide.md) — fluxo de trabalho de

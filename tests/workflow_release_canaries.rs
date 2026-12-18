@@ -179,6 +179,32 @@ fn every_canary_is_pinned_to_a_documented_full_commit() -> Result<()> {
     Ok(())
 }
 
+// Keep the full Repovec suite while isolating its shared tracing callsites.
+#[test]
+fn only_repovec_serializes_libtest() -> Result<()> {
+    let release = workflow("release.yml")?;
+    let mut matched = 0;
+    for name in CANARY_JOBS {
+        for row in canary_rows(job(&release, name)?)? {
+            let selectors = text(row, "selectors");
+            if text(row, "repository") == "leynos/repovec-appliance" {
+                matched += 1;
+                ensure!(
+                    text(row, "targets") == "all" && selectors == "RUST_TEST_THREADS=1",
+                    "Repovec must run all gates with isolated log capture: {row:?}"
+                );
+            } else {
+                ensure!(
+                    !selectors.contains("RUST_TEST_THREADS"),
+                    "Repovec's libtest setting leaked into another lane: {row:?}"
+                );
+            }
+        }
+    }
+    ensure!(matched == 1, "expected one Repovec canary, got {matched}");
+    Ok(())
+}
+
 // Verify that MXD runs one isolated row per feature lane.
 //
 // The lanes are mutually exclusive, so each row must select exactly one,

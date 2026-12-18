@@ -13,7 +13,8 @@ RUN set -eu; \
         [ -f "$rpm_macro" ] || continue; \
         sed -i '/^[[:space:]]*%_excludedocs\b/d' "$rpm_macro"; \
     done; \
-    dnf -y install man-db; \
+    dnf -y install epel-release; \
+    dnf -y install man-db bash bash-completion zsh fish; \
     mandb; \
     man -w man >/dev/null; \
     dnf clean all; \
@@ -21,4 +22,16 @@ RUN set -eu; \
 
 COPY verify-installed-package.sh /usr/local/bin/verify-installed-package
 
+COPY verify-installed-manpage.sh /usr/local/bin/verify-installed-manpage
+
+RUN chmod 0755 /usr/local/bin/verify-installed-manpage
+
+COPY verify-installed-shells.sh /usr/local/bin/verify-installed-shells
+
+RUN chmod 0755 /usr/local/bin/verify-installed-shells
+
 RUN chmod 0755 /usr/local/bin/verify-installed-package
+
+COPY verify-installed-removals.sh /usr/local/bin/verify-installed-removals
+
+RUN chmod 0755 /usr/local/bin/verify-installed-removals

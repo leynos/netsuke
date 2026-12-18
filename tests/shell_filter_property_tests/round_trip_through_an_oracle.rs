@@ -222,7 +222,17 @@ fn the_power_shell_decoder_rejects_posix_quoting() -> Result<()> {
 /// `powershell.exe` is the Windows PowerShell the recipes actually run under;
 /// `pwsh` is PowerShell Core, which parses single-quoted strings identically
 /// and so can discharge the same axiom on a non-Windows CI host.
+#[cfg(windows)]
 const POWER_SHELL_CANDIDATES: &[&str] = &["powershell.exe", "pwsh", "powershell"];
+
+/// The name of an interpreter to try on a host that is not Windows.
+///
+/// `powershell.exe` is left out. Under Windows Subsystem for Linux it resolves
+/// through interop to the Windows interpreter, whose console code page turns
+/// non-ASCII output into `?`, so the round trip would fail for a reason that
+/// has nothing to do with the quoting model under test.
+#[cfg(not(windows))]
+const POWER_SHELL_CANDIDATES: &[&str] = &["pwsh", "powershell"];
 
 /// Run `script` under the first PowerShell interpreter this host provides.
 ///
