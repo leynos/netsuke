@@ -229,6 +229,9 @@ def selected(env: dict[str, str], selector: str) -> set[str]:
             "cargo",
             "nextest",
             "list",
+            # The coverage step builds with `--workspace`; omitting it here
+            # unifies features differently and rebuilds two crates (73 s).
+            "--workspace",
             "--all-features",
             "--all-targets",
             "--message-format",
