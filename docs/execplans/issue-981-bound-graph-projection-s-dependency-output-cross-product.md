@@ -143,6 +143,15 @@ rather than by source growth.
   through that recorder, command-level `handle_graph` tests in
   `src/runner/graph/tests/telemetry_tests.rs` (success, projection refusal,
   artefact refusal), a JSON-refusal counter test, and a `NotUtf8` buffer test.
+- [x] (2026-12-18) Merged `origin/main` at `31c5b199b` into the branch,
+  resolving the migration-guide conflict alongside main's reorganized guide,
+  and re-ran every local gate: `make check-fmt`, `make lint` (Clippy, all four
+  Whitaker passes, Python, Actions), `make typecheck`, `make test` (8,563 tests
+  plus doctests), `make doc-coverage` (98.55%), `make markdownlint`,
+  `make nixie`, and `make test-documentation-contracts`. Clarified the
+  telemetry wording in the guides and recorder module, asserted that a success
+  records no refusal series under any labels, and covered the `NotUtf8` to
+  `artefact_encoding` mapping.
 - [x] (2026-12-13) Hosted assessment follow-up: publication refusals now name a
   lower bound on the required bytes, the owned and borrowed projections are
   shown byte-identical for escaped paths and every edge class, and the CLI
