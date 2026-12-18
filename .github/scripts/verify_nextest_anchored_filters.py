@@ -167,7 +167,10 @@ def _check_every_filter_selects_something(env: dict[str, str]) -> None:
         )
     for alternative in alternatives:
         if not selected(env, alternative):
-            command = f"cargo nextest list --run-ignored all --filterset {alternative}"
+            command = (
+                "cargo nextest list --workspace --run-ignored all "
+                f"--filterset {alternative}"
+            )
             fail(
                 f"the filter {alternative!r} selects no test, so the policy it "
                 f"carries applies to nothing and the test it names runs under "
