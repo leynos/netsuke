@@ -12,6 +12,7 @@ import tarfile
 import tempfile
 import typing as typ
 from pathlib import Path
+from unittest import mock
 
 import pytest
 import verify_completion_archive
@@ -36,6 +37,14 @@ from workflow_loading import (
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+    import contextlib
+
+
+def _stub_install(installed: Path) -> contextlib.AbstractContextManager[mock.MagicMock]:
+    """Return a scoped patch making the binstall step yield ``installed``."""
+    return mock.patch.object(
+        verify_completion_archive, "install_binstall", return_value=installed
+    )
 
 
 def _archive(
@@ -318,7 +327,6 @@ def test_archive_size_budgets(sizes: list[int]) -> None:
 def test_archive_install_requires_identical_binary(
     tmp_path: Path,
     payload: dict[str, bytes],
-    monkeypatch: pytest.MonkeyPatch,
     *,
     changed: bool,
 ) -> None:
@@ -326,9 +334,6 @@ def test_archive_install_requires_identical_binary(
     archive = _archive(tmp_path, payload)
     installed = tmp_path / "installed"
     installed.write_bytes(payload["netsuke"] + (b"#" if changed else b""))
-    monkeypatch.setattr(
-        verify_completion_archive, "install_binstall", lambda *_: installed
-    )
 
     def verify() -> None:
         """Run the non-native check to isolate the digest requirement."""
@@ -338,11 +343,12 @@ def test_archive_install_requires_identical_binary(
             manifest=REPO_ROOT / "Cargo.toml",
         )
 
-    if changed:
-        with pytest.raises(ValueError, match="installed different binary bytes"):
+    with _stub_install(installed):
+        if changed:
+            with pytest.raises(ValueError, match="installed different binary bytes"):
+                verify()
+        else:
             verify()
-    else:
-        verify()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the recording stub uses /bin/sh")
@@ -350,7 +356,6 @@ def test_archive_install_requires_identical_binary(
 def test_native_archive_check_runs_both_binaries(
     tmp_path: Path,
     payload: dict[str, bytes],
-    monkeypatch: pytest.MonkeyPatch,
     status: int,
 ) -> None:
     """Run `--version` on both qualified binaries and propagate its failure."""
@@ -364,9 +369,6 @@ def test_native_archive_check_runs_both_binaries(
     installed = tmp_path / "installed"
     installed.write_bytes(payload["netsuke"])
     installed.chmod(0o755)
-    monkeypatch.setattr(
-        verify_completion_archive, "install_binstall", lambda *_: installed
-    )
 
     def verify() -> None:
         """Run the native check against the stubbed installation."""
@@ -377,11 +379,12 @@ def test_native_archive_check_runs_both_binaries(
             native=True,
         )
 
-    if status:
-        with pytest.raises(RuntimeError, match="failed with 1"):
+    with _stub_install(installed):
+        if status:
+            with pytest.raises(RuntimeError, match="failed with 1"):
+                verify()
+        else:
             verify()
-    else:
-        verify()
     calls = log.read_text(encoding="utf-8").splitlines()
     expected = 1 if status else 2
     assert len(calls) == expected, f"expected {expected} --version runs, got {calls}"

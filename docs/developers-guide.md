@@ -2900,10 +2900,12 @@ the package architecture, one leg cannot stand in for the other.
 
 The job also runs `test_prepare_prerelease_module` from
 `tests/workflow_contracts/package_completions_test.py` under
-`NETSUKE_REQUIRE_PWSH=1`. The Linux contract lane has no `pwsh`, so that probe
-skips there and no hosted run enforced the module import; this job already has
-PowerShell, so the requirement turns a missing interpreter into a failure, as
-`NETSUKE_REQUIRE_NINJA` does for the Ninja suites.
+`NETSUKE_REQUIRE_PWSH=1`. The Linux `python-contracts` lane runs on
+`ubuntu-latest` and takes Bash and `pwsh` from the runner image, so the
+PowerShell probe and driver tests run there, but nothing in that lane requires
+the interpreter, and a runner image without `pwsh` would skip them silently.
+This job always has PowerShell, so the requirement turns a missing interpreter
+into a failure, as `NETSUKE_REQUIRE_NINJA` does for the Ninja suites.
 `tests/workflow_contracts/windows_msi_gate_test.py` holds the step, its shell,
 its requirement, and the case it collects.
 
@@ -8277,10 +8279,13 @@ and Fish completions. A separate Windows job downloads the producer's MSI on a
 native x64 or Arm64 runner. It runs
 `scripts/windows-installed-package-validation.ps1` to check the architecture,
 install the package, and run the users' guide import in a fresh PowerShell 7
-process. Generated command help, `about_Netsuke`, and completion of
-`netsuke bu` to `build` must all work. Each missing module, help, or completion
-file must also cause a fresh probe to fail. The producer's SHA-256 record
-identifies the bytes to compare with the installation evidence.
+process. The validation script runs
+`scripts/windows-installed-package-probe.ps1` with `-File` in a new,
+non-interactive, profile-free PowerShell process for each check. Generated
+command help, `about_Netsuke`, and completion of `netsuke bu` to `build` must
+all work. Each missing module, help, or completion file must also cause a fresh
+probe to fail. The producer's SHA-256 record identifies the bytes to compare
+with the installation evidence.
 
 `scripts/verify_completion_archive.py` checks the final tarball and its
 checksum. It serves the tarball over loopback to `cargo binstall` with the
@@ -8288,6 +8293,35 @@ candidate manifest and compilation disabled. The installed binary must match
 the standalone binary byte for byte. The Linux x86-64 job also runs the
 documented Elvish import in an interactive shell and checks completion of
 `build`.
+
+Four workflow-contract modules hold these package checks, and each skips a case
+whose tool is missing, naming that tool:
+
+- `tests/workflow_contracts/unix_package_affordances_test.py` removes each
+  installed Unix completion file and the manual page in turn and requires a
+  failure, exercises the installed completions in fresh shells, starts the
+  archive binary outside its extraction directory, and binds the native macOS
+  install to the built package. It runs children with only `PATH` and a private
+  `HOME`. Running it without skips needs Bash, Zsh, and Fish.
+- `tests/workflow_contracts/archive_installation_test.py` covers archive
+  extraction, its rejection cases, the identical-binary rule, the native
+  `--version` check, and a real `cargo binstall` install. Running it without
+  skips needs `cargo-binstall`, Elvish, and `script` on a Unix host.
+- `tests/workflow_contracts/macos_package_execution_test.py` executes the macOS
+  package step under Bash with stand-ins for macOS tools, including the clean
+  home discovery policy and the Fish archive verification. It needs Bash and
+  `shasum`.
+- `tests/workflow_contracts/windows_installed_package_test.py` runs the
+  installed-package probe, the MSI driver, and the native validation step
+  against fixture installs. It needs `pwsh`, and its executable stand-in needs
+  a Unix host.
+
+The `python-contracts` lane installs none of Zsh, Fish, Elvish, or
+`cargo-binstall`, so the dependent cases skip there. The packaging jobs in
+`build-and-package.yml` own the real-tool evidence: the Debian and RPM
+containers install Bash, `bash-completion`, Zsh, and Fish; the archive lane
+installs Elvish and `cargo-binstall`; and the macOS lane uses Homebrew Bash with
+`bash-completion@2`, the system Zsh, and a checksum-verified Fish release.
 
 Keep `[package.metadata.ortho_config]` in `Cargo.toml` aligned with the CLI
 when adding, renaming, or removing user-facing options. Changes to CLI
