@@ -3088,6 +3088,7 @@ Table: CI lane runner shapes and concurrency settings.
 | Lane                                  | Runner                            | Concurrency configuration                                                                 |
 | ------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ci.yml` `build-test`                 | `ubicloud-standard-4-ubuntu-2404` | `BUILD_JOBS=-j 4`, `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                         |
+| `ci.yml` `non-rust-gates`             | `ubuntu-24.04`                    | Markdown, spelling, Mermaid, Python and Actions lint, script tests; no Rust, no cache     |
 | `ci.yml` `python-contracts`           | `ubuntu-latest`                   | pytest `-n auto`; no Cargo or nextest worker variables                                    |
 | `ci.yml` `release-admission`          | `ubuntu-latest`                   | pytest `-n auto`; no Cargo or nextest worker variables                                    |
 | `coverage-main.yml` `coverage-upload` | `ubicloud-standard-4-ubuntu-2404` | `CARGO_BUILD_JOBS=4`, `NEXTEST_TEST_THREADS=4`                                            |

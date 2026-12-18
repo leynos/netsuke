@@ -157,12 +157,62 @@ def test_test_shell_step_runs_the_staging_script_through_uv() -> None:
     )
 
 
-def test_workflow_runs_make_lint() -> None:
-    """CI runs the lint gate through the trusted Makefile binary."""
-    runs = step_runs(job_steps(load_workflow(), "build-test"))
-    expected = '/usr/bin/make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint'
-    assert expected in runs, (
-        f"the build-test job must run `{expected}`, got run steps: {runs!r}"
+def _make_goals(runs: list[str]) -> set[str]:
+    """Return the goals of every `make` invocation that starts a line.
+
+    Only executed invocations count: a goal named inside an `echo` or a
+    comment is not run, so it must not satisfy a contract about what runs.
+
+    Returns
+    -------
+    set[str]
+        The goals named by executed `make` invocations.
+    """
+    goals: set[str] = set()
+    for run in runs:
+        for invocation in re.finditer(
+            r"^\s*(?:/usr/bin/)?make\s+(?P<arguments>[^\n;&|]*)", run, re.MULTILINE
+        ):
+            goals.update(
+                word
+                for word in invocation["arguments"].split()
+                if not word.startswith("-") and "=" not in word
+            )
+    return goals
+
+
+def test_make_goals_ignores_names_that_are_not_executed() -> None:
+    """A goal inside `echo` or a comment is not an executed `make` goal."""
+    runs = [
+        "echo make lint-clippy\n# make lint-whitaker\n",
+        '/usr/bin/make ACTIONLINT="x" lint-python -j4\nmake github-actions-lint',
+    ]
+    assert _make_goals(runs) == {"lint-python", "github-actions-lint"}, (
+        "only invocations that start a line may contribute goals"
+    )
+
+
+def test_the_two_lint_jobs_together_run_everything_make_lint_runs() -> None:
+    """Splitting `make lint` across jobs must not drop a prerequisite.
+
+    The Rust half runs in `build-test` and the Python and GitHub Actions half
+    in `non-rust-gates`; between them they must name every prerequisite of the
+    Makefile's `lint` target, so a target added to `lint` cannot be skipped.
+    """
+    makefile = MAKEFILE_PATH.read_text(encoding="utf-8")
+    match = re.search(r"^lint:\s*([^#\n]+?)\s*(?:##.*)?$", makefile, re.MULTILINE)
+    assert match is not None, "the Makefile must define a `lint` target"
+    required = set(match.group(1).split())
+    runs = [
+        str(run)
+        for job in ("build-test", "non-rust-gates")
+        for run in step_runs(job_steps(load_workflow(), job))
+        if run
+    ]
+    goals = _make_goals(runs)
+    named = goals & required
+    assert named == required, (
+        f"`make lint` runs {sorted(required)}; the CI jobs run only {sorted(named)}"
     )
 
 

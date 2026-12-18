@@ -405,7 +405,7 @@ fn behavioural_ci_workflow_uses_shared_tool_installers() -> Result<()> {
     );
     ensure_windows_whitaker_wrapper(&windows_workflow)?;
 
-    let linux_steps = steps(job(&workflow, "build-test")?)?;
+    let linux_steps = steps(job(&workflow, "non-rust-gates")?)?;
     let nixie = named_step(linux_steps, "Install Nixie")?;
     let uses = mapping_get(nixie, YamlKey("uses"))
         .and_then(Value::as_str)
