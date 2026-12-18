@@ -323,7 +323,9 @@ jobs:
       YAMLLINT_VERSION: '1.38.0'
       UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
       UV_TOOL_DIR: ${{ github.workspace }}/.uv-tools
-      UV_TOOL_BIN_DIR: ${{ github.workspace }}/.uv-bin
+      # Outside the checkout: the yamllint step puts this directory on PATH, and
+      # a checkout-controlled directory there could supply `make` or `yamllint`.
+      UV_TOOL_BIN_DIR: /tmp/uv-bin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
