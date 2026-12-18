@@ -374,8 +374,9 @@ jobs:
           globs: '**/*.md'
       - name: Python and GitHub Actions lint
         # The other half of `make lint`; `build-test` runs `lint-clippy` and
-        # `lint-whitaker`.
-        run: make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint-python github-actions-lint
+        # `lint-whitaker`. The trusted `/usr/bin/make`, because the PATH holds
+        # the checkout's `.uv-bin` and a checkout must not supply `make`.
+        run: /usr/bin/make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint-python github-actions-lint
       - name: Spelling
         run: make spelling
       - name: Validate Mermaid diagrams

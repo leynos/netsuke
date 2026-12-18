@@ -114,7 +114,8 @@ def _assert_actionlint_ci_contract(steps: list[dict[str, object]]) -> None:
         steps, "Download actionlint"
     ), "uv must be set up before the installer script runs through it"
     assert lint.get("run") == (
-        'make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint-python github-actions-lint'
+        '/usr/bin/make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" '
+        "lint-python github-actions-lint"
     ), "the non-Rust gates job must run the linters with the installed actionlint"
 
 
