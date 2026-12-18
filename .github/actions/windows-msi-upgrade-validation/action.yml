@@ -61,7 +61,7 @@ runs:
 
     - name: Build beta1 MSI fixture
       id: package_beta1
-      uses: leynos/shared-actions/.github/actions/windows-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+      uses: leynos/shared-actions/.github/actions/windows-package@ac64ac454151aefe368a7dbcf5e36b199f895267
       env:
         NETSUKE_RELEASE_RANK: ${{ env.MSI_VALIDATION_BETA1_RANK }}
       with:
@@ -83,7 +83,7 @@ runs:
 
     - name: Build beta2 MSI fixture
       id: package_beta2
-      uses: leynos/shared-actions/.github/actions/windows-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+      uses: leynos/shared-actions/.github/actions/windows-package@ac64ac454151aefe368a7dbcf5e36b199f895267
       env:
         NETSUKE_RELEASE_RANK: ${{ env.MSI_VALIDATION_BETA2_RANK }}
       with:
@@ -102,7 +102,7 @@ runs:
 
     - name: Build final MSI fixture
       id: package_final
-      uses: leynos/shared-actions/.github/actions/windows-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+      uses: leynos/shared-actions/.github/actions/windows-package@ac64ac454151aefe368a7dbcf5e36b199f895267
       env:
         NETSUKE_RELEASE_RANK: ${{ env.MSI_VALIDATION_FINAL_RANK }}
       with:
