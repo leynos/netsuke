@@ -1237,7 +1237,9 @@ by a fixed `outcome` (`success`) and `format` (`dot` or `html`). A refusal
 records one `netsuke_runner_graph_refusals_total` counter labelled by a fixed
 `reason` and `surface`, and records no render counter: the projection,
 artefact-budget, and encoding refusals all return before publication, so the
-render counter increments only on the success path.
+render counter increments only on the success path. Failures before the
+projection, such as a manifest that fails to load, and failures after
+rendering, such as an unwritable output, record neither series.
 
 The reason vocabulary is `projection_edge_budget`,
 `projection_reference_budget`, `projection_byte_budget`,

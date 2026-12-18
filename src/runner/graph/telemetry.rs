@@ -10,7 +10,7 @@ use std::sync::Once;
 
 use metrics::{counter, describe_counter};
 
-/// Metric counting completed `graph` invocations by fixed outcome.
+/// Metric counting successful `graph` publications by fixed outcome and format.
 pub const GRAPH_RENDERS_TOTAL: &str = "netsuke_runner_graph_renders_total";
 
 /// Metric counting graph refusals by fixed reason.
@@ -22,7 +22,7 @@ fn describe_metrics() {
     DESCRIBE.call_once(|| {
         describe_counter!(
             GRAPH_RENDERS_TOTAL,
-            "Counts `netsuke graph` invocations by fixed outcome and format."
+            "Counts successful `netsuke graph` publications by fixed outcome and format."
         );
         describe_counter!(
             GRAPH_REFUSALS_TOTAL,

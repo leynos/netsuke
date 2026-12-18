@@ -1,8 +1,10 @@
 //! Admit the bounded `netsuke graph` render and refusal metric series.
 //!
-//! The `graph` command emits one render outcome per invocation and one refusal
-//! per refused graph or artefact. Both vocabularies are fixed strings, so the
-//! recorder admits them by exact label set and refuses anything else.
+//! A successful publication emits one render counter, and a projection or
+//! artefact refusal emits one refusal counter in place of a render counter.
+//! Earlier failures, such as a manifest that fails to load, emit neither
+//! series. Both vocabularies are fixed strings, so the recorder admits them by
+//! exact label set and refuses anything else.
 
 use super::labels::exact_labels;
 use metrics::Key;

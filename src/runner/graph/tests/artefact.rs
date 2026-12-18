@@ -3,8 +3,9 @@
 use anyhow::{Context, Result, ensure};
 use rstest::rstest;
 
-use super::super::{ArtefactRequest, render_artefact};
+use super::super::{ArtefactRequest, artefact_reason, render_artefact};
 use super::{assert_budget_refusal, empty_view, escaped_view};
+use crate::graph_view::render::ArtifactBudgetError;
 
 /// Which renderer a refusal case drives.
 #[derive(Clone, Copy)]
@@ -154,6 +155,19 @@ fn render_artefact_is_byte_identical_across_runs() -> Result<()> {
     ensure!(
         first == second,
         "repeated renders must produce byte-identical artefacts"
+    );
+    Ok(())
+}
+
+/// A non-UTF-8 artefact refusal reports the encoding reason, not a budget.
+#[test]
+fn artefact_reason_maps_not_utf8_to_artefact_encoding() -> Result<()> {
+    let bytes = vec![0xff, 0xfe];
+    let error = String::from_utf8(bytes).expect_err("invalid UTF-8 bytes must fail conversion");
+    let refusal = ArtifactBudgetError::from(error);
+    ensure!(
+        artefact_reason(&refusal) == "artefact_encoding",
+        "a NotUtf8 refusal must map to artefact_encoding: {refusal:?}"
     );
     Ok(())
 }

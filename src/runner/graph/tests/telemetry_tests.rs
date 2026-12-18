@@ -121,13 +121,10 @@ fn handle_graph_records_a_success_render_counter() -> Result<()> {
         "a successful render must record one success counter: {snapshot:?}"
     );
     ensure!(
-        counter(
-            &snapshot,
-            "netsuke_runner_graph_refusals_total",
-            &[("reason", "artefact_byte_budget"), ("surface", "dot_html")],
-        )
-        .is_none(),
-        "a successful render must record no refusal counter: {snapshot:?}"
+        snapshot
+            .iter()
+            .all(|(metric, _, _, _)| metric.key().name() != "netsuke_runner_graph_refusals_total"),
+        "a successful render must record no refusal series regardless of labels: {snapshot:?}"
     );
     Ok(())
 }
