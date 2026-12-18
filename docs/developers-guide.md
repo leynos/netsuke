@@ -8299,10 +8299,12 @@ whose tool is missing, naming that tool:
 
 - `tests/workflow_contracts/unix_package_affordances_test.py` removes each
   installed Unix completion file and the manual page in turn and requires a
-  failure, exercises the installed completions in fresh shells, starts the
-  archive binary outside its extraction directory, and binds the native macOS
-  install to the built package. It runs children with only `PATH` and a private
-  `HOME`. Running it without skips needs Bash, Zsh, and Fish.
+  failure, exercises the installed completions in fresh shells, loads each
+  archived completion script (Bash, Zsh, Fish, and PowerShell) from a shell
+  started outside its extraction directory without running the archive binary,
+  and binds the native macOS install to the built package. It runs children
+  with only `PATH` and a private `HOME`. Running it without skips needs Bash,
+  Zsh, Fish, `pwsh`, and a Unix host.
 - `tests/workflow_contracts/archive_installation_test.py` covers archive
   extraction, its rejection cases, the identical-binary rule, the native
   `--version` check, and a real `cargo binstall` install. Running it without
