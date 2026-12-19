@@ -13,6 +13,7 @@ mod shallow_end_acceptance;
 
 use anyhow::{Context, Result, ensure};
 use rstest::rstest;
+use shallow_end_acceptance::observation::StateScaffolding;
 use shallow_end_acceptance::{observation, snapshot, unrelated};
 #[cfg(target_os = "linux")]
 use shallow_end_acceptance::{process_closure, trace_closure};
@@ -31,6 +32,9 @@ struct Case {
     planned: &'static [&'static str],
     /// Each declared output's exact expected bytes.
     contents: &'static [(&'static str, &'static str)],
+    /// Generated-state scaffolding the fixture's executable action may create.
+    /// No file may appear beneath permitted directories.
+    state_scaffolding: StateScaffolding,
 }
 
 /// The quickstart case, documented in three places and frozen here.
@@ -40,6 +44,7 @@ const QUICKSTART_HELLO: Case = Case {
     outputs: &["hello.txt"],
     planned: &["echo 'Hello from Netsuke!' > hello.txt"],
     contents: &[("hello.txt", "Hello from Netsuke!\n")],
+    state_scaffolding: StateScaffolding::None,
 };
 
 /// The ordinary-variables case, quickstart step 4.
@@ -49,6 +54,7 @@ const QUICKSTART_VARS: Case = Case {
     outputs: &["greeting.txt"],
     planned: &["echo 'Hello, World!' > greeting.txt"],
     contents: &[("greeting.txt", "Hello, World!\n")],
+    state_scaffolding: StateScaffolding::None,
 };
 
 /// The three-command case with an aggregate action and a real external program.
@@ -67,6 +73,7 @@ const THREE_COMMAND: Case = Case {
         ("shout.txt", "HELLO\n"),
         ("report.txt", "report\n"),
     ],
+    state_scaffolding: StateScaffolding::ExecutablePhony,
 };
 
 /// The mixed aggregate: `three-command` with `console: true` on `shout.txt`.
@@ -76,6 +83,7 @@ const MIXED_AGGREGATE: Case = Case {
     outputs: &["greeting.txt", "shout.txt", "report.txt"],
     planned: THREE_COMMAND.planned,
     contents: THREE_COMMAND.contents,
+    state_scaffolding: StateScaffolding::ExecutablePhony,
 };
 
 /// Assert every portable-tier closure obligation for `case`.
@@ -87,7 +95,7 @@ fn check_portable(case: &Case) -> Result<()> {
     let observation = workspace.run_portable(&[])?;
     observation.ensure_succeeded()?;
     observation::assert_portable_invocation(&observation, &workspace)?;
-    observation::assert_filesystem_closure(&observation, case.outputs)?;
+    observation::assert_filesystem_closure(&observation, case.outputs, case.state_scaffolding)?;
     observation::assert_no_network(&observation)?;
     observation::assert_default_diagnostics(&observation)?;
     observation::assert_planned_commands(&observation, case.planned)?;
@@ -113,7 +121,7 @@ fn check_traced(case: &Case) -> Result<()> {
         return Ok(());
     };
     observation.ensure_succeeded()?;
-    observation::assert_filesystem_closure(&observation, case.outputs)?;
+    observation::assert_filesystem_closure(&observation, case.outputs, case.state_scaffolding)?;
     observation::assert_no_network(&observation)?;
     observation::assert_default_diagnostics(&observation)?;
     process_closure::assert_process_closure(&observation, case.planned)?;
@@ -306,8 +314,13 @@ fn the_mixed_aggregate_binds_the_console_pool_only_on_the_opted_in_node() -> Res
             .context("the build file should have a shout.txt edge")?;
     ensure!(shout_binding, "shout.txt should bind pool = console");
     for other in ["greeting.txt", "report.txt", "all"] {
-        let binds = test_support::ninja_edge::edge_has_console_pool(&invocation.build_file, other)
-            .unwrap_or(false);
+        let edge = test_support::ninja_edge::edge_build_line(&invocation.build_file, other)
+            .with_context(|| format!("the build file should have an edge for {other}"))?;
+        ensure!(
+            !edge.trim().is_empty(),
+            "the build file should have a non-empty edge for {other}"
+        );
+        let binds = test_support::ninja_edge::edge_has_console_pool(&invocation.build_file, other)?;
         ensure!(
             !binds,
             "{other} should not bind pool = console; only the opted-in node should"

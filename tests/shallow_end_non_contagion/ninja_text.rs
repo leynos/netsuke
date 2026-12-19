@@ -84,7 +84,8 @@ fn significant_lines(
     assignment: &[AppliedCase<'_>],
 ) -> Vec<String> {
     let lines: Vec<Line<'_>> = text.lines().map(|line| Line { text: line }).collect();
-    let excluded = NodeFilter::from_assignment(annotated_nodes, assignment);
+    let excluded_nodes = expanded_annotated_nodes(&lines, annotated_nodes);
+    let excluded = NodeFilter::from_assignment(&excluded_nodes, assignment);
     let kept_rules = kept_rule_names(&lines, &excluded);
     let mut filter = TextFilter::from_assignment(assignment);
     lines
@@ -117,8 +118,13 @@ impl<'a> Line<'a> {
     fn build_statement(self) -> Option<BuildStatement<'a>> {
         let rest = self.text.trim_start().strip_prefix("build ")?;
         let (outputs, tail) = rest.split_once(':')?;
-        let rule = tail.split_whitespace().next()?;
-        Some(BuildStatement { outputs, rule })
+        let mut tokens = tail.split_whitespace();
+        let rule = tokens.next()?;
+        Some(BuildStatement {
+            outputs,
+            rule,
+            first_dependency: tokens.next(),
+        })
     }
 
     /// Return the rule name of a `rule <name>` line.
@@ -133,9 +139,20 @@ struct BuildStatement<'a> {
     outputs: &'a str,
     /// The rule name immediately after the colon.
     rule: &'a str,
+    /// The first dependency token after the rule, when present.
+    first_dependency: Option<&'a str>,
 }
 
-impl BuildStatement<'_> {
+impl<'a> BuildStatement<'a> {
+    /// Return the hidden output of an ADR-0084 `phony` alias statement.
+    fn phony_alias_hidden_output(&self) -> Option<&'a str> {
+        if self.rule != "phony" {
+            return None;
+        }
+        self.first_dependency
+            .filter(|dependency| dependency.starts_with(".netsuke/phony/"))
+    }
+
     /// Report whether the statement belongs to an opted-in node or declared
     /// generated-runtime-state path.
     fn is_excluded(&self, excluded: &NodeFilter<'_>) -> bool {
@@ -296,6 +313,38 @@ fn clear_skip(active: &mut bool, block_ended: bool, line: Line<'_>) -> bool {
     }
     *active = false;
     line.is_blank()
+}
+
+/// Return the annotated nodes plus hidden outputs of their ADR-0084 phony
+/// aliases.
+///
+/// An executable `actions` entry is lowered to a hidden output statement and a
+/// `phony` alias that publishes the manifest name. Both statements belong to
+/// the annotated node, so excluding only the alias would leave the hidden
+/// statement's bindings, such as an `order_only_deps` tail, in the compared
+/// text.
+fn expanded_annotated_nodes(
+    lines: &[Line<'_>],
+    annotated_nodes: &BTreeSet<Utf8PathBuf>,
+) -> BTreeSet<Utf8PathBuf> {
+    let mut expanded = annotated_nodes.clone();
+    for line in lines {
+        let Some(statement) = line.build_statement() else {
+            continue;
+        };
+        let aliases_annotated = statement
+            .outputs
+            .split_whitespace()
+            .any(|output| annotated_nodes.contains(&Utf8PathBuf::from(output)));
+        if !aliases_annotated {
+            continue;
+        }
+        let Some(hidden) = statement.phony_alias_hidden_output() else {
+            continue;
+        };
+        expanded.insert(Utf8PathBuf::from(hidden));
+    }
+    expanded
 }
 
 /// Return the rule names referenced by at least one unannotated build statement.

@@ -7,7 +7,7 @@ identifier registry, one capability-reporting namespace keyed by those
 identifiers, and one structured command operation union, so each feature stays
 optional and independently implementable.
 
-Amended by ADR-0093 (2026-12-16): the shallow-end fixtures this ADR assigned to
+Amended by ADR-0093 (2026-12-19): the shallow-end fixtures this ADR assigned to
 roadmap item 20.1.2 are frozen under `tests/data/shallow_end/`, observed by a
 two-tier acceptance suite, and enforced by a non-contagion catalogue that every
 admitted schema feature must register a case in. See the `## Amendments`
@@ -195,7 +195,7 @@ ADR-0026, and ADR-0050.
 
 ## Amendments
 
-### 2026-12-16: shallow-end acceptance fixtures (ADR-0093)
+### 2026-12-19: shallow-end acceptance fixtures (ADR-0093)
 
 ADR-0093 supplies the shallow-end fixtures this ADR assigned to roadmap item
 20.1.2, without changing the shallow-end contract or the persisted-format

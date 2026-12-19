@@ -8,7 +8,7 @@
 //! Scope and reuse policy: local to the shallow-end acceptance crate. The
 //! fixture manifests live beside this module under `controls/`.
 
-use super::observation;
+use super::observation::{self, StateScaffolding};
 #[cfg(target_os = "linux")]
 use super::{process_closure, trace_closure};
 use anyhow::{Context, Result, ensure};
@@ -45,8 +45,9 @@ fn a_recipe_writing_generated_runtime_state_is_reported() -> Result<()> {
         return Ok(());
     }
     let observation = portable(&manifest("state_record.yaml")?, &["mkdir"])?;
-    let error = observation::assert_no_generated_runtime_state(&observation.delta)
-        .expect_err("a .netsuke write must be reported as generated runtime state");
+    let error =
+        observation::assert_no_generated_runtime_state(&observation.delta, StateScaffolding::None)
+            .expect_err("a .netsuke write must be reported as generated runtime state");
 
     ensure!(
         error.to_string().contains("generated runtime state"),
@@ -65,8 +66,9 @@ fn a_home_cache_write_is_reported_by_the_portable_tier() -> Result<()> {
         return Ok(());
     }
     let observation = portable(&manifest("home_cache_write.yaml")?, &["mkdir"])?;
-    let error = observation::assert_filesystem_closure(&observation, &["out.txt"])
-        .expect_err("a write under HOME/.cache must fail the closure");
+    let error =
+        observation::assert_filesystem_closure(&observation, &["out.txt"], StateScaffolding::None)
+            .expect_err("a write under HOME/.cache must fail the closure");
 
     ensure!(
         error.to_string().contains("home"),
@@ -103,7 +105,7 @@ fn a_create_and_delete_under_home_is_invisible_to_the_portable_tier() -> Result<
         return Ok(());
     }
     let observation = portable(&manifest("home_create_delete.yaml")?, &["rm"])?;
-    observation::assert_filesystem_closure(&observation, &["out.txt"])
+    observation::assert_filesystem_closure(&observation, &["out.txt"], StateScaffolding::None)
         .context("the portable tree snapshot should not see a transient write")?;
     Ok(())
 }

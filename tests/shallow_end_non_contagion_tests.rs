@@ -23,6 +23,8 @@ mod enumeration;
 mod ninja_text;
 #[path = "shallow_end_non_contagion/projection.rs"]
 mod projection;
+#[path = "shallow_end_non_contagion/registration.rs"]
+mod registration;
 #[path = "shallow_end_non_contagion/registry.rs"]
 mod registry;
 #[path = "shallow_end_non_contagion/seeded_faults.rs"]
@@ -34,7 +36,8 @@ use bases::Base;
 use camino::Utf8PathBuf;
 use catalogue::{CORE_CASES, FeatureCase};
 use comparator::{
-    AppliedCase, Baseline, ContagionError, check, check_assignment, check_neighbours, check_witness,
+    AppliedCase, Baseline, ContagionError, check, check_assignment, check_global_shape,
+    check_neighbours, check_witness,
 };
 use enumeration::{Enumerator, Pair, pairs_for};
 use netsuke::ir::BuildGraph;
@@ -45,14 +48,6 @@ use proptest::test_runner::{Config, RngAlgorithm, TestError, TestRng, TestRunner
 use rstest::rstest;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-
-/// Repository-relative path to the schema registry's source document.
-const DESIGN_DOCUMENT: &str = "docs/netsuke-design.md";
-
-/// Return the repository root from the test crate's manifest directory.
-fn repository_root() -> Utf8PathBuf {
-    Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
 
 /// Lower a manifest string to a graph.
 fn lower(yaml: &str) -> Result<BuildGraph> {
@@ -155,6 +150,65 @@ fn a_witness_that_did_not_change_is_rejected() {
         matches!(error, ContagionError::WitnessUnchanged { .. }),
         "an unchanged witness should be reported as WitnessUnchanged, got {error:?}"
     );
+}
+
+#[test]
+fn a_witness_that_did_not_change_through_assignment_is_rejected() {
+    // The witness branch through the whole assignment checker: annotating a
+    // node that already carries the opt-in leaves its projection unchanged, so
+    // `check_assignment` must reject the case rather than let it pass.
+    let base = Base {
+        id: "mixed-aggregate-already-console",
+        yaml: include_str!("data/shallow_end/mixed-aggregate/Netsukefile"),
+        targets: &["shout.txt"],
+        actions: &[],
+    };
+    let baseline = Baseline::load(&base).expect("the mixed-aggregate base should load");
+    let case = FeatureCase {
+        feature_id: "core",
+        case_id: "console-already-set",
+        opt_in: OptIn::Console,
+        applies_to: NodeKind::Target,
+        declared_header_lines: &[],
+        declared_state_paths: &[],
+    };
+    let assignment = [AppliedCase::new(NodeKind::Target, "shout.txt", &case)];
+    let error = check_assignment(&base, &baseline, &assignment)
+        .expect_err("re-applying an existing opt-in should leave the witness unchanged");
+    assert!(
+        matches!(&error, ContagionError::WitnessUnchanged { node } if node == "shout.txt"),
+        "the unchanged witness should be reported for shout.txt, got {error:?}"
+    );
+}
+
+#[test]
+fn a_changed_global_shape_is_rejected() -> Result<()> {
+    let graph = lower(bases::THREE_COMMAND.yaml)?;
+    let before = Projection::of(&graph);
+    let mut default_targets = before.clone();
+    default_targets.default_targets.clear();
+    let default_error = check_global_shape("defaults", &before, &default_targets)
+        .expect_err("changing the default targets should be rejected");
+    ensure!(
+        matches!(
+            &default_error,
+            ContagionError::GlobalChanged { detail, .. } if detail.contains("default targets")
+        ),
+        "the default-target change should surface as GlobalChanged, got {default_error:?}"
+    );
+
+    let mut node_set = before.clone();
+    node_set.edges.clear();
+    let node_error = check_global_shape("nodes", &before, &node_set)
+        .expect_err("changing the node set should be rejected");
+    ensure!(
+        matches!(
+            &node_error,
+            ContagionError::GlobalChanged { detail, .. } if detail.contains("node set")
+        ),
+        "the node-set change should surface as GlobalChanged, got {node_error:?}"
+    );
+    Ok(())
 }
 
 #[test]
@@ -302,76 +356,4 @@ fn run_subset_property() -> Result<()> {
 #[test]
 fn any_opt_in_subset_is_local_and_reaches_every_bucket() -> Result<()> {
     run_subset_property()
-}
-
-#[test]
-fn catalogue_covers_admitted_features() -> Result<()> {
-    let document = test_support::fs::read_to_string(repository_root().join(DESIGN_DOCUMENT))
-        .with_context(|| format!("read {DESIGN_DOCUMENT}"))?;
-    let admitted = registry::admitted_features(&document)?;
-    let covered: BTreeSet<&str> = catalogue::covered_features().into_iter().collect();
-
-    for feature in &admitted {
-        ensure!(
-            covered.contains(feature.as_str()),
-            "the admitted feature {feature} should have a catalogue case or an exemption"
-        );
-    }
-    ensure!(
-        admitted.iter().any(|feature| feature == "core"),
-        "the schema registry should mark core as released, got {admitted:?}"
-    );
-    for case in CORE_CASES {
-        ensure!(
-            admitted.iter().any(|feature| feature == case.feature_id),
-            "the catalogue case for {} should name an admitted feature",
-            case.feature_id
-        );
-    }
-    for exemption in catalogue::EXEMPTIONS {
-        ensure!(
-            !exemption.reason.trim().is_empty(),
-            "the exemption for {} should give a reason",
-            exemption.feature_id
-        );
-    }
-    Ok(())
-}
-
-#[test]
-fn a_registry_with_an_uncovered_admitted_feature_is_rejected() -> Result<()> {
-    let synthetic = concat!(
-        "<!-- schema-registry:start -->\n",
-        "| Feature identifier | Owning RFC | Status | First tag |\n",
-        "| ------------------ | ---------- | ------ | --------- |\n",
-        "| `core` | Existing | released | `vTEST` |\n",
-        "| `inputs` | RFC 0022 | admitted | — |\n",
-        "<!-- schema-registry:end -->\n",
-    );
-    let admitted = registry::admitted_features(synthetic)?;
-    let covered: BTreeSet<&str> = catalogue::covered_features().into_iter().collect();
-
-    let uncovered: Vec<&String> = admitted
-        .iter()
-        .filter(|feature| !covered.contains(feature.as_str()))
-        .collect();
-    ensure!(
-        !uncovered.is_empty(),
-        "the synthetic registry should expose the uncovered admitted feature inputs"
-    );
-    ensure!(
-        uncovered.iter().any(|feature| feature.as_str() == "inputs"),
-        "the uncovered feature should be inputs, got {uncovered:?}"
-    );
-    Ok(())
-}
-
-#[test]
-fn a_malformed_registry_is_an_error() {
-    let without_markers = "| Feature identifier | Status |\n";
-    let error = registry::parse_registry(without_markers).expect_err("markers are required");
-    assert!(
-        error.to_string().contains("start marker"),
-        "the error should name the missing marker, got {error}"
-    );
 }

@@ -221,7 +221,14 @@ fn load(yaml: &str, label: &str) -> Result<BuildGraph, ContagionError> {
 }
 
 /// Require the node set and default targets to be unchanged.
-fn check_global_shape(
+///
+/// Exposed so a negative control can drive the global-shape guard with a graph
+/// whose node set or default targets differ from the baseline.
+///
+/// # Errors
+///
+/// Returns [`ContagionError::GlobalChanged`] naming the scope that changed.
+pub fn check_global_shape(
     label: &str,
     before: &Projection,
     after: &Projection,
@@ -292,11 +299,7 @@ fn check_witnesses(
 ) -> Result<(), ContagionError> {
     for applied in assignment {
         let node = Utf8PathBuf::from(applied.node);
-        if before.node(&node) == after.node(&node) {
-            return Err(ContagionError::WitnessUnchanged {
-                node: applied.node.to_owned(),
-            });
-        }
+        check_witness(applied.node, &node, before, after)?;
     }
     Ok(())
 }

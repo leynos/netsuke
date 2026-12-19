@@ -15,7 +15,9 @@ use super::diagnostics;
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use std::collections::BTreeSet;
-use test_support::shallow_end::{ShallowEndObservation, ShallowEndWorkspace, WITNESS_VALUE};
+use test_support::shallow_end::{
+    ShallowEndObservation, ShallowEndWorkspace, TreeEntry, WITNESS_VALUE,
+};
 
 /// The paths a shallow-end run always adds to its workspace, beyond its outputs.
 ///
@@ -24,29 +26,65 @@ use test_support::shallow_end::{ShallowEndObservation, ShallowEndWorkspace, WITN
 /// Netsuke effect.
 pub const NINJA_LOG: &str = ".ninja_log";
 
+/// Generated-state scaffolding a run may create for an executable action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateScaffolding {
+    /// The fixture declares no executable action, so no generated-state path is
+    /// permitted.
+    None,
+    /// Ninja prepares the empty `.netsuke` and `.netsuke/phony` parent
+    /// directories for an ADR-0084 hidden output of an executable action.
+    ExecutablePhony,
+}
+
+impl StateScaffolding {
+    /// Return the empty directories this policy permits.
+    const fn directories(self) -> &'static [&'static str] {
+        match self {
+            Self::None => &[],
+            Self::ExecutablePhony => &[".netsuke", ".netsuke/phony"],
+        }
+    }
+}
+
 /// Assert the run succeeded and the workspace delta is its declared outputs
-/// plus Ninja's log.
+/// plus Ninja's log and any permitted generated-state scaffolding.
 ///
 /// Every other observed tree — `HOME`, the four XDG directories, and `TMPDIR` —
 /// must be unchanged: Netsuke writes only its declared outputs, removes its
-/// temporary build file, and creates no generated runtime state.
+/// temporary build file, and creates no generated runtime state except the
+/// empty directories `scaffolding` permits. Those directories exist only for
+/// Ninja's ADR-0084 executable-phony hidden-output scaffolding; a file beneath
+/// them is still a violation.
 ///
 /// # Errors
 ///
 /// Returns an error naming the status, the standard error, an unexpected path,
-/// generated runtime state, or an observed tree that changed.
+/// generated runtime state, a permitted scaffolding path that is not a
+/// directory, or an observed tree that changed.
 pub fn assert_filesystem_closure(
     observation: &ShallowEndObservation,
     declared_outputs: &[&str],
+    scaffolding: StateScaffolding,
 ) -> Result<()> {
     observation.ensure_succeeded()?;
     let delta = &observation.delta;
-    assert_no_generated_runtime_state(delta)?;
+    assert_no_generated_runtime_state(delta, scaffolding)?;
 
     let mut expected: BTreeSet<Utf8PathBuf> =
         declared_outputs.iter().map(Utf8PathBuf::from).collect();
     expected.insert(Utf8PathBuf::from(NINJA_LOG));
-    let added: BTreeSet<Utf8PathBuf> = delta.added_paths().into_iter().collect();
+    let mut added: BTreeSet<Utf8PathBuf> = delta.added_paths().into_iter().collect();
+    for directory in scaffolding.directories() {
+        let path = Utf8PathBuf::from(directory);
+        if let Some(entry) = delta.added.get(&path) {
+            ensure!(
+                *entry == TreeEntry::Directory,
+                "the permitted generated-state path {directory} should be a directory, but recorded {entry:?}"
+            );
+            added.remove(&path);
+        }
+    }
     ensure!(
         added == expected,
         "the workspace should add exactly {expected:?}, but added {added:?}"
@@ -75,18 +113,28 @@ pub fn assert_filesystem_closure(
     Ok(())
 }
 
-/// Assert the workspace created no generated runtime state.
+/// Assert the workspace created no generated runtime state outside the
+/// permitted scaffolding directories.
+///
+/// The permitted entries must be the empty `.netsuke` and `.netsuke/phony`
+/// parent directories Ninja prepares for ADR-0084 hidden outputs. They never
+/// excuse a file or any other `.netsuke` path.
 ///
 /// # Errors
 ///
 /// Returns an error naming the state path that appeared.
 pub fn assert_no_generated_runtime_state(
     delta: &test_support::shallow_end::TreeDelta,
+    scaffolding: StateScaffolding,
 ) -> Result<()> {
+    let allowed = scaffolding.directories();
     let offending: Vec<String> = delta
         .added_paths()
         .into_iter()
-        .filter(|path| is_generated_state_path(path.as_str()))
+        .filter(|path| {
+            let text = path.as_str();
+            is_generated_state_path(text) && !allowed.contains(&text)
+        })
         .map(|path| path.to_string())
         .collect();
     ensure!(
