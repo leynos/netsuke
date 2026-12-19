@@ -1,0 +1,32 @@
+---
+source: tests/shallow_end_acceptance_tests.rs
+expression: rendered
+---
+status: success
+ninja invocations: 0
+process tree:
+  - <harness> -> netsuke
+  - netsuke -> ninja -f [BUILD_FILE]
+  - ninja -> /bin/sh -c echo 'Hello from Netsuke!' > hello.txt
+trace network attempts: 0
+stdout:
+  [NINJA STATUS LINE]
+stderr:
+  [⁨in progress⁩] ⁨Stage ⁨1⁩/⁨6⁩: ⁨Reading manifest file⁩⁩
+  [⁨done⁩] ⁨Stage ⁨1⁩/⁨6⁩: ⁨Reading manifest file⁩⁩
+  [⁨in progress⁩] ⁨Stage ⁨2⁩/⁨6⁩: ⁨Parsing YAML document⁩⁩
+  [⁨done⁩] ⁨Stage ⁨2⁩/⁨6⁩: ⁨Parsing YAML document⁩⁩
+  [⁨in progress⁩] ⁨Stage ⁨3⁩/⁨6⁩: ⁨Expanding template directives⁩⁩
+  [⁨done⁩] ⁨Stage ⁨3⁩/⁨6⁩: ⁨Expanding template directives⁩⁩
+  [⁨in progress⁩] ⁨Stage ⁨4⁩/⁨6⁩: ⁨Deserialising and rendering manifest values⁩⁩
+  [⁨done⁩] ⁨Stage ⁨4⁩/⁨6⁩: ⁨Deserialising and rendering manifest values⁩⁩
+  [⁨in progress⁩] ⁨Stage ⁨5⁩/⁨6⁩: ⁨Building and validating dependency graph⁩⁩
+  [⁨done⁩] ⁨Stage ⁨5⁩/⁨6⁩: ⁨Building and validating dependency graph⁩⁩
+  [⁨in progress⁩] ⁨Stage ⁨6⁩/⁨6⁩: ⁨Synthesising Ninja plan and executing ⁨Build⁩⁩⁩
+  ⁨Task ⁨1⁩/⁨1⁩⁩: ⁨Building ⁨hello.txt⁩⁩
+  [⁨done⁩] ⁨Stage ⁨6⁩/⁨6⁩: ⁨Synthesising Ninja plan and executing ⁨Build⁩⁩⁩
+  ✔ Success: ⁨Build⁩ complete.
+workspace delta:
+  + .ninja_log
+  + hello.txt
+proxy requests: 0

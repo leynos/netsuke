@@ -1,0 +1,23 @@
+netsuke_version: "1.0.0"
+
+vars:
+  greeting: "Hello"
+
+targets:
+  - name: greeting.txt
+    command: "echo '{{ greeting }}' > greeting.txt"
+  - name: shout.txt
+    sources: greeting.txt
+    command: "tr 'a-z' 'A-Z' < {{ ins }} > {{ outs }}"
+  - name: report.txt
+    command: "echo 'report' > report.txt"
+
+actions:
+  - name: all
+    deps:
+      - shout.txt
+      - report.txt
+    command: "echo 'all built'"
+
+defaults:
+  - all

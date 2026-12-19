@@ -398,6 +398,9 @@ operator, user, and contributor references are easier to find.
   order](adrs/adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md):
   The existing order-dependent binding is kept, documented and given a
   localized remedy hint; order independence is deferred to roadmap 7.1.5.
+- [ADR-0093: Shallow-end acceptance fixtures and non-contagion registration](adrs/adr-0093-shallow-end-acceptance-fixtures-and-non-contagion-registration.md):
+  Frozen acceptance corpus, two observation tiers, and per-feature
+  non-contagion registration.
 
 ## Proposals
 

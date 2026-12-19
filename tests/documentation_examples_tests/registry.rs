@@ -63,6 +63,8 @@ pub(super) const EXPECTED_EXAMPLE_IDS: &[&str] = &[
     "guide-windows-help",
     "guide-windows-help-install",
     "guide-windows-path",
+    "quickstart-first-manifest",
+    "quickstart-vars-manifest",
     "readme-binstall-install",
     "readme-crates-io-install",
     "readme-first-build-commands",

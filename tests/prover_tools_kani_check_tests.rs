@@ -20,10 +20,10 @@ mod support;
 #[path = "prover_tools_kani_check_tests/recipe.rs"]
 mod recipe;
 
-// The runtime half: the sandbox traces the query, and this module turns the
-// trace into the attempt findings the boundary case asserts are empty.
-#[path = "prover_tools_kani_check_tests/trace.rs"]
-mod trace;
+// The runtime half: the sandbox traces the query, and the shared
+// `test_support::syscall_trace` reader turns the trace into the attempt
+// findings the boundary case asserts are empty.
+use test_support::syscall_trace as trace;
 
 // The assertions the isolation case makes about what the sandbox reported,
 // grouped so that neither this file nor the case outgrows the size cap.

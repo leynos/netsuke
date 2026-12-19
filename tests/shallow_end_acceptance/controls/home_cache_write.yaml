@@ -1,0 +1,9 @@
+# Control fixture: a recipe that writes under $HOME/.cache.
+netsuke_version: "1.0.0"
+
+targets:
+  - name: out.txt
+    command: "mkdir -p $HOME/.cache && printf x > $HOME/.cache/x && echo ok > out.txt"
+
+defaults:
+  - out.txt

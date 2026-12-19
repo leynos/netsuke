@@ -11,6 +11,10 @@
 //!   (`shell_transport` module)
 //! - sandboxing PATH and HOME for the build-tools target tests (`build_tools` module)
 //! - building the shared temporary-path snapshot filter (`temp_path_filter` module)
+//! - reading a `strace` syscall log into structured evidence about a traced
+//!   run's programs, path attempts, and network attempts (`syscall_trace` module)
+//! - observing a real `netsuke` run's Ninja invocations, filesystem effects,
+//!   and network attempts (`shallow_end` module, Unix only)
 //! - redacting the diagnostic generator version in snapshots
 //!   (`generator_version` module)
 //!
@@ -43,8 +47,11 @@ pub mod ninja_edge;
 pub mod ninja_gen;
 pub mod ninja_script;
 pub mod ninja_semantics;
+#[cfg(unix)]
+pub mod shallow_end;
 pub mod shell_transport;
 pub mod stdlib_assert;
+pub mod syscall_trace;
 pub mod temp_path_filter;
 pub mod terminal;
 pub mod windows_argv;

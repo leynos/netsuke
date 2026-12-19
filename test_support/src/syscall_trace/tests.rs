@@ -1,5 +1,8 @@
-//! Cases for the reader, so the oracle is known to fire rather than known
-//! to pass on today's log.
+//! Cases for the attempt reader, so the oracle is known to fire rather than
+//! known to pass on today's log.
+//!
+//! Promoted from the Kani boundary test when the reader moved here; the cases
+//! are unchanged in intent and now guard the shared reader every consumer uses.
 
 use super::{DEVICE_PATHS, WRITE_FLAGS, attempts};
 use proptest::prelude::*;
@@ -134,8 +137,10 @@ const PATH_FRAGMENTS: [&str; 8] = [
 
 /// Build a path of one to three fragments drawn from [`PATH_FRAGMENTS`].
 fn generated_path() -> impl Strategy<Value = String> {
-    prop::collection::vec(prop::sample::select(&PATH_FRAGMENTS), 1..=3)
-        .prop_map(|fragments| format!("/{}", fragments.join("/")))
+    prop::collection::vec(prop::sample::select(&PATH_FRAGMENTS), 1..=3).prop_map(|fragments| {
+        let joined = fragments.join("/");
+        format!("/{joined}")
+    })
 }
 
 proptest! {

@@ -198,6 +198,8 @@ fn every_documented_fence_has_a_known_unique_identifier() -> Result<()> {
 #[rstest]
 #[case("readme-first-build-manifest")]
 #[case("guide-first-build-manifest")]
+#[case("quickstart-first-manifest")]
+#[case("quickstart-vars-manifest")]
 #[case("guide-boolean-string-interpolation")]
 #[case("guide-complete-manifest")]
 #[case("guide-foreach-manifest")]

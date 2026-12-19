@@ -1,15 +1,34 @@
-//! Detect filesystem and network attempts in a syscall trace.
+//! Read a `strace` log into structured evidence about a traced run.
 //!
-//! A sandbox that refuses a write or a connection cannot, on its own, show
-//! that either was attempted: a caller that discards the error (`2>/dev/null`,
-//! `|| true`) leaves the run looking identical to one that never tried. The
-//! kernel's refusal is visible only in the trace, so the isolation case runs
-//! the query under `strace` and reads the attempts back from the log. This
-//! module turns that log into findings. It reports attempts, not successes,
-//! which is what makes a silently failed write detectable.
+//! A process that discards a failed write or connection leaves a run looking
+//! identical to one that never tried, so the kernel's record is the only
+//! evidence either way. This module turns that record into findings. It was
+//! promoted from the Kani boundary test, which used it to prove a read-only
+//! query attempted nothing, and extended so it can also report *which* programs
+//! a run started, *which* paths it touched and where they resolved, and *which*
+//! hosts it tried to reach.
 //!
-//! The reading is deliberately literal: a syscall the trace does not contain is
-//! a syscall that was never made.
+//! Scope and reuse policy: test-only evidence reading. It reads a log a caller
+//! already captured; it never runs `strace` itself, because a caller that owns
+//! the trace file also owns its deadline and cleanup. A caller that needs to
+//! know a run started nothing new reads [`execve`]; one that needs to know where
+//! a write landed reads [`path_io`]; one that only needs to know an attempt
+//! happened at all reads [`attempts`].
+//!
+//! # Examples
+//!
+//! ```
+//! use test_support::syscall_trace::attempts;
+//!
+//! let log = "7 openat(AT_FDCWD, \"/etc/hosts\", O_RDONLY) = 3\n";
+//! assert!(attempts(log).is_empty());
+//! ```
+
+mod calls;
+pub mod execve;
+pub mod network;
+pub mod path_io;
+pub mod strings;
 
 /// The syscall classes the sandbox traces.
 ///
@@ -27,7 +46,7 @@
 /// there. A non-Linux Unix build would otherwise carry it unused, which
 /// `-D warnings` turns into a test failure.
 #[cfg(target_os = "linux")]
-pub(crate) const TRACE_SYSCALLS: &str = "%file,%network";
+pub const TRACE_SYSCALLS: &str = "%file,%network";
 
 /// Syscalls that open a path, with their flags in the arguments.
 ///
@@ -111,7 +130,17 @@ const DEVICE_PATHS: [&str; 3] = ["/dev/null", "/dev/tty", "/dev/full"];
 /// exactly what a caller can discard. Calls that were interrupted mid-line by
 /// `strace -f` are reported from the line that carries their arguments; the
 /// matching resumed line has no argument list and adds nothing.
-pub(crate) fn attempts(log: &str) -> Vec<String> {
+///
+/// # Examples
+///
+/// ```
+/// let log = concat!(
+///     "7 openat(AT_FDCWD, \"/repo/probe\", O_WRONLY|O_CREAT, 0666) = -1 EROFS\n",
+/// );
+/// assert_eq!(test_support::syscall_trace::attempts(log).len(), 1);
+/// ```
+#[must_use]
+pub fn attempts(log: &str) -> Vec<String> {
     log.lines().filter_map(finding).collect()
 }
 
@@ -150,7 +179,7 @@ fn network_call(name: &str, arguments: &str) -> Option<String> {
 /// The address family is read from the selectors the call carries, not from a
 /// quoted path: a Unix socket at `/run/AF_INET` is still a local socket.
 fn reaches_network(arguments: &str) -> bool {
-    let selectors = unquoted(arguments);
+    let selectors = strings::unquoted(arguments);
     selectors.contains("AF_INET") || selectors.contains("AF_INET6")
 }
 
@@ -167,28 +196,8 @@ fn write_open(name: &str, arguments: &str) -> Option<String> {
 /// `/repo/O_CREAT.log` is a read; searching the whole argument list would call
 /// it a write and report a query that never asked to write anything.
 fn requests_write(arguments: &str) -> bool {
-    let flags = unquoted(arguments);
+    let flags = strings::unquoted(arguments);
     WRITE_FLAGS.iter().any(|flag| flags.contains(flag))
-}
-
-/// Return `text` with every quoted run removed.
-///
-/// `strace` quotes the path in each call that takes one, so a name inside a
-/// quoted run is path text rather than a flag or an address selector. An
-/// unterminated quote — a line `strace` truncated mid-write — ends the retained
-/// text, since nothing after it can be read as an argument. A backslash inside
-/// a quoted run escapes the next character, as `strace` writes `\"` in a path.
-fn unquoted(text: &str) -> String {
-    let (mut kept, mut quoted, mut chars) = (String::new(), false, text.chars());
-    while let Some(c) = chars.next() {
-        match (quoted, c) {
-            (_, '"') => quoted = !quoted,
-            (true, '\\') => drop(chars.next()),
-            (false, _) => kept.push(c),
-            (true, _) => {}
-        }
-    }
-    kept
 }
 
 /// Report whether the path is one of the character devices a caller writes to.
@@ -214,5 +223,4 @@ fn is_device(arguments: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "trace/tests.rs"]
 mod tests;
