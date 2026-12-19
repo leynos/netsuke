@@ -1864,7 +1864,9 @@ section.
 `netsuke graph` adds `netsuke_runner_graph_renders_total`, labelled
 `outcome=success` and `format=dot|html`, and
 `netsuke_runner_graph_refusals_total`, labelled by a fixed `reason` and
-`surface`. A refused run records only the refusal counter and no render
+`surface`. Projection, artefact-budget, and encoding refusals record the
+refusal counter, and a refused run records no render counter; other failures,
+such as an unloadable manifest or an unwritable output, record neither graph
 counter. See
 [Generate and inspect artefacts](users-guide.md#generate-and-inspect-artefacts)
 for the label vocabularies.

@@ -509,7 +509,7 @@ graph.html.noscript.notice = JavaScript вимкнено. Текстова ст�
 graph.projection.edge_budget_exceeded = Для проєкції графа потрібна кількість ребер залежність-вихід, що дорівнює { $required }, але межа — { $limit }.
 graph.projection.byte_budget_exceeded = Для проєкції графа потрібна кількість байтів, що приблизно дорівнює { $required }, але межа — { $limit }.
 graph.projection.reference_budget_exceeded = Для проєкції графа потрібна кількість посилань на вузли або цілі за замовчуванням, що дорівнює { $required }, але межа — { $limit }.
-graph.render.budget_exceeded = Відрендереному артефакту графа потрібно щонайменше { $required } байтів, але межа становить { $limit }.
+graph.render.budget_exceeded = Відрендереному артефакту графа потрібна кількість байтів не менше { $required }, але межа становить { $limit }.
 
 # Семантичні префікси доступного виводу.
 semantic.prefix.error = Помилка:

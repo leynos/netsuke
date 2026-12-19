@@ -1803,8 +1803,10 @@ from expanding into an unbounded graph; they are fixed safety bounds, not
 configuration keys.
 
 A successful `netsuke graph` publication records one bounded render metric
-series, and a recorded refusal records one bounded refusal series, both in the
-`--verbose` `metrics snapshot`:
+series, and a recorded refusal records one bounded refusal series. Both appear
+in the `--verbose` `metrics snapshot`, which is displayed only in
+human-readable output: `--json` disables tracing, so the snapshot is not shown
+there. The series are:
 
 - `netsuke_runner_graph_renders_total` — a counter incremented once after an
   artefact is published successfully, labelled with `outcome` (`success`) and
@@ -1818,10 +1820,11 @@ series, and a recorded refusal records one bounded refusal series, both in the
 A refused run records only the refusal counter: the render counter increments
 on the success path alone, after publication returns. Other failures, such as a
 manifest that cannot be loaded or output that cannot be written, record neither
-series. The `metrics snapshot` is a `--verbose` diagnostic emitted at exit, not
-output from every run, and it lists only the series recorded before the
-snapshot is drained. The label vocabularies are fixed, so a path, description,
-or size never appears in a metric label.
+series. The `metrics snapshot` is a `--verbose` diagnostic emitted at exit in
+human-readable output, not output from every run and not shown with `--json`,
+and it lists only the series recorded before the snapshot is drained. The label
+vocabularies are fixed, so a path, description, or size never appears in a
+metric label.
 
 `netsuke graph` uses the full manifest loader, including normal template
 rendering, and is not a hermetic manifest query. For a side-effect-free JSON

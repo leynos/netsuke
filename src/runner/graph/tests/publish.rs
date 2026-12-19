@@ -1,16 +1,17 @@
 //! Publication boundaries: refusal and admitted writes through the real sinks.
 
 use anyhow::{Context, Result, ensure};
+use metrics_util::debugging::{DebugValue, DebuggingRecorder};
 use rstest::rstest;
 use test_support::fs as test_fs;
 
-use super::super::{ArtefactRequest, publish_graph_artefact, render_and_publish};
+use super::super::{ArtefactRequest, publish_graph_artefact};
 use super::{cli_for, empty_view};
 
 #[rstest]
 #[case::absent(false)]
 #[case::preexisting(true)]
-fn render_and_publish_leaves_the_destination_unchanged(#[case] seed: bool) -> Result<()> {
+fn publish_graph_artefact_leaves_the_destination_unchanged(#[case] seed: bool) -> Result<()> {
     let temp = tempfile::tempdir().context("create publication tempdir")?;
     let path = temp.path().join("graph.dot");
     if seed {
@@ -68,49 +69,47 @@ fn publish_graph_artefact_writes_an_admitted_file() -> Result<()> {
     Ok(())
 }
 
+/// A refused publication records one `dot_html` byte-budget refusal counter.
 #[test]
-fn render_and_publish_does_not_touch_the_destination_on_refusal() {
-    let published = std::cell::Cell::new(false);
-    let result = render_and_publish(
-        ArtefactRequest {
-            view: &empty_view(),
-            html: false,
-            locale: None,
-            limit: 8,
-        },
-        |_| {
-            published.set(true);
-            Ok(())
-        },
-    );
-    assert!(
+fn publish_graph_artefact_refusal_records_dot_html_surface() -> Result<()> {
+    let temp = tempfile::tempdir().context("create publication tempdir")?;
+    let path = temp.path().join("graph.dot");
+    let cli = cli_for(temp.path())?;
+    let recorder = DebuggingRecorder::new();
+    let snapshotter = recorder.snapshotter();
+    let result = metrics::with_local_recorder(&recorder, || {
+        publish_graph_artefact(
+            &cli,
+            Some(path.as_path()),
+            ArtefactRequest {
+                view: &empty_view(),
+                html: false,
+                locale: None,
+                limit: 8,
+            },
+        )
+    });
+    let snapshot = snapshotter.snapshot().into_vec();
+    ensure!(
         result.is_err(),
         "an eight-byte ceiling must refuse publication"
     );
-    assert!(
-        !published.get(),
-        "a refused artefact must not reach the destination"
-    );
-}
-
-#[test]
-fn render_and_publish_publishes_an_admitted_artefact() -> Result<()> {
-    let published = std::cell::RefCell::new(String::new());
-    render_and_publish(
-        ArtefactRequest {
-            view: &empty_view(),
-            html: false,
-            locale: None,
-            limit: 4096,
-        },
-        |content| {
-            *published.borrow_mut() = content.to_owned();
-            Ok(())
-        },
-    )?;
+    let matches = snapshot.iter().any(|(metric, _, _, value)| {
+        let mut labels: Vec<(&str, &str)> = metric
+            .key()
+            .labels()
+            .map(|label| (label.key(), label.value()))
+            .collect();
+        labels.sort_unstable();
+        let mut wanted = [("reason", "artefact_byte_budget"), ("surface", "dot_html")];
+        wanted.sort_unstable();
+        metric.key().name() == "netsuke_runner_graph_refusals_total"
+            && labels == wanted
+            && matches!(value, DebugValue::Counter(count) if *count == 1)
+    });
     ensure!(
-        published.borrow().starts_with("digraph netsuke {"),
-        "the admitted artefact must reach the destination"
+        matches,
+        "the refused artefact must record one dot_html refusal counter: {snapshot:?}"
     );
     Ok(())
 }

@@ -103,22 +103,39 @@ fn write_cross_product_manifest(path: &std::path::Path) -> Result<()> {
     test_fs::write(path, text).context("write cross-product manifest")
 }
 
-/// A successful DOT render records exactly one success render counter.
-#[test]
-fn handle_graph_records_a_success_render_counter() -> Result<()> {
+/// A successful DOT or HTML render records exactly one success render counter.
+#[rstest]
+#[case::dot(false, "dot")]
+#[case::html(true, "html")]
+fn handle_graph_records_a_success_render_counter(
+    #[case] html: bool,
+    #[case] format: &str,
+) -> Result<()> {
     let temp = tempfile::tempdir().context("create telemetry tempdir")?;
     let manifest = write_manifest(temp.path())?;
-    let cli = graph_cli(temp.path(), &manifest, GraphArgs::default())?;
+    let args = GraphArgs {
+        html,
+        ..GraphArgs::default()
+    };
+    let cli = graph_cli(temp.path(), &manifest, args)?;
 
     let (result, snapshot) = run_recorded(&cli);
     result.context("a minimal graph must render")?;
+    let render_series = snapshot
+        .iter()
+        .filter(|(metric, _, _, _)| metric.key().name() == "netsuke_runner_graph_renders_total")
+        .count();
+    ensure!(
+        render_series == 1,
+        "a successful {format} render must record exactly one render series: {snapshot:?}"
+    );
     ensure!(
         counter(
             &snapshot,
             "netsuke_runner_graph_renders_total",
-            &[("outcome", "success"), ("format", "dot")],
+            &[("outcome", "success"), ("format", format)],
         ) == Some(1),
-        "a successful render must record one success counter: {snapshot:?}"
+        "a successful {format} render must record one success counter: {snapshot:?}"
     );
     ensure!(
         snapshot

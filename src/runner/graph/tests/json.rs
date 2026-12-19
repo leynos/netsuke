@@ -3,8 +3,9 @@
 use anyhow::{Context, Result, ensure};
 use rstest::rstest;
 
-use super::super::render_json_result;
+use super::super::{render_json_result, write_json_result};
 use super::assert_budget_refusal;
+use crate::graph_view::budget::DEFAULT_MAX_JSON_RESULT_BYTES;
 use crate::result_json;
 use metrics_util::debugging::DebuggingRecorder;
 
@@ -68,11 +69,11 @@ fn render_json_result_escapes_control_and_quote_content() -> Result<()> {
 
 /// A refused JSON envelope records the `json_result` refusal counter.
 #[test]
-fn render_json_result_refusal_records_json_result_surface() -> Result<()> {
+fn write_json_result_refusal_records_json_result_surface() -> Result<()> {
     let recorder = DebuggingRecorder::new();
     let snapshotter = recorder.snapshotter();
     let refused = metrics::with_local_recorder(&recorder, || {
-        let result = render_json_result(Some("graph"), 8);
+        let result = write_json_result(Some("graph"), 8);
         (result, snapshotter.snapshot().into_vec())
     });
     let (result, snapshot) = refused;
@@ -100,6 +101,20 @@ fn render_json_result_refusal_records_json_result_surface() -> Result<()> {
     ensure!(
         refusal == Some(1),
         "the JSON refusal must record one json_result counter: {snapshot:?}"
+    );
+    Ok(())
+}
+
+/// The JSON envelope admits content above the 16 MiB artefact ceiling while
+/// staying below its own 32 MiB ceiling.
+#[test]
+fn render_json_result_admits_an_envelope_above_the_artefact_ceiling() -> Result<()> {
+    let content = "a".repeat(16 * 1024 * 1024 + 1024);
+    let rendered = render_json_result(Some(&content), DEFAULT_MAX_JSON_RESULT_BYTES)?;
+    ensure!(
+        rendered.len() > 16 * 1024 * 1024 && rendered.len() < DEFAULT_MAX_JSON_RESULT_BYTES,
+        "the envelope must sit between the artefact and JSON ceilings: {}",
+        rendered.len()
     );
     Ok(())
 }

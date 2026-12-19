@@ -69,8 +69,7 @@ pub(super) fn handle_graph(
     let view = match CommandGraphView::try_from_build_graph(&graph) {
         Ok(view) => view,
         Err(error) => {
-            telemetry::record_refusal(projection_reason(&error), "projection");
-            log_projection_refusal(&error);
+            record_projection_refusal(&error);
             return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
         }
     };
@@ -124,16 +123,29 @@ struct ArtefactRequest<'a> {
     limit: usize,
 }
 
+/// Failure from one bounded rendering step before publication.
+#[derive(Debug, thiserror::Error)]
+enum RenderFailure {
+    /// The bounded buffer refused output at its ceiling or encoding.
+    #[error("{0}")]
+    Budget(#[from] ArtifactBudgetError),
+    /// The renderer or serializer failed for another reason.
+    #[error("{0}")]
+    Render(anyhow::Error),
+}
+
 /// Render a request into a bounded artefact buffer.
 ///
 /// The ceiling is part of the request so a unit test can prove that an
-/// undersized cap refuses the document instead of silently publishing it.
+/// undersized cap refuses the document instead of silently publishing it. This
+/// function has no side effects: the command boundary records refusals.
 ///
 /// # Errors
 ///
-/// Returns an error when rendering fails or the rendered artefact exceeds the
-/// request's `limit`.
-fn render_artefact(request: ArtefactRequest<'_>) -> Result<String> {
+/// Returns [`RenderFailure::Budget`] when the rendered artefact exceeds the
+/// request's `limit` or is not valid UTF-8, and [`RenderFailure::Render`] when
+/// rendering fails.
+fn render_artefact(request: ArtefactRequest<'_>) -> Result<String, RenderFailure> {
     let ArtefactRequest {
         view,
         html,
@@ -146,54 +158,26 @@ fn render_artefact(request: ArtefactRequest<'_>) -> Result<String> {
     } else {
         render_dot(view, &mut buffer)
     };
-    let rendered = match buffer.into_string() {
-        Ok(rendered) => rendered,
-        Err(error) => {
-            telemetry::record_refusal(artefact_reason(&error), "dot_html");
-            log_artefact_refusal(&error, "dot_html");
-            return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
-        }
-    };
-    render_result.context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    let rendered = buffer.into_string()?;
+    render_result.map_err(|error| RenderFailure::Render(error.into()))?;
     Ok(rendered)
 }
 
 /// Serialize the graph JSON result under `limit`.
 ///
-/// The ceiling is a parameter for the same reason as [`render_artefact`].
+/// The ceiling is a parameter for the same reason as [`render_artefact`]. This
+/// function has no side effects: the command boundary records refusals.
 ///
 /// # Errors
 ///
-/// Returns an error when serialization fails or the envelope exceeds `limit`.
-fn render_json_result(content: Option<&str>, limit: usize) -> Result<String> {
+/// Returns [`RenderFailure::Budget`] when the envelope exceeds `limit` or is
+/// not valid UTF-8, and [`RenderFailure::Render`] when serialization fails.
+fn render_json_result(content: Option<&str>, limit: usize) -> Result<String, RenderFailure> {
     let mut buffer = BoundedBuffer::new(limit);
     let json_result = result_json::write_result_json("graph", content, &mut buffer);
-    let rendered = match buffer.into_string() {
-        Ok(rendered) => rendered,
-        Err(error) => {
-            telemetry::record_refusal(artefact_reason(&error), "json_result");
-            log_artefact_refusal(&error, "json_result");
-            return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
-        }
-    };
-    json_result.context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH))?;
+    let rendered = buffer.into_string()?;
+    json_result.map_err(|error| RenderFailure::Render(error.into()))?;
     Ok(rendered)
-}
-
-/// Render a request, then publish it through `write`.
-///
-/// The publish step runs only after rendering succeeds, so a refusal leaves an
-/// absent or pre-existing destination untouched.
-///
-/// # Errors
-///
-/// Returns an error when rendering or publication fails.
-fn render_and_publish(
-    request: ArtefactRequest<'_>,
-    write: impl FnOnce(&str) -> Result<()>,
-) -> Result<()> {
-    let rendered = render_artefact(request)?;
-    write(&rendered)
 }
 
 /// Render a projection and publish it through the production graph sinks.
@@ -206,9 +190,34 @@ fn publish_graph_artefact(
     output: Option<&Path>,
     request: ArtefactRequest<'_>,
 ) -> Result<()> {
-    render_and_publish(request, |rendered| {
-        write_graph_artefact(cli, output, rendered)
-    })
+    let rendered =
+        render_artefact(request).map_err(|failure| artefact_failure(failure, "dot_html"))?;
+    write_graph_artefact(cli, output, &rendered)
+}
+
+/// Convert a render failure into a command error, recording a budget refusal
+/// under `surface` first so every refusal surfaces in the orchestration layer.
+fn artefact_failure(failure: RenderFailure, surface: &'static str) -> anyhow::Error {
+    let context = localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH);
+    match failure {
+        RenderFailure::Budget(error) => {
+            record_artefact_refusal(&error, surface);
+            anyhow::Error::new(error).context(context)
+        }
+        RenderFailure::Render(error) => error.context(context),
+    }
+}
+
+/// Record and log one artefact refusal for its publication surface.
+fn record_artefact_refusal(error: &ArtifactBudgetError, surface: &'static str) {
+    telemetry::record_refusal(artefact_reason(error), surface);
+    log_artefact_refusal(error, surface);
+}
+
+/// Record and log one projection refusal at the command boundary.
+fn record_projection_refusal(error: &GraphViewError) {
+    telemetry::record_refusal(projection_reason(error), "projection");
+    log_projection_refusal(error);
 }
 
 /// Emit one bounded diagnostic when a projection budget refuses a graph.
@@ -306,19 +315,24 @@ fn write_json_graph_artefact(cli: &Cli, output: Option<&Path>, content: &str) ->
         Some(path) => {
             let resolved = resolve_output_path(cli, path);
             process::write_text_file(resolved.as_ref(), content)?;
-            write_json_result(None)
+            write_json_result(None, DEFAULT_MAX_JSON_RESULT_BYTES)
         }
-        None => write_json_result(Some(content)),
+        None => write_json_result(Some(content), DEFAULT_MAX_JSON_RESULT_BYTES),
     }
 }
 
-/// Render the `graph` JSON result envelope and write it to stdout.
+/// Render the `graph` JSON result envelope under `limit` and write it to stdout.
+///
+/// Production passes [`DEFAULT_MAX_JSON_RESULT_BYTES`]; the limit is a
+/// parameter so tests can drive a refusal through the real command boundary.
 ///
 /// # Errors
 ///
-/// Returns an error when JSON serialization or the stdout write fails.
-fn write_json_result(content: Option<&str>) -> Result<()> {
-    let rendered = render_json_result(content, DEFAULT_MAX_JSON_RESULT_BYTES)?;
+/// Returns an error when the envelope exceeds `limit`, JSON serialization
+/// fails, or the stdout write fails.
+fn write_json_result(content: Option<&str>, limit: usize) -> Result<()> {
+    let rendered = render_json_result(content, limit)
+        .map_err(|failure| artefact_failure(failure, "json_result"))?;
     process::write_text_stdout(&rendered)
 }
 

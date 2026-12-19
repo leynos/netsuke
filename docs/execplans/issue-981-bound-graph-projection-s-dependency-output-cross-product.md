@@ -28,10 +28,13 @@ aggregate limit, and the renderers buffered the complete artefact before
 writing it, so the same manifest also produced an unbounded publication cost.
 
 After this change a user running `netsuke graph` sees either the same DOT or
-HTML bytes as before, or a localized refusal that names the exceeded ceiling
-and the size the graph required. A refused command exits non-zero, writes
-nothing to stdout, and leaves an absent or pre-existing `--output` destination
-untouched. The `--json` envelope is bounded separately.
+HTML bytes as before, or a localized refusal that names the exceeded ceiling. A
+projection refusal reports the measured size of the graph. A publication
+refusal reports a lower bound on the bytes the artefact required, because
+rendering stops at the ceiling and the full size is never known; the two
+measurements are distinct. A refused command exits non-zero, writes nothing to
+stdout, and leaves an absent or pre-existing `--output` destination untouched.
+The `--json` envelope is bounded separately.
 
 The following terms are used throughout:
 
@@ -109,7 +112,7 @@ rather than by source growth.
   `RenderGraph` renderer logic, and the manifest fidelity property still
   compares owned projections; DOT and HTML snapshots are unchanged.
 - Risk: a renderer ignores a bounded-buffer refusal and publishes partial
-  output. Severity: high. Likelihood: low. Mitigation: `render_and_publish`
+  output. Severity: high. Likelihood: low. Mitigation: `publish_graph_artefact`
   renders fully before invoking the sink, and tests cover absent and
   pre-existing destinations.
 - Risk: the model under-counts a large description or long path because the
@@ -152,6 +155,18 @@ rather than by source growth.
   telemetry wording in the guides and recorder module, asserted that a success
   records no refusal series under any labels, and covered the `NotUtf8` to
   `artefact_encoding` mapping.
+- [x] (2026-12-19) Addressed the hosted review on `1a815a492`: `render_artefact`
+  and `render_json_result` now return typed `RenderFailure` values with no
+  telemetry side effects, while command-side helpers record refusals for the
+  DOT, HTML, and JSON surfaces; added projection reason and label tests, an
+  HTML success telemetry case, publication ceiling assertions, refusal
+  diagnostic tests, and a render-purity test; clarified the lower-bound and
+  metrics-snapshot documentation and limited the migration-guide
+  refusal-counter claim; corrected Russian and Ukrainian byte-count agreement.
+  `make check-fmt`, `make lint`, `make typecheck`, `make test` (8,575 tests
+  plus doctests), `make doc-coverage` (98.55%),
+  `make test-documentation-contracts`, `make markdownlint`, and `make nixie`
+  pass.
 - [x] (2026-12-13) Hosted assessment follow-up: publication refusals now name a
   lower bound on the required bytes, the owned and borrowed projections are
   shown byte-identical for escaped paths and every edge class, and the CLI
@@ -345,8 +360,8 @@ The obligations introduced by this change are:
   Method: the command-level regression asserts failure, an absent output file,
   and an empty stdout.
 - V5. A refused artefact leaves an absent or pre-existing destination
-  unchanged. Method: `render_and_publish_leaves_the_destination_unchanged` and
-  `render_and_publish_does_not_touch_the_destination_on_refusal`.
+  unchanged. Method: `publish_graph_artefact_leaves_the_destination_unchanged`
+  covers both an absent and a pre-existing destination.
 - V6. Bounded rendering preserves admitted bytes, including escaped HTML and
   JSON content. Method: exact-length, one-byte-short, and mid-escaped-content
   tests, plus `render_json_result_matches_the_unbounded_serializer`.
@@ -404,8 +419,8 @@ must remain green.
 - `EP-M2` (complete): checked projection, borrowed command projection, shared
   renderer surface.
 - `EP-M3` (complete): bounded publication and JSON envelope.
-- `EP-M4` (in progress): documentation, full gates, pull request, merge, and
-  post-merge verification.
+- `EP-M4` (complete): documentation, full gates, and pull request are complete;
+  post-merge verification is the only remaining item.
 
 ## Revision note
 

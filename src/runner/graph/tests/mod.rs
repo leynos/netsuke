@@ -8,6 +8,7 @@ use std::path::Path;
 use anyhow::Result;
 use camino::{Utf8Path, Utf8PathBuf};
 
+use super::RenderFailure;
 use crate::cli::{Cli, Commands, GraphArgs};
 use crate::graph_view::command::CommandNode;
 use crate::graph_view::render::ArtifactBudgetError;
@@ -48,16 +49,17 @@ fn escaped_view() -> CommandGraphView<'static> {
 }
 
 /// Assert that `result` is the budget refusal at `limit`.
-fn assert_budget_refusal(result: Result<String>, limit: usize) {
-    let error = result.expect_err("an undersized ceiling must refuse output");
-    let budget = error
-        .downcast_ref::<ArtifactBudgetError>()
-        .expect("the refusal must retain its budget error");
+fn assert_budget_refusal(result: std::result::Result<String, RenderFailure>, limit: usize) {
+    let RenderFailure::Budget(budget) =
+        result.expect_err("an undersized ceiling must refuse output")
+    else {
+        panic!("the refusal must carry a budget failure");
+    };
     let ArtifactBudgetError::Exceeded {
         limit: refused,
         required,
         message,
-    } = budget
+    } = &budget
     else {
         panic!("the refusal must be a byte-budget overflow: {budget:?}");
     };
@@ -79,4 +81,5 @@ fn assert_budget_refusal(result: Result<String>, limit: usize) {
 mod artefact;
 mod json;
 mod publish;
+mod reason_tests;
 mod telemetry_tests;

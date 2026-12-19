@@ -1197,6 +1197,14 @@ the hexagonal port/adapter pattern:
 - [`HtmlRenderer`](../src/graph_view/render/html/mod.rs) emits a self-contained
   HTML page (server-rendered SVG, accessible textual outline, and a
   `<noscript>` fallback containing the DOT source verbatim).
+- `EscapeTextWriter` in
+  [`src/graph_view/render/html/escape.rs`](../src/graph_view/render/html/escape.rs)
+  is the HTML-escaping writer adapter used by `write_noscript` in
+  [`src/graph_view/render/html/noscript.rs`](../src/graph_view/render/html/noscript.rs).
+  `write_noscript` streams the DOT source through this adapter directly into
+  the HTML sink, so no second full DOT copy is held; its streaming contract
+  keeps the noscript block inside the same bounded buffer as the rest of the
+  page.
 
 `EdgeView::class` mirrors the four Ninja dependency relations so that renderers
 can style each one distinctly:
@@ -1250,6 +1258,17 @@ sizes, or other caller-controlled values to these labels. The production
 [`src/observability/recorder/graph.rs`](../src/observability/recorder/graph.rs),
 and refuses any other label set or metric kind, so a graph metric that drifts
 from the vocabulary is dropped rather than exported.
+
+`render_artefact` and `render_json_result` in `src/runner/graph/mod.rs` are
+side-effect-free: they return a typed `RenderFailure`, and the command-side
+`artefact_failure` / `record_artefact_refusal` helpers record the refusal
+counter and diagnostic for one publication surface (`dot_html` or
+`json_result`). The JSON envelope is serialized by `write_result_json` in
+[`src/result_json.rs`](../src/result_json.rs), which streams the shared
+`result_document` directly to an `io::Write` sink; `handle_graph` uses it for
+the bounded 32 MiB JSON envelope, and `render_result_json` serializes the same
+document for the unbounded API callers. Do not write JSON bytes a second time
+to check the ceiling: the bounded buffer enforces it while streaming.
 
 ## Command and recipe lowering
 
