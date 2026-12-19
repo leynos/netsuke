@@ -45,7 +45,7 @@ fn a_recipe_writing_generated_runtime_state_is_reported() -> Result<()> {
         return Ok(());
     }
     let observation = portable(&manifest("state_record.yaml")?, &["mkdir"])?;
-    let error = observation::assert_no_generated_runtime_state(&observation.delta)
+    let error = observation::assert_no_generated_runtime_state(&observation.delta, &[])
         .expect_err("a .netsuke write must be reported as generated runtime state");
 
     ensure!(
@@ -65,7 +65,7 @@ fn a_home_cache_write_is_reported_by_the_portable_tier() -> Result<()> {
         return Ok(());
     }
     let observation = portable(&manifest("home_cache_write.yaml")?, &["mkdir"])?;
-    let error = observation::assert_filesystem_closure(&observation, &["out.txt"])
+    let error = observation::assert_filesystem_closure(&observation, &["out.txt"], &[])
         .expect_err("a write under HOME/.cache must fail the closure");
 
     ensure!(
@@ -103,7 +103,7 @@ fn a_create_and_delete_under_home_is_invisible_to_the_portable_tier() -> Result<
         return Ok(());
     }
     let observation = portable(&manifest("home_create_delete.yaml")?, &["rm"])?;
-    observation::assert_filesystem_closure(&observation, &["out.txt"])
+    observation::assert_filesystem_closure(&observation, &["out.txt"], &[])
         .context("the portable tree snapshot should not see a transient write")?;
     Ok(())
 }

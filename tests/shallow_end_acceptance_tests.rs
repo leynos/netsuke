@@ -31,6 +31,9 @@ struct Case {
     planned: &'static [&'static str],
     /// Each declared output's exact expected bytes.
     contents: &'static [(&'static str, &'static str)],
+    /// Empty generated-state directories Ninja prepares for ADR-0084 hidden
+    /// outputs of executable actions. No file may appear beneath them.
+    generated_state_directories: &'static [&'static str],
 }
 
 /// The quickstart case, documented in three places and frozen here.
@@ -40,6 +43,7 @@ const QUICKSTART_HELLO: Case = Case {
     outputs: &["hello.txt"],
     planned: &["echo 'Hello from Netsuke!' > hello.txt"],
     contents: &[("hello.txt", "Hello from Netsuke!\n")],
+    generated_state_directories: &[],
 };
 
 /// The ordinary-variables case, quickstart step 4.
@@ -49,6 +53,7 @@ const QUICKSTART_VARS: Case = Case {
     outputs: &["greeting.txt"],
     planned: &["echo 'Hello, World!' > greeting.txt"],
     contents: &[("greeting.txt", "Hello, World!\n")],
+    generated_state_directories: &[],
 };
 
 /// The three-command case with an aggregate action and a real external program.
@@ -67,6 +72,7 @@ const THREE_COMMAND: Case = Case {
         ("shout.txt", "HELLO\n"),
         ("report.txt", "report\n"),
     ],
+    generated_state_directories: &[".netsuke", ".netsuke/phony"],
 };
 
 /// The mixed aggregate: `three-command` with `console: true` on `shout.txt`.
@@ -76,6 +82,7 @@ const MIXED_AGGREGATE: Case = Case {
     outputs: &["greeting.txt", "shout.txt", "report.txt"],
     planned: THREE_COMMAND.planned,
     contents: THREE_COMMAND.contents,
+    generated_state_directories: THREE_COMMAND.generated_state_directories,
 };
 
 /// Assert every portable-tier closure obligation for `case`.
@@ -87,7 +94,11 @@ fn check_portable(case: &Case) -> Result<()> {
     let observation = workspace.run_portable(&[])?;
     observation.ensure_succeeded()?;
     observation::assert_portable_invocation(&observation, &workspace)?;
-    observation::assert_filesystem_closure(&observation, case.outputs)?;
+    observation::assert_filesystem_closure(
+        &observation,
+        case.outputs,
+        case.generated_state_directories,
+    )?;
     observation::assert_no_network(&observation)?;
     observation::assert_default_diagnostics(&observation)?;
     observation::assert_planned_commands(&observation, case.planned)?;
@@ -113,7 +124,11 @@ fn check_traced(case: &Case) -> Result<()> {
         return Ok(());
     };
     observation.ensure_succeeded()?;
-    observation::assert_filesystem_closure(&observation, case.outputs)?;
+    observation::assert_filesystem_closure(
+        &observation,
+        case.outputs,
+        case.generated_state_directories,
+    )?;
     observation::assert_no_network(&observation)?;
     observation::assert_default_diagnostics(&observation)?;
     process_closure::assert_process_closure(&observation, case.planned)?;

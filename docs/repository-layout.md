@@ -222,7 +222,7 @@ output and some leaf files so the long-lived structure remains visible.
 - `test_support/`: Shared Rust test-support crate used by integration and
   behavioural tests.
 - `test_support/src/fs/`: The crate's single ambient filesystem boundary, split
-  into `mod.rs`, `walk.rs` (directory listing, entry kinds without following a
+  into `mod.rs`, `walk/` (directory listing, entry kinds without following a
   link, and link-target reads), `links.rs`, `canonicalize.rs`, and `tests.rs`.
 - `test_support/src/syscall_trace/`: Reads a `strace` log into structured
   evidence — started programs and their parents (`execve`), path attempts with
