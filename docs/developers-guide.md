@@ -1260,10 +1260,18 @@ and refuses any other label set or metric kind, so a graph metric that drifts
 from the vocabulary is dropped rather than exported.
 
 `render_artefact` and `render_json_result` in `src/runner/graph/mod.rs` are
-side-effect-free: they return a typed `RenderFailure`, and the command-side
-`artefact_failure` / `record_artefact_refusal` helpers record the refusal
-counter and diagnostic for one publication surface (`dot_html` or
-`json_result`). The JSON envelope is serialized by `write_result_json` in
+side-effect-free: they return a typed `RenderFailure` whose
+`into_command_error` method only attaches command context. Refusal reason
+mapping, the `warn!` diagnostics, and the counter calls live in
+[`src/runner/graph/refusal.rs`](../src/runner/graph/refusal.rs). Output routing
+(`write_graph_artefact`, `write_json_graph_artefact`, and `write_json_result`)
+lives in [`src/runner/graph/output.rs`](../src/runner/graph/output.rs), so
+publication policy has one reason to change. `handle_graph` records a DOT or
+HTML refusal from its explicit render-error match arm, next to the projection
+refusal, and `write_json_result` records the JSON envelope refusal for the
+`json_result` surface; `record_projection_refusal` and
+`record_artefact_refusal` each emit one counter and one bounded diagnostic. The
+JSON envelope is serialized by `write_result_json` in
 [`src/result_json.rs`](../src/result_json.rs), which streams the shared
 `result_document` directly to an `io::Write` sink; `handle_graph` uses it for
 the bounded 32 MiB JSON envelope, and `render_result_json` serializes the same

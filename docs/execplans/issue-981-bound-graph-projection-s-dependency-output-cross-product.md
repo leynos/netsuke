@@ -112,8 +112,8 @@ rather than by source growth.
   `RenderGraph` renderer logic, and the manifest fidelity property still
   compares owned projections; DOT and HTML snapshots are unchanged.
 - Risk: a renderer ignores a bounded-buffer refusal and publishes partial
-  output. Severity: high. Likelihood: low. Mitigation: `publish_graph_artefact`
-  renders fully before invoking the sink, and tests cover absent and
+  output. Severity: high. Likelihood: low. Mitigation: `handle_graph` renders
+  fully before invoking the output routing sink, and tests cover absent and
   pre-existing destinations.
 - Risk: the model under-counts a large description or long path because the
   destination node is not allocated separately. Severity: medium. Likelihood:
@@ -167,6 +167,20 @@ rather than by source growth.
   plus doctests), `make doc-coverage` (98.55%),
   `make test-documentation-contracts`, `make markdownlint`, and `make nixie`
   pass.
+- [x] (2026-12-19) Addressed the second hosted review on `becee7608`: split the
+  graph runner so `src/runner/graph/mod.rs` owns dispatch, projection, and
+  bounded rendering, `src/runner/graph/refusal.rs` owns refusal classification,
+  diagnostics, and counters, and `src/runner/graph/output.rs` owns stdout,
+  file, and JSON routing. `RenderFailure::into_command_error` is a pure
+  conversion; `handle_graph` records DOT and HTML refusals in its explicit
+  render-error arm next to the projection refusal, and `write_json_result`
+  records the JSON envelope refusal. Publication tests now drive the real
+  command through `run`, and the ExecPlan `make nixie` expectation matches the
+  passing gate while the earlier failure stays recorded as history.
+  `make check-fmt`, `make lint`, `make typecheck`, `make test` (8,574 tests
+  plus doctests), `make doc-coverage` (98.55%),
+  `make test-documentation-contracts`, `make markdownlint`, and `make nixie`
+  pass.
 - [x] (2026-12-13) Hosted assessment follow-up: publication refusals now name a
   lower bound on the required bytes, the owned and borrowed projections are
   shown byte-identical for escaped paths and every edge class, and the CLI
@@ -216,7 +230,8 @@ and assessments, squash-merge, and verify post-merge continuous integration.
   failure is pre-existing and unrelated to the graph limits; the local
   `merman-cli` version rejects the multi-line `accDescr:` form. The diagram
   needs a separate fix (or the local validator version reconciled) and is not
-  counted as acceptance evidence for this plan.
+  counted as acceptance evidence for this plan. Historical note: the current
+  head passes `make nixie`; this entry records the earlier local failure.
 
 ## Decision log
 
@@ -289,8 +304,10 @@ it, and publishes it. The projection and its budget live in `src/graph_view`:
   `ArtifactBudgetError`.
 - `src/graph_view/render/dot.rs`, `render/html/mod.rs`, and the HTML submodules
   render through `RenderGraph`; `render/html/escape.rs` owns `EscapeTextWriter`.
-- `src/runner/graph/mod.rs` owns rendering, JSON serialization, refusal
-  diagnostics, and publication; `src/runner/graph/tests.rs` owns its unit tests.
+- `src/runner/graph/mod.rs` owns dispatch, projection, and bounded rendering;
+  `src/runner/graph/refusal.rs` owns refusal classification, diagnostics, and
+  counters; `src/runner/graph/output.rs` owns stdout, file, and JSON routing;
+  `src/runner/graph/tests/` owns the unit tests.
 - `src/localization/keys.rs` and `locales/*/messages.ftl` own the diagnostics.
 - `tests/runner_graph_tests.rs` owns the command-level regression.
 - `tests/features_unix/graph.feature` owns the Ninja-free behavioural
@@ -360,7 +377,7 @@ The obligations introduced by this change are:
   Method: the command-level regression asserts failure, an absent output file,
   and an empty stdout.
 - V5. A refused artefact leaves an absent or pre-existing destination
-  unchanged. Method: `publish_graph_artefact_leaves_the_destination_unchanged`
+  unchanged. Method: `refused_publication_leaves_the_destination_unchanged`
   covers both an absent and a pre-existing destination.
 - V6. Bounded rendering preserves admitted bytes, including escaped HTML and
   JSON content. Method: exact-length, one-byte-short, and mid-escaped-content
@@ -399,9 +416,10 @@ make markdownlint
 make nixie
 ```
 
-Every command except `make nixie` exits `0`. `make nixie` is expected to fail
-on the pre-existing design-doc diagram described under Surprises; run it only
-to confirm the failure is unchanged. The focused graph suites can be run first:
+Every command exits `0`, including `make nixie` on the current tooling. An
+earlier local `merman-cli` rejected a pre-existing design-doc diagram, recorded
+under Surprises as history; the current validator accepts every diagram. The
+focused graph suites can be run first:
 
 ```sh
 cargo nextest run --lib --all-features -E 'test(graph_view) | test(runner::graph)'

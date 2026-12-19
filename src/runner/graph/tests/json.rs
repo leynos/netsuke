@@ -3,7 +3,8 @@
 use anyhow::{Context, Result, ensure};
 use rstest::rstest;
 
-use super::super::{render_json_result, write_json_result};
+use super::super::output::write_json_result;
+use super::super::render_json_result;
 use super::assert_budget_refusal;
 use crate::graph_view::budget::DEFAULT_MAX_JSON_RESULT_BYTES;
 use crate::result_json;

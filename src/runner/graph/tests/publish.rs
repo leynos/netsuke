@@ -1,36 +1,40 @@
-//! Publication boundaries: refusal and admitted writes through the real sinks.
+//! Publication boundaries: refused and admitted writes through the command.
 
 use anyhow::{Context, Result, ensure};
-use metrics_util::debugging::{DebugValue, DebuggingRecorder};
 use rstest::rstest;
 use test_support::fs as test_fs;
 
-use super::super::{ArtefactRequest, publish_graph_artefact};
-use super::{cli_for, empty_view};
+use super::{counter, graph_cli, run_recorded, write_manifest, write_render_budget_manifest};
+use crate::cli::GraphArgs;
 
 #[rstest]
 #[case::absent(false)]
 #[case::preexisting(true)]
-fn publish_graph_artefact_leaves_the_destination_unchanged(#[case] seed: bool) -> Result<()> {
+fn refused_publication_leaves_the_destination_unchanged(#[case] seed: bool) -> Result<()> {
     let temp = tempfile::tempdir().context("create publication tempdir")?;
+    let manifest = temp.path().join("Netsukefile");
+    write_render_budget_manifest(&manifest)?;
     let path = temp.path().join("graph.dot");
     if seed {
         test_fs::write(&path, "original").context("seed the destination")?;
     }
-    let cli = cli_for(temp.path())?;
-    let result = publish_graph_artefact(
-        &cli,
-        Some(path.as_path()),
-        ArtefactRequest {
-            view: &empty_view(),
-            html: false,
-            locale: None,
-            limit: 8,
-        },
-    );
+    let args = GraphArgs {
+        output: Some(path.clone()),
+        ..GraphArgs::default()
+    };
+    let cli = graph_cli(temp.path(), &manifest, args)?;
+    let (result, snapshot) = run_recorded(&cli);
     ensure!(
         result.is_err(),
-        "an eight-byte ceiling must refuse publication"
+        "the amplified artefact must be refused before publication"
+    );
+    ensure!(
+        counter(
+            &snapshot,
+            "netsuke_runner_graph_refusals_total",
+            &[("reason", "artefact_byte_budget"), ("surface", "dot_html")],
+        ) == Some(1),
+        "the refused publication must record one dot_html refusal counter: {snapshot:?}"
     );
     if seed {
         ensure!(
@@ -47,69 +51,33 @@ fn publish_graph_artefact_leaves_the_destination_unchanged(#[case] seed: bool) -
 }
 
 #[test]
-fn publish_graph_artefact_writes_an_admitted_file() -> Result<()> {
+fn admitted_publication_writes_the_dot_artefact() -> Result<()> {
     let temp = tempfile::tempdir().context("create publication tempdir")?;
+    let manifest = write_manifest(temp.path())?;
     let path = temp.path().join("graph.dot");
-    let cli = cli_for(temp.path())?;
-    publish_graph_artefact(
-        &cli,
-        Some(path.as_path()),
-        ArtefactRequest {
-            view: &empty_view(),
-            html: false,
-            locale: None,
-            limit: 4096,
-        },
-    )?;
+    let args = GraphArgs {
+        output: Some(path.clone()),
+        ..GraphArgs::default()
+    };
+    let cli = graph_cli(temp.path(), &manifest, args)?;
+    let (result, snapshot) = run_recorded(&cli);
+    result.context("a minimal graph must publish")?;
     let dot = test_fs::read_to_string(&path).context("read the published file")?;
     ensure!(
         dot.starts_with("digraph netsuke {"),
         "the published file must carry the DOT document"
     );
-    Ok(())
-}
-
-/// A refused publication records one `dot_html` byte-budget refusal counter.
-#[test]
-fn publish_graph_artefact_refusal_records_dot_html_surface() -> Result<()> {
-    let temp = tempfile::tempdir().context("create publication tempdir")?;
-    let path = temp.path().join("graph.dot");
-    let cli = cli_for(temp.path())?;
-    let recorder = DebuggingRecorder::new();
-    let snapshotter = recorder.snapshotter();
-    let result = metrics::with_local_recorder(&recorder, || {
-        publish_graph_artefact(
-            &cli,
-            Some(path.as_path()),
-            ArtefactRequest {
-                view: &empty_view(),
-                html: false,
-                locale: None,
-                limit: 8,
-            },
-        )
-    });
-    let snapshot = snapshotter.snapshot().into_vec();
     ensure!(
-        result.is_err(),
-        "an eight-byte ceiling must refuse publication"
+        dot.contains("out/app"),
+        "the published file must carry the manifest target: {dot:.120}"
     );
-    let matches = snapshot.iter().any(|(metric, _, _, value)| {
-        let mut labels: Vec<(&str, &str)> = metric
-            .key()
-            .labels()
-            .map(|label| (label.key(), label.value()))
-            .collect();
-        labels.sort_unstable();
-        let mut wanted = [("reason", "artefact_byte_budget"), ("surface", "dot_html")];
-        wanted.sort_unstable();
-        metric.key().name() == "netsuke_runner_graph_refusals_total"
-            && labels == wanted
-            && matches!(value, DebugValue::Counter(count) if *count == 1)
-    });
     ensure!(
-        matches,
-        "the refused artefact must record one dot_html refusal counter: {snapshot:?}"
+        counter(
+            &snapshot,
+            "netsuke_runner_graph_renders_total",
+            &[("outcome", "success"), ("format", "dot")],
+        ) == Some(1),
+        "an admitted publication must record one success counter: {snapshot:?}"
     );
     Ok(())
 }

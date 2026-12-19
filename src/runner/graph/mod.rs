@@ -1,13 +1,14 @@
-//! Dispatch and artefact-writing for the `graph` subcommand.
+//! Dispatch, projection, and rendering for the `graph` subcommand.
 //!
 //! The runner builds the in-process [`BuildGraph`], projects it through
-//! [`CommandGraphView`], and hands the deterministic projection to one of two
-//! adapters: [`DotRenderer`] by default, [`HtmlRenderer`] when `--html` is
-//! set. The rendered artefact is then written via the shared
-//! [`super::process`] sinks, honouring the `-` stdout sentinel and
-//! `-C/--directory` resolution for relative `--output` paths.
+//! [`CommandGraphView`], and renders the deterministic projection to DOT or
+//! HTML inside a bounded buffer. Refusal classification and telemetry live in
+//! `refusal.rs`, and output routing lives in `output.rs`, so this module only
+//! coordinates the command.
 
 pub(super) mod generation;
+mod output;
+mod refusal;
 pub(crate) mod telemetry;
 pub use telemetry::{
     GRAPH_REFUSALS_TOTAL, GRAPH_RENDERS_TOTAL, record_refusal as record_graph_refusal,
@@ -15,25 +16,20 @@ pub use telemetry::{
 };
 
 use anyhow::{Context, Result};
-use std::path::Path;
-use tracing::{info, warn};
+use tracing::info;
 
 use crate::cli::{Cli, GraphArgs};
-use crate::graph_view::budget::{DEFAULT_MAX_JSON_RESULT_BYTES, DEFAULT_MAX_RENDERED_BYTES};
+use crate::graph_view::CommandGraphView;
+use crate::graph_view::budget::DEFAULT_MAX_RENDERED_BYTES;
 use crate::graph_view::render::dot::render_dot;
 use crate::graph_view::render::{ArtifactBudgetError, BoundedBuffer};
 use crate::graph_view::render_html::HtmlRenderer;
-use crate::graph_view::{CommandGraphView, GraphViewError};
 use crate::localization::{self, keys};
 use crate::result_json;
 use crate::status::{LocalizationKey, PipelineStage, report_pipeline_stage};
 
-use super::path_helpers::{
-    ensure_manifest_exists_or_error, resolve_manifest_path, resolve_output_path,
-};
-use super::{
-    ExecutionContext, generation as build_generation, load_manifest_with_stage_reporting, process,
-};
+use super::path_helpers::{ensure_manifest_exists_or_error, resolve_manifest_path};
+use super::{ExecutionContext, generation as build_generation, load_manifest_with_stage_reporting};
 
 /// Render the build graph in-process and write the selected artefact.
 ///
@@ -69,7 +65,7 @@ pub(super) fn handle_graph(
     let view = match CommandGraphView::try_from_build_graph(&graph) {
         Ok(view) => view,
         Err(error) => {
-            record_projection_refusal(&error);
+            refusal::record_projection_refusal(&error);
             return Err(error).context(localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH));
         }
     };
@@ -81,16 +77,21 @@ pub(super) fn handle_graph(
     };
     report_pipeline_stage(reporter, PipelineStage::GraphRendering, Some(status_key));
 
-    publish_graph_artefact(
-        cli,
-        args.output.as_deref(),
-        ArtefactRequest {
-            view: &view,
-            html: args.html,
-            locale: cli.locale.as_deref(),
-            limit: DEFAULT_MAX_RENDERED_BYTES,
-        },
-    )?;
+    let rendered = match render_artefact(ArtefactRequest {
+        view: &view,
+        html: args.html,
+        locale: cli.locale.as_deref(),
+        limit: DEFAULT_MAX_RENDERED_BYTES,
+    }) {
+        Ok(rendered) => rendered,
+        Err(failure) => {
+            if let RenderFailure::Budget(error) = &failure {
+                refusal::record_artefact_refusal(error, refusal::DOT_HTML_SURFACE);
+            }
+            return Err(failure.into_command_error());
+        }
+    };
+    output::write_graph_artefact(cli, args.output.as_deref(), &rendered)?;
     telemetry::record_render("success", graph_format(args));
     reporter.report_complete(status_key);
     Ok(())
@@ -99,15 +100,6 @@ pub(super) fn handle_graph(
 /// Return the fixed format label for the requested artefact.
 const fn graph_format(args: &GraphArgs) -> &'static str {
     if args.html { "html" } else { "dot" }
-}
-
-/// Return the fixed refusal reason for a projection ceiling.
-const fn projection_reason(error: &GraphViewError) -> &'static str {
-    match error {
-        GraphViewError::TooManyEdges { .. } => "projection_edge_budget",
-        GraphViewError::ReferenceOverflow { .. } => "projection_reference_budget",
-        GraphViewError::ProjectionTooLarge { .. } => "projection_byte_budget",
-    }
 }
 
 /// One graph artefact render request.
@@ -132,6 +124,17 @@ enum RenderFailure {
     /// The renderer or serializer failed for another reason.
     #[error("{0}")]
     Render(anyhow::Error),
+}
+
+impl RenderFailure {
+    /// Convert into the contextual command error without recording telemetry.
+    fn into_command_error(self) -> anyhow::Error {
+        let context = localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH);
+        match self {
+            Self::Budget(error) => anyhow::Error::new(error).context(context),
+            Self::Render(error) => error.context(context),
+        }
+    }
 }
 
 /// Render a request into a bounded artefact buffer.
@@ -178,162 +181,6 @@ fn render_json_result(content: Option<&str>, limit: usize) -> Result<String, Ren
     let rendered = buffer.into_string()?;
     json_result.map_err(|error| RenderFailure::Render(error.into()))?;
     Ok(rendered)
-}
-
-/// Render a projection and publish it through the production graph sinks.
-///
-/// # Errors
-///
-/// Returns an error when rendering or publication fails.
-fn publish_graph_artefact(
-    cli: &Cli,
-    output: Option<&Path>,
-    request: ArtefactRequest<'_>,
-) -> Result<()> {
-    let rendered =
-        render_artefact(request).map_err(|failure| artefact_failure(failure, "dot_html"))?;
-    write_graph_artefact(cli, output, &rendered)
-}
-
-/// Convert a render failure into a command error, recording a budget refusal
-/// under `surface` first so every refusal surfaces in the orchestration layer.
-fn artefact_failure(failure: RenderFailure, surface: &'static str) -> anyhow::Error {
-    let context = localization::message(keys::RUNNER_CONTEXT_RENDER_GRAPH);
-    match failure {
-        RenderFailure::Budget(error) => {
-            record_artefact_refusal(&error, surface);
-            anyhow::Error::new(error).context(context)
-        }
-        RenderFailure::Render(error) => error.context(context),
-    }
-}
-
-/// Record and log one artefact refusal for its publication surface.
-fn record_artefact_refusal(error: &ArtifactBudgetError, surface: &'static str) {
-    telemetry::record_refusal(artefact_reason(error), surface);
-    log_artefact_refusal(error, surface);
-}
-
-/// Record and log one projection refusal at the command boundary.
-fn record_projection_refusal(error: &GraphViewError) {
-    telemetry::record_refusal(projection_reason(error), "projection");
-    log_projection_refusal(error);
-}
-
-/// Emit one bounded diagnostic when a projection budget refuses a graph.
-fn log_projection_refusal(error: &GraphViewError) {
-    match error {
-        GraphViewError::TooManyEdges {
-            required, limit, ..
-        } => warn!(
-            target: "netsuke::graph",
-            reason = "projection_edge_budget",
-            required = *required,
-            limit = *limit,
-            "Graph projection exceeded its edge budget"
-        ),
-        GraphViewError::ReferenceOverflow {
-            required, limit, ..
-        } => warn!(
-            target: "netsuke::graph",
-            reason = "projection_reference_budget",
-            required = *required,
-            limit = *limit,
-            "Graph projection exceeded its reference budget"
-        ),
-        GraphViewError::ProjectionTooLarge {
-            required, limit, ..
-        } => warn!(
-            target: "netsuke::graph",
-            reason = "projection_byte_budget",
-            required = *required,
-            limit = *limit,
-            "Graph projection exceeded its byte budget"
-        ),
-    }
-}
-
-/// Return the fixed refusal reason for a publication ceiling.
-const fn artefact_reason(error: &ArtifactBudgetError) -> &'static str {
-    match error {
-        ArtifactBudgetError::Exceeded { .. } => "artefact_byte_budget",
-        ArtifactBudgetError::NotUtf8 { .. } => "artefact_encoding",
-    }
-}
-
-/// Emit one bounded diagnostic when a publication ceiling refuses an artefact.
-fn log_artefact_refusal(error: &ArtifactBudgetError, surface: &'static str) {
-    match error {
-        ArtifactBudgetError::Exceeded {
-            limit, required, ..
-        } => warn!(
-            target: "netsuke::graph",
-            reason = "artefact_budget",
-            surface,
-            limit = *limit,
-            required_at_least = *required,
-            "Graph artefact exceeded its byte budget"
-        ),
-        ArtifactBudgetError::NotUtf8 { .. } => warn!(
-            target: "netsuke::graph",
-            reason = "artefact_encoding",
-            surface,
-            "Graph artefact was not valid UTF-8"
-        ),
-    }
-}
-
-/// Write the rendered graph to stdout, an output file, or a JSON envelope.
-///
-/// # Errors
-///
-/// Returns an error when the output cannot be written.
-fn write_graph_artefact(cli: &Cli, output: Option<&Path>, content: &str) -> Result<()> {
-    if cli.json {
-        return write_json_graph_artefact(cli, output, content);
-    }
-    match output {
-        None => process::write_text_stdout(content),
-        Some(path) if process::is_stdout_path(path) => process::write_text_stdout(content),
-        Some(path) => {
-            let resolved = resolve_output_path(cli, path);
-            process::write_text_file(resolved.as_ref(), content)
-        }
-    }
-}
-
-/// Write the rendered graph and its JSON result document under `--json`.
-///
-/// A real output path receives the rendered graph while the JSON client
-/// document goes to stdout; a stdout path embeds the graph in the result.
-///
-/// # Errors
-///
-/// Returns an error when the output cannot be written.
-fn write_json_graph_artefact(cli: &Cli, output: Option<&Path>, content: &str) -> Result<()> {
-    match output.filter(|path| !process::is_stdout_path(path)) {
-        Some(path) => {
-            let resolved = resolve_output_path(cli, path);
-            process::write_text_file(resolved.as_ref(), content)?;
-            write_json_result(None, DEFAULT_MAX_JSON_RESULT_BYTES)
-        }
-        None => write_json_result(Some(content), DEFAULT_MAX_JSON_RESULT_BYTES),
-    }
-}
-
-/// Render the `graph` JSON result envelope under `limit` and write it to stdout.
-///
-/// Production passes [`DEFAULT_MAX_JSON_RESULT_BYTES`]; the limit is a
-/// parameter so tests can drive a refusal through the real command boundary.
-///
-/// # Errors
-///
-/// Returns an error when the envelope exceeds `limit`, JSON serialization
-/// fails, or the stdout write fails.
-fn write_json_result(content: Option<&str>, limit: usize) -> Result<()> {
-    let rendered = render_json_result(content, limit)
-        .map_err(|failure| artefact_failure(failure, "json_result"))?;
-    process::write_text_stdout(&rendered)
 }
 
 #[cfg(test)]

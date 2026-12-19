@@ -6,10 +6,8 @@ use metrics_util::debugging::{DebugValue, DebuggingRecorder};
 use rstest::rstest;
 use tracing_subscriber::filter::LevelFilter;
 
-use super::super::{
-    ArtefactRequest, log_projection_refusal, projection_reason, record_projection_refusal,
-    render_artefact, render_json_result,
-};
+use super::super::refusal::{log_projection_refusal, projection_reason, record_projection_refusal};
+use super::super::{ArtefactRequest, render_artefact, render_json_result};
 use super::empty_view;
 use crate::graph_view::GraphViewError;
 use crate::localization::{self, keys};

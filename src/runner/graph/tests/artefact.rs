@@ -4,9 +4,8 @@ use anyhow::{Context, Result, ensure};
 use rstest::rstest;
 use tracing_subscriber::filter::LevelFilter;
 
-use super::super::{
-    ArtefactRequest, RenderFailure, artefact_reason, record_artefact_refusal, render_artefact,
-};
+use super::super::refusal::{artefact_reason, record_artefact_refusal};
+use super::super::{ArtefactRequest, RenderFailure, render_artefact};
 use super::{assert_budget_refusal, empty_view, escaped_view};
 use crate::graph_view::render::ArtifactBudgetError;
 use crate::test_tracing_capture::with_test_subscriber;
