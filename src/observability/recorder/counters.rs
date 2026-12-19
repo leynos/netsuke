@@ -92,6 +92,7 @@ impl super::ConfigMetricsRecorder {
             _ => {
                 lint::accepts_registration(key)
                     || console::accepts_registration(key, MetricKind::Counter)
+                    || super::graph::accepts_registration(key, MetricKind::Counter)
             }
         }
     }

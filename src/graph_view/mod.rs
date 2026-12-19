@@ -5,6 +5,11 @@
 //! canonical, fully sorted view that is invariant under `HashMap` iteration
 //! order. Renderer adapters under this module read [`GraphView`] only — they
 //! never touch [`BuildGraph`] directly.
+//!
+//! The public [`GraphView`] is an owned, deterministic projection. The
+//! `graph` command uses the crate-internal borrowed projection in `command`,
+//! which measures the dependency/output cross product through the fixed
+//! ceilings before it allocates.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,7 +18,11 @@ use hashbrown::HashMap;
 
 use crate::ir::{BuildEdge, BuildGraph};
 
+pub(crate) mod budget;
+pub(crate) mod command;
 pub mod render;
+pub(crate) use budget::GraphViewError;
+pub(crate) use command::CommandGraphView;
 pub use render::dot as render_dot;
 pub use render::html as render_html;
 
@@ -92,9 +101,17 @@ impl GraphView {
     /// Project a [`BuildGraph`] into a deterministic [`GraphView`].
     ///
     /// The projection sorts every collection so that two graphs equal up to
-    /// `HashMap` insertion order yield byte-identical views.
+    /// `HashMap` insertion order yield byte-identical views. This owned
+    /// constructor does not apply the `graph` command's resource ceilings;
+    /// callers should use inputs whose size they already control. The command
+    /// uses the crate-internal borrowed projection instead.
     #[must_use]
     pub fn from_build_graph(graph: &BuildGraph) -> Self {
+        Self::project(graph)
+    }
+
+    /// Materialize the owned projection.
+    fn project(graph: &BuildGraph) -> Self {
         let edges_seen = collect_unique_edges(graph);
 
         let mut registry = NodePathRegistry::default();
@@ -191,6 +208,7 @@ fn register_outputs(
     registry: &mut NodePathRegistry,
     node_metadata: &mut BTreeMap<Utf8PathBuf, NodeMetadata>,
 ) {
+    let action_id = edge.action_id.clone();
     let description = graph
         .actions
         .get(&edge.action_id)
@@ -206,7 +224,7 @@ fn register_outputs(
         node_metadata.insert(
             out.clone(),
             NodeMetadata {
-                action_id: Some(edge.action_id.clone()),
+                action_id: Some(action_id.clone()),
                 description: description.clone(),
             },
         );
@@ -218,6 +236,14 @@ fn all_outputs(edge: &BuildEdge) -> impl Iterator<Item = &Utf8PathBuf> {
     edge.explicit_outputs
         .iter()
         .chain(edge.implicit_outputs.iter())
+}
+
+/// Every dependency of `edge`: inputs, implicit deps, then order-only deps.
+fn dependency_paths(edge: &BuildEdge) -> impl Iterator<Item = &Utf8PathBuf> {
+    edge.inputs
+        .iter()
+        .chain(&edge.implicit_deps)
+        .chain(&edge.order_only_deps)
 }
 
 /// Registers the dependency nodes and edges contributed by one build edge.

@@ -11,6 +11,7 @@
 mod check;
 mod console;
 mod counters;
+mod graph;
 mod labels;
 mod lint;
 
@@ -163,6 +164,7 @@ impl ConfigMetricsRecorder {
         ) || is_check_metric(name)
             || lint::is_lint_scan_metric(name)
             || console::is_console_metric(name)
+            || graph::is_graph_metric(name)
     }
 
     /// Admit exact bounded histogram series by their registered name.

@@ -10,10 +10,11 @@ use std::io::Write;
 
 use camino::Utf8Path;
 
+use crate::graph_view::NodeKind;
 use crate::graph_view::render::GraphRenderError;
-use crate::graph_view::{GraphView, NodeKind};
 use crate::localization::keys;
 
+use super::super::view::RenderGraph;
 use super::escape::escape_text;
 use super::layout::collect_predecessors;
 use super::localized;
@@ -21,7 +22,7 @@ use super::localized;
 /// Write the `<details>` outline listing every target and its inputs.
 pub(super) fn write_outline(
     sink: &mut dyn Write,
-    view: &GraphView,
+    view: &dyn RenderGraph,
     summary: &str,
 ) -> Result<(), GraphRenderError> {
     let no_inputs = localized(keys::GRAPH_HTML_OUTLINE_NO_INPUTS);
@@ -29,10 +30,12 @@ pub(super) fn write_outline(
     writeln!(sink, "  <details open>")?;
     writeln!(sink, "    <summary>{}</summary>", escape_text(summary))?;
     writeln!(sink, "    <ul>")?;
-    for node in &view.nodes {
-        if let NodeKind::Target { .. } = node.kind {
+    for index in 0..view.node_count() {
+        if let Some(node) = view.node(index)
+            && let NodeKind::Target { .. } = node.kind
+        {
             let inputs = inputs_by_target
-                .get(node.path.as_path())
+                .get(node.path)
                 .map_or(&[] as &[&Utf8Path], Vec::as_slice);
             write_outline_item(sink, node.path.as_str(), inputs, &no_inputs)?;
         }
@@ -84,6 +87,6 @@ fn write_outline_inputs(
 }
 
 /// Return direct inputs keyed by edge-destination path.
-fn collect_inputs_by_target(view: &GraphView) -> BTreeMap<&Utf8Path, Vec<&Utf8Path>> {
-    collect_predecessors(&view.edges)
+fn collect_inputs_by_target(view: &dyn RenderGraph) -> BTreeMap<&Utf8Path, Vec<&Utf8Path>> {
+    collect_predecessors(view)
 }

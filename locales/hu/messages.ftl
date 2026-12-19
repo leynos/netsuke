@@ -502,6 +502,10 @@ graph.html.description = A Netsuke által megjelenített építési gráf
 graph.html.outline.summary = Célok és függőségek (szöveges vázlat)
 graph.html.outline.no_inputs = Nincs bemenet
 graph.html.noscript.notice = A JavaScript ki van kapcsolva. A fenti szöveges vázlat a teljes gráfot tartalmazza; alább a DOT-forrás következik.
+graph.projection.edge_budget_exceeded = A gráfvetítéshez { $required } függőség-kimenet él szükséges, de a korlát { $limit }.
+graph.projection.byte_budget_exceeded = A gráfvetítéshez körülbelül { $required } bájt szükséges, de a korlát { $limit }.
+graph.projection.reference_budget_exceeded = A gráfvetítéshez { $required } csomópont- vagy alapértelmezett célhivatkozás szükséges, de a korlát { $limit }.
+graph.render.budget_exceeded = A renderelt gráftermék legalább { $required } bájtot igényel, de a korlát { $limit }.
 
 # Jelentéstani előtagok az akadálymentes kimenethez.
 semantic.prefix.error = Hiba:

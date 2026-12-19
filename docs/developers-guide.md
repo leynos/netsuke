@@ -1153,18 +1153,58 @@ the hexagonal port/adapter pattern:
   insertion order. The shuffled-insertion proptest in
   [`src/graph_view/tests/mod.rs`](../src/graph_view/tests/mod.rs) covers this
   invariant.
-- `NodePathRegistry` owns graph-path deduplication. Its borrowed `entry_ref`
-  lookup avoids cloning existing paths; conversion to `BTreeMap` at the
-  projection boundary restores deterministic ordering. This registry is
-  internal to graph projection and must not become a general application map.
-- [`GraphRenderer`](../src/graph_view/render/mod.rs) is the trait every renderer
-  adapter implements. The contract is intentionally minimal:
+- [`GraphView::from_build_graph`](../src/graph_view/mod.rs) is the infallible,
+  owned library projection. The `graph` command does not use it: it uses the
+  crate-internal borrowed `CommandGraphView` in
+  [`src/graph_view/command.rs`](../src/graph_view/command.rs), which measures
+  the full dependency/output cross product through
+  [`src/graph_view/budget.rs`](../src/graph_view/budget.rs) before any edge or
+  node is allocated. The fixed ceilings are 100,000 expanded edges, 200,000
+  node and default-target references, and 32 MiB of modelled edge and node
+  text; the byte model charges path payloads, structural overhead, and
+  metadata, and charges duplicate paths before deduplication. Borrowed
+  projection shares one action's identifier and description by reference across
+  all of that action's outputs, so the IR stores the text once instead of
+  copying it per edge. The stdlib resource-bounds module is deliberately not
+  reused because its cardinality and byte ceilings model materializing template
+  values rather than expanding a graph.
+- `BoundedBuffer` in
+  [`src/graph_view/render/limit.rs`](../src/graph_view/render/limit.rs) retains
+  at most a fixed byte ceiling while a renderer writes and refuses the write
+  that would cross it. A refusal reports the ceiling and a lower bound on the
+  required bytes, charged as the retained prefix plus the whole crossing write;
+  rendering stops at the ceiling, so the refused document's exact size is never
+  known and the value is not presented as a total. `handle_graph` applies the
+  16 MiB artefact ceiling to DOT and HTML and the 32 MiB ceiling to the JSON
+  envelope, so publication is bounded even for a `GraphView` assembled outside
+  the projection path. Peak publication memory is bounded by the rendered
+  string, the encoded JSON envelope, and the retained buffer together; the
+  fixed caps keep that peak within a small multiple of the artefact ceilings.
+- `NodePathRegistry` owns graph-path deduplication in the owned projection. Its
+  borrowed `entry_ref` lookup avoids cloning existing paths; conversion to
+  `BTreeMap` at the projection boundary restores deterministic ordering. The
+  borrowed command projection keys a `BTreeMap` and `BTreeSet` by path
+  reference directly. These structures are internal to graph projection and
+  must not become a general application map.
+- [`GraphRenderer`](../src/graph_view/render/mod.rs) is the trait every public
+  renderer adapter implements. The contract is intentionally minimal:
   `render(&self, view: &GraphView, sink: &mut dyn io::Write) -> Result<(), GraphRenderError>`.
-  Adapters consume `GraphView` only — they never touch `BuildGraph` directly.
+  Shared renderer logic consumes the crate-internal `RenderGraph` trait in
+  [`src/graph_view/render/view.rs`](../src/graph_view/render/view.rs), which
+  both projections implement over a common borrowed node and edge shape.
+  Adapters never touch `BuildGraph` directly.
 - [`DotRenderer`](../src/graph_view/render/dot.rs) emits Graphviz DOT.
 - [`HtmlRenderer`](../src/graph_view/render/html/mod.rs) emits a self-contained
   HTML page (server-rendered SVG, accessible textual outline, and a
   `<noscript>` fallback containing the DOT source verbatim).
+- `EscapeTextWriter` in
+  [`src/graph_view/render/html/escape.rs`](../src/graph_view/render/html/escape.rs)
+  is the HTML-escaping writer adapter used by `write_noscript` in
+  [`src/graph_view/render/html/noscript.rs`](../src/graph_view/render/html/noscript.rs).
+  `write_noscript` streams the DOT source through this adapter directly into
+  the HTML sink, so no second full DOT copy is held; its streaming contract
+  keeps the noscript block inside the same bounded buffer as the rest of the
+  page.
 
 `EdgeView::class` mirrors the four Ninja dependency relations so that renderers
 can style each one distinctly:
@@ -1195,6 +1235,48 @@ they are per-invocation arguments tagged `#[serde(skip)]` on
 [`GraphArgs`](../src/cli/mod.rs). Layering `--output` through a config file
 would silently change the artefact destination — a footgun the design avoids by
 construction.
+
+### Graph telemetry
+
+`src/runner/graph/telemetry.rs` records the `graph` command's outcomes at the
+runner boundary, mirroring the check-command telemetry above. A successful
+publication records one `netsuke_runner_graph_renders_total` counter labelled
+by a fixed `outcome` (`success`) and `format` (`dot` or `html`). A refusal
+records one `netsuke_runner_graph_refusals_total` counter labelled by a fixed
+`reason` and `surface`, and records no render counter: the projection,
+artefact-budget, and encoding refusals all return before publication, so the
+render counter increments only on the success path. Failures before the
+projection, such as a manifest that fails to load, and failures after
+rendering, such as an unwritable output, record neither series.
+
+The reason vocabulary is `projection_edge_budget`,
+`projection_reference_budget`, `projection_byte_budget`,
+`artefact_byte_budget`, and `artefact_encoding`; the surface vocabulary is
+`projection`, `dot_html`, and `json_result`. Do not add paths, descriptions,
+sizes, or other caller-controlled values to these labels. The production
+`ConfigMetricsRecorder` admits exactly these series, in
+[`src/observability/recorder/graph.rs`](../src/observability/recorder/graph.rs),
+and refuses any other label set or metric kind, so a graph metric that drifts
+from the vocabulary is dropped rather than exported.
+
+`render_artefact` and `render_json_result` in `src/runner/graph/mod.rs` are
+side-effect-free: they return a typed `RenderFailure` whose
+`into_command_error` method only attaches command context. Refusal reason
+mapping, the `warn!` diagnostics, and the counter calls live in
+[`src/runner/graph/refusal.rs`](../src/runner/graph/refusal.rs). Output routing
+(`write_graph_artefact`, `write_json_graph_artefact`, and `write_json_result`)
+lives in [`src/runner/graph/output.rs`](../src/runner/graph/output.rs), so
+publication policy has one reason to change. `handle_graph` records a DOT or
+HTML refusal from its explicit render-error match arm, next to the projection
+refusal, and `write_json_result` records the JSON envelope refusal for the
+`json_result` surface; `record_projection_refusal` and
+`record_artefact_refusal` each emit one counter and one bounded diagnostic. The
+JSON envelope is serialized by `write_result_json` in
+[`src/result_json.rs`](../src/result_json.rs), which streams the shared
+`result_document` directly to an `io::Write` sink; `handle_graph` uses it for
+the bounded 32 MiB JSON envelope, and `render_result_json` serializes the same
+document for the unbounded API callers. Do not write JSON bytes a second time
+to check the ceiling: the bounded buffer enforces it while streaming.
 
 ## Command and recipe lowering
 

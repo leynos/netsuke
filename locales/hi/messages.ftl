@@ -502,6 +502,10 @@ graph.html.description = Netsuke द्वारा प्रस्तुत ब
 graph.html.outline.summary = लक्ष्य और निर्भरताएँ (पाठ रूपरेखा)
 graph.html.outline.no_inputs = कोई इनपुट नहीं
 graph.html.noscript.notice = JavaScript निष्क्रिय है। ऊपर की पाठ रूपरेखा ही पूरा ग्राफ़ है; उसके बाद DOT स्रोत है।
+graph.projection.edge_budget_exceeded = ग्राफ़ प्रक्षेपण को { $required } निर्भरता-से-आउटपुट किनारों की आवश्यकता है, लेकिन सीमा { $limit } है।
+graph.projection.byte_budget_exceeded = ग्राफ़ प्रक्षेपण को लगभग { $required } बाइट्स की आवश्यकता है, लेकिन सीमा { $limit } है।
+graph.projection.reference_budget_exceeded = ग्राफ़ प्रक्षेपण को { $required } नोड या डिफ़ॉल्ट-लक्ष्य संदर्भों की आवश्यकता है, लेकिन सीमा { $limit } है।
+graph.render.budget_exceeded = रेंडर किए गए ग्राफ़ आर्टिफ़ैक्ट को कम से कम { $required } बाइट चाहिए, लेकिन सीमा { $limit } है।
 
 # सुगम्य निर्गम के अर्थपूर्ण उपसर्ग।
 semantic.prefix.error = त्रुटि:

@@ -2,9 +2,8 @@
 
 use std::io::Write;
 
-use camino::Utf8Path;
-
 use super::super::{EdgeClass, GraphView, NodeKind};
+use super::view::{RenderEdge, RenderGraph, RenderNode};
 use super::{GraphRenderError, GraphRenderer};
 
 /// Render adapter producing Graphviz DOT output.
@@ -21,49 +20,75 @@ impl DotRenderer {
 
 impl GraphRenderer for DotRenderer {
     fn render(&self, view: &GraphView, sink: &mut dyn Write) -> Result<(), GraphRenderError> {
-        writeln!(sink, "digraph netsuke {{")?;
-        writeln!(sink, "  rankdir=\"LR\"")?;
-        writeln!(sink, "  node [shape=box, fontsize=10]")?;
-        writeln!(sink, "  edge [fontsize=10]")?;
-
-        for node in &view.nodes {
-            write_node(
-                sink,
-                node.path.as_path(),
-                node.kind,
-                node.description.as_deref(),
-            )?;
-        }
-
-        for edge in &view.edges {
-            write_edge(sink, edge.from.as_path(), edge.to.as_path(), edge.class)?;
-        }
-
-        if !view.default_targets.is_empty() {
-            writeln!(sink, "  // default targets:")?;
-            for target in &view.default_targets {
-                writeln!(sink, "  // - {}", escape_dot(target.as_str()))?;
-            }
-        }
-
-        writeln!(sink, "}}")?;
-        Ok(())
+        render_dot(view, sink)
     }
 }
 
-/// Write one node statement with its label and class-specific style.
-fn write_node(
+/// Render any read-only projection as Graphviz DOT.
+///
+/// # Errors
+///
+/// Returns [`GraphRenderError`] when writing to `sink` fails.
+pub(crate) fn render_dot(
+    view: &dyn RenderGraph,
     sink: &mut dyn Write,
-    path: &Utf8Path,
-    kind: NodeKind,
-    description: Option<&str>,
 ) -> Result<(), GraphRenderError> {
-    let path_str = escape_dot(path.as_str());
-    let label = description.filter(|s| !s.is_empty()).map_or_else(
+    write_header(sink)?;
+    write_nodes(sink, view)?;
+    write_edges(sink, view)?;
+    write_default_targets(sink, view)?;
+    writeln!(sink, "}}")?;
+    Ok(())
+}
+
+/// Write the fixed digraph header.
+fn write_header(sink: &mut dyn Write) -> Result<(), GraphRenderError> {
+    writeln!(sink, "digraph netsuke {{")?;
+    writeln!(sink, "  rankdir=\"LR\"")?;
+    writeln!(sink, "  node [shape=box, fontsize=10]")?;
+    writeln!(sink, "  edge [fontsize=10]")?;
+    Ok(())
+}
+
+/// Write every node statement in projection order.
+fn write_nodes(sink: &mut dyn Write, view: &dyn RenderGraph) -> Result<(), GraphRenderError> {
+    for node in (0..view.node_count()).filter_map(|index| view.node(index)) {
+        write_node(sink, node)?;
+    }
+    Ok(())
+}
+
+/// Write every edge statement in projection order.
+fn write_edges(sink: &mut dyn Write, view: &dyn RenderGraph) -> Result<(), GraphRenderError> {
+    for edge in (0..view.edge_count()).filter_map(|index| view.edge(index)) {
+        write_edge(sink, edge)?;
+    }
+    Ok(())
+}
+
+/// Write the default-target comment block when the graph declares targets.
+fn write_default_targets(
+    sink: &mut dyn Write,
+    view: &dyn RenderGraph,
+) -> Result<(), GraphRenderError> {
+    if view.default_target_count() == 0 {
+        return Ok(());
+    }
+    writeln!(sink, "  // default targets:")?;
+    for target in (0..view.default_target_count()).filter_map(|index| view.default_target(index)) {
+        writeln!(sink, "  // - {}", escape_dot(target.as_str()))?;
+    }
+    Ok(())
+}
+
+/// Write one node statement with its label and class-specific style.
+fn write_node(sink: &mut dyn Write, node: RenderNode<'_>) -> Result<(), GraphRenderError> {
+    let path_str = escape_dot(node.path.as_str());
+    let label = node.description.filter(|s| !s.is_empty()).map_or_else(
         || path_str.clone(),
-        |d| format!("{}\\n{}", path_str, escape_dot(d)),
+        |description| format!("{}\\n{}", path_str, escape_dot(description)),
     );
-    let attrs = match kind {
+    let attrs = match node.kind {
         NodeKind::Source => format!("label=\"{label}\""),
         // A phony target has no on-disk artefact, so the phony style takes
         // precedence even if `always` is also set.
@@ -84,15 +109,10 @@ fn write_node(
 }
 
 /// Write one directed edge statement with class-specific styling.
-fn write_edge(
-    sink: &mut dyn Write,
-    from: &Utf8Path,
-    to: &Utf8Path,
-    class: EdgeClass,
-) -> Result<(), GraphRenderError> {
-    let from_str = escape_dot(from.as_str());
-    let to_str = escape_dot(to.as_str());
-    let attrs = match class {
+fn write_edge(sink: &mut dyn Write, edge: RenderEdge<'_>) -> Result<(), GraphRenderError> {
+    let from_str = escape_dot(edge.from.as_str());
+    let to_str = escape_dot(edge.to.as_str());
+    let attrs = match edge.class {
         EdgeClass::Explicit => "",
         EdgeClass::ImplicitDep => " [style=bold]",
         EdgeClass::ImplicitOutput => " [style=dotted]",

@@ -30,6 +30,11 @@ pub(super) fn p(s: &str) -> Utf8PathBuf {
     Utf8PathBuf::from(s)
 }
 
+/// Project `graph` through the owned library constructor.
+pub(super) fn project(graph: &BuildGraph) -> GraphView {
+    GraphView::from_build_graph(graph)
+}
+
 pub(super) fn render_dot(view: &GraphView) -> Result<String> {
     let mut out = Vec::new();
     DotRenderer::new()

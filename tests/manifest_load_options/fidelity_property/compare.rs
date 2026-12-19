@@ -86,7 +86,9 @@ pub(super) fn compare_modes(
         .map_err(|error| fail(spec, format_args!("Full graph failed: {error}")))?;
     let test_graph = BuildGraph::from_manifest_for_shell(&test, RecipeShell::Posix)
         .map_err(|error| fail(spec, format_args!("Test graph failed: {error}")))?;
-    if GraphView::from_build_graph(&full_graph) != GraphView::from_build_graph(&test_graph) {
+    let full_view = GraphView::from_build_graph(&full_graph);
+    let test_view = GraphView::from_build_graph(&test_graph);
+    if full_view != test_view {
         return Err(fail(spec, "graph projections differ"));
     }
 

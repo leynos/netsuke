@@ -503,6 +503,10 @@ graph.html.description = Grafo de compilação representado pelo Netsuke
 graph.html.outline.summary = Alvos e dependências (esquema textual)
 graph.html.outline.no_inputs = Sem entradas
 graph.html.noscript.notice = O JavaScript está desativado. O esquema textual acima contém o grafo completo; segue-se o código DOT.
+graph.projection.edge_budget_exceeded = A projeção do grafo requer { $required } arestas de dependência para saída, mas o limite é { $limit }.
+graph.projection.byte_budget_exceeded = A projeção do grafo requer cerca de { $required } bytes, mas o limite é { $limit }.
+graph.projection.reference_budget_exceeded = A projeção do grafo requer { $required } referências de nó ou de destino padrão, mas o limite é { $limit }.
+graph.render.budget_exceeded = O artefacto do grafo renderizado precisa de pelo menos { $required } bytes, mas o limite é { $limit }.
 
 # Prefixos semânticos para a saída acessível.
 semantic.prefix.error = Erro:

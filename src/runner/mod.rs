@@ -69,6 +69,9 @@ mod recipe_shell;
 pub use build_targets::BuildTargets;
 #[cfg(feature = "lint")]
 pub use check::telemetry::{CHECK_DURATION, CHECK_TOTAL};
+pub use graph::{
+    GRAPH_REFUSALS_TOTAL, GRAPH_RENDERS_TOTAL, record_graph_refusal, record_graph_render,
+};
 pub use ninja::{NinjaContent, run_ninja, run_ninja_tool};
 pub use process::{
     CommandEnv, FORWARD_FAILURE_LABELS, FORWARD_FAILURES_TOTAL, MAX_RETAINED_DYNDEP_FILES,
@@ -383,9 +386,7 @@ fn stage_reporting_callback(
         report_pipeline_stage(reporter, pipeline_stage, None);
     }
 }
-/// Load the manifest, translating loading stages into reporter updates.
-///
-/// Thin reporting wrapper over [`generation::load_manifest`].
+/// Load the manifest, translating stages into reporter updates.
 pub(super) fn load_manifest_with_stage_reporting(
     manifest_path: &Utf8PathBuf,
     inputs: &generation::ManifestLoadInputs,

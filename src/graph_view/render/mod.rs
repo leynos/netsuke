@@ -6,6 +6,10 @@
 
 pub mod dot;
 pub mod html;
+mod limit;
+pub(crate) mod view;
+
+pub(crate) use limit::{ArtifactBudgetError, BoundedBuffer};
 
 use std::io;
 
