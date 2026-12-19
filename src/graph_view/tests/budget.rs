@@ -9,8 +9,8 @@ use anyhow::{Result, ensure};
 
 use crate::graph_view::CommandGraphView;
 use crate::graph_view::budget::{
-    DEFAULT_MAX_JSON_RESULT_BYTES, DEFAULT_MAX_PROJECTED_BYTES, DEFAULT_MAX_PROJECTED_EDGES,
-    DEFAULT_MAX_RENDERED_BYTES, GraphViewError, ProjectionLimits, ProjectionSize,
+    DEFAULT_MAX_PROJECTED_BYTES, DEFAULT_MAX_PROJECTED_EDGES, GraphViewError, ProjectionLimits,
+    ProjectionSize,
 };
 use crate::ir::BuildGraph;
 
@@ -331,20 +331,5 @@ fn unrepresentable_measurements_saturate_rather_than_wrap() {
             })
         ),
         "a saturated estimate must be refused by the production byte ceiling"
-    );
-}
-
-/// The publication ceilings keep their documented fixed byte values.
-#[test]
-fn publication_byte_ceilings_have_their_fixed_values() {
-    assert_eq!(
-        DEFAULT_MAX_RENDERED_BYTES,
-        16 * 1024 * 1024,
-        "the rendered artefact ceiling must stay at 16 MiB"
-    );
-    assert_eq!(
-        DEFAULT_MAX_JSON_RESULT_BYTES,
-        32 * 1024 * 1024,
-        "the JSON result envelope ceiling must stay at 32 MiB"
     );
 }

@@ -181,6 +181,16 @@ rather than by source growth.
   plus doctests), `make doc-coverage` (98.55%),
   `make test-documentation-contracts`, `make markdownlint`, and `make nixie`
   pass.
+- [x] (2026-12-19) Addressed the third hosted review on `82e5211a9`: pinned the
+  production projection ceilings and `ProjectionLimits::default()` wiring in
+  `src/graph_view/tests/ceilings.rs`, added a production-default reference
+  overflow refusal through `CommandGraphView::try_from_build_graph`, and kept
+  the publication byte-ceiling assertions beside them; those tests moved out of
+  `src/graph_view/tests/budget.rs` to keep the module under the 400-line limit.
+  `make check-fmt`, `make lint`, `make typecheck`, `make test` (8,576 tests
+  plus doctests), `make doc-coverage` (98.55%),
+  `make test-documentation-contracts`, `make markdownlint`, and `make nixie`
+  pass.
 - [x] (2026-12-13) Hosted assessment follow-up: publication refusals now name a
   lower bound on the required bytes, the owned and borrowed projections are
   shown byte-identical for escaped paths and every edge class, and the CLI
