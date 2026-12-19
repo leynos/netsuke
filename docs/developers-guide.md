@@ -10899,7 +10899,11 @@ before `exec`ing the real Ninja. The Linux trace tier runs the real Ninja under
 `strace` (`test_support::shallow_end::trace_run`) so every `execve`, path
 attempt, and network attempt of the whole process tree is recorded. Both tiers
 capture the whole workspace before and after the run, and a proxy tripwire
-records any request.
+records any request. An executable `actions` entry lowers to an ADR-0084 hidden
+output under `.netsuke/phony`, so Ninja creates empty `.netsuke` and
+`.netsuke/phony` parent directories for a fixture with an executable action;
+the suite permits those two empty directories for such fixtures and rejects any
+file beneath `.netsuke`.
 
 The trace tier skips when `strace` cannot attach a process, unless
 `NETSUKE_REQUIRE_STRACE=1` is set, which turns the skip into a failure. CI sets
@@ -10907,7 +10911,11 @@ it on the jobs that run the full test set and installs `strace` before the test
 step; `tests/workflow_contracts/shallow_end_tracer_test.py` holds that pairing.
 Each fixture declares a utility allowlist — the host programs its recipes call
 — which the harness exposes as symlinks in an isolated `bin/`, so a recipe that
-calls `tr` still works while a probe of anything else cannot resolve.
+calls `tr` still works while a probe of anything else cannot resolve. The trace
+closure permits the workspace, the private `TMPDIR`, the coverage profile
+directory, and a write-intent `mkdir` that creates an ancestor of that profile
+directory, because Cargo's coverage runtime creates missing parents before
+writing its profile; every other write outside those roots fails.
 
 `tests/shallow_end_non_contagion_tests.rs` enumerates every per-node opt-in on
 every node of two bases — `three-command` and a `shared-rule` base where
@@ -10916,10 +10924,13 @@ manifest loads, that every node not opted in keeps its whole-edge projection
 with its action resolved, that every opted-in node changes, and that the
 generated Ninja text is equal outside the opted-in node's edge and rule, apart
 from the case's declared global effects (Ninja header lines and generated
-runtime state paths). `tests/shallow_end_non_contagion/catalogue.rs` is where a
-newly admitted feature registers its case: a `FeatureCase` naming the feature
-identifier, the opt-in it adds, and the global effects (Ninja header lines and
-generated runtime state paths) that opt-in may legitimately have.
+runtime state paths). An executable `actions` entry lowered by ADR-0084 to a
+hidden output statement plus its `phony` alias is excluded as one opted-in
+node, so bindings such as `order_only_deps` on the hidden statement stay local.
+`tests/shallow_end_non_contagion/catalogue.rs` is where a newly admitted
+feature registers its case: a `FeatureCase` naming the feature identifier, the
+opt-in it adds, and the global effects (Ninja header lines and generated
+runtime state paths) that opt-in may legitimately have.
 `catalogue_covers_admitted_features` parses the schema registry and fails when
 an `admitted` or `released` feature has neither a case nor an exemption with a
 reason.

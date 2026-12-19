@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted on 2026-12-16. Amends
+Accepted on 2026-12-19. Amends
 [ADR-0076](adr-0076-progressive-enhancement-contract-boundaries.md)'s "Shallow
 end and persisted formats" section.
 
@@ -12,7 +12,7 @@ every schema feature the registry admits must register a catalogue case.
 
 ## Date
 
-2026-12-16
+2026-12-19
 
 ## Context and problem statement
 
@@ -96,6 +96,19 @@ the observation: the run's filesystem effect is the delta of every observed
 tree, and its network effect is "no request reached the tripwire and no
 Internet-family address was traced".
 
+ADR-0084 lowers an executable `actions` entry to a hidden output under
+`.netsuke/phony`, so Ninja creates the `.netsuke` and `.netsuke/phony` parent
+directories for a fixture that declares an executable action. Those two empty
+directories are permitted scaffolding, not generated runtime state. The
+acceptance assertion permits them only for cases with an executable action and
+still rejects any file beneath `.netsuke`, including `.netsuke/phony/force` and
+any hidden output.
+
+The trace closure also permits a write-intent `mkdir` that creates an ancestor
+of the coverage profile directory Cargo supplied through `LLVM_PROFILE_FILE`,
+because the coverage runtime creates missing parents before writing its
+profile. Every other write outside the permitted roots remains a failure.
+
 ### Process closure
 
 The process set is defined by parent: Netsuke's direct children are exactly one
@@ -113,9 +126,11 @@ case: the annotated manifest loads; every node not opted in keeps its
 whole-edge projection with its action resolved; every opted-in node changes;
 and the generated Ninja text is equal outside the opted-in node's edge and
 rule, apart from the case's declared global effects (Ninja header lines and
-generated runtime state paths). A `proptest` covers multi-feature subsets the
-enumeration does not reach, and a seeded fault proves the comparator rejects a
-neighbour whose shared action changed.
+generated runtime state paths). An executable `actions` entry lowers under
+ADR-0084 to a hidden output statement plus a `phony` alias; both belong to the
+opted-in node and are excluded together. A `proptest` covers multi-feature
+subsets the enumeration does not reach, and a seeded fault proves the
+comparator rejects a neighbour whose shared action changed.
 
 Every schema-registry feature whose status becomes `admitted` or `released`
 must have a catalogue case, or an explicit exemption with a reason, **and** an

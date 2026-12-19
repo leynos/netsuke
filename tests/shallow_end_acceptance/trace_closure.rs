@@ -8,14 +8,17 @@
 //!
 //! Scope and reuse policy: local to the shallow-end acceptance crate. The
 //! permitted roots are the workspace, the private `TMPDIR`, and the coverage
-//! profile directory when the test process carries one.
+//! profile directory when the test process carries one. Cargo's coverage runtime
+//! may create missing parent directories on the way to that profile directory,
+//! so a `mkdir` whose resolved target is one of those ancestors is also
+//! permitted; every other write outside the roots still fails the closure.
 
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use mockable::{DefaultEnv, Env};
 use std::path::Path;
 use test_support::shallow_end::ShallowEndObservation;
-use test_support::syscall_trace::path_io::Intent;
+use test_support::syscall_trace::path_io::{Intent, PathAttempt};
 
 /// Return the roots a traced write may resolve under.
 ///
@@ -45,7 +48,9 @@ fn coverage_profile_directory() -> Option<Utf8PathBuf> {
 ///
 /// Reads, `/proc` and `/dev/*` are ignored: they are not filesystem writes the
 /// closure is about, and Netsuke itself issues a failing `renameat` against
-/// `/proc`. An unresolved relative path is a violation, so the check fails
+/// `/proc`. A `mkdir` that creates an ancestor of the coverage profile directory
+/// is also permitted because the coverage runtime does that before writing the
+/// profile. An unresolved relative path is a violation, so the check fails
 /// closed rather than guessing a working directory.
 ///
 /// # Errors
@@ -59,6 +64,7 @@ pub fn assert_trace_write_closure(
     let Some(trace) = &observation.trace else {
         return Ok(());
     };
+    let profile_directory = coverage_profile_directory();
     for attempt in &trace.paths {
         if attempt.intent != Intent::Write {
             continue;
@@ -70,6 +76,9 @@ pub fn assert_trace_write_closure(
             )
         })?;
         if is_platform_pseudo_path(resolved) {
+            continue;
+        }
+        if is_coverage_profile_scaffolding(attempt, resolved, profile_directory.as_deref()) {
             continue;
         }
         ensure!(
@@ -84,8 +93,87 @@ pub fn assert_trace_write_closure(
     Ok(())
 }
 
+/// Report whether `attempt` is the coverage runtime creating a parent directory
+/// on the way to its profile directory.
+fn is_coverage_profile_scaffolding(
+    attempt: &PathAttempt,
+    resolved: &Path,
+    profile_directory: Option<&Utf8Path>,
+) -> bool {
+    if attempt.syscall != "mkdir" {
+        return false;
+    }
+    let Some(directory) = profile_directory else {
+        return false;
+    };
+    directory
+        .as_std_path()
+        .ancestors()
+        .skip(1)
+        .any(|ancestor| ancestor == resolved)
+}
+
 /// Report whether `path` lies on a platform pseudo-filesystem the closure
 /// ignores.
 fn is_platform_pseudo_path(path: &Path) -> bool {
     path.starts_with(Path::new("/proc")) || path.starts_with(Path::new("/dev"))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Unit cases for the coverage-profile `mkdir` allowance.
+
+    use super::is_coverage_profile_scaffolding;
+    use camino::Utf8Path;
+    use rstest::rstest;
+    use std::path::{Path, PathBuf};
+    use test_support::syscall_trace::path_io::{Intent, PathAttempt};
+
+    /// Build a write-intent attempt with the supplied syscall.
+    fn attempt(syscall: &str) -> PathAttempt {
+        PathAttempt {
+            pid: 1,
+            syscall: syscall.to_owned(),
+            path: PathBuf::from("/home"),
+            resolved: Some(PathBuf::from("/home")),
+            intent: Intent::Write,
+        }
+    }
+
+    #[rstest]
+    #[case::home("/home")]
+    #[case::home_runner("/home/runner")]
+    fn coverage_runtime_may_create_an_ancestor_of_its_profile_directory(#[case] target: &str) {
+        let profile = Utf8Path::new("/home/runner/work/netsuke/netsuke/target/llvm-cov-target");
+        let call = attempt("mkdir");
+        assert!(
+            is_coverage_profile_scaffolding(&call, Path::new(target), Some(profile)),
+            "mkdir on {target} should be permitted as coverage scaffolding"
+        );
+    }
+
+    #[rstest]
+    #[case::other_syscall("mkdirat", "/home")]
+    #[case::unrelated_directory("mkdir", "/tmp/unrelated")]
+    #[case::profile_directory_itself(
+        "mkdir",
+        "/home/runner/work/netsuke/netsuke/target/llvm-cov-target"
+    )]
+    fn other_writes_are_not_coverage_scaffolding(#[case] syscall: &str, #[case] target: &str) {
+        let profile = Utf8Path::new("/home/runner/work/netsuke/netsuke/target/llvm-cov-target");
+        let call = attempt(syscall);
+        assert!(
+            !is_coverage_profile_scaffolding(&call, Path::new(target), Some(profile)),
+            "{syscall} on {target} should not be permitted as coverage scaffolding"
+        );
+    }
+
+    #[test]
+    fn absent_profile_directory_permits_no_scaffolding() {
+        let call = attempt("mkdir");
+        assert!(
+            !is_coverage_profile_scaffolding(&call, Path::new("/home"), None),
+            "without a profile directory no mkdir should be excused"
+        );
+    }
 }

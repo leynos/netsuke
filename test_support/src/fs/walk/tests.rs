@@ -4,10 +4,13 @@
 //! come back sorted, a symbolic link reports as a link rather than as its
 //! target, and a dangling link is reported by kind rather than as absent.
 
-use super::{EntryKind, read_dir, read_link, symlink_metadata, symlink_metadata_kind};
+use super::{EntryKind, read_dir};
+#[cfg(unix)]
+use super::{read_link, symlink_metadata, symlink_metadata_kind};
 use anyhow::{Result, bail, ensure};
 use rstest::{fixture, rstest};
 use std::io;
+#[cfg(unix)]
 use std::path::Path;
 
 /// Temporary workspace for the walk tests.
