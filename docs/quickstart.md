@@ -33,6 +33,8 @@ cd hello-netsuke
 
 A file named `Netsukefile` should be created with the following content:
 
+<!-- tested-example: quickstart-first-manifest -->
+
 ```yaml
 netsuke_version: "1.0.0"
 
@@ -81,6 +83,8 @@ This completes the first Netsuke build.
 
 Netsuke supports Jinja templating for dynamic manifests. The `Netsukefile` can
 be updated as follows:
+
+<!-- tested-example: quickstart-vars-manifest -->
 
 ```yaml
 netsuke_version: "1.0.0"

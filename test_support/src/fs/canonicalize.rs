@@ -1,9 +1,8 @@
 //! Path canonicalization for fixtures staged in ambient temporary
 //! directories.
 //!
-//! Split from `fs.rs` to keep that module within the Whitaker
-//! `module_max_lines` cap; included from there via `#[path]` so the helper
-//! stays a child module of `fs`.
+//! A child module of `fs` so the helpers stay in one ambient boundary while
+//! each file stays within the repository's size cap.
 
 use camino::{Utf8Path, Utf8PathBuf};
 
@@ -57,15 +56,18 @@ mod tests {
     use std::path::Path;
     use tempfile::{TempDir, tempdir};
 
+    /// Create a temporary directory for a canonicalization case.
     #[fixture]
     fn temporary_fixture_directory() -> Result<TempDir> {
         tempdir().context("create temporary fixture directory")
     }
 
+    /// Convert a path to UTF-8 for a canonicalization case.
     fn utf8_path(path: &Path) -> Result<&Utf8Path> {
         Utf8Path::from_path(path).context("fixture path must be valid UTF-8")
     }
 
+    /// Return the OS canonical path of `path` for comparison.
     fn filesystem_canonical_path(path: &Path) -> Result<Utf8PathBuf> {
         let canonical = std::fs::canonicalize(path).context("canonicalize fixture path")?;
         Utf8PathBuf::from_path_buf(canonical).map_err(|resolved_path| {

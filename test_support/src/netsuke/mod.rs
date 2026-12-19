@@ -10,6 +10,20 @@ use anyhow::{Context, Result};
 use locator::netsuke_executable;
 use std::path::Path;
 
+/// Return the built `netsuke` binary's absolute path.
+///
+/// Ordinary tests reach the binary through [`run_netsuke_in`] or
+/// [`run_netsuke_in_with_env`]; this accessor exists for a caller that builds
+/// its own isolated command, such as the shallow-end harness, and still needs to
+/// find the binary the same way every other test does.
+///
+/// # Errors
+///
+/// Returns an error when the binary cannot be located.
+pub fn netsuke_binary() -> Result<camino::Utf8PathBuf> {
+    netsuke_executable()
+}
+
 /// Captured output from a `netsuke` invocation.
 #[derive(Debug)]
 pub struct NetsukeRun {

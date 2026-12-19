@@ -1,0 +1,9 @@
+# Control fixture: a recipe that creates and deletes $HOME/y, leaving no trace.
+netsuke_version: "1.0.0"
+
+targets:
+  - name: out.txt
+    command: "printf x > $HOME/y && rm $HOME/y && echo ok > out.txt"
+
+defaults:
+  - out.txt

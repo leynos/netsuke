@@ -45,6 +45,8 @@ mod ninja;
 mod process;
 mod progress_output;
 mod recipe_characterization;
+#[cfg(unix)]
+mod shallow_end;
 mod shell_selection;
 mod stdlib;
 mod terminal_rendering;
