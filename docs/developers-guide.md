@@ -10881,6 +10881,55 @@ and spells build parallelism `--build-jobs`. The Makefile therefore keeps
 `NEXTEST_TEST_JOBS` (nextest process-count flags) separate rather than
 reinterpreting one as another.
 
+### Shallow-end acceptance fixtures
+
+Roadmap item 20.1.2 and ADR-0093 add a frozen acceptance corpus and a
+non-contagion catalogue that every admitted schema feature must extend. The
+corpus lives under `tests/data/shallow_end/`, one directory per fixture, and
+`tests/shallow_end_corpus_tests.rs` compares the quickstart fixtures byte for
+byte with the RFC block, the README, the users' guide, and
+`docs/quickstart.md`. Never edit a frozen fixture to make a test pass; a drift
+is a compatibility decision, not a test fix.
+
+`tests/shallow_end_acceptance_tests.rs` observes a real `netsuke` and a real
+Ninja in two tiers. The portable tier points `NETSUKE_NINJA` at a recording shim
+(`test_support::shallow_end::recording_ninja`) that records the Ninja argv,
+working directory, witness variable, generated build file, and planned commands
+before `exec`ing the real Ninja. The Linux trace tier runs the real Ninja under
+`strace` (`test_support::shallow_end::trace_run`) so every `execve`, path
+attempt, and network attempt of the whole process tree is recorded. Both tiers
+capture the whole workspace before and after the run, and a proxy tripwire
+records any request.
+
+The trace tier skips when `strace` cannot attach a process, unless
+`NETSUKE_REQUIRE_STRACE=1` is set, which turns the skip into a failure. CI sets
+it on the jobs that run the full test set and installs `strace` before the test
+step; `tests/workflow_contracts/shallow_end_tracer_test.py` holds that pairing.
+Each fixture declares a utility allowlist — the host programs its recipes call
+— which the harness exposes as symlinks in an isolated `bin/`, so a recipe that
+calls `tr` still works while a probe of anything else cannot resolve.
+
+`tests/shallow_end_non_contagion_tests.rs` enumerates every per-node opt-in on
+every node of two bases — `three-command` and a `shared-rule` base where
+targets share a lowered action — and, for each, asserts that the annotated
+manifest loads, that every node not opted in keeps its whole-edge projection
+with its action resolved, that every opted-in node changes, and that the
+generated Ninja text is equal outside the opted-in node's edge and rule, apart
+from the case's declared global effects (Ninja header lines and generated
+runtime state paths). `tests/shallow_end_non_contagion/catalogue.rs` is where a
+newly admitted feature registers its case: a `FeatureCase` naming the feature
+identifier, the opt-in it adds, and the global effects (Ninja header lines and
+generated runtime state paths) that opt-in may legitimately have.
+`catalogue_covers_admitted_features` parses the schema registry and fails when
+an `admitted` or `released` feature has neither a case nor an exemption with a
+reason.
+
+The harness is an adapter: it reports observations and never decides what is
+permitted. The permitted-path and permitted-process sets live in the test
+crates. Use `test_support::shallow_end` only for a test that must observe a
+real run's processes, files, or network; an ordinary CLI test keeps using
+`test_support::netsuke`.
+
 ### nextest configuration
 
 The runner is configured by `.config/nextest.toml` at the workspace root. It
@@ -11548,13 +11597,16 @@ For a change to these examples, run the full required gates: `make check-fmt`,
 `make lint`, `make doc-coverage`, `make markdownlint`, `make test`, and
 `make test-workflow-contracts`.
 
-The developers' guide and the
+The developers' guide, `docs/quickstart.md`, and the
 [documentation style guide](documentation-style-guide.md) are loaded under the
 `FencePolicy::MarkedOnly` policy instead. Their many illustrative fences stay
 unmarked and are skipped, bodies included. The marked `devguide-*` Rust
 snippets in [Unstable Rust API for embedders](#unstable-rust-api-for-embedders)
-are loaded and pinned to the doctests they mirror, and the style guide's marked
-`adr-serial-sweep` `sh` example is executed against offline Git fixtures. The
+are loaded and pinned to the doctests they mirror, the style guide's marked
+`adr-serial-sweep` `sh` example is executed against offline Git fixtures, and
+the quickstart's Step 2 and Step 4 manifests carry the
+`quickstart-first-manifest` and `quickstart-vars-manifest` markers so they are
+validated alongside the README and users' guide first-build examples. The
 users' guide carries no Rust examples. Its YAML fences include Netsukefile
 manifests and examples from other documented interfaces, such as
 reusable-workflow inputs.

@@ -1,0 +1,10 @@
+# Control fixture: fetch() runs during rendering and must reach the tripwire.
+netsuke_version: "1.0.0"
+
+targets:
+  - name: out.txt
+    command: >-
+      printf '%s' "{{ fetch('https://shallow-end-tripwire.invalid/') }}" > out.txt
+
+defaults:
+  - out.txt

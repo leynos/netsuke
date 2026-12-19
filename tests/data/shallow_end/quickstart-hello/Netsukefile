@@ -1,0 +1,8 @@
+netsuke_version: "1.0.0"
+
+targets:
+  - name: hello.txt
+    command: "echo 'Hello from Netsuke!' > hello.txt"
+
+defaults:
+  - hello.txt

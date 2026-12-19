@@ -1,9 +1,8 @@
 //! Unit tests for the ambient filesystem helpers: directory creation at
 //! existing-path boundaries and the `try_is_file` contract.
 //!
-//! Split from `fs.rs` to keep that module within the Whitaker
-//! `module_max_lines` cap; included from there via `#[path]` so the tests
-//! stay a child module of `fs`.
+//! A child module of `fs` so the helpers stay in one ambient boundary while
+//! each file stays within the repository's size cap.
 
 use super::{PathState, create_dir_all, inspect_path, try_is_file, write};
 #[cfg(windows)]
@@ -19,6 +18,7 @@ use std::path::Path;
 /// duration of the test body, and each test invocation gets its own.
 type TempDir = io::Result<tempfile::TempDir>;
 
+/// Create a temporary directory for a filesystem case.
 #[fixture]
 fn temp_dir() -> TempDir {
     tempfile::tempdir()

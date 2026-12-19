@@ -1,0 +1,12 @@
+netsuke_version: "1.0.0"
+
+vars:
+  greeting: "Hello"
+  name: "World"
+
+targets:
+  - name: greeting.txt
+    command: "echo '{{ greeting }}, {{ name }}!' > greeting.txt"
+
+defaults:
+  - greeting.txt
