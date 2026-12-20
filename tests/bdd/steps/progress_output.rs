@@ -257,3 +257,28 @@ fn stderr_lines_containing_pattern_should_start_with_prefix(
 
     Ok(())
 }
+
+#[rstest_bdd_macros::given("a fake ninja executable that emits a tab in a task")]
+fn ninja_task_with_tab(world: &TestWorld) -> Result<()> {
+    install_fake_ninja(world, &["[1/2] compile\tunit"])
+}
+
+#[rstest_bdd_macros::then("the task escapes the tab and stdout preserves it")]
+fn task_escapes_tab(world: &TestWorld) -> Result<()> {
+    let stderr = world.command_stderr.get().context("missing task output")?;
+    let stdout = world.command_stdout.get().context("missing child output")?;
+    let normalized = normalize_fluent_isolates(&stderr);
+    ensure!(
+        normalized.contains(r"Task 1/2: compile\tunit"),
+        "unexpected task {normalized:?}"
+    );
+    ensure!(
+        !normalized.contains("compile\tunit"),
+        "raw tab in task {normalized:?}"
+    );
+    ensure!(
+        stdout.contains("[1/2] compile\tunit"),
+        "missing literal child line in {stdout:?}"
+    );
+    Ok(())
+}
