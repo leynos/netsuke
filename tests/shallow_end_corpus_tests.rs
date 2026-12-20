@@ -8,19 +8,17 @@
 //! publishes it. Any drift fails here and forces an explicit compatibility
 //! decision rather than an unnoticed edit.
 
+#[path = "shallow_end_corpus/reader.rs"]
+mod reader;
+
 use anyhow::{Context, Result, ensure};
 use camino::Utf8PathBuf;
+use reader::{RFC_PATH, marked_fence_from, normalize_lf, rfc_shallow_end_manifest_from};
 use rstest::rstest;
 use test_support::fs as test_fs;
 
 /// Repository-relative directory holding one directory per corpus fixture.
 const CORPUS_ROOT: &str = "tests/data/shallow_end";
-
-/// RFC 0025, whose section 2 publishes the shallow-end contract block.
-const RFC_PATH: &str = "docs/rfcs/rfc-0025-progressive-enhancement-and-maturity-policies.md";
-
-/// The marker prefix a user-facing document uses to identify one fence.
-const MARKER_PREFIX: &str = "<!-- tested-example: ";
 
 /// Return the body of the fence carrying the `tested-example` marker `id`.
 ///
@@ -33,22 +31,7 @@ const MARKER_PREFIX: &str = "<!-- tested-example: ";
 fn marked_fence(relative: &str, id: &str) -> Result<String> {
     let path = repository_root().join(relative);
     let contents = test_fs::read_to_string(&path).with_context(|| format!("read {path}"))?;
-    let marker = format!("{MARKER_PREFIX}{id} -->");
-    let after_marker = contents
-        .split_once(&marker)
-        .with_context(|| format!("{relative} should carry the marker {id}"))?
-        .1;
-    let fence_start = after_marker
-        .find("```yaml")
-        .with_context(|| format!("the marker {id} in {relative} should precede a yaml fence"))?;
-    let body = after_marker
-        .get(fence_start + "```yaml".len()..)
-        .with_context(|| format!("the yaml fence after {id} in {relative} should have a body"))?;
-    let trimmed = body.strip_prefix('\n').unwrap_or(body);
-    let (fence, _) = trimmed
-        .split_once("```")
-        .with_context(|| format!("the fence after {id} in {relative} should close"))?;
-    Ok(fence.to_owned())
+    marked_fence_from(&contents, relative, id)
 }
 
 /// Return the repository root the test crate was built from.
@@ -62,29 +45,9 @@ fn corpus_manifest(fixture: &str) -> Result<String> {
         .join(CORPUS_ROOT)
         .join(fixture)
         .join("Netsukefile");
-    test_fs::read_to_string(&path).with_context(|| format!("read corpus fixture {path}"))
-}
-
-/// Return the YAML fence bodies inside `text`, in document order.
-///
-/// The extractor is deliberately literal: it recognizes only a ```yaml opening
-/// at column 0 closed by ``` at column 0, which is how every publishing source
-/// writes its manifest block.
-fn yaml_fences(text: &str) -> Vec<String> {
-    let mut fences = Vec::new();
-    let mut current: Option<String> = None;
-    for line in text.lines() {
-        match (&mut current, line) {
-            (None, "```yaml") => current = Some(String::new()),
-            (Some(body), "```") => fences.push(std::mem::take(body)),
-            (None, _) => {}
-            (Some(body), _) => {
-                body.push_str(line);
-                body.push('\n');
-            }
-        }
-    }
-    fences
+    let contents =
+        test_fs::read_to_string(&path).with_context(|| format!("read corpus fixture {path}"))?;
+    Ok(normalize_lf(&contents))
 }
 
 /// Return the shallow-end contract block published in RFC 0025 section 2.
@@ -95,23 +58,7 @@ fn yaml_fences(text: &str) -> Vec<String> {
 fn rfc_shallow_end_manifest() -> Result<String> {
     let path = repository_root().join(RFC_PATH);
     let contents = test_fs::read_to_string(&path).with_context(|| format!("read {path}"))?;
-    let section = contents
-        .split_once("## 2. The shallow-end contract")
-        .with_context(|| format!("{RFC_PATH} should have a section 2 heading"))?
-        .1;
-    let (body, _) = section
-        .split_once("\n## 3. ")
-        .with_context(|| format!("{RFC_PATH} should end section 2 at section 3"))?;
-    let fences = yaml_fences(body);
-    ensure!(
-        fences.len() == 1,
-        "RFC 0025 section 2 should publish exactly one YAML fence, found {}",
-        fences.len()
-    );
-    fences
-        .into_iter()
-        .next()
-        .with_context(|| format!("{RFC_PATH} section 2 should publish a manifest"))
+    rfc_shallow_end_manifest_from(&contents)
 }
 
 /// Assert that the frozen fixture equals `source`, labelled by `label`.
@@ -140,6 +87,34 @@ fn quickstart_hello_matches_every_published_source(
 fn quickstart_hello_matches_the_rfc_contract_block() -> Result<()> {
     let rfc = rfc_shallow_end_manifest()?;
     assert_fixture_equals("quickstart-hello", "RFC 0025 section 2", &rfc)
+}
+
+#[test]
+fn crlf_checkouts_normalize_before_the_byte_comparison() -> Result<()> {
+    let manifest = corpus_manifest("quickstart-hello")?;
+    let crlf = manifest.replace('\n', "\r\n");
+    ensure!(
+        crlf != manifest,
+        "the fixture should contain a line ending for CRLF conversion to change"
+    );
+    ensure!(
+        normalize_lf(&crlf) == manifest,
+        "normalizing a CRLF checkout should restore the frozen fixture bytes"
+    );
+    let document = format!("<!-- tested-example: crlf-sample -->\r\n```yaml\r\n{crlf}```\r\n");
+    let fence = marked_fence_from(&document, "sample.md", "crlf-sample")?;
+    ensure!(
+        fence == manifest,
+        "a CRLF Markdown source should yield the frozen fixture bytes"
+    );
+    let rfc =
+        format!("## 2. The shallow-end contract\r\n\r\n```yaml\r\n{crlf}```\r\n\r\n## 3. Next\r\n");
+    let block = rfc_shallow_end_manifest_from(&rfc)?;
+    ensure!(
+        block == manifest,
+        "a CRLF RFC source should yield the frozen fixture bytes"
+    );
+    Ok(())
 }
 
 #[test]

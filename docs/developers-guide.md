@@ -9623,7 +9623,9 @@ tries, because an attempt whose error is discarded (`2>/dev/null`, `|| true`)
 leaves success behind. Two mechanisms supply that half.
 
 The runtime one runs each query under `strace` and reads the log back through
-`tests/prover_tools_kani_check_tests/trace.rs`. A write-intent open, a
+the shared `test_support::syscall_trace` reader
+(`test_support/src/syscall_trace/mod.rs`), which both this Kani isolation test
+and `test_support::shallow_end::trace_run` use. A write-intent open, a
 path-mutating call, or a socket address aimed at another host is reported
 whether the kernel refused it or not. Flags and address families are read only
 outside the quoted runs, because `strace` quotes every path it reports: a path
@@ -10940,6 +10942,35 @@ permitted. The permitted-path and permitted-process sets live in the test
 crates. Use `test_support::shallow_end` only for a test that must observe a
 real run's processes, files, or network; an ordinary CLI test keeps using
 `test_support::netsuke`.
+
+### `test_support::syscall_trace`
+
+`test_support::syscall_trace` (`test_support/src/syscall_trace/mod.rs`) reads a
+captured `strace -f` log into structured evidence about a traced run. It never
+runs `strace` itself; callers own the trace file, its deadline, and cleanup.
+Shared by the Kani isolation test and the shallow-end trace tier, it exposes:
+
+- `execve` (`test_support/src/syscall_trace/execve/mod.rs`) — started programs
+  and their argument vectors, failed exec attempts, and the parent/child
+  process tree;
+- `path_io` (`test_support/src/syscall_trace/path_io/mod.rs`) — structured
+  path attempts with resolved paths and read/write intent, resolving relative
+  paths against process working directories and reporting unresolved paths for
+  the caller to fail closed on;
+- `network` (`test_support/src/syscall_trace/network/mod.rs`) — remote network
+  attempts with their address family and address text, treating Unix-domain
+  sockets as local;
+- `strings` (`test_support/src/syscall_trace/strings/mod.rs`) — decodes the
+  C-quoted strings that `strace` writes, extracts `argv` arrays, and locates a
+  syscall's result separator;
+- top-level `attempts`, which reports path- or network-mutating attempts, and
+  the Linux-only `TRACE_SYSCALLS` filter constant naming the `%file,%network`
+  syscall classes.
+
+The crate-private `calls` module
+(`test_support/src/syscall_trace/calls/mod.rs`) reconstructs whole syscalls from
+`<unfinished ...>` and `resumed>` lines so the public readers share one
+pairing implementation.
 
 ### nextest configuration
 
@@ -13083,10 +13114,14 @@ drift apart while both stay green.
 
 ### `test_support::fs`
 
-`test_support::fs` (`test_support/src/fs.rs`) is the crate's single
+`test_support::fs` (`test_support/src/fs/mod.rs`) is the crate's single
 ambient-filesystem boundary. Fixture code routes filesystem access through it
 rather than reaching for `std::fs` directly; Whitaker enforces this (see
 [Quality gates](#quality-gates)) for every other module in the crate.
+`test_support/src/fs/mod.rs` owns the shared wrappers; the platform helpers in
+`test_support/src/fs/links.rs` and the tree-reading helpers in
+`test_support/src/fs/walk/mod.rs` are re-exported or exposed as submodules from
+it.
 
 Most wrappers forward to their `std::fs` namesake unchanged. These are worth
 calling out because their behaviour, platform support, or reason for existing
@@ -13106,9 +13141,16 @@ is not obvious from the name:
   `Ok(false)` when the host has no `cmd.exe`, so a fixture can report a skip
   rather than a failure. A junction needs no privilege, so that absence is the
   only skip: a quoted path, a spawn failure, and a non-zero `mklink` exit are
-  all errors. The three helpers live in `test_support/src/fs_links.rs` and are
+  all errors. The three helpers live in `test_support/src/fs/links.rs` and are
   re-exported here, so fixtures keep a single ambient boundary and the platform
-  split stays out of `fs.rs`.
+  split stays out of `fs/mod.rs`.
+- `walk` (`test_support/src/fs/walk/mod.rs`) supplies the tree-reading
+  primitives the general helpers cannot give: `read_dir` returns sorted
+  directory entries without following links, `symlink_metadata_kind` reports an
+  entry's kind from the entry itself (a symlink stays a symlink even when its
+  target exists), and `read_link` returns a link's target. Callers decide the
+  walk order and depth; the module never recurses by itself, so a snapshot can
+  omit a directory it is not allowed to enter.
 - `PathState` and `inspect_path(path) -> io::Result<PathState>` provide a
   fallible target-state probe. `PathState::Absent` means metadata returned
   `NotFound`, `PathState::Directory` means the target is a directory, and
