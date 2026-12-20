@@ -214,5 +214,3 @@ impl PlaceholderTraversal for SubstitutionTraversal<'_, '_, '_> {
         SubstitutionTraversal::finish(self)
     }
 }
-// weave: run 'weave explain src/ir/cmd_interpolate/substitution/mod.rs' for per-hunk detail, 'weave check' to verify your resolution
-// weave: run 'weave explain src/ir/cmd_interpolate/substitution/mod.rs' for per-hunk detail, 'weave check' to verify your resolution

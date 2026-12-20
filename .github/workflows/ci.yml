@@ -203,8 +203,7 @@ jobs:
           # action must not create a second owner for the same paths.
           cache-provider: external
       - name: Lint
-        # `make lint` is these two targets plus `lint-python` and
-        # `github-actions-lint`, which the `non-rust-gates` job runs.
+        # The non-rust-gates job runs the remaining make lint targets.
         run: make lint-clippy lint-whitaker
       - name: Typecheck
         run: make typecheck
@@ -378,7 +377,7 @@ jobs:
         # The other half of `make lint`; `build-test` runs `lint-clippy` and
         # `lint-whitaker`. The trusted `/usr/bin/make`, so no directory on the
         # PATH can supply `make` in its place.
-        run: /usr/bin/make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint-python github-actions-lint
+        run: /usr/bin/make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" lint-python github-actions-lint check-weave-hints
       - name: Spelling
         run: make spelling
       - name: Validate Mermaid diagrams

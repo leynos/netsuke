@@ -13,6 +13,7 @@ Run via ``make test-workflow-contracts``.
 # This test's contract is the controlled Make invocation, not a linter's
 # implementation.
 import collections.abc as cabc
+import shutil
 
 # ruff: ignore[suspicious-subprocess-import] - the boundary is under test.
 import subprocess
@@ -330,3 +331,42 @@ def test_default_tool_variables_avoid_parse_time_lookups() -> None:
             f"the {variable} default must be the bare command name `{command}` "
             "so the recipe shell resolves it against the curated PATH"
         )
+
+
+@pytest.mark.parametrize(
+    ("installed", "hint", "expected"),
+    [(False, True, "skip"), (True, False, "clean"), (True, True, "reject")],
+)
+def test_weave_hint_gate(
+    tmp_path: Path, *, installed: bool, hint: bool, expected: str
+) -> None:
+    """Check the tracked-file gate independently of the host's Weave installation."""
+    git = shutil.which("git", path=MINIMAL_PATH)
+    assert git, "the fixture requires Git"
+    (tmp_path / "git").symlink_to(git)
+    if installed:
+        (tmp_path / "weave").symlink_to(git)
+    marker = "weave: run " + "'weave explain example.rs'"
+    (tmp_path / "example.rs").write_text(marker if hint else "clean", encoding="utf-8")
+    (tmp_path / "untracked").write_text(marker, encoding="utf-8")
+    for args in (["init", "-q"], ["add", "example.rs"]):
+        # ruff: ignore[subprocess-without-shell-equals-true] - fixed Git fixture commands.
+        subprocess.run([git, *args], cwd=tmp_path, check=True, timeout=10)
+
+    result = _run_make(
+        tmp_path,
+        "-C",
+        str(tmp_path),
+        "-f",
+        str(MAKEFILE_PATH),
+        f"PATH={tmp_path}",
+        "check-weave-hints",
+    )
+    output = result.stdout + result.stderr
+    assert (result.returncode != 0) == (expected == "reject"), output
+    assert ("Skipping the Weave hint check: weave is not installed" in output) == (
+        expected == "skip"
+    ), output
+    if expected == "reject":
+        assert "example.rs:1:" in output, output
+        assert "Remove" in output, output

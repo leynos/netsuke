@@ -388,4 +388,3 @@ mod tests {
         }
     }
 }
-// weave: run 'weave explain src/cli/release_help/mod.rs' for per-hunk detail, 'weave check' to verify your resolution

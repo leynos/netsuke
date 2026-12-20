@@ -391,4 +391,3 @@ define_keys! {
     CONFIG_DISCOVERY_PRESENT_WITHOUT_LAYER => "config.discovery.present_without_layer",
     CONFIG_DISCOVERY_INSPECTION_FAILED => "config.discovery.inspection_failed",
 }
-// weave: run 'weave explain src/localization/keys.rs' for per-hunk detail, 'weave check' to verify your resolution

@@ -335,4 +335,3 @@ fn every_patched_tree_compiles_under_denied_warnings() -> Result<()> {
     );
     Ok(())
 }
-// weave: run 'weave explain tests/kani_mutation_evidence_tests/compile_guard.rs' for per-hunk detail, 'weave check' to verify your resolution

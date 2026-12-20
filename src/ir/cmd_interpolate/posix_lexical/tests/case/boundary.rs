@@ -391,4 +391,3 @@ fn case_spelled_inside_a_comment_fails_closed() {
         "a whole-word 'case' inside a comment must still fail closed",
     );
 }
-// weave: run 'weave explain src/ir/cmd_interpolate/posix_lexical/tests/case/boundary.rs' for per-hunk detail, 'weave check' to verify your resolution
