@@ -1,6 +1,6 @@
 //! Regression tests for tracked Cargo manifest discovery.
 
-use super::{TrackedManifests, tracked_cargo_manifest_dirs};
+use super::cargo_workspace::{TrackedManifests, tracked_cargo_manifest_dirs};
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
