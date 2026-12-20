@@ -37,12 +37,14 @@ impl<'a> CappedWriter<'a> {
 impl io::Write for CappedWriter<'_> {
     /// Accept a whole `MiniJinja` write only when it fits all byte ceilings.
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let next_len = self.output.len().saturating_add(bytes.len());
-        if next_len > self.budget.limits.rendered_value_bytes {
+        // The accepted buffer length is the local ledger. A candidate does
+        // not become visible until the shared charge has also succeeded.
+        let limit = self.budget.limits.rendered_value_bytes as u64;
+        if crate::stdlib::charge_bytes(self.output.len() as u64, bytes.len(), limit).is_err() {
             self.exhaustion.set(Some(ManifestBudget::exhaustion(
                 ManifestBudgetKind::ValueBytes,
                 ManifestBudgetStage::Render,
-                self.budget.limits.rendered_value_bytes as u64,
+                limit,
             )));
             return Err(io::Error::other("manifest rendered value budget exhausted"));
         }
@@ -57,5 +59,48 @@ impl io::Write for CappedWriter<'_> {
     /// Flush the in-memory buffer without side effects.
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Exercise compound admission through the writer interface.
+    use super::*;
+    use crate::manifest::ManifestBudgetLimits;
+    use rstest::rstest;
+    use std::io::Write;
+
+    #[rstest]
+    #[case::value(3, 4, ManifestBudgetKind::ValueBytes)]
+    #[case::aggregate(4, 3, ManifestBudgetKind::RenderedBytes)]
+    fn refusal_preserves_both_allowances(
+        #[case] value: usize,
+        #[case] aggregate: usize,
+        #[case] kind: ManifestBudgetKind,
+    ) {
+        let budget = ManifestBudget::new(ManifestBudgetLimits {
+            rendered_value_bytes: value,
+            rendered_manifest_bytes: aggregate,
+            ..ManifestBudgetLimits::default()
+        })
+        .expect("positive limits must validate");
+        let mut writer = budget.capped_writer();
+        writer.write_all(b"ab").expect("prefix fits both budgets");
+        writer
+            .write_all(b"cd")
+            .expect_err("one limit must reject the chunk");
+        assert_eq!(
+            writer.exhaustion().map(|error| error.kind),
+            Some(kind),
+            "report the rejecting ledger"
+        );
+        writer
+            .write_all(b"e")
+            .expect("refusal must preserve the final byte");
+        assert_eq!(
+            writer.into_string().expect("ASCII is valid UTF-8"),
+            "abe",
+            "no refused bytes may be appended"
+        );
     }
 }
