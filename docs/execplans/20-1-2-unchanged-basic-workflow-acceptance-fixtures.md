@@ -709,7 +709,19 @@ Escalation triggers:
     test` (463 s; 8,686 nextest passed, 16 skipped; doctests passed), `make
     test-documentation-contracts` (70 s; 70 passed, 60 skipped), and `make
     test-workflow-contracts` (58 s; 2,832 workflow-contract pytest passed, 30
-    skipped, plus 70 script tests and cv005).
+    skipped, plus 70 script tests and cv005). After the CodeRabbit and Codex
+    review repairs, full repository gates passed again on 2026-12-20 on the
+    repair tree committed as `1f200601c`: `make check-fmt` (5 s), `make lint`
+    (1,016 s), `make doc-coverage` (1,016 s; aggregate 98.58%, 8,657/8,782
+    against the 80% threshold; 65 Python tests passed), `make markdownlint`
+    (46 s; 0 issues in 278 files), `make nixie` (4 s),
+    `NETSUKE_REQUIRE_NINJA=1 NETSUKE_REQUIRE_STRACE=1 make test` (897 s;
+    8,736 nextest passed, 16 skipped; doctests passed), `make
+    test-documentation-contracts` (46 s; 72 passed, 60 skipped), and `make
+    test-workflow-contracts` (40 s; 2,832 workflow-contract pytest passed, 30
+    skipped, plus 70 script tests and cv005). The only post-gate ExecPlan
+    correction is the code count (10,864); docs gates on the final head are
+    recorded in the revision note.
 
 ## Surprises & discoveries
 
@@ -1990,3 +2002,38 @@ and no dependency is added.
   documentation contracts 70 s with 70 passed and 60 skipped, workflow
   contracts 58 s with 2,832 pytest passed and 30 skipped plus 70 script tests
   and cv005).
+- 2026-12-20: Review repair round. CodeRabbit formal review 6428734255 (26
+  minor and 1 trivial inline finding) and Codex review 6428704779 (3 P2
+  findings) were all addressed. The trace reader gained byte-level C and octal
+  escape decoding (including descriptor annotations), a quote-aware
+  `argv_array` opener, issue-order sorting for resumed spawns, a `resolver`
+  module that updates directories only after successful changes, fails closed
+  on parent traversal without kernel evidence, trusts `-y` result annotations,
+  reports both rename endpoints against their own descriptors, and classifies
+  the metadata syscalls. The trace closure exempts only `/proc` and exact
+  character-device paths and ignores a failing dot-only `/proc` rename probe
+  without excusing named escapes. The recording shim moved to `shim.sh`, clears
+  prior records on install, and preserves target word boundaries; utility
+  lookup returns absolute paths; the tripwire HTTP server persists until
+  explicit shutdown. Filesystem walks and tree snapshots reject non-UTF-8 names
+  and targets; acceptance comparisons preserve multiplicity and compare added
+  contents and modified paths; corpus YAML fences clear on close and the
+  console opt-in is checked at its exact position; non-contagion checks changed
+  dyndep sidecars, preserves annotated YAML values, rejects an empty registry
+  status, and keeps platform-independent contracts enabled on Windows. Docs and
+  the ExecPlan statements about probe coverage and `always` were corrected.
+  Focused suites passed: `test_support` library unit tests 357/357,
+  `shallow_end_corpus_tests` 13/13, `shallow_end_non_contagion_tests` 23/23, and
+  `shallow_end_acceptance_tests` 58/58 with Ninja and strace required. Full
+  local commit gates passed on the repair tree committed as `1f200601c`:
+  check-fmt 5 s, lint 1,016 s, doc-coverage 1,016 s at 98.58% (8,657/8,782; 65
+  Python tests passed), markdownlint 46 s with 0 issues in 278 files, nixie 4
+  s, test 897 s with 8,736 nextest passed and 16 skipped plus doctests,
+  documentation contracts 46 s with 72 passed and 60 skipped, and workflow
+  contracts 40 s with 2,832 pytest passed and 30 skipped plus 70 script tests
+  and cv005. The only post-gate ExecPlan change is the corrected code count
+  (10,864); docs gates on the final head passed: `make check-fmt`,
+  `make markdownlint` (0 issues in 278 files), `make spelling`, and
+  `make nixie`. Updated counts: code 10,864 net lines, configuration 38,
+  documentation 364, 98 non-ExecPlan non-snapshot files (code 87, configuration
+  3, documentation 8), two snapshots, and `src/` unchanged.
