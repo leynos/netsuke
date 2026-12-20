@@ -5,6 +5,7 @@ mod boundary;
 mod collection;
 
 mod foreach_bytes;
+mod macro_registration;
 
 mod property;
 

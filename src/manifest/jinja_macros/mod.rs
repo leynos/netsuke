@@ -229,7 +229,7 @@ pub(super) fn compile_macro_template(
             localization::message(keys::MANIFEST_MACRO_COMPILE_FAILED)
                 .with_arg("name", request.macro_name)
         })?;
-    validate_macro(env, &template_name, request.macro_name)?;
+    validate_macro(env, &template_name, request.macro_name, budget)?;
     Ok(())
 }
 

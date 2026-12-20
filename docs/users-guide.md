@@ -2352,8 +2352,10 @@ evaluation, 100,000,000 per manifest, 1 MiB per rendered value, 16 MiB
 aggregate rendered output, 4 MiB template source, 10,000 values per `foreach`,
 50,000 expanded entries, and 256 MiB of modelled expansion bytes. Each
 evaluation reserves at most the per-evaluation fuel limit. Successful
-expressions, macro calls, and renders refund unused fuel to the aggregate
-manifest allowance; exhausted evaluations do not.
+expressions, macro registrations, macro calls, and renders refund unused fuel
+to the aggregate manifest allowance. Registration initializes each macro
+template even when the manifest never calls it. Exhausted evaluations receive
+no refund.
 
 The expansion-byte allowance bounds the entry data that `foreach` retains.
 Every admitted item is charged a conservative structural estimate of its cloned

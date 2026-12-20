@@ -1,0 +1,213 @@
+//! Snapshots for localized macro-invocation failures.
+
+use super::{ManifestBudget, make_macro_fn, validate_macro};
+use crate::manifest::ManifestBudgetLimits;
+use minijinja::{Environment, ErrorKind, UndefinedBehavior};
+use rstest::rstest;
+use test_support::{EnLocalizer, en_localizer, fluent::normalize_fluent_isolates};
+
+#[rstest]
+fn missing_template_diagnostic_snapshot(en_localizer: EnLocalizer) {
+    let _en = en_localizer;
+    let env = Environment::new();
+    let error = validate_macro(
+        &env,
+        "missing-template",
+        "missing_macro",
+        &ManifestBudget::default(),
+    )
+    .expect_err("missing template should fail validation");
+
+    insta::assert_snapshot!(error.to_string(), @"template not found: Failed to load macro template.");
+}
+
+#[rstest]
+fn initialization_diagnostic_snapshot(en_localizer: EnLocalizer) {
+    let _en = en_localizer;
+    let mut env = Environment::new();
+    env.set_undefined_behavior(UndefinedBehavior::Strict);
+    env.add_template("invalid-template", "{{ missing }}")
+        .expect("invalid fixture template should compile");
+    let error = validate_macro(
+        &env,
+        "invalid-template",
+        "missing_macro",
+        &ManifestBudget::default(),
+    )
+    .expect_err("template initialization should fail validation");
+
+    insta::assert_snapshot!(error.to_string(), @"undefined value: Failed to initialize macro environment.");
+}
+
+#[rstest]
+fn missing_macro_diagnostic_snapshot(en_localizer: EnLocalizer) {
+    let _en = en_localizer;
+    let mut env = Environment::new();
+    env.add_template(
+        "macro-template",
+        "{% macro present() %}present{% endmacro %}",
+    )
+    .expect("macro fixture template should compile");
+    let error = validate_macro(
+        &env,
+        "macro-template",
+        "missing_macro",
+        &ManifestBudget::default(),
+    )
+    .expect_err("missing macro should fail validation");
+
+    insta::assert_snapshot!(
+        normalize_fluent_isolates(&error.to_string()),
+        @"invalid operation: Macro missing_macro is missing."
+    );
+}
+
+/// Render a greet macro expression using the test-only fallback setup.
+fn render_compiled_greet_expression(template: &str, source: &str) -> String {
+    let mut env = Environment::new();
+    if let Err(error) = env.add_template("macro-template", template) {
+        panic!("macro fixture template should compile: {error}");
+    }
+    env.add_function(
+        "greet",
+        make_macro_fn(
+            "macro-template".to_owned(),
+            "greet".to_owned(),
+            ManifestBudget::default(),
+        ),
+    );
+
+    let expression = match env.compile_expression(source) {
+        Ok(expression) => expression,
+        Err(error) => panic!("macro expression should compile: {error}"),
+    };
+    match expression.eval(()) {
+        Ok(rendered) => rendered.to_string(),
+        Err(error) => panic!("compiled expression should invoke the macro fallback: {error}"),
+    }
+}
+
+#[test]
+fn compiled_expression_invokes_macro_fallback() {
+    let rendered = render_compiled_greet_expression(
+        "{% macro greet(name) %}Hello {{ name }}{% endmacro %}",
+        "greet('Ada')",
+    );
+
+    assert_eq!(rendered, "Hello Ada");
+}
+
+/// Keyword arguments must survive [`collect_kwargs`] and override the
+/// macro's default. Caller blocks are deliberately not covered here:
+/// compiled expressions support neither imports nor caller-block context,
+/// so that path is exercised through `render_template` in
+/// `crate::manifest::tests::macros::register_macro_handles_arguments`.
+#[test]
+fn compiled_expression_passes_keyword_arguments_over_defaults() {
+    let rendered = render_compiled_greet_expression(
+        "{% macro greet(name='World') %}Hello {{ name }}{% endmacro %}",
+        "greet(name='Ada')",
+    );
+
+    assert_eq!(
+        rendered, "Hello Ada",
+        "keyword argument should override the default"
+    );
+}
+
+#[rstest]
+fn compiled_expression_reports_missing_fallback_template(en_localizer: EnLocalizer) {
+    let _en = en_localizer;
+    let mut env = Environment::new();
+    env.add_function(
+        "missing_macro",
+        make_macro_fn(
+            "missing-template".to_owned(),
+            "missing_macro".to_owned(),
+            ManifestBudget::default(),
+        ),
+    );
+
+    let expression = env
+        .compile_expression("missing_macro()")
+        .expect("macro expression should compile");
+    let error = expression
+        .eval(())
+        .expect_err("fallback invocation should reject a missing template");
+
+    assert_eq!(error.kind(), ErrorKind::TemplateNotFound);
+    assert_eq!(
+        normalize_fluent_isolates(&error.to_string()),
+        "template not found: Failed to load macro template. (in <expression>:1)"
+    );
+}
+
+#[rstest]
+fn compiled_expression_maps_macro_initialization_fuel_exhaustion(en_localizer: EnLocalizer) {
+    let _en = en_localizer;
+    let mut env = Environment::new();
+    env.add_template(
+        "macro-template",
+        "{% for _ in range(2) %}{% endfor %}{% macro greet() %}hi{% endmacro %}",
+    )
+    .expect("macro fixture template should compile");
+    let budget = ManifestBudget::new(ManifestBudgetLimits {
+        evaluation_fuel: 1,
+        manifest_fuel: 1,
+        ..ManifestBudgetLimits::default()
+    })
+    .expect("positive test limits should construct a budget");
+    env.add_function(
+        "greet",
+        make_macro_fn("macro-template".to_owned(), "greet".to_owned(), budget),
+    );
+
+    let expression = env
+        .compile_expression("greet()")
+        .expect("macro expression should compile");
+    let error = expression
+        .eval(())
+        .expect_err("macro initialization should exhaust the manifest fuel budget");
+
+    assert_eq!(error.kind(), ErrorKind::OutOfFuel);
+    assert!(error.to_string().contains("resource budget exhausted"));
+}
+
+proptest::proptest! {
+    /// Generated argument values must reach the macro output unchanged:
+    /// the positional argument binds the first parameter and the keyword
+    /// argument overrides the second parameter's default. Values are
+    /// identifier-like ASCII so the Jinja source built from them cannot
+    /// contain quoting or escape sequences.
+    #[test]
+    fn compiled_expression_forwards_generated_arguments(
+        positional in "[a-z][a-z0-9_]{0,11}",
+        keyword in "[a-z][a-z0-9_]{0,11}",
+    ) {
+        let mut env = Environment::new();
+        env.add_template(
+            "macro-template",
+            "{% macro pair(first='left', second='right') %}{{ first }}:{{ second }}{% endmacro %}",
+        )
+        .expect("macro fixture template should compile");
+        env.add_function(
+            "pair",
+            make_macro_fn(
+                "macro-template".to_owned(),
+                "pair".to_owned(),
+                ManifestBudget::default(),
+            ),
+        );
+
+        let source = format!("pair('{positional}', second='{keyword}')");
+        let expression = env
+            .compile_expression(&source)
+            .expect("macro expression should compile");
+        let rendered = expression
+            .eval(())
+            .expect("compiled expression should forward generated arguments")
+            .to_string();
+
+        proptest::prop_assert_eq!(rendered, format!("{positional}:{keyword}"));
+    }
+}

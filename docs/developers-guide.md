@@ -13615,10 +13615,14 @@ boundary; tests pass an `Arc`-backed reader directly. The port is only for
 manifest template lookup and must not become a general configuration service.
 
 Manifest macro registration stores import declarations in the Jinja
-environment. Each invocation captures the macro from the active template state
-and immediately evaluates it; callers must use the shared manifest rendering
-helper so caller blocks retain their template context. This adapter belongs to
-manifest rendering and must not be reused as a general MiniJinja cache.
+environment. Registration and invocation both use `macro_environment` to
+reserve a macro evaluation before capturing template state. Only successful
+evaluations refund unused fuel. Keep this adapter local to macro evaluation so
+it cannot charge expressions or ordinary renders to the macro stage. Each
+invocation captures the macro from the active template state and immediately
+evaluates it; callers must use the shared manifest rendering helper so caller
+blocks retain their template context. This adapter belongs to manifest
+rendering and must not be reused as a general MiniJinja cache.
 
 The stdlib's `HomeDirectory` value keeps `expanduser` deterministic: the
 `Ambient` variant reads the process-backed home at the composition boundary,
