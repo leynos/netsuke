@@ -682,13 +682,22 @@ Escalation triggers:
   - ADR-0093 written and indexed; ADR-0076 amended; design document, developers'
     guide, repository layout, and quickstart markers updated. Roadmap tick
     applied after the focused gates. M0's stale Step 3 observation was filed as
-    issue #1320 for roadmap 20.2.2. Full repository gates passed on 2026-12-19:
-    `make check-fmt`, `make lint`, `make doc-coverage` (aggregate 98.36% against
-    the 80% threshold), `make markdownlint`, `make nixie`,
-    `NETSUKE_REQUIRE_NINJA=1 NETSUKE_REQUIRE_STRACE=1 make test` (6,204
+    issue #1320 for roadmap 20.2.2. Full repository gates passed on 2026-12-19
+    on `a12579da2`: `make check-fmt`, `make lint`, `make doc-coverage`
+    (aggregate 98.36% against the 80% threshold), `make markdownlint`, `make
+    nixie`, `NETSUKE_REQUIRE_NINJA=1 NETSUKE_REQUIRE_STRACE=1 make test` (6,204
     nextest tests passed, 9 skipped; doctests passed), `make
-    test-documentation-contracts` (25 passed), and `make test-workflow-contracts`
-    (2,335 passed, 3 skipped; 30 script tests passed).
+    test-documentation-contracts` (25 passed), and `make
+    test-workflow-contracts` (2,335 passed, 3 skipped; 30 script tests passed).
+    After the rebase and hosted-CI and review repairs, full repository gates
+    passed again on 2026-12-20 on `6ca64a975`: `make check-fmt` (12 s), `make
+    lint` (3,440 s), `make doc-coverage` (aggregate 98.57%, 8,632/8,757 against
+    the 80% threshold; 65 Python tests passed), `make markdownlint` (84 s; 0
+    issues in 278 files), `make nixie` (4 s),
+    `NETSUKE_REQUIRE_NINJA=1 NETSUKE_REQUIRE_STRACE=1 make test` (8,685
+    nextest passed, 16 skipped; 5 doctests across 49 harnesses), `make
+    test-documentation-contracts` (69 passed, 60 skipped), and `make
+    test-workflow-contracts` (70 pytest plus cv005).
 
 ## Surprises & discoveries
 
