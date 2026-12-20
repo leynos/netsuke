@@ -38,7 +38,7 @@ use crate::localization::{self, keys};
 use crate::stdlib::io_helpers::io_action_error;
 use crate::stdlib::resource_bounds::charge_bytes;
 use camino::Utf8Path;
-use cap_std::fs_utf8::Dir;
+use cap_std::fs_utf8::{Dir, File};
 use minijinja::{
     Environment, Error, ErrorKind,
     value::{Kwargs, Value},
@@ -205,19 +205,35 @@ fn fetch_remote_with_cache(
 ) -> Result<Vec<u8>, Error> {
     let body = dispatch_request(url, context.policy(), impure)?;
     let limit = context.max_response_bytes();
-    let mut file = cache.open_writer()?;
-    match read_response(url, body, limit, Some(&mut file)) {
-        Ok(bytes) => {
-            file.sync_all()
-                .map_err(|err| io_error(keys::STDLIB_FETCH_ACTION_SYNC_CACHE, cache.path(), err))?;
-            Ok(bytes)
-        }
-        Err(err) => {
-            drop(file);
-            discard_partial_cache(cache);
-            Err(err)
-        }
-    }
+    cache_response(
+        cache,
+        |file| read_response(url, body, limit, Some(file)),
+        File::sync_all,
+        discard_partial_cache,
+    )
+}
+
+/// Commit a cache entry only after the response and synchronization succeed.
+///
+/// # Errors
+///
+/// Preserve the first open, transfer or synchronization error.
+fn cache_response(
+    cache: &CacheEntry<'_>,
+    transfer: impl FnOnce(&mut File) -> Result<Vec<u8>, Error>,
+    sync: impl FnOnce(&File) -> io::Result<()>,
+    discard: impl FnOnce(&CacheEntry<'_>),
+) -> Result<Vec<u8>, Error> {
+    let mut writer = scopeguard::guard(cache.open_writer()?, |file| {
+        // Close first so platforms that forbid deleting open files can remove it.
+        drop(file);
+        discard(cache);
+    });
+    let bytes = transfer(&mut writer)?;
+    sync(&writer)
+        .map_err(|err| io_error(keys::STDLIB_FETCH_ACTION_SYNC_CACHE, cache.path(), err))?;
+    drop(scopeguard::ScopeGuard::into_inner(writer));
+    Ok(bytes)
 }
 
 /// Read a response body up to the size limit, mirroring bytes to an optional cache sink.

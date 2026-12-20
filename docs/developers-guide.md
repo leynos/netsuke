@@ -15671,8 +15671,12 @@ through the crate-private `charge_bytes` helper before it appends that chunk to
 the body or writes it to the cache sink, so the refused chunk itself is never
 appended or written. Earlier chunks may already be in the body buffer and in
 the cache file; a refusal returns an error instead of the partial body, and the
-caller discards the partial cache entry. That cleanup is best-effort: a removal
-failure other than `NotFound` is logged and does not replace the limit error.
+fetch adapter discards the partial cache entry. Its private `cache_response`
+operation owns a `scopeguard` from opening the writer until transfer and
+synchronization both succeed. The guard closes the handle before attempting
+capability-relative removal on error or panic unwinding. A removal failure
+other than `NotFound` is logged and preserves the primary error. Process abort
+does not run destructors. This guard provides no concurrent-reader isolation.
 The cache path itself lives in
 [`src/stdlib/network/cache.rs`](../src/stdlib/network/cache.rs):
 `inspect_cached_metadata` checks the size of the opened entry, and
