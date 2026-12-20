@@ -148,44 +148,27 @@ fn ensure_published(workspace: &Utf8Path) -> Result<()> {
     Ok(())
 }
 
-/// `build` must start Ninja in the workspace the refusal judged.
-#[test]
-fn build_runs_ninja_in_the_verified_workspace() -> Result<()> {
+#[rstest::rstest]
+#[case::build("build", &[])]
+#[case::clean("clean", &["tool"])]
+fn ninja_runs_in_the_verified_workspace(
+    #[case] command: &str,
+    #[case] suffix: &[&str],
+) -> Result<()> {
     let fixture = fixture()?;
     let expected = resolved(&fixture.root.join("real"))?;
-    let (output, recorded) = run(&fixture, &["build"])?;
-
+    let (output, recorded) = run(&fixture, &[command])?;
     ensure!(
         output.status.success(),
-        "the build must succeed: {}{}",
+        "{command} must succeed: {}{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );
     ensure_published(&expected)?;
+    let invocation = std::iter::once(expected.as_str()).chain(suffix.iter().copied());
     ensure!(
-        recorded == [expected.as_str()],
-        "Ninja must run in the canonical workspace {expected}, recorded {recorded:?}",
-    );
-    Ok(())
-}
-
-/// `clean` must start Ninja in the workspace the refusal judged.
-#[test]
-fn clean_runs_ninja_in_the_verified_workspace() -> Result<()> {
-    let fixture = fixture()?;
-    let expected = resolved(&fixture.root.join("real"))?;
-    let (output, recorded) = run(&fixture, &["clean"])?;
-
-    ensure!(
-        output.status.success(),
-        "the clean must succeed: {}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
-    );
-    ensure_published(&expected)?;
-    ensure!(
-        recorded == [expected.as_str(), "tool"],
-        "the clean tool must run in the canonical workspace {expected}, recorded {recorded:?}",
+        invocation.eq(recorded.iter().map(String::as_str)),
+        "{command} must run in {expected} with suffix {suffix:?}, recorded {recorded:?}",
     );
     Ok(())
 }
