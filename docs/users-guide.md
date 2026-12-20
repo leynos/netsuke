@@ -1531,7 +1531,8 @@ semantics, resolve relative `Location` values against the current URL, and stop
 after five redirects. Repeated destinations, missing or invalid `Location`
 values, and policy-rejected destinations fail with distinct localized
 diagnostics. Credentials in the URL are removed when a redirect changes origin,
-and redirect diagnostics do not disclose URL userinfo.
+and redirect and response-processing diagnostics omit URL userinfo, query
+parameters, and fragments. URL paths remain visible.
 
 When `cache=true`, the cache entry is identified by the original URL. A cache
 miss applies the same policy checks to every redirect before storing the body;

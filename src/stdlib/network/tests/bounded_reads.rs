@@ -215,11 +215,13 @@ fn read_failure_after_an_accepted_prefix_stays_a_read_error() -> Result<()> {
     let (reader, _reads) =
         ScriptedReader::new([Script::Bytes(b"abc".to_vec()), Script::Failed("boom")]);
     let mut sink = RecordingSink::default();
-    let url = fixture_url()?;
+    let url = Url::parse(
+        "http://private-user:private-key@example.com/body?private-query#private-fragment",
+    )?;
     let err = read_response(&url, reader, 16, Some(&mut sink))
         .expect_err("a failure after an accepted prefix must propagate");
     let expected = localization::message(keys::STDLIB_FETCH_RESPONSE_READ_FAILED)
-        .with_arg("url", url.as_str())
+        .with_arg("url", "http://example.com/body")
         .with_arg("details", "boom")
         .to_string();
     ensure!(
@@ -241,11 +243,13 @@ fn cache_write_failure_is_distinct_from_a_read_failure() -> Result<()> {
         bytes: Vec::new(),
         fail: true,
     };
-    let url = fixture_url()?;
+    let url = Url::parse(
+        "http://private-user:private-key@example.com/body?private-query#private-fragment",
+    )?;
     let err = read_response(&url, reader, 16, Some(&mut sink))
         .expect_err("a refused cache write must propagate");
     let expected = localization::message(keys::STDLIB_FETCH_CACHE_WRITE_FAILED)
-        .with_arg("url", url.as_str())
+        .with_arg("url", "http://example.com/body")
         .with_arg("details", "sink refused the write")
         .to_string();
     ensure!(

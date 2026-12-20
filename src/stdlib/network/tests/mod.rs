@@ -145,7 +145,8 @@ fn fetch_rejects_responses_over_the_limit(cache_workspace: Result<CacheWorkspace
     let context = make_context_with(root, policy, limit);
     let kwargs = std::iter::empty::<(String, Value)>().collect::<Kwargs>();
     let impure = Arc::new(AtomicBool::new(false));
-    let Err(err) = fetch(&url, &kwargs, &impure, &context) else {
+    let request = format!("{url}?private-query#private-fragment");
+    let Err(err) = fetch(&request, &kwargs, &impure, &context) else {
         return Err(anyhow!("expected fetch to reject response exceeding limit"));
     };
     let parsed = Url::parse(&url).context("parse URL for response limit error")?;
