@@ -128,38 +128,41 @@ fn replacing_a_file_with_a_link_is_a_modification(root: Result<Root>) -> Result<
     Ok(())
 }
 
+/// A fixture whose name or target is not valid UTF-8.
 #[cfg(unix)]
-#[rstest]
-fn a_non_utf8_symlink_target_is_an_error(root: Result<Root>) -> Result<()> {
-    use std::ffi::OsString;
-    use std::os::unix::ffi::OsStringExt;
-
-    let snapshot_root = root?;
-    let target = OsString::from_vec(vec![b'a', 0xff]);
-    test_fs::symlink(target, snapshot_root.path.join("link"))?;
-
-    let Err(error) = TreeSnapshot::capture(&snapshot_root.path) else {
-        bail!("a non-UTF-8 symlink target should be rejected");
-    };
-    ensure!(
-        format!("{error:#}").contains("not valid UTF-8"),
-        "the error should explain the UTF-8 requirement, got {error:#}"
-    );
-    Ok(())
+#[derive(Debug, Clone, Copy)]
+enum NonUtf8Fixture {
+    /// A symbolic link whose target bytes are not UTF-8.
+    SymlinkTarget,
+    /// A directory entry whose name bytes are not UTF-8.
+    EntryName,
 }
 
 #[cfg(unix)]
 #[rstest]
-fn a_non_utf8_entry_name_is_an_error(root: Result<Root>) -> Result<()> {
+#[case::symlink_target(NonUtf8Fixture::SymlinkTarget)]
+#[case::entry_name(NonUtf8Fixture::EntryName)]
+fn non_utf8_fixtures_are_rejected(
+    root: Result<Root>,
+    #[case] fixture: NonUtf8Fixture,
+) -> Result<()> {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt;
 
     let snapshot_root = root?;
-    let name = OsString::from_vec(vec![b'a', 0xfe]);
-    test_fs::write(snapshot_root.path.as_std_path().join(name), "contents")?;
+    match fixture {
+        NonUtf8Fixture::SymlinkTarget => {
+            let target = OsString::from_vec(vec![b'a', 0xff]);
+            test_fs::symlink(target, snapshot_root.path.join("link"))?;
+        }
+        NonUtf8Fixture::EntryName => {
+            let name = OsString::from_vec(vec![b'a', 0xfe]);
+            test_fs::write(snapshot_root.path.as_std_path().join(name), "contents")?;
+        }
+    }
 
     let Err(error) = TreeSnapshot::capture(&snapshot_root.path) else {
-        bail!("a non-UTF-8 entry name should be rejected");
+        bail!("a non-UTF-8 {fixture:?} fixture should be rejected");
     };
     ensure!(
         format!("{error:#}").contains("not valid UTF-8"),
