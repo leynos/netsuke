@@ -1756,12 +1756,13 @@ controls remain visible escaped text. The helper must not read command text or
 target/action discovery descriptions.
 
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
-bounding. Its allowed callers are help output, inline Ninja progress labels and
-the manifest workspace adapter's tracing events; other callers need an explicit
-ownership decision. Callers sanitize before localization, apply the progress
-bound where required, and let the output backend perform format-specific
-escaping afterwards. The scalar bound is a per-value contract with a different
-unit from the emitted-byte previews; see
+bounding. Its allowed callers are help output, runner failure diagnostics,
+inline Ninja progress labels, typed manifest errors and the manifest workspace
+adapter's tracing events; other callers need an explicit ownership decision.
+Callers sanitize before localization, apply the progress bound where required,
+and let the output backend perform format-specific escaping afterwards. The
+scalar bound is a per-value contract with a different unit from the
+emitted-byte previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
@@ -15916,6 +15917,7 @@ consumer.
 | Consumer                                               | Ceiling | Unit and accounting                                                                         |
 | ------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------- |
 | Configured-shell value, field name, and declaring path | 64      | Emitted UTF-8 bytes after `char::escape_debug`, including framing quotes and the `…` marker |
+| Expanded manifest field path                           | 128     | Unicode scalar values after `terminal_safe`, including the `…` marker                       |
 | Inline recipe progress name                            | 80      | Emitted Unicode scalar values after `terminal_safe`, including the `…` marker               |
 | Command-list target name                               | 64      | Emitted UTF-8 bytes after string-debug escaping, including quotes and the `…` marker        |
 

@@ -1126,8 +1126,12 @@ Because `serde_saphyr` intentionally omits a bespoke `Value` tree, Netsuke
 deserializes manifests into `serde_json::Value` for its intermediate
 transformations. The JSON value retains YAML anchors, scalars, and sequences in
 data structures that are easy to traverse and mutate. Once templating and
-`foreach` expansion complete, `serde_json::from_value` hydrates the strongly
-typed manifest AST exactly as before.
+`foreach` expansion complete, `serde_path_to_error` tracks the field path while
+Serde converts the expanded JSON value into the typed manifest AST. Only this
+conversion uses the path adapter. YAML parsing retains its original source
+locations, and MiniJinja traversal still uses `canonical_value::PathRef`. The
+manifest diagnostic adapter retains the JSON error as the cause and formats a
+bounded path only on failure.
 
 Adopting `serde_saphyr` delivers the features Netsuke depends on:
 

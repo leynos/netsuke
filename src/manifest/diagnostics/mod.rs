@@ -242,9 +242,47 @@ pub fn map_data_error(
     err: serde_json::Error,
     name: &ManifestName,
 ) -> Box<dyn Diagnostic + Send + Sync + 'static> {
+    let details = err.to_string();
+    structure_error(err, name, details)
+}
+
+/// Report an expanded field such as `rules[0].name` without inventing a YAML span.
+pub(super) fn map_typed_error(
+    error: serde_path_to_error::Error<serde_json::Error>,
+    name: &ManifestName,
+) -> Box<dyn Diagnostic + Send + Sync + 'static> {
+    use crate::terminal_text::{bound_scalars, terminal_safe};
+    use std::io::Write as _;
+
+    let details = super::registration::localize_recipe_error(error.inner());
+    let context = if error.path().iter().len() == 0 {
+        details
+    } else {
+        // A full buffer contains more than 128 scalars even with four-byte UTF-8.
+        // The preview discards any incomplete trailing scalar.
+        const CAPACITY: usize = 4 * 129;
+        let mut buffer = [0_u8; CAPACITY];
+        let mut output = &mut buffer[..];
+        let bytes = match write!(output, "{}", error.path()) {
+            Ok(()) => CAPACITY - output.len(),
+            Err(_) => buffer.len(),
+        };
+        let path = String::from_utf8_lossy(buffer.split_at(bytes).0);
+        let escaped = terminal_safe(&path);
+        format!("{}: {details}", bound_scalars(&escaped, 128))
+    };
+    structure_error(error.into_inner(), name, context)
+}
+
+/// Pair localized structural details with the original deserializer failure.
+fn structure_error(
+    err: serde_json::Error,
+    name: &ManifestName,
+    details: String,
+) -> Box<dyn Diagnostic + Send + Sync + 'static> {
     let message = localization::message(keys::MANIFEST_STRUCTURE_ERROR)
         .with_arg("name", name.as_ref())
-        .with_arg("details", err.to_string());
+        .with_arg("details", details);
     Box::new(DataDiagnostic {
         source: err,
         message,
@@ -322,5 +360,37 @@ mod tests {
             "unexpected inner diagnostic code {inner_code}"
         );
         Ok(())
+    }
+
+    #[rstest::rstest]
+    #[case("targets: []\ndefaults: [ok, 5]", "defaults[1]")]
+    #[case("targets: []\nrules: [{name: 4, command: echo}]", "rules[0].name")]
+    fn typed_failures_keep_the_path_and_json_cause(#[case] body: &str, #[case] path: &str) {
+        let yaml = format!("netsuke_version: '1.0.0'\n{body}\n");
+        let error = crate::manifest::from_str(&yaml).expect_err("wrong field type should fail");
+        let chain = format!("{error:#}");
+        assert!(chain.contains(path), "expected {path} in {chain}");
+        assert!(
+            error
+                .chain()
+                .any(<dyn std::error::Error>::is::<serde_json::Error>),
+            "missing Serde cause in {chain}"
+        );
+    }
+
+    #[test]
+    fn typed_map_key_is_escaped_and_bounded() {
+        let key = format!("x\n{}end", "🍐".repeat(256));
+        let value = serde_json::json!({ (key): false });
+        let error =
+            serde_path_to_error::deserialize::<_, std::collections::BTreeMap<String, u32>>(value)
+                .expect_err("a Boolean cannot supply the integer value");
+        let message = map_typed_error(error, &ManifestName::new("test")).to_string();
+        let preview = format!("x\\n{}…", "🍐".repeat(124));
+        assert!(
+            message.contains(&preview),
+            "missing bounded key in {message}"
+        );
+        assert!(!message.contains("🍐end"), "key suffix leaked in {message}");
     }
 }
