@@ -89,16 +89,16 @@ class _NativeLogContext:
         groups = self.groups
         if groups is None:
             return False
+        inside = groups[-1] if groups else False
         if body.startswith("##[group]"):
             if len(groups) >= MAX_GROUP_DEPTH:
                 self.groups = None
                 return False
-            groups.append(
-                bool(groups and groups[-1]) or body == "##[group]Runner Image"
-            )
-        if body == "##[endgroup]" and groups:
-            return groups.pop()
-        return bool(groups and groups[-1])
+            inside = inside or body == "##[group]Runner Image"
+            groups.append(inside)
+        elif body == "##[endgroup]" and groups:
+            groups.pop()
+        return inside
 
 
 def _tested_sha_record(
