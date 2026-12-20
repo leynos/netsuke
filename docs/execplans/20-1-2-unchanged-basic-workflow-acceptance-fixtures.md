@@ -727,10 +727,10 @@ Escalation triggers:
   per-node incompatibility, not contagion. ADR-0093 says so; this plan does not
   edit ADR-0080.
 - Observation: the implemented change exceeds two plan tolerances. Evidence
-  on 2026-12-19 against rebased base `31c5b199b`: code is 9,738 net lines
-  against a 3,200 ceiling, and 90 non-ExecPlan, non-snapshot files change
-  against a 56 ceiling (code 79, configuration 3, documentation 8).
-  Configuration is 38 net lines against 90; documentation is 318 net lines
+  on 2026-12-20 against rebased base `31c5b199b`: code is 9,807 net lines
+  against a 3,200 ceiling, and 91 non-ExecPlan, non-snapshot files change
+  against a 56 ceiling (code 80, configuration 3, documentation 8).
+  Configuration is 38 net lines against 90; documentation is 360 net lines
   against 500; two new snapshots are added against a 24 ceiling; production
   `src/` is unchanged and no dependency is added. The overrun comes from the
   depth of the trace reader, the process and write-closure controls, the
@@ -1941,6 +1941,27 @@ and no dependency is added.
   turn, and its named negative control failed, confirming the tests reject the
   absent guard. ADR-0093 and ADR-0076 dates are aligned to 2026-12-19. Focused
   suites passed 435/435 and focused Clippy passed; local CodeScene delta
-  reported no issues. Final counts on the repaired tree: code 9,738 net lines,
+  reported no issues. Counts after that repair: code 9,738 net lines,
   configuration 38, documentation 318, 90 non-ExecPlan non-snapshot files (code
   79, configuration 3, documentation 8), two snapshots, and `src/` unchanged.
+- 2026-12-20: Windows checkout repair. Hosted `Windows / build-test-windows`
+  failed the three `quickstart_hello_matches_every_published_source` cases
+  because Git checked the Markdown sources out with CRLF on Windows while the
+  committed fixtures are LF. The corpus readers moved to
+  `tests/shallow_end_corpus/reader.rs` and normalize CRLF to LF when reading
+  both published sources and fixtures, following the convention in
+  `tests/lint_rule_reference_tests.rs` and
+  `tests/documentation_installation_tests.rs`; the file split also keeps
+  CodeScene's file-level string-argument ratio clear. The regression case
+  `crlf_checkouts_normalize_before_the_byte_comparison` exercises CRLF
+  documents and RFC input. Focused `shallow_end_corpus_tests` passed 11/11 on
+  Linux and against a simulated CRLF checkout, and local CodeScene delta
+  reported no issues. CodeRabbit's `Developer Documentation` pre-merge warning
+  asked for the stale paths left by the moved `test_support` modules, so
+  `docs/developers-guide.md` now points at `test_support/src/fs/mod.rs`,
+  `test_support/src/fs/links.rs`, `test_support/src/fs/walk/mod.rs`,
+  `test_support/src/syscall_trace/mod.rs`, and the shared syscall-trace readers
+  in a short `test_support::syscall_trace` subsection. Updated counts: code
+  9,807 net lines, configuration 38, documentation 360, 91 non-ExecPlan
+  non-snapshot files (code 80, configuration 3, documentation 8), two
+  snapshots, and `src/` unchanged. Full local gates after this repair: PENDING.
