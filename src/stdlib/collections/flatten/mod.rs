@@ -151,8 +151,13 @@ impl FlattenBudget {
                 keys::STDLIB_COLLECTIONS_FLATTEN_ITEM_LIMIT,
             ),
         };
-        counter
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, admit_unit(ceiling))
+        // Kani 0.67 uses the compiler from before the atomic method rename.
+        let admit = admit_unit(ceiling);
+        #[cfg(kani)]
+        let result = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, admit);
+        #[cfg(not(kani))]
+        let result = counter.try_update(Ordering::Relaxed, Ordering::Relaxed, admit);
+        result
             .map(|_| ())
             .map_err(|_| limit_error(limit_key, ceiling))
     }
