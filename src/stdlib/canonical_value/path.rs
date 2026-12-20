@@ -1,7 +1,7 @@
 //! Snapshot locations recorded in canonical-admission refusals.
 //!
 //! Admission walks a value with [`PathRef`], a borrowed chain of snapshot edges
-//! extended once per child, and materializes the owned [`SnapshotPath`] only
+//! extended once per child, and collects the borrowed [`SnapshotPath`] only
 //! when a refusal is constructed. The indirection is a cost decision: extending
 //! an owned path once per child would copy every ancestor member name for every
 //! descendant, so path bookkeeping would grow with the product of the node and
@@ -33,30 +33,30 @@ use std::fmt;
 /// location reaches them as prose.
 ///
 /// Traversal does not carry this type. It carries [`PathRef`], a borrowed
-/// chain of edges, and builds this owned path only when a refusal is
+/// chain of edges, and collects borrowed steps only when a refusal is
 /// constructed, because extending an owned path once per child would copy
 /// every ancestor member name once per descendant.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct SnapshotPath {
+pub(super) struct SnapshotPath<'a> {
     /// Edge steps from the snapshot root to the refused value.
-    steps: Vec<PathStep>,
+    steps: Vec<PathStep<'a>>,
 }
 
 /// One edge of a [`SnapshotPath`].
 #[derive(Debug, Eq, PartialEq)]
-enum PathStep {
+enum PathStep<'a> {
     /// A member of a sequence, addressed by its index.
     Item(usize),
     /// A member of a string-keyed mapping, addressed by its key.
-    Member(String),
+    Member(&'a str),
 }
 
-impl Clone for PathStep {
+impl Clone for PathStep<'_> {
     /// Clone one edge, counting the clone under test instrumentation.
     ///
     /// Cloning a [`PathStep`] is the operation this module exists to avoid
-    /// during traversal: a `Member` step owns its name, so cloning one per
-    /// descendant copies every ancestor name once per descendant. Counting the
+    /// during traversal. Borrowing the name avoids copying its bytes, but
+    /// copying a whole path per child still duplicates work. Counting each
     /// clone makes that regression observable, which no assertion over the
     /// admitted key or the pull count can be. The counter is compiled only
     /// under `cfg(test)`, so no production cost is added.
@@ -65,7 +65,7 @@ impl Clone for PathStep {
         STEP_CLONES.with(|clones| clones.set(clones.get().saturating_add(1)));
         match self {
             Self::Item(index) => Self::Item(*index),
-            Self::Member(key) => Self::Member(key.clone()),
+            Self::Member(key) => Self::Member(key),
         }
     }
 }
@@ -86,16 +86,16 @@ pub(super) fn take_step_clones() -> usize {
     STEP_CLONES.with(|clones| clones.replace(0))
 }
 
-impl SnapshotPath {
+impl<'a> SnapshotPath<'a> {
     /// Edge count beyond which the middle of a path is elided.
     const RENDER_LIMIT: usize = 8;
     /// Edge count kept at each end of an elided path.
     const RENDER_EDGE: usize = 3;
     /// Location rendered in place of the empty path of the snapshot root.
-    const ROOT_MARKER: &str = "<root>";
+    const ROOT_MARKER: &'static str = "<root>";
 
     /// Wrap already-ordered steps as a path.
-    const fn from_steps(steps: Vec<PathStep>) -> Self {
+    const fn from_steps(steps: Vec<PathStep<'a>>) -> Self {
         Self { steps }
     }
 
@@ -130,7 +130,7 @@ impl SnapshotPath {
     }
 }
 
-impl fmt::Display for SnapshotPath {
+impl fmt::Display for SnapshotPath<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.render_abbreviated())
     }
@@ -143,7 +143,7 @@ impl fmt::Display for SnapshotPath {
 /// ceiling rather than with their sum: a wide collection beneath long member
 /// names would copy megabytes for every item while every individual charge
 /// stayed inside its own ceiling. A refusal is rare, so the borrowed chain is
-/// walked and copied only when a refusal is constructed.
+/// walked to collect borrowed steps only when a refusal is constructed.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum PathRef<'a> {
     /// The path of the snapshot root.
@@ -197,8 +197,8 @@ impl<'a> PathRef<'a> {
         self.to_snapshot_path().to_string()
     }
 
-    /// Materialize the owned path, walking from the refused value to the root.
-    fn to_snapshot_path(self) -> SnapshotPath {
+    /// Collect the borrowed path, walking from the refused value to the root.
+    fn to_snapshot_path(self) -> SnapshotPath<'a> {
         let mut reversed = Vec::new();
         let mut cursor: &Self = &self;
         loop {
@@ -209,7 +209,7 @@ impl<'a> PathRef<'a> {
                     cursor = parent;
                 }
                 Self::Member { parent, key } => {
-                    reversed.push(PathStep::Member((*key).to_owned()));
+                    reversed.push(PathStep::Member(key));
                     cursor = parent;
                 }
             }
@@ -219,7 +219,7 @@ impl<'a> PathRef<'a> {
     }
 }
 
-impl PathStep {
+impl PathStep<'_> {
     /// Render this step as a JSON-pointer-like suffix.
     fn render(&self) -> String {
         match self {
@@ -230,6 +230,37 @@ impl PathStep {
 }
 
 /// Render `steps` as a concatenation of JSON-pointer-like suffixes.
-fn render_steps(steps: &[PathStep]) -> String {
+fn render_steps(steps: &[PathStep<'_>]) -> String {
     steps.iter().map(PathStep::render).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    //! Check the temporary path before display discards its middle.
+    use super::*;
+
+    #[test]
+    fn refusal_path_borrows_even_elided_member_names() {
+        let key = "large".repeat(8192);
+        let root = PathRef::root();
+        let first = root.with_item(0);
+        let second = first.with_item(1);
+        let third = second.with_item(2);
+        let member = third.with_member(&key);
+        let fourth = member.with_item(3);
+        let fifth = fourth.with_item(4);
+        let sixth = fifth.with_item(5);
+        let seventh = sixth.with_item(6);
+        let path = seventh.with_item(7);
+        let snapshot = path.to_snapshot_path();
+        assert!(
+            matches!(snapshot.steps.get(3), Some(PathStep::Member(name)) if name.as_ptr() == key.as_ptr()),
+            "the temporary path must borrow the original key storage"
+        );
+        assert_eq!(
+            snapshot.to_string(),
+            "[0][1][2] … (3 more) … [5][6][7]",
+            "elision must retain both ends"
+        );
+    }
 }

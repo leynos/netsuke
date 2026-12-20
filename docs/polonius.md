@@ -84,12 +84,14 @@ well — the owned style was habit, so they carry no toolchain caveat:
 ## Cost-driven borrowing
 
 `src/stdlib/canonical_value/path.rs` — `PathRef` is a borrowed chain of
-snapshot edges that admission extends once per child, with the owned
-`SnapshotPath` materialized only to render a refusal. The owned form compiled;
-this borrow is a cost decision rather than a borrow-checker workaround, so no
-NLL comparison applies. Extending an owned path per child copies every ancestor
-member name for every descendant, which would scale with the product of the
-node and byte ceilings instead of with the work each bounds.
+snapshot edges that admission extends once per child. Only refusal rendering
+collects those edges into a `SnapshotPath`. Its member names borrow the keys
+until formatting finishes, so even names elided from the middle are never
+copied into temporary strings. The diagnostic owns the resulting text. The
+owned form compiled. Borrowing reduces copying costs, so no NLL comparison
+applies. Extending an owned path per child copies every ancestor member name
+for every descendant, which would scale with the product of the node and byte
+ceilings instead of with the work each bounds.
 
 ## Refusals
 
