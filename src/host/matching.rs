@@ -20,6 +20,19 @@ impl<'a> HostCandidate<'a> {
 }
 
 impl HostPattern {
+    /// Normalize exact IPv4 patterns as the URL parser normalizes requests.
+    ///
+    /// For example, a rule for `127.1` must match `127.0.0.1`. A wildcard
+    /// suffix is only part of a domain and cannot denote an IPv4 address.
+    pub(crate) fn into_url_pattern(mut self) -> Self {
+        if !self.wildcard
+            && let Ok(url::Host::Ipv4(address)) = url::Host::parse(&self.pattern)
+        {
+            self.pattern = address.to_string();
+        }
+        self
+    }
+
     /// Return whether `candidate` is covered by this pattern.
     ///
     /// A terminal DNS dot is ignored before matching. Wildcards still require

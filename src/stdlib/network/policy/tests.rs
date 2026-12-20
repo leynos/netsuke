@@ -151,6 +151,13 @@ fn evaluate_respects_allowlist() -> Result<()> {
     expected_blocked_host: "sub.example.com",
     failure_message: "blocklist should win when wildcard matches allowlisted host",
 })]
+#[case(BlocklistPrecedenceCase {
+    allow_patterns: &["127.0.0.1"],
+    block_pattern: "127.1",
+    test_url: "https://127.0.0.1",
+    expected_blocked_host: "127.0.0.1",
+    failure_message: "a numeric block must take precedence over the canonical allow entry",
+})]
 fn evaluate_blocklist_precedence(#[case] case: BlocklistPrecedenceCase<'_>) -> Result<()> {
     let BlocklistPrecedenceCase {
         allow_patterns,
@@ -171,6 +178,27 @@ fn evaluate_blocklist_precedence(#[case] case: BlocklistPrecedenceCase<'_>) -> R
                 if host.as_str() == expected_blocked_host
         ),
         "expected blocklist to reject {expected_blocked_host} but was {err:?}",
+    );
+    Ok(())
+}
+
+#[rstest]
+#[case("127.1")]
+#[case("2130706433")]
+#[case("0x7f000001")]
+#[case("0177.0.0.1")]
+fn numeric_host_entries_follow_url_parsing(#[case] name: &str) -> Result<()> {
+    let pattern = crate::host_pattern::HostPattern::parse(name)?;
+    let target = Url::parse("https://127.0.0.1")?;
+    let policy = NetworkPolicy::default().allow_host_patterns([pattern.clone()])?;
+    policy.evaluate(&target)?;
+    let blocked = policy.block_host_pattern(pattern);
+    ensure!(
+        matches!(
+            blocked.evaluate(&target),
+            Err(NetworkPolicyViolation::HostBlocked { .. })
+        ),
+        "the pre-parsed block must take precedence for {name}"
     );
     Ok(())
 }

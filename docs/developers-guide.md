@@ -15624,6 +15624,12 @@ credential removal, the loop check, and finally the policy evaluation, so the
 target is checked against the configured `NetworkPolicy` before any request is
 sent to it.
 
+When installing exact allow and block entries, `NetworkPolicy` uses
+`HostPattern::into_url_pattern` to normalize IPv4 with `url::Host::parse`. Both
+pre-parsed and textual entries cross this boundary. Wildcard suffixes retain
+DNS semantics. Keeping normalization in runtime matching leaves the shared CLI
+and man-page syntax parser independent of the URL library.
+
 One `fetch` accepts at most five redirects (`FETCH_REDIRECT_LIMIT`); the
 initial request is not a hop, and a target already requested in the same chain
 is refused as a loop. Only statuses 301, 302, 303, 307, and 308 are followed,

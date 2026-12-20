@@ -2980,6 +2980,9 @@ Host patterns may contain wildcards such as `*.example.com`. A block rule wins
 over an allow rule. `--fetch-default-deny` permits only explicitly allowed
 hosts.
 
+Exact numeric IPv4 rules use the same spelling as the parsed request URL. For
+example, blocking `127.1` also blocks `127.0.0.1`, including on redirects.
+
 Exact and wildcard host matching ignores one terminal DNS dot: `example.com`
 matches `example.com.`, and `*.example.com` matches `sub.example.com.`. The
 wildcard does not match the apex, so `*.example.com` does not match

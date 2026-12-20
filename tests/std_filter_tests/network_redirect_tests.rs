@@ -104,12 +104,14 @@ fn assert_redirect_rejected_before_connecting(
 
 /// Verify a blocked redirect target receives no request.
 #[rstest]
-fn fetch_rejects_redirect_to_blocked_host_before_connecting() -> Result<()> {
+#[case("127.0.0.1")]
+#[case("127.1")]
+fn numeric_host_block_stops_a_redirect_before_connecting(#[case] host: &str) -> Result<()> {
     let policy = NetworkPolicy::default()
         .allow_scheme("http")?
         .deny_all_hosts()
-        .allow_hosts(["localhost"])?
-        .block_host("127.0.0.1")?;
+        .allow_hosts(["localhost", "127.0.0.1"])?
+        .block_host(host)?;
     assert_redirect_rejected_before_connecting(policy, "Redirect URL")
 }
 

@@ -155,7 +155,7 @@ impl NetworkPolicy {
         I: IntoIterator<Item = HostPattern>,
     {
         let mut patterns = self.allowed_hosts.take().unwrap_or_default();
-        patterns.extend(patterns_iter);
+        patterns.extend(patterns_iter.into_iter().map(HostPattern::into_url_pattern));
         if patterns.is_empty() {
             return Err(NetworkPolicyConfigError::EmptyAllowlist {
                 message: localization::message(keys::NETWORK_POLICY_ALLOWLIST_EMPTY),
@@ -276,16 +276,15 @@ impl NetworkPolicy {
     /// # Errors
     ///
     /// Returns an error when the host pattern is invalid.
-    pub fn block_host(mut self, host: impl AsRef<str>) -> Result<Self, NetworkPolicyConfigError> {
+    pub fn block_host(self, host: impl AsRef<str>) -> Result<Self, NetworkPolicyConfigError> {
         let pattern = HostPattern::parse(host.as_ref())?;
-        self.blocked_hosts.push(pattern);
-        Ok(self)
+        Ok(self.block_host_pattern(pattern))
     }
 
     /// Append a pre-parsed host pattern to the blocklist without reparsing.
     #[must_use]
     pub fn block_host_pattern(mut self, host: HostPattern) -> Self {
-        self.blocked_hosts.push(host);
+        self.blocked_hosts.push(host.into_url_pattern());
         self
     }
 
