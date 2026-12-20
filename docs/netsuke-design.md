@@ -1129,6 +1129,15 @@ data structures that are easy to traverse and mutate. Once templating and
 `foreach` expansion complete, `serde_json::from_value` hydrates the strongly
 typed manifest AST exactly as before.
 
+The shared admission function `parse_admitted_document` supplies an explicit
+`serde_saphyr` budget for both command loading and discovery. It preserves the
+1.2.0 parser defaults for depth, nodes, events, anchors and aliases documented
+in the users' guide. Recorded anchors have a separate ceiling of 1,000,000
+events and 64 MiB. The reader byte cap follows the configured source allowance.
+For string input the manifest budget charges the actual UTF-8 length before
+parsing. Neither check bounds an earlier filesystem read. The existing YAML
+diagnostic adapter retains locations and suppresses duplicate source snippets.
+
 Adopting `serde_saphyr` delivers the features Netsuke depends on:
 
 - Full YAML 1.2 support with alias resolution handled during parsing.

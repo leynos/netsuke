@@ -2355,6 +2355,13 @@ evaluation reserves at most the per-evaluation fuel limit. Successful
 expressions, macro calls, and renders refund unused fuel to the aggregate
 manifest allowance; exhausted evaluations do not.
 
+The source allowance also pays for the YAML document before parsing. Builds and
+target discovery share a YAML depth limit of 64, a ceiling of 250,000 nodes and
+a ceiling of 1,000,000 events. A document may use up to 50,000 anchors and
+50,000 aliases. From 100 aliases onwards, the parser also rejects more than ten
+aliases per anchor on average. The parser limits scalar text and recorded
+anchor data to 64 MiB each.
+
 The expansion-byte allowance bounds the entry data that `foreach` retains.
 Every admitted item is charged a conservative structural estimate of its cloned
 entry before the clone is made: one JSON value slot per node, each string's

@@ -135,11 +135,32 @@ fn parse_admitted_document(
     yaml: &str,
     name: &ManifestName,
     records_admission: bool,
+    source_bytes: usize,
 ) -> Result<ManifestValue> {
+    // The caller charges the string before parsing. The reader cap by itself
+    // cannot bound a string that has already been loaded.
+    let options = serde_saphyr::options! {
+        budget: serde_saphyr::budget! {
+            max_reader_input_bytes: Some(source_bytes),
+            max_depth: 64,
+            max_events: 1_000_000,
+            max_nodes: 250_000,
+            max_aliases: 50_000,
+            max_anchors: 50_000,
+            enforce_alias_anchor_ratio: true,
+            alias_anchor_min_aliases: 100,
+            alias_anchor_ratio_multiplier: 10,
+            max_recorded_anchor_events: 1_000_000,
+            max_recorded_anchor_bytes: 64 * 1024 * 1024,
+            max_total_scalar_bytes: 64 * 1024 * 1024,
+        },
+    };
     let document: ManifestValue =
-        serde_saphyr::from_str(yaml).map_err(|error| ManifestError::Parse {
-            source: map_yaml_error(&error, &ManifestSource::from(yaml), name),
-            message: localization::message(keys::MANIFEST_PARSE),
+        serde_saphyr::from_str_with_options(yaml, options).map_err(|error| {
+            ManifestError::Parse {
+                source: map_yaml_error(&error, &ManifestSource::from(yaml), name),
+                message: localization::message(keys::MANIFEST_PARSE),
+            }
         })?;
     // The decision is recorded before it is turned into a diagnostic, so the
     // counter sees every rejection exactly once and the mapping below stays a
@@ -282,7 +303,7 @@ fn build_template_environment(
         .charge_source(yaml.len(), budget::ManifestBudgetStage::Source)
         .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
     let records_admission = registration.records_schema_admission();
-    let doc = parse_admitted_document(yaml, name, records_admission)?;
+    let doc = parse_admitted_document(yaml, name, records_admission, budget_limits.source_bytes)?;
     let mut jinja = Environment::new();
     jinja.set_undefined_behavior(UndefinedBehavior::Strict);
     // Expose custom helpers to templates.
