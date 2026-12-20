@@ -244,3 +244,35 @@ fn blocked_lookup_diagnostic_snapshot(en_localizer: EnLocalizer) -> Result<()> {
 
 #[path = "manifest_env_tests/default_argument.rs"]
 mod default_argument;
+
+#[test]
+fn verbose_generation_omits_computed_lookup_name() -> Result<()> {
+    let workspace = tempfile::tempdir()?;
+    let secret = "PRIVATE_PROFILE_IDENTIFIER_4701";
+    test_support::fs::write(
+        workspace.path().join("Netsukefile"),
+        manifest_yaml(
+            "targets:\n  - name: hello\n    command: \"echo {{ env(env('PROFILE')) }}\"\n",
+        ),
+    )?;
+    let output = assert_cmd::cargo::cargo_bin_cmd!("netsuke")
+        .current_dir(workspace.path())
+        .env_clear()
+        .env("PROFILE", secret)
+        .env(secret, "resolved_profile")
+        .args(["--verbose", "generate", "--output", "build.ninja"])
+        .output()?;
+    ensure!(output.status.success(), "generation failed: {output:?}");
+    let ninja = test_support::fs::read_to_string(workspace.path().join("build.ninja"))?;
+    ensure!(
+        ninja.contains("resolved_profile"),
+        "nested lookup must succeed"
+    );
+    let stderr = String::from_utf8(output.stderr)?;
+    ensure!(!stderr.is_empty(), "verbose logging must be active");
+    ensure!(
+        !stderr.contains(secret),
+        "verbose output disclosed a lookup name"
+    );
+    Ok(())
+}
