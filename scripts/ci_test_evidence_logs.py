@@ -22,6 +22,7 @@ if typ.TYPE_CHECKING:
     )
 
 MAX_PERCENT = 100
+MAX_GROUP_DEPTH = 256
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 TIMESTAMP = re.compile(r"(?P<time>\d{4}-\d{2}-\d{2}T[\d:.]+Z) (?P<body>.*)$")
 ENVIRONMENT = frozenset({
@@ -67,7 +68,7 @@ class _NativeLogContext:
 
     lines: list[tuple[str | None, str]]
     evidence: LogEvidence
-    groups: list[str] = dc.field(default_factory=list)
+    groups: cabc.MutableSequence[bool] | None = dc.field(default_factory=list)
     step_environment: dict[str, str] = dc.field(default_factory=dict)
     in_runner_image: bool = False
     nextest_summarised: bool = False
@@ -77,11 +78,27 @@ class _NativeLogContext:
         timestamp, body = self.lines[index]
         if body.startswith("##[group]Run "):
             self.step_environment.clear()
-        self.in_runner_image = _inside_runner_image_group(body, self.groups)
+        self.in_runner_image = self._inside_runner_image_group(body)
         _tested_sha_record(self.lines, index, body, self.evidence)
         _action_pin_records(body, self.evidence)
         _environment_record(body, self.step_environment, self.evidence)
         _native_measurements(timestamp, body, self)
+
+    def _inside_runner_image_group(self, body: str) -> bool:
+        """Inherit image scope from the parent and stop tracking on overflow."""
+        groups = self.groups
+        if groups is None:
+            return False
+        if body.startswith("##[group]"):
+            if len(groups) >= MAX_GROUP_DEPTH:
+                self.groups = None
+                return False
+            groups.append(
+                bool(groups and groups[-1]) or body == "##[group]Runner Image"
+            )
+        if body == "##[endgroup]" and groups:
+            return groups.pop()
+        return bool(groups and groups[-1])
 
 
 def _tested_sha_record(
@@ -140,16 +157,6 @@ def _native_measurements(
             "phase": phase,
             "timestamp": timestamp,
         })
-
-
-def _inside_runner_image_group(body: str, groups: list[str]) -> bool:
-    """Track log groups and identify fields scoped to the Runner Image group."""
-    if body.startswith("##[group]"):
-        groups.append(body.removeprefix("##[group]"))
-    in_runner_image = "Runner Image" in groups
-    if body == "##[endgroup]" and groups:
-        groups.pop()
-    return in_runner_image
 
 
 def _version_record(body: str, evidence: LogEvidence) -> None:
