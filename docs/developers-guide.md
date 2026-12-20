@@ -1756,12 +1756,13 @@ controls remain visible escaped text. The helper must not read command text or
 target/action discovery descriptions.
 
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
-bounding. Its allowed callers are help output, inline Ninja progress labels and
-the manifest workspace adapter's tracing events; other callers need an explicit
-ownership decision. Callers sanitize before localization, apply the progress
-bound where required, and let the output backend perform format-specific
-escaping afterwards. The scalar bound is a per-value contract with a different
-unit from the emitted-byte previews; see
+bounding. Its allowed callers are help output, runner failure diagnostics,
+inline Ninja progress labels, the manifest workspace adapter's tracing events
+and human configuration errors; other callers need an explicit ownership
+decision. Callers sanitize before localization, apply the progress bound where
+required, and let the output backend perform format-specific escaping
+afterwards. The scalar bound is a per-value contract with a different unit from
+the emitted-byte previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
@@ -15961,6 +15962,12 @@ value or per operation rather than a ceiling on the message:
   once when it fits (bytes).
 - The cycle missing-dependency log retains at most twice the examined path
   bytes plus 1 KiB of headroom, dropping later records (bytes).
+
+The binary shares the library's `terminal_safe` implementation through a hidden
+re-export for human configuration failures. Treat the entire dependency error
+as untrusted since it can contain decoded project strings. Escape it before
+adding the final line break. Keep structured logging fields bounded and let the
+JSON serializer handle the original error separately.
 
 Escaping and truncation neutralize terminal controls; they are not secret
 redaction. The configured-shell previews extend the terminal-safety work in

@@ -1,9 +1,10 @@
 //! Shared sanitization and bounding for text shown in terminal-facing output.
 //!
 //! This module owns the crate's manifest-text terminal safety policy. Help
-//! catalogue rendering, Ninja inline-progress labels and the manifest workspace
-//! adapter's tracing events may use its sanitization helper; only progress
-//! labels should apply the scalar bound.
+//! output, runner failure diagnostics, Ninja inline-progress labels, the
+//! manifest workspace adapter's tracing events and the binary's human
+//! configuration errors may use its sanitization helper; only progress labels
+//! should apply the scalar bound.
 //! Callers must sanitize untrusted text before localization and let the output
 //! backend perform its own format-specific escaping afterwards.
 //!
@@ -20,7 +21,7 @@
 
 use std::borrow::Cow;
 
-/// Escape control and bidi characters before displaying manifest text.
+/// Escape control and bidi characters before displaying untrusted text.
 ///
 /// Printable Unicode remains unchanged. Newlines, carriage returns and tabs
 /// become visible backslash sequences; other terminal controls use Rust's
@@ -32,7 +33,7 @@ use std::borrow::Cow;
 /// "first\nsecond" -> "first\\nsecond"
 /// ```
 #[must_use]
-pub(crate) fn terminal_safe(input: &str) -> Cow<'_, str> {
+pub fn terminal_safe(input: &str) -> Cow<'_, str> {
     if !input.chars().any(is_terminal_control) {
         return Cow::Borrowed(input);
     }

@@ -180,3 +180,30 @@ fn verbose_workspace_paths_are_escaped_only_in_logs() -> Result<()> {
     );
     Ok(())
 }
+
+#[rstest]
+#[case::extends(r#"extends = "missing\npart.toml""#, "missing\npart", r"missing\npart")]
+#[case::host(
+    r#"fetch_allow_host = ["bad\u001bhost"]"#,
+    "bad\x1bhost",
+    r"bad\u{1b}host"
+)]
+fn human_config_diagnostic_escapes_decoded_controls(
+    #[case] config: &str,
+    #[case] raw: &str,
+    #[case] escaped: &str,
+) -> Result<()> {
+    let run = run_config_layer_build("decoded controls", config, &["build"], &[])?;
+    ensure!(!run.success, "invalid configuration must fail");
+    ensure!(
+        !run.stderr.contains(raw),
+        "raw controls in {:?}",
+        run.stderr
+    );
+    ensure!(
+        run.stderr.contains(escaped),
+        "expected {escaped:?} in {:?}",
+        run.stderr
+    );
+    Ok(())
+}

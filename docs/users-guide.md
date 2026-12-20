@@ -336,6 +336,11 @@ A manifest path supplied by a configuration file must decode as UTF-8, while a
 `NETSUKE_FILE` value is checked while the environment layer extracts it. Both
 fail before manifest discovery or runner setup begins.
 
+Human configuration errors display embedded controls as visible escapes. For
+example, a newline in an inherited configuration path appears as `\n`. This
+affects presentation only. JSON errors retain their original values after
+decoding.
+
 The [quick-start guide](quickstart.md) provides a longer walkthrough.
 
 ## Understand the build model

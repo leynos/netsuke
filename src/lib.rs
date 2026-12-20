@@ -38,6 +38,9 @@ mod snapshot_test_support;
 pub mod status;
 pub mod stdlib;
 mod terminal_text;
+// The binary consumes the library's policy at the configuration error sink.
+#[doc(hidden)]
+pub use terminal_text::terminal_safe;
 #[cfg(test)]
 pub(crate) mod test_tracing_capture;
 pub mod theme;
