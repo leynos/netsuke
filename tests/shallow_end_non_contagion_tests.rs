@@ -7,8 +7,6 @@
 //! every admitted schema-registry feature to have a catalogue case. Each runs in
 //! process, on every platform, and never snapshots host-dependent recipe text.
 
-#![cfg(unix)]
-
 #[path = "shallow_end_non_contagion/annotate.rs"]
 mod annotate;
 #[path = "shallow_end_non_contagion/bases.rs"]

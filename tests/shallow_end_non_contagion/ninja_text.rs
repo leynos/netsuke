@@ -11,14 +11,18 @@
 //! Scope and reuse policy: local to the non-contagion test crate. It compares
 //! text the caller generated; it never decides which cases are valid.
 
-use crate::annotate::OptIn;
 use crate::comparator::{AppliedCase, ContagionError};
 use camino::Utf8PathBuf;
 use netsuke::ir::BuildGraph;
-use netsuke::ninja_gen;
 use std::collections::BTreeSet;
 
-/// Require the generated Ninja text to be equal outside the opted-in nodes.
+#[path = "ninja_text/sidecars.rs"]
+mod sidecars;
+
+use self::sidecars::{check_sidecars, generate_text};
+
+/// Require the generated Ninja text and sidecars to be equal outside the
+/// opted-in nodes and declared global effects.
 pub(crate) fn check_text(
     label: &str,
     baseline: &BuildGraph,
@@ -31,44 +35,17 @@ pub(crate) fn check_text(
         .collect();
     let baseline_text = generate_text(baseline, assignment, label)?;
     let annotated_text = generate_text(annotated, assignment, label)?;
-    let baseline_lines = significant_lines(&baseline_text, &annotated_nodes, assignment);
-    let annotated_lines = significant_lines(&annotated_text, &annotated_nodes, assignment);
-    if baseline_lines == annotated_lines {
-        return Ok(());
+    let baseline_lines = significant_lines(&baseline_text.build_file, &annotated_nodes, assignment);
+    let annotated_lines =
+        significant_lines(&annotated_text.build_file, &annotated_nodes, assignment);
+    if baseline_lines != annotated_lines {
+        let differing = first_difference(&baseline_lines, &annotated_lines);
+        return Err(ContagionError::TextChanged {
+            annotated: label.to_owned(),
+            line: differing,
+        });
     }
-    let differing = first_difference(&baseline_lines, &annotated_lines);
-    Err(ContagionError::TextChanged {
-        annotated: label.to_owned(),
-        line: differing,
-    })
-}
-
-/// Generate the build text, using the bundle generator when the case needs it.
-///
-/// A `dependency_order: serial` assignment is compared through the bundle
-/// generator for *both* the baseline and the annotated graph, even when the
-/// baseline has no dyndep work: the comparison must be apples-to-apples, and
-/// generating the pair through one path is what makes a genuine byte difference
-/// show.
-fn generate_text(
-    graph: &BuildGraph,
-    assignment: &[AppliedCase<'_>],
-    label: &str,
-) -> Result<String, ContagionError> {
-    let fail = |message: String| ContagionError::Load {
-        node: label.to_owned(),
-        message,
-    };
-    let uses_serial = assignment
-        .iter()
-        .any(|applied| applied.case.opt_in == OptIn::DependencyOrderSerial);
-    if uses_serial {
-        ninja_gen::generate_bundle(graph)
-            .map(|bundle| bundle.build_file().to_owned())
-            .map_err(|error| fail(format!("{error}")))
-    } else {
-        ninja_gen::generate(graph).map_err(|error| fail(format!("{error}")))
-    }
+    check_sidecars(label, &baseline_text, &annotated_text, assignment)
 }
 
 /// Return the lines of `text` outside the opted-in nodes and declared effects.

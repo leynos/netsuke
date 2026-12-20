@@ -98,11 +98,12 @@ Terms used throughout:
   hidden-output and force namespace under `.netsuke/phony`, and the temporary
   Ninja build file.
 - *Probe execution*: a readiness inspection, built-in or external, as ADR-0077
-  defines it. The process-closure assertion below is stricter, so a probe
-  implemented either as a process or as an in-process filesystem inspection
-  would surface either as an extra process or as an observed effect.
-  Template-time helpers (`fetch`, `which`, the command helpers) are governed by
-  their own policy (RFC 0025 section 2). The corpus does not call them.
+  defines it. The process-closure assertion detects a probe that starts a child
+  process, and the trace write closure detects a probe that writes. Neither
+  observes a read-only in-process filesystem probe, so that path is untested;
+  OBL-5 records the limitation. Template-time helpers (`fetch`, `which`, the
+  command helpers) are governed by their own policy (RFC 0025 section 2). The
+  corpus does not call them.
 - *Installation*: writing executables, packages, or caches outside the
   workspace's declared outputs, or invoking a package manager or downloader.
 - *Network activity*: an attempt to connect or send to an Internet-family
@@ -193,7 +194,9 @@ schema `1.0.0`, already has these per-node opt-ins:
 - `console: true` places the edge in Ninja's built-in `console` pool
   (`src/ninja_gen/display_edge.rs`). This is the closest existing analogue of
   an RFC 0024 contention class.
-- `always: true` emits `restat = 1` on that edge only.
+- `always: true` makes a non-phony edge depend on the shared permanently dirty
+  `.netsuke/phony/force` node and keeps its edge-local `restat = 1` (ADR-0084).
+  Executable `phony` edges also depend on that shared force node.
 - `order_only_deps` emits an edge-local `||` list.
 - `command_isolation: isolated` applies to a command list (ADR-0045). It
   changes only that action's hash and rule. Its own declarations include
@@ -736,10 +739,10 @@ Escalation triggers:
   per-node incompatibility, not contagion. ADR-0093 says so; this plan does not
   edit ADR-0080.
 - Observation: the implemented change exceeds two plan tolerances. Evidence
-  on 2026-12-20 against rebased base `31c5b199b`: code is 9,807 net lines
-  against a 3,200 ceiling, and 91 non-ExecPlan, non-snapshot files change
-  against a 56 ceiling (code 80, configuration 3, documentation 8).
-  Configuration is 38 net lines against 90; documentation is 360 net lines
+  on 2026-12-20 against rebased base `31c5b199b`: code is 10,864 net lines
+  against a 3,200 ceiling, and 98 non-ExecPlan, non-snapshot files change
+  against a 56 ceiling (code 87, configuration 3, documentation 8).
+  Configuration is 38 net lines against 90; documentation is 364 net lines
   against 500; two new snapshots are added against a 24 ceiling; production
   `src/` is unchanged and no dependency is added. The overrun comes from the
   depth of the trace reader, the process and write-closure controls, the
@@ -1107,6 +1110,11 @@ non-allowlisted tool cannot succeed. OBL-4 covers installation writes.
 - Non-vacuity: a control manifest calling the template `shell` helper with an
   allowlisted program must produce an extra `execve` whose parent is Netsuke,
   not Ninja, reported as a closure violation.
+- Untested gap: the trace tier observes child processes and write-intent
+  filesystem effects only. A read-only in-process filesystem probe, such as one
+  reading `$HOME/.venv/pyvenv.cfg`, creates no child process and no write
+  attempt, so both closures pass. Probe absence is not claimed in full until a
+  read-observing check is added.
 
 OBL-6, no new network activity (RM-b). Both tiers set `HTTP_PROXY`,
 `HTTPS_PROXY`, `ALL_PROXY`, and their lowercase forms to a local recording

@@ -11,7 +11,6 @@ use crate::fs as test_fs;
 use crate::ninja::ninja_integration_workspace;
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
-use mockable::{DefaultEnv, Env};
 
 /// The name of a corpus fixture staged under `tests/data/shallow_end/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,45 +209,19 @@ fn install_utilities(_bin: &Utf8Path, utilities: &[UtilityName]) -> Result<()> {
 
 /// Locate a host utility on the test process's `PATH`.
 ///
-/// The test process's own environment is read through `mockable::Env`, the
-/// crate's one permitted ambient read; the child's environment is built after
-/// `env_clear` from values the harness supplies, never inherited.
+/// The test process's environment is read by the shared
+/// [`crate::build_tools::real_utility`] resolver, which resolves a relative
+/// `PATH` entry against the test process's current directory. The returned
+/// path is absolute, so an allowlisted utility's symlink stays valid when a
+/// child process changes directory, and the tracer and Ninja paths keep their
+/// meaning under the run's isolated working directory.
 ///
 /// # Errors
 ///
 /// Returns an error when no `PATH` entry holds an executable with that name.
 pub fn locate_host_utility(utility: &str) -> Result<Utf8PathBuf> {
-    for directory in ambient_path_entries() {
-        let candidate = directory.join(utility);
-        if candidate_is_executable(&candidate) {
-            return Ok(candidate);
-        }
-    }
-    anyhow::bail!("host utility {utility} should be on the test process PATH")
-}
-
-/// Return whether `candidate` is an executable file on this platform.
-#[cfg(unix)]
-fn candidate_is_executable(candidate: &Utf8Path) -> bool {
-    test_fs::is_executable_file(candidate)
-}
-
-/// Return whether `candidate` names a file where executability is not a bit.
-///
-/// Non-Unix hosts have no execute permission bit; the shallow-end suites are
-/// Unix-only, and this keeps the lookup compiling for the crate's unit builds.
-#[cfg(not(unix))]
-fn candidate_is_executable(candidate: &Utf8Path) -> bool {
-    test_fs::try_is_file(candidate.as_std_path()).unwrap_or(false)
-}
-
-/// Return the test process's `PATH` entries.
-fn ambient_path_entries() -> Vec<Utf8PathBuf> {
-    DefaultEnv.os_string("PATH").map_or_else(Vec::new, |value| {
-        std::env::split_paths(&value)
-            .filter_map(|entry| Utf8PathBuf::from_path_buf(entry).ok())
-            .collect()
-    })
+    crate::build_tools::real_utility(utility)
+        .with_context(|| format!("host utility {utility} should be on the test process PATH"))
 }
 
 /// Locate the real Ninja binary, honouring `NETSUKE_REQUIRE_NINJA`.

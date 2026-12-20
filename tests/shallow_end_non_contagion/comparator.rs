@@ -91,6 +91,13 @@ pub enum ContagionError {
         /// The first line that differed.
         line: String,
     },
+    /// A generated dyndep sidecar changed outside the declared state paths.
+    SidecarChanged {
+        /// The assignment being checked.
+        annotated: String,
+        /// The sidecar path that changed.
+        path: String,
+    },
     /// The set of nodes or the default targets changed globally.
     GlobalChanged {
         /// The assignment being checked.
@@ -120,6 +127,10 @@ impl std::fmt::Display for ContagionError {
             Self::TextChanged { annotated, line } => write!(
                 f,
                 "annotating {annotated} changed unexpected generated Ninja text: {line:?}"
+            ),
+            Self::SidecarChanged { annotated, path } => write!(
+                f,
+                "annotating {annotated} changed undeclared generated sidecar {path:?}"
             ),
             Self::GlobalChanged { annotated, detail } => {
                 write!(f, "annotating {annotated} changed global state: {detail}")

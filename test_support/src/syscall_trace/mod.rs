@@ -122,7 +122,9 @@ const MUTATING_SYSCALLS: [&str; 34] = [
 /// A diagnostic goes to a stream that is occasionally `/dev/null`, and the
 /// terminal is opened by some shells. These are not filesystem writes, and
 /// treating them as such would report every run rather than the suspicious one.
-const DEVICE_PATHS: [&str; 3] = ["/dev/null", "/dev/tty", "/dev/full"];
+/// The write-closure reader matches this list exactly, so a write to another
+/// path under `/dev`, such as `/dev/shm`, is not excused.
+pub const DEVICE_PATHS: [&str; 3] = ["/dev/null", "/dev/tty", "/dev/full"];
 
 /// Return every filesystem write or network connection the trace attempted.
 ///

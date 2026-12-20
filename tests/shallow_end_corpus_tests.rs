@@ -11,7 +11,7 @@
 #[path = "shallow_end_corpus/reader.rs"]
 mod reader;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use camino::Utf8PathBuf;
 use reader::{RFC_PATH, marked_fence_from, normalize_lf, rfc_shallow_end_manifest_from};
 use rstest::rstest;
@@ -124,36 +124,49 @@ fn quickstart_vars_matches_the_published_step_four_fence() -> Result<()> {
 }
 
 #[test]
+fn rfc_reader_accepts_a_yaml_fence_followed_by_a_text_fence() -> Result<()> {
+    let manifest = corpus_manifest("quickstart-hello")?;
+    let rfc = format!(
+        "## 2. The shallow-end contract\n\n```yaml\n{manifest}```\n\n```text\nnot yaml\n```\n\n## 3. Next\n"
+    );
+    let block = rfc_shallow_end_manifest_from(&rfc)?;
+
+    ensure!(
+        block == manifest,
+        "the reader should return only the YAML fence before a text fence, got {block:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn rfc_reader_rejects_two_yaml_fences() -> Result<()> {
+    let manifest = corpus_manifest("quickstart-hello")?;
+    let rfc = format!(
+        "## 2. The shallow-end contract\n\n```yaml\n{manifest}```\n\n```yaml\n{manifest}```\n\n## 3. Next\n"
+    );
+    let Err(error) = rfc_shallow_end_manifest_from(&rfc) else {
+        bail!("two YAML fences should be rejected");
+    };
+    ensure!(
+        error.to_string().contains("exactly one YAML fence"),
+        "the error should report the fence count, got {error}"
+    );
+    Ok(())
+}
+
+#[test]
 fn mixed_aggregate_adds_exactly_the_console_opt_in() -> Result<()> {
     let plain = corpus_manifest("three-command")?;
     let mixed = corpus_manifest("mixed-aggregate")?;
-    let plain_lines: Vec<&str> = plain.lines().collect();
-    let mixed_lines: Vec<&str> = mixed.lines().collect();
+    let anchor = "    command: \"tr 'a-z' 'A-Z' < {{ ins }} > {{ outs }}\"\n";
     ensure!(
-        mixed_lines.len() == plain_lines.len() + 1,
-        "mixed-aggregate should add exactly one line: {} versus {}",
-        mixed_lines.len(),
-        plain_lines.len()
+        plain.matches(anchor).count() == 1,
+        "three-command should contain one shout.txt command line to annotate"
     );
-    // The added line is the console opt-in on `shout.txt`; every other line is
-    // byte-identical, so the mixed fixture is the plain one plus one opt-in.
-    let added: Vec<&str> = mixed_lines
-        .iter()
-        .copied()
-        .filter(|line| !plain_lines.contains(line))
-        .collect();
+    let expected = plain.replacen(anchor, &format!("{anchor}    console: true\n"), 1);
     ensure!(
-        added == vec!["    console: true"],
-        "mixed-aggregate should add only the console opt-in, got {added:?}"
-    );
-    let missing: Vec<&str> = plain_lines
-        .iter()
-        .copied()
-        .filter(|line| !mixed_lines.contains(line))
-        .collect();
-    ensure!(
-        missing.is_empty(),
-        "mixed-aggregate should remove nothing from three-command, but lacks {missing:?}"
+        mixed == expected,
+        "mixed-aggregate should equal three-command with `console: true` added directly under the shout.txt command; got:\n{mixed}"
     );
     Ok(())
 }

@@ -42,24 +42,54 @@ impl<'run> FixtureLedger<'run> {
     }
 }
 
-/// Report whether the fixture should keep serving configured responses.
+/// Report how one fixture connection affected the run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FixtureProgress {
     /// The client sent a request and the next response may be served.
     Continue,
-    /// No further connection is accepted, because either the client
-    /// disconnected or the test asked the fixture to shut down.
+    /// The connection closed without sending request bytes.
+    Empty,
+    /// No further connection is accepted, because the test asked the fixture
+    /// to shut down.
     Shutdown,
 }
 
 /// Serve the configured responses in request order until one is not requested.
+///
+/// A persistent configuration repeats its first response for every request
+/// until shutdown, so a tripwire keeps recording every request a run makes.
+/// One-shot configurations stop after their response sequence ends or on an
+/// abandoned connection.
 pub(super) fn run_http_server(
     listener: &TcpListener,
     responses: &[Box<dyn FixtureResponse + Send>],
     config: &HttpServerConfig,
     ledger: &FixtureLedger<'_>,
 ) {
+    if config.serve_until_shutdown {
+        run_persistent_http_server(listener, responses, config, ledger);
+        return;
+    }
     for response in responses {
+        if serve_fixture_response(listener, response.as_ref(), config, ledger)
+            != FixtureProgress::Continue
+        {
+            return;
+        }
+    }
+}
+
+/// Repeat the configured response until explicit shutdown.
+fn run_persistent_http_server(
+    listener: &TcpListener,
+    responses: &[Box<dyn FixtureResponse + Send>],
+    config: &HttpServerConfig,
+    ledger: &FixtureLedger<'_>,
+) {
+    let Some(response) = responses.first() else {
+        return;
+    };
+    loop {
         if serve_fixture_response(listener, response.as_ref(), config, ledger)
             == FixtureProgress::Shutdown
         {
@@ -70,10 +100,10 @@ pub(super) fn run_http_server(
 
 /// Serve one fixture response after a client sends a non-empty request.
 ///
-/// Returns [`FixtureProgress::Shutdown`] when the client disconnects before
-/// sending a request, so an abandoned chain cannot leave later responses
-/// waiting on a connection that will never arrive, and likewise when the test
-/// shuts the fixture down before any client connects.
+/// Returns [`FixtureProgress::Empty`] when the client connects and closes (or
+/// times out) without sending bytes, so a persistent listener can ignore an
+/// abandoned connection instead of stopping before a later request. Returns
+/// [`FixtureProgress::Shutdown`] once the test shuts the fixture down.
 ///
 /// This helper belongs only to the local HTTP fixture: `run_http_server`
 /// composes it once for every configured response, and no production call site
@@ -91,7 +121,7 @@ fn serve_fixture_response(
     configure_fixture_stream(&stream);
     let Some(line) = read_request_line(&mut stream, config.read_deadline(), config.poll_interval)
     else {
-        return FixtureProgress::Shutdown;
+        return FixtureProgress::Empty;
     };
     ledger.log.record(line);
     ledger.requests.fetch_add(1, Ordering::Relaxed);

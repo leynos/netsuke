@@ -4,7 +4,9 @@
 //! double-quoted C string, so a reader that split on commas or quotes would
 //! misread a path that contains either. These helpers walk the quoted runs the
 //! way `strace` wrote them: a backslash escapes the next character, and an
-//! octal escape (`\123`) stands for one byte.
+//! octal escape (`\123`) stands for one byte. Decoded bytes are collected
+//! before UTF-8 decoding, so an octal-escaped multi-byte character such as
+//! `\303\251` becomes `é` rather than two separate characters.
 //!
 //! Scope and reuse policy: test-only trace reading. Callers reach these through
 //! [`super`] rather than reimplementing a splitter, because the escaping rules
@@ -45,39 +47,56 @@ pub fn quoted(text: &str) -> Vec<String> {
 /// Returns `None` when the run is unterminated, which is how a truncated trace
 /// line reads.
 fn read_quoted(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String> {
-    let mut value = String::new();
+    let mut bytes = Vec::new();
     while let Some(c) = chars.next() {
         match c {
-            '"' => return Some(value),
-            '\\' => value.push(read_escape(chars)?),
-            other => value.push(other),
+            '"' => return Some(String::from_utf8_lossy(&bytes).into_owned()),
+            '\\' => bytes.extend(read_escape(chars)?),
+            other => push_char(&mut bytes, other),
         }
     }
     None
 }
 
-/// Read the character an escape sequence stands for.
+/// Push `ch` into `bytes` as its UTF-8 encoding.
+fn push_char(bytes: &mut Vec<u8>, ch: char) {
+    let mut buffer = [0_u8; 4];
+    bytes.extend_from_slice(ch.encode_utf8(&mut buffer).as_bytes());
+}
+
+/// Read the bytes an escape sequence stands for.
 ///
 /// `strace` writes the usual C escapes plus octal byte escapes. An escape it
 /// cannot express is kept literally so the reader never drops a character
 /// silently.
-fn read_escape(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<char> {
+fn read_escape(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<Vec<u8>> {
     let escaped = chars.next()?;
-    Some(match escaped {
-        'n' => '\n',
-        't' => '\t',
-        'r' => '\r',
-        '0'..='7' => read_octal(escaped, chars),
-        other => other,
-    })
+    match escaped {
+        'n' => Some(vec![b'\n']),
+        't' => Some(vec![b'\t']),
+        'r' => Some(vec![b'\r']),
+        'v' => Some(vec![0x0b]),
+        'f' => Some(vec![0x0c]),
+        'a' => Some(vec![0x07]),
+        'b' => Some(vec![0x08]),
+        '\\' => Some(vec![b'\\']),
+        '"' => Some(vec![b'"']),
+        '\'' => Some(vec![b'\'']),
+        '0'..='7' => Some(vec![read_octal(escaped, chars)]),
+        other => {
+            let mut bytes = Vec::with_capacity(other.len_utf8());
+            push_char(&mut bytes, other);
+            Some(bytes)
+        }
+    }
 }
 
 /// Read the rest of an octal byte escape whose first digit is `first`.
 ///
-/// A byte that is not valid UTF-8 on its own becomes the replacement character
-/// rather than aborting the read: the surrounding text is still evidence, and
-/// the caller compares paths, not raw bytes.
-fn read_octal(first: char, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> char {
+/// A value above one byte cannot be represented by an escape from a trace, and
+/// becomes `0` rather than aborting the read. Bytes that do not form valid
+/// UTF-8 once the whole string is collected are replaced when decoded.
+fn read_octal(first: char, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> u8 {
     let mut value = first.to_digit(8).unwrap_or(0);
     for _ in 0..2 {
         match chars.peek().and_then(|c| c.to_digit(8)) {
@@ -88,7 +107,41 @@ fn read_octal(first: char, chars: &mut std::iter::Peekable<std::str::Chars<'_>>)
             None => break,
         }
     }
-    char::from(u8::try_from(value).unwrap_or(0))
+    u8::try_from(value).unwrap_or(0)
+}
+
+/// Decode backslash escapes in unquoted trace text, such as a `-y` descriptor
+/// annotation.
+///
+/// Descriptor annotations are not surrounded by quotes, so [`quoted`] cannot
+/// reach them, but `strace` still escapes non-printing characters inside them.
+/// Ordinary annotation text passes through unchanged.
+///
+/// # Examples
+///
+/// ```
+/// use test_support::syscall_trace::strings::decode_escaped;
+///
+/// assert_eq!(decode_escaped(r"/tmp/a\nb"), "/tmp/a\nb");
+/// assert_eq!(decode_escaped(r"/tmp/\303\251"), "/tmp/é");
+/// ```
+#[must_use]
+pub fn decode_escaped(text: &str) -> String {
+    let mut bytes = Vec::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            if let Some(escaped) = read_escape(&mut chars) {
+                bytes.extend(escaped);
+            } else {
+                bytes.push(b'\\');
+                break;
+            }
+        } else {
+            push_char(&mut bytes, c);
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// Return `text` with every quoted run removed.
@@ -123,11 +176,38 @@ pub fn unquoted(text: &str) -> String {
     kept
 }
 
+/// Find the first `target` character outside quoted strings.
+fn find_unquoted(text: &str, target: char) -> Option<usize> {
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (index, ch) in text.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if in_quotes {
+            match ch {
+                '\\' => escaped = true,
+                '"' => in_quotes = false,
+                _ => {}
+            }
+            continue;
+        }
+        if ch == '"' {
+            in_quotes = true;
+        } else if ch == target {
+            return Some(index);
+        }
+    }
+    None
+}
+
 /// Return the element of an `argv` array as `strace` writes it.
 ///
-/// The array is the first bracketed group in `text`; its elements are quoted
-/// strings. Returning `None` when no array is present keeps a scalar-argument
-/// call from reading as an empty program.
+/// The array is the first bracketed group outside quoted strings in `text`;
+/// its elements are quoted strings. Returning `None` when no array is present
+/// keeps a scalar-argument call from reading as an empty program, and skipping
+/// quoted runs keeps a program path containing `[` from opening the scan.
 ///
 /// # Examples
 ///
@@ -143,26 +223,9 @@ pub fn unquoted(text: &str) -> String {
 /// ```
 #[must_use]
 pub fn argv_array(text: &str) -> Option<Vec<String>> {
-    let (_, inside) = text.split_once('[')?;
-    let mut in_quotes = false;
-    let mut escaped = false;
-    let mut end = inside.len();
-    for (index, ch) in inside.char_indices() {
-        if in_quotes {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_quotes = false;
-            }
-        } else if ch == '"' {
-            in_quotes = true;
-        } else if ch == ']' {
-            end = index;
-            break;
-        }
-    }
+    let start = find_unquoted(text, '[')? + 1;
+    let inside = text.get(start..)?;
+    let end = find_unquoted(inside, ']')?;
     let array = inside.get(..end)?;
     Some(quoted(array))
 }

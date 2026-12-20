@@ -25,21 +25,25 @@ pub(crate) struct Call {
     pub(crate) arguments: String,
     /// The result text after `=`, when the call completed.
     pub(crate) result: Option<String>,
+    /// Zero-based line where the call started, used to restore issue order.
+    line: usize,
 }
 
-/// Reconstruct every completed call in the log, in trace order.
+/// Reconstruct every completed call in the log, in issue order.
 ///
 /// A whole call on one line carries both its arguments and its result. A split
 /// call contributes its arguments from the unfinished line and its result from
 /// the resumed line; a split call with no resumed line is dropped, because its
 /// result is unknown and reporting it as either success or failure would be
-/// guessing.
+/// guessing. Completed calls are ordered by the line where they started, so a
+/// split spawn appears before the child calls it enabled even when its resumed
+/// line was logged later.
 #[must_use]
 pub(crate) fn resolve(log: &str) -> Vec<Call> {
     let mut open: HashMap<u32, Call> = HashMap::new();
     let mut resolved = Vec::new();
-    for line in log.lines() {
-        if let Some(call) = parse_line(line) {
+    for (line_number, line) in log.lines().enumerate() {
+        if let Some(call) = parse_line(line, line_number) {
             resolved.push(call);
             continue;
         }
@@ -51,6 +55,7 @@ pub(crate) fn resolve(log: &str) -> Vec<Call> {
                     name,
                     arguments,
                     result: None,
+                    line: line_number,
                 },
             );
             continue;
@@ -62,6 +67,7 @@ pub(crate) fn resolve(log: &str) -> Vec<Call> {
             resolved.push(call);
         }
     }
+    resolved.sort_by_key(|call| call.line);
     resolved
 }
 
@@ -71,7 +77,7 @@ pub(crate) fn resolve(log: &str) -> Vec<Call> {
 /// in `openat(AT_FDCWD</tmp>, "a", O_RDONLY) = 3</tmp/a>`. The result separator
 /// is found by its `)` shape rather than by a fixed space count, because
 /// `strace` pads the spacing to align the column.
-fn parse_line(line: &str) -> Option<Call> {
+fn parse_line(line: &str, line_number: usize) -> Option<Call> {
     let (pid, rest) = split_pid(line)?;
     let (name, tail) = rest.split_once('(')?;
     let (arguments, result) = split_result(tail)?;
@@ -80,6 +86,7 @@ fn parse_line(line: &str) -> Option<Call> {
         name: name.trim().to_owned(),
         arguments,
         result: Some(result),
+        line: line_number,
     })
 }
 

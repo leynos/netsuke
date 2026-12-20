@@ -245,3 +245,48 @@ fn expect_no_requests_fixture_records_a_request_it_receives() -> anyhow::Result<
     );
     Ok(())
 }
+
+#[test]
+fn expect_no_requests_fixture_records_two_sequential_requests() -> anyhow::Result<()> {
+    let (url, log, server) =
+        super::spawn_http_server_expecting_no_requests(HttpResponse::new(200, "unexpected"))?;
+
+    send_request(&url)?;
+    send_request(&url)?;
+    server
+        .join()
+        .map_err(|err| anyhow::anyhow!("fixture server panicked: {err:?}"))?;
+
+    anyhow::ensure!(
+        log.lines() == vec!["GET / HTTP/1.1".to_owned(); 2],
+        "a persistent fixture should record both sequential requests: {:?}",
+        log.lines(),
+    );
+    Ok(())
+}
+
+#[test]
+fn expect_no_requests_fixture_ignores_an_empty_connection() -> anyhow::Result<()> {
+    let (url, log, server) =
+        super::spawn_http_server_expecting_no_requests(HttpResponse::new(200, "unexpected"))?;
+    let address = url
+        .strip_prefix("http://")
+        .ok_or_else(|| anyhow::anyhow!("fixture URL must use HTTP: {url}"))?;
+    {
+        let empty = TcpStream::connect(address)?;
+        empty.shutdown(std::net::Shutdown::Both)?;
+    }
+    thread::sleep(Duration::from_millis(50));
+
+    send_request(&url)?;
+    server
+        .join()
+        .map_err(|err| anyhow::anyhow!("fixture server panicked: {err:?}"))?;
+
+    anyhow::ensure!(
+        log.lines() == vec!["GET / HTTP/1.1".to_owned()],
+        "an empty connection should not stop the persistent fixture: {:?}",
+        log.lines(),
+    );
+    Ok(())
+}

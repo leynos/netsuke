@@ -17,6 +17,9 @@ use crate::fs as test_fs;
 use anyhow::{Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
 
+/// The POSIX shell template installed as the shim, with path placeholders.
+const SHIM_TEMPLATE: &str = include_str!("shim.sh");
+
 /// The environment variable a run sets to prove the child environment survived.
 ///
 /// RFC 0025 section 2 requires a plain command to retain its ambient
@@ -59,17 +62,19 @@ impl RecordingNinja {
     ///
     /// `bin` is the directory the run's `PATH` names, so the shim is found as
     /// `ninja`. `log` holds the records; the caller places it outside every
-    /// tree the run's filesystem closure compares. The shim delegates to
-    /// `real_ninja`, whose absolute path is what keeps the real tool reachable
-    /// once `PATH` holds only `bin`.
+    /// tree the run's filesystem closure compares. Existing `invocation-*`
+    /// records in `log` are removed so each installation starts a fresh
+    /// recording namespace. The shim delegates to `real_ninja`, whose absolute
+    /// path is what keeps the real tool reachable once `PATH` holds only `bin`.
     ///
     /// # Errors
     ///
-    /// Returns an error when the shim cannot be written or its directories
-    /// cannot be created.
+    /// Returns an error when the shim cannot be written, stale records cannot
+    /// be removed, or its directories cannot be created.
     pub fn install(bin: &Utf8Path, log: &Utf8Path, real_ninja: &Utf8Path) -> Result<Self> {
         test_fs::create_dir_all(log.as_std_path())
             .with_context(|| format!("create Ninja log directory {log}"))?;
+        clear_previous_records(log)?;
         let script = shim_script(log, real_ninja);
         write_exec_with_content(bin.as_std_path(), SHIM_NAME, &script)
             .context("write recording Ninja shim")?;
@@ -142,76 +147,30 @@ fn plan_commands(plan: &str) -> Vec<String> {
         .collect()
 }
 
-/// Build the shim's POSIX shell script.
+/// Remove records a previous installation wrote into `log`.
+fn clear_previous_records(log: &Utf8Path) -> Result<()> {
+    let entries = test_fs::walk::read_dir(log.as_std_path())
+        .with_context(|| format!("list Ninja log directory {log}"))?;
+    for entry in entries {
+        if entry.name.starts_with("invocation-") {
+            let path = log.join(&entry.name);
+            test_fs::remove_file(path.as_std_path())
+                .with_context(|| format!("remove previous Ninja record {path}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Build the shim's POSIX shell script from the external template.
 ///
-/// The script is deliberately written with absolute paths to every utility it
-/// uses, because the run's `PATH` holds only `bin/`, which contains this shim
-/// and a utility allowlist. Referring to a utility by name would make the shim
-/// depend on the allowlist it is meant to be independent of.
+/// The template is deliberately written with absolute paths to every utility
+/// it uses, because the run's `PATH` holds only `bin/`, which contains this
+/// shim and a utility allowlist. Referring to a utility by name would make the
+/// shim depend on the allowlist it is meant to be independent of.
 fn shim_script(log: &Utf8Path, real_ninja: &Utf8Path) -> String {
-    format!(
-        r#"#!/bin/sh
-set -u
-log={log}
-real={real}
-index=0
-while [ -e "$log/invocation-$index.argv" ]; do
-  index=$((index + 1))
-done
-prefix="$log/invocation-$index"
-printf '%s\000' "$@" > "$prefix.argv"
-printf '%s\n' "$PWD" > "$prefix.cwd"
-printf '%s' "${{SHALLOW_END_WITNESS-}}" > "$prefix.witness"
-# Parse Netsuke's argument shape: `[-j N] -f BUILD_FILE [-- targets...]`.
-# A `for` loop over "$@" iterates a copy without consuming the original, so the
-# real Ninja still receives every word at the final exec. The `-f` value is read
-# by tracking that the previous argument was `-f`, which keeps `-j`'s job count
-# from being mistaken for the build file.
-build_file=""
-targets=""
-expect_build_file=0
-seen_separator=0
-for argument in "$@"; do
-  if [ "$seen_separator" -eq 1 ]; then
-    targets="$targets
-$argument"
-    continue
-  fi
-  if [ "$expect_build_file" -eq 1 ]; then
-    build_file=$argument
-    expect_build_file=0
-    continue
-  fi
-  case "$argument" in
-    -f) expect_build_file=1 ;;
-    --) seen_separator=1 ;;
-    *) ;;
-  esac
-done
-if [ -n "$build_file" ] && [ -f "$build_file" ]; then
-  /bin/cp "$build_file" "$prefix.build"
-  # Ask the real Ninja for the command plan it would run. Both streams go to
-  # the log: Netsuke parses Ninja's standard output, so the shim must not add
-  # anything to it. `targets` is deliberately unquoted so the shell splits it
-  # back into the words Netsuke passed.
-  if [ -n "$targets" ]; then
-    # shellcheck disable=SC2086
-    if "$real" -f "$build_file" -t commands $targets > "$prefix.plan" 2>> "$prefix.plan.err"; then :; else
-      /bin/rm -f "$prefix.plan"
-    fi
-  else
-    if "$real" -f "$build_file" -t commands > "$prefix.plan" 2>> "$prefix.plan.err"; then :; else
-      /bin/rm -f "$prefix.plan"
-    fi
-  fi
-else
-  : > "$prefix.build"
-fi
-exec "$real" "$@"
-"#,
-        log = shell_single_quote(log.as_str()),
-        real = shell_single_quote(real_ninja.as_str()),
-    )
+    SHIM_TEMPLATE
+        .replace("@LOG@", &shell_single_quote(log.as_str()))
+        .replace("@REAL@", &shell_single_quote(real_ninja.as_str()))
 }
 
 /// Quote a path so a POSIX shell reads it as one literal word.

@@ -16,8 +16,9 @@
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use mockable::{DefaultEnv, Env};
-use std::path::Path;
+use std::path::{Component, Path};
 use test_support::shallow_end::ShallowEndObservation;
+use test_support::syscall_trace::DEVICE_PATHS;
 use test_support::syscall_trace::path_io::{Intent, PathAttempt};
 
 /// Return the roots a traced write may resolve under.
@@ -46,12 +47,15 @@ fn coverage_profile_directory() -> Option<Utf8PathBuf> {
 
 /// Assert every write-intent path in the trace resolved under `allowed_roots`.
 ///
-/// Reads, `/proc` and `/dev/*` are ignored: they are not filesystem writes the
-/// closure is about, and Netsuke itself issues a failing `renameat` against
-/// `/proc`. A `mkdir` that creates an ancestor of the coverage profile directory
-/// is also permitted because the coverage runtime does that before writing the
-/// profile. An unresolved relative path is a violation, so the check fails
-/// closed rather than guessing a working directory.
+/// Reads, `/proc`, and the exact character devices `/dev/null`, `/dev/tty`
+/// and `/dev/full` are ignored: they are not filesystem writes the closure is
+/// about, and Netsuke itself issues a failing `renameat` against `/proc` whose
+/// dot-only source `../.` is anchored in that pseudo path. A write elsewhere
+/// under `/dev`, such as `/dev/shm`, is not exempt. A `mkdir` that creates an
+/// ancestor of the coverage profile directory is also permitted because the
+/// coverage runtime does that before writing the profile. An unresolved
+/// relative path is a violation, so the check fails closed rather than guessing
+/// a working directory.
 ///
 /// # Errors
 ///
@@ -66,7 +70,7 @@ pub fn assert_trace_write_closure(
     };
     let profile_directory = coverage_profile_directory();
     for attempt in &trace.paths {
-        if attempt.intent != Intent::Write {
+        if attempt.intent != Intent::Write || is_pseudo_rename_probe(attempt) {
             continue;
         }
         let resolved = attempt.resolved.as_deref().with_context(|| {
@@ -93,6 +97,28 @@ pub fn assert_trace_write_closure(
     Ok(())
 }
 
+/// Report whether `attempt` is a dot-only rename probe anchored in a pseudo
+/// path.
+///
+/// Netsuke probes `/proc` with a failing
+/// `renameat(fd</proc>, "../.", fd</proc>, ".")`. The source's `..` cannot be
+/// resolved soundly, but the probe is not an outside write; ignoring it matches
+/// the pseudo-path exemption for the resolved destination. Requiring only `.`
+/// and `..` components avoids excusing a rename that escapes a pseudo anchor
+/// to a named outside path.
+fn is_pseudo_rename_probe(attempt: &PathAttempt) -> bool {
+    let is_rename = matches!(
+        attempt.syscall.as_str(),
+        "rename" | "renameat" | "renameat2"
+    );
+    let is_dot_only = !attempt.path.as_os_str().is_empty()
+        && attempt
+            .path
+            .components()
+            .all(|component| matches!(component, Component::CurDir | Component::ParentDir));
+    is_rename && is_dot_only && attempt.base.as_deref().is_some_and(is_platform_pseudo_path)
+}
+
 /// Report whether `attempt` is the coverage runtime creating a parent directory
 /// on the way to its profile directory.
 fn is_coverage_profile_scaffolding(
@@ -113,17 +139,23 @@ fn is_coverage_profile_scaffolding(
         .any(|ancestor| ancestor == resolved)
 }
 
-/// Report whether `path` lies on a platform pseudo-filesystem the closure
-/// ignores.
+/// Report whether `path` is a pseudo-path the closure ignores.
+///
+/// Only `/proc` and the exact character-device paths are exempt; matching by a
+/// `/dev` prefix would excuse writable filesystems such as `/dev/shm`.
 fn is_platform_pseudo_path(path: &Path) -> bool {
-    path.starts_with(Path::new("/proc")) || path.starts_with(Path::new("/dev"))
+    path.starts_with(Path::new("/proc"))
+        || path
+            .to_str()
+            .is_some_and(|text| DEVICE_PATHS.contains(&text))
 }
 
 #[cfg(test)]
 mod tests {
-    //! Unit cases for the coverage-profile `mkdir` allowance.
+    //! Unit cases for the coverage-profile `mkdir` allowance and pseudo-path
+    //! exemptions.
 
-    use super::is_coverage_profile_scaffolding;
+    use super::{is_coverage_profile_scaffolding, is_platform_pseudo_path};
     use camino::Utf8Path;
     use rstest::rstest;
     use std::path::{Path, PathBuf};
@@ -136,6 +168,7 @@ mod tests {
             syscall: syscall.to_owned(),
             path: PathBuf::from("/home"),
             resolved: Some(PathBuf::from("/home")),
+            base: None,
             intent: Intent::Write,
         }
     }
@@ -174,6 +207,43 @@ mod tests {
         assert!(
             !is_coverage_profile_scaffolding(&call, Path::new("/home"), None),
             "without a profile directory no mkdir should be excused"
+        );
+    }
+
+    #[rstest]
+    #[case::proc("/proc/self/status", true)]
+    #[case::null("/dev/null", true)]
+    #[case::tty("/dev/tty", true)]
+    #[case::full("/dev/full", true)]
+    #[case::shm("/dev/shm/netsuke-state", false)]
+    #[case::device_lookalike("/dev/null.log", false)]
+    fn platform_pseudo_paths_are_exempt_only_exactly(#[case] path: &str, #[case] expected: bool) {
+        let actual = is_platform_pseudo_path(Path::new(path));
+        assert_eq!(
+            actual, expected,
+            "{path:?} should have pseudo-path status {expected}, got {actual}"
+        );
+    }
+
+    #[rstest]
+    #[case::proc_dots("renameat", "../.", Some("/proc"), true)]
+    #[case::proc_pid_fd_dots("renameat", "../.", Some("/proc/7/fd"), true)]
+    #[case::named_escape("renameat", "../outside", Some("/proc"), false)]
+    #[case::normal_base("renameat", "../.", Some("/work"), false)]
+    #[case::other_syscall("unlink", "../.", Some("/proc"), false)]
+    fn pseudo_rename_probes_are_ignored_only_for_dot_only_pseudo_anchors(
+        #[case] syscall: &str,
+        #[case] path: &str,
+        #[case] base: Option<&str>,
+        #[case] expected: bool,
+    ) {
+        let mut call = attempt(syscall);
+        call.path = PathBuf::from(path);
+        call.base = base.map(PathBuf::from);
+        let actual = super::is_pseudo_rename_probe(&call);
+        assert_eq!(
+            actual, expected,
+            "{syscall} of {path:?} under {base:?} should have probe status {expected}, got {actual}"
         );
     }
 }

@@ -55,14 +55,17 @@ fn yaml_fences(text: &str) -> Vec<String> {
     let mut fences = Vec::new();
     let mut current: Option<String> = None;
     for line in text.lines() {
-        match (&mut current, line) {
-            (None, "```yaml") => current = Some(String::new()),
-            (Some(body), "```") => fences.push(std::mem::take(body)),
-            (None, _) => {}
-            (Some(body), _) => {
-                body.push_str(line);
-                body.push('\n');
-            }
+        if current.is_none() {
+            current = (line == "```yaml").then(String::new);
+            continue;
+        }
+        if line == "```" {
+            fences.extend(current.take());
+            continue;
+        }
+        if let Some(body) = current.as_mut() {
+            body.push_str(line);
+            body.push('\n');
         }
     }
     fences

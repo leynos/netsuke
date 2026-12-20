@@ -223,3 +223,87 @@ fn a_shim_that_never_ran_reports_no_invocations(layout: Result<Layout>) -> Resul
     );
     Ok(())
 }
+
+#[rstest]
+fn reinstalling_starts_a_fresh_recording_namespace(layout: Result<Layout>) -> Result<()> {
+    let staging = layout?;
+    let first = install(&staging)?;
+    run_shim(&staging, &["-f", staging.build_file.as_str()], "first")?;
+    ensure!(
+        first.invocations()?.len() == 1,
+        "the first installation should record one invocation"
+    );
+
+    let second = install(&staging)?;
+    run_shim(&staging, &["-f", staging.build_file.as_str()], "second")?;
+
+    let invocations = second.invocations()?;
+    ensure!(
+        invocations.len() == 1,
+        "a fresh installation should not see the previous run's records, got {invocations:#?}"
+    );
+    ensure!(
+        invocations
+            .first()
+            .is_some_and(|invocation| invocation.witness.as_deref() == Some("second")),
+        "the fresh namespace should hold only the new run's invocation"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn the_plan_query_preserves_target_boundaries(layout: Result<Layout>) -> Result<()> {
+    let staging = layout?;
+    let real = staging.workspace.join("fake-real-ninja");
+    test_fs::write(
+        &real,
+        "#!/bin/sh\ncase \" $* \" in\n  *\" -t commands \"*) printf '%s\\n' \"$@\" ;;\n  *) exit 0 ;;\nesac\n",
+    )?;
+    test_fs::set_mode(&real, 0o755)?;
+    let ninja = RecordingNinja::install(&staging.bin, &staging.log, &real)?;
+    test_fs::write(staging.workspace.join("matched.txt"), "content")?;
+
+    run_shim(
+        &staging,
+        &[
+            "-f",
+            staging.build_file.as_str(),
+            "--",
+            "hello world.txt",
+            "*.txt",
+        ],
+        "witness",
+    )?;
+
+    let invocation = ninja
+        .invocations()?
+        .into_iter()
+        .next()
+        .context("the shim should have recorded one invocation")?;
+    let plan = &invocation.planned_commands;
+    ensure!(
+        plan.iter().any(|line| line == "hello world.txt"),
+        "a target with a space should remain one plan argument, got {plan:?}"
+    );
+    ensure!(
+        plan.iter().any(|line| line == "*.txt"),
+        "a target with a wildcard should not expand in the plan query, got {plan:?}"
+    );
+    ensure!(
+        !plan.iter().any(|line| line == "matched.txt"),
+        "the wildcard should not expand against workspace files, got {plan:?}"
+    );
+    ensure!(
+        invocation.argv
+            == [
+                "-f",
+                staging.build_file.as_str(),
+                "--",
+                "hello world.txt",
+                "*.txt"
+            ],
+        "the delegated build should still receive the original argument vector, got {:?}",
+        invocation.argv
+    );
+    Ok(())
+}

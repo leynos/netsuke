@@ -10,6 +10,8 @@
 
 #![cfg(unix)]
 
+mod classification;
+
 use super::{Intent, PathAttempt, attempts, attempts_from};
 use std::path::Path;
 use std::path::PathBuf;
@@ -127,42 +129,154 @@ fn an_undecoded_non_standard_dirfd_fails_closed() {
 }
 
 #[test]
-fn a_relative_parent_traversal_is_normalized_before_containment() {
+fn a_parent_traversal_with_trace_evidence_resolves_to_the_kernel_path() {
     let found = attempts_from(
-        "1 openat(AT_FDCWD</work/sub>, \"../../outside\", O_WRONLY|O_CREAT, 0666) = 3",
+        "1 openat(AT_FDCWD</work/sub>, \"../../outside\", O_WRONLY|O_CREAT, 0666) = 3</outside>",
         Some(Path::new("/work")),
     );
 
     assert_eq!(
         first(&found).resolved.as_deref(),
         Some(Path::new("/outside")),
-        "`..` should be resolved before a root containment check"
+        "the kernel-resolved result path should resolve `..` traversal"
     );
 }
 
-#[rstest::rstest]
-#[case::rename(
-    "1 renameat(AT_FDCWD, \"/tmp/a\", AT_FDCWD, \"/tmp/b\") = 0",
-    "/tmp/b",
-    "a rename should report its destination path"
-)]
-#[case::symlink(
-    "1 symlink(\"/tmp/target\", \"/tmp/link\") = 0",
-    "/tmp/link",
-    "a symlink should report its link path, not its target"
-)]
-fn a_two_path_call_reports_its_destination(
-    #[case] log: &str,
-    #[case] expected: &str,
-    #[case] message: &str,
-) {
+#[test]
+fn a_parent_traversal_without_trace_evidence_fails_closed() {
+    let found = attempts_from(
+        "1 openat(AT_FDCWD</work/sub>, \"../../outside\", O_WRONLY|O_CREAT, 0666) = -1 ENOENT",
+        Some(Path::new("/work")),
+    );
+
+    assert_eq!(
+        first(&found).resolved,
+        None,
+        "`..` without resolved trace evidence must remain unresolved"
+    );
+}
+
+#[test]
+fn a_failed_chdir_preserves_the_previous_directory() {
+    let found = attempts_from(
+        concat!(
+            "1 chdir(\"/work\") = 0\n",
+            "1 chdir(\"/missing\") = -1 ENOENT\n",
+            "1 open(\"x\", O_WRONLY|O_CREAT, 0666) = 3\n",
+        ),
+        Some(Path::new("/elsewhere")),
+    );
+
+    assert_eq!(
+        first(&found).resolved.as_deref(),
+        Some(Path::new("/work/x")),
+        "a failed chdir must not change the tracked working directory"
+    );
+}
+
+#[test]
+fn a_failed_fchdir_preserves_the_previous_directory() {
+    let log = concat!(
+        "1 openat(AT_FDCWD</work>, \"p\", O_RDONLY) = 3</work/p>\n",
+        "1 fchdir(4</outside>) = -1 EBADF\n",
+        "1 open(\"x\", O_WRONLY|O_CREAT, 0666) = 3\n",
+    );
+    let found = attempts(log);
+    let write = found
+        .iter()
+        .find(|attempt| attempt.syscall == "open")
+        .expect("the open should be reported");
+
+    assert_eq!(
+        write.resolved.as_deref(),
+        Some(Path::new("/work/x")),
+        "a failed fchdir must not change the tracked working directory"
+    );
+}
+
+#[test]
+fn a_resumed_spawn_does_not_overwrite_the_childs_directory() {
+    let log = concat!(
+        "1 openat(AT_FDCWD</work>, \"p\", O_RDONLY) = 3</work/p>\n",
+        "1 vfork( <unfinished ...>\n",
+        "2 chdir(\"/outside\") = 0\n",
+        "1 <... vfork resumed>) = 2\n",
+        "2 openat(AT_FDCWD, \"x\", O_WRONLY|O_CREAT, 0666) = 4\n",
+    );
+    let found = attempts(log);
+    let child = found
+        .iter()
+        .find(|attempt| attempt.syscall == "openat" && attempt.pid == 2)
+        .expect("the child's open should be reported");
+
+    assert_eq!(
+        child.resolved.as_deref(),
+        Some(Path::new("/outside/x")),
+        "a resumed spawn must not replace the directory the child set"
+    );
+}
+
+#[test]
+fn a_descriptor_annotation_with_escapes_is_decoded() {
+    let log = r#"1 openat(4</tmp/a\nb>, "x", O_WRONLY|O_CREAT, 0666) = 3"#;
     let found = attempts(log);
 
-    assert_eq!(first(&found).path, PathBuf::from(expected), "{message}");
+    assert_eq!(
+        first(&found).resolved.as_deref(),
+        Some(Path::new("/tmp/a\nb/x")),
+        "escaped descriptor annotations should decode before path construction"
+    );
+}
+
+#[test]
+fn rename_reports_source_then_destination() {
+    let found = attempts("1 rename(\"/home/cache\", \"/work/cache\") = 0");
+    let paths: Vec<&Path> = found.iter().map(|attempt| attempt.path.as_path()).collect();
+
+    assert_eq!(
+        paths,
+        [Path::new("/home/cache"), Path::new("/work/cache")],
+        "a rename should report both source and destination in order"
+    );
+    assert!(
+        found.iter().all(|attempt| attempt.intent == Intent::Write),
+        "both rename endpoints should be write attempts"
+    );
+}
+
+#[test]
+fn renameat_resolves_each_endpoint_against_its_own_descriptor() {
+    let found = attempts("1 renameat(3</old>, \"a\", 4</new>, \"b\") = 0");
+    let resolved: Vec<Option<&Path>> = found
+        .iter()
+        .map(|attempt| attempt.resolved.as_deref())
+        .collect();
+
+    assert_eq!(
+        resolved,
+        [Some(Path::new("/old/a")), Some(Path::new("/new/b"))],
+        "each renameat endpoint should use the descriptor before it"
+    );
+}
+
+#[test]
+fn a_symlink_reports_only_its_link_path() {
+    let found = attempts("1 symlink(\"/tmp/target\", \"/tmp/link\") = 0");
+
+    assert_eq!(
+        found.len(),
+        1,
+        "a symlink should yield one path attempt, got {found:?}"
+    );
+    assert_eq!(
+        first(&found).path,
+        PathBuf::from("/tmp/link"),
+        "a symlink should report its link path, not its target"
+    );
     assert_eq!(
         first(&found).intent,
         Intent::Write,
-        "the call should be a write intent"
+        "the symlink link path should be a write intent"
     );
 }
 
@@ -224,7 +338,7 @@ fn a_spawned_child_inherits_its_parents_directory() {
         "1 openat(AT_FDCWD</work>, \"parent\", O_RDONLY) = 3</work/parent>\n",
         "1 vfork( <unfinished ...>\n",
         "1 <... vfork resumed>)            = 2\n",
-        "2 openat(AT_FDCWD, \"child\", O_WRONLY) = 4</work/child>\n",
+        "2 openat(AT_FDCWD, \"child\", O_WRONLY) = 4\n",
     );
     let found = attempts(log);
 

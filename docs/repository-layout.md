@@ -226,9 +226,10 @@ output and some leaf files so the long-lived structure remains visible.
   link, and link-target reads), `links.rs`, `canonicalize.rs`, and `tests.rs`.
 - `test_support/src/syscall_trace/`: Reads a `strace` log into structured
   evidence — started programs and their parents (`execve`), path attempts with
-  their resolved location and intent (`path_io`), Internet-family connection
-  attempts (`network`), and quoted-string decoding (`strings`) — plus the
-  coarse attempt reader (`attempts`) the Kani boundary test also uses.
+  their resolved location and intent (`path_io`, including its `resolver`
+  module), Internet-family connection attempts (`network`), and quoted-string
+  and descriptor-annotation decoding (`strings`) — plus the coarse attempt
+  reader (`attempts`) the Kani boundary test also uses.
 - `test_support/src/shallow_end/`: The shallow-end observation harness — a
   recording Ninja shim (`recording_ninja`), whole-tree capture (`tree`), a
   proxy tripwire (`tripwire`), the Linux `strace` tier (`trace_run`), and the

@@ -11,7 +11,7 @@
 //! the parsed segments and descriptor base; callers decide whether an
 //! unresolved descriptor fails closed.
 
-use super::super::strings::quoted;
+use super::super::strings::decode_escaped;
 use std::path::PathBuf;
 
 /// The base directory a descriptor argument selects.
@@ -125,31 +125,11 @@ pub(super) fn split_arguments(arguments: &str) -> Vec<String> {
     splitter.into_segments()
 }
 
-/// Return the index of the argument segment that holds `path` as a quoted run.
-///
-/// A two-path call's destination is its last matching segment, so the
-/// descriptor immediately before that destination governs it; a single-path
-/// call uses the first matching segment, which distinguishes an `execveat`
-/// path from the same text appearing later in its argument vector.
-pub(super) fn destination_argument(
-    segments: &[String],
-    path: &std::ffi::OsStr,
-    take_last: bool,
-) -> Option<usize> {
-    let wanted = path.to_str()?;
-    let mut matching = segments
-        .iter()
-        .enumerate()
-        .filter(|(_, segment)| quoted(segment).iter().any(|value| value == wanted))
-        .map(|(index, _)| index);
-    if take_last {
-        matching.next_back()
-    } else {
-        matching.next()
-    }
-}
-
 /// Interpret a descriptor argument as `-y` renders it.
+///
+/// The decoded directory inside the annotation is unquoted, so any escape
+/// `strace` used for a non-printing character is decoded before constructing
+/// the base path.
 pub(super) fn descriptor_directory(argument: &str) -> Option<Base> {
     if argument == "AT_FDCWD" {
         return Some(Base::Current(None));
@@ -159,10 +139,11 @@ pub(super) fn descriptor_directory(argument: &str) -> Option<Base> {
     if directory.is_empty() {
         return None;
     }
+    let decoded = PathBuf::from(decode_escaped(directory));
     if name.trim() == "AT_FDCWD" {
-        Some(Base::Current(Some(PathBuf::from(directory))))
+        Some(Base::Current(Some(decoded)))
     } else if name.trim().parse::<i32>().is_ok() {
-        Some(Base::Directory(PathBuf::from(directory)))
+        Some(Base::Directory(decoded))
     } else {
         None
     }
