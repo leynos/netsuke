@@ -112,6 +112,7 @@ impl ColumnLayout {
         let status = cells
             .get(self.status)
             .map(|cell| cell.to_lowercase())
+            .filter(|status| !status.is_empty())
             .with_context(|| format!("a registry row should carry a status, got {line:?}"))?;
         Ok(Some(RegistryRow { feature_id, status }))
     }

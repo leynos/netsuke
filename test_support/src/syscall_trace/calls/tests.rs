@@ -80,3 +80,20 @@ fn an_unpaired_unfinished_call_is_dropped() {
         "a call with no result line should not resolve"
     );
 }
+
+#[test]
+fn a_resumed_spawn_keeps_its_issue_order_before_child_calls() {
+    let log = concat!(
+        "1 vfork( <unfinished ...>\n",
+        "2 chdir(\"/outside\") = 0\n",
+        "1 <... vfork resumed>) = 2\n",
+    );
+    let calls = resolve(log);
+    let names: Vec<&str> = calls.iter().map(|call| call.name.as_str()).collect();
+
+    assert_eq!(
+        names,
+        ["vfork", "chdir"],
+        "the parent's spawn should stay before the child's chdir despite resuming later"
+    );
+}

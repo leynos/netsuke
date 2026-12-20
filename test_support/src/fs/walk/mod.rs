@@ -54,14 +54,15 @@ pub struct DirEntry {
 ///
 /// The sort makes a snapshot deterministic regardless of the order the host
 /// filesystem returns entries in, which differs between filesystems and is not
-/// stable across a directory's lifetime. An entry whose name is not valid UTF-8
-/// is returned with a lossy replacement rather than dropped: a snapshot that
-/// silently omitted it would report a smaller tree than the run created.
+/// stable across a directory's lifetime. A name that is not valid UTF-8 is
+/// rejected rather than replaced lossily, so two distinct native names cannot
+/// collapse into one snapshot key.
 ///
 /// # Errors
 ///
-/// Propagates the underlying directory-read or per-entry metadata failure. A
-/// missing directory is an error, not an empty listing, so a caller cannot
+/// Propagates the underlying directory-read or per-entry metadata failure, and
+/// returns [`io::ErrorKind::InvalidData`] when an entry name is not valid UTF-8.
+/// A missing directory is an error, not an empty listing, so a caller cannot
 /// mistake a tree that never existed for one that stayed empty.
 ///
 /// # Examples
@@ -82,10 +83,14 @@ pub fn read_dir(path: impl AsRef<std::path::Path>) -> io::Result<Vec<DirEntry>> 
     for entry in fs::read_dir(path)? {
         let walked = entry?;
         let kind = entry_kind(&walked)?;
-        entries.push(DirEntry {
-            name: walked.file_name().to_string_lossy().into_owned(),
-            kind,
-        });
+        let name = walked.file_name().into_string().map_err(|raw_name| {
+            let display_name = raw_name.to_string_lossy();
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("directory entry name {display_name} is not valid UTF-8"),
+            )
+        })?;
+        entries.push(DirEntry { name, kind });
     }
     entries.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(entries)

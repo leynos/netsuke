@@ -7,19 +7,21 @@
 //! its own outputs while a write anywhere else is the finding.
 //!
 //! A relative path is resolved against the issuing process's working directory.
-//! That directory is learned from three sources: `chdir`/`fchdir` calls,
-//! inheritance from a spawning parent, and the `-y` decoded `AT_FDCWD</path>`
-//! annotation that strace prints on every `*at` call. When a path still cannot
-//! be resolved unambiguously — a relative path whose process never recorded a
-//! directory — the attempt is reported as unresolved and the caller is expected
-//! to fail closed rather than guess.
+//! That directory is learned from successful `chdir`/`fchdir` calls, inheritance
+//! from a spawning parent, and the `-y` decoded `AT_FDCWD</path>` annotation
+//! that strace prints on every `*at` call. When a path still cannot be resolved
+//! unambiguously — a relative path whose process never recorded a directory, or
+//! a path whose `..` cannot be resolved from trace evidence — the attempt is
+//! reported as unresolved and the caller is expected to fail closed rather than
+//! guess. Rename calls report both the source and destination they mutate.
 
 mod arguments;
+mod resolver;
 
-use self::arguments::{Base, descriptor_directory, destination_argument, split_arguments};
+use self::arguments::split_arguments;
+use self::resolver::{DirectoryTracker, PathQuery, Resolution, result_annotation};
 use super::calls::{self, Call};
 use super::strings::{quoted, unquoted};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// What a path attempt asked to do.
@@ -43,6 +45,8 @@ pub struct PathAttempt {
     /// The path resolved against the issuing process's working directory, or
     /// `None` when it could not be resolved unambiguously.
     pub resolved: Option<PathBuf>,
+    /// The directory base a relative path was resolved against, when known.
+    pub base: Option<PathBuf>,
     /// Whether the call asked to read or to write.
     pub intent: Intent,
 }
@@ -51,7 +55,8 @@ pub struct PathAttempt {
 ///
 /// Calls split across an `<unfinished ...>` line and a resumed line are paired
 /// before this reader sees them, so a write issued by one process while another
-/// was logging is still reported.
+/// was logging is still reported. A rename reports both endpoints, source
+/// before destination.
 ///
 /// # Examples
 ///
@@ -82,19 +87,14 @@ pub fn attempts(log: &str) -> Vec<PathAttempt> {
 /// resolve to the right location instead of remaining ambiguous.
 #[must_use]
 pub fn attempts_from(log: &str, initial_directory: Option<&Path>) -> Vec<PathAttempt> {
-    let mut directories = DirectoryTracker {
-        initial: initial_directory.map(Path::to_path_buf),
-        ..DirectoryTracker::default()
-    };
+    let mut directories = DirectoryTracker::new(initial_directory);
     let mut found = Vec::new();
     for call in calls::resolve(log) {
         directories.observe(&call);
         if is_directory_change(&call) {
             continue;
         }
-        if let Some(attempt) = read_call(&directories, &call) {
-            found.push(attempt);
-        }
+        found.extend(read_call(&directories, &call));
     }
     found
 }
@@ -104,217 +104,119 @@ fn is_directory_change(call: &Call) -> bool {
     matches!(call.name.as_str(), "chdir" | "fchdir")
 }
 
-/// One path and the syscall shape needed to resolve it.
-#[derive(Debug, Clone, Copy)]
-struct PathQuery<'a> {
-    /// The process id that issued the call.
-    pid: u32,
-    /// The path text as recorded, which may be relative.
-    path: &'a str,
-    /// The full syscall argument text, used to locate a directory descriptor.
-    arguments: &'a str,
-    /// Whether the call is an `*at` form whose path follows a descriptor.
-    is_at_call: bool,
-    /// Whether the destination is the last matching quoted path.
-    take_last_destination: bool,
+/// One path operand of a call and the argument segment that held it.
+struct Operand {
+    /// The path text as recorded.
+    path: String,
+    /// The argument segment index, used to find an `*at` directory descriptor.
+    segment: Option<usize>,
 }
 
-/// Track each process's working directory from trace events.
-#[derive(Debug, Default)]
-struct DirectoryTracker {
-    /// Latest known working directory keyed by process id.
-    directories: HashMap<u32, PathBuf>,
-    /// Working directory of the traced root command, when supplied.
-    initial: Option<PathBuf>,
-}
-
-/// Normalize `.` and `..` components lexically without touching the filesystem.
+/// Return the paths a call acts on as write or read operands.
 ///
-/// A path that does not exist yet cannot be canonicalized, but `/workspace/../x`
-/// must not pass a lexical `starts_with("/workspace")` closure check. Removing
-/// dot components before the containment check closes that gap. The caller is
-/// responsible for passing an absolute path.
-fn normalize_path(path: &Path) -> PathBuf {
-    if !path.is_absolute() {
-        return path.to_path_buf();
+/// Renames mutate both their source and destination, so both are returned in
+/// call order. Link and symlink calls only mutate their final path; a symlink's
+/// target text is not a second mutated path.
+fn call_operands(call: &Call) -> Vec<Operand> {
+    let segments = split_arguments(&call.arguments);
+    if RENAME_SYSCALLS.contains(&call.name.as_str()) {
+        return quoted_segments(&segments).into_iter().take(2).collect();
     }
-    let mut normalized = PathBuf::new();
-    for component in path.components() {
-        match component {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                normalized.pop();
-            }
-            other => normalized.push(other.as_os_str()),
-        }
-    }
-    normalized
-}
-
-impl DirectoryTracker {
-    /// Update the tracker from one resolved call.
-    fn observe(&mut self, call: &Call) {
-        if let Some(directory) = at_fdcwd_dir(call) {
-            self.directories.insert(call.pid, directory);
-        }
-        match call.name.as_str() {
-            "chdir" => self.remember_change(call),
-            "fchdir" => {
-                if let Some(decoded) = descriptor_path(call) {
-                    self.directories.insert(call.pid, PathBuf::from(decoded));
-                }
-            }
-            "clone" | "clone3" | "fork" | "vfork" => {
-                if let Some(child) = parse_child(call)
-                    && let Some(directory) = self.directories.get(&call.pid).cloned()
-                {
-                    self.directories.insert(child, directory);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// Record the directory a `chdir` call moved its process to.
-    fn remember_change(&mut self, call: &Call) {
-        let Some(target) = quoted(&call.arguments).into_iter().next() else {
-            return;
-        };
-        let query = PathQuery {
-            pid: call.pid,
-            path: &target,
-            arguments: &call.arguments,
-            is_at_call: false,
-            take_last_destination: false,
-        };
-        if let Some(changed) = self.resolve(query) {
-            self.directories.insert(call.pid, changed);
-        }
-    }
-
-    /// Resolve `query` against a directory descriptor annotation or the
-    /// tracked directory of its process.
-    ///
-    /// An `*at` call names its base explicitly: either `AT_FDCWD` or a
-    /// directory descriptor. `-y` annotates a decoded descriptor as
-    /// `3</tmp>` or `AT_FDCWD</tmp>`; the argument immediately before the
-    /// destination path is the descriptor that governs it. A descriptor with
-    /// no annotation has no base the reader can trust, so it fails closed
-    /// rather than falling back to the cwd.
-    fn resolve(&self, query: PathQuery<'_>) -> Option<PathBuf> {
-        let rendered = PathBuf::from(query.path);
-        if rendered.is_absolute() {
-            return Some(normalize_path(&rendered));
-        }
-        let base = if query.is_at_call {
-            let segments = split_arguments(query.arguments);
-            let destination =
-                destination_argument(&segments, rendered.as_os_str(), query.take_last_destination)?;
-            let descriptor = destination
-                .checked_sub(1)
-                .and_then(|index| segments.get(index))?;
-            match descriptor_directory(descriptor.trim()) {
-                Some(Base::Directory(found) | Base::Current(Some(found))) => Some(found),
-                Some(Base::Current(None)) => self.tracked_directory(query.pid),
-                None => None,
-            }
-        } else {
-            self.tracked_directory(query.pid)
-        };
-        base.map(|directory| normalize_path(&directory.join(&rendered)))
-    }
-
-    /// Return the process's tracked directory, falling back to the seeded root.
-    fn tracked_directory(&self, pid: u32) -> Option<PathBuf> {
-        self.directories
-            .get(&pid)
-            .cloned()
-            .or_else(|| self.initial.clone())
-    }
-}
-
-/// Parse a spawn call's returned child process id.
-fn parse_child(call: &Call) -> Option<u32> {
-    call.result
-        .as_deref()?
-        .split_whitespace()
-        .next()?
-        .parse()
-        .ok()
-}
-
-/// Read the directory a `-y` decoded `AT_FDCWD</path>` annotation names.
-///
-/// The annotation sits outside every quoted run; normalizing the outer text
-/// through [`unquoted`] keeps a quoted path that happens to contain the token
-/// from being mistaken for a directory annotation.
-fn at_fdcwd_dir(call: &Call) -> Option<PathBuf> {
-    let outside = unquoted(&call.arguments);
-    let (_, after) = outside.split_once("AT_FDCWD<")?;
-    let (directory, _) = after.split_once('>')?;
-    if directory.is_empty() {
-        None
+    let strings = quoted(&call.arguments);
+    let selected = if DESTINATION_ONLY_SYSCALLS.contains(&call.name.as_str()) {
+        strings
+            .last()
+            .map(|path| locate_operand(&segments, path, true))
     } else {
-        Some(PathBuf::from(directory))
+        strings
+            .first()
+            .map(|path| locate_operand(&segments, path, false))
+    };
+    selected.into_iter().collect()
+}
+
+/// Return each argument segment that starts with a quoted path, in order.
+fn quoted_segments(segments: &[String]) -> Vec<Operand> {
+    segments
+        .iter()
+        .enumerate()
+        .filter_map(|(index, segment)| {
+            quoted(segment).into_iter().next().map(|path| Operand {
+                path,
+                segment: Some(index),
+            })
+        })
+        .collect()
+}
+
+/// Find the segment holding `path`, choosing the first or last occurrence.
+fn locate_operand(segments: &[String], path: &str, take_last: bool) -> Operand {
+    let mut matching = segments
+        .iter()
+        .enumerate()
+        .filter(|(_, segment)| quoted(segment).iter().any(|value| value == path))
+        .map(|(index, _)| index);
+    let segment = if take_last {
+        matching.next_back()
+    } else {
+        matching.next()
+    };
+    Operand {
+        path: path.to_owned(),
+        segment,
     }
 }
 
-/// Read the path a descriptor annotation names, as `-y` writes `3</tmp>`.
-fn descriptor_path(call: &Call) -> Option<&str> {
-    let (_, rest) = call.arguments.split_once('<')?;
-    rest.split_once('>').map(|(path, _)| path)
-}
-
-/// Read one resolved call as a path attempt, when it carries a path.
-fn read_call(directories: &DirectoryTracker, call: &Call) -> Option<PathAttempt> {
-    let intent = intent_of(call)?;
-    let path = path_of(call)?;
+/// Read one resolved call as one or more path attempts, when it carries paths.
+fn read_call(directories: &DirectoryTracker, call: &Call) -> Vec<PathAttempt> {
+    let Some(intent) = intent_of(call) else {
+        return Vec::new();
+    };
+    let operands = call_operands(call);
     let is_at_call = AT_SYSCALLS.contains(&call.name.as_str());
-    let take_last_destination = TWO_PATH_SYSCALLS.contains(&call.name.as_str());
-    let resolved = directories.resolve(PathQuery {
-        pid: call.pid,
-        path: &path,
-        arguments: &call.arguments,
-        is_at_call,
-        take_last_destination,
-    });
-    Some(PathAttempt {
-        pid: call.pid,
-        syscall: call.name.clone(),
-        resolved,
-        path: PathBuf::from(path),
-        intent,
-    })
-}
-
-/// Return the path a call acts on, as it was written.
-///
-/// Calls whose destination is their second path argument — `rename`, `link`,
-/// `symlink` and their `*at` forms — report that destination, which is the end
-/// a closure assertion cares about. `execveat`'s path is its first quoted run,
-/// because the argument vector follows it. All other calls name one path.
-fn path_of(call: &Call) -> Option<String> {
-    let mut strings = quoted(&call.arguments);
-    if TWO_PATH_SYSCALLS.contains(&call.name.as_str()) {
-        strings.pop()
+    let annotation = if operands.len() == 1 {
+        result_annotation(call)
     } else {
-        strings.into_iter().next()
-    }
+        None
+    };
+    operands
+        .into_iter()
+        .map(|operand| {
+            let resolution = annotation.clone().map_or_else(
+                || {
+                    directories.resolve_with_base(PathQuery {
+                        pid: call.pid,
+                        path: &operand.path,
+                        arguments: &call.arguments,
+                        is_at_call,
+                        segment: operand.segment,
+                    })
+                },
+                |path| Resolution {
+                    path: Some(path),
+                    base: None,
+                },
+            );
+            PathAttempt {
+                pid: call.pid,
+                syscall: call.name.clone(),
+                path: PathBuf::from(operand.path),
+                resolved: resolution.path,
+                base: resolution.base,
+                intent,
+            }
+        })
+        .collect()
 }
 
-/// Calls whose destination is their second path argument.
-const TWO_PATH_SYSCALLS: [&str; 7] = [
-    "rename",
-    "link",
-    "symlink",
-    "renameat",
-    "renameat2",
-    "linkat",
-    "symlinkat",
-];
+/// Calls that mutate both of their path arguments.
+const RENAME_SYSCALLS: [&str; 3] = ["rename", "renameat", "renameat2"];
+
+/// Calls whose earlier quoted argument is a target or source, not a mutation.
+const DESTINATION_ONLY_SYSCALLS: [&str; 4] = ["link", "symlink", "linkat", "symlinkat"];
 
 /// Calls whose path is preceded by a possibly-decoded directory descriptor.
-const AT_SYSCALLS: [&str; 15] = [
+const AT_SYSCALLS: [&str; 17] = [
     "openat",
     "openat2",
     "mkdirat",
@@ -322,7 +224,9 @@ const AT_SYSCALLS: [&str; 15] = [
     "fchmodat",
     "fchownat",
     "utimensat",
+    "futimesat",
     "newfstatat",
+    "statx",
     "readlinkat",
     "symlinkat",
     "linkat",
@@ -361,10 +265,18 @@ fn open_intent(call: &Call) -> Intent {
 const OPEN_SYSCALLS: [&str; 3] = ["open", "openat", "openat2"];
 
 /// Read-only path calls.
-const READ_SYSCALLS: [&str; 6] = ["stat", "lstat", "access", "readlink", "statx", "newfstatat"];
+const READ_SYSCALLS: [&str; 7] = [
+    "stat",
+    "lstat",
+    "access",
+    "readlink",
+    "readlinkat",
+    "statx",
+    "newfstatat",
+];
 
 /// Calls that create, remove, rename, or otherwise change a path.
-const WRITE_SYSCALLS: [&str; 22] = [
+const WRITE_SYSCALLS: [&str; 29] = [
     "creat",
     "mkdir",
     "mkdirat",
@@ -386,7 +298,14 @@ const WRITE_SYSCALLS: [&str; 22] = [
     "chown",
     "lchown",
     "fchownat",
+    "utime",
+    "utimes",
+    "futimesat",
     "utimensat",
+    "setxattr",
+    "lsetxattr",
+    "removexattr",
+    "lremovexattr",
 ];
 
 /// Open flags that ask for the path to be written.

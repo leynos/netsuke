@@ -14,7 +14,7 @@
 use super::diagnostics;
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use test_support::shallow_end::{
     ShallowEndObservation, ShallowEndWorkspace, TreeEntry, WITNESS_VALUE,
 };
@@ -71,10 +71,16 @@ pub fn assert_filesystem_closure(
     let delta = &observation.delta;
     assert_no_generated_runtime_state(delta, scaffolding)?;
 
-    let mut expected: BTreeSet<Utf8PathBuf> =
-        declared_outputs.iter().map(Utf8PathBuf::from).collect();
-    expected.insert(Utf8PathBuf::from(NINJA_LOG));
-    let mut added: BTreeSet<Utf8PathBuf> = delta.added_paths().into_iter().collect();
+    let mut expected: BTreeMap<Utf8PathBuf, usize> = declared_outputs
+        .iter()
+        .map(|path| (Utf8PathBuf::from(path), 1))
+        .collect();
+    expected.insert(Utf8PathBuf::from(NINJA_LOG), 1);
+    let mut added: BTreeMap<Utf8PathBuf, usize> = delta
+        .added_paths()
+        .into_iter()
+        .map(|path| (path, 1))
+        .collect();
     for directory in scaffolding.directories() {
         let path = Utf8PathBuf::from(directory);
         if let Some(entry) = delta.added.get(&path) {
@@ -252,11 +258,12 @@ pub fn assert_portable_invocation(
     Ok(())
 }
 
-/// Assert Ninja planned exactly `expected`, as a set of command strings.
+/// Assert Ninja planned exactly `expected`, preserving command multiplicity.
 ///
-/// The plan is compared as a set because `ninja -t commands` orders by depth-first
-/// traversal, which is an implementation detail; execution order belongs to the
-/// trace tier.
+/// The plan is compared as sorted vectors rather than a set because
+/// `ninja -t commands` orders by depth-first traversal, which is an
+/// implementation detail; execution order belongs to the trace tier. Sorted
+/// vectors keep duplicates, so an extra hidden edge repeating a command fails.
 ///
 /// # Errors
 ///
@@ -269,15 +276,17 @@ pub fn assert_planned_commands(
         .ninja
         .first()
         .context("the portable tier should record one Ninja invocation")?;
-    let planned: BTreeSet<&str> = invocation
+    let mut planned: Vec<&str> = invocation
         .planned_commands
         .iter()
         .map(String::as_str)
         .collect();
-    let expected_set: BTreeSet<&str> = expected.iter().copied().collect();
+    planned.sort_unstable();
+    let mut expected_sorted: Vec<&str> = expected.to_vec();
+    expected_sorted.sort_unstable();
     ensure!(
-        planned == expected_set,
-        "the plan should be {expected_set:?}, but Ninja planned {planned:?}"
+        planned == expected_sorted,
+        "the plan should be {expected_sorted:?}, but Ninja planned {planned:?}"
     );
     Ok(())
 }

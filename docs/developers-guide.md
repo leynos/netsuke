@@ -10917,7 +10917,8 @@ calls `tr` still works while a probe of anything else cannot resolve. The trace
 closure permits the workspace, the private `TMPDIR`, the coverage profile
 directory, and a write-intent `mkdir` that creates an ancestor of that profile
 directory, because Cargo's coverage runtime creates missing parents before
-writing its profile; every other write outside those roots fails.
+writing its profile; a failing dot-only rename probe anchored in `/proc` is
+ignored as pseudo-path traffic, and every other write outside those roots fails.
 
 `tests/shallow_end_non_contagion_tests.rs` enumerates every per-node opt-in on
 every node of two bases — `three-command` and a `shared-rule` base where
@@ -10926,9 +10927,10 @@ manifest loads, that every node not opted in keeps its whole-edge projection
 with its action resolved, that every opted-in node changes, and that the
 generated Ninja text is equal outside the opted-in node's edge and rule, apart
 from the case's declared global effects (Ninja header lines and generated
-runtime state paths). An executable `actions` entry lowered by ADR-0084 to a
-hidden output statement plus its `phony` alias is excluded as one opted-in
-node, so bindings such as `order_only_deps` on the hidden statement stay local.
+runtime state paths); any changed dyndep sidecar must lie under a declared
+state path too. An executable `actions` entry lowered by ADR-0084 to a hidden
+output statement plus its `phony` alias is excluded as one opted-in node, so
+bindings such as `order_only_deps` on the hidden statement stay local.
 `tests/shallow_end_non_contagion/catalogue.rs` is where a newly admitted
 feature registers its case: a `FeatureCase` naming the feature identifier, the
 opt-in it adds, and the global effects (Ninja header lines and generated
@@ -10955,14 +10957,15 @@ Shared by the Kani isolation test and the shallow-end trace tier, it exposes:
   process tree;
 - `path_io` (`test_support/src/syscall_trace/path_io/mod.rs`) — structured
   path attempts with resolved paths and read/write intent, resolving relative
-  paths against process working directories and reporting unresolved paths for
-  the caller to fail closed on;
+  paths against successful working-directory changes, descriptor annotations,
+  and trusted result paths, reporting both endpoints of a rename, and reporting
+  unresolved paths for the caller to fail closed on;
 - `network` (`test_support/src/syscall_trace/network/mod.rs`) — remote network
   attempts with their address family and address text, treating Unix-domain
   sockets as local;
 - `strings` (`test_support/src/syscall_trace/strings/mod.rs`) — decodes the
-  C-quoted strings that `strace` writes, extracts `argv` arrays, and locates a
-  syscall's result separator;
+  C-quoted strings and escaped descriptor annotations that `strace` writes,
+  extracting `argv` arrays and locating a syscall's result separator;
 - top-level `attempts`, which reports path- or network-mutating attempts, and
   the Linux-only `TRACE_SYSCALLS` filter constant naming the `%file,%network`
   syscall classes.

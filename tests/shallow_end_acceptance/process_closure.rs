@@ -95,8 +95,10 @@ fn assert_ninja_shell_children(
         actual_commands.push(command.clone());
         recipe_pids.insert(pid);
     }
-    let actual: BTreeSet<&str> = actual_commands.iter().map(String::as_str).collect();
-    let expected: BTreeSet<&str> = expected_commands.iter().copied().collect();
+    let mut actual: Vec<&str> = actual_commands.iter().map(String::as_str).collect();
+    actual.sort_unstable();
+    let mut expected: Vec<&str> = expected_commands.to_vec();
+    expected.sort_unstable();
     ensure!(
         actual == expected,
         "Ninja's recipe commands should be {expected:?}, but were {actual:?}"

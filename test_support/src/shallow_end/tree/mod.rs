@@ -44,10 +44,12 @@ impl TreeSnapshot {
     ///
     /// # Errors
     ///
-    /// Returns an error when `root` cannot be listed or an entry cannot be read.
-    /// A missing root is reported as an error rather than as an empty tree, so a
-    /// caller cannot mistake a tree that never existed for one that stayed
-    /// empty.
+    /// Returns an error when `root` cannot be listed, an entry cannot be read,
+    /// or an entry name or symlink target is not valid UTF-8. Rejecting a
+    /// non-UTF-8 name or target keeps two distinct native values from collapsing
+    /// into one snapshot key. A missing root is reported as an error rather than
+    /// as an empty tree, so a caller cannot mistake a tree that never existed
+    /// for one that stayed empty.
     ///
     /// # Examples
     ///
@@ -183,8 +185,15 @@ fn record_entry(path: &Utf8Path, kind: EntryKind) -> Result<TreeEntry> {
         }
         EntryKind::Directory => Ok(TreeEntry::Directory),
         EntryKind::Symlink => {
-            let target = walk::read_link(path).with_context(|| format!("read link {path}"))?;
-            Ok(TreeEntry::Symlink(target.to_string_lossy().into_owned()))
+            let link_target = walk::read_link(path).with_context(|| format!("read link {path}"))?;
+            let target = link_target
+                .into_os_string()
+                .into_string()
+                .map_err(|raw_target| {
+                    let display_target = raw_target.to_string_lossy();
+                    anyhow::anyhow!("symlink target {display_target} for {path} is not valid UTF-8")
+                })?;
+            Ok(TreeEntry::Symlink(target))
         }
         EntryKind::Other => Ok(TreeEntry::Other),
     }

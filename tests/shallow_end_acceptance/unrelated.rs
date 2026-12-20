@@ -31,8 +31,9 @@ pub struct Comparable {
     pub stdout: String,
     /// The run's standard error.
     pub stderr: String,
-    /// The workspace delta's added paths with their entry kinds.
-    pub delta_added: Vec<(String, &'static str)>,
+    /// The workspace delta's added paths with their kind, file digest, or
+    /// symlink target.
+    pub delta_added: Vec<(String, String)>,
     /// The workspace delta's removed paths.
     pub delta_removed: Vec<String>,
     /// Whether `.ninja_log` is present.
@@ -65,7 +66,7 @@ impl Comparable {
             .added
             .iter()
             .filter(|(path, _)| path.as_str() != ".ninja_log")
-            .map(|(path, entry)| (path.to_string(), entry_kind(entry)))
+            .map(|(path, entry)| (path.to_string(), entry_signature(entry)))
             .collect();
         let trace_programs = observation.trace.as_ref().map(|trace| {
             let mut programs: Vec<Vec<String>> =
@@ -113,6 +114,11 @@ pub fn assert_indistinguishable(
 ) -> Result<()> {
     for observation in [plain, annotated] {
         assert_no_undeclared_state(observation, declared_state_paths)?;
+        ensure!(
+            observation.delta.modified_paths().is_empty(),
+            "the unrelated run should not modify existing workspace paths, but modified {:?}",
+            observation.delta.modified_paths()
+        );
     }
     let plain_view = Comparable::of(plain)?;
     let annotated_view = Comparable::of(annotated)?;
@@ -206,13 +212,17 @@ fn assert_no_undeclared_state(
     Ok(())
 }
 
-/// Return a stable kind label for a tree entry.
-fn entry_kind(entry: &TreeEntry) -> &'static str {
+/// Return a stable comparable signature for a tree entry.
+///
+/// File content digests and symlink targets are included so an annotated run
+/// that changes an added output's bytes or link destination differs from the
+/// plain run even when both add the same paths.
+fn entry_signature(entry: &TreeEntry) -> String {
     match entry {
-        TreeEntry::File(_) => "file",
-        TreeEntry::Directory => "directory",
-        TreeEntry::Symlink(_) => "symlink",
-        TreeEntry::Other => "other",
+        TreeEntry::File(digest) => format!("file:{digest}"),
+        TreeEntry::Directory => "directory".to_owned(),
+        TreeEntry::Symlink(target) => format!("symlink:{target}"),
+        TreeEntry::Other => "other".to_owned(),
     }
 }
 

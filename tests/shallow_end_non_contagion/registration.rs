@@ -103,3 +103,35 @@ fn a_malformed_registry_is_an_error() {
         "the error should name the missing marker, got {error}"
     );
 }
+
+#[test]
+fn a_registry_row_with_an_empty_status_is_rejected() -> Result<()> {
+    let empty_status = concat!(
+        "<!-- schema-registry:start -->\n",
+        "| Feature identifier | Owning RFC | Status | First tag |\n",
+        "| ------------------ | ---------- | ------ | --------- |\n",
+        "| `inputs` | RFC 0022 |  | — |\n",
+        "<!-- schema-registry:end -->\n",
+    );
+    let error =
+        registry::parse_registry(empty_status).expect_err("an empty status should be rejected");
+    ensure!(
+        error.to_string().contains("status"),
+        "the error should name the missing status, got {error:#}"
+    );
+
+    let reserved = concat!(
+        "<!-- schema-registry:start -->\n",
+        "| Feature identifier | Owning RFC | Status | First tag |\n",
+        "| ------------------ | ---------- | ------ | --------- |\n",
+        "| `inputs` | RFC 0022 | reserved | — |\n",
+        "<!-- schema-registry:end -->\n",
+    );
+    let rows = registry::parse_registry(reserved)?;
+    ensure!(
+        rows.get("inputs")
+            .is_some_and(|row| row.status == "reserved"),
+        "a reserved row should keep its status, got {rows:?}"
+    );
+    Ok(())
+}

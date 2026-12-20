@@ -128,6 +128,46 @@ fn replacing_a_file_with_a_link_is_a_modification(root: Result<Root>) -> Result<
     Ok(())
 }
 
+#[cfg(unix)]
+#[rstest]
+fn a_non_utf8_symlink_target_is_an_error(root: Result<Root>) -> Result<()> {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let snapshot_root = root?;
+    let target = OsString::from_vec(vec![b'a', 0xff]);
+    test_fs::symlink(target, snapshot_root.path.join("link"))?;
+
+    let Err(error) = TreeSnapshot::capture(&snapshot_root.path) else {
+        bail!("a non-UTF-8 symlink target should be rejected");
+    };
+    ensure!(
+        format!("{error:#}").contains("not valid UTF-8"),
+        "the error should explain the UTF-8 requirement, got {error:#}"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[rstest]
+fn a_non_utf8_entry_name_is_an_error(root: Result<Root>) -> Result<()> {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let snapshot_root = root?;
+    let name = OsString::from_vec(vec![b'a', 0xfe]);
+    test_fs::write(snapshot_root.path.as_std_path().join(name), "contents")?;
+
+    let Err(error) = TreeSnapshot::capture(&snapshot_root.path) else {
+        bail!("a non-UTF-8 entry name should be rejected");
+    };
+    ensure!(
+        format!("{error:#}").contains("not valid UTF-8"),
+        "the error should explain the UTF-8 requirement, got {error:#}"
+    );
+    Ok(())
+}
+
 #[rstest]
 fn a_missing_root_is_an_error(root: Result<Root>) -> Result<()> {
     let snapshot_root = root?;

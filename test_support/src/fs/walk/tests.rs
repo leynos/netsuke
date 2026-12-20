@@ -135,6 +135,30 @@ fn read_link_returns_the_recorded_target(temp_dir: TempDir) -> Result<()> {
 
 #[cfg(unix)]
 #[rstest]
+fn read_dir_rejects_a_non_utf8_name(temp_dir: TempDir) -> Result<()> {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let directory = temp_dir?;
+    let name = OsString::from_vec(vec![b'a', 0xff]);
+    crate::fs::write(directory.path().join(&name), "contents")?;
+
+    let Err(error) = read_dir(directory.path()) else {
+        bail!("a non-UTF-8 entry name should be rejected");
+    };
+    ensure!(
+        error.kind() == io::ErrorKind::InvalidData,
+        "a non-UTF-8 entry name should surface as InvalidData, got {error}"
+    );
+    ensure!(
+        error.to_string().contains("not valid UTF-8"),
+        "the error should explain the UTF-8 requirement, got {error}"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[rstest]
 fn read_link_rejects_a_regular_file(temp_dir: TempDir) -> Result<()> {
     let directory = temp_dir?;
     let file = directory.path().join("file");

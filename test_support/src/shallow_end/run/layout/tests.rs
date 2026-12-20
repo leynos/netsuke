@@ -85,6 +85,18 @@ fn an_absent_utility_is_an_error() {
     );
 }
 
+#[cfg(unix)]
+#[rstest]
+fn a_resolved_utility_is_absolute() -> Result<()> {
+    let utility = locate_host_utility("sh")?;
+
+    ensure!(
+        utility.is_absolute(),
+        "a resolved host utility should be an absolute path, got {utility}"
+    );
+    Ok(())
+}
+
 #[rstest]
 fn the_workspace_is_a_real_directory() -> Result<()> {
     let root = tempfile::tempdir().context("create staging root")?;

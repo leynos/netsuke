@@ -8,6 +8,7 @@
 use super::{NodeKind, OptIn, annotate};
 use anyhow::{Context, Result, ensure};
 use rstest::rstest;
+use serde_yaml::Value;
 
 /// A minimal three-node base manifest.
 const BASE: &str = concat!(
@@ -22,6 +23,27 @@ const BASE: &str = concat!(
     "    command: \"tr 'a-z' 'A-Z' < {{ ins }} > {{ outs }}\"\n",
 );
 
+/// The original `shout.txt` command the annotator must preserve.
+const SHOUT_COMMAND: &str = "tr 'a-z' 'A-Z' < {{ ins }} > {{ outs }}";
+
+/// Parse `BASE` as the expected document before one permitted annotation.
+fn parsed_base() -> Result<Value> {
+    serde_yaml::from_str(BASE).context("parse BASE")
+}
+
+/// Return the mutable `shout.txt` mapping in `document`.
+fn shout_mapping_mut(document: &mut Value) -> Result<&mut serde_yaml::Mapping> {
+    document
+        .get_mut("targets")
+        .and_then(Value::as_sequence_mut)
+        .context("targets list")?
+        .iter_mut()
+        .find(|entry| entry.get("name") == Some(&Value::String("shout.txt".to_owned())))
+        .context("shout.txt")?
+        .as_mapping_mut()
+        .context("shout.txt mapping")
+}
+
 #[rstest]
 #[case(OptIn::Console, "console")]
 #[case(OptIn::Always, "always")]
@@ -29,30 +51,18 @@ const BASE: &str = concat!(
 #[case(OptIn::DependencyOrderSerial, "dependency_order")]
 fn annotating_a_target_adds_one_key(#[case] opt_in: OptIn, #[case] key: &str) -> Result<()> {
     let annotated = annotate(BASE, NodeKind::Target, "shout.txt", opt_in)?;
-    let parsed: serde_yaml::Value = serde_yaml::from_str(&annotated)?;
-    let targets = parsed
-        .get("targets")
-        .and_then(serde_yaml::Value::as_sequence)
-        .context("targets list")?;
-
-    let shout = targets
-        .iter()
-        .find(|entry| entry.get("name") == Some(&serde_yaml::Value::String("shout.txt".to_owned())))
-        .context("shout.txt")?;
+    let parsed: Value = serde_yaml::from_str(&annotated)?;
+    let mut expected = parsed_base()?;
+    let expected_shout = shout_mapping_mut(&mut expected)?;
     ensure!(
-        shout.get(key) == Some(&opt_in.value()),
-        "annotating shout.txt should add {key} = {:?}",
-        opt_in.value()
+        expected_shout.get("command") == Some(&Value::String(SHOUT_COMMAND.to_owned())),
+        "the expected manifest should retain the original shout.txt command"
     );
-    let greeting = targets
-        .iter()
-        .find(|entry| {
-            entry.get("name") == Some(&serde_yaml::Value::String("greeting.txt".to_owned()))
-        })
-        .context("greeting.txt")?;
+    expected_shout.insert(Value::String(key.to_owned()), opt_in.value());
+
     ensure!(
-        greeting.get(key).is_none(),
-        "annotating shout.txt must not add {key} to greeting.txt"
+        parsed == expected,
+        "annotating shout.txt should change only {key} on shout.txt; got {parsed:?}, expected {expected:?}"
     );
     Ok(())
 }
@@ -65,27 +75,25 @@ fn command_isolation_rewrites_a_scalar_command_into_a_list() -> Result<()> {
         "shout.txt",
         OptIn::CommandIsolationIsolated,
     )?;
-    let parsed: serde_yaml::Value = serde_yaml::from_str(&annotated)?;
-    let targets = parsed
-        .get("targets")
-        .and_then(serde_yaml::Value::as_sequence)
-        .context("targets list")?;
-    let shout = targets
-        .iter()
-        .find(|entry| entry.get("name") == Some(&serde_yaml::Value::String("shout.txt".to_owned())))
-        .context("shout.txt")?;
-
-    let command = shout
-        .get("command")
-        .and_then(serde_yaml::Value::as_sequence)
-        .context("a command list")?;
+    let parsed: Value = serde_yaml::from_str(&annotated)?;
+    let mut expected = parsed_base()?;
+    let expected_shout = shout_mapping_mut(&mut expected)?;
     ensure!(
-        command.len() == 1,
-        "the scalar command should become one list element, got {command:?}"
+        expected_shout.get("command") == Some(&Value::String(SHOUT_COMMAND.to_owned())),
+        "the expected manifest should retain the original shout.txt command"
     );
+    expected_shout.insert(
+        Value::String("command".to_owned()),
+        Value::Sequence(vec![Value::String(SHOUT_COMMAND.to_owned())]),
+    );
+    expected_shout.insert(
+        Value::String("command_isolation".to_owned()),
+        Value::String("isolated".to_owned()),
+    );
+
     ensure!(
-        shout.get("command_isolation") == Some(&serde_yaml::Value::String("isolated".to_owned())),
-        "the opt-in should add command_isolation: isolated"
+        parsed == expected,
+        "isolating shout.txt should only wrap its original command and add command_isolation; got {parsed:?}, expected {expected:?}"
     );
     Ok(())
 }
