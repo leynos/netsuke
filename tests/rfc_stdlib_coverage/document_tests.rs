@@ -83,3 +83,31 @@ fn tables_share_their_source_heading() {
         );
     }
 }
+
+#[test]
+fn subsection_scan_visits_each_line_once() {
+    let block = "### Child\nbody  \n~~~\n### Hidden\n~~~\n#### Detail\nafter\n";
+    let text = block.repeat(256);
+    let section = Section::whole(&text);
+    let before = super::super::markdown::FENCE_VISITS.get();
+    let children = section.subsections();
+    let visits = super::super::markdown::FENCE_VISITS.get() - before;
+    assert_eq!(
+        visits,
+        section.lines.len(),
+        "each source line needs one fence decision"
+    );
+    assert_eq!(children.len(), 256, "fenced headings must stay hidden");
+    for (index, child) in children.iter().enumerate() {
+        assert_eq!(
+            child.line,
+            1 + index * 7,
+            "preserve the absolute heading line"
+        );
+        assert_eq!(
+            child.body,
+            ["body", "#### Detail", "after"],
+            "preserve unfenced body content"
+        );
+    }
+}

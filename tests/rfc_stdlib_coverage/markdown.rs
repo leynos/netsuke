@@ -83,6 +83,7 @@ impl Fences {
     /// Returns `true` when the line is part of a fenced block, including the
     /// line that opens or closes it.
     pub(super) fn mark(&mut self, line: &str) -> bool {
+        FENCE_VISITS.set(FENCE_VISITS.get() + 1);
         let Some(delimiter) = Delimiter::opening(line) else {
             return self.open.is_some();
         };
@@ -177,6 +178,11 @@ fn fence_run(line: &str) -> (char, usize) {
         character,
         line.chars().take_while(|ch| *ch == character).count(),
     )
+}
+
+thread_local! {
+    /// Count fence decisions on this test thread without timing the parser.
+    pub(super) static FENCE_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
