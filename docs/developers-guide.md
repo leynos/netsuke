@@ -1196,7 +1196,11 @@ the hexagonal port/adapter pattern:
 - [`DotRenderer`](../src/graph_view/render/dot.rs) emits Graphviz DOT.
 - [`HtmlRenderer`](../src/graph_view/render/html/mod.rs) emits a self-contained
   HTML page (server-rendered SVG, accessible textual outline, and a
-  `<noscript>` fallback containing the DOT source verbatim).
+  `<noscript>` fallback containing the DOT source verbatim). Its private layout
+  traversal stores active predecessor iterators on a heap stack, preserving
+  edge order and the provisional zero for a back edge. Both public and command
+  views use this traversal. Chain length affects heap storage without growing
+  the native call stack.
 - `EscapeTextWriter` in
   [`src/graph_view/render/html/escape.rs`](../src/graph_view/render/html/escape.rs)
   is the HTML-escaping writer adapter used by `write_noscript` in

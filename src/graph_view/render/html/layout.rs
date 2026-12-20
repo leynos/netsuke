@@ -108,17 +108,33 @@ fn compute_depth<'a>(
     if let Some(depth) = cache.get(path) {
         return *depth;
     }
-    // Insert 0 first to break any unexpected cycle defensively.
+    // Keep one frame per active path. Visiting predecessors in their original
+    // order preserves the provisional zero used for synthetic back edges.
+    let frame = |node: &'a Utf8Path| {
+        let inputs = predecessors.get(node).map_or(&[][..], Vec::as_slice);
+        (node, inputs.iter().copied(), 0_i32)
+    };
     cache.insert(path, 0);
-    let depth = predecessors.get(path).map_or(0, |preds| {
-        preds
-            .iter()
-            .map(|pred| compute_depth(pred, predecessors, cache))
-            .max()
-            .map_or(0, |m| m.saturating_add(1))
-    });
-    cache.insert(path, depth);
-    depth
+    let mut stack = vec![frame(path)];
+    while let Some((node, mut inputs, depth)) = stack.pop() {
+        if let Some(input) = inputs.next() {
+            if let Some(known) = cache.get(input) {
+                stack.push((node, inputs, depth.max(known.saturating_add(1))));
+            } else {
+                cache.insert(input, 0);
+                stack.push((node, inputs, depth));
+                stack.push(frame(input));
+            }
+        } else {
+            cache.insert(node, depth);
+            if let Some((_, _, parent_depth)) = stack.last_mut() {
+                *parent_depth = (*parent_depth).max(depth.saturating_add(1));
+            } else {
+                return depth;
+            }
+        }
+    }
+    0
 }
 
 #[cfg(test)]
