@@ -252,7 +252,7 @@ fn verbose_generation_omits_computed_lookup_name() -> Result<()> {
     test_support::fs::write(
         workspace.path().join("Netsukefile"),
         manifest_yaml(
-            "targets:\n  - name: hello\n    command: \"echo {{ env(env('PROFILE')) }}\"\n",
+            "targets:\n  - name: \"{{ env(env('PROFILE')) }}\"\n    command: echo hello\n",
         ),
     )?;
     let output = assert_cmd::cargo::cargo_bin_cmd!("netsuke")
@@ -263,9 +263,10 @@ fn verbose_generation_omits_computed_lookup_name() -> Result<()> {
         .args(["--verbose", "generate", "--output", "build.ninja"])
         .output()?;
     ensure!(output.status.success(), "generation failed: {output:?}");
+    // The output path is literal even when PowerShell encodes the command.
     let ninja = test_support::fs::read_to_string(workspace.path().join("build.ninja"))?;
     ensure!(
-        ninja.contains("resolved_profile"),
+        ninja.contains("build resolved_profile:"),
         "nested lookup must succeed"
     );
     let stderr = String::from_utf8(output.stderr)?;
