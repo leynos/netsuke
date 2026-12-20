@@ -719,8 +719,19 @@ Escalation triggers:
     8,736 nextest passed, 16 skipped; doctests passed), `make
     test-documentation-contracts` (46 s; 72 passed, 60 skipped), and `make
     test-workflow-contracts` (40 s; 2,832 workflow-contract pytest passed, 30
-    skipped, plus 70 script tests and cv005). The only post-gate ExecPlan
-    correction is the code count (10,864); docs gates on the final head are
+    skipped, plus 70 script tests and cv005). That run preceded the CodeScene
+    repair below. After the hosted CodeScene check failed, the HTTP fixture
+    tests shared a helper, `strings::find_unquoted` became a single-match
+    iterator scan, and the tree non-UTF-8 tests were parameterized; full
+    repository gates passed again on 2026-12-20 on the updated repair tree:
+    `make check-fmt` (7 s), `make lint` (636 s), `make doc-coverage` (90 s;
+    aggregate 98.58%, 8,657/8,782 against the 80% threshold; 65 Python tests
+    passed), `make markdownlint` (44 s; 0 issues in 278 files), `make nixie`
+    (3 s), `NETSUKE_REQUIRE_NINJA=1 NETSUKE_REQUIRE_STRACE=1 make test` (305 s;
+    8,736 nextest passed, 16 skipped; doctests passed), `make
+    test-documentation-contracts` (27 s; 72 passed, 60 skipped), and `make
+    test-workflow-contracts` (49 s; 2,832 workflow-contract pytest passed, 30
+    skipped, plus 70 script tests and cv005). Docs gates on the final head are
     recorded in the revision note.
 
 ## Surprises & discoveries
@@ -751,7 +762,7 @@ Escalation triggers:
   per-node incompatibility, not contagion. ADR-0093 says so; this plan does not
   edit ADR-0080.
 - Observation: the implemented change exceeds two plan tolerances. Evidence
-  on 2026-12-20 against rebased base `31c5b199b`: code is 10,864 net lines
+  on 2026-12-20 against rebased base `31c5b199b`: code is 10,853 net lines
   against a 3,200 ceiling, and 98 non-ExecPlan, non-snapshot files change
   against a 56 ceiling (code 87, configuration 3, documentation 8).
   Configuration is 38 net lines against 90; documentation is 364 net lines
@@ -2031,9 +2042,18 @@ and no dependency is added.
   s, test 897 s with 8,736 nextest passed and 16 skipped plus doctests,
   documentation contracts 46 s with 72 passed and 60 skipped, and workflow
   contracts 40 s with 2,832 pytest passed and 30 skipped plus 70 script tests
-  and cv005. The only post-gate ExecPlan change is the corrected code count
-  (10,864); docs gates on the final head passed: `make check-fmt`,
-  `make markdownlint` (0 issues in 278 files), `make spelling`, and
-  `make nixie`. Updated counts: code 10,864 net lines, configuration 38,
-  documentation 364, 98 non-ExecPlan non-snapshot files (code 87, configuration
-  3, documentation 8), two snapshots, and `src/` unchanged.
+  and cv005. After the hosted CodeScene check failed on the review repair, the
+  HTTP fixture tests shared `exercise_no_request_fixture_sequence`,
+  `find_unquoted` became a single-match scan over `CharIndices`, and the
+  non-UTF-8 tree tests became one `rstest` parameterized over `NonUtf8Fixture`;
+  local `cs delta 31c5b199b` reported no issues. Full local commit gates passed
+  again on the updated repair tree: check-fmt 7 s, lint 636 s, doc-coverage 90
+  s at 98.58% (8,657/8,782; 65 Python tests passed), markdownlint 44 s with 0
+  issues in 278 files, nixie 3 s, test 305 s with 8,736 nextest passed and 16
+  skipped plus doctests, documentation contracts 27 s with 72 passed and 60
+  skipped, and workflow contracts 49 s with 2,832 pytest passed and 30 skipped
+  plus 70 script tests and cv005. Docs gates on the final head passed:
+  `make check-fmt`, `make markdownlint` (0 issues in 278 files),
+  `make spelling`, and `make nixie`. Updated counts: code 10,853 net lines,
+  configuration 38, documentation 364, 98 non-ExecPlan non-snapshot files (code
+  87, configuration 3, documentation 8), two snapshots, and `src/` unchanged.

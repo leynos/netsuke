@@ -177,26 +177,17 @@ pub fn unquoted(text: &str) -> String {
 }
 
 /// Find the first `target` character outside quoted strings.
-fn find_unquoted(text: &str, target: char) -> Option<usize> {
+fn find_unquoted(chars: &mut std::str::CharIndices<'_>, target: char) -> Option<usize> {
     let mut in_quotes = false;
     let mut escaped = false;
-    for (index, ch) in text.char_indices() {
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        if in_quotes {
-            match ch {
-                '\\' => escaped = true,
-                '"' => in_quotes = false,
-                _ => {}
-            }
-            continue;
-        }
-        if ch == '"' {
-            in_quotes = true;
-        } else if ch == target {
-            return Some(index);
+    for (index, ch) in chars {
+        match (in_quotes, escaped, ch) {
+            (_, true, _) => escaped = false,
+            (true, _, '\\') => escaped = true,
+            (true, _, '"') => in_quotes = false,
+            (false, _, '"') => in_quotes = true,
+            (false, _, c) if c == target => return Some(index),
+            _ => {}
         }
     }
     None
@@ -223,9 +214,11 @@ fn find_unquoted(text: &str, target: char) -> Option<usize> {
 /// ```
 #[must_use]
 pub fn argv_array(text: &str) -> Option<Vec<String>> {
-    let start = find_unquoted(text, '[')? + 1;
+    let mut chars = text.char_indices();
+    let start = find_unquoted(&mut chars, '[')? + 1;
     let inside = text.get(start..)?;
-    let end = find_unquoted(inside, ']')?;
+    let mut inside_chars = inside.char_indices();
+    let end = find_unquoted(&mut inside_chars, ']')?;
     let array = inside.get(..end)?;
     Some(quoted(array))
 }
