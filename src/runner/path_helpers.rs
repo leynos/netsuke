@@ -6,6 +6,7 @@
 use crate::cli::Cli;
 use crate::localization::{self, keys};
 use crate::status::{PipelineStage, StatusReporter, report_pipeline_stage};
+use crate::terminal_text::terminal_safe;
 use anyhow::{Context, Result, anyhow};
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
@@ -37,7 +38,7 @@ pub(super) fn resolve_manifest_path(cli: &Cli) -> Result<Utf8PathBuf> {
         return Err(anyhow!(
             "{}",
             localization::message(keys::RUNNER_MANIFEST_PATH_MISSING_NAME)
-                .with_arg("path", resolved.as_str())
+                .with_arg("path", terminal_safe(resolved.as_str()))
         ));
     }
     Ok(resolved)
@@ -129,8 +130,12 @@ pub(super) fn ensure_manifest_exists(cli: &Cli, manifest_path: &Utf8PathBuf) -> 
     match manifest_metadata(manifest_path) {
         Ok(()) => return Ok(()),
         Err(error) if error.kind() != ErrorKind::NotFound => {
-            return Err(error)
-                .with_context(|| format!("inspect manifest metadata at {manifest_path}"));
+            return Err(error).with_context(|| {
+                format!(
+                    "inspect manifest metadata at {}",
+                    terminal_safe(manifest_path.as_str())
+                )
+            });
         }
         Err(_) => {}
     }
@@ -142,7 +147,7 @@ pub(super) fn ensure_manifest_exists(cli: &Cli, manifest_path: &Utf8PathBuf) -> 
             anyhow!(
                 "{}",
                 localization::message(keys::RUNNER_MANIFEST_PATH_MISSING_NAME)
-                    .with_arg("path", manifest_path.as_str())
+                    .with_arg("path", terminal_safe(manifest_path.as_str()))
             )
         })?
         .to_owned();
@@ -151,13 +156,13 @@ pub(super) fn ensure_manifest_exists(cli: &Cli, manifest_path: &Utf8PathBuf) -> 
             .parent()
             .map_or_else(|| manifest_path.as_str(), camino::Utf8Path::as_str);
         localization::message(keys::RUNNER_MANIFEST_DIRECTORY)
-            .with_arg("directory", parent)
+            .with_arg("directory", terminal_safe(parent))
             .to_string()
     } else {
         localization::message(keys::RUNNER_MANIFEST_CURRENT_DIRECTORY).to_string()
     };
     let message = localization::message(keys::RUNNER_MANIFEST_NOT_FOUND)
-        .with_arg("manifest_name", manifest_name.as_str())
+        .with_arg("manifest_name", terminal_safe(&manifest_name))
         .with_arg("directory", &directory);
     Err(RunnerError::ManifestNotFound {
         manifest_name,
@@ -182,9 +187,38 @@ fn manifest_metadata(manifest_path: &Utf8Path) -> io::Result<()> {
     let name = manifest_path.file_name().ok_or_else(|| {
         io::Error::new(
             ErrorKind::InvalidInput,
-            format!("manifest path {manifest_path} has no file name"),
+            format!(
+                "manifest path {} has no file name",
+                terminal_safe(manifest_path.as_str())
+            ),
         )
     })?;
     directory.metadata(Utf8Path::new(name))?;
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    //! Verify that presentation leaves the path used for metadata intact.
+    use super::*;
+
+    #[test]
+    fn manifest_metadata_failure_escapes_only_the_display_path() -> Result<()> {
+        let workspace = tempfile::tempdir()?;
+        let blocker = workspace.path().join("line\nbreak");
+        test_support::fs::write(&blocker, "")?;
+        let path = Utf8PathBuf::try_from(blocker.join("file"))?;
+        let error = ensure_manifest_exists(&Cli::default(), &path)
+            .expect_err("a file cannot act as the manifest directory");
+        anyhow::ensure!(
+            error.downcast_ref::<io::Error>().map(io::Error::kind)
+                == Some(ErrorKind::NotADirectory),
+            "metadata must inspect the literal path"
+        );
+        anyhow::ensure!(
+            error.to_string().contains(r"line\nbreak"),
+            "escape the newline in {error:?}"
+        );
+        Ok(())
+    }
 }
