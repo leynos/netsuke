@@ -110,3 +110,20 @@ fn a_directive_does_not_silence_the_next_declaration() {
     );
     crate::assert_lint_fires!(yaml, "bashism", 1);
 }
+
+#[rstest]
+#[case("bashism", "[[ x ]]; [[ y ]]")]
+#[case("background-job", "first & second &")]
+fn finding_collection_bounds_repeated_names(#[case] rule: &str, #[case] body: &str) {
+    let name = "海".repeat(512);
+    let yaml = script(body).replace("name: out", &format!("name: {name}"));
+    let messages = crate::lint_messages!(&yaml, rule);
+    assert_eq!(messages.len(), 2, "each match needs a separate finding");
+    let excerpt = format!("target `{}…`", "海".repeat(20));
+    for message in messages {
+        assert!(
+            message.starts_with(&excerpt),
+            "expected bounded label for {rule}"
+        );
+    }
+}

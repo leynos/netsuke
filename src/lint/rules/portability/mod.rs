@@ -137,6 +137,9 @@ fn report_construct(part: &RecipePart<'_>, construct: &Construct, sink: &mut Fin
         Position::Command => command_positions(part.source, construct.token),
     };
     for found in matches {
+        if sink.exhausted() {
+            return;
+        }
         sink.at(
             part.sub_span(found.start, found.len),
             format!(

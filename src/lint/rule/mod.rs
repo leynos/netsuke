@@ -242,81 +242,8 @@ pub struct DirectiveContext<'a> {
     pub document: &'a Document,
 }
 
-/// Collects findings on behalf of exactly one rule.
-///
-/// Binding the sink to a rule for the duration of its `check` call is what
-/// prevents a rule from attributing a finding to another rule, and is why a
-/// rule never names a severity: the engine stamps the resolved policy value.
-pub struct FindingSink<'a> {
-    /// The rule currently running.
-    meta: &'static RuleMeta,
-    /// The severity policy resolved for that rule.
-    severity: Severity,
-    /// Where accepted findings accumulate.
-    findings: &'a mut Vec<Finding>,
-}
-
-impl<'a> FindingSink<'a> {
-    /// Bind a sink to `meta` at the policy-resolved `severity`.
-    pub const fn new(
-        meta: &'static RuleMeta,
-        severity: Severity,
-        findings: &'a mut Vec<Finding>,
-    ) -> Self {
-        Self {
-            meta,
-            severity,
-            findings,
-        }
-    }
-
-    /// Describe the running rule, for messages that quote their own metadata.
-    #[must_use]
-    pub const fn meta(&self) -> &'static RuleMeta {
-        self.meta
-    }
-
-    /// Report a finding anchored at `span`.
-    pub fn at(&mut self, span: Span, message: impl Into<String>) {
-        self.findings
-            .push(Finding::spanned(self.meta, self.severity, message, span));
-    }
-
-    /// Report a manifest-wide finding anchored at `span`.
-    ///
-    /// The anchor orders the finding in the output; a node-scoped suppression
-    /// directive does not silence it.
-    pub fn at_global(&mut self, span: Span, message: impl Into<String>) {
-        self.findings
-            .push(Finding::global(self.meta, self.severity, message, span));
-    }
-
-    /// Report a finding that could not be resolved to a source span.
-    ///
-    /// `location` names the target, action, or rule the finding concerns, so
-    /// the reader can still find it without a line number.
-    pub fn detached(&mut self, location: impl Into<String>, message: impl Into<String>) {
-        self.findings.push(Finding::detached(
-            self.meta,
-            self.severity,
-            message,
-            location,
-        ));
-    }
-
-    /// Report a finding at `span` when one is known, and detached otherwise.
-    pub fn at_or_detached(
-        &mut self,
-        span: Option<Span>,
-        location: impl Into<String>,
-        message: impl Into<String>,
-    ) {
-        match span {
-            Some(found) => self.at(found, message),
-            None => self.detached(location, message),
-        }
-    }
-}
+mod sink;
+pub use sink::FindingSink;
 
 #[cfg(test)]
 mod tests {

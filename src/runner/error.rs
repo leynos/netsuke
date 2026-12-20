@@ -127,6 +127,15 @@ pub enum RunnerError {
         message: LocalizedMessage,
     },
 
+    /// Raw findings exceeded the command's collection allowance.
+    #[cfg(feature = "lint")]
+    #[error("{message}")]
+    #[diagnostic(code(netsuke::lint::collection_limit))]
+    CheckCollectionLimit {
+        /// Localized refusal containing only the fixed counter and limit.
+        message: LocalizedMessage,
+    },
+
     /// The manifest source could not be indexed for lint diagnostics.
     #[cfg(feature = "lint")]
     #[error("{message}")]

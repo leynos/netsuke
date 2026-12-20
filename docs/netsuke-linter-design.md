@@ -793,3 +793,19 @@ disagreement with lowering and defers its removal.
   further is needed from this design.
 - **Autofix.** Several rules have a mechanical remediation. A `--fix` mode would
   need a span-preserving YAML rewriter, which is a separate project.
+
+## Command finding collection
+
+The command uses `analyse_checked` and shares one `collection::Budget` across
+document, manifest, graph and both directive passes. The sink admits up to
+65,536 raw findings and 16 MiB of logical UTF-8 message and symbol bytes. Use
+`bytebudget` for the text charge and a separate count for findings. Record the
+first refusal and discard the incomplete result before publishing. Suppression
+and the report limit cannot restore either allowance. Public `analyse` and
+`engine::run` retain their existing unbounded collection contract for callers
+that control the input.
+
+Bound recipe names before formatting each match. Keep a UTF-8 prefix and the
+ellipsis within 64 bytes. This leaves source spans intact. The text allowance
+excludes allocator overhead, transient rule data and the source index. Repeated
+shell matches stop formatting as soon as the sink refuses.

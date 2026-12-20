@@ -8,6 +8,7 @@
 use crate::ast::NetsukeManifest;
 use crate::ir::BuildGraph;
 
+use super::collection::Budget;
 use super::document::Document;
 use super::finding::Finding;
 use super::policy::Policy;
@@ -58,12 +59,24 @@ impl Outcome {
 /// Run every rule `policy` enables over `analysis`.
 #[must_use]
 pub fn run(analysis: &Analysis<'_>, policy: &Policy) -> Outcome {
+    collect(analysis, policy, None)
+}
+
+/// Run all passes with the same optional raw collection allowance.
+pub(super) fn collect(
+    analysis: &Analysis<'_>,
+    policy: &Policy,
+    mut budget: Option<&mut Budget>,
+) -> Outcome {
     let directives = suppress::collect(analysis.document);
-    let mut findings = run_stage_rules(analysis, policy);
+    let mut findings = run_stage_rules(analysis, policy, budget.as_deref_mut());
     // Two directive passes. The rules that only inspect a directive's text run
     // first; the counts are then recomputed so a rule reading them sees those
     // findings too, and a directive silencing one is credited for it.
     for consumes_usage in [false, true] {
+        if budget.as_deref().and_then(Budget::refusal).is_some() {
+            break;
+        }
         let usage = usage_counts(&findings, &directives);
         findings.extend(run_directive_rules(
             &DirectivePass {
@@ -73,7 +86,11 @@ pub fn run(analysis: &Analysis<'_>, policy: &Policy) -> Outcome {
                 consumes_usage,
             },
             policy,
+            budget.as_deref_mut(),
         ));
+    }
+    if budget.as_deref().and_then(Budget::refusal).is_some() {
+        findings.clear();
     }
     let before = findings.len();
     findings.retain(|finding| !is_suppressed(finding, &directives));
@@ -86,7 +103,11 @@ pub fn run(analysis: &Analysis<'_>, policy: &Policy) -> Outcome {
 }
 
 /// Run each enabled document, manifest, and graph rule.
-fn run_stage_rules(analysis: &Analysis<'_>, policy: &Policy) -> Vec<Finding> {
+fn run_stage_rules(
+    analysis: &Analysis<'_>,
+    policy: &Policy,
+    mut budget: Option<&mut Budget>,
+) -> Vec<Finding> {
     let mut findings = Vec::new();
     let manifest_ctx = ManifestContext {
         manifest: analysis.manifest,
@@ -98,7 +119,10 @@ fn run_stage_rules(analysis: &Analysis<'_>, policy: &Policy) -> Vec<Finding> {
         document: analysis.document,
     };
     for entry in registry::all() {
-        let Some(mut sink) = bind(policy, &entry, &mut findings) else {
+        if budget.as_deref().and_then(Budget::refusal).is_some() {
+            break;
+        }
+        let Some(mut sink) = bind(policy, &entry, &mut findings, budget.as_deref_mut()) else {
             continue;
         };
         match entry {
@@ -118,7 +142,11 @@ fn run_stage_rules(analysis: &Analysis<'_>, policy: &Policy) -> Vec<Finding> {
 }
 
 /// Run each enabled directive rule over the collected directives.
-fn run_directive_rules(pass: &DirectivePass<'_>, policy: &Policy) -> Vec<Finding> {
+fn run_directive_rules(
+    pass: &DirectivePass<'_>,
+    policy: &Policy,
+    mut budget: Option<&mut Budget>,
+) -> Vec<Finding> {
     let ctx = DirectiveContext {
         directives: pass.directives,
         usage: pass.usage,
@@ -126,6 +154,9 @@ fn run_directive_rules(pass: &DirectivePass<'_>, policy: &Policy) -> Vec<Finding
     };
     let mut findings = Vec::new();
     for entry in registry::all() {
+        if budget.as_deref().and_then(Budget::refusal).is_some() {
+            break;
+        }
         let Registered::Directive(rule) = entry else {
             continue;
         };
@@ -135,7 +166,8 @@ fn run_directive_rules(pass: &DirectivePass<'_>, policy: &Policy) -> Vec<Finding
         let Some(severity) = policy.severity_of(rule.meta().name) else {
             continue;
         };
-        let mut sink = FindingSink::new(rule.meta(), severity, &mut findings);
+        let mut sink = FindingSink::new(rule.meta(), severity, &mut findings)
+            .with_budget(budget.as_deref_mut());
         rule.check(&ctx, &mut sink);
     }
     findings
@@ -159,10 +191,11 @@ fn bind<'a>(
     policy: &Policy,
     entry: &Registered,
     findings: &'a mut Vec<Finding>,
+    budget: Option<&'a mut Budget>,
 ) -> Option<FindingSink<'a>> {
     let meta = entry.meta();
     let severity = policy.severity_of(meta.name)?;
-    Some(FindingSink::new(meta, severity, findings))
+    Some(FindingSink::new(meta, severity, findings).with_budget(budget))
 }
 
 /// Count how many findings each directive silences.

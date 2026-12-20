@@ -59,6 +59,9 @@ fn report_escapes(part: &RecipePart<'_>, sink: &mut FindingSink<'_>) {
         .into_iter()
         .filter(|found| opens_variable(part.source, found.start));
     for found in offending {
+        if sink.exhausted() {
+            return;
+        }
         sink.at(
             part.sub_span(found.start, 2),
             format!(
@@ -139,6 +142,9 @@ fn report_placeholders(
         .into_iter()
         .filter(|found| is_bare_placeholder(part.source, found.start, token.len()));
     for found in offending {
+        if sink.exhausted() {
+            return;
+        }
         sink.at(
             part.sub_span(found.start, token.len()),
             format!(

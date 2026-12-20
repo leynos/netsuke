@@ -68,7 +68,16 @@ impl<'a> Item<'a> {
     pub fn label(&self) -> String {
         self.name().map_or_else(
             || format!("{} {}", self.section.member(), self.index + 1),
-            |name| format!("{} `{name}`", self.section.member()),
+            |name| {
+                const LIMIT: usize = 64;
+                let member = self.section.member();
+                if name.len() <= LIMIT {
+                    return format!("{member} `{name}`");
+                }
+                let end = name.floor_char_boundary(LIMIT - '…'.len_utf8());
+                let prefix = name.get(..end).unwrap_or_default();
+                format!("{member} `{prefix}…`")
+            },
         )
     }
 

@@ -328,3 +328,24 @@ fn an_explicit_limit_outranks_the_configuration() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn finding_collection_rejects_excess_before_report_truncation() -> Result<()> {
+    let body = "[[ x ]]; ".repeat(65_537);
+    let yaml =
+        format!("netsuke_version: 1.0.0\ntargets:\n  - name: out\n    script: |\n      {body}\n");
+    let run = Workspace::new(&yaml)?.run(&["--json", "check", "--limit", "1"])?;
+    ensure!(
+        !run.success && run.stdout.is_empty(),
+        "an exhausted run cannot publish a partial report"
+    );
+    let report = diagnostic(&run)?;
+    ensure!(
+        report
+            .pointer("/diagnostics/0/code")
+            .and_then(Value::as_str)
+            == Some("netsuke::lint::collection_limit"),
+        "unexpected diagnostic: {report}"
+    );
+    Ok(())
+}

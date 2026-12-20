@@ -47,17 +47,28 @@ impl DocumentRule for BackgroundJob {
 
     fn check(&self, doc: &Document, sink: &mut FindingSink<'_>) {
         for part in recipes::parts(doc) {
-            for offset in detached_offsets(&part) {
-                sink.at(
-                    part.sub_span(offset, 1),
-                    format!(
-                        "{} `{}` detaches a process",
-                        part.item.label(),
-                        part.kind.key()
-                    ),
-                );
+            if sink.exhausted() {
+                return;
             }
+            report_detached_jobs(&part, sink);
         }
+    }
+}
+
+/// Stop formatting detached commands when the shared allowance runs out.
+fn report_detached_jobs(part: &RecipePart<'_>, sink: &mut FindingSink<'_>) {
+    for offset in detached_offsets(part) {
+        if sink.exhausted() {
+            break;
+        }
+        sink.at(
+            part.sub_span(offset, 1),
+            format!(
+                "{} `{}` detaches a process",
+                part.item.label(),
+                part.kind.key()
+            ),
+        );
     }
 }
 
@@ -129,6 +140,9 @@ fn report_invocations(part: &RecipePart<'_>, sink: &mut FindingSink<'_>) {
         .filter_map(|(offset, segment)| Some((offset, shellscan::leading_word(segment)?)))
         .filter_map(|(offset, (lead, word))| Some((offset, lead, word, invoked_tool(word)?)));
     for (offset, lead, word, tool) in invocations {
+        if sink.exhausted() {
+            return;
+        }
         sink.at(
             part.sub_span(offset.saturating_add(lead), word.len()),
             format!(
