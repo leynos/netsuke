@@ -15851,6 +15851,10 @@ Test commands:
 
 ### Diagnostic preview size contracts
 
+The manifest workspace adapter applies `terminal_safe` to both path fields in
+its debug and warning events. Only tracing receives the escaped values. The
+directory capability and manifest lookup use the original path components.
+
 A preview quotes one operator- or manifest-controlled value, and each consumer
 promises its own ceiling for that value. The unit differs because the display
 needs differ. No ceiling covers the whole localized message, a JSON document,
