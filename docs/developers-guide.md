@@ -11958,9 +11958,11 @@ link: it is the caller's chosen capability root, not generated state.
 
 `src/runner/process/dyndep/retention/lease.rs` defines
 `DyndepPublicationLease`, the advisory publication lease, and
-`src/runner/process/dyndep/retention/mod.rs` owns retention cleanup. The
-command-boundary module invokes them after materialization or successful clean
-while retaining the lease through bundle consumption.
+`src/runner/process/dyndep/retention/mod.rs` owns retention cleanup. It escapes
+the display path with `terminal_safe` before localization while keeping the
+original name for metadata checks and removal. The command-boundary module
+invokes them after materialization or successful clean while retaining the
+lease through bundle consumption.
 
 `DyndepPublicationLease` also coordinates retention. Sidecar-capable `build`,
 `generate`, and `clean` commands hold the capability-scoped exclusive

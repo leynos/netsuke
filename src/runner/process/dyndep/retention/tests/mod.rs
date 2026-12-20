@@ -127,3 +127,47 @@ mod lease_tests;
 mod retention_proptests;
 
 mod telemetry_tests;
+
+#[rstest]
+#[case("line\nbreak.tmp", r"line\nbreak.tmp")]
+#[case("danger\u{1b}.dd", r"danger\u{1b}.dd")]
+#[case("café.dd", "café.dd")]
+fn retention_paths_are_escaped_before_interpolation(#[case] name: &str, #[case] expected: &str) {
+    let message = retention_error(Utf8Path::new(name)).to_string();
+    assert!(
+        message.contains(expected),
+        "missing {expected:?} in {message:?}"
+    );
+}
+
+#[cfg(unix)]
+#[rstest]
+#[case(true)]
+#[case(false)]
+fn retention_failures_report_the_escaped_entry(
+    dyndep_workspace: Result<(tempfile::TempDir, Dir)>,
+    #[case] removal: bool,
+) -> Result<()> {
+    let (_workspace, dir) = dyndep_workspace?;
+    let name = "line\nname.tmp";
+    if removal {
+        dir.create_dir(name)?;
+    }
+    let mut summary = RetentionSummary::default();
+    let mut pass = RetentionPass {
+        current_names: &HashSet::new(),
+        retained: RetentionSelection::new(RetentionPolicy::standard()),
+        summary: &mut summary,
+    };
+    let error = retain_entry(&dir, name, &mut pass)
+        .expect_err("missing metadata or directory removal must fail");
+    ensure!(
+        error.to_string().contains(r"line\nname.tmp"),
+        "unexpected retention failure {error:?}"
+    );
+    ensure!(
+        summary.reclaimed_files == 0 && summary.reclaimed_bytes == 0,
+        "failed removal must reclaim nothing"
+    );
+    Ok(())
+}

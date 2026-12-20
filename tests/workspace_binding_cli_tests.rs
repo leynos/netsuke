@@ -101,11 +101,11 @@ fn fixture() -> Result<Fixture> {
 }
 
 /// Run `netsuke -C alias <arguments>` with the recording Ninja.
-fn run(fixture: &Fixture, arguments: &[&str]) -> Result<(std::process::Output, Vec<String>)> {
+fn invoke(fixture: &Fixture, arguments: &[&str]) -> Result<std::process::Output> {
     let log = fixture.root.join("binding.log");
     // Clear the developer's environment so a stray `NETSUKE_*` setting cannot
     // redirect manifest discovery away from the fixture.
-    let output = assert_cmd::cargo::cargo_bin_cmd!("netsuke")
+    assert_cmd::cargo::cargo_bin_cmd!("netsuke")
         .current_dir(fixture.root.as_std_path())
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
@@ -116,7 +116,12 @@ fn run(fixture: &Fixture, arguments: &[&str]) -> Result<(std::process::Output, V
         .arg("alias")
         .args(arguments)
         .output()
-        .context("run netsuke with the recording Ninja")?;
+        .context("run netsuke with the recording Ninja")
+}
+
+/// Collect the recording after a command that should start Ninja.
+fn run(fixture: &Fixture, arguments: &[&str]) -> Result<(std::process::Output, Vec<String>)> {
+    let output = invoke(fixture, arguments)?;
     let recorded = fixture
         .dir
         .read_to_string("binding.log")
@@ -181,6 +186,48 @@ fn clean_runs_ninja_in_the_verified_workspace() -> Result<()> {
     ensure!(
         recorded == [expected.as_str(), "tool"],
         "the clean tool must run in the canonical workspace {expected}, recorded {recorded:?}",
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case(&["build"])]
+#[case(&["--verbose", "build"])]
+#[case(&["--json", "build"])]
+fn retention_failure_keeps_the_entry_on_one_line(#[case] args: &[&str]) -> Result<()> {
+    let fixture = fixture()?;
+    let path = "real/.netsuke/dyndep/line\nname.tmp";
+    fixture.dir.create_dir_all(path)?;
+    let output = invoke(&fixture, args)?;
+    let stderr = String::from_utf8(output.stderr)?;
+    ensure!(!output.status.success(), "directory removal should fail");
+    ensure!(
+        fixture.dir.metadata(path)?.is_dir(),
+        "the original directory must remain"
+    );
+    ensure!(!fixture.dir.exists("binding.log"), "Ninja must not start");
+    let message = if args.contains(&"--json") {
+        let report: serde_json::Value = serde_json::from_str(&stderr)?;
+        let diagnostic = report
+            .pointer("/diagnostics/0")
+            .context("expected runner diagnostic")?;
+        let causes = diagnostic
+            .get("causes")
+            .and_then(serde_json::Value::as_array);
+        diagnostic
+            .get("message")
+            .into_iter()
+            .chain(causes.into_iter().flatten())
+            .filter_map(serde_json::Value::as_str)
+            .find(|text| text.contains("name.tmp"))
+            .with_context(|| format!("missing retention error in {report}"))?
+            .to_owned()
+    } else {
+        stderr
+    };
+    ensure!(
+        message.contains(r"line\nname.tmp") && !message.contains("line\nname.tmp"),
+        "unexpected diagnostic {message:?}"
     );
     Ok(())
 }
