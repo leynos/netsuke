@@ -6963,7 +6963,7 @@ An experimental lint loads only when the repository asks for it, so both
 
 ```toml
 [whitaker]
-experimental = ["macro_aware_cognitive_complexity"]
+experimental = ["macro_aware_cognitive_complexity", "string_continuation_style"]
 
 [macro_aware_cognitive_complexity]
 max_complexity = 9
@@ -6972,6 +6972,21 @@ max_complexity = 9
 The prebuilt suite from Whitaker v0.3.0 onward ships the lint; an older suite
 silently ignores the section, leaving complexity ungated. Fix a finding by
 extracting named helpers, never by raising the threshold.
+
+## String continuations
+
+The same four passes select `string_continuation_style` in the prebuilt
+Whitaker suite. The opt-in adds a lint pass to existing compiler invocations.
+It needs no source build, standalone lint library, or extra Windows installer
+step. Use a suite with
+[per-lint opt-in support](https://github.com/leynos/whitaker/blob/main/docs/adrs/adr-0014-per-lint-experimental-opt-in.md).
+Loading a standalone copy as well can register a lint twice.
+
+Run `make lint-whitaker` after changing a cooked Rust string. When the lint
+reports a backslash continuation, preserve its whitespace explicitly at the
+join, for example `concat!("first ", "second")`. Check format arguments and the
+rendered output before accepting a suggestion. Macro expansion can hide source
+literals from the lint, so the style rule also applies during review.
 
 ## Complexity signals: `bumpy_road_function` and generated expressions
 

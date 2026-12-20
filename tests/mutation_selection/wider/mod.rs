@@ -55,8 +55,10 @@ impl Violation {
     #[must_use]
     pub fn describe(&self) -> String {
         format!(
-            "{}:{}:{}: the exclusion suppresses {} mutation(s) in `{}`, which the \
-             ordinary build compiles and can judge",
+            concat!(
+                "{}:{}:{}: the exclusion suppresses {} mutation(s) in `{}`, which the ",
+                "ordinary build compiles and can judge",
+            ),
             self.file, self.line, self.column, self.mutations, self.label
         )
     }
