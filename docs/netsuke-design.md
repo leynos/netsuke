@@ -4369,7 +4369,12 @@ the targets listed in the `defaults` section of the manifest are built.
   adapters consume a canonical [`GraphView`](../src/graph_view/mod.rs)
   projection of [`BuildGraph`](../src/ir/graph/mod.rs); the command uses the
   crate-internal borrowed `CommandGraphView` over the same sorted contract,
-  while library callers keep the owned `GraphView`. Deterministic output is
+  while library callers keep the owned `GraphView`. For uncontrolled inputs, use
+  `GraphView::try_from_build_graph`. Its preflight uses the command ceilings
+  and charges the action identifier and description for each output, because
+  the public node fields own strings. The projection registry borrows both
+  until final node construction. The original `from_build_graph` remains
+  unchecked for callers that control graph size. Deterministic output is
   guaranteed because the projection sorts every collection at the IR boundary.
   Projection and publication are bounded: the dependency/output cross product
   is measured before it is expanded and refused above fixed edge, reference,

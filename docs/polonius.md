@@ -83,6 +83,11 @@ well — the owned style was habit, so they carry no toolchain caveat:
 
 ## Cost-driven borrowing
 
+The owned graph projection in `src/graph_view/mod.rs` borrows action
+identifiers and descriptions in its temporary metadata registry. Only the
+public node fields need independent strings. These are ordinary immutable
+borrows with no solver dependency.
+
 `src/stdlib/canonical_value/path.rs` — `PathRef` is a borrowed chain of
 snapshot edges that admission extends once per child, with the owned
 `SnapshotPath` materialized only to render a refusal. The owned form compiled;

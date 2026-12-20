@@ -21,7 +21,7 @@ use crate::ir::{BuildEdge, BuildGraph};
 pub(crate) mod budget;
 pub(crate) mod command;
 pub mod render;
-pub(crate) use budget::GraphViewError;
+pub use budget::GraphViewError;
 pub(crate) use command::CommandGraphView;
 pub use render::dot as render_dot;
 pub use render::html as render_html;
@@ -103,11 +103,31 @@ impl GraphView {
     /// The projection sorts every collection so that two graphs equal up to
     /// `HashMap` insertion order yield byte-identical views. This owned
     /// constructor does not apply the `graph` command's resource ceilings;
-    /// callers should use inputs whose size they already control. The command
+    /// use [`Self::try_from_build_graph`] for uncontrolled inputs. The command
     /// uses the crate-internal borrowed projection instead.
     #[must_use]
     pub fn from_build_graph(graph: &BuildGraph) -> Self {
         Self::project(graph)
+    }
+
+    /// Project a graph under the command ceilings, counting owned metadata.
+    ///
+    /// # Errors
+    ///
+    /// Return a [`GraphViewError`] before allocating the projection if the
+    /// expanded edges, references or modelled bytes exceed their ceiling.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use netsuke::{graph_view::GraphView, ir::BuildGraph};
+    /// let view = GraphView::try_from_build_graph(&BuildGraph::default())?;
+    /// assert!(view.nodes.is_empty(), "an empty graph has no nodes");
+    /// # Ok::<(), netsuke::graph_view::GraphViewError>(())
+    /// ```
+    pub fn try_from_build_graph(graph: &BuildGraph) -> Result<Self, GraphViewError> {
+        budget::ProjectionSize::measure_owned(graph).check(budget::ProjectionLimits::default())?;
+        Ok(Self::project(graph))
     }
 
     /// Materialize the owned projection.
@@ -136,8 +156,8 @@ impl GraphView {
                 NodeView {
                     path,
                     kind,
-                    action_id: meta.action_id,
-                    description: meta.description,
+                    action_id: meta.action_id.map(str::to_owned),
+                    description: meta.description.map(str::to_owned),
                 }
             })
             .collect();
@@ -157,11 +177,11 @@ impl GraphView {
 
 /// Metadata carried for target nodes while projecting the graph.
 #[derive(Debug, Default, Clone)]
-struct NodeMetadata {
+struct NodeMetadata<'a> {
     /// Identifier of the producing action.
-    action_id: Option<String>,
+    action_id: Option<&'a str>,
     /// Human-readable description from the producing action, when present.
-    description: Option<String>,
+    description: Option<&'a str>,
 }
 
 /// Registry mapping node paths to their [`NodeKind`] classification.
@@ -202,17 +222,16 @@ fn collect_unique_edges(graph: &BuildGraph) -> impl Iterator<Item = &BuildEdge> 
 }
 
 /// Record every output of `edge` as a target node with its action metadata.
-fn register_outputs(
-    graph: &BuildGraph,
-    edge: &BuildEdge,
+fn register_outputs<'a>(
+    graph: &'a BuildGraph,
+    edge: &'a BuildEdge,
     registry: &mut NodePathRegistry,
-    node_metadata: &mut BTreeMap<Utf8PathBuf, NodeMetadata>,
+    node_metadata: &mut BTreeMap<Utf8PathBuf, NodeMetadata<'a>>,
 ) {
-    let action_id = edge.action_id.clone();
     let description = graph
         .actions
         .get(&edge.action_id)
-        .and_then(|action| action.description.clone());
+        .and_then(|action| action.description.as_deref());
     for out in all_outputs(edge) {
         registry.insert_target(
             out,
@@ -224,8 +243,8 @@ fn register_outputs(
         node_metadata.insert(
             out.clone(),
             NodeMetadata {
-                action_id: Some(action_id.clone()),
-                description: description.clone(),
+                action_id: Some(&edge.action_id),
+                description,
             },
         );
     }
