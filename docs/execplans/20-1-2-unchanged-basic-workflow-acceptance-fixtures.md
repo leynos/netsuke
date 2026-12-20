@@ -697,7 +697,16 @@ Escalation triggers:
     `NETSUKE_REQUIRE_NINJA=1 NETSUKE_REQUIRE_STRACE=1 make test` (8,685
     nextest passed, 16 skipped; 5 doctests across 49 harnesses), `make
     test-documentation-contracts` (69 passed, 60 skipped), and `make
-    test-workflow-contracts` (70 pytest plus cv005).
+    test-workflow-contracts` (70 pytest plus cv005). After the Windows CRLF and
+    documentation repairs, the final full gate run on 2026-12-20 on
+    `ca6498792` also passed all eight gates: `make check-fmt` (6 s), `make lint`
+    (2,182 s), `make doc-coverage` (376 s; aggregate 98.57%, 8,632/8,757; 65
+    Python tests passed), `make markdownlint` (122 s; 0 issues in 278 files),
+    `make nixie` (4 s), `NETSUKE_REQUIRE_NINJA=1 NETSUKE_REQUIRE_STRACE=1 make
+    test` (463 s; 8,686 nextest passed, 16 skipped; doctests passed), `make
+    test-documentation-contracts` (70 s; 70 passed, 60 skipped), and `make
+    test-workflow-contracts` (58 s; 2,832 workflow-contract pytest passed, 30
+    skipped, plus 70 script tests and cv005).
 
 ## Surprises & discoveries
 
@@ -1964,4 +1973,12 @@ and no dependency is added.
   in a short `test_support::syscall_trace` subsection. Updated counts: code
   9,807 net lines, configuration 38, documentation 360, 91 non-ExecPlan
   non-snapshot files (code 80, configuration 3, documentation 8), two
-  snapshots, and `src/` unchanged. Full local gates after this repair: PENDING.
+  snapshots, and `src/` unchanged. A first full-gate rerun caught two
+  `clippy::shadow_reuse` errors in `tests/shallow_end_corpus/reader.rs`; naming
+  the normalized binding fixed them, focused Clippy and formatting passed, and
+  the re-run passed all eight full gates on `ca6498792` (check-fmt 6 s, lint
+  2,182 s, doc-coverage 376 s at 98.57%, markdownlint 122 s with 0 issues in
+  278 files, nixie 4 s, test 463 s with 8,686 nextest passed and 16 skipped,
+  documentation contracts 70 s with 70 passed and 60 skipped, workflow
+  contracts 58 s with 2,832 pytest passed and 30 skipped plus 70 script tests
+  and cv005).
