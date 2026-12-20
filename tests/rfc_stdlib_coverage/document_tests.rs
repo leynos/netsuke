@@ -65,3 +65,21 @@ fn missing_raw_cell_reports_column_and_absolute_source_line() {
     let error = row.cell(1, "resolution").expect_err("missing cell");
     assert_eq!(error.to_string(), "row at line 42 has no resolution column");
 }
+
+#[test]
+fn tables_share_their_source_heading() {
+    let heading = "Long heading ".repeat(256);
+    let text = format!("### {heading}\n{}", "| header |\n| value |\n\n".repeat(64));
+    let section = Section::whole(&text);
+    let tables = section.tables();
+    let source = text.strip_prefix("### ").expect("fixture has a heading");
+    assert_eq!(tables.len(), 64, "each separate table should survive");
+    for (name, _) in tables {
+        assert_eq!(name, heading.trim_end(), "heading text should be trimmed");
+        assert_eq!(
+            name.as_ptr(),
+            source.as_ptr(),
+            "the table should borrow its source heading"
+        );
+    }
+}
