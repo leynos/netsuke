@@ -43,17 +43,21 @@ pub(super) fn parse_jobs(localizer: &dyn Localizer, s: &str) -> Result<usize, St
             &format!("{s} is not a valid number"),
         )
     })?;
-    if (1..=super::validation::MAX_JOBS).contains(&value) {
+    if crate::job_range::accepts(value) {
         Ok(value)
     } else {
         let mut args = LocalizationArgs::default();
-        args.insert("min", 1.to_string().into());
-        args.insert("max", super::validation::MAX_JOBS.to_string().into());
+        args.insert("min", crate::job_range::MIN_JOBS.to_string().into());
+        args.insert("max", crate::job_range::MAX_JOBS.to_string().into());
         Err(super::parser::validation_message(
             localizer,
             keys::CLI_JOBS_OUT_OF_RANGE,
             Some(&args),
-            &format!("jobs must be between 1 and {}", super::validation::MAX_JOBS),
+            &format!(
+                "jobs must be between {} and {}",
+                crate::job_range::MIN_JOBS,
+                crate::job_range::MAX_JOBS
+            ),
         ))
     }
 }

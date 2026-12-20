@@ -17,6 +17,7 @@ pub use host::pattern as host_pattern;
 #[cfg(test)]
 mod arbitrary_json_test_support;
 pub mod ir;
+mod job_range;
 mod json_envelope;
 #[cfg(feature = "lint")]
 pub mod lint;

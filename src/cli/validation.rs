@@ -1,4 +1,4 @@
-//! Shared validation limits and error construction for the CLI module tree.
+//! Shared validation error construction for the CLI module tree.
 //!
 //! These items are needed by both [`super::config`] (layered-configuration
 //! validation) and [`super::parsing`] (Clap value validation), so they live in
@@ -8,9 +8,6 @@
 
 use ortho_config::OrthoError;
 use std::sync::Arc;
-
-/// Maximum number of jobs accepted by the CLI.
-pub(super) const MAX_JOBS: usize = 64;
 
 /// Build a validation error for `key` with `message`.
 ///
@@ -39,12 +36,6 @@ mod tests {
     //! Unit tests for CLI validation limits and errors.
 
     use super::*;
-
-    /// Verify that the maximum job limit remains 64.
-    #[test]
-    fn max_jobs_matches_the_cli_contract() {
-        assert_eq!(MAX_JOBS, 64);
-    }
 
     /// Verify that validation errors preserve their supplied key and message.
     #[test]

@@ -72,7 +72,23 @@ fn target_list(max: usize) -> impl Strategy<Value = Vec<String>> {
 #[case::over_max_is_rejected(MAX_JOBS + 1, false)]
 fn jobs_boundaries_match_the_documented_rule(#[case] jobs: usize, #[case] accepted: bool) {
     let defaults = sanitize_value(&CliConfig::default()).expect("sanitizable defaults");
-    let outcome = merge_file_layer(defaults, json!({ "jobs": jobs }));
+    let value = json!({ "jobs": jobs });
+    let mut composer = MergeComposer::new();
+    composer.push_defaults(defaults.clone());
+    composer.push_environment(value.clone());
+    let environment = CliConfig::merge_from_layers(composer.layers());
+    assert_eq!(environment.is_ok(), accepted, "environment jobs={jobs}");
+
+    let localizer = std::sync::Arc::from(netsuke::cli_localization::build_localizer(None));
+    let parsed = netsuke::cli::parse_with_localizer_from(
+        ["netsuke", "--jobs", &jobs.to_string()],
+        &localizer,
+        clap::ColorChoice::Never,
+    );
+    assert_eq!(parsed.is_ok(), accepted, "CLI jobs={jobs}");
+    let process = netsuke::runner::NinjaJobCount::try_new(jobs);
+    assert_eq!(process.is_ok(), accepted, "process jobs={jobs}");
+    let outcome = merge_file_layer(defaults, value);
     assert_eq!(
         outcome.is_ok(),
         accepted,

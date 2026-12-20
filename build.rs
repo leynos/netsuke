@@ -80,6 +80,8 @@ mod cli_localization;
 // The build-script slice compiles pattern syntax without runtime matching.
 #[path = "src/host/pattern.rs"]
 mod host_pattern;
+#[path = "src/job_range.rs"]
+mod job_range;
 
 /// The trusted shell vocabulary the CLI schema names in `shells` definitions.
 ///
@@ -229,6 +231,7 @@ fn emit_rerun_directives() {
     println!("cargo:rerun-if-changed=src/cli/help.rs");
     println!("cargo:rerun-if-changed=src/cli/validation.rs");
     println!("cargo:rerun-if-changed=src/host/pattern.rs");
+    println!("cargo:rerun-if-changed=src/job_range.rs");
     println!("cargo:rerun-if-changed=src/shell_selection/mod.rs");
     println!("cargo:rerun-if-changed=src/shell_selection/built_in/mod.rs");
     println!("cargo:rerun-if-changed=src/shell_selection/host_path/mod.rs");

@@ -8495,8 +8495,8 @@ as one key set
 declaring `src/cli/mod.rs` and inheriting the whole subtree, it declares an
 inline `cli` module naming exactly four files — `src/cli/command.rs`,
 `src/cli/config/mod.rs`, `src/cli/help.rs`, and `src/cli/validation.rs` —
-beside five path-imported siblings: `src/cli/localization/mod.rs`,
-`src/host/pattern.rs`, `src/shell_selection/mod.rs`,
+beside six path-imported siblings: `src/cli/localization/mod.rs`,
+`src/host/pattern.rs`, `src/job_range.rs`, `src/shell_selection/mod.rs`,
 `src/locale/catalogues.rs`, and `src/localization/mod.rs`.
 
 That slice is a maintained boundary, not an accident:
@@ -8512,9 +8512,12 @@ That slice is a maintained boundary, not an accident:
   case-insensitive, `FromStr`-delegating `Deserialize` implementations, which
   `src/cli/config/mod.rs` re-exports. It is an included submodule of
   `config/mod.rs`, so the slice above did not need to name it.
-- `src/cli/validation.rs` holds the shared limits and error constructor that
-  `src/cli/config/mod.rs` needs, so neither file has to reach up into
-  `src/cli/mod.rs`.
+- `src/cli/validation.rs` holds the configuration error constructor.
+- `src/job_range.rs` owns the inclusive count range for the Clap schema,
+  argument parsing, merged configuration and `NinjaJobCount`. Each adapter
+  reports errors in its own vocabulary. The build script imports the same
+  dependency-free module for generated help. The sealed process type already
+  enforces construction, so another ranged integer wrapper would duplicate it.
 - `src/cli/help.rs` holds the `help` subcommand's data types, which are part of
   the Clap schema but do not need the runtime help renderer.
 - `src/host/pattern.rs` covers pattern syntax; matching a concrete hostname
@@ -8568,7 +8571,7 @@ remain an exact copy of the six root build dependencies (`camino`, `clap`,
 checks the package boundary and that dependency equality. `slice.rs` mirrors
 `build.rs`'s whole declaration boundary, not just the inline `cli` module: the
 four CLI declarations and the two `pub use` re-exports, then the path imports
-for `src/cli/localization/mod.rs`, `src/host/pattern.rs`,
+for `src/cli/localization/mod.rs`, `src/host/pattern.rs`, `src/job_range.rs`,
 `src/shell_selection/mod.rs`, `src/locale/catalogues.rs`, and
 `src/localization/mod.rs`. The source contract compares every one of those
 declarations in order after normalizing the fixture's `../src/` prefix, so a
