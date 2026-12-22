@@ -6339,6 +6339,10 @@ Both sample memory and disk every 15 seconds through
 [`memory-sampler`](../.github/actions/memory-sampler) and print both peaks to
 the log as well as the summary, since the jobs API exposes no summary.
 
+Both jobs also run the shared `ci-telemetry-start` and `ci-telemetry-finish`
+actions. These print busy cores, peak memory, least free disk and `sccache`
+statistics as one line in the job log, which the estate's CI collector reads.
+
 Disk is the binding constraint, not memory. `ubicloud-standard-2` carries a 75
 GB volume with roughly 31 GB free at job start, against 150 GB on
 `ubicloud-standard-4`, and a sibling repository's silent death on the smaller

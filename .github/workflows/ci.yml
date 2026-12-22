@@ -125,6 +125,8 @@ jobs:
           # request's merge base once the gate is wired in.
           fetch-depth: 0
           persist-credentials: false
+      - name: Start CI telemetry
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
       - name: Resolve the pinned toolchain
         uses: ./.github/actions/resolve-toolchain
       - name: Start resource sampler
@@ -306,6 +308,12 @@ jobs:
           registry-hit: ${{ steps.caches.outputs['registry-hit'] }}
           tools-hit: ${{ steps.caches.outputs['tools-hit'] }}
           whitaker-hit: ${{ steps.caches.outputs['whitaker-hit'] }}
+
+      - name: Report CI telemetry
+        if: always()
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        with:
+          sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
 
   non-rust-gates:
     # The gates here read the repository and never compile Rust, so they run
