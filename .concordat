@@ -2,3 +2,4 @@ language:
   rust:
     surfaces:
       - path: Cargo.toml
+enrolled: true
