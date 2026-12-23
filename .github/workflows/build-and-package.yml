@@ -196,7 +196,7 @@ jobs:
           python-version: ${{ inputs['python-version'] }}
 
       - name: Build release binary
-        uses: leynos/shared-actions/.github/actions/rust-build-release@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/rust-build-release@0c0b782314c1d5a9f610c874cb169135d80dcc9b
         with:
           # The channel the resolver read from the candidate's
           # rust-toolchain.toml. `rust-build-release` forwards this to its
@@ -460,7 +460,7 @@ jobs:
 
       - name: Stage artefacts
         id: stage
-        uses: leynos/shared-actions/.github/actions/stage-release-artefacts@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        uses: leynos/shared-actions/.github/actions/stage-release-artefacts@0c0b782314c1d5a9f610c874cb169135d80dcc9b
         with:
           config-file: .github/release-staging.toml
           target: ${{ inputs['stage-target'] }}
@@ -543,7 +543,7 @@ jobs:
       # Debian and RPM distributions search different system Zsh directories.
       - name: Package Debian artefacts with dependencies
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        uses: leynos/shared-actions/.github/actions/linux-packages@0c0b782314c1d5a9f610c874cb169135d80dcc9b
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
@@ -570,7 +570,7 @@ jobs:
 
       - name: Package RPM artefacts with dependencies
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        uses: leynos/shared-actions/.github/actions/linux-packages@0c0b782314c1d5a9f610c874cb169135d80dcc9b
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
@@ -747,7 +747,7 @@ jobs:
 
       - name: Validate Debian package
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/validate-linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        uses: leynos/shared-actions/.github/actions/validate-linux-packages@0c0b782314c1d5a9f610c874cb169135d80dcc9b
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
@@ -773,7 +773,7 @@ jobs:
 
       - name: Validate RPM package
         if: inputs.platform == 'linux'
-        uses: leynos/shared-actions/.github/actions/validate-linux-packages@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        uses: leynos/shared-actions/.github/actions/validate-linux-packages@0c0b782314c1d5a9f610c874cb169135d80dcc9b
         with:
           project-dir: .
           package-name: ${{ inputs['bin-name'] }}
@@ -837,7 +837,7 @@ jobs:
       - name: Build Windows installer package
         if: inputs.platform == 'windows'
         id: package_windows
-        uses: leynos/shared-actions/.github/actions/windows-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        uses: leynos/shared-actions/.github/actions/windows-package@0c0b782314c1d5a9f610c874cb169135d80dcc9b
         env:
           NETSUKE_STAGE: ${{ steps.stage.outputs['artifact-dir'] }}
         with:
@@ -859,7 +859,7 @@ jobs:
       - name: Build macOS installer package
         if: inputs.platform == 'macos'
         id: package_macos
-        uses: leynos/shared-actions/.github/actions/macos-package@ddc2cac5d2b565f829f4d427035ff83359c2ed49
+        uses: leynos/shared-actions/.github/actions/macos-package@0c0b782314c1d5a9f610c874cb169135d80dcc9b
         with:
           name: ${{ inputs['bin-name'] }}
           identifier: com.leynos.${{ inputs['bin-name'] }}
