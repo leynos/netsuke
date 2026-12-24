@@ -39,12 +39,18 @@ impl io::Write for CappedWriter<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         // The accepted buffer length is the local ledger. A candidate does
         // not become visible until the shared charge has also succeeded.
-        let limit = self.budget.limits.rendered_value_bytes as u64;
-        if crate::stdlib::charge_bytes(self.output.len() as u64, bytes.len(), limit).is_err() {
+        // A ceiling or length that `u64` cannot represent refuses the write.
+        let ceiling = u64::try_from(self.budget.limits.rendered_value_bytes);
+        let admitted = matches!(
+            (u64::try_from(self.output.len()), ceiling),
+            (Ok(total), Ok(limit)) if crate::stdlib::charge_bytes(total, bytes.len(), limit).is_ok()
+        );
+        if !admitted {
             self.exhaustion.set(Some(ManifestBudget::exhaustion(
                 ManifestBudgetKind::ValueBytes,
                 ManifestBudgetStage::Render,
-                limit,
+                // Saturation only labels the diagnostic; nothing is admitted.
+                ceiling.unwrap_or(u64::MAX),
             )));
             return Err(io::Error::other("manifest rendered value budget exhausted"));
         }
