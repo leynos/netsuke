@@ -8,6 +8,6 @@ netsuke::manifest::parse
   x Manifest parse failed.
   |-> netsuke::manifest::structure
   |   
-  |     x Manifest structure error in Netsukefile: targets[0]: unknown field `comand`
+  |     x Manifest structure error in Netsukefile: targets[0].comand: unknown field `comand`, expected one of `name`, `command`, `script`, `rule`, `command_isolation`, `sources`, `deps`, `dependenc…
   |   
-  `-> unknown field `comand`
+  `-> unknown field `comand`, expected one of `name`, `command`, `script`, `rule`, `command_isolation`, `sources`, `deps`, `dependenc…

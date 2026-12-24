@@ -1059,6 +1059,25 @@ key. The chain carries `ManifestConversionError`, which displays a safe reason
 and exposes the original through `original()`. Do not add `#[source]` to that
 field, and do not show its message to a user.
 
+Keep Serde's buffering out of the typed AST. `#[serde(flatten)]` and
+`#[serde(untagged)]` deserialize from a private buffer that the path tracker
+cannot follow, so a failure inside them loses its field or element. Three
+pieces in `src/ast/` avoid it, and are for the AST's own use:
+
+- `raw_entry.rs` implements `Deserialize` for `Rule` and `Target` through
+  structs that name the recipe fields. It accepts mappings only, because a
+  derived struct would also accept a positional sequence. Recipe selection
+  stays in one place, `RawRecipe::select`.
+- `string_or_list.rs` implements `Deserialize` with a visitor driven by
+  `deserialize_any`.
+- `uncoerced.rs` reads string and isolation leaves with `deserialize_any`,
+  because a typed string read makes `serde_saphyr` accept `42` or `true`.
+
+`tests/ast_tests/equivalence.rs` compares these readers with the former derives
+through both `serde_json` and `serde_saphyr`. The one intended difference, that
+custom YAML tags (including a valueless `!isolated`) are now ignored, is pinned
+in `tests/ast_tests/custom_tags.rs`.
+
 `registration::localize_recipe_error` returns `Option<String>`: the localized
 message for a recipe schema error, or `None` otherwise, in which case the
 adapter previews Serde's own message. The ceilings are listed under

@@ -37,8 +37,10 @@ use std::{collections::hash_map::DefaultHasher, hash::BuildHasherDefault};
 
 mod command_isolation;
 mod dependency_order;
+mod raw_entry;
 mod string_or_list;
 mod target;
+mod uncoerced;
 
 pub use command_isolation::CommandIsolation;
 pub use dependency_order::DependencyOrder;
@@ -135,8 +137,7 @@ pub struct NetsukeManifest {
 /// A rule encapsulates a snippet of work that can be referenced by multiple
 /// targets. It may define a command line, a script block, or delegate to another
 /// named rule.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Rule {
     /// Unique identifier used by targets to reference this rule.
     pub name: String,
@@ -226,18 +227,22 @@ struct RawRecipe {
     command_isolation: Option<CommandIsolation>,
 }
 
-impl<'de> Deserialize<'de> for Recipe {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let raw = RawRecipe::deserialize(deserializer)?;
-        let RawRecipe {
+impl RawRecipe {
+    /// Select the recipe variant that the present fields describe.
+    ///
+    /// Every entry point uses this one rule, so `Recipe`, `Rule` and `Target`
+    /// cannot disagree about which field combinations are valid.
+    ///
+    /// # Errors
+    ///
+    /// Returns the schema error for conflicting or empty recipe fields.
+    fn select<E: serde::de::Error>(self) -> Result<Recipe, E> {
+        let Self {
             command: command_field,
             script: script_field,
             rule: rule_field,
             command_isolation,
-        } = raw;
+        } = self;
         let is_command_recipe = matches!(
             (
                 command_field.as_ref(),
@@ -247,27 +252,25 @@ impl<'de> Deserialize<'de> for Recipe {
             (Some(_), None, None)
         );
         if command_isolation.is_some() && !is_command_recipe {
-            return Err(serde::de::Error::custom(COMMAND_ISOLATION_RECIPE_ERROR));
+            return Err(E::custom(COMMAND_ISOLATION_RECIPE_ERROR));
         }
         match (command_field, script_field, rule_field) {
             (Some(command), None, None) => {
                 let isolation = command_isolation.unwrap_or_default();
                 match command {
-                    empty if empty.is_empty_content() => {
-                        Err(serde::de::Error::custom(EMPTY_COMMAND_LIST_ERROR))
-                    }
+                    empty if empty.is_empty_content() => Err(E::custom(EMPTY_COMMAND_LIST_ERROR)),
                     StringOrList::String(_) if isolation == CommandIsolation::Isolated => {
-                        Err(serde::de::Error::custom(COMMAND_ISOLATION_SCALAR_ERROR))
+                        Err(E::custom(COMMAND_ISOLATION_SCALAR_ERROR))
                     }
-                    command_value => Ok(Self::Command {
+                    command_value => Ok(Recipe::Command {
                         isolation,
                         command: command_value,
                     }),
                 }
             }
-            (None, Some(script), None) => Ok(Self::Script { script }),
-            (None, None, Some(rule)) => Ok(Self::Rule { rule }),
-            (None, None, None) => Ok(Self::Command {
+            (None, Some(script), None) => Ok(Recipe::Script { script }),
+            (None, None, Some(rule)) => Ok(Recipe::Rule { rule }),
+            (None, None, None) => Ok(Recipe::Command {
                 isolation: CommandIsolation::Shared,
                 command: StringOrList::Empty,
             }),
@@ -281,12 +284,21 @@ impl<'de> Deserialize<'de> for Recipe {
                 .filter_map(|(name, is_present)| is_present.then_some(name))
                 .collect();
 
-                Err(serde::de::Error::custom(format!(
+                Err(E::custom(format!(
                     "fields {} are mutually exclusive",
                     present.join(", ")
                 )))
             }
         }
+    }
+}
+
+impl<'de> Deserialize<'de> for Recipe {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        RawRecipe::deserialize(deserializer)?.select()
     }
 }
 

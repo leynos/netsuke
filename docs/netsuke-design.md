@@ -1131,6 +1131,18 @@ Serde converts the expanded JSON value into the typed manifest AST. Only this
 conversion uses the path adapter. YAML parsing retains its original source
 locations, and MiniJinja traversal still uses `canonical_value::PathRef`.
 
+The path tracker can only follow Serde while Serde reads from the tracked
+deserializer. A flattened field or an untagged enum makes Serde buffer the
+value and read it elsewhere, which would cut the path short. `Rule`, `Target`
+and `StringOrList` therefore implement `Deserialize` by hand, while their
+`Serialize` output is unchanged. One consequence is visible to Rust code that
+parses the AST types directly with `serde_saphyr`: a custom YAML tag on `name`,
+`command`, `script`, `rule`, `sources`, `deps` or `order_only_deps` was
+rejected, and is now ignored, as the manifest loader and therefore the CLI have
+always done. Likewise `command_isolation: !isolated`, a tag with no value, was
+read as `isolated` and is now read as unset, which means `shared`; write
+`command_isolation: isolated` instead.
+
 The manifest diagnostic adapter bounds and escapes the path and the Serde
 reason, and localizes the recipe reasons. The visible cause is a
 `ManifestConversionError`, whose `original()` method returns the untouched JSON
@@ -1321,11 +1333,11 @@ pub enum StringOrList {
 }
 ```
 
-*Note: The* `StringOrList` *enum with* `#[serde(untagged)]` *preserves whether
-the manifest supplied one string or an ordered list. The same type represents
-command recipes, sources, dependencies, order-only dependencies, and rule
-selectors; command lists are executed in order, while path-like fields are
-interpreted only at the manifest-to-IR boundary.*
+*Note: The* `StringOrList` *enum preserves whether the manifest supplied one
+string or an ordered list. The same type represents command recipes, sources,
+dependencies, order-only dependencies, and rule selectors; command lists are
+executed in order, while path-like fields are interpreted only at the
+manifest-to-IR boundary.*
 
 `StringOrList` owns the conversions that only need to know its own shape:
 `map_each` applies a function to every contained string, and `to_string_vec` and

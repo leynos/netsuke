@@ -59,6 +59,13 @@ The new type displays a reason that is escaped and limited to 128 characters.
 The message from `original()` is neither, because it can quote a manifest key,
 so do not show it to a user.
 
+Rust code that parses `netsuke::ast` types directly with `serde_saphyr` will
+also find that a custom YAML tag on `name`, `command`, `script`, `rule`,
+`sources`, `deps` or `order_only_deps` is now ignored rather than rejected. The
+`netsuke::manifest` loaders and the CLI already ignored it. The same applies to
+`command_isolation: !isolated`, which direct parsing used to read as
+`isolated`; write `command_isolation: isolated`.
+
 ## 2. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
