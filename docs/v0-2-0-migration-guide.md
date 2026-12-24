@@ -2,9 +2,10 @@
 
 ## Who should read this
 
-Read this guide when upgrading from v0.1.x to v0.2.0. One change is observable:
-`netsuke check` becomes standard. A manifest that works under v0.1.0 needs no
-edit.
+Read this guide when upgrading from v0.1.x to v0.2.0. Two changes are
+observable: `netsuke check` becomes standard, and numeric fetch host rules
+match every spelling of the address they name. A manifest that works under
+v0.1.0 needs no edit unless it fetches from a host that such a rule now blocks.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
 changes below that arrived after beta4 and shipped in v0.1.0. They are repeated
@@ -16,6 +17,7 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 | Priority | Area                              | What to do                                                 |
 | -------- | --------------------------------- | ---------------------------------------------------------- |
 | Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
+| Optional | Numeric fetch host rules          | Review rules that write an IPv4 address in a short form.   |
 | Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
 | Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.      |
 | Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.       |
@@ -46,7 +48,28 @@ there is no blanket disable. The complete rule list, policy options, and JSON
 output contract are in the
 [users' guide](users-guide.md#lint-a-manifest-with-netsuke-check).
 
-## 2. Note changes carried over from v0.1.0
+## 2. Review numeric fetch host rules
+
+An exact host rule now matches every spelling of the IPv4 address it names.
+This applies to `--fetch-allow-host`, `--fetch-block-host`, and the matching
+configuration keys, for `http`, `https`, and the other schemes the URL standard
+calls special.
+
+URL parsing already rewrote `http://127.1/` to `http://127.0.0.1/`, but a rule
+kept the text it was written with. In v0.1.x a rule for `127.1` or `2130706433`
+therefore matched nothing on those schemes. Two outcomes change:
+
+- A block rule in a short form now refuses the address, including after a
+  redirect.
+- An allow rule in a short form now permits the address under
+  `--fetch-default-deny`.
+
+Remove a rule whose new effect is not wanted. Rules already written as four
+decimal parts, such as `127.0.0.1`, behave as before. The
+[users' guide](users-guide.md#configure-network-access) describes host matching
+in full, including wildcard suffixes and IPv6.
+
+## 3. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -124,12 +147,14 @@ retained for Rust callers and is not rendered.
 
 ## What does not need to change
 
-- A manifest that generates under v0.1.0 generates unchanged under v0.2.0.
+- A manifest that generates under v0.1.0 generates unchanged under v0.2.0,
+  unless a numeric host rule now blocks one of its fetches.
 - Builds do not run the linter; `netsuke check` runs only when invoked.
 
 ## Migration checklist
 
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
+- [ ] Review fetch host rules that write an IPv4 address in a short form.
 - [ ] When upgrading from a v0.1.0 beta, work through the
       [v0.1.0 migration checklist](v0-1-0-migration-guide.md#migration-checklist)
       first.
