@@ -1531,7 +1531,14 @@ semantics, resolve relative `Location` values against the current URL, and stop
 after five redirects. Repeated destinations, missing or invalid `Location`
 values, and policy-rejected destinations fail with distinct localized
 diagnostics. Credentials in the URL are removed when a redirect changes origin,
-and redirect diagnostics do not disclose URL userinfo.
+and redirect and response-processing diagnostics omit URL userinfo, query
+parameters, and fragments. URL paths remain visible.
+
+Read and cache-write failures also quote the underlying transport or
+operating-system error. With the HTTP client release that Netsuke locks, that
+text describes the fault and does not contain the request URL. A diagnostic for
+an invalid URL, or for a URL that the policy rejects before any request, quotes
+the URL as supplied, including any credentials.
 
 When `cache=true`, the cache entry is identified by the original URL. A cache
 miss applies the same policy checks to every redirect before storing the body;
@@ -3161,6 +3168,9 @@ reorder that fixes a definition-order fallback, and for the expression-form
 `when` path that reordering cannot fix.
 
 ### Read a manifest failure in human mode
+
+Verbose workspace logs escape control characters in directory and manifest
+names. For example, a newline in a name appears as `\n` on the same line.
 
 When a run fails while loading the manifest, human mode reports one diagnostic,
 chosen in the same order JSON mode uses: the first runtime error, then the

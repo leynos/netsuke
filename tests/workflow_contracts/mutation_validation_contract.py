@@ -22,6 +22,9 @@ if typ.TYPE_CHECKING:
 
 VALIDATION_JOB = "validate-toolchain"
 MUTATION_JOB = "mutation"
+REPORT_JOB = "report-failure"
+#: The only action the reporting job may run. It opens or comments on an issue.
+REPORT_ACTION = "leynos/shared-actions/.github/actions/report-scheduled-failure@"
 HEAD_STEP = "Verify the checkout is the requested commit"
 LEGACY_STEP = "Reject the legacy rust-toolchain file"
 READER_STEP = "Read the pinned toolchain channel"
@@ -73,10 +76,35 @@ def _named(
 
 
 def _job_set_violation(jobs: dict[str, object]) -> list[str]:
-    """Require exactly the validation job and the mutation caller."""
-    if set(jobs) == {VALIDATION_JOB, MUTATION_JOB}:
+    """Require exactly the validation job, the mutation caller and the reporter."""
+    if set(jobs) == {VALIDATION_JOB, MUTATION_JOB, REPORT_JOB}:
         return []
     return ["unexpected-job-graph"]
+
+
+def _report_violations(jobs: dict[str, object]) -> list[str]:
+    """Require the reporting job to write issues and do nothing else.
+
+    It runs outside the validation gate, so it may neither hold another
+    permission nor run a step besides the shared reporting action.
+
+    Returns
+    -------
+    list[str]
+        ``report-permissions`` and ``report-steps``, where they apply.
+    """
+    report = _mapping_or_none(jobs.get(REPORT_JOB))
+    if report is None:
+        return []
+    found: list[str] = []
+    if report.get("permissions") != {"issues": "write"}:
+        found.append("report-permissions")
+    match _steps(report):
+        case [step] if str(step.get("uses", "")).startswith(REPORT_ACTION):
+            pass
+        case _:
+            found.append("report-steps")
+    return found
 
 
 def _validation_permissions(validation: object) -> list[str]:
@@ -232,10 +260,12 @@ def validation_violations(workflow: dict[str, object]) -> list[str]:
         ``head-comparison-not-immediate``, ``missing-legacy-rejection``,
         ``missing-reader-step``, ``reader-before-legacy-rejection``,
         ``conditional-validation-step``, ``non-fatal-step`` and
-        ``installs-toolchain``.
+        ``installs-toolchain``, plus ``report-permissions`` and
+        ``report-steps`` for the reporting job.
     """
     jobs = _mapping(workflow.get("jobs"), "the workflow jobs")
-    found, validation, _ = _graph_violations(jobs)
+    graph_found, validation, _ = _graph_violations(jobs)
+    found = [*graph_found, *_report_violations(jobs)]
     if validation is None:
         return found
     steps = _steps(validation)

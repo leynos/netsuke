@@ -6,7 +6,6 @@
 use std::{env::VarError, sync::Arc};
 
 use minijinja::{Error, ErrorKind};
-use mockable::{DefaultEnv, Env};
 
 use crate::localization::{self, keys};
 
@@ -108,8 +107,12 @@ impl<'a> ManifestEnvironment<'a> {
 /// ```
 #[must_use]
 pub fn process_env_reader() -> EnvReader {
-    let env = DefaultEnv;
-    Arc::new(move |key| env.raw(key).map_err(EnvReadError::from))
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "composition root for EnvReader. DefaultEnv::raw logs computed keys at TRACE"
+    )]
+    let read = |key: &str| std::env::var(key).map_err(EnvReadError::from);
+    Arc::new(read)
 }
 
 /// Construct a reader that prevents template queries from disclosing host
@@ -211,6 +214,7 @@ mod tests {
 
     use super::*;
     use crate::test_tracing_capture::with_test_subscriber;
+    use mockable::{DefaultEnv, Env};
     use rstest::rstest;
     use tracing_subscriber::filter::LevelFilter;
 
@@ -312,13 +316,25 @@ mod tests {
     }
 
     #[test]
+    fn process_lookup_name_is_absent_from_trace_events() {
+        let events = with_test_subscriber(LevelFilter::TRACE, |captured| {
+            let _result = process_env_reader()(SENTINEL);
+            captured.snapshot()
+        });
+        assert!(
+            events.iter().all(|event| !event.contains(SENTINEL)),
+            "process reader disclosed a lookup name"
+        );
+    }
+
+    #[test]
     fn process_reader_matches_default_environment_adapter() {
         let expected = DefaultEnv.raw("PATH").map_err(EnvReadError::from);
         let actual = process_env_reader()("PATH");
 
         assert_eq!(
             actual, expected,
-            "process reader should delegate to DefaultEnv"
+            "process reader should match DefaultEnv lookup semantics"
         );
     }
 }

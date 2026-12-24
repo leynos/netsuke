@@ -5,6 +5,7 @@
 //! once, here, to obtain the handle.
 
 use crate::localization::{self, keys};
+use crate::terminal_text::terminal_safe;
 use anyhow::{Context, Result, anyhow};
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
@@ -93,10 +94,10 @@ pub(super) fn open_manifest_workspace(
         )
     })?;
     let root = resolve_absolute_workspace_root(utf8_parent, base)?;
-    tracing::debug!(workspace = %root, manifest = %manifest_file, "opening manifest workspace directory");
+    tracing::debug!(workspace = %terminal_safe(root.as_str()), manifest = %terminal_safe(&manifest_file), "opening manifest workspace directory");
     let dir = Dir::open_ambient_dir(root.as_path(), ambient_authority())
         .inspect_err(|err| {
-            tracing::warn!(workspace = %root, manifest = %manifest_file, error = %err, "failed to open manifest workspace directory");
+            tracing::warn!(workspace = %terminal_safe(root.as_str()), manifest = %terminal_safe(&manifest_file), error = %err, "failed to open manifest workspace directory");
         })
         .with_context(|| {
             localization::message(keys::MANIFEST_OPEN_WORKSPACE_FAILED)

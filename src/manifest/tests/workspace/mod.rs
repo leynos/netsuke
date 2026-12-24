@@ -1,4 +1,6 @@
 //! Tests covering manifest workspace resolution and filesystem helpers.
+#[cfg(unix)]
+mod logging;
 mod property;
 
 use super::super::{
