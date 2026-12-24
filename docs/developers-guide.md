@@ -17721,9 +17721,11 @@ terminal controls with `terminal_safe` for the debug companion event. The child
 receives the original arguments. The informational execution event uses the
 static `"Executing Ninja subprocess"` message and only stable low-cardinality
 fields; the debug event retains the human-readable `"Executing command: {}"`
-message for verbose diagnostics. The test that follows a discovered project
-configuration through to the child is Unix-only, because it runs a shell-script
-fake Ninja.
+message for verbose diagnostics. Only that message is escaped. `operation` is a
+fixed label, and `ninja_program` is recorded as given, because the operator
+selects it through the environment and a project cannot set it. The test that
+follows a discovered project configuration through to the child is Unix-only,
+because it runs a shell-script fake Ninja.
 
 All command events share these structured fields:
 
