@@ -139,3 +139,44 @@ fn invalid_config_value_reports_bounded_merge_failure() -> Result<()> {
     );
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn verbose_workspace_paths_are_escaped_only_in_logs() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("project\nété");
+    test_fs::create_dir(&root)?;
+    test_fs::write(
+        root.join("manifest\r名"),
+        concat!(
+            "netsuke_version: '1.0.0'\n",
+            "targets:\n  - name: workspace-log-example\n    command: echo\n",
+        ),
+    )?;
+    test_fs::write(
+        temp.path().join(".netsuke.toml"),
+        "verbose = true\nfile = \"project\\nété/manifest\\r名\"\n",
+    )?;
+    let run = run_netsuke_in_with_env(temp.path(), &["--color", "never", "help", "targets"], &[])?;
+    ensure!(
+        run.success && run.stdout.contains("workspace-log-example"),
+        "expected configured target in {:?}, stderr {:?}",
+        run.stdout,
+        run.stderr
+    );
+    let event = run
+        .stderr
+        .lines()
+        .find(|line| line.contains("opening manifest workspace directory"))
+        .with_context(|| format!("missing workspace log in {:?}", run.stderr))?;
+    ensure!(
+        event.contains(r"project\nété") && event.contains(r"manifest\r名"),
+        "expected escaped path fields in {event:?}"
+    );
+    ensure!(
+        !run.stderr.contains("project\nété") && !run.stderr.contains("manifest\r名"),
+        "raw path markers in {:?}",
+        run.stderr
+    );
+    Ok(())
+}

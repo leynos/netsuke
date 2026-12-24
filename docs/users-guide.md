@@ -3162,6 +3162,9 @@ reorder that fixes a definition-order fallback, and for the expression-form
 
 ### Read a manifest failure in human mode
 
+Verbose workspace logs escape control characters in directory and manifest
+names. For example, a newline in a name appears as `\n` on the same line.
+
 When a run fails while loading the manifest, human mode reports one diagnostic,
 chosen in the same order JSON mode uses: the first runtime error, then the
 first manifest error, then the diagnostic report beneath it. Both modes
