@@ -130,6 +130,31 @@ projection must also bound the work a compact manifest can request.
   never holds a second complete copy. Refusals leave the requested destination
   absent or unchanged and emit no success payload.
 
+## Addendum — 2026-12-24: direct HTML rendering applies the edge and reference ceilings
+
+The amendment above states that the owned constructor and direct rendering API
+do not apply the command ceilings. That statement no longer holds for the HTML
+renderer.
+
+`HtmlRenderer::render_graph` now admits every `RenderGraph` view before layout.
+It is the method `GraphRenderer::render` calls for a `GraphView`, so direct
+callers are covered as well as the `graph` command. A view with more than
+100,000 expanded dependency-to-output edges, or more than 200,000 node and
+default-target references, is refused before anything is written. The refusal
+is a `GraphRenderError::Io` whose source is an `io::Error` of kind
+`io::ErrorKind::InvalidInput`, wrapping the `GraphViewError` that records the
+required and permitted counts. The limits are the inclusive constants
+`DEFAULT_MAX_PROJECTED_EDGES` and `DEFAULT_MAX_PROJECTION_REFERENCES`, the same
+values the `graph` command uses.
+
+The reason is that layout memory grows with the view. The iterative depth
+traversal removes the native stack limit on deep chains, but it does not bound
+memory. Applying the same ceilings keeps both entry points refusing the same
+views, so a direct caller cannot request layout work that the `graph` command
+would refuse. The 32 MiB modelled-text and 16 MiB artefact ceilings are not
+applied on this path, so path and description bytes remain unbounded for direct
+callers, as the rustdoc on `HtmlRenderer` states.
+
 ## Implementation references
 
 - Execplan:

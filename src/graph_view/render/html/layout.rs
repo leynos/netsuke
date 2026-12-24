@@ -172,6 +172,76 @@ mod tests {
 
     use super::*;
     use camino::Utf8PathBuf;
+    use proptest::collection::vec;
+    use proptest::prelude::*;
+    use rstest::rstest;
+
+    /// Predecessor map keyed by destination, as `collect_predecessors` builds it.
+    type PredecessorMap = BTreeMap<&'static Utf8Path, Vec<&'static Utf8Path>>;
+
+    /// Node names for the property test, few enough that sharing and cycles recur.
+    static NODE_NAMES: &[&str] = &["n0", "n1", "n2", "n3", "n4", "n5"];
+    /// Largest number of inputs generated for one node in the property test.
+    const MAX_INPUTS: usize = 3;
+
+    /// Return the path for a static node name.
+    fn node(name: &'static str) -> &'static Utf8Path {
+        Utf8Path::new(name)
+    }
+
+    /// Build a predecessor map from `(from, to)` edges, keeping their order.
+    ///
+    /// Edge order fixes each destination's input order, which decides the visit
+    /// order, so the named cases state it explicitly.
+    fn predecessor_map(edges: &[(&'static str, &'static str)]) -> PredecessorMap {
+        let mut predecessors: PredecessorMap = BTreeMap::new();
+        for &(from, to) in edges {
+            predecessors.entry(node(to)).or_default().push(node(from));
+        }
+        predecessors
+    }
+
+    /// Build a predecessor map from one input list per entry of `NODE_NAMES`.
+    ///
+    /// Empty lists are omitted, as `collect_predecessors` never stores one.
+    fn predecessor_map_from_lists(lists: &[Vec<&'static str>]) -> PredecessorMap {
+        NODE_NAMES
+            .iter()
+            .copied()
+            .zip(lists)
+            .filter(|(_, inputs)| !inputs.is_empty())
+            .map(|(owner, inputs)| (node(owner), inputs.iter().map(|&i| node(i)).collect()))
+            .collect()
+    }
+
+    /// Build an expected depth cache from `(name, depth)` pairs.
+    fn expected_cache(entries: &[(&'static str, i32)]) -> BTreeMap<&'static Utf8Path, i32> {
+        entries.iter().map(|&(n, d)| (node(n), d)).collect()
+    }
+
+    /// Return the depth of `path` by the recursive traversal this module replaced.
+    ///
+    /// The body is the former `origin/main` recursion, kept as the oracle.
+    fn compute_depth_recursive<'a>(
+        path: &'a Utf8Path,
+        predecessors: &BTreeMap<&'a Utf8Path, Vec<&'a Utf8Path>>,
+        cache: &mut BTreeMap<&'a Utf8Path, i32>,
+    ) -> i32 {
+        if let Some(depth) = cache.get(path) {
+            return *depth;
+        }
+        // Insert 0 first to break any unexpected cycle defensively.
+        cache.insert(path, 0);
+        let depth = predecessors.get(path).map_or(0, |preds| {
+            preds
+                .iter()
+                .map(|pred| compute_depth_recursive(pred, predecessors, cache))
+                .max()
+                .map_or(0, |m| m.saturating_add(1))
+        });
+        cache.insert(path, depth);
+        depth
+    }
 
     #[test]
     fn compute_depth_terminates_for_synthetic_cycle() {
@@ -187,5 +257,142 @@ mod tests {
         assert_eq!(depth, 2);
         assert_eq!(cache.get(a.as_path()), Some(&2));
         assert_eq!(cache.get(b.as_path()), Some(&1));
+    }
+
+    /// A node with a shallow and a deep predecessor takes the deep depth plus one.
+    ///
+    /// Scenario: `join` takes `src` (depth 0) and `c` (depth 2 on `a -> b -> c`)
+    /// in either edge order. Invariant: depth(join) is 3 whatever the order.
+    #[rstest]
+    #[case::shallow_input_first(&[("src", "join"), ("a", "b"), ("b", "c"), ("c", "join")])]
+    #[case::deep_input_first(&[("a", "b"), ("b", "c"), ("c", "join"), ("src", "join")])]
+    fn fan_in_takes_deepest_predecessor_in_either_input_order(
+        #[case] edges: &'static [(&'static str, &'static str)],
+    ) {
+        let predecessors = predecessor_map(edges);
+        let mut cache = BTreeMap::new();
+
+        let depth = compute_depth(node("join"), &predecessors, &mut cache);
+
+        assert_eq!(depth, 3, "join must be the deepest input (c at 2) plus one");
+        assert_eq!(
+            cache,
+            expected_cache(&[("a", 0), ("b", 1), ("c", 2), ("join", 3), ("src", 0)]),
+            "the cache must hold the depth of every node reached from join"
+        );
+    }
+
+    /// A deeper predecessor still wins when a shallower one is already cached.
+    ///
+    /// Scenario: `src` is computed first, then `join` meets the cached `src`
+    /// after its deep input `c`. Invariant: a cached input is combined by taking
+    /// the maximum, so the shallow value cannot replace depth 3.
+    #[test]
+    fn fan_in_keeps_deepest_depth_when_shallow_predecessor_is_cached() {
+        let predecessors =
+            predecessor_map(&[("a", "b"), ("b", "c"), ("c", "join"), ("src", "join")]);
+        let mut cache = BTreeMap::new();
+        compute_depth(node("src"), &predecessors, &mut cache);
+
+        let depth = compute_depth(node("join"), &predecessors, &mut cache);
+
+        assert_eq!(depth, 3, "cached shallow input must not lower join");
+        assert_eq!(
+            cache,
+            expected_cache(&[("a", 0), ("b", 1), ("c", 2), ("join", 3), ("src", 0)]),
+            "the cache must match the fresh-cache result for every node"
+        );
+    }
+
+    /// A node shared by two roots is computed once and read from the cache.
+    ///
+    /// Scenario: `x` has inputs `b` (depth 1) and `q` (depth 0), so depth(x) is
+    /// 2, and `y` and `z` both take `x`. Invariant: whichever root runs first,
+    /// `x` is cached at 2, both roots report 3, and the final cache is the same.
+    #[rstest]
+    #[case::y_root_first("y", "z")]
+    #[case::z_root_first("z", "y")]
+    fn shared_node_is_cached_and_seen_identically_by_both_roots(
+        #[case] first: &'static str,
+        #[case] second: &'static str,
+    ) {
+        let predecessors =
+            predecessor_map(&[("a", "b"), ("b", "x"), ("q", "x"), ("x", "y"), ("x", "z")]);
+        let mut cache = BTreeMap::new();
+
+        let first_depth = compute_depth(node(first), &predecessors, &mut cache);
+        assert_eq!(first_depth, 3, "first root {first} must sit at depth 3");
+        let cached_x = cache.get(node("x")).copied();
+        assert_eq!(cached_x, Some(2), "shared x must be cached at 2");
+
+        let second_depth = compute_depth(node(second), &predecessors, &mut cache);
+        assert_eq!(second_depth, 3, "second root {second} reads cache");
+        assert_eq!(
+            cache,
+            expected_cache(&[("a", 0), ("b", 1), ("q", 0), ("x", 2), ("y", 3), ("z", 3)]),
+            "both root orders must leave the same final cache"
+        );
+    }
+
+    /// A cycle through a shared predecessor yields the depths of the recursive version.
+    ///
+    /// Scenario: `a` and `b` form a cycle and `s` is a shared input of `a`. A
+    /// node still in progress contributes its provisional zero, so the depths
+    /// depend on the root. Invariant: each root matches the recursive traversal.
+    #[rstest]
+    #[case::root_a("a", 2, &[("a", 2), ("b", 1), ("s", 0)])]
+    #[case::root_b("b", 2, &[("a", 1), ("b", 2), ("s", 0)])]
+    fn cycle_through_shared_predecessor_matches_recursive_depths(
+        #[case] root: &'static str,
+        #[case] expected_depth: i32,
+        #[case] expected_entries: &'static [(&'static str, i32)],
+    ) {
+        let predecessors = predecessor_map(&[("b", "a"), ("s", "a"), ("a", "b")]);
+        let mut cache = BTreeMap::new();
+
+        let depth = compute_depth(node(root), &predecessors, &mut cache);
+
+        assert_eq!(depth, expected_depth, "root {root} must match recursion");
+        assert_eq!(
+            cache,
+            expected_cache(expected_entries),
+            "the cache after root {root} must match the recursive traversal"
+        );
+    }
+
+    /// Generate, for each node in `NODE_NAMES`, a list of input names.
+    fn predecessor_lists() -> impl Strategy<Value = Vec<Vec<&'static str>>> {
+        let input = proptest::sample::select(NODE_NAMES);
+        vec(vec(input, 0..=MAX_INPUTS), NODE_NAMES.len())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 256,
+            ..ProptestConfig::default()
+        })]
+
+        /// The iterative traversal matches the recursive reference on random graphs.
+        ///
+        /// Scenario: random predecessor lists over six nodes, with repeated
+        /// inputs, self-loops and cycles, walked from random start nodes that
+        /// share one cache per implementation. Invariant: each call returns the
+        /// reference depth and leaves the reference cache behind.
+        #[test]
+        fn iterative_depths_match_recursive_reference(
+            lists in predecessor_lists(),
+            roots in vec(proptest::sample::select(NODE_NAMES), 1..=12),
+        ) {
+            let predecessors = predecessor_map_from_lists(&lists);
+            let mut iterative_cache = BTreeMap::new();
+            let mut reference_cache = BTreeMap::new();
+            for root in roots {
+                let actual = compute_depth(node(root), &predecessors, &mut iterative_cache);
+                let expected =
+                    compute_depth_recursive(node(root), &predecessors, &mut reference_cache);
+                prop_assert_eq!(actual, expected, "depth of {} for lists {:?}", root, lists);
+                prop_assert_eq!(&iterative_cache, &reference_cache, "cache for lists {:?}", lists);
+            }
+        }
     }
 }
