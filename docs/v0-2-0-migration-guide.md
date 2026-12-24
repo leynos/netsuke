@@ -2,9 +2,9 @@
 
 ## Who should read this
 
-Read this guide when upgrading from v0.1.x to v0.2.0. One change is observable:
-`netsuke check` becomes standard. A manifest that works under v0.1.0 needs no
-edit.
+Read this guide when upgrading from v0.1.x to v0.2.0. `netsuke check` becomes
+standard, and Rust code that inspects a typed manifest failure looks for a new
+error type. A manifest that works under v0.1.0 needs no edit.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
 changes below that arrived after beta4 and shipped in v0.1.0. They are repeated
@@ -16,6 +16,7 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 | Priority | Area                              | What to do                                                 |
 | -------- | --------------------------------- | ---------------------------------------------------------- |
 | Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
+| Required | Rust code inspecting load errors  | Downcast to `ManifestConversionError`, not Serde's error.  |
 | Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
 | Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.      |
 | Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.       |
@@ -45,6 +46,18 @@ Suppression comments name the rules they silence and must include a reason;
 there is no blanket disable. The complete rule list, policy options, and JSON
 output contract are in the
 [users' guide](users-guide.md#lint-a-manifest-with-netsuke-check).
+
+### Typed manifest failures in Rust
+
+This applies only to Rust code that calls `netsuke::manifest` and searches a
+load error's cause chain for `serde_json::Error`. When an expanded field has
+the wrong type or an unknown name, the chain now holds
+`netsuke::manifest::ManifestConversionError` instead. Downcast to that type and
+call `original()` to reach the unchanged Serde error.
+
+The new type displays a reason that is escaped and limited to 128 characters.
+The message from `original()` is neither, because it can quote a manifest key,
+so do not show it to a user.
 
 ## 2. Note changes carried over from v0.1.0
 
