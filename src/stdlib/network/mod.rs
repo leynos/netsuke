@@ -45,6 +45,9 @@ use minijinja::{
 };
 use url::Url;
 
+/// The most one response read can deliver, and so charge, at once.
+const RESPONSE_CHUNK_BYTES: usize = 8 * 1024;
+
 /// Register network functions into the template environment.
 ///
 /// Currently registers the `fetch` function for retrieving remote resources
@@ -235,7 +238,7 @@ fn read_response(
 ) -> Result<Vec<u8>, Error> {
     let mut total: u64 = 0;
     let mut buffer = Vec::new();
-    let mut chunk = [0_u8; 8 * 1024];
+    let mut chunk = [0_u8; RESPONSE_CHUNK_BYTES];
     loop {
         let read = read_response_chunk(url, &mut reader, &mut chunk)?;
         if read == 0 {

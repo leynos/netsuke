@@ -4,11 +4,14 @@
 //! cover the inclusive limit, the one-byte probe and the distinct failure
 //! paths; `cache_growth` grows a cached entry after its metadata was checked
 //! and asserts the refusal leaves both the entry and the template's purity
-//! untouched; `support` supplies the shared fixtures: cache workspaces,
-//! credentialed URLs, fetch contexts and cache assertions.
+//! untouched; `partial_cache` rejects a live response after the cache entry
+//! already holds a prefix and asserts nothing is left; `support` supplies the
+//! shared fixtures: cache workspaces, credentialed URLs, fetch contexts and
+//! cache assertions.
 
 mod bounded_reads;
 mod cache_growth;
+mod partial_cache;
 pub(super) mod support;
 
 use super::*;
