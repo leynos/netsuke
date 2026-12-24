@@ -7681,6 +7681,9 @@ worker also re-runs `make check-build-tools` through `setup-commands`; that
 second check runs after provisioning and verifies the *active* toolchain, so a
 worker that ignored the file is caught before the baseline compiles.
 
+A third job, `report-failure`, raises an issue when a scheduled run fails. It
+may hold only `issues: write` and run only the shared reporting action.
+
 `tests/workflow_contracts/mutation_validation_contract.py` holds the shape,
 `mutation_validation_mutations_test.py` proves each named violation with
 `replace_once` controls, and `mutation_toolchain_validation_execution_test.py`
