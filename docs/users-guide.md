@@ -2994,6 +2994,12 @@ Numeric wildcard suffixes are literal text. `*.0.1` matches the parsed host
 `127.0.0.1` because that text ends in `.0.1`; the suffix is never read as an
 address.
 
+Host rules cannot name an IPv6 address. A rule such as `::1` or `[::1]` is
+rejected as invalid, and no rule matches a URL whose host is an IPv6 address.
+Block rules therefore do not stop `http://[::1]/`, nor an IPv4 address written
+in IPv6 form, such as `http://[::ffff:127.0.0.1]/`. Use `--fetch-default-deny`
+to refuse every IPv6 address.
+
 Exact and wildcard host matching ignores one terminal DNS dot: `example.com`
 matches `example.com.`, and `*.example.com` matches `sub.example.com.`. The
 wildcard does not match the apex, so `*.example.com` does not match
