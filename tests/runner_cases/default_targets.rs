@@ -10,8 +10,8 @@ use camino::{Utf8Path, Utf8PathBuf};
 use netsuke::cli::{BuildArgs, Cli, Commands};
 use netsuke::display_plan::{TerminalFacts, resolve_display_plan};
 use netsuke::runner::{
-    BuildTargets, CommandEnv, NinjaBuildRequest, NinjaProcessOptions, StderrMode, run_ninja_with,
-    run_with_ninja_program,
+    BuildTargets, CommandEnv, NINJA_ENV, NinjaBuildRequest, NinjaProcessOptions, StderrMode,
+    run_ninja_with, run_with_ninja_program,
 };
 use rstest::{fixture, rstest};
 use std::path::{Path, PathBuf};
@@ -287,6 +287,59 @@ fn real_ninja_treats_option_like_targets_as_operands() -> Result<()> {
     ensure!(
         !evil_dir.join("attacker-output").exists(),
         "the attacker-controlled build file must not run"
+    );
+    Ok(())
+}
+
+/// A discovered project configuration names targets holding terminal controls
+/// through both of its target fields. The verbose command log must show them
+/// escaped, while Ninja receives the configured bytes as its operands.
+#[rstest]
+fn discovered_config_targets_are_escaped_in_logs_and_literal_in_ninja_args(
+    fake_ninja_fixture: Result<FakeNinjaFixture>,
+) -> Result<()> {
+    let fixture = fake_ninja_fixture?;
+    let (temp, _manifest_path) = create_test_manifest()?;
+    test_support::fs::write(
+        temp.path().join(".netsuke.toml"),
+        concat!(
+            "default_targets = [\"first\\r\\nforged\"]\n",
+            "[cmds.build]\n",
+            "targets = [\"second\\u001b[31m\\u202e\"]\n",
+        ),
+    )
+    .context("write project configuration")?;
+
+    let output = assert_cmd::cargo::cargo_bin_cmd!("netsuke")
+        .current_dir(temp.path())
+        .env_clear()
+        .env("HOME", temp.path())
+        .env("XDG_CONFIG_HOME", temp.path().join(".config"))
+        .env(NINJA_ENV, &fixture.ninja_path)
+        .args(["--verbose", "--color", "never", "build"])
+        .output()
+        .context("run netsuke with configured control-bearing targets")?;
+    let stderr = String::from_utf8(output.stderr).context("stderr should be UTF-8")?;
+    ensure!(output.status.success(), "build should succeed: {stderr:?}");
+
+    let command_log = stderr
+        .split('\n')
+        .find(|line| line.contains("Executing command: "))
+        .with_context(|| format!("missing command log in {stderr:?}"))?;
+    ensure!(
+        command_log.contains(r"-- first\r\nforged second\u{1b}[31m\u{202e} "),
+        "expected escaped targets in {command_log:?}"
+    );
+    ensure!(
+        !stderr.contains("first\r\nforged") && !stderr.contains("second\u{1b}[31m\u{202e}"),
+        "raw target text reached stderr: {stderr:?}"
+    );
+
+    let logged_args = test_support::fs::read_to_string(&fixture.args_log)
+        .with_context(|| format!("read fake ninja args log {}", fixture.args_log.display()))?;
+    ensure!(
+        logged_args.ends_with("\n--\nfirst\r\nforged\nsecond\u{1b}[31m\u{202e}\n"),
+        "Ninja should receive the literal targets, got: {logged_args:?}"
     );
     Ok(())
 }
