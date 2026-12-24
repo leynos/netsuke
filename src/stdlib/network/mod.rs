@@ -6,6 +6,7 @@
 //! explicit.
 
 mod cache;
+mod commit;
 mod policy;
 mod redirect;
 mod telemetry;
@@ -31,14 +32,15 @@ use std::{
 
 #[cfg(test)]
 use self::cache::open_cache_dir;
-use self::cache::{CacheEntry, FetchCache, cache_key, discard_partial_cache, read_cached};
+use self::cache::{CacheEntry, FetchCache, cache_key, read_cached};
+use self::commit::{CacheCommit, cache_response};
 use self::redirect::dispatch_request;
 use super::{NetworkConfig, StdlibConfig, value_from_bytes};
 use crate::localization::{self, keys};
 use crate::stdlib::io_helpers::io_action_error;
 use crate::stdlib::resource_bounds::charge_bytes;
 use camino::Utf8Path;
-use cap_std::fs_utf8::{Dir, File};
+use cap_std::fs_utf8::Dir;
 use minijinja::{
     Environment, Error, ErrorKind,
     value::{Kwargs, Value},
@@ -153,8 +155,8 @@ fn fetch_inner(
             cached
         } else {
             tracing::debug!(host, key = %key, "fetch cache miss");
-            let cache = CacheEntry::new(&dir, &key);
-            fetch_remote_with_cache(&parsed, context, impure, &cache)?
+            let commit = CacheCommit::new(CacheEntry::new(&dir, &key));
+            fetch_remote_with_cache(&parsed, context, impure, &commit)?
         }
     } else {
         fetch_remote(&parsed, context, impure)?
@@ -195,45 +197,18 @@ fn fetch_remote(
 ///
 /// Returns an error when the request cannot be dispatched, the cache entry
 /// cannot be opened or synchronized, the response cannot be read or copied to
-/// the cache, or the response exceeds `limit` bytes. A partial cache entry is
-/// removed when response processing fails.
+/// the cache, or the response exceeds `limit` bytes. Removing the partial cache
+/// entry is then attempted on a best-effort basis: a removal failure is logged
+/// and the original error is returned.
 fn fetch_remote_with_cache(
     url: &Url,
     context: &FetchContext,
     impure: &Arc<AtomicBool>,
-    cache: &CacheEntry<'_>,
+    commit: &CacheCommit<'_>,
 ) -> Result<Vec<u8>, Error> {
     let body = dispatch_request(url, context.policy(), impure)?;
     let limit = context.max_response_bytes();
-    cache_response(
-        cache,
-        |file| read_response(url, body, limit, Some(file)),
-        File::sync_all,
-        discard_partial_cache,
-    )
-}
-
-/// Commit a cache entry only after the response and synchronization succeed.
-///
-/// # Errors
-///
-/// Preserve the first open, transfer or synchronization error.
-fn cache_response(
-    cache: &CacheEntry<'_>,
-    transfer: impl FnOnce(&mut File) -> Result<Vec<u8>, Error>,
-    sync: impl FnOnce(&File) -> io::Result<()>,
-    discard: impl FnOnce(&CacheEntry<'_>),
-) -> Result<Vec<u8>, Error> {
-    let mut writer = scopeguard::guard(cache.open_writer()?, |file| {
-        // Close first so platforms that forbid deleting open files can remove it.
-        drop(file);
-        discard(cache);
-    });
-    let bytes = transfer(&mut writer)?;
-    sync(&writer)
-        .map_err(|err| io_error(keys::STDLIB_FETCH_ACTION_SYNC_CACHE, cache.path(), err))?;
-    drop(scopeguard::ScopeGuard::into_inner(writer));
-    Ok(bytes)
+    cache_response(commit, |sink| read_response(url, body, limit, Some(sink)))
 }
 
 /// Read a response body up to the size limit, mirroring bytes to an optional cache sink.

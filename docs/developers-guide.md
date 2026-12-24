@@ -15671,13 +15671,21 @@ through the crate-private `charge_bytes` helper before it appends that chunk to
 the body or writes it to the cache sink, so the refused chunk itself is never
 appended or written. Earlier chunks may already be in the body buffer and in
 the cache file; a refusal returns an error instead of the partial body, and the
-fetch adapter discards the partial cache entry. Its private `cache_response`
-operation owns a `scopeguard` from opening the writer until transfer and
-synchronization both succeed. The guard closes the handle before attempting
-capability-relative removal on error or panic unwinding. A removal failure
-other than `NotFound` is logged and preserves the primary error. Process abort
-does not run destructors. This guard provides no concurrent-reader isolation.
-The cache path itself lives in
+fetch adapter attempts to discard the partial cache entry. The private
+`cache_response` operation in
+[`src/stdlib/network/commit.rs`](../src/stdlib/network/commit.rs) owns a
+`scopeguard` from opening the writer until transfer and synchronization both
+succeed. The guard closes the handle before attempting capability-relative
+removal on error or panic unwinding. A removal failure other than `NotFound` is
+logged and preserves the primary error. Process abort does not run destructors.
+This guard provides no concurrent-reader isolation.
+
+`CacheCommit` pairs the entry with the write, synchronization and removal
+effects. It is private to `stdlib::network` and serves only this commit
+boundary: `fetch` builds it with `CacheCommit::new`, and tests replace single
+effects to inject faults a loopback server cannot produce, then run them through
+`fetch_remote_with_cache`. Do not reuse it as a general filesystem
+abstraction. The cache path itself lives in
 [`src/stdlib/network/cache.rs`](../src/stdlib/network/cache.rs):
 `inspect_cached_metadata` checks the size of the opened entry, and
 `read_bounded_contents` reads it through a `take(limit)` cap.
