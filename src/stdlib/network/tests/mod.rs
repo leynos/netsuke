@@ -4,11 +4,14 @@
 //! cover the inclusive limit, the one-byte probe and the distinct failure
 //! paths; `cache_growth` grows a cached entry after its metadata was checked
 //! and asserts the refusal leaves both the entry and the template's purity
-//! untouched; `support` supplies the shared fixtures: cache workspaces,
+//! untouched; `response_disclosure` drives the registered function against a
+//! loopback server and asserts its diagnostics carry no URL secrets; `support`
+//! supplies the shared fixtures: cache workspaces,
 //! credentialed URLs, fetch contexts and cache assertions.
 
 mod bounded_reads;
 mod cache_growth;
+mod response_disclosure;
 pub(super) mod support;
 
 use super::*;
@@ -145,7 +148,8 @@ fn fetch_rejects_responses_over_the_limit(cache_workspace: Result<CacheWorkspace
     let context = make_context_with(root, policy, limit);
     let kwargs = std::iter::empty::<(String, Value)>().collect::<Kwargs>();
     let impure = Arc::new(AtomicBool::new(false));
-    let Err(err) = fetch(&url, &kwargs, &impure, &context) else {
+    let request = format!("{url}?private-query#private-fragment");
+    let Err(err) = fetch(&request, &kwargs, &impure, &context) else {
         return Err(anyhow!("expected fetch to reject response exceeding limit"));
     };
     let parsed = Url::parse(&url).context("parse URL for response limit error")?;
