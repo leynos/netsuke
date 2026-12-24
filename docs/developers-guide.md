@@ -13620,6 +13620,10 @@ its call-site count grows. See
 Production constructs the process-backed adapter at the manifest loading
 boundary; tests pass an `Arc`-backed reader directly. The port is only for
 manifest template lookup and must not become a general configuration service.
+The adapter reads a single key with `std::env::var` because `DefaultEnv::raw`
+traces the key, which may itself be a value returned by an earlier lookup. Keep
+lookup names and values out of all tracing events, even at TRACE level. The
+injected reader still distinguishes missing values from non-Unicode values.
 
 Manifest macro registration stores import declarations in the Jinja
 environment. Each invocation captures the macro from the active template state
