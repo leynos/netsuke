@@ -98,6 +98,121 @@ fn path_preview(path: &serde_path_to_error::Path) -> String {
 mod tests {
     //! Verify typed conversion paths, causes, and preview bounds.
     use super::*;
+    use proptest::prelude::*;
+    use std::collections::BTreeMap;
+
+    /// State the preview rule independently of the production helpers.
+    fn expected_preview(raw: &str) -> String {
+        let escaped: String = raw
+            .chars()
+            .map(|character| match character {
+                '\n' => "\\n".to_owned(),
+                '\r' => "\\r".to_owned(),
+                '\t' => "\\t".to_owned(),
+                control if is_unsafe(control) => format!("\\u{{{:x}}}", u32::from(control)),
+                printable => printable.to_string(),
+            })
+            .collect();
+        if escaped.chars().count() <= 128 {
+            escaped
+        } else {
+            escaped.chars().take(127).chain(['…']).collect()
+        }
+    }
+
+    /// Return whether a character may not reach a terminal unescaped.
+    const fn is_unsafe(character: char) -> bool {
+        matches!(
+            character,
+            '\0'..='\u{1f}'
+                | '\u{7f}'..='\u{9f}'
+                | '\u{61c}'
+                | '\u{200e}'
+                | '\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2066}'..='\u{2069}'
+        )
+    }
+
+    /// Generate keys that reach past the path buffer at every UTF-8 alignment.
+    ///
+    /// The run of one repeated scalar carries the key across the buffer's end;
+    /// the short ASCII pad shifts where that end falls within a scalar.
+    fn key() -> impl Strategy<Value = String> {
+        let scalar = || {
+            prop_oneof![
+                any::<char>(),
+                prop::sample::select(vec!['\n', '\u{1b}', '\u{9b}', '\u{202e}', '\u{fffd}']),
+            ]
+        };
+        let filler = prop::sample::select(vec!['a', 'é', '界', '🍐', '\u{fffd}', '\u{1b}']);
+        let edge = || prop::collection::vec(scalar(), 0..4);
+        let long =
+            (0_usize..4, filler, 0_usize..600, edge()).prop_map(|(pad, repeated, count, tail)| {
+                let mut key = "p".repeat(pad);
+                key.extend(std::iter::repeat_n(repeated, count));
+                key.extend(tail);
+                key
+            });
+        prop_oneof![
+            prop::collection::vec(scalar(), 0..160).prop_map(String::from_iter),
+            long,
+        ]
+    }
+
+    /// Check one preview against the independent rule and its safety bounds.
+    fn check_preview(actual: &str, raw: &str) -> Result<(), TestCaseError> {
+        prop_assert!(actual.chars().count() <= 128, "too long: {actual:?}");
+        prop_assert!(!actual.chars().any(is_unsafe), "raw control: {actual:?}");
+        prop_assert_eq!(actual, expected_preview(raw), "raw input: {:?}", raw);
+        Ok(())
+    }
+
+    /// Four-byte scalars fill the path buffer fastest, at any byte alignment.
+    #[rstest::rstest]
+    fn path_preview_marks_a_cut_at_the_buffer_end(#[values(0, 1, 2, 3)] pad: usize) {
+        let key = format!("{}{}", "p".repeat(pad), "🍐".repeat(200));
+        let value = serde_json::json!({ (key.as_str()): false });
+        let error = serde_path_to_error::deserialize::<_, BTreeMap<String, u32>>(value)
+            .expect_err("a Boolean cannot supply the integer value");
+        assert_eq!(
+            path_preview(error.path()),
+            expected_preview(&key),
+            "cut path must be marked at pad {pad}"
+        );
+    }
+
+    proptest! {
+        /// A map key in the field path is previewed whole or visibly cut.
+        #[test]
+        fn path_previews_are_safe_bounded_and_marked(outer in key(), inner in key()) {
+            let value = serde_json::json!({ (outer.as_str()): { (inner.as_str()): false } });
+            let Err(error) = serde_path_to_error::deserialize::<
+                _,
+                BTreeMap<String, BTreeMap<String, u32>>,
+            >(value) else {
+                return Err(TestCaseError::fail("a Boolean cannot supply an integer"));
+            };
+            check_preview(&path_preview(error.path()), &format!("{outer}.{inner}"))?;
+        }
+
+        /// A Serde reason quoting an unknown key obeys the same rule.
+        #[test]
+        fn reason_previews_are_safe_bounded_and_marked(unknown in key()) {
+            #[derive(Debug, serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Empty {}
+
+            let value = serde_json::json!({ (unknown.as_str()): 1 });
+            let Err(error) = serde_path_to_error::deserialize::<_, Empty>(value) else {
+                return Err(TestCaseError::fail("the field is unknown"));
+            };
+            let raw = error.inner().to_string();
+            let diagnostic = map_typed_error(error, &ManifestName::new("test"));
+            let cause = std::error::Error::source(&*diagnostic).map(ToString::to_string);
+            check_preview(cause.as_deref().unwrap_or_default(), &raw)?;
+        }
+    }
 
     /// The production loader names the field and keeps the deserializer error.
     #[rstest::rstest]

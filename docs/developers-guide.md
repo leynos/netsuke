@@ -1044,6 +1044,26 @@ renderer stays callable in-process. `human_diagnostics::render_failure` returns
 the text without writing it, which is what the unit tests in
 `src/human_diagnostics/tests/mod.rs` assert on.
 
+### Typed manifest conversion diagnostics
+
+`src/manifest/diagnostics/typed.rs` owns the failure path of one boundary: the
+conversion of the expanded `serde_json::Value` into `NetsukeManifest`. It is
+the only caller of `serde_path_to_error`. YAML parsing already reports source
+locations, and MiniJinja traversal keeps its own `canonical_value::PathRef`, so
+neither needs the adapter. The
+[parsing design](netsuke-design.md#31-crate-selection-serde_saphyr) records why.
+
+The original Serde error stays off the `source()` chain. Both renderers print
+every link of that chain, and Serde's message can quote an unbounded manifest
+key. The chain carries `ManifestConversionError`, which displays a safe reason
+and exposes the original through `original()`. Do not add `#[source]` to that
+field, and do not show its message to a user.
+
+`registration::localize_recipe_error` returns `Option<String>`: the localized
+message for a recipe schema error, or `None` otherwise, in which case the
+adapter previews Serde's own message. The ceilings are listed under
+[Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
+
 ### Adding or changing messages
 
 Every user-facing string is a Fluent message keyed from
