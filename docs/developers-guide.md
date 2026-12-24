@@ -17153,11 +17153,19 @@ rendered directly. The `#[cfg(test)] render_template` wrapper exists only for
 tests and supplies a fresh default budget.
 
 `register_manifest_macros` parses the manifest `macros` section and delegates
-each definition to `register_macro`. Registration validates the compiled
-template and installs both the import declaration used by
-`render_template_with_budget` and the fallback function built by
-`make_macro_fn` for compiled expressions. `make_macro_fn` captures a macro
-reference and resolves it against the active MiniJinja state on each
+each definition to `register_macro`. `compile_macro_template` first charges the
+generated source. For a manifest or stand-in definition it then calls
+`check_confinement` (`src/manifest/jinja_macros/confinement.rs`), which compiles
+`signature` and `body` separately so neither can leave the generated
+declaration. It is only for text placed inside that declaration; generated
+wrappers, which hold other top-level statements, must not pass a definition.
+`validate_macro` then initializes the template under reserved fuel, with output
+going through a `macro`-stage `CappedWriter`. Test-only target capture uses the
+same function, so every initialization outside an invocation is metered.
+Registration validates the compiled template and installs both the import
+declaration used by `render_template_with_budget` and the fallback function
+built by `make_macro_fn` for compiled expressions. `make_macro_fn` captures a
+macro reference and resolves it against the active MiniJinja state on each
 invocation, so it must not be treated as a reusable global template cache.
 Errors remain at the manifest boundary and retain their localized failure
 category; the call-block hint below replaces the primary message only for the

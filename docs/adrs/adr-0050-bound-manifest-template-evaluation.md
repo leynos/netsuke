@@ -488,6 +488,30 @@ chains of either share one hash. The per-call allowance is not a manifest-wide
 CPU budget. These residuals and the traversal contract must be rechecked on a
 `MiniJinja` upgrade.
 
+## Addendum K: Macro registration (2026-12-24)
+
+[#1005](https://github.com/leynos/netsuke/issues/1005) reported that macro
+registration ran a generated template without fuel, and that the supplied
+`signature` and `body` could add statements outside the intended declaration.
+
+Registration now reserves `macro`-stage fuel from the shared `ManifestBudget`,
+and streams initialization output through `CappedWriter`, so the per-value and
+aggregate rendered-byte ceilings apply to it. Exhaustion reports the `macro`
+stage.
+
+Before the generated template is compiled, `body` must compile as a standalone
+template and `signature` as a standalone expression. A `body` whose blocks,
+comments, and raw sections are balanced cannot close the enclosing `macro`
+block, and an expression cannot contain the `%}` that would end the opening tag
+early. Both checks use MiniJinja's public compile API and execute nothing.
+Counting exported names was rejected because an escape can redeclare the same
+name. A delimiter search was rejected because it refuses valid strings,
+comments, and raw blocks. Parsing the syntax tree was rejected because it needs
+`unstable_machinery`.
+
+The writer rejects a completed value; it does not stop MiniJinja allocating
+that value first. The gap that Addenda A–D record therefore remains.
+
 ## References
 
 - [#983](https://github.com/leynos/netsuke/issues/983): structural hashing of

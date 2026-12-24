@@ -10,7 +10,8 @@ use minijinja::Environment;
 use minijinja::value::Value;
 
 use super::{DOUBLE_PREFIX, MacroDoubleError, OBSERVER_GLOBAL};
-use crate::manifest::jinja_macros::invocation::capture_macro;
+use crate::manifest::budget::ManifestBudget;
+use crate::manifest::jinja_macros::invocation::validate_macro;
 
 /// Expression recorded in place of a declared `caller` parameter.
 ///
@@ -64,7 +65,7 @@ pub(crate) struct MacroSite<'a> {
     pub(crate) macro_name: &'a str,
 }
 
-/// Capture the macro `site` names.
+/// Capture the macro `site` names, charging `budget` to initialize it.
 ///
 /// # Errors
 ///
@@ -73,8 +74,9 @@ pub(crate) struct MacroSite<'a> {
 pub(crate) fn capture_target(
     env: &Environment<'_>,
     site: MacroSite<'_>,
+    budget: &ManifestBudget,
 ) -> Result<CapturedMacro, MacroDoubleError> {
-    let (_state, value) = capture_macro(env, site.template, site.macro_name).map_err(|error| {
+    let value = validate_macro(env, site.template, site.macro_name, budget).map_err(|error| {
         MacroDoubleError::Capture {
             template: site.template.to_owned(),
             name: site.macro_name.to_owned(),

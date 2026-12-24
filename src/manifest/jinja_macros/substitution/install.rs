@@ -153,6 +153,7 @@ pub(super) fn compile_stand_ins(
                 template_name: &template,
                 source,
                 macro_name: &macro_name,
+                declaration: Some(stand_in),
             },
             installation.budget,
         )
@@ -166,6 +167,7 @@ pub(super) fn compile_stand_ins(
                 template: &template,
                 macro_name: &macro_name,
             },
+            installation.budget,
         )?;
         targets.insert(double.public_name.clone(), target);
     }
@@ -204,6 +206,7 @@ fn plan_wrappers(
                     template: &record.template,
                     macro_name: &record.name,
                 },
+                installation.budget,
             )?,
         };
         plans.push(WrapperPlan {
@@ -284,6 +287,7 @@ fn compile_wrappers(
                 template_name: &plan.template,
                 source,
                 macro_name: &plan.name,
+                declaration: None,
             },
             budget,
         )

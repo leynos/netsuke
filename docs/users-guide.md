@@ -1381,6 +1381,20 @@ help there: avoid a call block in a macro reached that way, whichever order the
 definitions use. A call block a macro makes to itself stays inside one fallback
 state and still renders.
 
+#### Keep each field inside its declaration
+
+Each `signature` must be one complete call expression, such as
+`say(name, punctuation='!')`, and each `body` must be a complete template on
+its own. Every block, comment, and raw section opened in a `body` must close in
+the same `body`. Netsuke rejects a field that closes the macro declaration
+early, for example with a stray `{% endmacro %}`, with a template syntax error
+before anything runs. Delimiters inside a string, comment, or `{% raw %}`
+section are ordinary text and remain valid.
+
+Manifests that relied on a `body` closing its own macro to add top-level
+statements, or to declare a second macro, no longer load. Give each macro its
+own entry under `macros`.
+
 ### Select optional tools
 
 `which(name, **kwargs)` returns an executable path and fails when the command

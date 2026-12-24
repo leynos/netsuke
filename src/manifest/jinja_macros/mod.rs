@@ -11,10 +11,12 @@ use crate::localization::{self, keys};
 use crate::manifest::budget::adapter::{BudgetErrorExt, preserves_budget_exhaustion};
 use crate::manifest::budget::{ManifestBudget, ManifestBudgetStage};
 use anyhow::{Context, Result};
+use confinement::check_confinement;
 use minijinja::{Environment, Error, ErrorKind, value::Value};
 use serde::Serialize;
 
 mod call;
+mod confinement;
 mod expression;
 mod imports;
 mod invocation;
@@ -188,6 +190,7 @@ fn register_macro_with_budget(
             template_name: &template_name,
             source,
             macro_name: &name,
+            declaration: Some(macro_def),
         },
         &budget,
     )?;
@@ -204,6 +207,8 @@ pub(super) struct MacroTemplateRequest<'a> {
     pub(super) source: String,
     /// Names the exported macro for diagnostics.
     pub(super) macro_name: &'a str,
+    /// Supplies the fields to confine when `source` wraps a definition.
+    pub(super) declaration: Option<&'a MacroDefinition>,
 }
 
 /// Charge, register, and validate one macro template.
@@ -213,8 +218,9 @@ pub(super) struct MacroTemplateRequest<'a> {
 ///
 /// # Errors
 ///
-/// Returns an error when the source budget is exhausted, the template fails to
-/// compile, or it does not export the named macro.
+/// Returns an error when the source budget is exhausted, a supplied field
+/// leaves the declaration, the template fails to compile or initialize within
+/// budget, or it does not export the named macro.
 pub(super) fn compile_macro_template(
     env: &mut Environment<'static>,
     request: MacroTemplateRequest<'_>,
@@ -223,12 +229,16 @@ pub(super) fn compile_macro_template(
     budget
         .charge_source(request.source.len(), ManifestBudgetStage::Source)
         .map_err(|exhaustion| exhaustion.into_error(ErrorKind::WriteFailure))?;
+    let compile_failed = || {
+        localization::message(keys::MANIFEST_MACRO_COMPILE_FAILED)
+            .with_arg("name", request.macro_name)
+    };
+    if let Some(declaration) = request.declaration {
+        check_confinement(env, declaration).with_context(compile_failed)?;
+    }
     let template_name = request.template_name.to_owned();
     env.add_template_owned(template_name.clone(), request.source)
-        .with_context(|| {
-            localization::message(keys::MANIFEST_MACRO_COMPILE_FAILED)
-                .with_arg("name", request.macro_name)
-        })?;
+        .with_context(compile_failed)?;
     validate_macro(env, &template_name, request.macro_name, budget)?;
     Ok(())
 }

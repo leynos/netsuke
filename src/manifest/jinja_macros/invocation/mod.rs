@@ -68,6 +68,8 @@ fn invoke_macro(state: &State, request: &MacroInvocation<'_>) -> Result<Value, E
         &bounded_env,
         request.reference.template_name,
         request.reference.macro_name,
+        // Registration already bounded this output; nothing reads it here.
+        std::io::sink(),
     )
     .map_err(|error| map_macro_fuel_exhaustion(error, request.budget))?;
     let maybe_kwargs = collect_kwargs(request.macro_kwargs)?;
@@ -133,36 +135,47 @@ fn macro_environment<'a>(
     Ok(bounded)
 }
 
-/// Confirm that a compiled template exports the requested macro.
+/// Initialize a macro template within budget and return its exported macro.
+///
+/// Initialization output is discarded, but still passes through the bounded
+/// writer so that it is never buffered without limit.
 ///
 /// # Errors
 ///
-/// Propagate initialization, fuel and missing export failures.
+/// Propagate initialization, fuel, output-budget and missing export failures.
 pub(super) fn validate_macro(
     env: &Environment,
     template_name: &str,
     macro_name: &str,
     budget: &ManifestBudget,
-) -> anyhow::Result<()> {
+) -> Result<Value, Error> {
     let bounded = macro_environment(env, budget)?;
-    let (captured, _) = capture_macro(&bounded, template_name, macro_name)
-        .map_err(|error| map_macro_fuel_exhaustion(error, budget))?;
+    let mut writer = budget.capped_writer_at(ManifestBudgetStage::Macro);
+    let (captured, value) = capture_macro(&bounded, template_name, macro_name, &mut writer)
+        .map_err(|error| {
+            writer.exhaustion().map_or_else(
+                || map_macro_fuel_exhaustion(error, budget),
+                |exhaustion| exhaustion.into_error(ErrorKind::WriteFailure),
+            )
+        })?;
     if let Some((_, unused)) = captured.state().fuel_levels() {
         budget.refund_unused_fuel(unused);
     }
-    Ok(())
+    Ok(value)
 }
 
-/// Load a template and capture its rendered state for a named macro.
+/// Load a template and capture its state for a named macro, streaming any
+/// top-level output to `output`.
 ///
 /// # Errors
 ///
 /// Returns an error when the template cannot be loaded or rendered, or when
 /// the named macro is not exported by the template.
-pub(super) fn capture_macro<'source>(
+fn capture_macro<'source>(
     env: &'source Environment<'source>,
     template_name: &str,
     macro_name: &str,
+    output: impl std::io::Write,
 ) -> Result<(Captured<'source>, Value), Error> {
     let template = env.get_template(template_name).map_err(|error| {
         Error::new(
@@ -173,7 +186,7 @@ pub(super) fn capture_macro<'source>(
         )
         .with_source(error)
     })?;
-    let captured = template.render_captured(()).map_err(|error| {
+    let captured = template.render_captured_to((), output).map_err(|error| {
         Error::new(
             error.kind(),
             localization::message(keys::MANIFEST_MACRO_INIT_FAILED)

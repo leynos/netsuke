@@ -173,6 +173,42 @@ fn compiled_expression_maps_macro_initialization_fuel_exhaustion(en_localizer: E
     assert!(error.to_string().contains("resource budget exhausted"));
 }
 
+/// Initialization output is rejected by the byte allowances even when the
+/// fuel needed to produce it is negligible.
+#[rstest]
+#[case::per_value(16, 1_024)]
+#[case::aggregate(1_024, 16)]
+fn initialization_output_is_bounded_by_the_manifest_budget(
+    en_localizer: EnLocalizer,
+    #[case] rendered_value_bytes: usize,
+    #[case] rendered_manifest_bytes: usize,
+) {
+    let _en = en_localizer;
+    let mut env = Environment::new();
+    env.add_template(
+        "loud-template",
+        "{{ 'x' * 64 }}{% macro greet() %}hi{% endmacro %}",
+    )
+    .expect("macro fixture template should compile");
+    let budget = ManifestBudget::new(ManifestBudgetLimits {
+        evaluation_fuel: 16,
+        manifest_fuel: 16,
+        rendered_value_bytes,
+        rendered_manifest_bytes,
+        ..ManifestBudgetLimits::default()
+    })
+    .expect("positive test limits should construct a budget");
+
+    let error = validate_macro(&env, "loud-template", "greet", &budget)
+        .expect_err("initialization output should exceed the byte allowance");
+
+    let detail = normalize_fluent_isolates(&format!("{error:#}"));
+    assert!(
+        detail.contains("resource budget exhausted") && !detail.contains("xxxxxxxx"),
+        "expected a redacted budget refusal: {detail}"
+    );
+}
+
 proptest::proptest! {
     /// Generated argument values must reach the macro output unchanged:
     /// the positional argument binds the first parameter and the keyword

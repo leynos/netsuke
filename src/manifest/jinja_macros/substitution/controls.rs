@@ -109,6 +109,7 @@ pub(crate) fn install_bare_stand_in(
                 template_name: &template,
                 source,
                 macro_name: &record.name,
+                declaration: None,
             },
             installation.budget,
         )
@@ -160,6 +161,7 @@ pub(crate) fn install_self_calling_loop(
                 "{{% macro {target_macro}() %}}{{{{ {public_name}() }}}}{{% endmacro %}}"
             ),
             macro_name: &target_macro,
+            declaration: None,
         },
         budget,
     )
@@ -173,6 +175,7 @@ pub(crate) fn install_self_calling_loop(
             template: &target_template,
             macro_name: &target_macro,
         },
+        budget,
     )?;
     let wrapper = format!("{DOUBLE_PREFIX}loop_wrapper_{public_name}");
     // The global is installed before the wrapper compiles so the target's
@@ -187,6 +190,7 @@ pub(crate) fn install_self_calling_loop(
             template_name: &wrapper,
             source: wrapper_source(public_name, &target),
             macro_name: public_name,
+            declaration: None,
         },
         budget,
     )
