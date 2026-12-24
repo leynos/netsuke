@@ -4376,7 +4376,10 @@ the targets listed in the `defaults` section of the manifest are built.
   and byte ceilings, and rendered DOT, HTML, and JSON artefacts are buffered
   under fixed byte ceilings. The ceilings bound the expanded allocation rather
   than remove it: a manifest below them may still materialize many edges, but
-  never an unbounded graph or artefact. Ninja is not invoked.
+  never an unbounded graph or artefact. `HtmlRenderer` applies the same edge
+  and reference ceilings before layout, so library callers that render a
+  `GraphView` directly are refused at the same sizes; the text and artefact
+  byte ceilings apply only to the command. Ninja is not invoked.
 
 - `netsuke generate`: This command performs the pipeline up to Ninja synthesis
   and writes the resulting Ninja file to stdout without invoking Ninja.
