@@ -65,14 +65,14 @@ fn fake_ninja_fixture() -> Result<FakeNinjaFixture> {
     })
 }
 
-#[cfg(unix)]
-#[rstest]
-fn run_build_uses_cli_default_targets_when_no_targets_are_requested(
-    fake_ninja_fixture: Result<FakeNinjaFixture>,
-) -> Result<()> {
-    use std::fs;
-
-    let fixture = fake_ninja_fixture?;
+/// Build the minimal manifest with the given configured and explicit targets,
+/// then return the arguments the fake `ninja` recorded, one per line.
+fn logged_build_args(
+    fixture: &FakeNinjaFixture,
+    default_targets: &[&str],
+    explicit_targets: &[&str],
+) -> Result<String> {
+    let owned = |targets: &[&str]| targets.iter().copied().map(String::from).collect();
     let (temp, manifest_path) = create_test_manifest()?;
     let cli = Cli {
         file: Utf8PathBuf::from_path_buf(manifest_path).map_err(|non_utf8| {
@@ -86,9 +86,9 @@ fn run_build_uses_cli_default_targets_when_no_targets_are_requested(
                 )
             })?,
         ),
-        default_targets: vec![String::from("hello")],
+        default_targets: owned(default_targets),
         command: Some(Commands::Build(BuildArgs {
-            targets: Vec::new(),
+            targets: owned(explicit_targets),
         })),
         ..Cli::default()
     };
@@ -98,10 +98,17 @@ fn run_build_uses_cli_default_targets_when_no_targets_are_requested(
         resolve_display_plan(cli.display_policies(), TerminalFacts::default()),
         Utf8Path::from_path(&fixture.ninja_path).context("fake ninja path is not valid UTF-8")?,
     )
-    .context("run build with cli default targets")?;
+    .context("run build with the requested targets")?;
 
-    let logged_args = fs::read_to_string(&fixture.args_log)
-        .with_context(|| format!("read fake ninja args log {}", fixture.args_log.display()))?;
+    test_support::fs::read_to_string(&fixture.args_log)
+        .with_context(|| format!("read fake ninja args log {}", fixture.args_log.display()))
+}
+
+#[rstest]
+fn run_build_uses_cli_default_targets_when_no_targets_are_requested(
+    fake_ninja_fixture: Result<FakeNinjaFixture>,
+) -> Result<()> {
+    let logged_args = logged_build_args(&fake_ninja_fixture?, &["hello"], &[])?;
     ensure!(
         logged_args.lines().any(|line| line == "hello"),
         "expected fake ninja invocation to include default target 'hello', got: {logged_args}"
@@ -109,95 +116,26 @@ fn run_build_uses_cli_default_targets_when_no_targets_are_requested(
     Ok(())
 }
 
-#[cfg(unix)]
+/// Option-like targets, whether configured or explicit, must reach Ninja as
+/// operands so they cannot replace the build file or move its directory.
 #[rstest]
-fn configured_targets_cannot_replace_the_generated_build_file(
+#[case::configured_build_file(&["-f", "evil.ninja"], &[], &["--", "-f", "evil.ninja"])]
+#[case::explicit_working_directory(
+    &[],
+    &["-C", "evil", "default"],
+    &["--", "-C", "evil", "default"]
+)]
+fn option_like_targets_follow_the_operand_separator(
     fake_ninja_fixture: Result<FakeNinjaFixture>,
+    #[case] default_targets: &[&str],
+    #[case] explicit_targets: &[&str],
+    #[case] expected_tail: &[&str],
 ) -> Result<()> {
-    use std::fs;
-
-    let fixture = fake_ninja_fixture?;
-    let (temp, manifest_path) = create_test_manifest()?;
-    let cli = Cli {
-        file: Utf8PathBuf::from_path_buf(manifest_path).map_err(|non_utf8| {
-            anyhow::anyhow!("manifest path is not valid UTF-8: {}", non_utf8.display())
-        })?,
-        directory: Some(
-            Utf8PathBuf::from_path_buf(temp.path().to_path_buf()).map_err(|non_utf8| {
-                anyhow::anyhow!(
-                    "temporary directory is not valid UTF-8: {}",
-                    non_utf8.display()
-                )
-            })?,
-        ),
-        default_targets: vec![String::from("-f"), String::from("evil.ninja")],
-        command: Some(Commands::Build(BuildArgs {
-            targets: Vec::new(),
-        })),
-        ..Cli::default()
-    };
-
-    run_with_ninja_program(
-        &cli,
-        resolve_display_plan(cli.display_policies(), TerminalFacts::default()),
-        Utf8Path::from_path(&fixture.ninja_path).context("fake ninja path is not valid UTF-8")?,
-    )
-    .context("run build with configured option-like targets")?;
-
-    let logged_args = fs::read_to_string(&fixture.args_log)
-        .with_context(|| format!("read fake ninja args log {}", fixture.args_log.display()))?;
+    let logged_args = logged_build_args(&fake_ninja_fixture?, default_targets, explicit_targets)?;
     let arguments: Vec<&str> = logged_args.lines().collect();
     ensure!(
-        arguments.ends_with(&["--", "-f", "evil.ninja"]),
-        "configured targets must follow '--', got: {arguments:?}"
-    );
-    Ok(())
-}
-
-#[cfg(unix)]
-#[rstest]
-fn explicit_targets_cannot_change_ninjas_working_directory(
-    fake_ninja_fixture: Result<FakeNinjaFixture>,
-) -> Result<()> {
-    use std::fs;
-
-    let fixture = fake_ninja_fixture?;
-    let (temp, manifest_path) = create_test_manifest()?;
-    let cli = Cli {
-        file: Utf8PathBuf::from_path_buf(manifest_path).map_err(|non_utf8| {
-            anyhow::anyhow!("manifest path is not valid UTF-8: {}", non_utf8.display())
-        })?,
-        directory: Some(
-            Utf8PathBuf::from_path_buf(temp.path().to_path_buf()).map_err(|non_utf8| {
-                anyhow::anyhow!(
-                    "temporary directory is not valid UTF-8: {}",
-                    non_utf8.display()
-                )
-            })?,
-        ),
-        command: Some(Commands::Build(BuildArgs {
-            targets: vec![
-                String::from("-C"),
-                String::from("evil"),
-                String::from("default"),
-            ],
-        })),
-        ..Cli::default()
-    };
-
-    run_with_ninja_program(
-        &cli,
-        resolve_display_plan(cli.display_policies(), TerminalFacts::default()),
-        Utf8Path::from_path(&fixture.ninja_path).context("fake ninja path is not valid UTF-8")?,
-    )
-    .context("run build with explicit option-like targets")?;
-
-    let logged_args = fs::read_to_string(&fixture.args_log)
-        .with_context(|| format!("read fake ninja args log {}", fixture.args_log.display()))?;
-    let arguments: Vec<&str> = logged_args.lines().collect();
-    ensure!(
-        arguments.ends_with(&["--", "-C", "evil", "default"]),
-        "explicit targets must follow '--', got: {arguments:?}"
+        arguments.ends_with(expected_tail),
+        "targets must follow '--', got: {arguments:?}"
     );
     Ok(())
 }
