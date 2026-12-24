@@ -197,6 +197,53 @@ fn fetch_function_reports_errors(
     ctx.assert_error(expectation)
 }
 
+/// A numeric block spelling must stop the first request to the canonical host.
+#[rstest]
+fn fetch_blocks_a_noncanonical_numeric_host_before_connecting(
+    http_policy: Result<NetworkPolicy>,
+) -> Result<()> {
+    let (url, requests, server) =
+        match http::spawn_http_server_expecting_no_requests(http::HttpResponse::new(200, "secret"))
+        {
+            Ok(fixture) => fixture,
+            Err(err) if err.kind() == io::ErrorKind::PermissionDenied => return Ok(()),
+            Err(err) => bail!("failed to spawn HTTP server: {err}"),
+        };
+    let (mut env, mut state) = env_with_policy(http_policy?.block_host("127.1")?)?;
+    let mut ctx = FetchTestContext::new(&mut env, &mut state);
+    ctx.prepare_fetch_template()?;
+
+    // An untouched impurity flag shows that no response was read.
+    ctx.assert_error(FetchErrorExpectation::new(
+        &url,
+        "is blocked by policy",
+        "expected fetch to reject the blocked numeric host",
+        false,
+    ))?;
+    server
+        .join()
+        .map_err(|err| anyhow!("HTTP server thread panicked: {err:?}"))?;
+    ensure!(
+        requests.lines().is_empty(),
+        "blocked host must receive no request: {:?}",
+        requests.lines()
+    );
+    Ok(())
+}
+
+/// The positive control: a different numeric rule leaves the fixture reachable.
+#[rstest]
+fn fetch_reaches_a_host_outside_the_numeric_block(
+    http_policy: Result<NetworkPolicy>,
+) -> Result<()> {
+    test_fetch_with_policy(
+        http_policy,
+        "reachable",
+        |policy| Ok(policy.block_host("127.2")?),
+        "reachable",
+    )
+}
+
 #[rstest]
 fn fetch_function_rejects_template_cache_dir(http_policy: Result<NetworkPolicy>) -> Result<()> {
     let (mut env, state) = env_with_policy(http_policy?)?;

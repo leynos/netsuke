@@ -2,6 +2,7 @@
 
 use super::*;
 use anyhow::{Context, Result, anyhow, bail, ensure};
+use assert_cmd::cargo::cargo_bin_cmd;
 use camino::Utf8PathBuf;
 use cap_std::{ambient_authority, fs_utf8::Dir};
 use minijinja::{Environment, context};
@@ -9,6 +10,7 @@ use netsuke::stdlib::StdlibConfig;
 use std::io;
 use tempfile::tempdir;
 use test_support::http::{self, HttpResponse};
+use test_support::{fluent::normalize_fluent_isolates, fs as test_fs};
 
 /// Render `fetch()` using the network policy returned by the real CLI merge.
 fn render_fetch(cli: &Cli, project: &TempDir, value: &str) -> Result<String> {
@@ -108,6 +110,61 @@ fn operator_trust_allows_project_chain_fetch_to_loopback() -> Result<()> {
     ensure!(
         requests.lines().len() == 1,
         "trusted fetch must reach the loopback server exactly once: {:?}",
+        requests.lines()
+    );
+    Ok(())
+}
+
+/// Run the real binary over a manifest that fetches `url` under `block_rule`.
+fn generate_with_block_flag(url: &str, block_rule: &str) -> Result<std::process::Output> {
+    let workspace = tempdir().context("create fetch CLI workspace")?;
+    test_fs::write(workspace.path().join("operator.toml"), "")?;
+    test_fs::write(
+        workspace.path().join("Netsukefile"),
+        format!(
+            concat!(
+                "netsuke_version: 1.0.0\n",
+                "targets:\n",
+                "  - name: fetched\n",
+                "    command: \"echo {{{{ fetch('{}') }}}}\"\n",
+            ),
+            url
+        ),
+    )?;
+    cargo_bin_cmd!("netsuke")
+        .current_dir(workspace.path())
+        .env_clear()
+        .args(["--config", "operator.toml", "--locale", "en-US"])
+        .args(["--fetch-allow-scheme", "http"])
+        .args(["--fetch-block-host", block_rule])
+        .args(["generate", "--output", "build.ninja"])
+        .output()
+        .context("run generate with a fetch block flag")
+}
+
+/// The block flag must apply a numeric spelling to the canonical address.
+#[rstest::rstest]
+fn cli_block_flag_stops_a_numeric_spelling_before_connecting() -> Result<()> {
+    let (url, requests, server) =
+        match http::spawn_http_server_expecting_no_requests(HttpResponse::new(200, "secret")) {
+            Ok(fixture) => fixture,
+            Err(err) if err.kind() == io::ErrorKind::PermissionDenied => return Ok(()),
+            Err(err) => bail!("spawn loopback fetch fixture: {err}"),
+        };
+
+    let output = generate_with_block_flag(&url, "127.1")?;
+    server
+        .join()
+        .map_err(|panic| anyhow!("loopback server thread panicked: {panic:?}"))?;
+    let stderr = normalize_fluent_isolates(&String::from_utf8_lossy(&output.stderr));
+    ensure!(!output.status.success(), "a blocked fetch must fail");
+    ensure!(
+        stderr.contains("Host '127.0.0.1' is blocked by policy."),
+        "expected the blocklist diagnostic: {stderr}"
+    );
+    ensure!(
+        requests.lines().is_empty(),
+        "blocked host must receive no request: {:?}",
         requests.lines()
     );
     Ok(())

@@ -9,7 +9,7 @@ pub(crate) mod reconciliation;
 
 use crate::localization::{self, LocalizedMessage, keys};
 use thiserror::Error;
-use url::Url;
+use url::{Host, Url};
 
 use crate::host_matching::HostCandidate;
 use crate::host_pattern::{HostPattern, HostPatternError};
@@ -155,7 +155,7 @@ impl NetworkPolicy {
         I: IntoIterator<Item = HostPattern>,
     {
         let mut patterns = self.allowed_hosts.take().unwrap_or_default();
-        patterns.extend(patterns_iter.into_iter().map(HostPattern::into_url_pattern));
+        patterns.extend(patterns_iter);
         if patterns.is_empty() {
             return Err(NetworkPolicyConfigError::EmptyAllowlist {
                 message: localization::message(keys::NETWORK_POLICY_ALLOWLIST_EMPTY),
@@ -276,15 +276,16 @@ impl NetworkPolicy {
     /// # Errors
     ///
     /// Returns an error when the host pattern is invalid.
-    pub fn block_host(self, host: impl AsRef<str>) -> Result<Self, NetworkPolicyConfigError> {
+    pub fn block_host(mut self, host: impl AsRef<str>) -> Result<Self, NetworkPolicyConfigError> {
         let pattern = HostPattern::parse(host.as_ref())?;
-        Ok(self.block_host_pattern(pattern))
+        self.blocked_hosts.push(pattern);
+        Ok(self)
     }
 
     /// Append a pre-parsed host pattern to the blocklist without reparsing.
     #[must_use]
     pub fn block_host_pattern(mut self, host: HostPattern) -> Self {
-        self.blocked_hosts.push(host.into_url_pattern());
+        self.blocked_hosts.push(host);
         self
     }
 
@@ -325,10 +326,11 @@ impl NetworkPolicy {
                 message: localization::message(keys::NETWORK_POLICY_MISSING_HOST),
             },
         )?;
+        let candidate = HostCandidate(url.host().unwrap_or(Host::Domain(host)));
         if self
             .blocked_hosts
             .iter()
-            .any(|pattern| pattern.matches(HostCandidate(host)))
+            .any(|pattern| pattern.matches(&candidate))
         {
             return Err(NetworkPolicyViolation::HostBlocked {
                 host: host.to_owned(),
@@ -337,11 +339,11 @@ impl NetworkPolicy {
             });
         }
 
-        if self.allowed_hosts.as_ref().is_some_and(|allowlist| {
-            !allowlist
-                .iter()
-                .any(|pattern| pattern.matches(HostCandidate(host)))
-        }) {
+        if self
+            .allowed_hosts
+            .as_ref()
+            .is_some_and(|allowlist| !allowlist.iter().any(|pattern| pattern.matches(&candidate)))
+        {
             return Err(NetworkPolicyViolation::HostNotAllowlisted {
                 host: host.to_owned(),
                 message: localization::message(keys::NETWORK_POLICY_HOST_NOT_ALLOWLISTED)

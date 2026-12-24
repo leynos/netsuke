@@ -15624,11 +15624,14 @@ credential removal, the loop check, and finally the policy evaluation, so the
 target is checked against the configured `NetworkPolicy` before any request is
 sent to it.
 
-When installing exact allow and block entries, `NetworkPolicy` uses
-`HostPattern::into_url_pattern` to normalize IPv4 with `url::Host::parse`. Both
-pre-parsed and textual entries cross this boundary. Wildcard suffixes retain
-DNS semantics. Keeping normalization in runtime matching leaves the shared CLI
-and man-page syntax parser independent of the URL library.
+`NetworkPolicy` stores host patterns as written and decides how to compare them
+from the parsed `url::Host` of each request. When the parser yields `Ipv4`, an
+exact pattern is read by `url::Host::parse` and compared by address. An opaque
+`Domain`, which is what non-special schemes yield, and every wildcard suffix
+are compared as text. Do not rewrite patterns on insertion: one policy can
+permit both scheme kinds, and they need different spellings. This logic lives in
+`src/host/matching.rs`, which keeps the pattern parser that `build.rs`
+compiles independent of the URL library.
 
 One `fetch` accepts at most five redirects (`FETCH_REDIRECT_LIMIT`); the
 initial request is not a hop, and a target already requested in the same chain

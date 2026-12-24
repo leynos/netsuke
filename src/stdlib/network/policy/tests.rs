@@ -202,3 +202,53 @@ fn numeric_host_entries_follow_url_parsing(#[case] name: &str) -> Result<()> {
     );
     Ok(())
 }
+
+/// Rules compare numerically only where the URL parser yields an IPv4 host.
+///
+/// Special schemes normalize every IPv4 spelling. Other schemes keep an opaque
+/// host, so a rule there matches the URL text alone. Wildcard suffixes are
+/// literal text for both. Each row is checked as a block and as an allow rule.
+#[rstest]
+#[case::http_short_rule("127.1", "http://127.0.0.1/", true)]
+#[case::https_integer_rule("2130706433", "https://127.0.0.1/", true)]
+#[case::http_short_url("127.0.0.1", "http://127.1/", true)]
+#[case::http_other_address("127.2", "http://127.0.0.1/", false)]
+#[case::opaque_same_spelling("127.1", "custom://127.1/", true)]
+#[case::opaque_canonical_url("127.1", "custom://127.0.0.1/", false)]
+#[case::opaque_canonical_rule("127.0.0.1", "custom://127.1/", false)]
+#[case::wildcard_canonical_suffix("*.0.1", "http://127.1/", true)]
+#[case::wildcard_numeric_spelling("*.0.01", "http://127.0.0.1/", false)]
+#[case::wildcard_opaque_suffix("*.1", "custom://127.1/", true)]
+fn numeric_rules_follow_the_parsed_host_kind(
+    #[case] rule: &str,
+    #[case] target: &str,
+    #[case] matches: bool,
+) -> Result<()> {
+    let url = Url::parse(target)?;
+    let open = NetworkPolicy::default()
+        .allow_scheme("http")?
+        .allow_scheme("custom")?;
+
+    let blocked = matches!(
+        open.clone().block_host(rule)?.evaluate(&url),
+        Err(NetworkPolicyViolation::HostBlocked { .. })
+    );
+    ensure!(
+        blocked == matches,
+        "block rule {rule} on {target}: expected match={matches}"
+    );
+
+    let allowed = open.allow_hosts([rule])?.evaluate(&url);
+    ensure!(
+        if matches {
+            allowed.is_ok()
+        } else {
+            matches!(
+                allowed,
+                Err(NetworkPolicyViolation::HostNotAllowlisted { .. })
+            )
+        },
+        "allow rule {rule} on {target}: expected match={matches}, got {allowed:?}"
+    );
+    Ok(())
+}
