@@ -15663,6 +15663,28 @@ closed reason.
 [ADR-0023](adrs/adr-0023-revalidate-every-fetch-redirect.md) records the
 rationale for revalidating every redirect against the policy.
 
+### Fetch diagnostic redaction boundary
+
+Redirect and response-processing diagnostics pass their URL through
+`redacted_url`, which drops userinfo, query, and fragment and keeps the path. A
+secret placed in a path therefore remains visible.
+
+The `details` argument of a read or cache-write failure is the underlying
+error's text and is not redacted. For reads this rests on the locked `ureq`
+3.4.0, with its `rustls` and `gzip` features: a body read can fail with an
+operating-system or TLS I/O error, `Peer disconnected`, a timeout, a chunk
+framing error, a decompression error, or a body limit, and none of these holds
+the request URI. The `ureq` errors that do hold one (`BadUri` and
+`RequireHttpsOnly`) arise while a request is built, and dispatch failures
+report a fixed string instead. Cache writes go to an already opened file, so
+their operating-system errors carry no URL. Recheck this boundary when `ureq`
+is upgraded or gains a feature; the truncated-body case in
+`src/stdlib/network/tests/response_disclosure.rs` pins the text observed for a
+short body.
+
+Invalid-URL and initial policy-rejection diagnostics quote the URL as the
+caller supplied it; they are outside this boundary.
+
 ### Fetch cache read boundary
 
 The response loop in

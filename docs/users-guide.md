@@ -1534,6 +1534,12 @@ diagnostics. Credentials in the URL are removed when a redirect changes origin,
 and redirect and response-processing diagnostics omit URL userinfo, query
 parameters, and fragments. URL paths remain visible.
 
+Read and cache-write failures also quote the underlying transport or
+operating-system error. With the HTTP client release that Netsuke locks, that
+text describes the fault and does not contain the request URL. A diagnostic for
+an invalid URL, or for a URL that the policy rejects before any request, quotes
+the URL as supplied, including any credentials.
+
 When `cache=true`, the cache entry is identified by the original URL. A cache
 miss applies the same policy checks to every redirect before storing the body;
 a cache hit performs no network request.
