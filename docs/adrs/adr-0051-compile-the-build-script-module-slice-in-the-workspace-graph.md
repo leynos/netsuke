@@ -172,3 +172,24 @@ passing.
   for this boundary by removing the compilation from test execution entirely.
 - [ADR-0007](adr-0007-publish-the-crates-io-package-as-netsuke-build.md)
   governs the `netsuke-build` package this slice is compiled from.
+
+## Amendments
+
+### Amendment 1: share the job-count range with the build script (2026-12-24)
+
+[Issue #1214](https://github.com/leynos/netsuke/issues/1214) gives the
+inclusive job-count range one definition, `src/job_range.rs`. The command-line
+schema that `build.rs` compiles needs that range, so the module joins the slice.
+`build.rs` imports it from `src/job_range.rs`, and
+`build_slice_fixture/slice.rs` imports it from `../src/job_range.rs`.
+
+The decision above records five path imports. `shell_selection` was added after
+acceptance, so `job_range` brings the current total to seven: `cli`,
+`cli_localization`, `host_pattern`, `job_range`, `shell_selection`,
+`locale_catalogues`, and `localization`.
+
+`job_range` holds the bounds, the predicate that applies them, and the parser
+used by the schema. It imports nothing from the rest of the crate, so the slice
+gains no other module. Configuration validation and `NinjaJobCount` use the
+same predicate. The compile controls, the dependency-equality contract, and the
+ordered comparison between `build.rs` and `slice.rs` are unchanged.
