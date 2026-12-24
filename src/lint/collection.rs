@@ -56,6 +56,16 @@ impl Default for Budget {
 }
 
 impl Budget {
+    /// Build an allowance small enough for a fixture to exhaust.
+    #[cfg(test)]
+    pub(super) const fn with_limits(findings: usize, text_bytes: u64) -> Self {
+        Self {
+            remaining: findings,
+            text: ByteBudget::new(ByteCount::new(text_bytes)),
+            refusal: None,
+        }
+    }
+
     /// Return the first refusal so the caller can discard incomplete results.
     pub(crate) const fn refusal(&self) -> Option<Refusal> {
         self.refusal

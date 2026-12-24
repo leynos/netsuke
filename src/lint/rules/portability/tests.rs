@@ -2,6 +2,10 @@
 
 use rstest::rstest;
 
+use crate::lint::finding::Finding;
+use crate::lint::test_support::Fixture;
+use crate::recipe_shell::RecipeShell;
+
 /// Build a one-target manifest whose script body is `body`.
 fn script(body: &str) -> String {
     format!("netsuke_version: \"1.0.0\"\ntargets:\n  - name: out\n    script: |\n      {body}\n")
@@ -126,4 +130,65 @@ fn finding_collection_bounds_repeated_names(#[case] rule: &str, #[case] body: &s
             "expected bounded label for {rule}"
         );
     }
+}
+
+/// A rule whose two matches in one fragment share one message.
+struct Repeated {
+    /// Registered rule name.
+    rule: &'static str,
+    /// Script body holding two matches.
+    body: &'static str,
+    /// Source text each finding must point at.
+    token: &'static str,
+    /// Message text following the item label and recipe key.
+    problem: &'static str,
+}
+
+/// Each match keeps its own finding and span while carrying the exact shared
+/// message, including at the label's 64-byte boundary.
+#[rstest]
+#[case::ordinary("out".to_owned(), "target `out`".to_owned())]
+#[case::label_exact_fit("a".repeat(64), format!("target `{}`", "a".repeat(64)))]
+#[case::label_one_byte_over("a".repeat(65), format!("target `{}…`", "a".repeat(61)))]
+fn repeated_matches_keep_exact_messages_and_distinct_spans(
+    #[case] name: String,
+    #[case] label: String,
+    #[values(
+        Repeated {
+            rule: "bashism",
+            body: "[[ x ]]; [[ y ]]",
+            token: "[[",
+            problem: "uses `[[`, which `/bin/sh` does not promise; use `[` with POSIX operators",
+        },
+        Repeated {
+            rule: "background-job",
+            body: "first & second &",
+            token: "&",
+            problem: "detaches a process",
+        }
+    )]
+    repeated: Repeated,
+) {
+    let yaml = script(repeated.body).replace("name: out", &format!("name: {name}"));
+    let findings = Fixture::for_shell(&yaml, RecipeShell::Posix)
+        .only(repeated.rule)
+        .expect("fixture should compile");
+
+    let expected = format!("{label} `script` {}", repeated.problem);
+    let messages: Vec<&str> = findings
+        .iter()
+        .map(|found| found.message.as_str())
+        .collect();
+    assert_eq!(messages, [&expected, &expected], "exact message per match");
+
+    let spans: Vec<_> = findings
+        .iter()
+        .filter_map(Finding::span)
+        .map(|span| (span.start, span.end))
+        .collect();
+    let sites: Vec<_> = yaml
+        .match_indices(repeated.token)
+        .map(|(start, token)| (start, start + token.len()))
+        .collect();
+    assert_eq!(spans, sites, "each finding should point at its own match");
 }

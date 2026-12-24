@@ -806,6 +806,28 @@ and the report limit cannot restore either allowance. Public `analyse` and
 that control the input.
 
 Bound recipe names before formatting each match. Keep a UTF-8 prefix and the
-ellipsis within 64 bytes. This leaves source spans intact. The text allowance
-excludes allocator overhead, transient rule data and the source index. Repeated
-shell matches stop formatting as soon as the sink refuses.
+ellipsis within 64 bytes. This leaves source spans intact. Repeated shell
+matches stop as soon as the sink refuses.
+
+The text allowance covers only retained messages and detached location symbols.
+It does not charge allocator overhead, transient rule data or the source index.
+Two further costs fall outside it:
+
+- Scanner temporaries. The shell scanners build quote masks, segment lists,
+  match vectors and offsets for a whole fragment before the sink sees the first
+  match, so these grow with the fragment rather than with the allowance.
+- Source-span snippets. Report rendering copies manifest text for each published
+  finding's span. `--limit` bounds the number of findings rendered, but
+  `--limit 0` removes that bound and no limit charges the snippet bytes.
+
+The `bashism`, `background-job` and migration rules report through
+`recipes::report_matches`, which formats one message per fragment (and per
+construct) and copies it into each retained finding. A rule belongs on this
+helper only when every match in a fragment shares one message.
+`recursive-build-invocation` names the invoked tool per match and therefore
+does not use it.
+
+`check` lowers recipes for the host's default shell, PowerShell on Windows and
+POSIX elsewhere. The document rules scan the authored text with the POSIX-style
+scanner on every host, so binary tests of these rules use recipes that both
+lowerings accept.

@@ -5,15 +5,13 @@
 //! the Ninja escaping boundary that
 //! `docs/adrs/adr-0014-use-a-typed-ninja-text-escaping-seam.md` moved.
 
-use std::fmt;
-
 use crate::lint::document::Document;
 use crate::lint::registry::Registered;
 use crate::lint::rule::{Category, DocumentRule, FindingSink, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use super::recipes::{self, RecipeKind, RecipePart};
-use super::shellscan::{self, Match};
+use super::recipes::{self, RecipeKind, RecipePart, report_matches};
+use super::shellscan;
 
 /// Register this module's rules.
 #[must_use]
@@ -66,28 +64,6 @@ fn report_escapes(part: &RecipePart<'_>, sink: &mut FindingSink<'_>) {
         format_args!("escapes a dollar for Ninja, which Netsuke now does itself"),
         sink,
     );
-}
-
-/// Report each offending match, naming the recipe key that carries it.
-///
-/// Stopping once the sink is exhausted keeps a fragment with many matches from
-/// formatting messages that would only be refused. `problem` completes the
-/// sentence begun by the item and recipe key.
-fn report_matches(
-    part: &RecipePart<'_>,
-    offending: impl Iterator<Item = Match>,
-    problem: fmt::Arguments<'_>,
-    sink: &mut FindingSink<'_>,
-) {
-    for found in offending {
-        if sink.exhausted() {
-            return;
-        }
-        sink.at(
-            part.sub_span(found.start, found.len),
-            format!("{} `{}` {problem}", part.item.label(), part.kind.key()),
-        );
-    }
 }
 
 /// Report whether the `$$` at `start` is followed by a variable name.

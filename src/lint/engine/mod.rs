@@ -241,4 +241,6 @@ fn directive_suppresses(directive: &Directive, finding: &Finding) -> bool {
 }
 
 #[cfg(test)]
+mod collection_tests;
+#[cfg(test)]
 mod tests;

@@ -10,7 +10,7 @@ use crate::lint::registry::Registered;
 use crate::lint::rule::{Category, DocumentRule, FindingSink, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use super::recipes::{self, RecipePart};
+use super::recipes::{self, RecipePart, report_matches};
 use super::shellscan;
 
 /// Register this module's rules.
@@ -136,21 +136,15 @@ fn report_construct(part: &RecipePart<'_>, construct: &Construct, sink: &mut Fin
         Position::Word => shellscan::find_words(part.source, construct.token),
         Position::Command => command_positions(part.source, construct.token),
     };
-    for found in matches {
-        if sink.exhausted() {
-            return;
-        }
-        sink.at(
-            part.sub_span(found.start, found.len),
-            format!(
-                "{} `{}` uses `{}`, which `/bin/sh` does not promise; {}",
-                part.item.label(),
-                part.kind.key(),
-                construct.token,
-                construct.advice
-            ),
-        );
-    }
+    report_matches(
+        part,
+        matches,
+        format_args!(
+            "uses `{}`, which `/bin/sh` does not promise; {}",
+            construct.token, construct.advice
+        ),
+        sink,
+    );
 }
 
 /// Find every occurrence of `token` that leads a command.

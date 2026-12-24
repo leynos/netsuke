@@ -9,7 +9,7 @@ use crate::lint::registry::Registered;
 use crate::lint::rule::{Category, DocumentRule, FindingSink, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use super::recipes::{self, RecipePart};
+use super::recipes::{self, RecipePart, report_matches};
 use super::shellscan;
 
 /// Register this module's rules.
@@ -55,21 +55,12 @@ impl DocumentRule for BackgroundJob {
     }
 }
 
-/// Stop formatting detached commands when the shared allowance runs out.
+/// Report every detached command in one recipe fragment.
 fn report_detached_jobs(part: &RecipePart<'_>, sink: &mut FindingSink<'_>) {
-    for offset in detached_offsets(part) {
-        if sink.exhausted() {
-            break;
-        }
-        sink.at(
-            part.sub_span(offset, 1),
-            format!(
-                "{} `{}` detaches a process",
-                part.item.label(),
-                part.kind.key()
-            ),
-        );
-    }
+    let ampersands = detached_offsets(part)
+        .into_iter()
+        .map(|offset| shellscan::Match::new(offset, 1));
+    report_matches(part, ampersands, format_args!("detaches a process"), sink);
 }
 
 /// Report the offsets of every shell-active `&` that detaches a command.
