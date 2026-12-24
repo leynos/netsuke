@@ -6977,8 +6977,11 @@ extracting named helpers, never by raising the threshold.
 
 The same four passes select `string_continuation_style` in the prebuilt
 Whitaker suite. The opt-in adds a lint pass to existing compiler invocations.
-It needs no source build, standalone lint library, or extra Windows installer
-step. Use a suite with
+The suite is prebuilt, so the opt-in needs no source build of the lints, no
+standalone lint library, and no extra Windows installer step. Dylint can still
+build its own driver from source on first use, as it does for the suite's other
+lints. The runtime that this lint alone adds has not been measured. Use a suite
+with
 [per-lint opt-in support](https://github.com/leynos/whitaker/blob/main/docs/adrs/adr-0014-per-lint-experimental-opt-in.md).
 Loading a standalone copy as well can register a lint twice.
 
