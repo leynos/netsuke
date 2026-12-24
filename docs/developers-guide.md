@@ -1756,11 +1756,12 @@ controls remain visible escaped text. The helper must not read command text or
 target/action discovery descriptions.
 
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
-bounding. Its allowed callers are help output and inline Ninja progress labels;
-other callers need an explicit ownership decision. Callers sanitize before
-localization, apply the progress bound where required, and let the output
-backend perform format-specific escaping afterwards. The scalar bound is a
-per-value contract with a different unit from the emitted-byte previews; see
+bounding. Its allowed callers are help output, inline Ninja progress labels and
+the manifest workspace adapter's tracing events; other callers need an explicit
+ownership decision. Callers sanitize before localization, apply the progress
+bound where required, and let the output backend perform format-specific
+escaping afterwards. The scalar bound is a per-value contract with a different
+unit from the emitted-byte previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
@@ -15853,7 +15854,9 @@ Test commands:
 
 The manifest workspace adapter applies `terminal_safe` to both path fields in
 its debug and warning events. Only tracing receives the escaped values. The
-directory capability and manifest lookup use the original path components.
+directory capability and manifest lookup use the original path components. The
+event and command-line tests that use control-bearing paths are Unix-only, so
+Windows CI does not verify this escaping.
 
 A preview quotes one operator- or manifest-controlled value, and each consumer
 promises its own ceiling for that value. The unit differs because the display
