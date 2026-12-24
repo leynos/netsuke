@@ -1108,6 +1108,14 @@ argument-specific UTF-8 message already localized under `cli.file.non_utf8` or
 `cli.directory.non_utf8`, so attaching the generic value-validation context
 would replace that tailored diagnostic.
 
+`ortho_config` replaces the first rendered line of an error with the catalogue
+template, which would discard a validator's reason. `LocalizedValueParser`
+therefore also records that reason as `ContextKind::Custom` context, and
+`localize_parse_error` prints it on the line below the template. The context is
+the only thing that distinguishes a Netsuke reason from the English text of
+clap's typed parsers, so a new validator must return its localized message
+through `LocalizedValueParser` to have it shown.
+
 An empty supplied value needs separate handling. `ortho_config` drops empty
 strings from the clap context before building Fluent arguments, so a
 `ValueValidation` error for `--option=` reaches the localizer without a `value`

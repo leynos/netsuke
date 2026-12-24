@@ -112,21 +112,27 @@ where
     Ok((cli, matches))
 }
 
-/// Localize a `clap` error while preserving empty-value diagnostics.
+/// Localize a `clap` error, keeping the validator's reason for a rejection.
 ///
-/// `ortho_config` forwards `clap` context into Fluent arguments but drops
-/// empty strings, so a `ValueValidation` error from an option written as
-/// `--option=` reaches the localizer without a `value` argument. The
-/// `clap-error-value-validation` template cannot interpolate `{ $value }` in
-/// that state; the lookup returns the fallback and logs a missing-translation
-/// warning even though every catalogue defines the key. Restoring a placeholder
-/// value would render the generic template in place of the validator's
-/// specific message, so the error is returned as produced. Netsuke's validators
-/// already localize the empty case (`cli.validation.locale.empty` and friends);
-/// for clap's own parsers the stock diagnostic is preserved.
+/// `ortho_config` replaces the first line of the rendered error with the
+/// catalogue template. For a rejected value that template names only the
+/// argument and value, so a Netsuke validator's localized reason would be lost.
+/// [`LocalizedValueParser`] records that reason as `Custom` context, and it is
+/// printed on the line below the template. Errors from clap's own typed parsers
+/// carry no such context, so their English explanation is not appended to a
+/// translated message.
 ///
-/// Errors carrying a non-empty value still flow through `ortho_config`, which
-/// renders the catalogue template with the argument and value spans.
+/// An empty value is the exception. `ortho_config` forwards `clap` context into
+/// Fluent arguments but drops empty strings, so a `ValueValidation` error from
+/// an option written as `--option=` reaches the localizer without a `value`
+/// argument. The `clap-error-value-validation` template cannot interpolate
+/// `{ $value }` in that state; the lookup returns the fallback and logs a
+/// missing-translation warning even though every catalogue defines the key.
+/// Restoring a placeholder value would render the generic template in place of
+/// the validator's specific message, so the error is returned as produced.
+/// Netsuke's validators already localize the empty case
+/// (`cli.validation.locale.empty` and friends); for clap's own parsers the
+/// stock diagnostic is preserved.
 fn localize_parse_error(
     error: clap::Error,
     localizer: &dyn Localizer,
@@ -135,7 +141,37 @@ fn localize_parse_error(
     if is_empty_value_validation(&error) {
         return error;
     }
-    localize_clap_error_with_command(error, localizer, Some(command))
+    let Some(headline_probe) = reason_below_headline(&error, command) else {
+        return localize_clap_error_with_command(error, localizer, Some(command));
+    };
+    let translated = localize_clap_error_with_command(headline_probe, localizer, Some(command));
+    // A catalogue miss hands the probe back, context intact; a translation
+    // is a new error without any.
+    if translated.get(ContextKind::InvalidValue).is_some() {
+        error
+    } else {
+        translated
+    }
+}
+
+/// Rebuild a validator's rejection with its reason on the second line.
+///
+/// Returns `None` for an error that records no validator reason. The first line
+/// is left empty for the catalogue template to fill, so `ortho_config` carries
+/// the whole reason, however many lines it spans, over with the usage text.
+fn reason_below_headline(error: &clap::Error, command: &clap::Command) -> Option<clap::Error> {
+    let Some(ContextValue::String(reason)) = error.get(ContextKind::Custom) else {
+        return None;
+    };
+    let mut probe = command
+        .clone()
+        .error(error.kind(), format_args!("\n{reason}"));
+    for kind in [ContextKind::InvalidArg, ContextKind::InvalidValue] {
+        if let Some(value) = error.get(kind) {
+            probe.insert(kind, value.clone());
+        }
+    }
+    Some(probe)
 }
 
 /// Report whether `error` is a value-validation failure for an empty value.

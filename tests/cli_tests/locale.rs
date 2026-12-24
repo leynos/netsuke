@@ -11,6 +11,7 @@ use crate::cli_tests::helpers::os_args;
 use netsuke::cli::ColourPolicy;
 use netsuke::cli::{colour_hint_from_args, json_hint_from_args, locale_hint_from_args};
 use netsuke::cli_localization;
+use ortho_config::{Localizer, NoOpLocalizer};
 use std::sync::Arc;
 
 #[rstest]
@@ -198,6 +199,26 @@ fn value_validation_errors_render_spanish_template() -> Result<()> {
     ensure!(
         rendered.contains("Validación fallida para --color <POLICY>: loud"),
         "expected Spanish value-validation template, got: {rendered}"
+    );
+    Ok(())
+}
+
+/// A localizer with no translation leaves the validator's diagnostic as raised.
+#[rstest]
+fn untranslated_value_validation_keeps_the_raw_reason() -> Result<()> {
+    let localizer: Arc<dyn Localizer> = Arc::new(NoOpLocalizer::new());
+    let err = netsuke::cli::parse_with_localizer_from(
+        ["netsuke", "--jobs", "65"],
+        &localizer,
+        clap::ColorChoice::Never,
+    )
+    .err()
+    .context("parser should reject --jobs 65")?;
+    let rendered = err.to_string();
+
+    ensure!(
+        rendered.starts_with("error: jobs must be between 1 and 64\n\nUsage: "),
+        "expected the raw diagnostic unchanged, got: {rendered:?}"
     );
     Ok(())
 }
