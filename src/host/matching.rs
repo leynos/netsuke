@@ -7,44 +7,42 @@
 //! runtime policy evaluation. See the note in `build.rs`.
 
 use crate::host_pattern::HostPattern;
-use url::Host;
+use std::net::Ipv4Addr;
 
-/// The parsed host of a URL being tested against a [`HostPattern`].
-///
-/// The variant records how the URL parser read the host. Special schemes such
-/// as `http` yield `Ipv4` for every IPv4 spelling; other schemes keep an opaque
-/// `Domain` holding the URL text.
-pub(crate) struct HostCandidate<'a>(pub(crate) Host<&'a str>);
+/// A URL host, as far as host rules can tell hosts apart.
+#[derive(Copy, Clone)]
+pub(crate) enum HostCandidate<'a> {
+    /// A host the URL parser read as an IPv4 address.
+    Address(Ipv4Addr),
+    /// A host the URL parser kept as text.
+    Name(&'a str),
+    /// A host no pattern can name, such as an IPv6 address.
+    Unmatchable,
+}
 
 impl HostPattern {
-    /// Return whether `candidate` is covered by this pattern.
+    /// Return whether the text of `candidate` is covered by this pattern.
     ///
-    /// An exact rule matches an IPv4 host by address, so `127.1` covers
-    /// `127.0.0.1`. All other matching compares host text: a terminal DNS dot
-    /// is ignored, and wildcards require a non-empty subdomain prefix, so they
-    /// do not match the apex.
+    /// An address is compared by its canonical dotted text. A terminal DNS dot
+    /// is ignored before matching. Wildcards require a non-empty subdomain
+    /// prefix, so they do not match the apex.
     ///
     /// # Examples
     ///
     /// ```ignore
     /// let exact = HostPattern::parse("example.test")?;
-    /// assert!(exact.matches(&HostCandidate(Host::Domain("example.test."))));
+    /// assert!(exact.matches(HostCandidate::Name("example.test.")));
     ///
     /// let wildcard = HostPattern::parse("*.example.test")?;
-    /// assert!(wildcard.matches(&HostCandidate(Host::Domain("sub.example.test."))));
-    /// assert!(!wildcard.matches(&HostCandidate(Host::Domain("example.test."))));
+    /// assert!(wildcard.matches(HostCandidate::Name("sub.example.test.")));
+    /// assert!(!wildcard.matches(HostCandidate::Name("example.test.")));
     /// # Ok::<(), anyhow::Error>(())
     /// ```
-    pub(crate) fn matches(&self, candidate: &HostCandidate<'_>) -> bool {
-        match candidate.0 {
-            Host::Ipv4(address) if !self.wildcard => {
-                matches!(Host::parse(&self.pattern), Ok(Host::Ipv4(rule)) if rule == address)
-            }
-            // A wildcard suffix is literal text, never an address.
-            Host::Ipv4(address) => self.matches_text(&address.to_string()),
-            Host::Domain(name) => self.matches_text(name),
-            // Pattern syntax admits no colon or bracket.
-            Host::Ipv6(_) => false,
+    pub(crate) fn matches(&self, candidate: HostCandidate<'_>) -> bool {
+        match candidate {
+            HostCandidate::Address(address) => self.matches_text(&address.to_string()),
+            HostCandidate::Name(name) => self.matches_text(name),
+            HostCandidate::Unmatchable => false,
         }
     }
 
@@ -105,7 +103,7 @@ mod tests {
     ) -> Result<()> {
         let parsed = HostPattern::parse(pattern)?;
         ensure!(
-            parsed.matches(&HostCandidate(Host::Domain(host))) == expected,
+            parsed.matches(HostCandidate::Name(host)) == expected,
             "expected match={expected} for {host} against {pattern}",
         );
         Ok(())
@@ -117,11 +115,11 @@ mod tests {
         let pattern = HostPattern::parse("example.test")?;
 
         ensure!(
-            pattern.matches(&HostCandidate(Host::Domain("EXAMPLE.TEST"))),
+            pattern.matches(HostCandidate::Name("EXAMPLE.TEST")),
             "ASCII case variants should match"
         );
         ensure!(
-            !pattern.matches(&HostCandidate(Host::Domain("ÉXAMPLE.TEST"))),
+            !pattern.matches(HostCandidate::Name("ÉXAMPLE.TEST")),
             "to_ascii_lowercase should leave non-ASCII letters unchanged"
         );
         Ok(())
@@ -137,7 +135,7 @@ mod tests {
             let candidate = pattern.to_ascii_uppercase();
             let parsed = parse_generated_pattern(&pattern)?;
 
-            prop_assert!(parsed.matches(&HostCandidate(Host::Domain(&candidate))));
+            prop_assert!(parsed.matches(HostCandidate::Name(&candidate)));
         }
 
         /// Verify wildcard patterns match every non-empty subdomain prefix.
@@ -149,8 +147,8 @@ mod tests {
             let candidate = format!("{prefix}.example.test").to_ascii_uppercase();
             let parsed = parse_generated_pattern("*.example.test")?;
 
-            prop_assert!(parsed.matches(&HostCandidate(Host::Domain(&candidate))));
-            prop_assert!(!parsed.matches(&HostCandidate(Host::Domain("example.test"))));
+            prop_assert!(parsed.matches(HostCandidate::Name(&candidate)));
+            prop_assert!(!parsed.matches(HostCandidate::Name("example.test")));
         }
 
         /// Verify exact patterns reject strict suffixes and superdomains.
@@ -162,8 +160,8 @@ mod tests {
             let superdomain = format!("sub.{pattern}");
             let parsed = parse_generated_pattern(&pattern)?;
 
-            prop_assert!(!parsed.matches(&HostCandidate(Host::Domain("example.test"))));
-            prop_assert!(!parsed.matches(&HostCandidate(Host::Domain(&superdomain))));
+            prop_assert!(!parsed.matches(HostCandidate::Name("example.test")));
+            prop_assert!(!parsed.matches(HostCandidate::Name(&superdomain)));
         }
     }
 }

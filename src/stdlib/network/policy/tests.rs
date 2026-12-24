@@ -4,7 +4,9 @@
 use super::*;
 
 use anyhow::{Result, ensure};
+use proptest::prelude::*;
 use rstest::rstest;
+use std::net::Ipv4Addr;
 use url::Url;
 
 struct BlocklistPrecedenceCase<'a> {
@@ -251,4 +253,86 @@ fn numeric_rules_follow_the_parsed_host_kind(
         "allow rule {rule} on {target}: expected match={matches}, got {allowed:?}"
     );
     Ok(())
+}
+
+/// Spell one numeric part in decimal, hexadecimal, or octal.
+fn spelled_part(value: u32, radix: u8, zeros: usize) -> String {
+    let pad = "0".repeat(zeros);
+    match radix {
+        // A leading zero would turn a decimal part into an octal one.
+        0 => value.to_string(),
+        1 => format!("0x{pad}{value:x}"),
+        2 => format!("0X{pad}{value:X}"),
+        _ => format!("0{pad}{value:o}"),
+    }
+}
+
+/// Spell `address` in one of the forms the URL standard reads as that address.
+///
+/// One to four parts: each leading part is one byte, and the last part carries
+/// all the remaining bytes as one number.
+fn ipv4_spelling(address: Ipv4Addr) -> impl Strategy<Value = String> {
+    (1_usize..=4, prop::array::uniform4((0_u8..4, 0_usize..3))).prop_map(move |(count, styles)| {
+        let bytes = address.octets();
+        let tail = u32::from(address) & (u32::MAX >> (8 * (count - 1)));
+        bytes
+            .into_iter()
+            .take(count - 1)
+            .map(u32::from)
+            .chain([tail])
+            .zip(styles)
+            .map(|(value, (radix, zeros))| spelled_part(value, radix, zeros))
+            .collect::<Vec<_>>()
+            .join(".")
+    })
+}
+
+/// Draw an address together with one spelling of it.
+fn spelled_address() -> impl Strategy<Value = (Ipv4Addr, String)> {
+    any::<u32>()
+        .prop_map(Ipv4Addr::from)
+        .prop_flat_map(|address| (Just(address), ipv4_spelling(address)))
+}
+
+proptest! {
+    /// An exact rule in any spelling names one address, to block and to allow.
+    #[test]
+    fn any_numeric_spelling_names_exactly_its_address(
+        (address, spelling) in spelled_address(),
+        other in any::<u32>().prop_map(Ipv4Addr::from),
+    ) {
+        prop_assume!(other != address);
+        let fail = |error: &dyn std::fmt::Display| TestCaseError::fail(error.to_string());
+        let target = Url::parse(&format!("http://{address}/")).map_err(|e| fail(&e))?;
+        let bystander = Url::parse(&format!("http://{other}/")).map_err(|e| fail(&e))?;
+        let open = NetworkPolicy::default()
+            .allow_scheme("http")
+            .map_err(|e| fail(&e))?;
+
+        let blocking = open.clone().block_host(&spelling).map_err(|e| fail(&e))?;
+        prop_assert!(
+            matches!(
+                blocking.evaluate(&target),
+                Err(NetworkPolicyViolation::HostBlocked { .. })
+            ),
+            "block {spelling} should cover {address}"
+        );
+        prop_assert!(
+            blocking.evaluate(&bystander).is_ok(),
+            "block {spelling} should not cover {other}"
+        );
+
+        let allowing = open.allow_hosts([&spelling]).map_err(|e| fail(&e))?;
+        prop_assert!(
+            allowing.evaluate(&target).is_ok(),
+            "allow {spelling} should cover {address}"
+        );
+        prop_assert!(
+            matches!(
+                allowing.evaluate(&bystander),
+                Err(NetworkPolicyViolation::HostNotAllowlisted { .. })
+            ),
+            "allow {spelling} should not cover {other}"
+        );
+    }
 }

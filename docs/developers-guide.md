@@ -15624,14 +15624,19 @@ credential removal, the loop check, and finally the policy evaluation, so the
 target is checked against the configured `NetworkPolicy` before any request is
 sent to it.
 
-`NetworkPolicy` stores host patterns as written and decides how to compare them
-from the parsed `url::Host` of each request. When the parser yields `Ipv4`, an
-exact pattern is read by `url::Host::parse` and compared by address. An opaque
-`Domain`, which is what non-special schemes yield, and every wildcard suffix
-are compared as text. Do not rewrite patterns on insertion: one policy can
-permit both scheme kinds, and they need different spellings. This logic lives in
-`src/host/matching.rs`, which keeps the pattern parser that `build.rs`
-compiles independent of the URL library.
+`NetworkPolicy` keeps each host pattern as written inside a `HostRule`
+(`src/stdlib/network/policy/rule.rs`). When the policy takes a rule, by either
+the textual or the pre-parsed route, the rule reads an exact pattern once with
+`url::Host::parse` and stores the IPv4 address it spells, or `None` when it is
+not an address. Wildcard suffixes never have one. The same module is the only
+translator from `url::Host` to `HostCandidate`, the crate-owned view of a
+request host: `Address`, `Name`, or `Unmatchable` (IPv6). A rule covers an
+`Address` when the stored addresses are equal, and otherwise compares text, so
+wildcard suffixes see the canonical dotted form. Non-special schemes yield a
+`Name`, which is compared as text. Do not rewrite patterns on insertion: one
+policy can permit both scheme kinds, and they need different spellings. Neither
+`src/host/matching.rs` nor the pattern parser that `build.rs` compiles depends
+on the URL library.
 
 One `fetch` accepts at most five redirects (`FETCH_REDIRECT_LIMIT`); the
 initial request is not a hop, and a target already requested in the same chain
