@@ -61,10 +61,16 @@ pub struct Cli {
     pub config: Option<PathBuf>,
 
     /// Set the number of parallel build jobs.
-    #[arg(short, long, value_name = "N", long_help = format!(
-        "Set the number of parallel build jobs.\n\nValues must be between {} and {}.",
-        crate::job_range::MIN_JOBS, crate::job_range::MAX_JOBS
-    ))]
+    #[arg(
+        short,
+        long,
+        value_name = "N",
+        value_parser = crate::job_range::parse_for_schema,
+        long_help = format!(
+            "Set the number of parallel build jobs.\n\nValues must be between {} and {}.",
+            crate::job_range::MIN_JOBS, crate::job_range::MAX_JOBS
+        )
+    )]
     pub jobs: Option<usize>,
 
     /// Enable verbose diagnostic logging and completion timing summaries.

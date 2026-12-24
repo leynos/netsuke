@@ -8515,9 +8515,11 @@ That slice is a maintained boundary, not an accident:
 - `src/cli/validation.rs` holds the configuration error constructor.
 - `src/job_range.rs` owns the inclusive count range for the Clap schema,
   argument parsing, merged configuration and `NinjaJobCount`. Each adapter
-  reports errors in its own vocabulary. The build script imports the same
-  dependency-free module for generated help. The sealed process type already
-  enforces construction, so another ranged integer wrapper would duplicate it.
+  reports errors in its own vocabulary: the schema carries an English parser
+  for direct consumers, which the localized runtime parser replaces. The build
+  script imports the same dependency-free module for generated help. The sealed
+  process type already enforces construction, so another ranged integer wrapper
+  would duplicate it.
 - `src/cli/help.rs` holds the `help` subcommand's data types, which are part of
   the Clap schema but do not need the runtime help renderer.
 - `src/host/pattern.rs` covers pattern syntax; matching a concrete hostname
