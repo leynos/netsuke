@@ -56,8 +56,10 @@ fn users_guide_distinguishes_msi_replacement_from_manual_uninstall() -> Result<(
     // qualification the paragraph contradicts the beta2/beta3 advice below it.
     users_guide.ensure_all(&[
         RequiredProse {
-            expectation: "users' guide should document MSI replacement within a matching \
-                          upgrade identity",
+            expectation: concat!(
+                "users' guide should document MSI replacement within a matching ",
+                "upgrade identity",
+            ),
             fragments: &[
                 "installing a later beta or final MSI",
                 "replaces the existing installation",
@@ -65,8 +67,10 @@ fn users_guide_distinguishes_msi_replacement_from_manual_uninstall() -> Result<(
             ],
         },
         RequiredProse {
-            expectation: "users' guide should explain the move out of the legacy install \
-                          directory",
+            expectation: concat!(
+                "users' guide should explain the move out of the legacy install ",
+                "directory",
+            ),
             fragments: &[
                 LEGACY_WINDOWS_INSTALL_LOCATION,
                 "The MSI does not edit `PATH`",
@@ -80,9 +84,11 @@ fn users_guide_distinguishes_msi_replacement_from_manual_uninstall() -> Result<(
 /// Verify that a correct paragraph naming the legacy directory is accepted.
 #[test]
 fn attributed_legacy_mention_is_accepted() {
-    let paragraph = "The Linux packages add the `netsuke.1` manual page. The \
-                     v0.1.0-beta4 MSI installs to \
-                     `C:\\Program Files (x86)\\netsuke`.";
+    let paragraph = concat!(
+        "The Linux packages add the `netsuke.1` manual page. The ",
+        "v0.1.0-beta4 MSI installs to ",
+        "`C:\\Program Files (x86)\\netsuke`.",
+    );
     assert!(
         Paragraph::new(paragraph).qualifies_legacy_install(),
         "an attributed mention without a PATH instruction must be accepted: {paragraph}"
@@ -95,8 +101,10 @@ fn attributed_legacy_mention_is_accepted() {
 fn legacy_path_instruction_is_rejected_despite_attribution() {
     // A reader who is told to add the 32-bit directory keeps a `PATH` entry the
     // MSI no longer populates, whichever release the sentence credits.
-    let paragraph = "The v0.1.0-beta4 MSI installs to \
-                     `C:\\Program Files (x86)\\netsuke`; add that directory to `PATH`.";
+    let paragraph = concat!(
+        "The v0.1.0-beta4 MSI installs to ",
+        "`C:\\Program Files (x86)\\netsuke`; add that directory to `PATH`.",
+    );
     assert!(
         !Paragraph::new(paragraph).qualifies_legacy_install(),
         "a paragraph that adds the legacy directory to PATH must be rejected: {paragraph}"
@@ -107,8 +115,10 @@ fn legacy_path_instruction_is_rejected_despite_attribution() {
 /// from the directory by a sentence boundary.
 #[test]
 fn legacy_path_instruction_spanning_a_sentence_boundary_is_rejected() {
-    let paragraph = "The v0.1.0-beta4 MSI installs to \
-                     `C:\\Program Files (x86)\\netsuke`. Add it to `PATH`.";
+    let paragraph = concat!(
+        "The v0.1.0-beta4 MSI installs to ",
+        "`C:\\Program Files (x86)\\netsuke`. Add it to `PATH`.",
+    );
     assert!(
         !Paragraph::new(paragraph).qualifies_legacy_install(),
         "an instruction in the next sentence must still be rejected: {paragraph}"
@@ -123,10 +133,12 @@ fn cleanup_wording_away_from_the_legacy_path_does_not_qualify_it() {
     // only named as where an older release installed. Crediting the cleanup to
     // the legacy mention would accept a paragraph that sends the reader back to
     // the directory the MSI no longer populates.
-    let paragraph = "Remove `C:\\Program Files\\netsuke` from `PATH`. \
-                     That directory replaced the beta2 location. \
-                     The beta2 MSI installed to \
-                     `C:\\Program Files (x86)\\netsuke`.";
+    let paragraph = concat!(
+        "Remove `C:\\Program Files\\netsuke` from `PATH`. ",
+        "That directory replaced the beta2 location. ",
+        "The beta2 MSI installed to ",
+        "`C:\\Program Files (x86)\\netsuke`.",
+    );
     assert!(
         !Paragraph::new(paragraph).qualifies_legacy_install(),
         "cleanup of the native directory must not qualify the legacy one: {paragraph}"
@@ -138,8 +150,10 @@ fn cleanup_wording_away_from_the_legacy_path_does_not_qualify_it() {
 fn no_longer_used_qualifies_the_legacy_directory() {
     // "no longer" is one marker, not the word "longer": matching it word by
     // word would reject a paragraph that correctly retires the directory.
-    let paragraph = "The `C:\\Program Files (x86)\\netsuke` directory is no longer \
-                     used once a later MSI has installed to the native location.";
+    let paragraph = concat!(
+        "The `C:\\Program Files (x86)\\netsuke` directory is no longer ",
+        "used once a later MSI has installed to the native location.",
+    );
     assert!(
         Paragraph::new(paragraph).qualifies_legacy_install(),
         "a phrase marker beside the legacy directory must qualify it: {paragraph}"
@@ -154,8 +168,10 @@ fn native_cleanup_beside_the_legacy_mention_does_not_qualify_it() {
     // paragraph-scoped or window-scoped test would accept. The removal names
     // the replacement directory, so it says nothing about retiring the 32-bit
     // one.
-    let paragraph = "Remove `C:\\Program Files\\netsuke` from `PATH`; the earlier \
-                     MSI installed to `C:\\Program Files (x86)\\netsuke`.";
+    let paragraph = concat!(
+        "Remove `C:\\Program Files\\netsuke` from `PATH`; the earlier ",
+        "MSI installed to `C:\\Program Files (x86)\\netsuke`.",
+    );
     assert!(
         !Paragraph::new(paragraph).qualifies_legacy_install(),
         "cleanup of the native directory must not qualify the legacy one: {paragraph}"
@@ -171,9 +187,11 @@ fn unformatted_native_cleanup_beside_the_legacy_mention_does_not_qualify_it() {
     // sentence the clause rule exists to reject: the `remove` describes the
     // native directory, and the legacy mention is only a statement about where
     // an older release installed.
-    let paragraph = "Remove C:\\Program Files\\netsuke from PATH. \
-                     `C:\\Program Files (x86)\\netsuke` is the current install \
-                     directory.";
+    let paragraph = concat!(
+        "Remove C:\\Program Files\\netsuke from PATH. ",
+        "`C:\\Program Files (x86)\\netsuke` is the current install ",
+        "directory.",
+    );
     assert!(
         !Paragraph::new(paragraph).qualifies_legacy_install(),
         "cleanup of the unformatted native path must not qualify the legacy one: {paragraph}"
@@ -183,8 +201,10 @@ fn unformatted_native_cleanup_beside_the_legacy_mention_does_not_qualify_it() {
 /// Verify that cleanup wording next to the legacy directory qualifies it.
 #[test]
 fn cleanup_wording_beside_the_legacy_path_qualifies_it() {
-    let paragraph = "Remove the stale `C:\\Program Files (x86)\\netsuke` \
-                     directory after upgrading.";
+    let paragraph = concat!(
+        "Remove the stale `C:\\Program Files (x86)\\netsuke` ",
+        "directory after upgrading.",
+    );
     assert!(
         Paragraph::new(paragraph).qualifies_legacy_install(),
         "cleanup of the legacy directory must qualify it: {paragraph}"
@@ -194,10 +214,10 @@ fn cleanup_wording_beside_the_legacy_path_qualifies_it() {
 /// Verify that a CRLF checkout still yields whole paragraphs.
 #[test]
 fn crlf_line_endings_keep_paragraphs_intact() {
-    let document = Document::new(
-        "Intro paragraph.\r\n\r\nThe v0.1.0-beta4 MSI installs to \
-         `C:\\Program Files (x86)\\netsuke`\r\nand a later MSI moves it.\r\n",
-    );
+    let document = Document::new(concat!(
+        "Intro paragraph.\r\n\r\nThe v0.1.0-beta4 MSI installs to ",
+        "`C:\\Program Files (x86)\\netsuke`\r\nand a later MSI moves it.\r\n",
+    ));
     let paragraphs = document.paragraphs_naming(LEGACY_WINDOWS_INSTALL_LOCATION);
     assert_eq!(
         paragraphs.len(),
