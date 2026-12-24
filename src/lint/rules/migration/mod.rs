@@ -5,13 +5,15 @@
 //! the Ninja escaping boundary that
 //! `docs/adrs/adr-0014-use-a-typed-ninja-text-escaping-seam.md` moved.
 
+use std::fmt;
+
 use crate::lint::document::Document;
 use crate::lint::registry::Registered;
 use crate::lint::rule::{Category, DocumentRule, FindingSink, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
 use super::recipes::{self, RecipeKind, RecipePart};
-use super::shellscan;
+use super::shellscan::{self, Match};
 
 /// Register this module's rules.
 #[must_use]
@@ -58,17 +60,32 @@ fn report_escapes(part: &RecipePart<'_>, sink: &mut FindingSink<'_>) {
     let offending = shellscan::find_all(part.source, "$$")
         .into_iter()
         .filter(|found| opens_variable(part.source, found.start));
+    report_matches(
+        part,
+        offending,
+        format_args!("escapes a dollar for Ninja, which Netsuke now does itself"),
+        sink,
+    );
+}
+
+/// Report each offending match, naming the recipe key that carries it.
+///
+/// Stopping once the sink is exhausted keeps a fragment with many matches from
+/// formatting messages that would only be refused. `problem` completes the
+/// sentence begun by the item and recipe key.
+fn report_matches(
+    part: &RecipePart<'_>,
+    offending: impl Iterator<Item = Match>,
+    problem: fmt::Arguments<'_>,
+    sink: &mut FindingSink<'_>,
+) {
     for found in offending {
         if sink.exhausted() {
             return;
         }
         sink.at(
-            part.sub_span(found.start, 2),
-            format!(
-                "{} `{}` escapes a dollar for Ninja, which Netsuke now does itself",
-                part.item.label(),
-                part.kind.key()
-            ),
+            part.sub_span(found.start, found.len),
+            format!("{} `{}` {problem}", part.item.label(), part.kind.key()),
         );
     }
 }
@@ -141,19 +158,12 @@ fn report_placeholders(
     let offending = shellscan::find_all(part.source, token)
         .into_iter()
         .filter(|found| is_bare_placeholder(part.source, found.start, token.len()));
-    for found in offending {
-        if sink.exhausted() {
-            return;
-        }
-        sink.at(
-            part.sub_span(found.start, token.len()),
-            format!(
-                "{} `{}` uses `{token}`; write `{replacement}` instead",
-                part.item.label(),
-                part.kind.key()
-            ),
-        );
-    }
+    report_matches(
+        part,
+        offending,
+        format_args!("uses `{token}`; write `{replacement}` instead"),
+        sink,
+    );
 }
 
 /// Report whether the placeholder at `start` stands alone.
