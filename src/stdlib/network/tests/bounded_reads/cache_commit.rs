@@ -67,8 +67,8 @@ struct Removals {
 
 /// Report whether this process holds a descriptor on the entry at `suffix`.
 ///
-/// Elsewhere than Linux this reports `false`; Windows instead fails the
-/// removal of an open file, which the entry-state assertion catches.
+/// Elsewhere than Linux this reports `false`, so only Linux runs check that the
+/// writer closed before removal.
 fn holds_open(suffix: &str) -> bool {
     if !cfg!(target_os = "linux") {
         return false;

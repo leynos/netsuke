@@ -191,6 +191,7 @@ sources = [
   "src/stdlib/io_helpers.rs",
   "src/stdlib/mod.rs",
   "src/stdlib/network/cache.rs",
+  "src/stdlib/network/commit.rs",
   "src/stdlib/network/mod.rs",
   "src/stdlib/network/policy/mod.rs",
   "src/stdlib/network/policy/reconciliation/mod.rs",
