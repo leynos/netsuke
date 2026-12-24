@@ -16404,13 +16404,16 @@ composing label shapes never widens the accepted vocabulary.
 
 ### Manifest YAML parser policy
 
-`src/manifest/yaml_policy.rs` owns every parser limit for manifest admission,
-and `parse_admitted_document` is its only caller. Name a limit there rather
-than inheriting a `serde-saphyr` default that the policy depends upon. The
-boundary fixtures in `src/manifest/tests/budget/yaml.rs` load each case through
-both the build and discovery loaders.
+`src/manifest/yaml_policy.rs` owns every parser limit for manifest admission.
+The manifest loader builds the options there and hands them to
+`parse_admitted_document`, so a test can show that the supplied policy governs
+the parse. Name a limit there rather than inheriting a `serde-saphyr` default
+that the policy depends upon. The boundary fixtures in
+`src/manifest/tests/budget/yaml.rs` load each case through both the build and
+discovery loaders. A limit that no manifest can reach is pinned by a test in
+the policy module instead, with the reason beside `parser_options`.
 
-`src/manifest/diagnostics/excerpt.rs` owns the source handed to a YAML
+`src/manifest/diagnostics/excerpt/mod.rs` owns the source handed to a YAML
 diagnostic. `YamlSource` is private to the diagnostics module: it shows the
 whole source for ordinary parse errors and a short window of the failing line
 for parser-limit errors. A new parser limit must be added to `is_parser_limit`,

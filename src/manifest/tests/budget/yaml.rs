@@ -7,7 +7,7 @@ use super::{
     ManifestBudgetLimits, Result, ensure, from_path_for_manifest_query_with_limits, rstest,
     tempdir, test_fs,
 };
-use crate::manifest::from_path_with_policy_and_limits;
+use crate::manifest::{ManifestName, from_path_with_policy_and_limits, parse_admitted_document};
 use crate::stdlib::NetworkPolicy;
 
 /// Require build and discovery to admit `yaml`, or to name `breach`.
@@ -42,6 +42,31 @@ fn check_both(yaml: &str, limits: ManifestBudgetLimits, breach: Option<&str>) ->
             }
         }
     }
+    Ok(())
+}
+
+/// The loader admits a document under the parser options it is handed.
+///
+/// The production values equal the library defaults, so only a tighter policy
+/// shows that the options reach the parser.
+#[test]
+fn admission_parses_with_the_supplied_options() -> Result<()> {
+    let options = serde_saphyr::options! {
+        budget: serde_saphyr::budget! { max_nodes: 1 },
+    };
+    let Err(error) = parse_admitted_document(
+        "netsuke_version: 1.0.0\ntargets: []\n",
+        &ManifestName::new("Netsukefile"),
+        false,
+        options,
+    ) else {
+        anyhow::bail!("a one-node policy admitted a whole manifest");
+    };
+    let message = format!("{error:#}");
+    ensure!(
+        message.contains("breached: Nodes"),
+        "expected a node breach in {message}"
+    );
     Ok(())
 }
 
@@ -98,6 +123,51 @@ fn retained(anchors: usize, items: &str) -> String {
         open.concat(),
         "]".repeat(anchors)
     )
+}
+
+/// Precede a minimal manifest with `comments` empty comment lines.
+///
+/// Comments are the only events that are not bounded by the node limit; the
+/// manifest itself contributes eleven events.
+fn commented(comments: usize) -> String {
+    format!(
+        "{}netsuke_version: 1.0.0\ntargets: []\n",
+        "#\n".repeat(comments)
+    )
+}
+
+/// Parse 63 copies of a 1 MiB scalar, then one final scalar of `tail` bytes.
+///
+/// The plain scalars are borrowed, so no retained-byte limit is involved. The
+/// keys and version account for another 34 bytes.
+fn scalar_bytes(tail: usize) -> String {
+    format!(
+        "netsuke_version: 1.0.0\ntargets: []\nvars:\n  s: &s {}\n  c: [{}]\n  t: {}\n",
+        "a".repeat(1024 * 1024),
+        repeated("*s", 62),
+        "a".repeat(tail)
+    )
+}
+
+/// Each count limit admits its exact value and refuses one more.
+#[rstest]
+#[case::events_at_limit(commented(999_989), None)]
+#[case::events_over_limit(commented(999_990), Some("breached: Events"))]
+// Ten aliases per anchor or fewer keeps the ratio limit out of the way.
+#[case::aliases_at_limit(aliased(5_001, 50_000), None)]
+#[case::aliases_over_limit(aliased(5_001, 50_001), Some("breached: Aliases"))]
+#[case::anchors_at_limit(aliased(50_000, 0), None)]
+#[case::anchors_over_limit(aliased(50_001, 0), Some("breached: Anchors"))]
+#[case::scalar_bytes_at_limit(scalar_bytes(1024 * 1024 - 34), None)]
+#[case::scalar_bytes_over_limit(
+    scalar_bytes(1024 * 1024 - 33),
+    Some("breached: ScalarBytes")
+)]
+fn count_limits_apply_to_both_entry_points(
+    #[case] yaml: String,
+    #[case] breach: Option<&str>,
+) -> Result<()> {
+    check_both(&yaml, ManifestBudgetLimits::default(), breach)
 }
 
 /// The alias ratio applies from 100 aliases; other rows sit either side of
