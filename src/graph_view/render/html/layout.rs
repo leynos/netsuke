@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use camino::Utf8Path;
 
+use super::super::super::budget::{DEFAULT_MAX_PROJECTED_EDGES, DEFAULT_MAX_PROJECTION_REFERENCES};
 use super::super::view::RenderGraph;
 
 /// Horizontal spacing between depth columns, in pixels.
@@ -24,6 +25,34 @@ pub(super) const NODE_HEIGHT: i32 = 44;
 pub(super) const NODE_HEIGHT_HALF: i32 = NODE_HEIGHT >> 1;
 /// Padding between the canvas edge and the outermost nodes, in pixels.
 pub(super) const MARGIN: i32 = 24;
+
+// The renderer admits no more columns than the edge ceiling and no more rows
+// than the reference ceiling, so no canvas coordinate can leave `i32`. Raising
+// either ceiling far enough to break that fails the build here.
+const _: () = assert!(
+    axis_fits_canvas(DEFAULT_MAX_PROJECTED_EDGES, COL_WIDTH),
+    "the edge ceiling admits horizontal coordinates beyond i32"
+);
+const _: () = assert!(
+    axis_fits_canvas(DEFAULT_MAX_PROJECTION_REFERENCES, ROW_HEIGHT),
+    "the reference ceiling admits vertical coordinates beyond i32"
+);
+
+/// Report whether an axis of `elements` slots, `spacing` pixels apart, fits.
+///
+/// The slot count is rounded up to a power of two, and one column of slack
+/// covers the node body and both margins.
+const fn axis_fits_canvas(elements: usize, spacing: i32) -> bool {
+    let Some(slots) = 2_i32.checked_pow(elements.ilog2().saturating_add(1)) else {
+        return false;
+    };
+    let Some(extent) = slots.checked_mul(spacing) else {
+        return false;
+    };
+    extent
+        .checked_add(COL_WIDTH.saturating_add(MARGIN.saturating_mul(2)))
+        .is_some()
+}
 
 /// A cursor position on the drawing canvas.
 #[derive(Debug, Clone, Copy)]
