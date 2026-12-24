@@ -197,9 +197,10 @@ fn fetch_remote(
 ///
 /// Returns an error when the request cannot be dispatched, the cache entry
 /// cannot be opened or synchronized, the response cannot be read or copied to
-/// the cache, or the response exceeds `limit` bytes. Removing the partial cache
-/// entry is then attempted on a best-effort basis: a removal failure is logged
-/// and the original error is returned.
+/// the cache, or the response exceeds `limit` bytes. Once the entry is open, any
+/// failure also attempts to remove the partial entry. That removal is
+/// best-effort: an already missing entry is ignored, any other removal failure
+/// is logged, and the original error is returned either way.
 fn fetch_remote_with_cache(
     url: &Url,
     context: &FetchContext,
