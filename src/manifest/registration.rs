@@ -116,7 +116,9 @@ pub(super) fn register_glob_function(
 }
 
 /// Translate schema-only recipe errors at the manifest adapter boundary.
-pub(super) fn localize_recipe_error(error: &serde_json::Error) -> String {
+///
+/// Returns `None` for any other error, leaving its presentation to the caller.
+pub(super) fn localize_recipe_error(error: &serde_json::Error) -> Option<String> {
     let error_message = error.to_string();
     let localized_message = if error_message.starts_with(EMPTY_COMMAND_LIST_ERROR) {
         Some(localization::message(keys::MANIFEST_COMMAND_LIST_EMPTY))
@@ -131,7 +133,7 @@ pub(super) fn localize_recipe_error(error: &serde_json::Error) -> String {
     } else {
         None
     };
-    localized_message.map_or(error_message, |message| message.to_string())
+    localized_message.map(|message| message.to_string())
 }
 
 /// Expose the manifest's `vars` section as Jinja globals.

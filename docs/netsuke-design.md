@@ -1129,9 +1129,20 @@ data structures that are easy to traverse and mutate. Once templating and
 `foreach` expansion complete, `serde_path_to_error` tracks the field path while
 Serde converts the expanded JSON value into the typed manifest AST. Only this
 conversion uses the path adapter. YAML parsing retains its original source
-locations, and MiniJinja traversal still uses `canonical_value::PathRef`. The
-manifest diagnostic adapter retains the JSON error as the cause and formats a
-bounded path only on failure.
+locations, and MiniJinja traversal still uses `canonical_value::PathRef`.
+
+The manifest diagnostic adapter bounds and escapes the path and the Serde
+reason, and localizes the recipe reasons. The visible cause is a
+`ManifestConversionError`, whose `original()` method returns the untouched JSON
+error. That error is kept off the `source()` chain, because renderers print
+every link and Serde's message can quote an unbounded manifest key.
+
+`serde_saphyr::from_str::<T>` returns a value without exposing its
+deserializer, so an adapter such as `serde_path_to_error` cannot wrap that
+entry point directly. `serde-saphyr` 1.2.0 does support wrappers through
+`with_deserializer_from_str`, which passes the deserializer to a closure.
+Netsuke does not use it for path tracking: the YAML stage targets
+`serde_json::Value`, and the typed conversion happens after expansion.
 
 Adopting `serde_saphyr` delivers the features Netsuke depends on:
 

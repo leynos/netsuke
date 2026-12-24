@@ -15914,12 +15914,12 @@ or a line that embeds several previews.
 The following table records the per-value ceiling and accounting for each
 consumer.
 
-| Consumer                                               | Ceiling | Unit and accounting                                                                         |
-| ------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------- |
-| Configured-shell value, field name, and declaring path | 64      | Emitted UTF-8 bytes after `char::escape_debug`, including framing quotes and the `…` marker |
-| Expanded manifest field path                           | 128     | Unicode scalar values after `terminal_safe`, including the `…` marker                       |
-| Inline recipe progress name                            | 80      | Emitted Unicode scalar values after `terminal_safe`, including the `…` marker               |
-| Command-list target name                               | 64      | Emitted UTF-8 bytes after string-debug escaping, including quotes and the `…` marker        |
+| Consumer                                                   | Ceiling | Unit and accounting                                                                         |
+| ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------- |
+| Configured-shell value, field name, and declaring path     | 64      | Emitted UTF-8 bytes after `char::escape_debug`, including framing quotes and the `…` marker |
+| Expanded manifest field path, and unlocalized Serde reason | 128     | Unicode scalar values after `terminal_safe`, including the `…` marker, applied to each      |
+| Inline recipe progress name                                | 80      | Emitted Unicode scalar values after `terminal_safe`, including the `…` marker               |
+| Command-list target name                                   | 64      | Emitted UTF-8 bytes after string-debug escaping, including quotes and the `…` marker        |
 
 The configured-shell escaper in `src/cli/config/shells/preview.rs` walks one
 scalar at a time and measures the complete `escape_debug` spelling before it

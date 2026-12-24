@@ -52,7 +52,8 @@ use self::jinja_macros::register_manifest_macros_with_budget;
 pub use access_policy::{EnvAccessPolicy, EnvPolicyViolation};
 pub use budget::ManifestBudgetLimits;
 pub use diagnostics::{
-    ManifestError, ManifestName, ManifestSource, map_data_error, map_yaml_error,
+    ManifestConversionError, ManifestError, ManifestName, ManifestSource, map_data_error,
+    map_yaml_error,
 };
 pub use env::{EnvReadError, EnvReader, ManifestEnvironment, process_env_reader};
 pub(crate) use expand::expand_foreach_with_budget;
