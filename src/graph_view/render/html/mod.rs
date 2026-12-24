@@ -44,8 +44,9 @@ use svg::{SvgHeader, write_svg};
 /// `graph` command applies to its projection. A larger view is refused before
 /// anything is written, as a [`GraphRenderError::Io`] whose source has the
 /// kind [`io::ErrorKind::InvalidInput`] and names the exceeded ceiling. Path
-/// and description bytes are not limited; supply a bounded sink to limit the
-/// size of the page.
+/// and description bytes are not limited. A bounded sink limits the size of the
+/// page, but not the temporary escaped copy made of each value before it is
+/// written, so bound the text of untrusted views before rendering them.
 #[derive(Debug, Clone)]
 pub struct HtmlRenderer {
     /// BCP-47 language tag stamped on the page's `<html lang>` attribute.

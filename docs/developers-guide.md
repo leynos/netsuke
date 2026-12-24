@@ -1207,7 +1207,10 @@ the hexagonal port/adapter pattern:
   `GraphRenderError::Io` with the kind `InvalidInput`. Those ceilings bound the
   layout's `i32` coordinates, which `layout.rs` asserts at compile time. The
   byte ceiling is not applied: the layout borrows the view's paths, and the
-  caller's sink governs the size of the page.
+  caller's sink governs the size of the page. The sink does not govern
+  temporary allocations. `escape_html` in `escape.rs` builds an escaped copy of
+  a value before writing it, so one very long path or description still
+  allocates in proportion to its length.
 - `EscapeTextWriter` in
   [`src/graph_view/render/html/escape.rs`](../src/graph_view/render/html/escape.rs)
   is the HTML-escaping writer adapter used by `write_noscript` in
