@@ -17,7 +17,7 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 | Priority | Area                              | What to do                                                 |
 | -------- | --------------------------------- | ---------------------------------------------------------- |
 | Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
-| Optional | Numeric fetch host rules          | Review rules that write an IPv4 address in a short form.   |
+| Optional | Numeric fetch host rules          | Review IPv4 rules not written in plain `a.b.c.d` form.     |
 | Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
 | Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.      |
 | Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.       |
@@ -56,18 +56,20 @@ configuration keys, for `http`, `https`, and the other schemes the URL standard
 calls special.
 
 URL parsing already rewrote `http://127.1/` to `http://127.0.0.1/`, but a rule
-kept the text it was written with. In v0.1.x a rule for `127.1` or `2130706433`
-therefore matched nothing on those schemes. Two outcomes change:
+kept the text it was written with. In v0.1.x a rule in any other spelling
+therefore matched nothing on those schemes. That includes short forms such as
+`127.1`, single numbers such as `2130706433`, hexadecimal parts such as
+`0x7f.0.0.1`, and parts with a leading zero, which are read as octal:
+`0177.0.0.1` and `127.00.0.1` both name `127.0.0.1`. Two outcomes change for
+these rules:
 
-- A block rule in a short form now refuses the address, including after a
-  redirect.
-- An allow rule in a short form now permits the address under
-  `--fetch-default-deny`.
+- A block rule now refuses the address, including after a redirect.
+- An allow rule now permits the address under `--fetch-default-deny`.
 
-Remove a rule whose new effect is not wanted. Rules already written as four
-decimal parts, such as `127.0.0.1`, behave as before. The
-[users' guide](users-guide.md#configure-network-access) describes host matching
-in full, including wildcard suffixes and IPv6.
+Remove a rule whose new effect is not wanted. Only rules in canonical form
+behave as before: four decimal parts without leading zeros, such as
+`127.0.0.1`. The [users' guide](users-guide.md#configure-network-access)
+describes host matching in full, including wildcard suffixes and IPv6.
 
 ## 3. Note changes carried over from v0.1.0
 
@@ -154,7 +156,8 @@ retained for Rust callers and is not rendered.
 ## Migration checklist
 
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
-- [ ] Review fetch host rules that write an IPv4 address in a short form.
+- [ ] Review fetch host rules that write an IPv4 address in any form other than
+      four decimal parts without leading zeros.
 - [ ] When upgrading from a v0.1.0 beta, work through the
       [v0.1.0 migration checklist](v0-1-0-migration-guide.md#migration-checklist)
       first.
