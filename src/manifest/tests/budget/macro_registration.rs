@@ -57,6 +57,8 @@ fn manifest_with_macro(signature: &str, body: &str) -> Result<String> {
     "hi"
 )]
 #[case::signature_opens_the_body_early("greet() %}early", "hi")]
+#[case::signature_closes_a_print_tag("greet()}}a", "")]
+#[case::signature_hides_the_tag_end("greet()%}}a", "")]
 fn macro_fields_cannot_leave_the_declaration(
     #[case] signature: &str,
     #[case] body: &str,
@@ -84,6 +86,7 @@ fn macro_fields_cannot_leave_the_declaration(
 #[case::nested_macro("greet()", "{% macro inner() %}hi{% endmacro %}{{ inner() }}")]
 #[case::trimmed_edges("greet()", "{%- if true -%} hi {%- endif -%}")]
 #[case::delimiters_in_a_default("greet(a, b='%}', c=[1, 2], )", "{{ b }}")]
+#[case::braces_in_a_default("greet(a='}}', b={'k': {}})", "{{ a }}")]
 fn self_contained_macro_fields_are_accepted(
     #[case] signature: &str,
     #[case] body: &str,

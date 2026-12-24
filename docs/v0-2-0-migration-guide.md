@@ -2,9 +2,10 @@
 
 ## Who should read this
 
-Read this guide when upgrading from v0.1.x to v0.2.0. One change is observable:
-`netsuke check` becomes standard. A manifest that works under v0.1.0 needs no
-edit.
+Read this guide when upgrading from v0.1.x to v0.2.0. Two changes are
+observable: `netsuke check` becomes standard, and macro fields must stay inside
+their declaration. A manifest that works under v0.1.0 needs no edit unless a
+macro's `signature` or `body` closes that declaration.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
 changes below that arrived after beta4 and shipped in v0.1.0. They are repeated
@@ -13,12 +14,13 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 
 ## Impact at a glance
 
-| Priority | Area                              | What to do                                                 |
-| -------- | --------------------------------- | ---------------------------------------------------------- |
-| Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
-| Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
-| Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.      |
-| Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.       |
+| Priority | Area                                | What to do                                                  |
+| -------- | ----------------------------------- | ----------------------------------------------------------- |
+| Optional | `netsuke check`                     | Start using the linter now that every build includes it.    |
+| Required | Macro `body` and `signature` fields | Give each macro its own entry instead of closing one early. |
+| Required | Pre-v0.1.0 POSIX and Bash recipes   | Rewrite a marker that directly follows a single backslash.  |
+| Required | Pre-v0.1.0 Rust matches             | Bind `reason` instead of the removed `snippet` field.       |
+| Optional | Pre-v0.1.0 scripts parsing stderr   | Tolerate the additional cause lines in human output.        |
 
 _Table 1: Obligations when moving to v0.2.0. Rows marked "Pre-v0.1.0" apply
 only when upgrading from a v0.1.0 beta._
@@ -46,7 +48,27 @@ there is no blanket disable. The complete rule list, policy options, and JSON
 output contract are in the
 [users' guide](users-guide.md#lint-a-manifest-with-netsuke-check).
 
-## 2. Note changes carried over from v0.1.0
+## 2. Keep macro fields inside their declaration
+
+v0.1.x joins each macro's `signature` and `body` into one template, so a field
+could close the declaration with `{% endmacro %}`, add top-level statements,
+and open a second macro to absorb the closing tag. Version 0.2.0 requires each
+`body` to be a complete template and each `signature` to be one complete call
+expression.
+
+- **Symptom:** a manifest whose `body` or `signature` closes its own macro, to
+  add top-level statements or to declare a second macro, no longer loads.
+  Loading fails with a template syntax error.
+- **Remedy:** give each macro its own entry under `macros`, and move any other
+  statement into the macro or manifest field that uses its result. Delimiters
+  inside a string, comment, or `{% raw %}` section need no change.
+
+Version 0.2.0 also charges macro registration to the manifest fuel budget,
+including for macros that are never called. The rules are in
+[Keep each field inside its declaration](users-guide.md#keep-each-field-inside-its-declaration)
+and [Resource budgets](users-guide.md#resource-budgets).
+
+## 3. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -124,11 +146,15 @@ retained for Rust callers and is not rendered.
 
 ## What does not need to change
 
-- A manifest that generates under v0.1.0 generates unchanged under v0.2.0.
+- A manifest that generates under v0.1.0 generates unchanged under v0.2.0,
+  unless a macro field closes its declaration or the added registration fuel
+  exceeds a configured budget.
 - Builds do not run the linter; `netsuke check` runs only when invoked.
 
 ## Migration checklist
 
+- [ ] Give every macro that a `body` or `signature` declares early its own
+      entry under `macros`.
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
 - [ ] When upgrading from a v0.1.0 beta, work through the
       [v0.1.0 migration checklist](v0-1-0-migration-guide.md#migration-checklist)

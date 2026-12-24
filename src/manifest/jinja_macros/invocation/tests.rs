@@ -176,12 +176,13 @@ fn compiled_expression_maps_macro_initialization_fuel_exhaustion(en_localizer: E
 /// Initialization output is rejected by the byte allowances even when the
 /// fuel needed to produce it is negligible.
 #[rstest]
-#[case::per_value(16, 1_024)]
-#[case::aggregate(1_024, 16)]
+#[case::per_value(16, 1_024, "during macro")]
+#[case::aggregate(1_024, 16, "during byte_aggregate")]
 fn initialization_output_is_bounded_by_the_manifest_budget(
     en_localizer: EnLocalizer,
     #[case] rendered_value_bytes: usize,
     #[case] rendered_manifest_bytes: usize,
+    #[case] stage: &str,
 ) {
     let _en = en_localizer;
     let mut env = Environment::new();
@@ -207,6 +208,7 @@ fn initialization_output_is_bounded_by_the_manifest_budget(
         detail.contains("resource budget exhausted") && !detail.contains("xxxxxxxx"),
         "expected a redacted budget refusal: {detail}"
     );
+    assert!(detail.contains(stage), "expected {stage}: {detail}");
 }
 
 proptest::proptest! {

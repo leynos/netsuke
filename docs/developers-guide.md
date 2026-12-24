@@ -17073,7 +17073,7 @@ Recheck the traversal contract when the `MiniJinja` pin moves.
 
 The translation branches must preserve typed exhaustion. A native callback
 reports its exhausted counter as `OutOfFuel`, so `evaluate_with_state`,
-`render_template_at`, and the macro fallback in `invocation.rs` check
+`render_template_at`, and the macro fallback in `invocation/mod.rs` check
 `adapter::preserves_budget_exhaustion` before mapping a bare engine failure to
 `fuel_exhaustion`. Without that check the error would be re-labelled as a fuel
 exhaustion and lose the stage and counter that telemetry reports.
@@ -17155,22 +17155,23 @@ tests and supplies a fresh default budget.
 `register_manifest_macros` parses the manifest `macros` section and delegates
 each definition to `register_macro`. `compile_macro_template` first charges the
 generated source. For a manifest or stand-in definition it then calls
-`check_confinement` (`src/manifest/jinja_macros/confinement.rs`), which compiles
-`signature` and `body` separately so neither can leave the generated
-declaration. It is only for text placed inside that declaration; generated
-wrappers, which hold other top-level statements, must not pass a definition.
-`validate_macro` then initializes the template under reserved fuel, with output
-going through a `macro`-stage `CappedWriter`. Test-only target capture uses the
-same function, so every initialization outside an invocation is metered.
-Registration validates the compiled template and installs both the import
-declaration used by `render_template_with_budget` and the fallback function
-built by `make_macro_fn` for compiled expressions. `make_macro_fn` captures a
-macro reference and resolves it against the active MiniJinja state on each
-invocation, so it must not be treated as a reusable global template cache.
-Errors remain at the manifest boundary and retain their localized failure
-category; the call-block hint below replaces the primary message only for the
-state-mismatch failure and keeps the engine error as its source. These are the
-two boundaries
+`check_confinement` (`src/manifest/jinja_macros/confinement/mod.rs`), which
+compiles `signature` (inside a list in a `set` tag) and `body` separately so
+neither can leave the generated declaration. It is only for text placed inside
+that declaration; generated wrappers, which hold other top-level statements,
+must not pass a definition. `validate_macro` then initializes the template
+under reserved fuel, with output going through a `CappedWriter` whose per-value
+refusals report the `macro` stage (aggregate refusals report `byte_aggregate`).
+Test-only target capture uses the same function, so every initialization
+outside an invocation is metered. Registration validates the compiled template
+and installs both the import declaration used by `render_template_with_budget`
+and the fallback function built by `make_macro_fn` for compiled expressions.
+`make_macro_fn` captures a macro reference and resolves it against the active
+MiniJinja state on each invocation, so it must not be treated as a reusable
+global template cache. Errors remain at the manifest boundary and retain their
+localized failure category; the call-block hint below replaces the primary
+message only for the state-mismatch failure and keeps the engine error as its
+source. These are the two boundaries
 [Manifest telemetry: template render and macro invocation](#manifest-telemetry-template-render-and-macro-invocation)
 instruments.
 

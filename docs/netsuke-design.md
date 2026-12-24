@@ -231,8 +231,10 @@ level keys.
 
 - `macros`: An optional list of Jinja macro definitions. Each item provides a
   `signature` string using standard Jinja syntax and a `body` declared with the
-  YAML `|` block style. Netsuke registers these macros in the template
-  environment before rendering other sections.
+  YAML `|` block style. The `signature` must be one complete call expression
+  and the `body` a complete template, so neither can leave the generated
+  declaration. Netsuke registers these macros in the template environment
+  before rendering other sections.
 
 - `rules`: A list of rule definitions. Each rule is a reusable template for a
   command, analogous to a Ninja `rule` block.[^2]
@@ -625,8 +627,10 @@ The cleaner model is:
 
 - `macros`: An optional list of Jinja macro definitions. Each item provides a
   `signature` string using standard Jinja syntax and a `body` declared with the
-  YAML `|` block style. Netsuke registers these macros in the template
-  environment before rendering other sections.
+  YAML `|` block style. The `signature` must be one complete call expression
+  and the `body` a complete template, so neither can leave the generated
+  declaration. Netsuke registers these macros in the template environment
+  before rendering other sections.
 
 - `phony`: When set to `true`, the target names a logical operation rather than
   a file. The default value is `false`. For an executable target, the backend
@@ -660,35 +664,38 @@ The cleaner model is:
 #### Manifest resource budget
 
 Every parse creates one manifest budget shared by `foreach`, `when`, macro
-calls, field rendering, manifest-query rendering, and the `compact` collection
-filter. MiniJinja fuel counts instructions; Netsuke counts template-plus-import
-source bytes, rendered bytes, `foreach` values, expanded target/action entries,
-the modelled bytes that expanded entries retain, and members examined by
-`compact`. The defaults are 1,000,000 instructions per evaluation, 100,000,000
-instructions per manifest, 1 MiB per value, 16 MiB rendered bytes, 4 MiB source
-bytes, 10,000 iterator values, 50,000 expanded entries, 268,435,456 bytes (256
-MiB) of retained expansion bytes, 100,000 collection members per call, and
-1,000,000 collection members per manifest. The retained-byte charge is a
-structural estimate taken before each `foreach` clone; it models each value
-node, string payload, and map entry rather than measuring the heap. The two
-collection ceilings are fixed contract values rather than operator settings;
-`compact` charges each yielded member before the blank check and the append, so
-a call examines at most one member past its per-call ceiling and retains at
-most that ceiling, while an exhausted manifest allowance can refuse a call on
-an earlier member. The allowance bounds yielded members, not iterator-internal
-engine work, which ADR-0050 Addendum H records. Each evaluation reserves at
-most the per-evaluation fuel limit; successful expressions, macro calls, and
-renders refund unused fuel to the aggregate manifest allowance, while exhausted
-evaluations do not. Trusted operator configuration may lower these limits;
-project configuration, including every file in the project's `extends` chain,
-must not widen them, and `manifest_expanded_bytes` follows the same
-narrowing-only rule. A malformed, non-positive, or otherwise unrepresentable
-budget value is a configuration error rather than an omitted setting. The
-source and item charge is taken before an expansion clone is constructed, so an
-entry that cannot fit the remaining allowance is refused first; only
-serialization growth observed while writing `vars.item` is charged after that
-allocation. The loader otherwise emits a localized redacted exhaustion
-diagnostic before constructing proportional output or cloned expansion data.
+registration, macro calls, field rendering, manifest-query rendering, and the
+`compact` collection filter. MiniJinja fuel counts instructions; Netsuke counts
+template-plus-import source bytes, rendered bytes, `foreach` values, expanded
+target/action entries, the modelled bytes that expanded entries retain, and
+members examined by `compact`. The defaults are 1,000,000 instructions per
+evaluation, 100,000,000 instructions per manifest, 1 MiB per value, 16 MiB
+rendered bytes, 4 MiB source bytes, 10,000 iterator values, 50,000 expanded
+entries, 268,435,456 bytes (256 MiB) of retained expansion bytes, 100,000
+collection members per call, and 1,000,000 collection members per manifest. The
+retained-byte charge is a structural estimate taken before each `foreach`
+clone; it models each value node, string payload, and map entry rather than
+measuring the heap. The two collection ceilings are fixed contract values
+rather than operator settings; `compact` charges each yielded member before the
+blank check and the append, so a call examines at most one member past its
+per-call ceiling and retains at most that ceiling, while an exhausted manifest
+allowance can refuse a call on an earlier member. The allowance bounds yielded
+members, not iterator-internal engine work, which ADR-0050 Addendum H records.
+Each evaluation reserves at most the per-evaluation fuel limit; successful
+expressions, macro registrations, macro calls, and renders refund unused fuel
+to the aggregate manifest allowance, while exhausted evaluations do not.
+Registration reserves `macro`-stage fuel and initializes every declared macro,
+used or not, with any initialization output charged to the rendered-byte
+ceilings. Trusted operator configuration may lower these limits; project
+configuration, including every file in the project's `extends` chain, must not
+widen them, and `manifest_expanded_bytes` follows the same narrowing-only rule.
+A malformed, non-positive, or otherwise unrepresentable budget value is a
+configuration error rather than an omitted setting. The source and item charge
+is taken before an expansion clone is constructed, so an entry that cannot fit
+the remaining allowance is refused first; only serialization growth observed
+while writing `vars.item` is charged after that allocation. The loader
+otherwise emits a localized redacted exhaustion diagnostic before constructing
+proportional output or cloned expansion data.
 
 Large sets of similar outputs or setup actions can clutter a manifest when
 written individually. Netsuke supports a `foreach` entry within top-level
@@ -1542,6 +1549,11 @@ These are provided in a top-level `macros` list where each entry defines a
 `signature` and a `body` string. The body must use YAML's `|` block syntax so
 multi-line macro definitions remain readable. All macros are registered with
 the template environment before any other section is rendered.
+
+Each field must be self-contained. The loader compiles `signature` inside a
+list expression and `body` as a standalone template before joining them into a
+declaration, so neither can close it and add top-level statements
+([ADR-0050](adrs/adr-0050-bound-manifest-template-evaluation.md), Addendum K).
 
 YAML
 
@@ -4951,21 +4963,21 @@ silent success that loaded system policy.
 
 #### Manifest resource budget precedence
 
-One `ManifestBudget` spans expansion, `when`, macro invocation, normal field
-rendering, manifest-query rendering, and the `compact` collection filter.
-`MiniJinja` fuel counts instructions; Netsuke charges template-plus-import
-source bytes, rendered bytes, `foreach` values, expanded target/action entries,
-the modelled bytes that expanded entries retain, and members examined by
-`compact`. Defaults are 1,000,000 instructions per evaluation, 100,000,000 per
-manifest, 1 MiB per value, 16 MiB rendered bytes, 4 MiB source bytes, 10,000
-iterator values, 50,000 expanded entries, 268,435,456 bytes (256 MiB) of
-retained expansion bytes, 100,000 collection members per call, and 1,000,000
-collection members per manifest. The retained-byte ceiling is charged as a
-structural estimate taken before each `foreach` clone, and the collection
-ceilings are fixed rather than configurable. Each evaluation reserves at most
-the per-evaluation fuel limit; successful expressions, macro calls, and renders
-refund unused fuel to the aggregate manifest allowance, while exhausted
-evaluations do not.
+One `ManifestBudget` spans expansion, `when`, macro registration and
+invocation, normal field rendering, manifest-query rendering, and the `compact`
+collection filter. `MiniJinja` fuel counts instructions; Netsuke charges
+template-plus-import source bytes, rendered bytes, `foreach` values, expanded
+target/action entries, the modelled bytes that expanded entries retain, and
+members examined by `compact`. Defaults are 1,000,000 instructions per
+evaluation, 100,000,000 per manifest, 1 MiB per value, 16 MiB rendered bytes, 4
+MiB source bytes, 10,000 iterator values, 50,000 expanded entries, 268,435,456
+bytes (256 MiB) of retained expansion bytes, 100,000 collection members per
+call, and 1,000,000 collection members per manifest. The retained-byte ceiling
+is charged as a structural estimate taken before each `foreach` clone, and the
+collection ceilings are fixed rather than configurable. Each evaluation
+reserves at most the per-evaluation fuel limit; successful expressions, macro
+registrations, macro calls, and renders refund unused fuel to the aggregate
+manifest allowance, while exhausted evaluations do not.
 
 The rendered-byte ceiling also governs delayed path-placeholder expansion,
 which runs after manifest evaluation. `src/ir/cmd_interpolate/budget.rs` owns

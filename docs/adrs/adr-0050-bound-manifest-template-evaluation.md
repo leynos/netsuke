@@ -496,18 +496,22 @@ registration ran a generated template without fuel, and that the supplied
 
 Registration now reserves `macro`-stage fuel from the shared `ManifestBudget`,
 and streams initialization output through `CappedWriter`, so the per-value and
-aggregate rendered-byte ceilings apply to it. Exhaustion reports the `macro`
-stage.
+aggregate rendered-byte ceilings apply to it. Fuel and per-value exhaustion
+report the `macro` stage; the aggregate rendered-byte ceiling reports
+`byte_aggregate`, as it does for every other evaluation.
 
 Before the generated template is compiled, `body` must compile as a standalone
-template and `signature` as a standalone expression. A `body` whose blocks,
-comments, and raw sections are balanced cannot close the enclosing `macro`
-block, and an expression cannot contain the `%}` that would end the opening tag
-early. Both checks use MiniJinja's public compile API and execute nothing.
-Counting exported names was rejected because an escape can redeclare the same
-name. A delimiter search was rejected because it refuses valid strings,
-comments, and raw blocks. Parsing the syntax tree was rejected because it needs
-`unstable_machinery`.
+template and `signature` must compile inside a list in a `set` tag. A `body`
+whose blocks, comments, and raw sections are balanced cannot close the enclosing
+`macro` block. Inside the list, a `%}` cannot end the tag, so a `signature`
+cannot carry the one that would end the opening tag early; the compile of the
+whole declaration then requires that tag to end right after the parameter list.
+Both checks use MiniJinja's public compile API and execute nothing.
+`compile_expression` was rejected for `signature`: MiniJinja 2.24.0 panics
+there on a `}}` outside brackets. Counting exported names was rejected because
+an escape can redeclare the same name. A delimiter search was rejected because
+it refuses valid strings, comments, and raw blocks. Parsing the syntax tree was
+rejected because it needs `unstable_machinery`.
 
 The writer rejects a completed value; it does not stop MiniJinja allocating
 that value first. The gap that Addenda A–D record therefore remains.
