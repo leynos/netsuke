@@ -137,31 +137,12 @@ fn parse_admitted_document(
     records_admission: bool,
     source_bytes: usize,
 ) -> Result<ManifestValue> {
-    // The caller charges the string before parsing. The reader cap by itself
-    // cannot bound a string that has already been loaded.
-    let options = serde_saphyr::options! {
-        budget: serde_saphyr::budget! {
-            max_reader_input_bytes: Some(source_bytes),
-            max_depth: 64,
-            max_events: 1_000_000,
-            max_nodes: 250_000,
-            max_aliases: 50_000,
-            max_anchors: 50_000,
-            enforce_alias_anchor_ratio: true,
-            alias_anchor_min_aliases: 100,
-            alias_anchor_ratio_multiplier: 10,
-            max_recorded_anchor_events: 1_000_000,
-            max_recorded_anchor_bytes: 64 * 1024 * 1024,
-            max_total_scalar_bytes: 64 * 1024 * 1024,
-        },
-    };
     let document: ManifestValue =
-        serde_saphyr::from_str_with_options(yaml, options).map_err(|error| {
-            ManifestError::Parse {
+        serde_saphyr::from_str_with_options(yaml, yaml_policy::parser_options(source_bytes))
+            .map_err(|error| ManifestError::Parse {
                 source: map_yaml_error(&error, &ManifestSource::from(yaml), name),
                 message: localization::message(keys::MANIFEST_PARSE),
-            }
-        })?;
+            })?;
     // The decision is recorded before it is turned into a diagnostic, so the
     // counter sees every rejection exactly once and the mapping below stays a
     // pure translation step. Discovery queries and test runs pass
@@ -378,3 +359,4 @@ pub(crate) mod lazy_sequence;
 #[cfg(test)]
 mod tests;
 mod workspace;
+mod yaml_policy;

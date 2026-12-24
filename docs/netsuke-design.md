@@ -1130,13 +1130,24 @@ data structures that are easy to traverse and mutate. Once templating and
 typed manifest AST exactly as before.
 
 The shared admission function `parse_admitted_document` supplies an explicit
-`serde_saphyr` budget for both command loading and discovery. It preserves the
-1.2.0 parser defaults for depth, nodes, events, anchors and aliases documented
-in the users' guide. Recorded anchors have a separate ceiling of 1,000,000
-events and 64 MiB. The reader byte cap follows the configured source allowance.
-For string input the manifest budget charges the actual UTF-8 length before
-parsing. Neither check bounds an earlier filesystem read. The existing YAML
-diagnostic adapter retains locations and suppresses duplicate source snippets.
+`serde_saphyr` policy, defined in `src/manifest/yaml_policy.rs`, for both
+command loading and discovery. It pins the 1.2.0 parser defaults for depth,
+nodes, events, anchors, aliases and alias replay documented in the users'
+guide, so a dependency upgrade cannot change them silently. Retained anchors
+have two separate counters: 1,000,000 event copies, and 64 MiB of owned string
+payload copies. Borrowed input text is excluded from the second. The event and
+node budgets are reached before the alias-replay total, and recorded anchor
+buffers hold expanded events, so replay does not nest.
+
+The reader byte cap follows the configured source allowance. For string input
+the manifest budget charges the actual UTF-8 length before parsing. Neither
+check bounds an earlier filesystem read.
+
+The YAML diagnostic adapter suppresses the parser's own source snippet. A
+renderer can still request the lines around a span, and lines have no length
+limit, so for a parser-limit failure the adapter answers with a short window of
+the failing line alone. The line, column and byte offset are unchanged. Other
+YAML diagnostics are not bounded by this rule.
 
 Adopting `serde_saphyr` delivers the features Netsuke depends on:
 

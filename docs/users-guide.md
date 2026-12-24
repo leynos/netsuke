@@ -2359,8 +2359,20 @@ The source allowance also pays for the YAML document before parsing. Builds and
 target discovery share a YAML depth limit of 64, a ceiling of 250,000 nodes and
 a ceiling of 1,000,000 events. A document may use up to 50,000 anchors and
 50,000 aliases. From 100 aliases onwards, the parser also rejects more than ten
-aliases per anchor on average. The parser limits scalar text and recorded
-anchor data to 64 MiB each.
+aliases per anchor on average. Alias expansion is capped at 1,000,000 replayed
+events and a replay depth of 64, with no limit on how often one anchor is
+reused. The parser limits scalar text to 64 MiB.
+
+The parser keeps a copy of each anchored node so that aliases can replay it,
+and bounds those copies twice. It retains at most 1,000,000 event copies,
+counting an event once for every open anchored collection that holds it. It
+also retains at most 64 MiB of string copies that it had to allocate, such as a
+quoted scalar containing escapes. Text borrowed directly from the manifest does
+not count towards those 64 MiB, although its events still count towards the
+copy limit.
+
+An error for one of these parser limits reports the line and column, and shows
+at most a short excerpt of that line.
 
 The expansion-byte allowance bounds the entry data that `foreach` retains.
 Every admitted item is charged a conservative structural estimate of its cloned
