@@ -6985,8 +6985,26 @@ Loading a standalone copy as well can register a lint twice.
 Run `make lint-whitaker` after changing a cooked Rust string. When the lint
 reports a backslash continuation, preserve its whitespace explicitly at the
 join, for example `concat!("first ", "second")`. Check format arguments and the
-rendered output before accepting a suggestion. Macro expansion can hide source
-literals from the lint, so the style rule also applies during review.
+rendered output before accepting a suggestion.
+
+The coverage is partial, so a passing run does not show that a crate has no
+continuations. The lint has no name resolution, and it switches itself off for
+a whole crate that contains any of the following:
+
+- a glob import, including the `use super::*` that `#[rstest]` cases generate;
+- a macro or import that binds `concat` or a formatting-macro name; or
+- `#[macro_use] extern crate`.
+
+The `netsuke` library, `test_support`, and most integration-test crates contain
+a glob import, so the lint checks none of their strings. Whitaker
+[ADR 0019](https://github.com/leynos/whitaker/blob/main/docs/adrs/adr-0019-early-lint-pass-position-proof.md)
+records why the lint treats a glob as disqualifying. Check for continuations
+during review wherever the lint is off.
+[Whitaker #772](https://github.com/leynos/whitaker/issues/772) tracks checking
+crates that contain a glob import, and
+[#1118](https://github.com/leynos/netsuke/issues/1118) stays open until those
+crates are covered here. Because the suite is a rolling release, rewrite the
+remaining continuations before that change ships.
 
 ## Complexity signals: `bumpy_road_function` and generated expressions
 
