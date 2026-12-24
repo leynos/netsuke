@@ -6967,7 +6967,7 @@ An experimental lint loads only when the repository asks for it, so both
 
 ```toml
 [whitaker]
-experimental = ["macro_aware_cognitive_complexity"]
+experimental = ["macro_aware_cognitive_complexity", "string_continuation_style"]
 
 [macro_aware_cognitive_complexity]
 max_complexity = 9
@@ -6976,6 +6976,42 @@ max_complexity = 9
 The prebuilt suite from Whitaker v0.3.0 onward ships the lint; an older suite
 silently ignores the section, leaving complexity ungated. Fix a finding by
 extracting named helpers, never by raising the threshold.
+
+## String continuations
+
+The same four passes select `string_continuation_style` in the prebuilt
+Whitaker suite. The opt-in adds a lint pass to existing compiler invocations.
+The suite is prebuilt, so the opt-in needs no source build of the lints, no
+standalone lint library, and no extra Windows installer step. Dylint can still
+build its own driver from source on first use, as it does for the suite's other
+lints. The runtime that this lint alone adds has not been measured. Use a suite
+with
+[per-lint opt-in support](https://github.com/leynos/whitaker/blob/main/docs/adrs/adr-0014-per-lint-experimental-opt-in.md).
+Loading a standalone copy as well can register a lint twice.
+
+Run `make lint-whitaker` after changing a cooked Rust string. When the lint
+reports a backslash continuation, preserve its whitespace explicitly at the
+join, for example `concat!("first ", "second")`. Check format arguments and the
+rendered output before accepting a suggestion.
+
+The coverage is partial, so a passing run does not show that a crate has no
+continuations. The lint has no name resolution, and it switches itself off for
+a whole crate that contains any of the following:
+
+- a glob import, including the `use super::*` that `#[rstest]` cases generate;
+- a macro or import that binds `concat` or a formatting-macro name; or
+- `#[macro_use] extern crate`.
+
+The `netsuke` library, `test_support`, and most integration-test crates contain
+a glob import, so the lint checks none of their strings. Whitaker
+[ADR 0019](https://github.com/leynos/whitaker/blob/main/docs/adrs/adr-0019-early-lint-pass-position-proof.md)
+records why the lint treats a glob as disqualifying. Check for continuations
+during review wherever the lint is off.
+[Whitaker #772](https://github.com/leynos/whitaker/issues/772) tracks checking
+crates that contain a glob import, and
+[#1118](https://github.com/leynos/netsuke/issues/1118) stays open until those
+crates are covered here. Because the suite is a rolling release, rewrite the
+remaining continuations before that change ships.
 
 ## Complexity signals: `bumpy_road_function` and generated expressions
 
