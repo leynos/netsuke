@@ -1828,10 +1828,15 @@ the refused document is never known. The ceilings are fixed, with no
 configuration key; a manifest that multiplies its way past one must split the
 graph or reduce the independent lists.
 
-The public Rust interface is unchanged: `GraphView::from_build_graph` remains
-infallible and the `NodeView` metadata fields remain `Option<String>`. The
-bounded path is a crate-internal borrowed projection used only by the `graph`
-command, and the renderer trait and `GraphArgs` are unchanged as well.
+Existing public Rust calls need no change: `GraphView::from_build_graph`
+remains infallible and unchecked, the `NodeView` metadata fields remain
+`Option<String>`, and the renderer trait and `GraphArgs` are unchanged. Library
+callers projecting an uncontrolled graph should call
+`GraphView::try_from_build_graph`, which applies the same ceilings, counting a
+copy of the action identifier and description for every output, and returns
+`GraphViewError` instead. The `graph` command uses neither constructor: it has
+its own crate-internal borrowed projection, which charges that metadata once
+per build edge.
 
 ## New diagnostic metrics
 

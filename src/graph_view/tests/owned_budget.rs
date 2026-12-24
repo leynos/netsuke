@@ -1,0 +1,210 @@
+//! Accounting and boundary tests for the owned projection's byte model.
+//!
+//! [`GraphView`](crate::graph_view::GraphView) owns one copy of the action
+//! identifier and description per output node, so its checked constructor
+//! charges more than the borrowed command projection does. These tests pin
+//! every such copy.
+
+use std::fmt::Write as _;
+
+use anyhow::{Context, Result, ensure};
+use rstest::rstest;
+
+use crate::graph_view::budget::{
+    DEFAULT_MAX_PROJECTED_BYTES, GraphViewError, ProjectionLimits, ProjectionSize,
+};
+use crate::graph_view::{CommandGraphView, GraphView};
+use crate::ir::BuildGraph;
+
+use super::support::{EdgeFixture, add_edge, make_action, p};
+
+/// Build two edges that share one action identifier.
+///
+/// The first has an explicit and an implicit output and every dependency
+/// class; the second has two explicit outputs. Every name has a distinct role,
+/// and one output is also a default target.
+fn shared_action_graph() -> BuildGraph {
+    let mut graph = BuildGraph::default();
+    graph
+        .actions
+        .insert("shared-id".into(), make_action(Some("seven!!")));
+    add_edge(
+        &mut graph,
+        EdgeFixture {
+            action_id: "shared-id",
+            inputs: &["src/x"],
+            implicit_deps: &["hdr/yy"],
+            order_only_deps: &["dir"],
+            explicit_outputs: &["out/a"],
+            implicit_outputs: &["out/bb.d"],
+            ..EdgeFixture::default()
+        },
+    );
+    add_edge(
+        &mut graph,
+        EdgeFixture {
+            action_id: "shared-id",
+            explicit_outputs: &["gen/ccc", "gen/dddd"],
+            ..EdgeFixture::default()
+        },
+    );
+    graph.default_targets.push(p("out/a"));
+    graph
+}
+
+/// Metadata bytes of one copy: the 9-byte identifier and 7-byte description.
+const METADATA: usize = 9 + 7;
+
+/// Modelled bytes of [`shared_action_graph`] when metadata is borrowed.
+const BORROWED_BYTES: usize = 6 * 64 // first edge: candidate pairs
+    + (5 + 64 + 5 * 2) + (6 + 64 + 6 * 2) + (3 + 64 + 3 * 2) // dependencies
+    + METADATA // first edge: one borrowed copy
+    + (5 + 64 + 5 + 5 * 3) + (8 + 64 + 8 + 8 * 3) // first edge: outputs
+    + METADATA // second edge: one borrowed copy
+    + (7 + 64 + 7) + (8 + 64 + 8) // second edge: outputs
+    + (5 + 64); // default target
+
+/// Modelled bytes when each edge's second output owns another metadata copy.
+const OWNED_BYTES: usize = BORROWED_BYTES + METADATA + METADATA;
+
+#[test]
+fn owned_measurement_charges_every_metadata_copy_exactly() -> Result<()> {
+    let graph = shared_action_graph();
+    let borrowed = ProjectionSize::measure(&graph);
+    let owned = ProjectionSize::measure_owned(&graph);
+    ensure!(
+        borrowed.bytes() == BORROWED_BYTES,
+        "borrowed model: {} != {BORROWED_BYTES}",
+        borrowed.bytes()
+    );
+    ensure!(
+        owned.bytes() == OWNED_BYTES,
+        "owned model: {} != {OWNED_BYTES}",
+        owned.bytes()
+    );
+    ensure!(
+        (owned.edges(), owned.references()) == (6, 8),
+        "owning metadata must not change the counts: {owned:?}"
+    );
+
+    let copied: usize = GraphView::from_build_graph(&graph)
+        .nodes
+        .iter()
+        .flat_map(|node| [&node.action_id, &node.description])
+        .filter_map(|text| text.as_deref().map(str::len))
+        .sum();
+    ensure!(
+        copied == 4 * METADATA,
+        "the view must own one copy per output: {copied}"
+    );
+    Ok(())
+}
+
+#[rstest]
+#[case::at_the_ceiling(OWNED_BYTES, true)]
+#[case::one_byte_short(OWNED_BYTES - 1, false)]
+fn owned_measurement_is_admitted_inclusively(
+    #[case] bytes: usize,
+    #[case] admitted: bool,
+) -> Result<()> {
+    let limits = ProjectionLimits {
+        edges: usize::MAX,
+        references: usize::MAX,
+        bytes,
+    };
+    let outcome = ProjectionSize::measure_owned(&shared_action_graph()).check(limits);
+    ensure!(
+        outcome.is_ok() == admitted,
+        "a ceiling of {bytes} bytes gave {outcome:?}"
+    );
+    Ok(())
+}
+
+/// Description length at which an explicit and an implicit output of action
+/// `a` fill the byte ceiling exactly: `2 * (65 + 1) + 2 * (1 + length)`.
+const CEILING_DESCRIPTION: usize = (DEFAULT_MAX_PROJECTED_BYTES - 134) >> 1;
+
+/// Build the two-output graph whose metadata alone reaches the ceiling.
+fn ceiling_graph(description_length: usize) -> BuildGraph {
+    let mut graph = BuildGraph::default();
+    let description = "d".repeat(description_length);
+    graph
+        .actions
+        .insert("a".into(), make_action(Some(&description)));
+    add_edge(
+        &mut graph,
+        EdgeFixture {
+            action_id: "a",
+            explicit_outputs: &["o"],
+            implicit_outputs: &["i"],
+            ..EdgeFixture::default()
+        },
+    );
+    graph
+}
+
+#[test]
+fn checked_constructor_admits_metadata_filling_the_ceiling() {
+    let outcome = GraphView::try_from_build_graph(&ceiling_graph(CEILING_DESCRIPTION));
+    assert!(
+        outcome.is_ok(),
+        "the byte ceiling is inclusive: {:?}",
+        outcome.err()
+    );
+}
+
+#[test]
+fn checked_constructor_refuses_one_byte_more_per_copy() {
+    let outcome = GraphView::try_from_build_graph(&ceiling_graph(CEILING_DESCRIPTION + 1));
+    assert!(
+        matches!(
+            outcome,
+            Err(GraphViewError::ProjectionTooLarge { required, .. })
+                if required == DEFAULT_MAX_PROJECTED_BYTES + 2
+        ),
+        "both outputs' copies must be charged: {:?}",
+        outcome.map(|view| view.nodes.len())
+    );
+}
+
+/// Lower a manifest in which one named rule produces `outputs` outputs.
+fn manifest_graph(description: &str, outputs: usize) -> Result<BuildGraph> {
+    let mut yaml = format!(
+        "netsuke_version: \"1.0.0\"\nrules:\n  - name: big\n    description: \"{description}\"\n    command: \"true\"\ntargets:\n  - name:\n"
+    );
+    for index in 0..outputs {
+        writeln!(yaml, "      - \"out/{index:04}\"").context("format an output name")?;
+    }
+    yaml.push_str("    rule: big\n");
+    let manifest = crate::manifest::from_str(&yaml).context("parse manifest")?;
+    BuildGraph::from_manifest(&manifest).context("lower manifest")
+}
+
+#[test]
+fn manifest_metadata_reaches_every_node_of_a_checked_view() -> Result<()> {
+    let graph = manifest_graph("Link every output", 3)?;
+    let view = GraphView::try_from_build_graph(&graph)?;
+    ensure!(view.nodes.len() == 3, "one node per output: {view:?}");
+    ensure!(
+        view.nodes.iter().all(|node| {
+            node.description.as_deref() == Some("Link every output") && node.action_id.is_some()
+        }),
+        "every output must own the rule's metadata: {view:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn manifest_metadata_expansion_is_refused_by_the_checked_view_only() -> Result<()> {
+    let graph = manifest_graph(&"a".repeat(32 * 1024), 1024)?;
+    ensure!(
+        CommandGraphView::try_from_build_graph(&graph).is_ok(),
+        "the command borrows the description, so it admits this manifest"
+    );
+    let outcome = GraphView::try_from_build_graph(&graph);
+    ensure!(
+        matches!(outcome, Err(GraphViewError::ProjectionTooLarge { .. })),
+        "the owned view copies the description per output"
+    );
+    Ok(())
+}
