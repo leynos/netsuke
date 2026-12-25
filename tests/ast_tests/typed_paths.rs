@@ -85,6 +85,33 @@ fn bad_list_element_names_its_index(
     Ok(())
 }
 
+/// Name the mode whose payload is not empty, but the field when the mapping
+/// itself is wrong.
+#[rstest]
+#[case::sequence_payload("{shared: [5]}", ".shared: invalid type: sequence, expected unit")]
+#[case::map_payload("{isolated: {a: 1}}", ".isolated: invalid type: map, expected unit")]
+#[case::scalar_payload("{shared: 5}", ".shared: invalid type: integer `5`, expected unit")]
+#[case::no_mode("{}", ": invalid value: map, expected map with a single key")]
+#[case::two_modes(
+    "{isolated: ~, shared: ~}",
+    ": invalid value: map, expected map with a single key"
+)]
+#[case::unknown_mode(
+    "{other: ~}",
+    ": unknown variant `other`, expected `shared` or `isolated`"
+)]
+fn wrong_isolation_mapping_names_the_mode_or_field(
+    #[values("rules", "targets", "actions")] section: &str,
+    #[case] mapping: &str,
+    #[case] tail: &str,
+) -> Result<()> {
+    let fields = format!("command: [echo], command_isolation: {mapping}");
+    let details = structure_details(&entry(section, &fields))?;
+    let want = format!("{section}[0].command_isolation{tail}");
+    ensure!(details == want, "expected {want:?}, got {details:?}");
+    Ok(())
+}
+
 /// Name the bad element of a `name` list, and keep the `phony` control.
 #[rstest]
 #[case::target_name(

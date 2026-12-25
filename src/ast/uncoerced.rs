@@ -6,13 +6,13 @@
 //! asking the deserializer what it has (`deserialize_any`), and they stay on
 //! the tracked deserializer so a failure keeps its field path.
 
-use std::{collections::BTreeMap, fmt};
+use std::fmt;
 
 use serde::{
     Deserialize,
     de::{
-        Deserializer, Error, IntoDeserializer, MapAccess, Unexpected, Visitor,
-        value::{MapAccessDeserializer, StrDeserializer},
+        Deserializer, Error, IgnoredAny, IntoDeserializer, MapAccess, Unexpected, Visitor,
+        value::StrDeserializer,
     },
 };
 use serde_json::Value;
@@ -53,6 +53,31 @@ impl<'de> Deserialize<'de> for UncoercedString {
 /// An isolation mode written as its name or as a one-entry mapping.
 pub(super) struct UncoercedIsolation(pub(super) CommandIsolation);
 
+/// The value beside a mode name, which must hold nothing.
+///
+/// The check runs while the mapping is being read, so a failure keeps the mode
+/// name in its field path.
+struct EmptyPayload;
+
+impl<'de> Deserialize<'de> for EmptyPayload {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let payload = Value::deserialize(deserializer)?;
+        // `{shared: {}}` has always counted as naming the mode, as `~` does.
+        if !payload.as_object().is_some_and(serde_json::Map::is_empty) {
+            <()>::deserialize(payload).map_err(Error::custom)?;
+        }
+        Ok(Self)
+    }
+}
+
+/// Report a mapping that does not hold exactly one mode.
+fn not_a_single_key<E: Error>() -> E {
+    Error::invalid_value(Unexpected::Map, &"map with a single key")
+}
+
 /// Hand a name or mapping to the derived `CommandIsolation` reader.
 struct IsolationVisitor;
 
@@ -68,22 +93,15 @@ impl<'de> Visitor<'de> for IsolationVisitor {
         CommandIsolation::deserialize(name).map(UncoercedIsolation)
     }
 
-    fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
     where
         A: MapAccess<'de>,
     {
-        let entries = BTreeMap::<String, Value>::deserialize(MapAccessDeserializer::new(map))?;
-        let mut remaining = entries.into_iter();
-        let (Some((name, payload)), None) = (remaining.next(), remaining.next()) else {
-            return Err(Error::invalid_value(
-                Unexpected::Map,
-                &"map with a single key",
-            ));
-        };
+        let name: String = map.next_key()?.ok_or_else(not_a_single_key)?;
         let mode = self.visit_str(&name)?;
-        // `{shared: {}}` has always counted as naming the mode, as `~` does.
-        if !payload.as_object().is_some_and(serde_json::Map::is_empty) {
-            <()>::deserialize(payload).map_err(Error::custom)?;
+        let EmptyPayload = map.next_value()?;
+        if map.next_key::<IgnoredAny>()?.is_some() {
+            return Err(not_a_single_key());
         }
         Ok(mode)
     }
