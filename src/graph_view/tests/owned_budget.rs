@@ -8,12 +8,13 @@
 use std::fmt::Write as _;
 
 use anyhow::{Context, Result, ensure};
+use proptest::prelude::*;
 use rstest::rstest;
 
 use crate::graph_view::budget::{
     DEFAULT_MAX_PROJECTED_BYTES, GraphViewError, ProjectionLimits, ProjectionSize,
 };
-use crate::graph_view::{CommandGraphView, GraphView};
+use crate::graph_view::{CommandGraphView, GraphView, NodeView};
 use crate::ir::BuildGraph;
 
 use super::support::{EdgeFixture, add_edge, make_action, p};
@@ -118,6 +119,106 @@ fn owned_measurement_is_admitted_inclusively(
         "a ceiling of {bytes} bytes gave {outcome:?}"
     );
     Ok(())
+}
+
+/// Name `count` outputs of `kind` that no other edge declares.
+fn output_names(edge: usize, kind: &str, count: usize) -> Vec<String> {
+    (0..count)
+        .map(|index| format!("out/{edge}/{kind}/{index}"))
+        .collect()
+}
+
+/// Outputs declared by one generated edge.
+#[derive(Clone, Copy, Debug)]
+struct OutputCounts {
+    /// Which action the edge runs, reduced to the actions that exist.
+    action: usize,
+    /// Number of explicit outputs.
+    explicit: usize,
+    /// Number of implicit outputs.
+    implicit: usize,
+}
+
+/// Build one edge per entry of `edges`, sharing the described actions.
+fn graph_with_outputs(descriptions: &[Option<String>], edges: &[OutputCounts]) -> BuildGraph {
+    let mut graph = BuildGraph::default();
+    for (index, description) in descriptions.iter().enumerate() {
+        graph.actions.insert(
+            format!("action-{index}"),
+            make_action(description.as_deref()),
+        );
+    }
+    for (index, counts) in edges.iter().enumerate() {
+        let explicit = output_names(index, "explicit", counts.explicit);
+        let implicit = output_names(index, "implicit", counts.implicit);
+        add_edge(
+            &mut graph,
+            EdgeFixture {
+                action_id: &format!("action-{}", counts.action % descriptions.len()),
+                inputs: &["src/shared"],
+                explicit_outputs: &explicit.iter().map(String::as_str).collect::<Vec<_>>(),
+                implicit_outputs: &implicit.iter().map(String::as_str).collect::<Vec<_>>(),
+                ..EdgeFixture::default()
+            },
+        );
+    }
+    graph
+}
+
+/// Add up the metadata text that `nodes` own.
+fn owned_metadata_bytes<'a>(nodes: impl IntoIterator<Item = &'a NodeView>) -> usize {
+    nodes
+        .into_iter()
+        .flat_map(|node| [&node.action_id, &node.description])
+        .filter_map(|text| text.as_deref().map(str::len))
+        .sum()
+}
+
+proptest! {
+    /// The owned charge exceeds the borrowed one by exactly the text that the
+    /// projected nodes own beyond one copy per edge, for any output shape.
+    #[test]
+    fn owned_measurement_charges_the_text_the_view_owns(
+        descriptions in prop::collection::vec(prop::option::of("[aé]{0,40}"), 1..4),
+        edges in prop::collection::vec(
+            (0_usize..4, 1_usize..6, 0_usize..5).prop_map(|(action, explicit, implicit)| {
+                OutputCounts { action, explicit, implicit }
+            }),
+            0..6,
+        ),
+    ) {
+        let graph = graph_with_outputs(&descriptions, &edges);
+        let view = GraphView::from_build_graph(&graph);
+        let first_outputs: Vec<String> = (0..edges.len())
+            .flat_map(|edge| output_names(edge, "explicit", 1))
+            .collect();
+        let owned_text = owned_metadata_bytes(&view.nodes);
+        let one_copy_per_edge = owned_metadata_bytes(
+            view.nodes
+                .iter()
+                .filter(|node| first_outputs.iter().any(|name| node.path.as_str() == name)),
+        );
+
+        let owned = ProjectionSize::measure_owned(&graph);
+        let borrowed = ProjectionSize::measure(&graph);
+        prop_assert_eq!(
+            owned.bytes() - borrowed.bytes(),
+            owned_text - one_copy_per_edge,
+            "every copy after an edge's first must be charged"
+        );
+
+        let ceiling = |bytes| ProjectionLimits { edges: usize::MAX, references: usize::MAX, bytes };
+        prop_assert!(
+            owned.check(ceiling(owned.bytes())).is_ok(),
+            "a ceiling of exactly the measured bytes must admit the graph"
+        );
+        if let Some(short) = owned.bytes().checked_sub(1) {
+            prop_assert!(
+                owned.check(ceiling(short)).is_err(),
+                "a ceiling one byte short must refuse the graph"
+            );
+        }
+    }
 }
 
 /// Description length at which an explicit and an implicit output of action

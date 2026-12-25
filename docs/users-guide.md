@@ -1193,6 +1193,21 @@ the pool or set it to `console`. Rust callers see those rejections as
 `NinjaGenError::ConsoleDependencyOnly` for a dependency-only edge that asked
 for console scheduling; both name the offending edge's first explicit output.
 
+A caller that projects a `BuildGraph` for display uses
+`netsuke::graph_view::GraphView`. Its two constructors differ in what they do
+with a graph that is too large. `GraphView::try_from_build_graph` measures the
+graph first and returns a `GraphViewError` if it exceeds 100,000
+dependency-to-output edges, 200,000 node and default-target references, or 32
+MiB of modelled text. That measurement counts a copy of the action identifier
+and description for every output, because each node owns its strings, so a
+graph that `netsuke graph` accepts can still be refused here. The error's
+variants are `TooManyEdges`, `ReferenceOverflow` and `ProjectionTooLarge`; each
+carries the `required` size, the `limit` it exceeded and a localized `message`.
+`GraphView::from_build_graph` applies no limit and never fails; use it only for
+graphs whose size the caller already controls. See the
+[v0.1.0 migration guide](v0-1-0-migration-guide.md#graph-view-projection-limits)
+for the comparison with the `graph` command.
+
 ## Use Jinja safely
 
 Jinja expressions are allowed in renderable string fields, including variables,
