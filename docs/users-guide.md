@@ -2813,7 +2813,9 @@ Progress-aware Ninja output recognizes status lines in the
 `[current/total] description` form. Netsuke retains at most 512 bytes while
 considering a candidate line for progress. If a line exceeds that limit, its
 bytes are still forwarded unchanged, but progress parsing is skipped through
-the line's newline; parsing resumes with the next line.
+the line's newline; parsing resumes with the next line. Controls in task
+descriptions appear as visible escapes in Netsuke status messages. The original
+child output is forwarded unchanged.
 
 Custom `NINJA_STATUS` templates that preserve the recognized shape continue to
 work. Unsupported shapes produce no task-progress update. `--progress never`
