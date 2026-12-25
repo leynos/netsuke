@@ -2,6 +2,7 @@
 
 use super::{RADIUS, YamlSource, is_parser_limit, window};
 use crate::manifest::ManifestValue;
+use crate::manifest::yaml_policy::SIMPLE_KEY_LOOKAHEAD;
 use anyhow::{Result, anyhow, ensure};
 use miette::{SourceCode, SourceSpan};
 use proptest::prelude::*;
@@ -21,6 +22,96 @@ fn scanner_limits_are_parser_limits(#[case] yaml: String, #[case] expected: bool
         "limit classification should be {expected} for {err:?}"
     );
     Ok(())
+}
+
+/// The syntax errors an over-long key can cause, by where the key sits.
+#[derive(Clone, Copy, Debug)]
+enum KeyError {
+    /// The scanner needed a key and the text was too long to be one.
+    SimpleKey,
+    /// The `:` after the text was read as a stray mapping value.
+    MappingValue,
+    /// The key opened an entry of a flow mapping.
+    FlowMapping,
+    /// The key opened a single-pair mapping in a flow sequence.
+    FlowSequence,
+}
+
+impl KeyError {
+    /// Return the wording that identifies this error in the parser's message.
+    const fn wording(self) -> &'static str {
+        match self {
+            Self::SimpleKey => "simple key expected",
+            Self::MappingValue => "mapping values are not allowed",
+            Self::FlowMapping => "while parsing a flow mapping",
+            Self::FlowSequence => "while parsing a flow sequence",
+        }
+    }
+}
+
+/// An over-long key is excerpted whichever syntax error it causes.
+#[rstest]
+#[case::required("a: 1\nKEY: 2\n", KeyError::SimpleKey)]
+#[case::first_at_top("KEY: 2\n", KeyError::MappingValue)]
+#[case::first_nested("a:\n  KEY: 2\n", KeyError::MappingValue)]
+#[case::in_a_list("a:\n  - KEY: 2\n", KeyError::MappingValue)]
+#[case::flow_mapping("a: {KEY: 2}\n", KeyError::FlowMapping)]
+#[case::flow_pair("a: [KEY: 2]\n", KeyError::FlowSequence)]
+fn an_overlong_key_is_excerpted(#[case] template: &str, #[case] cause: KeyError) -> Result<()> {
+    let admitted = template.replace("KEY", &"é".repeat(SIMPLE_KEY_LOOKAHEAD));
+    ensure!(
+        serde_saphyr::from_str::<ManifestValue>(&admitted).is_ok(),
+        "a key at the limit should parse"
+    );
+    let refused = template.replace("KEY", &"é".repeat(SIMPLE_KEY_LOOKAHEAD + 1));
+    let (message, source) = source_for(&refused)?;
+    ensure!(
+        message.contains(cause.wording()),
+        "expected {cause:?}, got: {message}"
+    );
+    ensure!(
+        matches!(source, YamlSource::Excerpt(_)),
+        "an over-long key should be excerpted for {message}"
+    );
+    Ok(())
+}
+
+/// The same error keeps its whole context on a line too short to be a limit.
+#[rstest]
+#[case::at_the_limit(SIMPLE_KEY_LOOKAHEAD, false)]
+#[case::over_the_limit(SIMPLE_KEY_LOOKAHEAD + 1, true)]
+fn a_syntax_error_is_excerpted_only_on_an_overlong_line(
+    #[case] length: usize,
+    #[case] expected: bool,
+) -> Result<()> {
+    let (message, source) = source_for(&format!("a: b\n{}\nc: d\n", "é".repeat(length)))?;
+    ensure!(
+        message.contains(KeyError::SimpleKey.wording()),
+        "unexpected error: {message}"
+    );
+    ensure!(
+        matches!(source, YamlSource::Excerpt(_)) == expected,
+        "a {length}-character line: excerpt should be {expected}"
+    );
+    Ok(())
+}
+
+/// Parse `yaml`, which must fail, and return the message and chosen source.
+fn source_for(yaml: &str) -> Result<(String, YamlSource)> {
+    let Err(err) = serde_saphyr::from_str::<ManifestValue>(yaml) else {
+        return Err(anyhow!("expected the parser to reject the input"));
+    };
+    let location = err
+        .location()
+        .ok_or_else(|| anyhow!("the error has no location"))?;
+    let line = usize::try_from(location.line())? - 1;
+    let offset = yaml
+        .split_inclusive('\n')
+        .take(line)
+        .map(str::len)
+        .sum::<usize>();
+    let source = YamlSource::for_error(&err, yaml, Some(&(offset, 1).into()));
+    Ok((err.without_snippet().to_string(), source))
 }
 
 /// The window keeps to the span's line and cuts on character boundaries.

@@ -20,18 +20,22 @@ const OUTPUT_BOUND: usize = 4_000;
 /// Text placed far from the failing location, on the lines around it.
 const SENTINEL: &str = "s3cr3t-far-from-the-failure";
 
-/// A manifest whose long third line the parser refuses.
+/// A manifest whose third line the parser refuses, between two long lines.
 struct Manifest(String);
 
 impl Manifest {
+    /// Put `line` between two long comment lines.
+    fn with_line(line: &str) -> Self {
+        let comment = format!("# {}{SENTINEL}\n", "y".repeat(PADDING));
+        Self(format!(
+            "netsuke_version: 1.0.0\n{comment}{line}\n{comment}targets: []\n"
+        ))
+    }
+
     /// Put `vars` entries on one long line between two long comment lines.
     fn with_vars(vars: &str) -> Self {
         let padding = "x".repeat(PADDING);
-        let comment = format!("# {}{SENTINEL}\n", "y".repeat(PADDING));
-        let line = format!("vars: {{{vars}, pad: '{padding}{SENTINEL}'}}\n");
-        Self(format!(
-            "netsuke_version: 1.0.0\n{comment}{line}{comment}targets: []\n"
-        ))
+        Self::with_line(&format!("vars: {{{vars}, pad: '{padding}{SENTINEL}'}}"))
     }
 
     /// Nest `depth` sequences near the start of the long line.
@@ -100,6 +104,10 @@ enum Limit {
     ReplayedNodes,
     /// The scanner's own flow-nesting limit.
     ScannerNesting,
+    /// The key-length limit, where the parser requires a key.
+    BlockKey,
+    /// The key-length limit inside a flow mapping, reported differently.
+    FlowKey,
 }
 
 impl Limit {
@@ -109,6 +117,8 @@ impl Limit {
             Self::Depth => Manifest::nested(63),
             Self::ReplayedNodes => Manifest::replaying_aliases(),
             Self::ScannerNesting => Manifest::nested(300),
+            Self::BlockKey => Manifest::with_line(&format!("{}{SENTINEL}: 1", "k".repeat(PADDING))),
+            Self::FlowKey => Manifest::with_vars(&format!("{}: 1", "k".repeat(PADDING))),
         }
     }
 
@@ -118,7 +128,14 @@ impl Limit {
             Self::Depth => "Depth",
             Self::ReplayedNodes => "Nodes",
             Self::ScannerNesting => "recursion limit",
+            Self::BlockKey => "simple key expected",
+            Self::FlowKey => "while parsing a flow mapping",
         }
+    }
+
+    /// Report whether the parser places this failure at the start of the line.
+    const fn starts_the_line(self) -> bool {
+        matches!(self, Self::BlockKey)
     }
 }
 
@@ -176,7 +193,14 @@ impl Refusal {
 
 #[rstest]
 fn human_limit_diagnostic_is_bounded(
-    #[values(Limit::Depth, Limit::ReplayedNodes, Limit::ScannerNesting)] limit: Limit,
+    #[values(
+        Limit::Depth,
+        Limit::ReplayedNodes,
+        Limit::ScannerNesting,
+        Limit::BlockKey,
+        Limit::FlowKey
+    )]
+    limit: Limit,
     #[values(Command::Generate, Command::HelpTargets)] command: Command,
 ) -> Result<()> {
     let refusal = limit.manifest().refusal(command, Format::Human)?;
@@ -191,7 +215,14 @@ fn human_limit_diagnostic_is_bounded(
 
 #[rstest]
 fn json_limit_diagnostic_is_bounded(
-    #[values(Limit::Depth, Limit::ReplayedNodes, Limit::ScannerNesting)] limit: Limit,
+    #[values(
+        Limit::Depth,
+        Limit::ReplayedNodes,
+        Limit::ScannerNesting,
+        Limit::BlockKey,
+        Limit::FlowKey
+    )]
+    limit: Limit,
     #[values(Command::Generate, Command::HelpTargets)] command: Command,
 ) -> Result<()> {
     let refusal = limit.manifest().refusal(command, Format::Json)?;
@@ -205,7 +236,7 @@ fn json_limit_diagnostic_is_bounded(
         .pointer("/diagnostics/0/labels/0/column")
         .and_then(serde_json::Value::as_u64);
     ensure!(
-        line == Some(3) && column.is_some_and(|value| value > 1),
+        line == Some(3) && column.is_some_and(|value| (value == 1) == limit.starts_the_line()),
         "expected the failing location in {}",
         refusal.0
     );
@@ -225,10 +256,10 @@ fn deepest_admitted_manifest_loads() -> Result<()> {
     Ok(())
 }
 
-/// The bound is for limit failures alone: a syntax error keeps its context.
+/// A syntax error on a line of ordinary length keeps the lines around it.
 #[test]
 fn human_syntax_diagnostic_keeps_the_surrounding_lines() -> Result<()> {
-    let refusal = Manifest::with_vars("broken: ]").refusal(Command::Generate, Format::Human)?;
+    let refusal = Manifest::with_line("broken: ]").refusal(Command::Generate, Format::Human)?;
     ensure!(
         refusal.0.contains(SENTINEL),
         "expected the ordinary source context in {}",

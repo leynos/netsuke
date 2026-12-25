@@ -16410,7 +16410,7 @@ The manifest loader builds the options there and hands them to
 the parse. Name a limit there rather than inheriting a `serde-saphyr` default
 that the policy depends upon. The boundary fixtures in
 `src/manifest/tests/budget/yaml.rs` load each case through both the build and
-discovery loaders. A limit that no manifest can reach is pinned by a test in
+discovery loaders. A limit without a boundary fixture is pinned by a test in
 the policy module instead, with the reason beside `parser_options`.
 
 The parser recurses once or more for each nesting level, so the depth limit

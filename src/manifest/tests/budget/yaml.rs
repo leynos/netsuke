@@ -149,6 +149,30 @@ fn scalar_bytes(tail: usize) -> String {
     )
 }
 
+/// Put `comments` comment lines between a key and its value.
+fn commented_value(comments: usize) -> String {
+    format!(
+        "netsuke_version: 1.0.0\ntargets: []\nvars:\n{}  a: 1\n",
+        "# note\n".repeat(comments)
+    )
+}
+
+/// Name one variable with `length` characters, using two bytes for each.
+fn long_key(length: usize) -> String {
+    format!(
+        "netsuke_version: 1.0.0\ntargets: []\nvars:\n  a: 1\n  {}: 2\n",
+        "é".repeat(length)
+    )
+}
+
+/// Use `merges` merge keys, each in a mapping of its own.
+fn merging(merges: usize) -> String {
+    format!(
+        "netsuke_version: 1.0.0\ntargets: []\nvars:\n  merged: [{}]\n",
+        repeated("{<<: {}}", merges)
+    )
+}
+
 /// Each count limit admits its exact value and refuses one more.
 #[rstest]
 #[case::events_at_limit(commented(999_989), None)]
@@ -163,6 +187,8 @@ fn scalar_bytes(tail: usize) -> String {
     scalar_bytes(1024 * 1024 - 33),
     Some("breached: ScalarBytes")
 )]
+#[case::merge_keys_at_limit(merging(10_000), None)]
+#[case::merge_keys_over_limit(merging(10_001), Some("breached: MergeKeys"))]
 fn count_limits_apply_to_both_entry_points(
     #[case] yaml: String,
     #[case] breach: Option<&str>,
@@ -179,6 +205,14 @@ fn count_limits_apply_to_both_entry_points(
 #[case::ratio_over_limit(aliased(10, 101), Some("AliasAnchorRatio"))]
 #[case::depth_at_limit(nested(62), None)]
 #[case::depth_over_limit(nested(63), Some("Depth"))]
+// The depth limit refuses 255 nested flow collections too, but only after the
+// scanner has accepted them.
+#[case::flow_nesting_at_limit(nested(255), Some("Depth"))]
+#[case::flow_nesting_over_limit(nested(256), Some("recursion limit"))]
+#[case::buffered_comments_at_limit(commented_value(32), None)]
+#[case::buffered_comments_over_limit(commented_value(33), Some("too many consecutive comments"))]
+#[case::key_lookahead_at_limit(long_key(1_024), None)]
+#[case::key_lookahead_over_limit(long_key(1_025), Some("simple key expected"))]
 #[case::expansion_within_nodes(expanding(1), None)]
 #[case::expansion_over_nodes(expanding(2), Some("Nodes"))]
 // Fifty anchors around n scalars retain 50 * n + 2,550 event copies.

@@ -9,6 +9,8 @@ use serde_saphyr::Error as YamlError;
 use serde_saphyr::granit_parser::ErrorKind;
 use serde_saphyr::localizer::ExternalMessageSource;
 
+use crate::manifest::yaml_policy::SIMPLE_KEY_LOOKAHEAD;
+
 /// Characters of the failing line kept on each side of a requested span.
 const RADIUS: usize = 40;
 
@@ -38,6 +40,41 @@ pub(super) fn is_parser_limit(err: &YamlError) -> bool {
     }
 }
 
+/// Report whether the scanner rejected syntax on a line too long for a key.
+///
+/// A key longer than the lookahead limit has no error of its own. Its position
+/// decides whether the scanner reports a missing `:`, a misplaced mapping
+/// value or an unfinished flow collection, all of which ordinary mistakes also
+/// produce. The length of the line is what tells them apart.
+fn may_exceed_key_lookahead(err: &YamlError, text: &str, span: &SourceSpan) -> bool {
+    let is_syntax_error = matches!(
+        err.without_snippet(),
+        YamlError::ExternalMessage { source, .. }
+            if matches!(&**source, ExternalMessageSource::Parser(_))
+    );
+    is_syntax_error && line_exceeds(text, span, SIMPLE_KEY_LOOKAHEAD)
+}
+
+/// Report whether the line holding the start of `span` is over `limit`
+/// characters long, reading no further than it needs to.
+fn line_exceeds(text: &str, span: &SourceSpan, limit: usize) -> bool {
+    let (Some(before), Some(after)) = (text.get(..span.offset()), text.get(span.offset()..)) else {
+        return false;
+    };
+    before
+        .chars()
+        .rev()
+        .take_while(|&c| !is_line_break(c))
+        .chain(after.chars().take_while(|&c| !is_line_break(c)))
+        .nth(limit)
+        .is_some()
+}
+
+/// Report whether `c` ends a YAML line.
+const fn is_line_break(c: char) -> bool {
+    matches!(c, '\n' | '\r')
+}
+
 /// The manifest text behind a YAML diagnostic.
 #[derive(Debug)]
 pub(super) enum YamlSource {
@@ -48,9 +85,11 @@ pub(super) enum YamlSource {
 }
 
 impl YamlSource {
-    /// Choose the excerpt policy that suits the parser error.
-    pub(super) fn for_error(err: &YamlError, text: &str) -> Self {
-        if is_parser_limit(err) {
+    /// Choose the excerpt policy that suits the parser error at `span`.
+    pub(super) fn for_error(err: &YamlError, text: &str, span: Option<&SourceSpan>) -> Self {
+        if is_parser_limit(err)
+            || span.is_some_and(|failing| may_exceed_key_lookahead(err, text, failing))
+        {
             Self::Excerpt(text.to_owned())
         } else {
             Self::Whole(text.to_owned())
@@ -103,7 +142,6 @@ fn excerpt<'a>(
 /// a line break is cut there. A span reaching past the end of the text is cut
 /// at the end; one that starts past it has no window.
 fn window(text: &str, span: &SourceSpan) -> Option<(usize, usize)> {
-    let is_line_break = |c: char| c == '\n' || c == '\r';
     let before = text.get(..span.offset())?;
     let after = text.get(span.offset()..)?;
     let start = before
