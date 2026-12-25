@@ -11962,7 +11962,9 @@ link: it is the caller's chosen capability root, not generated state.
 the display path with `terminal_safe` before localization while keeping the
 original name for metadata checks and removal. The command-boundary module
 invokes them after materialization or successful clean while retaining the
-lease through bundle consumption.
+lease through bundle consumption. The filesystem-failure and command-line
+regression tests for this escaping are Unix-only, so they do not verify Windows
+filesystem behaviour.
 
 `DyndepPublicationLease` also coordinates retention. Sidecar-capable `build`,
 `generate`, and `clean` commands hold the capability-scoped exclusive
