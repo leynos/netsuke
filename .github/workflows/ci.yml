@@ -125,6 +125,8 @@ jobs:
           # request's merge base once the gate is wired in.
           fetch-depth: 0
           persist-credentials: false
+      - name: Start CI telemetry
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
       - name: Resolve the pinned toolchain
         uses: ./.github/actions/resolve-toolchain
       - name: Start resource sampler
@@ -306,6 +308,12 @@ jobs:
           registry-hit: ${{ steps.caches.outputs['registry-hit'] }}
           tools-hit: ${{ steps.caches.outputs['tools-hit'] }}
           whitaker-hit: ${{ steps.caches.outputs['whitaker-hit'] }}
+
+      - name: Report CI telemetry
+        if: always()
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        with:
+          sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
 
   non-rust-gates:
     # The gates here read the repository and never compile Rust, so they run
@@ -939,3 +947,26 @@ jobs:
         run: cargo binstall --no-confirm "cargo-mutants@$(cat tools/cargo-mutants/VERSION)"
       - name: Verify the ordinary lane's mutation selection
         run: make test-mutation-selection
+
+  # Raise an issue when a scheduled run fails, and comment on that issue while
+  # it stays open. Only failed runs join the concurrency group: GitHub cancels
+  # an older waiting job, so a passing run could displace the only report.
+  report-failure:
+    needs: [kani-smoke]
+    if: >-
+      ${{ always() && github.event_name == 'schedule'
+      && (contains(needs.*.result, 'failure')
+      || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    concurrency:
+      group: report-failure-ci
+      cancel-in-progress: false
+    steps:
+      - uses: leynos/shared-actions/.github/actions/report-scheduled-failure@705e71b7d83d14971184cd0184cc3e3eccf904b6
+        with:
+          lane: ci
+          needs: ${{ toJSON(needs) }}
+          include-cancelled: "true"

@@ -45,6 +45,9 @@ use minijinja::{
 };
 use url::Url;
 
+/// The most one response read can deliver, and so charge, at once.
+const RESPONSE_CHUNK_BYTES: usize = 8 * 1024;
+
 /// Register network functions into the template environment.
 ///
 /// Currently registers the `fetch` function for retrieving remote resources
@@ -235,7 +238,7 @@ fn read_response(
 ) -> Result<Vec<u8>, Error> {
     let mut total: u64 = 0;
     let mut buffer = Vec::new();
-    let mut chunk = [0_u8; 8 * 1024];
+    let mut chunk = [0_u8; RESPONSE_CHUNK_BYTES];
     loop {
         let read = read_response_chunk(url, &mut reader, &mut chunk)?;
         if read == 0 {
@@ -250,7 +253,7 @@ fn read_response(
             Error::new(
                 ErrorKind::InvalidOperation,
                 localization::message(keys::STDLIB_FETCH_RESPONSE_BUFFER_OVERFLOW)
-                    .with_arg("url", url.as_str())
+                    .with_arg("url", redirect::redacted_url(url))
                     .to_string(),
             )
         })?;
@@ -278,7 +281,7 @@ fn read_response_chunk(
         Error::new(
             ErrorKind::InvalidOperation,
             localization::message(keys::STDLIB_FETCH_RESPONSE_READ_FAILED)
-                .with_arg("url", url.as_str())
+                .with_arg("url", redirect::redacted_url(url))
                 .with_arg("details", err.to_string())
                 .to_string(),
         )
@@ -294,7 +297,7 @@ fn copy_to_sink(url: &Url, bytes: &[u8], sink: &mut Option<&mut dyn Write>) -> R
         Error::new(
             ErrorKind::InvalidOperation,
             localization::message(keys::STDLIB_FETCH_CACHE_WRITE_FAILED)
-                .with_arg("url", url.as_str())
+                .with_arg("url", redirect::redacted_url(url))
                 .with_arg("details", err.to_string())
                 .to_string(),
         )
@@ -306,7 +309,7 @@ fn response_limit_error(url: &Url, limit: u64) -> Error {
     Error::new(
         ErrorKind::InvalidOperation,
         localization::message(keys::STDLIB_FETCH_RESPONSE_LIMIT_EXCEEDED)
-            .with_arg("url", url.as_str())
+            .with_arg("url", redirect::redacted_url(url))
             .with_arg("limit", limit)
             .to_string(),
     )

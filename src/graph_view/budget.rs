@@ -120,6 +120,18 @@ impl ProjectionSize {
         size
     }
 
+    /// Describe an already materialized view by its element counts.
+    ///
+    /// The view's text is already owned by the caller, so no bytes are charged.
+    #[must_use]
+    pub(crate) const fn from_counts(edges: usize, references: usize) -> Self {
+        Self {
+            edges,
+            references,
+            bytes: 0,
+        }
+    }
+
     /// Return the expanded edge count this measurement recorded.
     #[cfg(test)]
     #[must_use]

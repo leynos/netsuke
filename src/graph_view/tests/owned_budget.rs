@@ -131,8 +131,8 @@ fn output_names(edge: usize, kind: &str, count: usize) -> Vec<String> {
 /// Outputs declared by one generated edge.
 #[derive(Clone, Copy, Debug)]
 struct OutputCounts {
-    /// Which action the edge runs, reduced to the actions that exist.
-    action: usize,
+    /// Which of the described actions the edge runs.
+    action: prop::sample::Index,
     /// Number of explicit outputs.
     explicit: usize,
     /// Number of implicit outputs.
@@ -154,7 +154,7 @@ fn graph_with_outputs(descriptions: &[Option<String>], edges: &[OutputCounts]) -
         add_edge(
             &mut graph,
             EdgeFixture {
-                action_id: &format!("action-{}", counts.action % descriptions.len()),
+                action_id: &format!("action-{}", counts.action.index(descriptions.len())),
                 inputs: &["src/shared"],
                 explicit_outputs: &explicit.iter().map(String::as_str).collect::<Vec<_>>(),
                 implicit_outputs: &implicit.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -181,9 +181,9 @@ proptest! {
     fn owned_measurement_charges_the_text_the_view_owns(
         descriptions in prop::collection::vec(prop::option::of("[aé]{0,40}"), 1..4),
         edges in prop::collection::vec(
-            (0_usize..4, 1_usize..6, 0_usize..5).prop_map(|(action, explicit, implicit)| {
-                OutputCounts { action, explicit, implicit }
-            }),
+            (any::<prop::sample::Index>(), 1_usize..6, 0_usize..5).prop_map(
+                |(action, explicit, implicit)| OutputCounts { action, explicit, implicit },
+            ),
             0..6,
         ),
     ) {
