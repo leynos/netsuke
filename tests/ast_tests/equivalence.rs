@@ -1,6 +1,6 @@
 //! Old-versus-new acceptance and value equivalence for manifest entries.
 //!
-//! The hand-written deserializers exist only to keep Serde's field path, so
+//! The handwritten deserializers exist only to keep Serde's field path, so
 //! both entry points (a JSON value, as the loader uses, and `serde_saphyr`)
 //! must accept exactly what the former derives accepted, with the same result.
 
