@@ -6,8 +6,11 @@ Read this guide when upgrading from v0.1.x to v0.2.0. For command-line users
 two changes are observable: `netsuke check` becomes standard, and macro fields
 must stay inside their declaration. A manifest that works under v0.1.0 needs no
 edit unless a macro's `signature` or `body` closes that declaration. Rust
-callers that render graphs directly should also read
-[Handle the HTML renderer's size limits](#3-handle-the-html-renderers-size-limits).
+callers should also read
+[Handle the HTML renderer's size limits](#3-handle-the-html-renderers-size-limits)
+if they render graphs directly, and
+[Handle typed manifest failures](#4-handle-typed-manifest-failures) if they
+inspect manifest load errors.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
 changes below that arrived after beta4 and shipped in v0.1.0. They are repeated
@@ -20,6 +23,7 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 | -------- | ----------------------------------- | ----------------------------------------------------------- |
 | Optional | `netsuke check`                     | Start using the linter now that every build includes it.    |
 | Required | Macro `body` and `signature` fields | Give each macro its own entry instead of closing one early. |
+| Required | Rust code inspecting load errors    | Downcast to `ManifestConversionError`, not Serde's error.   |
 | Optional | Rust callers of `HtmlRenderer`      | Handle a refusal of a very large `GraphView`.               |
 | Required | Pre-v0.1.0 POSIX and Bash recipes   | Rewrite a marker that directly follows a single backslash.  |
 | Required | Pre-v0.1.0 Rust matches             | Bind `reason` instead of the removed `snippet` field.       |
@@ -86,7 +90,26 @@ could overflow the stack.
 Smaller views produce the same page as before. Split a larger graph, or render
 it with `DotRenderer`, which has no such limit.
 
-## 4. Note changes carried over from v0.1.0
+## 4. Handle typed manifest failures
+
+This applies only to Rust code that calls `netsuke::manifest` and searches a
+load error's cause chain for `serde_json::Error`. When an expanded field has
+the wrong type or an unknown name, the chain now holds
+`netsuke::manifest::ManifestConversionError` instead. Downcast to that type and
+call `original()` to reach the unchanged Serde error.
+
+The new type displays a reason that is escaped and limited to 128 characters.
+The message from `original()` is neither, because it can quote a manifest key,
+so do not show it to a user.
+
+Rust code that parses `netsuke::ast` types directly with `serde_saphyr` will
+also find that a custom YAML tag on `name`, `command`, `script`, `rule`,
+`sources`, `deps` or `order_only_deps` is now ignored rather than rejected. The
+`netsuke::manifest` loaders and the CLI already ignored it. The same applies to
+`command_isolation: !isolated`, which direct parsing used to read as
+`isolated`; write `command_isolation: isolated`.
+
+## 5. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -176,6 +199,8 @@ retained for Rust callers and is not rendered.
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
 - [ ] If Rust code renders a `GraphView` with `HtmlRenderer`, handle a refusal
       of a very large view.
+- [ ] If Rust code looks for `serde_json::Error` in a manifest load error,
+      downcast to `ManifestConversionError` instead.
 - [ ] When upgrading from a v0.1.0 beta, work through the
       [v0.1.0 migration checklist](v0-1-0-migration-guide.md#migration-checklist)
       first.

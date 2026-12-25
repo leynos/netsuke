@@ -24,7 +24,7 @@ use tracing::{debug, field, info, info_span, warn};
 pub(super) struct CommandLogContext {
     /// Displayable program name, lossy for non-UTF-8 paths.
     pub(super) program_display: String,
-    /// Redacted command line, safe to log verbatim.
+    /// Redacted command line. Escape terminal controls at the debug sink.
     redacted_command: String,
     /// Number of redacted arguments shown on the command line.
     arg_count: usize,
@@ -113,7 +113,7 @@ pub(super) fn log_command_execution(
         ninja_program = %context.program_display,
         suppress_stderr = stderr_mode.is_suppress(),
         "Executing command: {}",
-        context.redacted_command,
+        crate::terminal_text::terminal_safe(&context.redacted_command),
     );
 }
 
@@ -268,11 +268,10 @@ mod tests {
         );
     }
 
-    /// Verify debug logging carries the redacted command-line companion event.
     #[test]
     fn execution_logging_emits_redacted_command_at_debug_level() {
         let mut command = Command::new("ninja");
-        command.arg("build.ninja");
+        command.args(["build.ninja", "line\r\nnext", "token=hidden"]);
         let context = CommandLogContext::from_command(&command);
         let events =
             crate::test_tracing_capture::with_test_subscriber(LevelFilter::DEBUG, |captured| {
@@ -287,7 +286,9 @@ mod tests {
             panic!("expected a debug command event, got {events:?}");
         };
         assert!(
-            event.contains("Executing command: ninja build.ninja"),
+            event.contains(
+                r"Executing command: ninja build.ninja line\r\nnext token=***REDACTED***"
+            ),
             "debug event should contain the redacted command: {event}"
         );
         assert!(

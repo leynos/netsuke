@@ -109,6 +109,7 @@ sources = [
   "src/manifest/budget/types.rs",
   "src/manifest/budget/writer.rs",
   "src/manifest/diagnostics/mod.rs",
+  "src/manifest/diagnostics/typed.rs",
   "src/manifest/diagnostics/yaml.rs",
   "src/manifest/env/mod.rs",
   "src/manifest/env/reader.rs",

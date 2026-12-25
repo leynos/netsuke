@@ -9,6 +9,9 @@ mod actions;
 #[path = "ast_tests/console.rs"]
 mod console;
 
+#[path = "ast_tests/custom_tags.rs"]
+mod custom_tags;
+
 #[path = "ast_tests/dependency_order.rs"]
 mod dependency_order;
 
@@ -17,6 +20,10 @@ mod dependency_only;
 
 #[path = "ast_tests/descriptions.rs"]
 mod descriptions;
+#[path = "ast_tests/equivalence.rs"]
+mod equivalence;
+#[path = "ast_tests/legacy_shapes.rs"]
+mod legacy_shapes;
 #[path = "ast_tests/macros.rs"]
 mod macros;
 #[path = "ast_tests/manifest_files.rs"]
@@ -29,3 +36,5 @@ mod recipe;
 mod string_or_list;
 #[path = "ast_tests/support.rs"]
 mod support;
+#[path = "ast_tests/typed_paths.rs"]
+mod typed_paths;
