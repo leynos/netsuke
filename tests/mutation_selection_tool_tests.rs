@@ -186,8 +186,7 @@ fn seeded_over_exclusions_are_rejected_for_their_own_reason() -> Result<()> {
     require(
         checks::selects_proof_only(&violations, "output_index"),
         &violations,
-        "removing a proof-only skip must be reported as that implementation \
-         being selected",
+        "removing the skip must expose proof-only output_index",
     )?;
 
     // Move it to the production twin: the proof-only one reappears *and* the
@@ -199,14 +198,12 @@ fn seeded_over_exclusions_are_rejected_for_their_own_reason() -> Result<()> {
     require(
         checks::selects_proof_only(&moved_violations, "insert_edge (kani)"),
         &moved_violations,
-        "moving a skip to the twin must be reported as the proof-only \
-         implementation being selected",
+        "moving the skip must expose proof-only insert_edge",
     )?;
     require(
         checks::loses_production(&moved_violations, "insert_edge (production)"),
         &moved_violations,
-        "moving a skip to the twin must be reported as the twin losing its \
-         mutations",
+        "moving the skip must hide production insert_edge mutations",
     )?;
 
     // An enclosing `impl` skip: protected ordinary mutations disappear.
@@ -217,8 +214,7 @@ fn seeded_over_exclusions_are_rejected_for_their_own_reason() -> Result<()> {
     require(
         checks::loses_protected(&enclosing_violations),
         &enclosing_violations,
-        "an `impl`-level skip must be reported as protected mutations \
-         disappearing",
+        "an impl skip must hide protected mutations",
     )?;
 
     // The lane excluding the whole file: every protected mutation disappears.
@@ -229,8 +225,7 @@ fn seeded_over_exclusions_are_rejected_for_their_own_reason() -> Result<()> {
     require(
         checks::loses_protected(&file_violations),
         &file_violations,
-        "excluding the whole file through the lane must be reported as \
-         protected mutations disappearing",
+        "excluding the file must hide protected mutations",
     )?;
 
     // A name-wide exclusion: the paired production mutations disappear too.
@@ -243,8 +238,7 @@ fn seeded_over_exclusions_are_rejected_for_their_own_reason() -> Result<()> {
     require(
         checks::loses_production(&name_violations, "insert_edge (production)"),
         &name_violations,
-        "excluding a paired method by name must be reported as losing its \
-         production mutations",
+        "excluding insert_edge by name must hide its production mutations",
     )?;
     Ok(())
 }

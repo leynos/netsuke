@@ -1,4 +1,10 @@
 //! Safe invocation helpers for manifest-defined Jinja macros.
+//!
+//! This module resolves a macro and evaluates it. It delegates the rest: `call`
+//! passes the arguments to `MiniJinja`, `order_hint` explains a call block that
+//! reached the expression fallback, `telemetry` times and counts each call, and
+//! [`crate::manifest::budget::adapter`] keeps a budget refusal intact when the
+//! error is given more context.
 
 use super::call::call_macro_value;
 use super::order_hint::annotate_call_block_fallback;

@@ -270,3 +270,46 @@ fn paths_with_angle_brackets_are_escaped() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn reverse_chain_renders_every_depth_without_native_recursion() -> Result<()> {
+    use super::layout::{COL_WIDTH, MARGIN, layout_positions};
+
+    const COUNT: i32 = 8192;
+    let mut view = small_view();
+    view.nodes.clear();
+    view.default_targets.clear();
+    view.edges.clear();
+    for index in (0..COUNT).rev() {
+        let path = Utf8PathBuf::from(format!("chain-{index}"));
+        if index > 0 {
+            view.edges.push(EdgeView {
+                from: Utf8PathBuf::from(format!("chain-{}", index - 1)),
+                to: path.clone(),
+                class: EdgeClass::Explicit,
+            });
+        }
+        view.nodes.push(NodeView {
+            path,
+            kind: NodeKind::Source,
+            action_id: None,
+            description: None,
+        });
+    }
+    let positions = layout_positions(&view);
+    for (depth, node) in (0..COUNT).zip(view.nodes.iter().rev()) {
+        let position = positions
+            .get(node.path.as_path())
+            .context("missing chain node")?;
+        ensure!(
+            position.x == MARGIN + depth * COL_WIDTH,
+            "wrong column for {depth}"
+        );
+    }
+    let html = render(None, &view)?;
+    ensure!(
+        html.contains("chain-8191") && html.contains("chain-0"),
+        "missing chain endpoints"
+    );
+    Ok(())
+}
