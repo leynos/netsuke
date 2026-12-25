@@ -100,7 +100,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Start CI telemetry
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@124e252701c3fe8be910f79924f465a2e4cf401b
       - name: Setup uv
         # The sccache report is a scripts/ci helper run through
         # `uv run --script`; uv's own cache is not part of this lane's keys.
@@ -168,7 +168,7 @@ jobs:
       - name: Setup Rust
         id: setup-rust
         # Pinned to the shared-actions revision that adds `cache-provider`.
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@124e252701c3fe8be910f79924f465a2e4cf401b
         with:
           # The channel rust-toolchain.toml pins: the tree needs the
           # nightly-default Polonius borrow checker (see
@@ -205,7 +205,7 @@ jobs:
           # something to read.
           RUSTFLAGS: -D warnings
           NETSUKE_PLATFORM_LINKER: '1'
-        uses: leynos/shared-actions/.github/actions/generate-coverage@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/generate-coverage@124e252701c3fe8be910f79924f465a2e4cf401b
         with:
           language: rust
           output-path: lcov.info
@@ -301,7 +301,7 @@ jobs:
         # warm-run dispatch runs from whichever branch started it, and the
         # upload action does not check the ref itself.
         if: steps.codescene_token.outputs.available == 'true' && github.ref == 'refs/heads/main'
-        uses: leynos/shared-actions/.github/actions/upload-codescene-coverage@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/upload-codescene-coverage@124e252701c3fe8be910f79924f465a2e4cf401b
         with:
           path: lcov.info
           format: lcov
@@ -309,6 +309,6 @@ jobs:
 
       - name: Report CI telemetry
         if: always()
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@124e252701c3fe8be910f79924f465a2e4cf401b
         with:
           sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
