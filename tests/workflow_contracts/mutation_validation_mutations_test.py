@@ -86,6 +86,20 @@ def _add_third_job(text: str) -> str:
     )
 
 
+def _widen_report_permissions(text: str) -> str:
+    """Let the reporting job push commits as well as write issues."""
+    return replace_once(
+        text,
+        "      issues: write\n",
+        "      issues: write\n      contents: write\n",
+    )
+
+
+def _add_a_report_step(text: str) -> str:
+    """Run a script beside the shared reporting action."""
+    return text.rstrip("\n") + "\n      - run: echo extra\n"
+
+
 def _widen_permissions(text: str) -> str:
     """Grant the validation job write access."""
     return replace_once(
@@ -163,6 +177,8 @@ MUTATIONS: typ.Final[tuple[tuple[str, cabc.Callable[[str], str], str], ...]] = (
     ("rename-legacy-rejection", _rename_legacy_rejection, "missing-legacy-rejection"),
     ("add-third-job", _add_third_job, "unexpected-job-graph"),
     ("widen-permissions", _widen_permissions, "validation-permissions"),
+    ("widen-report-permissions", _widen_report_permissions, "report-permissions"),
+    ("add-report-step", _add_a_report_step, "report-steps"),
     ("persist-credentials", _allow_checkout_credentials, "checkout-credentials"),
     ("delay-head-comparison", _delay_head_comparison, "head-comparison-not-immediate"),
     (

@@ -1,8 +1,9 @@
 //! Shared sanitization and bounding for text shown in terminal-facing output.
 //!
 //! This module owns the crate's manifest-text terminal safety policy. Help
-//! catalogue rendering and Ninja inline-progress labels may use its
-//! sanitization helper; only progress labels should apply the scalar bound.
+//! catalogue rendering, Ninja inline-progress labels, the manifest workspace
+//! adapter's tracing events and `task_progress_update` may use its sanitization
+//! helper; only progress labels should apply the scalar bound.
 //! Callers must sanitize untrusted text before localization and let the output
 //! backend perform its own format-specific escaping afterwards.
 //!

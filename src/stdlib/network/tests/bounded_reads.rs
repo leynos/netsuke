@@ -32,6 +32,8 @@ enum Script {
     Interrupted,
     /// A hard read failure carrying `message`.
     Failed(&'static str),
+    /// A count one past the caller's buffer, breaking the `Read` contract.
+    Overreported,
 }
 
 /// Reader returning pre-scripted results and counting inner reads.
@@ -73,6 +75,7 @@ impl Read for ScriptedReader {
                 Err(io::Error::new(io::ErrorKind::Interrupted, "interrupted"))
             }
             Some(Script::Failed(message)) => Err(io::Error::other(message)),
+            Some(Script::Overreported) => Ok(buf.len().saturating_add(1)),
         }
     }
 }
@@ -215,11 +218,13 @@ fn read_failure_after_an_accepted_prefix_stays_a_read_error() -> Result<()> {
     let (reader, _reads) =
         ScriptedReader::new([Script::Bytes(b"abc".to_vec()), Script::Failed("boom")]);
     let mut sink = RecordingSink::default();
-    let url = fixture_url()?;
+    let url = Url::parse(
+        "http://private-user:private-key@example.com/body?private-query#private-fragment",
+    )?;
     let err = read_response(&url, reader, 16, Some(&mut sink))
         .expect_err("a failure after an accepted prefix must propagate");
     let expected = localization::message(keys::STDLIB_FETCH_RESPONSE_READ_FAILED)
-        .with_arg("url", url.as_str())
+        .with_arg("url", "http://example.com/body")
         .with_arg("details", "boom")
         .to_string();
     ensure!(
@@ -241,16 +246,42 @@ fn cache_write_failure_is_distinct_from_a_read_failure() -> Result<()> {
         bytes: Vec::new(),
         fail: true,
     };
-    let url = fixture_url()?;
+    let url = Url::parse(
+        "http://private-user:private-key@example.com/body?private-query#private-fragment",
+    )?;
     let err = read_response(&url, reader, 16, Some(&mut sink))
         .expect_err("a refused cache write must propagate");
     let expected = localization::message(keys::STDLIB_FETCH_CACHE_WRITE_FAILED)
-        .with_arg("url", url.as_str())
+        .with_arg("url", "http://example.com/body")
         .with_arg("details", "sink refused the write")
         .to_string();
     ensure!(
         err.to_string().contains(&expected),
         "the sink failure must stay a cache-write error: {err}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_read_count_past_the_buffer_is_refused_with_a_redacted_url() -> Result<()> {
+    let (reader, _reads) = ScriptedReader::new([Script::Overreported]);
+    let mut sink = RecordingSink::default();
+    let url = Url::parse(
+        "http://private-user:private-key@example.com/body?private-query#private-fragment",
+    )?;
+    let err = read_response(&url, reader, u64::MAX, Some(&mut sink))
+        .expect_err("a count past the buffer must be refused");
+    let expected = localization::message(keys::STDLIB_FETCH_RESPONSE_BUFFER_OVERFLOW)
+        .with_arg("url", "http://example.com/body")
+        .to_string();
+    ensure!(
+        err.kind() == ErrorKind::InvalidOperation && err.to_string().contains(&expected),
+        "the refusal must be a redacted buffer overflow: {err}"
+    );
+    ensure!(
+        sink.bytes.is_empty(),
+        "nothing may reach the sink, got {} bytes",
+        sink.bytes.len()
     );
     Ok(())
 }
