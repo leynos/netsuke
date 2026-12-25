@@ -2563,7 +2563,9 @@ Pass `--verbose` to see Ninja subprocess diagnostics on stderr. The
 `operation`, `ninja_program`, `arg_count`, `env_override_count`,
 `path_overridden`, and `suppress_stderr`. A debug-level companion event
 contains the redacted command as `Executing command: ...`, including the
-arguments used for the invocation.
+arguments used for the invocation. Control characters in that command, such as
+line breaks and escape bytes in a target name, are shown as visible sequences
+such as `\n` and `\u{1b}`. Ninja still receives the original arguments.
 
 Ninja executable resolution also emits a debug event with `ninja_program` and
 `source`. The source is `NETSUKE_NINJA` for a valid override and `fallback`
@@ -3212,7 +3214,14 @@ line depends on whether it can point at a place in the manifest:
   omitted rather than repeated.
 - A schema rejection, such as an unsupported `netsuke_version`, keeps the
   "Failed to load manifest at …" context line, because a schema rejection has
-  no source snippet to draw.
+  no source snippet to draw. Where Serde identifies the expanded field, the
+  diagnostic includes its path, for example `rules[0].name`. The path and the
+  parser's reason, which may quote a manifest key, each escape terminal
+  controls and show at most 128 characters including the ellipsis. A value of
+  the wrong type is named with the type it should have, for example
+  ``targets[0].phony: invalid type: integer `7`, expected a boolean``. Recipe
+  errors are shown in the selected locale only. JSON mode reports the same
+  path, reason and bounds in `message` and `causes`.
 - A runner failure, such as a missing manifest, prints its own diagnostic: a
   stable code, the localized summary, and recovery help. There is no context
   line to repeat, so the diagnostic is the whole report.
