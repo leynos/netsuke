@@ -2077,9 +2077,11 @@ fail_on = "warning"
 
 Before suppression, `check` accepts at most 65,536 findings and 16 MiB of
 combined message and detached location text. Exceeding either limit stops the
-command with `netsuke::lint::collection_limit` and no partial report. Recipe
-labels show at most 64 UTF-8 bytes of a name including an ellipsis when
-shortened. The source location still identifies the original match.
+command with `netsuke::lint::collection_limit` and no partial report.
+Suppression comments and `--limit` do not reduce what is counted, but a rule
+turned off with `--rule` collects nothing. Recipe labels show at most 64 UTF-8
+bytes of a name including an ellipsis when shortened. The source location still
+identifies the original match.
 
 `--limit <N>` caps the number of findings reported, keeping the first in source
 order. The default is 200; `0` disables the limit and reports every finding.

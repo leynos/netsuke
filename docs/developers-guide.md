@@ -2130,6 +2130,31 @@ the same per-finding data in both result and failure documents. Keep command
 parsing, output streams, and reporter construction at the runner boundary;
 rules and policy must remain independent of those concerns.
 
+The library has two entry points. `lint::analyse` and `engine::run` collect
+without limit, for callers that control their input. The crate-private
+`lint::analyse_checked`, which `netsuke check` uses, creates one default
+`collection::Budget` and shares it across the document, manifest, graph, and
+both directive passes. It returns `collection::Failure::Parse` when the source
+cannot be indexed, and `collection::Failure::Limit` with a
+`collection::Refusal` when the allowance runs out. No findings accompany either
+failure. The runner maps them to `RunnerError::CheckSourceIndex` and
+`RunnerError::CheckCollectionLimit` respectively.
+
+`collection::Budget` admits 65,536 raw findings and 16 MiB of message and
+detached location bytes, both inclusive, counted before suppression and report
+truncation. A refused finding spends neither allowance, and the first refusal
+is latched. Only the engine and `FindingSink` charge the budget; a new caller
+that needs a limit should go through `analyse_checked` rather than construct a
+second budget.
+
+`FindingSink` is the one route by which a rule records a finding. The engine
+binds it to a rule, a severity, and the optional budget, so `at`, `at_global`,
+`detached`, and `at_or_detached` are all charged alike. A rule that loops over
+many matches should stop once the crate-private `FindingSink::exhausted`
+reports true, as `rules::recipes::report_matches` does. The
+[linter design](netsuke-linter-design.md#command-finding-collection) records
+which costs the allowance leaves out.
+
 ### Bounded recipe scanning
 
 `undeclared-target-input` matches every graph output against every distinct

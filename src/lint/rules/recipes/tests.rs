@@ -3,9 +3,11 @@
 use std::cell::Cell;
 use std::fmt;
 
+use proptest::prelude::*;
 use rstest::rstest;
 
 use super::*;
+use crate::lint::document::{Entry, NodeKind};
 use crate::lint::rule::{Category, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
@@ -68,4 +70,68 @@ fn the_message_is_formatted_once_per_fragment(
         })
         .collect();
     assert_eq!(reported, expected, "one finding and span per match");
+}
+
+/// Build a document node around `kind`; labels never read its span.
+fn node(kind: NodeKind) -> Node {
+    Node {
+        span: Span::new(0, 0),
+        kind,
+    }
+}
+
+/// Build a plain scalar node holding `value`.
+fn scalar(value: &str) -> Node {
+    node(NodeKind::Scalar {
+        value: value.to_owned(),
+        style: ScalarStyle::Plain,
+    })
+}
+
+/// Generate names whose characters take one to four UTF-8 bytes each.
+fn mixed_width_name() -> impl Strategy<Value = String> {
+    let character = prop_oneof![
+        prop::char::range('\u{0}', '\u{7f}'),
+        prop::char::range('\u{80}', '\u{7ff}'),
+        prop::char::range('\u{800}', '\u{ffff}'),
+        prop::char::range('\u{10000}', '\u{10ffff}'),
+    ];
+    prop::collection::vec(character, 0..80).prop_map(String::from_iter)
+}
+
+proptest! {
+    /// A label keeps a fitting name whole, and otherwise keeps the longest
+    /// prefix that fits 64 bytes together with the ellipsis.
+    #[test]
+    fn a_label_bounds_the_name_in_bytes(name in mixed_width_name()) {
+        let entry = Entry {
+            key: scalar("name"),
+            value: scalar(&name),
+        };
+        let mapping = node(NodeKind::Mapping(vec![entry]));
+        let item = Item {
+            section: Section::Targets,
+            index: 0,
+            node: &mapping,
+        };
+
+        let label = item.label();
+        let shown = label
+            .strip_prefix("target `")
+            .and_then(|rest| rest.strip_suffix('`'))
+            .expect("a named item should be quoted");
+
+        prop_assert!(shown.len() <= 64, "name portion of {} bytes", shown.len());
+        if name.len() <= 64 {
+            prop_assert_eq!(shown, name.as_str(), "a fitting name");
+        } else {
+            let prefix = shown.strip_suffix('…').expect("an ellipsis marks the cut");
+            let rest = name.strip_prefix(prefix).expect("the label keeps a prefix");
+            let next = rest.chars().next().map_or(0, char::len_utf8);
+            prop_assert!(
+                prefix.len() + next + '…'.len_utf8() > 64,
+                "a longer prefix would fit"
+            );
+        }
+    }
 }

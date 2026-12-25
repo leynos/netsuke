@@ -4,7 +4,8 @@
 
 Read this guide when upgrading from v0.1.x to v0.2.0. One change is observable:
 `netsuke check` becomes standard. A manifest that works under v0.1.0 needs no
-edit.
+edit to build. A very large one can be
+[refused by `netsuke check`](#2-handle-the-netsuke-check-collection-limit).
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
 changes below that arrived after beta4 and shipped in v0.1.0. They are repeated
@@ -16,6 +17,7 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 | Priority | Area                              | What to do                                                 |
 | -------- | --------------------------------- | ---------------------------------------------------------- |
 | Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
+| Required | Oversized `netsuke check` runs    | Reduce raw findings below the collection limits.           |
 | Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
 | Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.      |
 | Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.       |
@@ -46,7 +48,21 @@ there is no blanket disable. The complete rule list, policy options, and JSON
 output contract are in the
 [users' guide](users-guide.md#lint-a-manifest-with-netsuke-check).
 
-## 2. Note changes carried over from v0.1.0
+## 2. Handle the `netsuke check` collection limit
+
+Before suppression, `netsuke check` refuses a run that produces more than
+65,536 raw findings or more than 16 MiB of combined message and detached
+location text. The command stops with `netsuke::lint::collection_limit` and
+prints no partial report. Suppression comments and `--limit` do not reduce what
+is counted. A rule turned off with `--rule` collects nothing, so turn off the
+noisiest rule or category, or remove the constructs it reports.
+
+Recipe labels in messages also show at most 64 UTF-8 bytes of a name, including
+the ellipsis added when a name is shortened. The source location still
+identifies the original match. See
+[Lint a manifest](users-guide.md#lint-a-manifest-with-netsuke-check).
+
+## 3. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -130,12 +146,18 @@ retained for Rust callers and is not rendered.
 ## Migration checklist
 
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
+- [ ] If it stops with `netsuke::lint::collection_limit`, reduce the raw
+      findings.
 - [ ] When upgrading from a v0.1.0 beta, work through the
       [v0.1.0 migration checklist](v0-1-0-migration-guide.md#migration-checklist)
       first.
 
 ## Common errors and fixes
 
+- **Error:** `netsuke::lint::collection_limit`
+  - **Fix:** the run exceeded a
+    [collection limit](#2-handle-the-netsuke-check-collection-limit). Turn off
+    the noisiest rule with `--rule`, or remove the constructs it reports.
 - **Error:** `Invalid command interpolation: escape sequence before a recipe
   marker`
   - **Fix:** this rejection arrived in v0.1.0. The template contains a marker

@@ -192,9 +192,13 @@ earlier stages have better provenance.
 
 ```plaintext
 src/lint/
-├── mod.rs          public entry point and orchestration
+├── mod.rs          public entry points: analyse and analyse_checked
+├── collection.rs   command-wide allowance for raw findings and their text
 ├── engine/         stage execution, ordering, suppression application
-├── rule.rs         RuleMeta, Category, Stage, the four stage traits, FindingSink
+├── rule/           the rule interface
+│   ├── mod.rs      RuleMeta, Category, Stage, and the four stage traits
+│   ├── report.rs   plain rule reports handed to telemetry
+│   └── sink.rs     FindingSink, which charges the collection allowance
 ├── registry/       the static rule table and lookup by identifier or category
 ├── finding/        framework-neutral Finding and presentation data
 ├── severity/       Severity, FailOn, and their parsing
@@ -209,6 +213,7 @@ src/lint/
 └── rules/          one module per category, rules colocated with their tests
     ├── graph/      graph-stage rules
     │   └── recipes/  recipe-scan cache, scan budget, and delegation index
+    ├── recipes/    shared walk over authored recipes and match reporting
     └── shellscan/  quote-aware shell matching
         └── needles.rs  one-pass matcher over indexed candidate needles
 ```
@@ -808,6 +813,11 @@ that control the input.
 Bound recipe names before formatting each match. Keep a UTF-8 prefix and the
 ellipsis within 64 bytes. This leaves source spans intact. Repeated shell
 matches stop as soon as the sink refuses.
+
+`Item::label` cuts the name with `str::floor_char_boundary` rather than calling
+`terminal_text::bound_scalars`. That helper bounds Unicode scalar values and
+expects already-sanitized text, whereas this contract is 64 bytes of the
+authored name. No byte-bounding helper exists in `src/`.
 
 The text allowance covers only retained messages and detached location symbols.
 It does not charge allocator overhead, transient rule data or the source index.

@@ -105,30 +105,4 @@ impl Budget {
 }
 
 #[cfg(test)]
-mod tests {
-    //! Check inclusive limits and transactional refusal.
-    use super::*;
-
-    #[test]
-    fn refusal_does_not_spend_the_other_allowance() {
-        let mut budget = Budget {
-            remaining: 1,
-            text: ByteBudget::new(ByteCount::new(4)),
-            refusal: None,
-        };
-        assert_eq!(
-            budget.charge(usize::MAX, 1),
-            Err(Refusal::Text),
-            "overflow must fail"
-        );
-        assert_eq!(budget.charge(4, 1), Err(Refusal::Text), "symbols count too");
-        budget
-            .charge(3, 1)
-            .expect("the exact allowance must remain");
-        assert_eq!(
-            budget.charge(0, 0),
-            Err(Refusal::Count),
-            "empty messages consume a slot"
-        );
-    }
-}
+mod tests;
