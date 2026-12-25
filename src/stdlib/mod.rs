@@ -42,6 +42,7 @@ pub(crate) use register::{
     register_manifest_query, register_with_collection_allowance,
     register_with_config_and_collection_allowance,
 };
+pub(crate) use resource_bounds::charge_bytes;
 pub use resource_bounds::{
     AdmittedCount, CardinalityError, CardinalityRequest, DepthExceeded, INPUT_LENGTH_CEILING,
     InputLengthExceeded, MATCH_COUNT_CEILING, NESTING_DEPTH_CEILING, NestingDepth,

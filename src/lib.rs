@@ -6,10 +6,6 @@
 pub mod ast;
 pub mod cli;
 pub use cli::localization as cli_localization;
-mod config_error_text;
-// The binary renders its human configuration errors through the library.
-#[doc(hidden)]
-pub use config_error_text::render_config_error;
 pub mod diagnostic_json;
 pub(crate) mod diagnostics;
 pub mod graph_view;
@@ -24,6 +20,10 @@ pub mod ir;
 mod json_envelope;
 #[cfg(feature = "lint")]
 pub mod lint;
+mod load_error_text;
+// The binary renders its human configuration errors through the library.
+#[doc(hidden)]
+pub use load_error_text::render_config_error;
 mod locale;
 pub use locale::{catalogues as locale_catalogues, resolution as locale_resolution};
 pub mod localization;

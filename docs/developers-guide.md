@@ -1044,6 +1044,45 @@ renderer stays callable in-process. `human_diagnostics::render_failure` returns
 the text without writing it, which is what the unit tests in
 `src/human_diagnostics/tests/mod.rs` assert on.
 
+### Typed manifest conversion diagnostics
+
+`src/manifest/diagnostics/typed.rs` owns the failure path of one boundary: the
+conversion of the expanded `serde_json::Value` into `NetsukeManifest`. It is
+the only caller of `serde_path_to_error`. YAML parsing already reports source
+locations, and MiniJinja traversal keeps its own `canonical_value::PathRef`, so
+neither needs the adapter. The
+[parsing design](netsuke-design.md#31-crate-selection-serde_saphyr) records why.
+
+The original Serde error stays off the `source()` chain. Both renderers print
+every link of that chain, and Serde's message can quote an unbounded manifest
+key. The chain carries `ManifestConversionError`, which displays a safe reason
+and exposes the original through `original()`. Do not add `#[source]` to that
+field, and do not show its message to a user.
+
+Keep Serde's buffering out of the typed AST. `#[serde(flatten)]` and
+`#[serde(untagged)]` deserialize from a private buffer that the path tracker
+cannot follow, so a failure inside them loses its field or element. Three
+pieces in `src/ast/` avoid it, and are for the AST's own use:
+
+- `raw_entry.rs` implements `Deserialize` for `Rule` and `Target` through
+  structs that name the recipe fields. It accepts mappings only, because a
+  derived struct would also accept a positional sequence. Recipe selection
+  stays in one place, `RawRecipe::select`.
+- `string_or_list.rs` implements `Deserialize` with a visitor driven by
+  `deserialize_any`.
+- `uncoerced.rs` reads string and isolation leaves with `deserialize_any`,
+  because a typed string read makes `serde_saphyr` accept `42` or `true`.
+
+`tests/ast_tests/equivalence.rs` compares these readers with the former derives
+through both `serde_json` and `serde_saphyr`. The one intended difference, that
+custom YAML tags (including a valueless `!isolated`) are now ignored, is pinned
+in `tests/ast_tests/custom_tags.rs`.
+
+`registration::localize_recipe_error` returns `Option<String>`: the localized
+message for a recipe schema error, or `None` otherwise, in which case the
+adapter previews Serde's own message. The ceilings are listed under
+[Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
+
 ### Adding or changing messages
 
 Every user-facing string is a Fluent message keyed from
@@ -1196,7 +1235,21 @@ the hexagonal port/adapter pattern:
 - [`DotRenderer`](../src/graph_view/render/dot.rs) emits Graphviz DOT.
 - [`HtmlRenderer`](../src/graph_view/render/html/mod.rs) emits a self-contained
   HTML page (server-rendered SVG, accessible textual outline, and a
-  `<noscript>` fallback containing the DOT source verbatim).
+  `<noscript>` fallback containing the DOT source verbatim). Its private layout
+  traversal stores active predecessor iterators on a heap stack, preserving
+  edge order and the provisional zero for a back edge. Both public and command
+  views use this traversal. Chain length affects heap storage without growing
+  the native call stack. Before laying anything out, the renderer refuses a
+  view with more than 100,000 edges or 200,000 node and default-target
+  references, using the ceilings and `GraphViewError` in `budget.rs`, so it
+  admits every view the `graph` command does. The refusal is a
+  `GraphRenderError::Io` with the kind `InvalidInput`. Those ceilings bound the
+  layout's `i32` coordinates, which `layout.rs` asserts at compile time. The
+  byte ceiling is not applied: the layout borrows the view's paths, and the
+  caller's sink governs the size of the page. The sink does not govern
+  temporary allocations. `escape_html` in `escape.rs` builds an escaped copy of
+  a value before writing it, so one very long path or description still
+  allocates in proportion to its length.
 - `EscapeTextWriter` in
   [`src/graph_view/render/html/escape.rs`](../src/graph_view/render/html/escape.rs)
   is the HTML-escaping writer adapter used by `write_noscript` in
@@ -1757,12 +1810,13 @@ target/action discovery descriptions.
 
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
 bounding. Its allowed callers are help output, runner failure diagnostics,
-inline Ninja progress labels, the manifest workspace adapter's tracing events
-and the human configuration error renderer in `src/config_error_text/`; other
-callers need an explicit ownership decision. Callers sanitize before
-localization, apply the progress bound where required, and let the output
-backend perform format-specific escaping afterwards. The scalar bound is a
-per-value contract with a different unit from the emitted-byte previews; see
+inline Ninja progress labels, typed manifest errors, the manifest workspace
+adapter's tracing events and the human configuration error renderer in
+`src/load_error_text/`; other callers need an explicit ownership decision.
+Callers sanitize before localization, apply the progress bound where required,
+and let the output backend perform format-specific escaping afterwards. The
+scalar bound is a per-value contract with a different unit from the
+emitted-byte previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
@@ -15712,6 +15766,28 @@ closed reason.
 [ADR-0023](adrs/adr-0023-revalidate-every-fetch-redirect.md) records the
 rationale for revalidating every redirect against the policy.
 
+### Fetch diagnostic redaction boundary
+
+Redirect and response-processing diagnostics pass their URL through
+`redacted_url`, which drops userinfo, query, and fragment and keeps the path. A
+secret placed in a path therefore remains visible.
+
+The `details` argument of a read or cache-write failure is the underlying
+error's text and is not redacted. For reads this rests on the locked `ureq`
+3.4.0, with its `rustls` and `gzip` features: a body read can fail with an
+operating-system or TLS I/O error, `Peer disconnected`, a timeout, a chunk
+framing error, a decompression error, or a body limit, and none of these holds
+the request URI. The `ureq` errors that do hold one (`BadUri` and
+`RequireHttpsOnly`) arise while a request is built, and dispatch failures
+report a fixed string instead. Cache writes go to an already opened file, so
+their operating-system errors carry no URL. Recheck this boundary when `ureq`
+is upgraded or gains a feature; the truncated-body case in
+`src/stdlib/network/tests/response_disclosure.rs` pins the text observed for a
+short body.
+
+Invalid-URL and initial policy-rejection diagnostics quote the URL as the
+caller supplied it; they are outside this boundary.
+
 ### Fetch cache read boundary
 
 The response loop in
@@ -15914,11 +15990,12 @@ or a line that embeds several previews.
 The following table records the per-value ceiling and accounting for each
 consumer.
 
-| Consumer                                               | Ceiling | Unit and accounting                                                                         |
-| ------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------- |
-| Configured-shell value, field name, and declaring path | 64      | Emitted UTF-8 bytes after `char::escape_debug`, including framing quotes and the `…` marker |
-| Inline recipe progress name                            | 80      | Emitted Unicode scalar values after `terminal_safe`, including the `…` marker               |
-| Command-list target name                               | 64      | Emitted UTF-8 bytes after string-debug escaping, including quotes and the `…` marker        |
+| Consumer                                                   | Ceiling | Unit and accounting                                                                         |
+| ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------- |
+| Configured-shell value, field name, and declaring path     | 64      | Emitted UTF-8 bytes after `char::escape_debug`, including framing quotes and the `…` marker |
+| Expanded manifest field path, and unlocalized Serde reason | 128     | Unicode scalar values after `terminal_safe`, including the `…` marker, applied to each      |
+| Inline recipe progress name                                | 80      | Emitted Unicode scalar values after `terminal_safe`, including the `…` marker               |
+| Command-list target name                                   | 64      | Emitted UTF-8 bytes after string-debug escaping, including quotes and the `…` marker        |
 
 The configured-shell escaper in `src/cli/config/shells/preview.rs` walks one
 scalar at a time and measures the complete `escape_debug` spelling before it
@@ -15963,7 +16040,7 @@ value or per operation rather than a ceiling on the message:
 - The cycle missing-dependency log retains at most twice the examined path
   bytes plus 1 KiB of headroom, dropping later records (bytes).
 
-`src/config_error_text/` renders configuration-load errors for people. Its one
+`src/load_error_text/` renders configuration-load errors for people. Its one
 export, `render_config_error`, is documentation-hidden and exists for the
 binary's human-mode error sink; `terminal_safe` itself stays private to the
 library. Trust is decided from the typed `OrthoError`, never from the rendered
@@ -16855,7 +16932,10 @@ arithmetic, while every caller maps both to its own localized limit diagnostic.
 The helper allocates nothing and leaves the caller's total unchanged on
 refusal. It is the required boundary for a bounded byte reader; the
 file-reading filter boundary above describes how `bounded_read` and the fetch
-response loop use it.
+response loop use it. The rendered-value writer uses the same pure check
+through the crate-private standard-library re-export. Use
+`bytebudget::ByteCount` here for logical bytes only. Keep allocation capacity,
+item counts, time limits, and manifest synchronization outside this helper.
 
 **Re-use policy.** Every helper in `src/stdlib/` that parses untrusted input,
 enumerates a combinatorial space, scans text for matches, or materializes
@@ -17792,11 +17872,19 @@ payload builder for a prepared `Command`; it records `program_display` for the
 `ninja_program` field and `arg_count` for stable argument cardinality.
 `from_command` normalizes non-UTF-8 program paths through lossy UTF-8
 conversion, replacing invalid byte sequences with Unicode replacement
-characters in `program_display`. It redacts sensitive arguments and stores the
-redacted command string for a debug companion event. The informational
-execution event uses the static `"Executing Ninja subprocess"` message and only
-stable low-cardinality fields; the debug event retains the human-readable
-`"Executing command: {}"` message for verbose diagnostics.
+characters in `program_display`. It redacts sensitive arguments, then escapes
+terminal controls with `terminal_safe` for the debug companion event. The child
+receives the original arguments. The informational execution event uses the
+static `"Executing Ninja subprocess"` message and only stable low-cardinality
+fields; the debug event retains the human-readable `"Executing command: {}"`
+message for verbose diagnostics. Only that message is escaped. `operation` is
+the fixed label `"build"` for a build. For a Ninja tool it is the value of
+`NinjaToolRequest::tool`: the command line always passes the fixed name of its
+own tool, while a library caller of `run_ninja_tool_with` chooses the value and
+must not take it from untrusted input. `ninja_program` is recorded as given,
+because the operator selects it through the environment and a project cannot
+set it. The test that follows a discovered project configuration through to the
+child is Unix-only, because it runs a shell-script fake Ninja.
 
 All command events share these structured fields:
 

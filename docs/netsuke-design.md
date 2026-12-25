@@ -1126,8 +1126,35 @@ Because `serde_saphyr` intentionally omits a bespoke `Value` tree, Netsuke
 deserializes manifests into `serde_json::Value` for its intermediate
 transformations. The JSON value retains YAML anchors, scalars, and sequences in
 data structures that are easy to traverse and mutate. Once templating and
-`foreach` expansion complete, `serde_json::from_value` hydrates the strongly
-typed manifest AST exactly as before.
+`foreach` expansion complete, `serde_path_to_error` tracks the field path while
+Serde converts the expanded JSON value into the typed manifest AST. Only this
+conversion uses the path adapter. YAML parsing retains its original source
+locations, and MiniJinja traversal still uses `canonical_value::PathRef`.
+
+The path tracker can only follow Serde while Serde reads from the tracked
+deserializer. A flattened field or an untagged enum makes Serde buffer the
+value and read it elsewhere, which would cut the path short. `Rule`, `Target`
+and `StringOrList` therefore implement `Deserialize` by hand, while their
+`Serialize` output is unchanged. One consequence is visible to Rust code that
+parses the AST types directly with `serde_saphyr`: a custom YAML tag on `name`,
+`command`, `script`, `rule`, `sources`, `deps` or `order_only_deps` was
+rejected, and is now ignored, as the manifest loader and therefore the CLI have
+always done. Likewise `command_isolation: !isolated`, a tag with no value, was
+read as `isolated` and is now read as unset, which means `shared`; write
+`command_isolation: isolated` instead.
+
+The manifest diagnostic adapter bounds and escapes the path and the Serde
+reason, and localizes the recipe reasons. The visible cause is a
+`ManifestConversionError`, whose `original()` method returns the untouched JSON
+error. That error is kept off the `source()` chain, because renderers print
+every link and Serde's message can quote an unbounded manifest key.
+
+`serde_saphyr::from_str::<T>` returns a value without exposing its
+deserializer, so an adapter such as `serde_path_to_error` cannot wrap that
+entry point directly. `serde-saphyr` 1.2.0 does support wrappers through
+`with_deserializer_from_str`, which passes the deserializer to a closure.
+Netsuke does not use it for path tracking: the YAML stage targets
+`serde_json::Value`, and the typed conversion happens after expansion.
 
 Adopting `serde_saphyr` delivers the features Netsuke depends on:
 
@@ -1306,11 +1333,11 @@ pub enum StringOrList {
 }
 ```
 
-*Note: The* `StringOrList` *enum with* `#[serde(untagged)]` *preserves whether
-the manifest supplied one string or an ordered list. The same type represents
-command recipes, sources, dependencies, order-only dependencies, and rule
-selectors; command lists are executed in order, while path-like fields are
-interpreted only at the manifest-to-IR boundary.*
+*Note: The* `StringOrList` *enum preserves whether the manifest supplied one
+string or an ordered list. The same type represents command recipes, sources,
+dependencies, order-only dependencies, and rule selectors; command lists are
+executed in order, while path-like fields are interpreted only at the
+manifest-to-IR boundary.*
 
 `StringOrList` owns the conversions that only need to know its own shape:
 `map_each` applies a function to every contained string, and `to_string_vec` and
@@ -2719,9 +2746,14 @@ supplies the shared API, its kernels, and its evidence. The helpers adopt it as
 their own tasks land (6.1.4 for the domain-error scaffolding, then the
 combinatorial and collecting filters), and until a helper does, that helper's
 expansion is bounded exactly as it was before. The crate-private `bytes` module
-is a narrower seam: `charge_bytes` carries no ceiling or diagnostic and is
-already used by the bounded file reader and the fetch response loop for checked
-byte accounting. It does not make those helpers consumers of the public
+is a narrower seam: `charge_bytes` carries no ceiling or diagnostic and is used
+by the bounded file reader, fetch response loop, and rendered-value writer. The
+helper uses `bytebudget::ByteCount` for checked logical-byte arithmetic. Buffer
+capacity and allocator overhead are outside these limits. The writer checks the
+candidate against its current length, charges the aggregate under the manifest
+lock, then appends. A refused charge changes neither the aggregate nor the
+buffer. A second mutable byte counter would require rollback on aggregate
+refusal. It does not make those helpers consumers of the public
 bounded-materialization API.
 
 The ceilings are the RFC 0006 table 3 defaults, plus the output-content bound
@@ -4376,7 +4408,13 @@ the targets listed in the `defaults` section of the manifest are built.
   and byte ceilings, and rendered DOT, HTML, and JSON artefacts are buffered
   under fixed byte ceilings. The ceilings bound the expanded allocation rather
   than remove it: a manifest below them may still materialize many edges, but
-  never an unbounded graph or artefact. Ninja is not invoked.
+  never an unbounded graph or artefact. `HtmlRenderer` applies the same edge
+  and reference limits before layout to the view it is given, so they also bind
+  library callers that render a `GraphView` directly. It counts what the view
+  holds, whereas the command counts the projection before duplicates are
+  merged, so the command can refuse a graph whose finished view is small enough
+  to render. The text and artefact byte ceilings apply only to the command.
+  Ninja is not invoked.
 
 - `netsuke generate`: This command performs the pipeline up to Ninja synthesis
   and writes the resulting Ninja file to stdout without invoking Ninja.
