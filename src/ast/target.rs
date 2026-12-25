@@ -1,6 +1,6 @@
 //! Manifest syntax for a single build target.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::{DependencyOrder, Recipe, StringOrList, Vars};
 
@@ -21,8 +21,7 @@ use super::{DependencyOrder, Recipe, StringOrList, Vars};
     clippy::struct_excessive_bools,
     reason = "manifest controls are independent and may be combined"
 )]
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Serialize)]
 pub struct Target {
     /// Output file or files.
     pub name: StringOrList,
@@ -31,41 +30,32 @@ pub struct Target {
     pub recipe: Recipe,
 
     /// Input files consumed by the recipe.
-    #[serde(default)]
     pub sources: StringOrList,
 
     /// Normal prerequisites that must be built first.
-    #[serde(default)]
     pub deps: StringOrList,
 
     /// Ordering policy applied to the deps list.
-    #[serde(default)]
     pub dependency_order: DependencyOrder,
 
     /// Dependencies that do not cause a rebuild when changed.
-    #[serde(default)]
     pub order_only_deps: StringOrList,
 
     /// Target-scoped variables available during command execution.
-    #[serde(default)]
     pub vars: Vars,
 
     /// Declares that the target is a logical operation rather than a file.
-    #[serde(default)]
     pub phony: bool,
 
     /// Force the recipe to run even if the outputs are up to date.
-    #[serde(default)]
     pub always: bool,
 
     /// Run an executable action or target in Ninja's serial console pool.
     ///
     /// Defaults to `false`. Dependency-only entries cannot use this setting.
-    #[serde(default)]
     pub console: bool,
 
     /// Internal discovery metadata marking a target with an unevaluated `when`.
-    #[serde(default)]
     pub conditional: bool,
 
     /// Optional human-friendly summary of the public operation this target
@@ -75,6 +65,5 @@ pub struct Target {
     /// a recipe, a target description is discovery metadata for humans: it is
     /// surfaced by `netsuke help targets` and never replaces a referenced rule
     /// description in Ninja progress output.
-    #[serde(default)]
     pub description: Option<String>,
 }
