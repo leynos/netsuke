@@ -217,14 +217,16 @@ Feature: Progress output
     # typical status patterns (numeric progress indicators)
     And stdout should not contain "1/6"
 
-  Scenario Outline: Task descriptions escape tabs independently of child output
+  Scenario Outline: Task descriptions escape controls independently of child output
     Given a minimal Netsuke workspace
-    And a fake ninja executable that emits a tab in a task
+    And a fake ninja executable that emits a <control> in a task
     When netsuke is run with arguments "--accessibility <mode> --progress always build"
     Then the command should succeed
-    And the task escapes the tab and stdout preserves it
+    And the task escapes the <control> and stdout preserves it
 
     Examples:
-      | mode |
-      | on   |
-      | off  |
+      | mode | control         |
+      | on   | tab             |
+      | off  | tab             |
+      | on   | carriage return |
+      | off  | carriage return |

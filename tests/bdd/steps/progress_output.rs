@@ -258,26 +258,44 @@ fn stderr_lines_containing_pattern_should_start_with_prefix(
     Ok(())
 }
 
-#[rstest_bdd_macros::given("a fake ninja executable that emits a tab in a task")]
-fn ninja_task_with_tab(world: &TestWorld) -> Result<()> {
-    install_fake_ninja(world, &["[1/2] compile\tunit"])
+/// Map a scenario's control name to its byte and its visible escape.
+fn task_control(name: &str) -> Result<(char, &'static str)> {
+    match name {
+        "tab" => Ok(('\t', r"\t")),
+        "carriage return" => Ok(('\r', r"\r")),
+        other => anyhow::bail!("unknown task control {other:?}"),
+    }
 }
 
-#[rstest_bdd_macros::then("the task escapes the tab and stdout preserves it")]
-fn task_escapes_tab(world: &TestWorld) -> Result<()> {
+/// Emit one status line with the named control inside its description.
+///
+/// The carriage-return rows are skipped on Windows: the batch `echo` used by the
+/// fake Ninja there cannot reliably emit an embedded carriage return.
+#[rstest_bdd_macros::given("a fake ninja executable that emits a {control} in a task")]
+fn ninja_task_with_control(world: &TestWorld, control: String) -> Result<()> {
+    let (byte, _) = task_control(&control)?;
+    if cfg!(windows) && byte == '\r' {
+        rstest_bdd::skip!("batch echo cannot emit an embedded carriage return");
+    }
+    install_fake_ninja(world, &[&format!("[1/2] compile{byte}unit")])
+}
+
+#[rstest_bdd_macros::then("the task escapes the {control} and stdout preserves it")]
+fn task_escapes_control(world: &TestWorld, control: String) -> Result<()> {
+    let (byte, escape) = task_control(&control)?;
     let stderr = world.command_stderr.get().context("missing task output")?;
     let stdout = world.command_stdout.get().context("missing child output")?;
     let normalized = normalize_fluent_isolates(&stderr);
     ensure!(
-        normalized.contains(r"Task 1/2: compile\tunit"),
+        normalized.contains(&format!("Task 1/2: compile{escape}unit")),
         "unexpected task {normalized:?}"
     );
     ensure!(
-        !normalized.contains("compile\tunit"),
-        "raw tab in task {normalized:?}"
+        !normalized.contains(&format!("compile{byte}unit")),
+        "raw {control} in task {normalized:?}"
     );
     ensure!(
-        stdout.contains("[1/2] compile\tunit"),
+        stdout.contains(&format!("[1/2] compile{byte}unit")),
         "missing literal child line in {stdout:?}"
     );
     Ok(())
