@@ -65,6 +65,15 @@ fn fake_ninja_fixture() -> Result<FakeNinjaFixture> {
     })
 }
 
+/// Targets named by one build invocation, kept apart by where they come from.
+#[derive(Clone, Copy, Debug, Default)]
+struct RequestedTargets<'a> {
+    /// Targets from the `default_targets` configuration field.
+    configured: &'a [&'a str],
+    /// Targets named on the command line, which replace the configured ones.
+    explicit: &'a [&'a str],
+}
+
 /// Return the individual arguments the fake `ninja` received.
 ///
 /// An argument cannot contain a NUL byte, so splitting on it keeps a target
@@ -75,12 +84,11 @@ fn recorded_arguments(fixture: &FakeNinjaFixture) -> Result<Vec<String>> {
     Ok(log.split_terminator('\0').map(String::from).collect())
 }
 
-/// Build the minimal manifest with the given configured and explicit targets,
-/// then return the arguments the fake `ninja` recorded.
+/// Build the minimal manifest with the requested targets, then return the
+/// arguments the fake `ninja` recorded.
 fn logged_build_args(
     fixture: &FakeNinjaFixture,
-    default_targets: &[&str],
-    explicit_targets: &[&str],
+    requested: RequestedTargets<'_>,
 ) -> Result<Vec<String>> {
     let owned = |targets: &[&str]| targets.iter().copied().map(String::from).collect();
     let (temp, manifest_path) = create_test_manifest()?;
@@ -96,9 +104,9 @@ fn logged_build_args(
                 )
             })?,
         ),
-        default_targets: owned(default_targets),
+        default_targets: owned(requested.configured),
         command: Some(Commands::Build(BuildArgs {
-            targets: owned(explicit_targets),
+            targets: owned(requested.explicit),
         })),
         ..Cli::default()
     };
@@ -117,7 +125,13 @@ fn logged_build_args(
 fn run_build_uses_cli_default_targets_when_no_targets_are_requested(
     fake_ninja_fixture: Result<FakeNinjaFixture>,
 ) -> Result<()> {
-    let arguments = logged_build_args(&fake_ninja_fixture?, &["hello"], &[])?;
+    let arguments = logged_build_args(
+        &fake_ninja_fixture?,
+        RequestedTargets {
+            configured: &["hello"],
+            ..RequestedTargets::default()
+        },
+    )?;
     ensure!(
         arguments.iter().any(|argument| argument == "hello"),
         "expected fake ninja invocation to include default target 'hello', got: {arguments:?}"
@@ -128,19 +142,20 @@ fn run_build_uses_cli_default_targets_when_no_targets_are_requested(
 /// Option-like targets, whether configured or explicit, must reach Ninja as
 /// operands so they cannot replace the build file or move its directory.
 #[rstest]
-#[case::configured_build_file(&["-f", "evil.ninja"], &[], &["--", "-f", "evil.ninja"])]
+#[case::configured_build_file(
+    RequestedTargets { configured: &["-f", "evil.ninja"], ..RequestedTargets::default() },
+    &["--", "-f", "evil.ninja"]
+)]
 #[case::explicit_working_directory(
-    &[],
-    &["-C", "evil", "default"],
+    RequestedTargets { explicit: &["-C", "evil", "default"], ..RequestedTargets::default() },
     &["--", "-C", "evil", "default"]
 )]
 fn option_like_targets_follow_the_operand_separator(
     fake_ninja_fixture: Result<FakeNinjaFixture>,
-    #[case] default_targets: &[&str],
-    #[case] explicit_targets: &[&str],
+    #[case] requested: RequestedTargets<'_>,
     #[case] expected_tail: &[&str],
 ) -> Result<()> {
-    let recorded = logged_build_args(&fake_ninja_fixture?, default_targets, explicit_targets)?;
+    let recorded = logged_build_args(&fake_ninja_fixture?, requested)?;
     let arguments: Vec<&str> = recorded.iter().map(String::as_str).collect();
     ensure!(
         arguments.ends_with(expected_tail),
