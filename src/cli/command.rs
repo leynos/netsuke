@@ -65,7 +65,7 @@ pub struct Cli {
         short,
         long,
         value_name = "N",
-        value_parser = crate::job_range::parse_for_schema,
+        value_parser = super::validation::parse_schema_job_count,
         long_help = format!(
             "Set the number of parallel build jobs.\n\nValues must be between {} and {}.",
             crate::job_range::MIN_JOBS, crate::job_range::MAX_JOBS

@@ -8520,11 +8520,12 @@ That slice is a maintained boundary, not an accident:
   case-insensitive, `FromStr`-delegating `Deserialize` implementations, which
   `src/cli/config/mod.rs` re-exports. It is an included submodule of
   `config/mod.rs`, so the slice above did not need to name it.
-- `src/cli/validation.rs` holds the configuration error constructor.
+- `src/cli/validation.rs` holds the configuration error constructor and the bare
+  schema's job-count parser.
 - `src/job_range.rs` owns the inclusive count range for the Clap schema,
   argument parsing, merged configuration and `NinjaJobCount`. Each adapter
-  reports errors in its own vocabulary: the schema carries an English parser
-  for direct consumers, which the localized runtime parser replaces. The build
+  reports errors in its own vocabulary: the schema uses an English parser for
+  direct consumers, which the localized runtime parser replaces. The build
   script imports the same dependency-free module for generated help. The sealed
   process type already enforces construction, so another ranged integer wrapper
   would duplicate it.

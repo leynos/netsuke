@@ -188,8 +188,9 @@ acceptance, so `job_range` brings the current total to seven: `cli`,
 `cli_localization`, `host_pattern`, `job_range`, `shell_selection`,
 `locale_catalogues`, and `localization`.
 
-`job_range` holds the bounds, the predicate that applies them, and the parser
-used by the schema. It imports nothing from the rest of the crate, so the slice
-gains no other module. Configuration validation and `NinjaJobCount` use the
-same predicate. The compile controls, the dependency-equality contract, and the
-ordered comparison between `build.rs` and `slice.rs` are unchanged.
+`job_range` holds the bounds and the predicate that applies them. The schema's
+own parser is in `src/cli/validation.rs`. The module imports nothing from the
+rest of the crate, so the slice gains no other module. Configuration validation
+and `NinjaJobCount` use the same predicate. The compile controls, the
+dependency-equality contract, and the ordered comparison between `build.rs` and
+`slice.rs` are unchanged.

@@ -1,11 +1,13 @@
-//! Shared validation error construction for the CLI module tree.
+//! Shared validation helpers for the CLI module tree.
 //!
-//! These items are needed by both [`super::config`] (layered-configuration
-//! validation) and [`super::parsing`] (Clap value validation), so they live in
-//! their own leaf module rather than in [`super`]. Keeping them free of
-//! dependencies lets the build script compile [`super::config`] without
-//! dragging in the rest of the `cli` subtree.
+//! The error constructor is needed by both [`super::config`]
+//! (layered-configuration validation) and [`super::parsing`] (Clap value
+//! validation), so it lives in its own leaf module rather than in [`super`].
+//! The bare Clap schema's job-count parser sits beside it. Depending only on
+//! `job_range` lets the build script compile [`super::config`] without dragging
+//! in the rest of the `cli` subtree.
 
+use crate::job_range;
 use ortho_config::OrthoError;
 use std::sync::Arc;
 
@@ -29,6 +31,30 @@ pub(super) fn validation_error(key: &str, message: &str) -> Arc<OrthoError> {
         key: key.to_owned(),
         message: message.to_owned(),
     })
+}
+
+/// Parse a job count for the bare Clap schema, which carries no localizer.
+///
+/// The localized runtime parser replaces this adapter, so its English wording
+/// reaches only direct schema consumers such as `Cli::try_parse_from`.
+///
+/// For example, `parse_schema_job_count("8")` yields `Ok(8)`.
+///
+/// # Errors
+///
+/// Returns a message when `value` is not a number or lies outside the range.
+pub(super) fn parse_schema_job_count(value: &str) -> Result<usize, String> {
+    value
+        .parse()
+        .ok()
+        .filter(|jobs| job_range::accepts(*jobs))
+        .ok_or_else(|| {
+            format!(
+                "jobs must be between {} and {}",
+                job_range::MIN_JOBS,
+                job_range::MAX_JOBS
+            )
+        })
 }
 
 #[cfg(test)]
