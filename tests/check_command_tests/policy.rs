@@ -328,35 +328,3 @@ fn an_explicit_limit_outranks_the_configuration() -> Result<()> {
     );
     Ok(())
 }
-
-/// Exhaustion publishes nothing, even when no threshold could fail the run.
-///
-/// The recipe is lowered for the host's default shell, PowerShell on Windows
-/// and POSIX elsewhere. Both accept it, and rules scan the authored text, so
-/// the findings do not depend on the host.
-#[rstest]
-#[case::default_threshold(&[])]
-#[case::never_failing(&["--fail-on", "never"])]
-fn finding_collection_rejects_excess_before_report_truncation(
-    #[case] threshold: &[&str],
-) -> Result<()> {
-    let body = "[[ x ]]; ".repeat(65_537);
-    let yaml =
-        format!("netsuke_version: 1.0.0\ntargets:\n  - name: out\n    script: |\n      {body}\n");
-    let mut args = vec!["--json", "check", "--limit", "1"];
-    args.extend_from_slice(threshold);
-    let run = Workspace::new(&yaml)?.run(&args)?;
-    ensure!(
-        !run.success && run.stdout.is_empty(),
-        "an exhausted run cannot publish a partial report"
-    );
-    let report = diagnostic(&run)?;
-    ensure!(
-        report
-            .pointer("/diagnostics/0/code")
-            .and_then(Value::as_str)
-            == Some("netsuke::lint::collection_limit"),
-        "unexpected diagnostic: {report}"
-    );
-    Ok(())
-}

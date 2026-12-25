@@ -3,8 +3,8 @@
 //! These run the built binary, because the properties under test are the ones
 //! only the process boundary can show: the exit code, which stream each
 //! document reaches, and that stdout stays empty when a run fails in JSON
-//! mode. The child modules group output, policy, explanation,
-//! truncation, and CLI JSON fixture contracts.
+//! mode. The child modules group output, policy, collection-limit,
+//! explanation, truncation, and CLI JSON fixture contracts.
 
 #![cfg(feature = "lint")]
 
@@ -16,6 +16,9 @@ mod output;
 
 #[path = "check_command_tests/policy.rs"]
 mod policy;
+
+#[path = "check_command_tests/collection_limit.rs"]
+mod collection_limit;
 
 #[path = "check_command_tests/explanation.rs"]
 mod explanation;

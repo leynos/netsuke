@@ -52,6 +52,18 @@ fn refusal_does_not_spend_the_other_allowance() {
     );
 }
 
+/// Each refusal names its own counter and the limit a reader can act on.
+#[rstest]
+#[case::count(Refusal::Count, "lint-findings", 65_536)]
+#[case::text(Refusal::Text, "lint-finding-bytes", 16_777_216)]
+fn a_refusal_names_its_counter_and_limit(
+    #[case] refusal: Refusal,
+    #[case] stage: &str,
+    #[case] limit: u64,
+) {
+    assert_eq!(refusal.diagnostic(), (stage, limit), "counter and limit");
+}
+
 /// The default budget holds exactly 65,536 findings and refuses the next.
 #[test]
 fn the_default_budget_admits_exactly_the_finding_ceiling() {

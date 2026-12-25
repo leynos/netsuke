@@ -168,6 +168,23 @@ pub(super) fn report_matches(
     }
 }
 
+/// Pass each authored shell fragment to `report` until the sink is exhausted.
+///
+/// A rule scans a whole fragment before it reports, so visiting the remaining
+/// fragments after a refusal would only find matches that cannot be kept.
+pub(super) fn visit_parts(
+    doc: &Document,
+    sink: &mut FindingSink<'_>,
+    mut report: impl FnMut(&RecipePart<'_>, &mut FindingSink<'_>),
+) {
+    for part in parts(doc) {
+        if sink.exhausted() {
+            return;
+        }
+        report(&part, sink);
+    }
+}
+
 /// Collect every declared item of every recipe-carrying section.
 #[must_use]
 pub fn items(doc: &Document) -> Vec<Item<'_>> {

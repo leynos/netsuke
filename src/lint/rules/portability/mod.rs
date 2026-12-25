@@ -10,7 +10,7 @@ use crate::lint::registry::Registered;
 use crate::lint::rule::{Category, DocumentRule, FindingSink, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use super::recipes::{self, RecipePart, report_matches};
+use super::recipes::{RecipePart, report_matches, visit_parts};
 use super::shellscan;
 
 /// Register this module's rules.
@@ -121,11 +121,11 @@ impl DocumentRule for Bashism {
     }
 
     fn check(&self, doc: &Document, sink: &mut FindingSink<'_>) {
-        for part in recipes::parts(doc) {
+        visit_parts(doc, sink, |part, bound| {
             for construct in CONSTRUCTS {
-                report_construct(&part, construct, sink);
+                report_construct(part, construct, bound);
             }
-        }
+        });
     }
 }
 

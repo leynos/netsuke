@@ -2214,7 +2214,9 @@ second budget.
 binds it to a rule, a severity, and the optional budget, so `at`, `at_global`,
 `detached`, and `at_or_detached` are all charged alike. A rule that loops over
 many matches should stop once the crate-private `FindingSink::exhausted`
-reports true, as `rules::recipes::report_matches` does. The
+reports true, as `rules::recipes::report_matches` does. A rule that scans every
+recipe fragment should use `rules::recipes::visit_parts`, which leaves the
+remaining fragments unscanned after a refusal. The
 [linter design](netsuke-linter-design.md#command-finding-collection) records
 which costs the allowance leaves out.
 

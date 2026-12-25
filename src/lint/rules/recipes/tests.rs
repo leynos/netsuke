@@ -7,6 +7,7 @@ use proptest::prelude::*;
 use rstest::rstest;
 
 use super::*;
+use crate::lint::collection::Budget;
 use crate::lint::document::{Entry, NodeKind};
 use crate::lint::rule::{Category, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
@@ -70,6 +71,76 @@ fn the_message_is_formatted_once_per_fragment(
         })
         .collect();
     assert_eq!(reported, expected, "one finding and span per match");
+}
+
+/// Once the allowance is refused, no further match is read or formatted.
+#[rstest]
+#[case::exhausted_beforehand(0, 0, 1)]
+#[case::exhausted_midway(2, 1, 4)]
+fn an_exhausted_sink_stops_the_match_scan(
+    #[case] allowance: usize,
+    #[case] expected_formats: usize,
+    #[case] expected_reads: usize,
+) {
+    let yaml = "targets:\n  - name: out\n    command: \"aaaaaaaa\"\n";
+    let document = Document::parse(yaml.to_owned()).expect("fixture should index");
+    let all_parts = parts(&document);
+    let part = all_parts.first().expect("fixture should hold a recipe");
+    let (formats, reads) = (Cell::new(0), Cell::new(0));
+    let mut budget = Budget::with_limits(allowance, 1024);
+    let mut findings = Vec::new();
+    let mut sink =
+        FindingSink::new(&META, Severity::Warning, &mut findings).with_budget(Some(&mut budget));
+    if allowance == 0 {
+        sink.at(part.span, "refused");
+    }
+
+    report_matches(
+        part,
+        (0..8)
+            .map(|start| Match::new(start, 1))
+            .inspect(|_| reads.set(reads.get() + 1)),
+        format_args!("{}", Counted(&formats)),
+        &mut sink,
+    );
+
+    assert_eq!(formats.get(), expected_formats, "formatting count");
+    // The refused match and the one that observes the refusal are both read.
+    assert_eq!(reads.get(), expected_reads, "matches read");
+    assert_eq!(findings.len(), allowance, "retained findings");
+}
+
+/// A refusal in one fragment leaves the later fragments unscanned.
+#[rstest]
+#[case::exhausted_by_the_first(0, 1)]
+#[case::exhausted_by_the_second(1, 2)]
+#[case::never_exhausted(3, 3)]
+fn an_exhausted_sink_stops_the_fragment_scan(
+    #[case] allowance: usize,
+    #[case] expected_visits: usize,
+) {
+    let yaml = concat!(
+        "targets:\n",
+        "  - name: out\n",
+        "    command: [\"one\", \"two\", \"three\"]\n",
+    );
+    let document = Document::parse(yaml.to_owned()).expect("fixture should index");
+    let mut budget = Budget::with_limits(allowance, 1024);
+    let mut findings = Vec::new();
+    let mut visits = 0;
+
+    visit_parts(
+        &document,
+        &mut FindingSink::new(&META, Severity::Warning, &mut findings)
+            .with_budget(Some(&mut budget)),
+        |part, sink| {
+            visits += 1;
+            sink.at(part.span, "found");
+        },
+    );
+
+    assert_eq!(visits, expected_visits, "fragments visited");
+    assert_eq!(findings.len(), allowance, "retained findings");
 }
 
 /// Build a document node around `kind`; labels never read its span.
