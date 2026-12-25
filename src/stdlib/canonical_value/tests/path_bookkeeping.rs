@@ -7,6 +7,11 @@
 //! proportional to its occurrences rather than to the ancestor bytes each
 //! descendant could copy.
 //!
+//! A refusal is the one place the location is rendered, so the battery also
+//! pins that a long name in the elided middle leaves the message and the
+//! refusal precedence unchanged through `canonical_eq` and
+//! `stable_deduplicate`.
+//!
 //! The cases drive the public surface, so they measure the traversal the
 //! canonicalizer really runs rather than a stand-in for it.
 
@@ -18,7 +23,7 @@ use rstest::rstest;
 
 use super::*;
 
-use super::{CountedSequence, counted_sequence, pair_map};
+use super::{CountedSequence, counted_sequence, map_of, pair_map};
 
 use crate::stdlib::canonical_value::path::take_step_clones;
 
@@ -110,6 +115,71 @@ fn path_bookkeeping_does_not_copy_ancestor_names() -> Result<()> {
     ensure!(
         calls == 1,
         "the leaf must be enumerated exactly once, got {calls} calls",
+    );
+    Ok(())
+}
+
+/// The text of a refusal nine edges down, whose middle three are elided.
+const ELIDED_REFUSAL: &str = concat!(
+    "value of kind `bytes` has no canonical JSON form at ",
+    r#"["m8"]["m7"]["m6"] … (3 more) … ["m2"]["m1"]["m0"]"#,
+);
+
+/// Build a refused value whose elided middle edge carries a very long name.
+///
+/// The leaf sits nine edges down, one past the render limit, and the long name
+/// is the fifth edge from either end, so rendering must omit it.
+fn refused_beneath_an_elided_long_name() -> Value {
+    (0..9).fold(Value::from_bytes(vec![1]), |inner, level| {
+        let name = if level == 4 {
+            long_member_name(level)
+        } else {
+            format!("m{level}")
+        };
+        map_of(vec![(name, inner)])
+    })
+}
+
+/// A public operation reaching the long-named refusal past accepted input.
+#[derive(Clone, Copy, Debug)]
+enum RefusingOperation {
+    /// `canonical_eq` with both operands refused; the left must be named.
+    EqualityLeftFirst,
+    /// `canonical_eq` with an accepted left operand.
+    EqualityRight,
+    /// `stable_deduplicate` after accepted inputs and before a later refusal.
+    Deduplication,
+}
+
+/// Every public operation reports the elided location with the same text.
+///
+/// The other refused value in each case is `undefined` at the root, so an
+/// operation that reported it instead would produce a different message.
+#[rstest]
+#[case::equality_left_first(RefusingOperation::EqualityLeftFirst)]
+#[case::equality_right(RefusingOperation::EqualityRight)]
+#[case::deduplication(RefusingOperation::Deduplication)]
+fn an_elided_long_name_leaves_the_refusal_unchanged(
+    #[case] operation: RefusingOperation,
+) -> Result<()> {
+    let refused = refused_beneath_an_elided_long_name();
+    let accepted = Value::from("accepted");
+    let refusal = match operation {
+        RefusingOperation::EqualityLeftFirst => {
+            canonical_eq(&refused, &Value::UNDEFINED).expect_err("both operands are refused")
+        }
+        RefusingOperation::EqualityRight => {
+            canonical_eq(&accepted, &refused).expect_err("the right operand is refused")
+        }
+        RefusingOperation::Deduplication => {
+            let inputs = [accepted.clone(), accepted, refused, Value::UNDEFINED];
+            stable_deduplicate(&inputs).expect_err("the third input is refused")
+        }
+    };
+    let rendered = refusal.to_string();
+    ensure!(
+        rendered == ELIDED_REFUSAL,
+        "{operation:?} must report the elided location, got {rendered}",
     );
     Ok(())
 }
