@@ -31,6 +31,8 @@ pub(super) fn record_each(stream: ForwardStream, failure: &ForwardFailure) {
 mod failure_tests;
 #[path = "tests/flush_tests.rs"]
 mod flush_tests;
+#[path = "tests/policy_tests.rs"]
+mod policy_tests;
 #[path = "tests/reporter_tests.rs"]
 mod reporter_tests;
 #[cfg(unix)]
