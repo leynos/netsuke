@@ -235,6 +235,9 @@ fn render_steps(steps: &[PathStep<'_>]) -> String {
 }
 
 #[cfg(test)]
+mod path_proptests;
+
+#[cfg(test)]
 mod tests {
     //! Check the temporary path before display discards its middle.
     use super::*;

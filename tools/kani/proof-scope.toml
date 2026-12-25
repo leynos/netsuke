@@ -168,7 +168,7 @@ sources = [
   "src/stdlib/canonical_value/error.rs",
   "src/stdlib/canonical_value/mod.rs",
   "src/stdlib/canonical_value/node.rs",
-  "src/stdlib/canonical_value/path.rs",
+  "src/stdlib/canonical_value/path/mod.rs",
   "src/stdlib/collections/flatten/mod.rs",
   "src/stdlib/collections/key/mod.rs",
   "src/stdlib/collections/mod.rs",

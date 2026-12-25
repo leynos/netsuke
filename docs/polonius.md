@@ -83,7 +83,7 @@ well — the owned style was habit, so they carry no toolchain caveat:
 
 ## Cost-driven borrowing
 
-`src/stdlib/canonical_value/path.rs` — `PathRef` is a borrowed chain of
+`src/stdlib/canonical_value/path/mod.rs` — `PathRef` is a borrowed chain of
 snapshot edges that admission extends once per child. Only refusal rendering
 collects those edges into a `SnapshotPath`. Its member names borrow the keys
 until formatting finishes, so even names elided from the middle are never

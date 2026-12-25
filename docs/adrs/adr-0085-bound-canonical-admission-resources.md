@@ -174,7 +174,7 @@ occurrence and cannot see work performed ahead of a yield.
 - [`src/stdlib/canonical_value/budget.rs`](../../src/stdlib/canonical_value/budget.rs)
 - [`src/stdlib/canonical_value/admission.rs`](../../src/stdlib/canonical_value/admission.rs)
 - [`src/stdlib/canonical_value/error.rs`](../../src/stdlib/canonical_value/error.rs)
-- [`src/stdlib/canonical_value/path.rs`](../../src/stdlib/canonical_value/path.rs)
+- [`src/stdlib/canonical_value/path/mod.rs`](../../src/stdlib/canonical_value/path/mod.rs)
 - [`src/stdlib/canonical_value/mod.rs`](../../src/stdlib/canonical_value/mod.rs)
 - [`src/stdlib/canonical_value/tests/budget.rs`](../../src/stdlib/canonical_value/tests/budget.rs)
 - [`src/stdlib/canonical_value/tests/path_bookkeeping.rs`](../../src/stdlib/canonical_value/tests/path_bookkeeping.rs)
