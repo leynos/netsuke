@@ -1,6 +1,6 @@
-//! Property-based agreement between the ring and an unbounded suffix model.
+//! Property-based agreement between both attribution policies and simple models.
 
-use super::super::{NinjaFailureOutputTail, parse_marker};
+use super::super::{FailureAttributionWriter, NinjaFailureOutputTail, parse_marker};
 use super::support::{ACTION_IDENTITY, ScriptedWrite, ScriptedWriter, TAIL_CAPACITY, marker};
 use proptest::prelude::*;
 use std::io::Write;
@@ -15,6 +15,7 @@ fn chunk_strategy() -> impl Strategy<Value = Vec<u8>> {
         Just(b", entry ".to_vec()),
         Just(b"\n".to_vec()),
         Just(b"\r\n".to_vec()),
+        (100_usize..140).prop_map(|length| vec![b'x'; length]),
         (0_u16..1_000).prop_map(|value| value.to_string().into_bytes()),
     ]
 }
@@ -64,6 +65,34 @@ proptest! {
             .get(suffix_start..)
             .expect("the suffix start stays within the accepted bytes")
             .split(|byte| *byte == b'\n')
+            .filter_map(parse_marker)
+            .next_back();
+        prop_assert_eq!(writer.into_failure(), expected);
+    }
+
+    #[test]
+    fn line_attribution_matches_a_whole_stream_reference(
+        chunks in prop::collection::vec((chunk_strategy(), 0_usize..160), 0..40),
+    ) {
+        let mut writer = FailureAttributionWriter::new(ScriptedWriter::new());
+        let mut accepted = Vec::new();
+
+        for (chunk, accepted_limit) in chunks {
+            let limit = accepted_limit.min(chunk.len());
+            writer.inner.respond(ScriptedWrite::AcceptPrefix(limit));
+            let count = writer
+                .write(&chunk)
+                .expect("a prefix-accepting writer should succeed");
+            accepted.extend_from_slice(chunk.split_at(count).0);
+        }
+
+        // Only newline-terminated lines count, each cut to the retained bound.
+        let expected = accepted
+            .split_inclusive(|byte| *byte == b'\n')
+            .filter_map(|line| line.strip_suffix(b"\n"))
+            .map(|line| {
+                line.split_at(line.len().min(FailureAttributionWriter::<Vec<u8>>::MAX_LINE_BYTES)).0
+            })
             .filter_map(parse_marker)
             .next_back();
         prop_assert_eq!(writer.into_failure(), expected);

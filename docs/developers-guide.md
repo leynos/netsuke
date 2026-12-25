@@ -1571,7 +1571,16 @@ unchanged.
 The quoted-name ceiling is a per-value contract with its own unit; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 
-Failure attribution is private to Ninja process execution:
+Failure attribution is private to Ninja process execution. The process module
+shares `newline::segments` between status parsing and failure attribution. It
+searches only new bytes with `memchr` and yields borrowed spans including their
+delimiters. Status parsing discards an oversized line through its delimiter.
+Attribution keeps its bounded prefix. Neither consumer changes forwarded bytes.
+The file line counter needs only the count, so it uses `memchr_iter` directly
+after validating each chunk. Test builds tally the bytes each
+`newline::segments` search examines on the calling thread, so a consumer that
+searches its retained prefix again fails the linear-work test.
+
 `FailureAttributionWriter` parses only Ninja's stderr. Because Ninja relays a
 failed subcommand's stderr on its own stdout, build runs retain only a fixed
 512-byte stdout tail and use its parsed marker only after a non-zero exit.
