@@ -16855,7 +16855,10 @@ arithmetic, while every caller maps both to its own localized limit diagnostic.
 The helper allocates nothing and leaves the caller's total unchanged on
 refusal. It is the required boundary for a bounded byte reader; the
 file-reading filter boundary above describes how `bounded_read` and the fetch
-response loop use it.
+response loop use it. The rendered-value writer uses the same pure check
+through the crate-private standard-library re-export. Use
+`bytebudget::ByteCount` here for logical bytes only. Keep allocation capacity,
+item counts, time limits, and manifest synchronization outside this helper.
 
 **Re-use policy.** Every helper in `src/stdlib/` that parses untrusted input,
 enumerates a combinatorial space, scans text for matches, or materializes

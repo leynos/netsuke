@@ -2719,9 +2719,14 @@ supplies the shared API, its kernels, and its evidence. The helpers adopt it as
 their own tasks land (6.1.4 for the domain-error scaffolding, then the
 combinatorial and collecting filters), and until a helper does, that helper's
 expansion is bounded exactly as it was before. The crate-private `bytes` module
-is a narrower seam: `charge_bytes` carries no ceiling or diagnostic and is
-already used by the bounded file reader and the fetch response loop for checked
-byte accounting. It does not make those helpers consumers of the public
+is a narrower seam: `charge_bytes` carries no ceiling or diagnostic and is used
+by the bounded file reader, fetch response loop, and rendered-value writer. The
+helper uses `bytebudget::ByteCount` for checked logical-byte arithmetic. Buffer
+capacity and allocator overhead are outside these limits. The writer checks the
+candidate against its current length, charges the aggregate under the manifest
+lock, then appends. A refused charge changes neither the aggregate nor the
+buffer. A second mutable byte counter would require rollback on aggregate
+refusal. It does not make those helpers consumers of the public
 bounded-materialization API.
 
 The ceilings are the RFC 0006 table 3 defaults, plus the output-content bound
