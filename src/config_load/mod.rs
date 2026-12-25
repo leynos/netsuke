@@ -104,11 +104,10 @@ pub(super) fn config_err_to_exit(
             error_category = observability::classify_error(err),
             "configuration load failed"
         );
-        let message = err.to_string();
         drop(writeln!(
             io::stderr(),
             "{}",
-            netsuke::terminal_safe(&message)
+            netsuke::render_config_error(err)
         ));
         ExitCode::FAILURE
     }

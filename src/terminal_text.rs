@@ -2,9 +2,9 @@
 //!
 //! This module owns the crate's manifest-text terminal safety policy. Help
 //! output, runner failure diagnostics, Ninja inline-progress labels, the
-//! manifest workspace adapter's tracing events and the binary's human
-//! configuration errors may use its sanitization helper; only progress labels
-//! should apply the scalar bound.
+//! manifest workspace adapter's tracing events and the human configuration
+//! error renderer may use its sanitization helper; only progress labels should
+//! apply the scalar bound.
 //! Callers must sanitize untrusted text before localization and let the output
 //! backend perform its own format-specific escaping afterwards.
 //!
@@ -33,7 +33,7 @@ use std::borrow::Cow;
 /// "first\nsecond" -> "first\\nsecond"
 /// ```
 #[must_use]
-pub fn terminal_safe(input: &str) -> Cow<'_, str> {
+pub(crate) fn terminal_safe(input: &str) -> Cow<'_, str> {
     if !input.chars().any(is_terminal_control) {
         return Cow::Borrowed(input);
     }

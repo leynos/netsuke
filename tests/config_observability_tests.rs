@@ -9,6 +9,9 @@ use test_support::fixture::setup_minimal_workspace;
 use test_support::fs as test_fs;
 use test_support::netsuke::run_netsuke_in_with_env;
 
+#[path = "config_observability_tests/diagnostic_text.rs"]
+mod diagnostic_text;
+
 /// Captured output needed by configuration-observability assertions.
 struct CommandOutput {
     stderr: String,
@@ -176,33 +179,6 @@ fn verbose_workspace_paths_are_escaped_only_in_logs() -> Result<()> {
     ensure!(
         !run.stderr.contains("project\nété") && !run.stderr.contains("manifest\r名"),
         "raw path markers in {:?}",
-        run.stderr
-    );
-    Ok(())
-}
-
-#[rstest]
-#[case::extends(r#"extends = "missing\npart.toml""#, "missing\npart", r"missing\npart")]
-#[case::host(
-    r#"fetch_allow_host = ["bad\u001bhost"]"#,
-    "bad\x1bhost",
-    r"bad\u{1b}host"
-)]
-fn human_config_diagnostic_escapes_decoded_controls(
-    #[case] config: &str,
-    #[case] raw: &str,
-    #[case] escaped: &str,
-) -> Result<()> {
-    let run = run_config_layer_build("decoded controls", config, &["build"], &[])?;
-    ensure!(!run.success, "invalid configuration must fail");
-    ensure!(
-        !run.stderr.contains(raw),
-        "raw controls in {:?}",
-        run.stderr
-    );
-    ensure!(
-        run.stderr.contains(escaped),
-        "expected {escaped:?} in {:?}",
         run.stderr
     );
     Ok(())

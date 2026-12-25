@@ -336,9 +336,13 @@ A manifest path supplied by a configuration file must decode as UTF-8, while a
 `NETSUKE_FILE` value is checked while the environment layer extracts it. Both
 fail before manifest discovery or runner setup begins.
 
-Human configuration errors display embedded controls as visible escapes. For
-example, a newline in an inherited configuration path appears as `\n`. This
-affects presentation only. JSON errors retain their original values after
+Human configuration errors keep the loader's layout, including the source
+excerpt and caret of a TOML syntax error, and display controls from project
+text as visible escapes. For example, a newline in an inherited configuration
+path appears as `\n`, so it cannot add a line to the report, and a tab in an
+excerpted source line appears as `\t`. A localized validation message may also
+show the direction marks around an inserted value as `\u{2068}` and `\u{2069}`.
+This affects presentation only. JSON errors retain their original values after
 decoding.
 
 The [quick-start guide](quickstart.md) provides a longer walkthrough.

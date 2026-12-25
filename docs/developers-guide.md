@@ -1758,11 +1758,11 @@ target/action discovery descriptions.
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
 bounding. Its allowed callers are help output, runner failure diagnostics,
 inline Ninja progress labels, the manifest workspace adapter's tracing events
-and human configuration errors; other callers need an explicit ownership
-decision. Callers sanitize before localization, apply the progress bound where
-required, and let the output backend perform format-specific escaping
-afterwards. The scalar bound is a per-value contract with a different unit from
-the emitted-byte previews; see
+and the human configuration error renderer in `src/config_error_text/`; other
+callers need an explicit ownership decision. Callers sanitize before
+localization, apply the progress bound where required, and let the output
+backend perform format-specific escaping afterwards. The scalar bound is a
+per-value contract with a different unit from the emitted-byte previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
@@ -15963,11 +15963,26 @@ value or per operation rather than a ceiling on the message:
 - The cycle missing-dependency log retains at most twice the examined path
   bytes plus 1 KiB of headroom, dropping later records (bytes).
 
-The binary shares the library's `terminal_safe` implementation through a hidden
-re-export for human configuration failures. Treat the entire dependency error
-as untrusted since it can contain decoded project strings. Escape it before
-adding the final line break. Keep structured logging fields bounded and let the
-JSON serializer handle the original error separately.
+`src/config_error_text/` renders configuration-load errors for people. Its one
+export, `render_config_error`, is documentation-hidden and exists for the
+binary's human-mode error sink; `terminal_safe` itself stays private to the
+library. Trust is decided from the typed `OrthoError`, never from the rendered
+wording:
+
+- The renderer writes the framing of `Aggregate`, `File`, `Gathering` and
+  `Merge`, together with the line breaks between aggregate members and between
+  the errors of a `figment` chain.
+- A `toml` parse error keeps its excerpt lines. The library does not expose the
+  source document, so the excerpt is split by position after removing the typed
+  message from the end of the `Display` form. The caret is moved to follow any
+  character that escaping widens.
+- Every other variant, cause and value is escaped whole. A new multi-line
+  report therefore appears on one line until the renderer takes its type apart.
+
+Text without controls must render exactly as `Display` does; the unit tests
+hold that equality, so a change of framing in the dependency is noticed. Keep
+structured logging fields bounded and let the JSON serializer handle the
+original error separately.
 
 Escaping and truncation neutralize terminal controls; they are not secret
 redaction. The configured-shell previews extend the terminal-safety work in

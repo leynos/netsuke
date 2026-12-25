@@ -6,6 +6,10 @@
 pub mod ast;
 pub mod cli;
 pub use cli::localization as cli_localization;
+mod config_error_text;
+// The binary renders its human configuration errors through the library.
+#[doc(hidden)]
+pub use config_error_text::render_config_error;
 pub mod diagnostic_json;
 pub(crate) mod diagnostics;
 pub mod graph_view;
@@ -38,9 +42,6 @@ mod snapshot_test_support;
 pub mod status;
 pub mod stdlib;
 mod terminal_text;
-// The binary consumes the library's policy at the configuration error sink.
-#[doc(hidden)]
-pub use terminal_text::terminal_safe;
 #[cfg(test)]
 pub(crate) mod test_tracing_capture;
 pub mod theme;

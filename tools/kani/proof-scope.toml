@@ -75,6 +75,8 @@ sources = [
   "src/cli/release_help/parser_fields.rs",
   "src/cli/validation.rs",
   "src/cli/value_parser.rs",
+  "src/config_error_text/mod.rs",
+  "src/config_error_text/toml_excerpt.rs",
   "src/diagnostics.rs",
   "src/graph_view/budget.rs",
   "src/graph_view/command.rs",
