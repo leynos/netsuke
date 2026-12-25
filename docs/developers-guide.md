@@ -1571,7 +1571,16 @@ unchanged.
 The quoted-name ceiling is a per-value contract with its own unit; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 
-Failure attribution is private to Ninja process execution:
+Failure attribution is private to Ninja process execution. The process module
+shares `newline::segments` between status parsing and failure attribution. It
+searches only new bytes with `memchr` and yields borrowed spans including their
+delimiters. Status parsing discards an oversized line through its delimiter.
+Attribution keeps its bounded prefix. Neither consumer changes forwarded bytes.
+The file line counter needs only the count, so it uses `memchr_iter` directly
+after validating each chunk. Test builds tally the bytes each
+`newline::segments` search examines on the calling thread, so a consumer that
+searches its retained prefix again fails the linear-work test.
+
 `FailureAttributionWriter` parses only Ninja's stderr. Because Ninja relays a
 failed subcommand's stderr on its own stdout, build runs retain only a fixed
 512-byte stdout tail and use its parsed marker only after a non-zero exit.
@@ -16558,6 +16567,36 @@ The recorder keeps exact label-shape matching in
 metric-specific admission rules supply the reviewed names and value sets, so
 composing label shapes never widens the accepted vocabulary.
 
+### Manifest YAML parser policy
+
+`src/manifest/yaml_policy.rs` owns every parser limit for manifest admission.
+The manifest loader builds the options there and hands them to
+`parse_admitted_document`, so a test can show that the supplied policy governs
+the parse. Name a limit there rather than inheriting a `serde-saphyr` default
+that the policy depends upon. The boundary fixtures in
+`src/manifest/tests/budget/yaml.rs` load each case through both the build and
+discovery loaders. A limit without a boundary fixture is pinned by a test in
+the policy module instead, with the reason beside `parser_options`.
+
+The parser recurses once or more for each nesting level, so the depth limit
+only works while the main thread has enough stack to reach it. An unoptimized
+build needs more than the 1 MiB that Windows reserves by default. `build.rs`
+therefore links the MSVC binaries with an 8 MiB main-thread stack, as Linux
+provides. Raising the depth limit means checking this again:
+`tests/manifest_yaml_limit_cli_tests.rs` runs the program at the limit and one
+level past it.
+
+`src/manifest/diagnostics/excerpt/mod.rs` owns the source handed to a YAML
+diagnostic. `YamlSource` is private to the diagnostics module. It shows a short
+window of the failing line for parser-limit errors, and for syntax errors on a
+line longer than `SIMPLE_KEY_LOOKAHEAD` (1,024 characters). The parser reports
+an overlong key as an ordinary syntax error, so the length of the line is the
+only sign of one. Every other parse error shows the whole source. A new parser
+limit must be added to `is_parser_limit`, or its diagnostic prints whole lines.
+General snippet bounding and span conversion do not belong in this module; they
+are tracked in [#1020](https://github.com/leynos/netsuke/issues/1020) and
+[#1032](https://github.com/leynos/netsuke/issues/1032).
+
 ### Manifest schema-admission telemetry
 
 `src/manifest/schema_version/telemetry.rs` owns telemetry for the
@@ -16824,6 +16863,21 @@ must not be treated as defects: numbers are rendered as IEEE-754 binary64, so
 property names are ordered by raw UTF-16 code unit with no normalization, so
 canonical-equivalent spellings stay distinct. Map key order is normalized by
 canonicalization, while sequence order is significant.
+
+### Cargo workspace updates
+
+Dependabot updates Cargo from the root manifest. Its workspace members include
+both compile fixtures and `test_support`. Listing a member again in the same
+update group can give one file two names. In particular, the public API fixture
+depends on its parent by path, and the parent includes that fixture as a
+member. The grouped updater keys files by normalized path before looking for a
+file named exactly `Cargo.toml` in each directory.
+
+The Dependabot contract compares the root and explicit members against all
+tracked Cargo manifests. When adding an independent project or a workspace
+exclusion, review its update coverage separately. Reconsider the single-root
+workaround if upstream can reparse all member aliases in the same group. Keep
+the RustCrypto, rstest-bdd and OrthoConfig/Fluent groups together.
 
 ### RustCrypto 0.11 constraint
 

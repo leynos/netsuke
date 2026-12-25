@@ -199,11 +199,7 @@ pub(crate) fn linecount_from(
         // Validate before counting so an invalid chunk never contributes, and a
         // budget failure on a later read cannot mask earlier malformed bytes.
         utf8.push(chunk, &mut scratch, path)?;
-        for byte in chunk {
-            if *byte == b'\n' {
-                lines += 1;
-            }
-        }
+        lines += memchr::memchr_iter(b'\n', chunk).count();
         read_any = true;
         ends_with_newline = chunk.last() == Some(&b'\n');
     }
