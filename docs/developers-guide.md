@@ -1819,12 +1819,14 @@ target/action discovery descriptions.
 
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
 bounding. Its allowed callers are help output, runner failure diagnostics,
-inline Ninja progress labels, typed manifest errors and the manifest workspace
-adapter's tracing events; other callers need an explicit ownership decision.
-Callers sanitize before localization, apply the progress bound where required,
-and let the output backend perform format-specific escaping afterwards. The
-scalar bound is a per-value contract with a different unit from the
-emitted-byte previews; see
+command debug logs, inline Ninja progress labels, typed manifest errors, the
+manifest workspace adapter's tracing events and `task_progress_update`; other
+callers need an explicit ownership decision. The status adapter sanitizes the
+child description before Fluent adds its own directional isolates. Callers
+sanitize before localization, apply the progress bound where required, and let
+the output backend perform format-specific escaping afterwards. The scalar
+bound is a per-value contract with a different unit from the emitted-byte
+previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
