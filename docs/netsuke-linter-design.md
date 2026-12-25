@@ -192,7 +192,7 @@ earlier stages have better provenance.
 
 ```plaintext
 src/lint/
-├── mod.rs          public entry points: analyse and analyse_checked
+├── mod.rs          entry points: analyse (public), analyse_checked (crate-private)
 ├── collection/     command-wide allowance for raw findings and their text
 ├── engine/         stage execution, ordering, suppression application
 ├── rule/           the rule interface
