@@ -40,8 +40,9 @@ use svg::{SvgHeader, write_svg};
 /// Render adapter producing a self-contained HTML page.
 ///
 /// Layout memory grows with the view, so rendering admits at most 100,000
-/// edges and 200,000 node and default-target references: the same ceilings the
-/// `graph` command applies to its projection. A larger view is refused before
+/// edges and 200,000 node and default-target references. The `graph` command
+/// applies the same numbers to its projection before duplicates are merged;
+/// this renderer counts what the view holds. A larger view is refused before
 /// anything is written, as a [`GraphRenderError::Io`] whose source has the
 /// kind [`io::ErrorKind::InvalidInput`] and names the exceeded ceiling. Path
 /// and description bytes are not limited. A bounded sink limits the size of the

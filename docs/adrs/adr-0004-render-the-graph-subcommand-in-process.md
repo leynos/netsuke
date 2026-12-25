@@ -8,6 +8,9 @@ Accepted: the `graph` subcommand renders the build dependency graph in-process
 from the parsed manifest's intermediate representation; it does not invoke
 `ninja -t graph`.
 
+Amended on 2026-12-09 and 2026-12-24. No other ADR amends this one; the dated
+entries under [Amendments](#amendments) are the record.
+
 ## Date
 
 2026-05-26
@@ -108,7 +111,9 @@ Specifically:
   because the 3 MB per-artefact WASM blob exceeds the 5 MB realistic- project
   HTML ceiling on large graphs.
 
-## Amendment: bound projection and publication (2026-12-09)
+## Amendments
+
+### Amendment 1: bound projection and publication (2026-12-09)
 
 The in-process decision is unchanged. Issue #981 established that the
 projection must also bound the work a compact manifest can request.
@@ -130,10 +135,10 @@ projection must also bound the work a compact manifest can request.
   never holds a second complete copy. Refusals leave the requested destination
   absent or unchanged and emit no success payload.
 
-## Addendum — 2026-12-24: direct HTML rendering applies the edge and reference ceilings
+### Amendment 2: limit direct HTML rendering (2026-12-24)
 
-The amendment above states that the owned constructor and direct rendering API
-do not apply the command ceilings. That statement no longer holds for the HTML
+Amendment 1 states that the owned constructor and direct rendering API do not
+apply the command ceilings. That statement no longer holds for the HTML
 renderer.
 
 `HtmlRenderer::render_graph` now admits every `RenderGraph` view before layout.
@@ -149,11 +154,20 @@ values the `graph` command uses.
 
 The reason is that layout memory grows with the view. The iterative depth
 traversal removes the native stack limit on deep chains, but it does not bound
-memory. Applying the same ceilings keeps both entry points refusing the same
-views, so a direct caller cannot request layout work that the `graph` command
-would refuse. The 32 MiB modelled-text and 16 MiB artefact ceilings are not
-applied on this path, so path and description bytes remain unbounded for direct
-callers, as the rustdoc on `HtmlRenderer` states.
+memory. With the same numerical ceilings, a direct caller cannot request a
+larger layout than the `graph` command admits.
+
+The two entry points measure different things, so they do not refuse the same
+inputs. The command counts the expanded projection of a `BuildGraph`, before
+duplicate edges and references are merged. The renderer counts what the
+finished view holds. A `BuildGraph` that names one default target 200,001 times
+is therefore refused by the command, but its `GraphView` holds that target once
+and can be rendered directly. Any view the command projects also passes the
+renderer's check.
+
+The 32 MiB modelled-text and 16 MiB artefact ceilings are not applied on this
+path, so path and description bytes remain unbounded for direct callers, as the
+rustdoc on `HtmlRenderer` states.
 
 ## Implementation references
 

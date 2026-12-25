@@ -42,7 +42,7 @@ const _: () = assert!(
 ///
 /// The slot count is rounded up to a power of two, and one column of slack
 /// covers the node body and both margins.
-const fn axis_fits_canvas(elements: usize, spacing: i32) -> bool {
+pub(super) const fn axis_fits_canvas(elements: usize, spacing: i32) -> bool {
     let Some(slots) = 2_i32.checked_pow(elements.ilog2().saturating_add(1)) else {
         return false;
     };

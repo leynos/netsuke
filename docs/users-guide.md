@@ -1137,6 +1137,13 @@ A programmatic caller migrating an affected graph must rename the
 together. Manifest lowering already generates conforming lowercase SHA-256
 keys, so manifests are unaffected.
 
+`HtmlRenderer` lays out at most 100,000 edges and 200,000 node and
+default-target references. Rendering a larger `GraphView` directly fails with
+`GraphRenderError::Io`, whose source has the kind
+`io::ErrorKind::InvalidInput`, before anything is written. Path and description
+text is not limited, so check its size before rendering a view from an
+untrusted source.
+
 A `depfile` on an executable phony action is a rule binding, so the hidden
 statement inherits it. The recipe can only name its declared output:
 `{{ outs }}` is lowered from the declared names during graph construction, and

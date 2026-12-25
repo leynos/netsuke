@@ -14,6 +14,7 @@ use crate::graph_view::render::{GraphRenderError, GraphRenderer};
 use crate::graph_view::{EdgeClass, EdgeView, GraphView, NodeKind, NodeView};
 
 use super::HtmlRenderer;
+use super::layout::{COL_WIDTH, MARGIN, axis_fits_canvas};
 
 /// Greatest number of edges the renderer lays out.
 const EDGE_CEILING: usize = 100_000;
@@ -140,4 +141,27 @@ fn one_reference_over_the_ceiling_is_refused(
         "unexpected refusal: {error:?}"
     );
     Ok(())
+}
+
+/// Widest spacing at which two slots, one node body and both margins fit.
+const WIDEST_PAIR: i32 = (i32::MAX - COL_WIDTH - 2 * MARGIN) >> 1;
+
+/// The build-time ceiling assertions rely on this predicate refusing an axis
+/// at each step that could leave `i32`.
+#[rstest]
+#[case::slack_fits(1, WIDEST_PAIR, true)]
+#[case::slack_overflows(1, WIDEST_PAIR + 1, false)]
+#[case::extent_fits((1 << 30) - 1, 1, true)]
+#[case::extent_overflows((1 << 30) - 1, 2, false)]
+#[case::slot_count_overflows(1 << 30, 1, false)]
+fn canvas_guard_refuses_coordinates_beyond_i32(
+    #[case] elements: usize,
+    #[case] spacing: i32,
+    #[case] fits: bool,
+) {
+    assert_eq!(
+        axis_fits_canvas(elements, spacing),
+        fits,
+        "{elements} elements spaced {spacing} pixels apart"
+    );
 }
