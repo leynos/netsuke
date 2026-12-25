@@ -259,6 +259,17 @@ fn oversized_line_forwards_unchanged_and_next_status_line_updates_progress() {
     );
 }
 
+/// A line that fills the limit exactly is still a status line, however the
+/// reads divide it.
+#[test]
+fn status_line_filling_the_limit_across_reads_updates_progress() {
+    let description = "x".repeat(TEST_MAX_LINE_BYTES - "[1/2] ".len());
+    let input = format!("[1/2] {description}\n").into_bytes();
+    let reader = ChunkedReader::new(input.clone(), vec![100, TEST_MAX_LINE_BYTES - 100, 1]);
+
+    assert_ninja_status_forwarding(reader, &input, &[(1, 2, &description)]);
+}
+
 #[test]
 fn oversized_status_suffix_stays_ignored_across_read_boundaries() {
     let mut input = vec![b'x'; TEST_MAX_LINE_BYTES];

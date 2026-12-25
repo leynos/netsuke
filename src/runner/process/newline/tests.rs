@@ -5,6 +5,7 @@ use super::super::streaming::{
     ForwardFailure, ForwardRoute, ForwardStream, forward_child_output_with_ninja_status,
 };
 use super::{scan_work::examined_by, segments};
+use proptest::prelude::*;
 use rstest::rstest;
 use std::io::{self, Read};
 
@@ -88,4 +89,26 @@ fn consumers_examine_each_forwarded_byte_once(
         input.len(),
         "failure attribution work must stay linear"
     );
+}
+
+proptest! {
+    /// The spans rebuild the read exactly, and a newline only ever ends a
+    /// span. Only the last span may lack one.
+    #[test]
+    fn segments_partition_a_read_at_its_newlines(
+        bytes in prop::collection::vec(prop_oneof![Just(b'\n'), any::<u8>()], 0..256),
+    ) {
+        let spans: Vec<&[u8]> = segments(&bytes).collect();
+        prop_assert_eq!(spans.concat(), bytes.clone(), "the spans must rebuild the read");
+        for (index, span) in spans.iter().enumerate() {
+            let Some((last, rest)) = span.split_last() else {
+                return Err(TestCaseError::fail("a span must not be empty"));
+            };
+            prop_assert!(!rest.contains(&b'\n'), "a newline must end its span");
+            prop_assert!(
+                *last == b'\n' || index + 1 == spans.len(),
+                "only the last span may be an unterminated fragment"
+            );
+        }
+    }
 }
