@@ -60,6 +60,38 @@ def _native_records(lines: list[tuple[str | None, str]], evidence: LogEvidence) 
     context = _NativeLogContext(lines=lines, evidence=evidence)
     for index in range(len(lines)):
         context.consume(index)
+    evidence["group_scope_exceeded"] = context.groups.exceeded
+
+
+@dc.dataclass(slots=True)
+class _GroupScopes:
+    """Hold whether each open log group sits inside ``Runner Image``.
+
+    A frame inherits its parent's scope, so only the last one is ever read.
+    Past ``MAX_GROUP_DEPTH`` the frames no longer describe the log, so they are
+    dropped and tracking stays off; ``exceeded`` reports that to the record.
+    """
+
+    frames: list[bool] = dc.field(default_factory=list)
+    exceeded: bool = False
+
+    @property
+    def in_runner_image(self) -> bool:
+        """Report the innermost open group's scope."""
+        return bool(self.frames) and self.frames[-1]
+
+    def advance(self, body: str) -> None:
+        """Open or close a group when ``body`` is a group marker."""
+        if self.exceeded:
+            return
+        if body == "##[endgroup]":
+            del self.frames[-1:]
+        elif body.startswith("##[group]"):
+            if len(self.frames) >= MAX_GROUP_DEPTH:
+                self.frames.clear()
+                self.exceeded = True
+                return
+            self.frames.append(self.in_runner_image or body == "##[group]Runner Image")
 
 
 @dc.dataclass(slots=True)
@@ -68,9 +100,8 @@ class _NativeLogContext:
 
     lines: list[tuple[str | None, str]]
     evidence: LogEvidence
-    groups: cabc.MutableSequence[bool] | None = dc.field(default_factory=list)
+    groups: _GroupScopes = dc.field(default_factory=_GroupScopes)
     step_environment: dict[str, str] = dc.field(default_factory=dict)
-    in_runner_image: bool = False
     nextest_summarised: bool = False
 
     def consume(self, index: int) -> None:
@@ -78,27 +109,11 @@ class _NativeLogContext:
         timestamp, body = self.lines[index]
         if body.startswith("##[group]Run "):
             self.step_environment.clear()
-        self.in_runner_image = self._inside_runner_image_group(body)
+        self.groups.advance(body)
         _tested_sha_record(self.lines, index, body, self.evidence)
         _action_pin_records(body, self.evidence)
         _environment_record(body, self.step_environment, self.evidence)
         _native_measurements(timestamp, body, self)
-
-    def _inside_runner_image_group(self, body: str) -> bool:
-        """Inherit image scope from the parent and stop tracking on overflow."""
-        groups = self.groups
-        if groups is None:
-            return False
-        inside = groups[-1] if groups else False
-        if body.startswith("##[group]"):
-            if len(groups) >= MAX_GROUP_DEPTH:
-                self.groups = None
-                return False
-            inside = inside or body == "##[group]Runner Image"
-            groups.append(inside)
-        elif body == "##[endgroup]" and groups:
-            groups.pop()
-        return inside
 
 
 def _tested_sha_record(
@@ -143,7 +158,9 @@ def _native_measurements(
     _selection_record(body, context.evidence, context.step_environment)
     _build_duration_record(timestamp, body, context.evidence)
     _coverage_record(body, context.evidence)
-    _resource_record(body, context.evidence, in_runner_image=context.in_runner_image)
+    _resource_record(
+        body, context.evidence, in_runner_image=context.groups.in_runner_image
+    )
     phase = _phase_marker(body)
     match phase:
         case "nextest_started":
