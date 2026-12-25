@@ -193,7 +193,7 @@ earlier stages have better provenance.
 ```plaintext
 src/lint/
 ├── mod.rs          public entry points: analyse and analyse_checked
-├── collection.rs   command-wide allowance for raw findings and their text
+├── collection/     command-wide allowance for raw findings and their text
 ├── engine/         stage execution, ordering, suppression application
 ├── rule/           the rule interface
 │   ├── mod.rs      RuleMeta, Category, Stage, and the four stage traits
@@ -817,7 +817,9 @@ matches stop as soon as the sink refuses.
 `Item::label` cuts the name with `str::floor_char_boundary` rather than calling
 `terminal_text::bound_scalars`. That helper bounds Unicode scalar values and
 expects already-sanitized text, whereas this contract is 64 bytes of the
-authored name. No byte-bounding helper exists in `src/`.
+authored name. `bound_target_name`, private to `runner::process`, does bound
+bytes, but it escapes and quotes the name for terminal output. A lint message
+keeps the authored text, so the rule does not depend on the runner for it.
 
 The text allowance covers only retained messages and detached location symbols.
 It does not charge allocator overhead, transient rule data or the source index.

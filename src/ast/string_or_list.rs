@@ -1,6 +1,12 @@
 //! Manifest values that accept either one string or an ordered list.
 
-use serde::{Deserialize, Serialize};
+use serde::{
+    Deserialize, Serialize,
+    de::{Deserializer, SeqAccess, Visitor},
+};
+use std::fmt;
+
+use super::uncoerced::UncoercedString;
 
 /// A helper for fields that accept either a single string or a list of
 /// strings.
@@ -16,7 +22,7 @@ use serde::{Deserialize, Serialize};
 ///   - hello
 ///   - world
 /// ```
-#[derive(Debug, Deserialize, Serialize, Default, Clone, PartialEq)]
+#[derive(Debug, Serialize, Default, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum StringOrList {
     /// No value provided.
@@ -26,6 +32,56 @@ pub enum StringOrList {
     String(String),
     /// A list of string items.
     List(Vec<String>),
+}
+
+/// Build a `StringOrList` while the deserializer is still being tracked.
+///
+/// An untagged derive would buffer the value first, and a path tracker cannot
+/// follow Serde into the buffer, so a bad element would lose its index.
+struct StringOrListVisitor;
+
+impl<'de> Visitor<'de> for StringOrListVisitor {
+    type Value = StringOrList;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a string or a list of strings")
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(StringOrList::Empty)
+    }
+
+    fn visit_none<E>(self) -> Result<Self::Value, E> {
+        Ok(StringOrList::Empty)
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E> {
+        Ok(StringOrList::String(value.to_owned()))
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<Self::Value, E> {
+        Ok(StringOrList::String(value))
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        let mut items = Vec::new();
+        while let Some(UncoercedString(item)) = seq.next_element()? {
+            items.push(item);
+        }
+        Ok(StringOrList::List(items))
+    }
+}
+
+impl<'de> Deserialize<'de> for StringOrList {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(StringOrListVisitor)
+    }
 }
 
 impl StringOrList {

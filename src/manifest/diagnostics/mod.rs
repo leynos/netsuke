@@ -33,8 +33,11 @@ use crate::manifest::schema_version::{SUPPORTED, SchemaVersionRejection};
 use miette::Diagnostic;
 use thiserror::Error;
 
+mod typed;
 mod yaml;
 
+pub use typed::ManifestConversionError;
+pub(super) use typed::map_typed_error;
 pub use yaml::map_yaml_error;
 
 /// YAML source content for a manifest.
@@ -173,9 +176,9 @@ pub enum ManifestError {
 #[error("{message}")]
 #[diagnostic(code(netsuke::manifest::structure))]
 struct DataDiagnostic {
-    /// Underlying `serde_json` deserialization error.
+    /// Underlying deserialization cause, rendered as part of the report.
     #[source]
-    source: serde_json::Error,
+    source: Box<dyn std::error::Error + Send + Sync + 'static>,
     /// Localized diagnostic message.
     message: LocalizedMessage,
 }
@@ -242,11 +245,21 @@ pub fn map_data_error(
     err: serde_json::Error,
     name: &ManifestName,
 ) -> Box<dyn Diagnostic + Send + Sync + 'static> {
+    let details = err.to_string();
+    structure_error(err, name, details)
+}
+
+/// Pair localized structural details with the failure they describe.
+fn structure_error(
+    cause: impl std::error::Error + Send + Sync + 'static,
+    name: &ManifestName,
+    details: String,
+) -> Box<dyn Diagnostic + Send + Sync + 'static> {
     let message = localization::message(keys::MANIFEST_STRUCTURE_ERROR)
         .with_arg("name", name.as_ref())
-        .with_arg("details", err.to_string());
+        .with_arg("details", details);
     Box::new(DataDiagnostic {
-        source: err,
+        source: Box::new(cause),
         message,
     })
 }

@@ -52,7 +52,8 @@ use self::jinja_macros::register_manifest_macros_with_budget;
 pub use access_policy::{EnvAccessPolicy, EnvPolicyViolation};
 pub use budget::ManifestBudgetLimits;
 pub use diagnostics::{
-    ManifestError, ManifestName, ManifestSource, map_data_error, map_yaml_error,
+    ManifestConversionError, ManifestError, ManifestName, ManifestSource, map_data_error,
+    map_yaml_error,
 };
 pub use env::{EnvReadError, EnvReader, ManifestEnvironment, process_env_reader};
 pub(crate) use expand::expand_foreach_with_budget;
@@ -74,7 +75,7 @@ pub(crate) use query::{LoadedManifest, from_path_for_manifest_query_with_source}
 pub(crate) use query::{from_path_for_manifest_query, from_path_for_manifest_query_with_budget};
 #[cfg(test)]
 use registration::RESERVED_VAR_NAMES;
-use registration::{localize_recipe_error, register_manifest_vars};
+use registration::register_manifest_vars;
 pub use render::render_manifest;
 pub use str_loaders::{from_str, from_str_with_env};
 #[cfg(test)]
@@ -327,8 +328,8 @@ fn expand_and_render(request: ExpansionRequest<'_, '_, '_>) -> Result<NetsukeMan
     }
     notify_stage(on_stage, ManifestLoadStage::FinalRendering);
     let manifest: NetsukeManifest =
-        serde_json::from_value(doc).map_err(|error| ManifestError::Parse {
-            source: map_data_error(localize_recipe_error(error), name),
+        serde_path_to_error::deserialize(doc).map_err(|error| ManifestError::Parse {
+            source: diagnostics::map_typed_error(error, name),
             message: localization::message(keys::MANIFEST_PARSE),
         })?;
     let rendered_manifest = if decisions.uses_query_rendering {

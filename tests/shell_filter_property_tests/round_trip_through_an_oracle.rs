@@ -15,7 +15,7 @@ use super::property_support::{
 };
 use anyhow::{Context, Result, ensure};
 use proptest::prelude::*;
-use proptest::test_runner::{FileFailurePersistence, TestRunner};
+use proptest::test_runner::{FileFailurePersistence, RngAlgorithm, RngSeed, TestRunner};
 // The POSIX harness belongs to the `#[cfg(unix)]` obligation and the control
 // beside it. Those items are themselves gated in `property_support`, so naming
 // them from an ungated `use` would not even resolve on Windows, where
@@ -105,9 +105,13 @@ fn the_posix_harness_rejects_a_naive_quoter() -> Result<()> {
 /// because `TestRunner::run` takes an `Fn`.
 #[test]
 fn the_generated_corpus_spans_the_quoting_boundary() {
+    // Keep the coverage control reproducible while the oracle samples fresh words.
+    const CORPUS_SEED: u64 = 0x9_8600;
     let tallies: Cell<Corpus> = Cell::new(Corpus::default());
     TestRunner::new(ProptestConfig {
         cases: 64,
+        rng_seed: RngSeed::Fixed(CORPUS_SEED),
+        rng_algorithm: RngAlgorithm::ChaCha,
         ..ProptestConfig::default()
     })
     .run(&word(), |value| {
