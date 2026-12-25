@@ -136,6 +136,7 @@ dunce = "1.0.5"
 semver = { version = "1", features = ["serde"] }
 anyhow = "1"
 base64 = "0.22.1"
+bytebudget = "0.0.1-rc.1"
 indicatif = "0.18.4"
 thiserror = "1"
 miette = { version = "7.6.0", features = ["fancy"] }
@@ -158,6 +159,7 @@ mockable = "3.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+serde_path_to_error = "0.1.20"
 serde_json_canonicalizer = "0.3"
 tempfile = "3.8.0"
 shell-quote = { version = "0.7.2", default-features = false, features = ["sh"] }

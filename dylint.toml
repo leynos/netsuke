@@ -34,7 +34,7 @@ min_bump_lines = 15
 # at CodeScene's 9. It is experimental, so the suite loads it only on request.
 # The tracker is https://github.com/leynos/whitaker/issues/504.
 [whitaker]
-experimental = ["macro_aware_cognitive_complexity"]
+experimental = ["macro_aware_cognitive_complexity", "string_continuation_style"]
 
 [macro_aware_cognitive_complexity]
 max_complexity = 9
