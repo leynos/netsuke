@@ -11495,6 +11495,10 @@ derive helper sets, and validate the partition. `survey`, `section7`,
 used by those readers. The contract therefore depends on the Markdown in RFC
 0006, child RFCs, and the roadmap staying in the supported shapes.
 
+`Section::tables` borrows each table's heading from the source text, so a long
+heading is not copied once per table. Rows own their cell text, and every table
+in the section is still collected before a caller selects the one it wants.
+
 Partial coverage can pass: unwritten child groups are allowed while the split
 is in progress, and the status check reports rather than rejects that state.
 The output count is the liveness signal; it must reach zero before the split is

@@ -266,6 +266,40 @@ fn eight_distinct_reservations_parse() -> Result<()> {
     Ok(())
 }
 
+/// A long, deeper heading and its extra tables must not displace the map,
+/// whether they follow it or come between the subsection heading and it.
+#[rstest]
+#[case::extra_tables_after_the_map(false)]
+#[case::extra_tables_before_the_map(true)]
+fn long_deeper_heading_tables_leave_the_map_selected(#[case] extras_first: bool) -> Result<()> {
+    let extras = format!(
+        "#### {}\n{}",
+        "Long heading ".repeat(256),
+        "| Note | Detail |\n| --- | --- |\n| extra | row |\n\n".repeat(64)
+    );
+    let map = map_document(false);
+    let text = if extras_first {
+        let rows = map
+            .strip_prefix("### 14.13. Coverage map\n")
+            .context("fixture starts with the map heading")?;
+        format!("### 14.13. Coverage map\n{extras}#### 14.13.1. Rows\n{rows}")
+    } else {
+        format!("{map}\n{extras}")
+    };
+    let (_temp, repo) = map_fixture(&text)?;
+    let numbers = parse(&repo, &sections())?
+        .rows
+        .into_iter()
+        .map(|row| row.number)
+        .collect::<Vec<_>>();
+    let expected = (13..21).map(|n| format!("{n:04}")).collect::<Vec<_>>();
+    ensure!(
+        numbers == expected,
+        "expected rows {expected:?}, found {numbers:?}"
+    );
+    Ok(())
+}
+
 #[test]
 fn written_rows_preserve_link_step_and_option_claims() {
     let parsed = parse_row(
