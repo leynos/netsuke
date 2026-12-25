@@ -262,6 +262,8 @@ fn every_rejection_diagnostic_is_snapshotted(en_localizer: EnLocalizer) -> Resul
 /// its cases live together. They still run as part of `redirect`'s tests: the
 /// child reaches the adapter through `super::*`, exactly as this parent does.
 mod location;
+/// Property tests for the shared URL redaction.
+mod redaction;
 
 /// Both header failures are snapshotted under their closed category.
 ///

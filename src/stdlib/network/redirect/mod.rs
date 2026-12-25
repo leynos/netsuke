@@ -28,8 +28,7 @@ mod chain;
 /// Keep the localized diagnostics and their shared redaction below the cap.
 mod support;
 
-#[cfg(test)]
-use support::redacted_url;
+pub(super) use support::redacted_url;
 use support::{fetch_failed_error, location_failure_error, rejection_error};
 
 /// Wall-clock budget for one whole redirect chain, shared by every hop.

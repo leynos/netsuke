@@ -2,9 +2,13 @@
 
 ## Who should read this
 
-Read this guide when upgrading from v0.1.x to v0.2.0. `netsuke check` becomes
-standard, and Rust code that inspects a typed manifest failure looks for a new
-error type. A manifest that works under v0.1.0 needs no edit.
+Read this guide when upgrading from v0.1.x to v0.2.0. For command-line users
+one change is observable: `netsuke check` becomes standard. A manifest that
+works under v0.1.0 needs no edit. Rust callers should also read
+[Handle the HTML renderer's size limits](#2-handle-the-html-renderers-size-limits)
+if they render graphs directly, and
+[Handle typed manifest failures](#3-handle-typed-manifest-failures) if they
+inspect manifest load errors.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
 changes below that arrived after beta4 and shipped in v0.1.0. They are repeated
@@ -17,6 +21,7 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 | -------- | --------------------------------- | ---------------------------------------------------------- |
 | Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
 | Required | Rust code inspecting load errors  | Downcast to `ManifestConversionError`, not Serde's error.  |
+| Optional | Rust callers of `HtmlRenderer`    | Handle a refusal of a very large `GraphView`.              |
 | Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
 | Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.      |
 | Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.       |
@@ -47,7 +52,22 @@ there is no blanket disable. The complete rule list, policy options, and JSON
 output contract are in the
 [users' guide](users-guide.md#lint-a-manifest-with-netsuke-check).
 
-### Typed manifest failures in Rust
+## 2. Handle the HTML renderer's size limits
+
+This section concerns Rust code only. The `graph` command already refuses
+graphs above its own limits.
+
+`HtmlRenderer` now refuses a `GraphView` with more than 100,000 edges, or more
+than 200,000 node and default-target references. `GraphRenderer::render` returns
+`GraphRenderError::Io`, whose source has the kind
+`io::ErrorKind::InvalidInput`, before anything is written. In v0.1.x the
+renderer tried to lay out a view of any size, and a long chain of dependencies
+could overflow the stack.
+
+Smaller views produce the same page as before. Split a larger graph, or render
+it with `DotRenderer`, which has no such limit.
+
+## 3. Handle typed manifest failures
 
 This applies only to Rust code that calls `netsuke::manifest` and searches a
 load error's cause chain for `serde_json::Error`. When an expanded field has
@@ -66,7 +86,7 @@ also find that a custom YAML tag on `name`, `command`, `script`, `rule`,
 `command_isolation: !isolated`, which direct parsing used to read as
 `isolated`; write `command_isolation: isolated`.
 
-## 2. Note changes carried over from v0.1.0
+## 4. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -150,6 +170,10 @@ retained for Rust callers and is not rendered.
 ## Migration checklist
 
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
+- [ ] If Rust code renders a `GraphView` with `HtmlRenderer`, handle a refusal
+      of a very large view.
+- [ ] If Rust code looks for `serde_json::Error` in a manifest load error,
+      downcast to `ManifestConversionError` instead.
 - [ ] When upgrading from a v0.1.0 beta, work through the
       [v0.1.0 migration checklist](v0-1-0-migration-guide.md#migration-checklist)
       first.

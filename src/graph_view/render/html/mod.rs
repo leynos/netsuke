@@ -21,11 +21,12 @@ mod outline;
 mod style;
 mod svg;
 
-use std::io::Write;
+use std::io::{self, Write};
 
 use crate::localization::{self, keys};
 
 use super::super::GraphView;
+use super::super::budget::{ProjectionLimits, ProjectionSize};
 use super::view::RenderGraph;
 use super::{GraphRenderError, GraphRenderer};
 
@@ -37,6 +38,16 @@ use style::write_inline_style;
 use svg::{SvgHeader, write_svg};
 
 /// Render adapter producing a self-contained HTML page.
+///
+/// Layout memory grows with the view, so rendering admits at most 100,000
+/// edges and 200,000 node and default-target references. The `graph` command
+/// applies the same numbers to its projection before duplicates are merged;
+/// this renderer counts what the view holds. A larger view is refused before
+/// anything is written, as a [`GraphRenderError::Io`] whose source has the
+/// kind [`io::ErrorKind::InvalidInput`] and names the exceeded ceiling. Path
+/// and description bytes are not limited. A bounded sink limits the size of the
+/// page, but not the temporary escaped copy made of each value before it is
+/// written, so bound the text of untrusted views before rendering them.
 #[derive(Debug, Clone)]
 pub struct HtmlRenderer {
     /// BCP-47 language tag stamped on the page's `<html lang>` attribute.
@@ -74,12 +85,14 @@ impl HtmlRenderer {
     ///
     /// # Errors
     ///
-    /// Returns [`GraphRenderError`] when writing to `sink` fails.
+    /// Returns [`GraphRenderError`] when the view exceeds a layout ceiling or
+    /// writing to `sink` fails.
     pub(crate) fn render_graph(
         &self,
         view: &dyn RenderGraph,
         sink: &mut dyn Write,
     ) -> Result<(), GraphRenderError> {
+        admit_layout(view)?;
         let positions = layout_positions(view);
         let title = localized(keys::GRAPH_HTML_TITLE);
         let heading = localized(keys::GRAPH_HTML_HEADING);
@@ -122,10 +135,29 @@ impl HtmlRenderer {
     }
 }
 
+/// Refuse a view too large to lay out, before any layout allocation.
+///
+/// The counts are compared with the projection ceilings, so every view the
+/// `graph` command admits is also admitted here.
+///
+/// # Errors
+///
+/// Returns [`GraphRenderError::Io`] carrying the exceeded ceiling.
+fn admit_layout(view: &dyn RenderGraph) -> Result<(), GraphRenderError> {
+    let references = view
+        .node_count()
+        .saturating_add(view.default_target_count());
+    ProjectionSize::from_counts(view.edge_count(), references)
+        .check(ProjectionLimits::default())
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error).into())
+}
+
 /// Return the localized message text for `key` in the process locale.
 pub(super) fn localized(key: &'static str) -> String {
     localization::message(key).to_string()
 }
 
+#[cfg(test)]
+mod limit_tests;
 #[cfg(test)]
 mod tests;

@@ -1235,7 +1235,21 @@ the hexagonal port/adapter pattern:
 - [`DotRenderer`](../src/graph_view/render/dot.rs) emits Graphviz DOT.
 - [`HtmlRenderer`](../src/graph_view/render/html/mod.rs) emits a self-contained
   HTML page (server-rendered SVG, accessible textual outline, and a
-  `<noscript>` fallback containing the DOT source verbatim).
+  `<noscript>` fallback containing the DOT source verbatim). Its private layout
+  traversal stores active predecessor iterators on a heap stack, preserving
+  edge order and the provisional zero for a back edge. Both public and command
+  views use this traversal. Chain length affects heap storage without growing
+  the native call stack. Before laying anything out, the renderer refuses a
+  view with more than 100,000 edges or 200,000 node and default-target
+  references, using the ceilings and `GraphViewError` in `budget.rs`, so it
+  admits every view the `graph` command does. The refusal is a
+  `GraphRenderError::Io` with the kind `InvalidInput`. Those ceilings bound the
+  layout's `i32` coordinates, which `layout.rs` asserts at compile time. The
+  byte ceiling is not applied: the layout borrows the view's paths, and the
+  caller's sink governs the size of the page. The sink does not govern
+  temporary allocations. `escape_html` in `escape.rs` builds an escaped copy of
+  a value before writing it, so one very long path or description still
+  allocates in proportion to its length.
 - `EscapeTextWriter` in
   [`src/graph_view/render/html/escape.rs`](../src/graph_view/render/html/escape.rs)
   is the HTML-escaping writer adapter used by `write_noscript` in
@@ -15751,6 +15765,28 @@ closed reason.
 [ADR-0023](adrs/adr-0023-revalidate-every-fetch-redirect.md) records the
 rationale for revalidating every redirect against the policy.
 
+### Fetch diagnostic redaction boundary
+
+Redirect and response-processing diagnostics pass their URL through
+`redacted_url`, which drops userinfo, query, and fragment and keeps the path. A
+secret placed in a path therefore remains visible.
+
+The `details` argument of a read or cache-write failure is the underlying
+error's text and is not redacted. For reads this rests on the locked `ureq`
+3.4.0, with its `rustls` and `gzip` features: a body read can fail with an
+operating-system or TLS I/O error, `Peer disconnected`, a timeout, a chunk
+framing error, a decompression error, or a body limit, and none of these holds
+the request URI. The `ureq` errors that do hold one (`BadUri` and
+`RequireHttpsOnly`) arise while a request is built, and dispatch failures
+report a fixed string instead. Cache writes go to an already opened file, so
+their operating-system errors carry no URL. Recheck this boundary when `ureq`
+is upgraded or gains a feature; the truncated-body case in
+`src/stdlib/network/tests/response_disclosure.rs` pins the text observed for a
+short body.
+
+Invalid-URL and initial policy-rejection diagnostics quote the URL as the
+caller supplied it; they are outside this boundary.
+
 ### Fetch cache read boundary
 
 The response loop in
@@ -16874,7 +16910,10 @@ arithmetic, while every caller maps both to its own localized limit diagnostic.
 The helper allocates nothing and leaves the caller's total unchanged on
 refusal. It is the required boundary for a bounded byte reader; the
 file-reading filter boundary above describes how `bounded_read` and the fetch
-response loop use it.
+response loop use it. The rendered-value writer uses the same pure check
+through the crate-private standard-library re-export. Use
+`bytebudget::ByteCount` here for logical bytes only. Keep allocation capacity,
+item counts, time limits, and manifest synchronization outside this helper.
 
 **Re-use policy.** Every helper in `src/stdlib/` that parses untrusted input,
 enumerates a combinatorial space, scans text for matches, or materializes
