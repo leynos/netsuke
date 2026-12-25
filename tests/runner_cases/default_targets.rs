@@ -24,7 +24,7 @@ use crate::fixtures::create_test_manifest;
 /// `_ninja_dir` owns the temporary directory containing the generated fake
 /// `ninja` binary and log file, `_guard` restores the overridden ninja
 /// environment on drop, and `args_log` points to the recorded invocation
-/// arguments emitted by the fake binary.
+/// arguments emitted by the fake binary, each ended by a NUL byte.
 #[cfg(unix)]
 struct FakeNinjaFixture {
     _ninja_dir: tempfile::TempDir,
@@ -46,7 +46,7 @@ fn fake_ninja_fixture() -> Result<FakeNinjaFixture> {
     fs::write(
         &ninja_path,
         format!(
-            "#!/bin/sh\nprintf '%s\n' \"$@\" > \"{}\"\nexit 0\n",
+            "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"{}\"\nexit 0\n",
             args_log.display()
         ),
     )
@@ -65,13 +65,23 @@ fn fake_ninja_fixture() -> Result<FakeNinjaFixture> {
     })
 }
 
+/// Return the individual arguments the fake `ninja` received.
+///
+/// An argument cannot contain a NUL byte, so splitting on it keeps a target
+/// holding a line break distinct from two separate targets.
+fn recorded_arguments(fixture: &FakeNinjaFixture) -> Result<Vec<String>> {
+    let log = test_support::fs::read_to_string(&fixture.args_log)
+        .with_context(|| format!("read fake ninja args log {}", fixture.args_log.display()))?;
+    Ok(log.split_terminator('\0').map(String::from).collect())
+}
+
 /// Build the minimal manifest with the given configured and explicit targets,
-/// then return the arguments the fake `ninja` recorded, one per line.
+/// then return the arguments the fake `ninja` recorded.
 fn logged_build_args(
     fixture: &FakeNinjaFixture,
     default_targets: &[&str],
     explicit_targets: &[&str],
-) -> Result<String> {
+) -> Result<Vec<String>> {
     let owned = |targets: &[&str]| targets.iter().copied().map(String::from).collect();
     let (temp, manifest_path) = create_test_manifest()?;
     let cli = Cli {
@@ -100,18 +110,17 @@ fn logged_build_args(
     )
     .context("run build with the requested targets")?;
 
-    test_support::fs::read_to_string(&fixture.args_log)
-        .with_context(|| format!("read fake ninja args log {}", fixture.args_log.display()))
+    recorded_arguments(fixture)
 }
 
 #[rstest]
 fn run_build_uses_cli_default_targets_when_no_targets_are_requested(
     fake_ninja_fixture: Result<FakeNinjaFixture>,
 ) -> Result<()> {
-    let logged_args = logged_build_args(&fake_ninja_fixture?, &["hello"], &[])?;
+    let arguments = logged_build_args(&fake_ninja_fixture?, &["hello"], &[])?;
     ensure!(
-        logged_args.lines().any(|line| line == "hello"),
-        "expected fake ninja invocation to include default target 'hello', got: {logged_args}"
+        arguments.iter().any(|argument| argument == "hello"),
+        "expected fake ninja invocation to include default target 'hello', got: {arguments:?}"
     );
     Ok(())
 }
@@ -131,8 +140,8 @@ fn option_like_targets_follow_the_operand_separator(
     #[case] explicit_targets: &[&str],
     #[case] expected_tail: &[&str],
 ) -> Result<()> {
-    let logged_args = logged_build_args(&fake_ninja_fixture?, default_targets, explicit_targets)?;
-    let arguments: Vec<&str> = logged_args.lines().collect();
+    let recorded = logged_build_args(&fake_ninja_fixture?, default_targets, explicit_targets)?;
+    let arguments: Vec<&str> = recorded.iter().map(String::as_str).collect();
     ensure!(
         arguments.ends_with(expected_tail),
         "targets must follow '--', got: {arguments:?}"
@@ -273,11 +282,11 @@ fn discovered_config_targets_are_escaped_in_logs_and_literal_in_ninja_args(
         "raw target text reached stderr: {stderr:?}"
     );
 
-    let logged_args = test_support::fs::read_to_string(&fixture.args_log)
-        .with_context(|| format!("read fake ninja args log {}", fixture.args_log.display()))?;
+    let recorded = recorded_arguments(&fixture)?;
+    let arguments: Vec<&str> = recorded.iter().map(String::as_str).collect();
     ensure!(
-        logged_args.ends_with("\n--\nfirst\r\nforged\nsecond\u{1b}[31m\u{202e}\n"),
-        "Ninja should receive the literal targets, got: {logged_args:?}"
+        arguments.ends_with(&["--", "first\r\nforged", "second\u{1b}[31m\u{202e}"]),
+        "Ninja should receive each literal target as one argument, got: {arguments:?}"
     );
     Ok(())
 }

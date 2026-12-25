@@ -2549,7 +2549,9 @@ Pass `--verbose` to see Ninja subprocess diagnostics on stderr. The
 `operation`, `ninja_program`, `arg_count`, `env_override_count`,
 `path_overridden`, and `suppress_stderr`. A debug-level companion event
 contains the redacted command as `Executing command: ...`, including the
-arguments used for the invocation.
+arguments used for the invocation. Control characters in that command, such as
+line breaks and escape bytes in a target name, are shown as visible sequences
+such as `\n` and `\u{1b}`. Ninja still receives the original arguments.
 
 Ninja executable resolution also emits a debug event with `ninja_program` and
 `source`. The source is `NETSUKE_NINJA` for a valid override and `fallback`
