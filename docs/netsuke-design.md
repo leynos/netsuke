@@ -2467,6 +2467,11 @@ Implementation notes for collection filters:
   that owns the traversal. The visit ceiling equals `DEFAULT_EVALUATION_FUEL`,
   so all native filter calls on one environment cannot outvisit the engine's
   default instruction allowance for a whole evaluation.
+- The filter's private `admit_unit` checks one visit or leaf against its
+  inclusive ceiling on each atomic update attempt. Overflow and refusal leave
+  that counter unchanged. A refused leaf still costs the visit already made.
+  The Loom test shares this decision with production and models two contenders
+  for one unit. It does not model traversal or byte accounting.
 - The budget detects a shared or self-nesting graph by counting visits and
   depth rather than by recognizing a cycle. The public MiniJinja API exposes no
   stable identity for a host object, so there is no descendant identity to
