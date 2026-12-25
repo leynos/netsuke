@@ -127,19 +127,23 @@ impl<R, F> NinjaStatusParsingReader<'_, R, F> {
     where
         F: FnMut(u32, u32, &str),
     {
-        for byte in bytes {
-            if *byte == b'\n' {
+        for segment in super::newline::segments(bytes) {
+            if let Some(line) = segment.strip_suffix(b"\n") {
+                self.retain_candidate(line);
                 self.finish_line();
-            } else if self.line_state == NinjaStatusLineState::Buffering {
-                self.retain_candidate_byte(*byte);
+            } else {
+                self.retain_candidate(segment);
             }
         }
     }
 
-    /// Retain `byte` unless doing so would exceed the candidate-line bound.
-    fn retain_candidate_byte(&mut self, byte: u8) {
-        if self.pending_line.len() < Self::MAX_LINE_BYTES {
-            self.pending_line.push(byte);
+    /// Ignore an entire oversized line, including suffixes in subsequent reads.
+    fn retain_candidate(&mut self, fragment: &[u8]) {
+        if self.line_state != NinjaStatusLineState::Buffering {
+            return;
+        }
+        if fragment.len() <= Self::MAX_LINE_BYTES - self.pending_line.len() {
+            self.pending_line.extend_from_slice(fragment);
         } else {
             self.pending_line.clear();
             self.line_state = NinjaStatusLineState::IgnoringUntilNewline;

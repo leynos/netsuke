@@ -216,3 +216,17 @@ Feature: Progress output
     # Verify stdout is not contaminated with status by checking it lacks
     # typical status patterns (numeric progress indicators)
     And stdout should not contain "1/6"
+
+  Scenario Outline: Task descriptions escape controls independently of child output
+    Given a minimal Netsuke workspace
+    And a fake ninja executable that emits a <control> in a task
+    When netsuke is run with arguments "--accessibility <mode> --progress always build"
+    Then the command should succeed
+    And the task escapes the <control> and stdout preserves it
+
+    Examples:
+      | mode | control         |
+      | on   | tab             |
+      | off  | tab             |
+      | on   | carriage return |
+      | off  | carriage return |

@@ -4,7 +4,9 @@ use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
 use serde::Deserialize;
-use std::{collections::BTreeSet, io::Write};
+use std::collections::BTreeSet;
+#[path = "dependabot_test_support/cargo_workspace.rs"]
+mod cargo_workspace;
 #[path = "dependabot_test_support/group_policy.rs"]
 mod group_policy;
 #[path = "dependabot_test_support/manifest_discovery.rs"]
@@ -224,75 +226,6 @@ fn handle_dir_entry(
     }
     Ok(())
 }
-/// Result of enumerating tracked Cargo manifests via git.
-enum TrackedManifests {
-    /// Dependabot directory names for every tracked `Cargo.toml`.
-    Dirs(BTreeSet<String>),
-    /// The source tree is not a git checkout, so tracked files cannot be enumerated.
-    NotAGitCheckout,
-}
-/// Return tracked Cargo manifest directories that Dependabot can update.
-///
-/// Use `git ls-files` rather than a file-system walk so untracked content cannot
-/// perturb the comparison. Exact pathspecs cover root and nested manifests
-/// without matching files whose basenames merely end in `Cargo.toml`.
-fn tracked_cargo_manifest_dirs(root: &Utf8Path) -> Result<TrackedManifests> {
-    let work_tree_probe = std::process::Command::new("git")
-        .args(["-C", root.as_str(), "rev-parse", "--is-inside-work-tree"])
-        .output()
-        .context("probe whether the source tree is a Git work tree")?;
-    if !work_tree_probe.status.success() {
-        if work_tree_probe.status.code() == Some(128) {
-            // cargo-mutants copies omit `.git`, for which Git returns 128.
-            return Ok(TrackedManifests::NotAGitCheckout);
-        }
-        anyhow::bail!(
-            "git rev-parse --is-inside-work-tree failed ({})",
-            work_tree_probe.status
-        );
-    }
-    match String::from_utf8(work_tree_probe.stdout)
-        .context("decode git work-tree probe output")?
-        .trim()
-    {
-        "true" => {}
-        "false" => return Ok(TrackedManifests::NotAGitCheckout),
-        output => anyhow::bail!("unexpected git work-tree probe output: {output:?}"),
-    }
-
-    let output = std::process::Command::new("git")
-        .args([
-            "-C",
-            root.as_str(),
-            "ls-files",
-            "-z",
-            "--",
-            "Cargo.toml",
-            "**/Cargo.toml",
-        ])
-        .output()
-        .context("run git ls-files to enumerate tracked Cargo manifests")?;
-    if !output.status.success() {
-        anyhow::bail!("git ls-files failed ({})", output.status);
-    }
-    let stdout = String::from_utf8(output.stdout).context("decode git ls-files output")?;
-    let manifest_dirs = stdout
-        .split('\0')
-        .filter(|path| !path.is_empty())
-        .map(|path| {
-            let parent = Utf8Path::new(path)
-                .parent()
-                .with_context(|| format!("tracked manifest {path} should have a parent"))?;
-            Ok(dependabot_dir_from_relative(parent))
-        })
-        .collect::<Result<BTreeSet<String>>>()?;
-    ensure!(
-        !manifest_dirs.is_empty(),
-        "git ls-files should report at least the workspace root Cargo.toml"
-    );
-    Ok(TrackedManifests::Dirs(manifest_dirs))
-}
-
 /// Return whether the repository has at least one workflow YAML file.
 fn workflow_files_exist(root: &Dir) -> Result<bool> {
     let workflows_dir = Utf8Path::new(".github").join("workflows");
@@ -390,39 +323,6 @@ fn dependabot_updates_have_expected_policy() -> Result<()> {
     ensure!(
         rust_toolchain_update.directory.as_deref() == Some("/"),
         "rust-toolchain updates should target the repository root"
-    );
-    Ok(())
-}
-
-#[test]
-fn cargo_update_directories_match_manifests() -> Result<()> {
-    let config = dependabot_config()?;
-    let cargo_update = update_for(&config, "cargo")?;
-    let configured_directory_refs = update_directories(cargo_update)?;
-    let repo_root = repo_root_path();
-    let expected_directories = match tracked_cargo_manifest_dirs(&repo_root)? {
-        TrackedManifests::Dirs(dirs) => dirs,
-        TrackedManifests::NotAGitCheckout => {
-            // cargo-mutants builds without `.git`; tracked-manifest hygiene is meaningless.
-            writeln!(
-                std::io::stderr().lock(),
-                concat!(
-                    "skipping: source tree is not a git checkout; ",
-                    "operation=enumerate tracked Cargo manifests; repository={}"
-                ),
-                repo_root
-            )?;
-            return Ok(());
-        }
-    };
-    let configured_directories = configured_directory_refs
-        .into_iter()
-        .map(String::from)
-        .collect::<BTreeSet<_>>();
-
-    ensure!(
-        configured_directories == expected_directories,
-        "Cargo Dependabot directories should match checked-in Cargo manifest directories: configured={configured_directories:?}, expected={expected_directories:?}"
     );
     Ok(())
 }

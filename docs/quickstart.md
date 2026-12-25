@@ -57,13 +57,15 @@ To build the project, run Netsuke:
 netsuke
 ```
 
-The output should be similar to:
+On the first build, Ninja prints a status line on standard output. With English
+messages, it looks like this.
 
 ```text
-[1/1] echo 'Hello from Netsuke!' > hello.txt
+[1/1] Building hello.txt
 ```
 
-The result can be verified:
+Netsuke also reports progress and completion on standard error. The command
+writes the greeting to `hello.txt`. Read the file to verify the result.
 
 ```sh
 cat hello.txt

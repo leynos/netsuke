@@ -95,6 +95,12 @@ fn localization_key_from_static_str() {
 #[rstest]
 #[case(1, 2, "cc -c src/main.c", "Task 1/2: cc -c src/main.c")]
 #[case(2, 2, "", "Task 2/2")]
+#[case(
+    1,
+    2,
+    "é\t\x1b[31m\r\n\u{202e}",
+    r"Task 1/2: é\t\u{1b}[31m\r\n\u{202e}"
+)]
 fn task_progress_update_formats_expected_text(
     en_localizer: EnLocalizer,
     #[case] current: u32,
@@ -113,12 +119,8 @@ fn task_progress_update_formats_expected_text(
 
 /// Assert the text task-update write carries no escape at its own boundary.
 ///
-/// The piped-stdout behavioural test slices a pseudo-terminal stream from the
-/// isolate that opens the label, which leaves bytes *before* that isolate
-/// unexamined: a write beginning `ESC[31m` and then the isolate would pass it.
-/// That stream cannot settle the question, because the stage animation shares
-/// the first update's physical line and any wider slice collects the
-/// animation's own escapes.
+/// A pseudo-terminal may also carry the stage animation on the first task
+/// line. Inspect the write itself to distinguish its prefix from those escapes.
 ///
 /// The plain path is `writeln!(io::stderr(), "{task}")`, so the written value
 /// *is* the write, from its first byte onward. Asserting the constructed value
@@ -128,6 +130,7 @@ fn task_progress_update_formats_expected_text(
 #[rstest]
 #[case(1, 2, "cc -c src/a.c")]
 #[case(2, 2, "")]
+#[case(1, 2, "cc\x1b[31m\r\n")]
 fn task_progress_update_carries_no_escape_from_its_first_byte(
     en_localizer: EnLocalizer,
     #[case] current: u32,
@@ -168,6 +171,7 @@ fn task_progress_update_carries_no_escape_from_its_first_byte(
 #[rstest]
 #[case(1, 2, "cc -c src/a.c")]
 #[case(2, 2, "")]
+#[case(1, 2, "cc\x1b[31m\r\n")]
 fn reporter_text_write_carries_no_escape_from_its_first_byte(
     en_localizer: EnLocalizer,
     #[case] current: u32,
@@ -238,9 +242,9 @@ fn indicatif_reporter_sets_stage6_bar_message_for_non_text_updates(
     running_stage6_reporter: IndicatifReporter,
 ) -> Result<()> {
     let _localizer = en_localizer;
-    running_stage6_reporter.report_task_progress(1, 2, "cc -c src/a.c");
+    running_stage6_reporter.report_task_progress(1, 2, "cc\x1b[31m");
     let stage6_message = stage6_message(&running_stage6_reporter)?;
-    let task = task_progress_update(1, 2, "cc -c src/a.c");
+    let task = task_progress_update(1, 2, r"cc\u{1b}[31m");
     let state_label = localization::message(keys::STATUS_STATE_RUNNING).to_string();
     let stage_line = stage_label(
         PipelineStage::NinjaSynthesisAndExecution.index(),

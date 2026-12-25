@@ -2378,6 +2378,32 @@ evaluation reserves at most the per-evaluation fuel limit. Successful
 expressions, macro calls, and renders refund unused fuel to the aggregate
 manifest allowance; exhausted evaluations do not.
 
+The source allowance also pays for the YAML document before parsing. Builds and
+target discovery share a YAML depth limit of 64, a ceiling of 250,000 nodes and
+a ceiling of 1,000,000 events. A document may use up to 50,000 anchors and
+50,000 aliases. From 100 aliases onwards, the parser also rejects more than ten
+aliases per anchor on average. Alias expansion is capped at 1,000,000 replayed
+events and a replay depth of 64, with no limit on how often one anchor is
+reused. The parser limits scalar text to 64 MiB.
+
+A key may be at most 1,024 characters long unless it is introduced by `?`, and
+flow collections may nest at most 255 deep before the depth limit is applied. A
+document may use up to 10,000 merge keys (`<<`). At most 32 comment lines may
+stand directly between a key or list dash and its value; move a longer block of
+comments above the key.
+
+The parser keeps a copy of each anchored node so that aliases can replay it,
+and bounds those copies twice. It retains at most 1,000,000 event copies,
+counting an event once for every open anchored collection that holds it. It
+also retains at most 64 MiB of string copies that it had to allocate, such as a
+quoted scalar containing escapes. Text borrowed directly from the manifest does
+not count towards those 64 MiB, although its events still count towards the
+copy limit.
+
+An error for one of these parser limits reports the line and column, and shows
+at most a short excerpt of that line. So does any YAML syntax error on a line
+longer than 1,024 characters.
+
 The expansion-byte allowance bounds the entry data that `foreach` retains.
 Every admitted item is charged a conservative structural estimate of its cloned
 entry before the clone is made: one JSON value slot per node, each string's
@@ -2788,7 +2814,9 @@ Progress-aware Ninja output recognizes status lines in the
 `[current/total] description` form. Netsuke retains at most 512 bytes while
 considering a candidate line for progress. If a line exceeds that limit, its
 bytes are still forwarded unchanged, but progress parsing is skipped through
-the line's newline; parsing resumes with the next line.
+the line's newline; parsing resumes with the next line. Controls in task
+descriptions appear as visible escapes in Netsuke status messages. The original
+child output is forwarded unchanged.
 
 Custom `NINJA_STATUS` templates that preserve the recognized shape continue to
 work. Unsupported shapes produce no task-progress update. `--progress never`

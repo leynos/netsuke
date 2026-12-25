@@ -1,6 +1,6 @@
 //! Build script for Netsuke.
 //!
-//! This script performs three main tasks:
+//! This script performs four main tasks:
 //! - Generate the CLI manual page into `target/generated-man/<target>/<profile>` for release
 //!   packaging.
 //! - Generate Bash, Elvish, Fish, PowerShell, and Zsh completion files into
@@ -16,6 +16,7 @@
 //!   `src/localization/shell_keys.rs` — against the Fluent bundles in
 //!   `locales/*/messages.ftl`, failing the build if any declared key is missing
 //!   from a locale.
+//! - Give the Windows binaries the same main-thread stack as Linux.
 use cap_std::{ambient_authority, fs::Dir};
 use clap::CommandFactory;
 use clap_complete::aot::{Shell, generate_to};
@@ -206,6 +207,21 @@ fn write_man_page(data: &[u8], dir: &Path, page_name: &str) -> std::io::Result<P
     Ok(dir.join(page_name))
 }
 
+/// Reserve 8 MiB for the main thread of the Windows binaries.
+///
+/// Windows reserves 1 MiB by default. An unoptimized build overflows that while
+/// parsing a manifest nested to the YAML depth limit, and dies without a
+/// diagnostic. Linux already provides 8 MiB.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "CARGO_CFG_TARGET_ENV describes the target being built, not the host; Cargo provides it only through the build script's environment"
+)]
+fn reserve_windows_main_stack() {
+    if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|target_env| target_env == "msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
+}
+
 /// Emit Cargo's `rerun-if-changed` directives for the generated sources.
 ///
 /// Changing any listed file must rerun the build script so the man page and
@@ -350,6 +366,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Keep runtime-only localization out of the build-script source slice.
     println!("cargo:rustc-cfg=netsuke_runtime");
     emit_rerun_directives();
+    reserve_windows_main_stack();
     build_l10n_audit::audit_localization_keys()?;
     generate_man_page(&out_dir_for_target_profile("generated-man"))?;
     generate_completions(&out_dir_for_target_profile("generated-completions"))

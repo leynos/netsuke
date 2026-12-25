@@ -31,6 +31,8 @@ pub(super) fn record_each(stream: ForwardStream, failure: &ForwardFailure) {
 mod failure_tests;
 #[path = "tests/flush_tests.rs"]
 mod flush_tests;
+#[path = "tests/policy_tests.rs"]
+mod policy_tests;
 #[path = "tests/reporter_tests.rs"]
 mod reporter_tests;
 #[cfg(unix)]
@@ -255,6 +257,17 @@ fn oversized_line_forwards_unchanged_and_next_status_line_updates_progress() {
         &input,
         &[(2, 3, "cc -c resumed.c")],
     );
+}
+
+/// A line that fills the limit exactly is still a status line, however the
+/// reads divide it.
+#[test]
+fn status_line_filling_the_limit_across_reads_updates_progress() {
+    let description = "x".repeat(TEST_MAX_LINE_BYTES - "[1/2] ".len());
+    let input = format!("[1/2] {description}\n").into_bytes();
+    let reader = ChunkedReader::new(input.clone(), vec![100, TEST_MAX_LINE_BYTES - 100, 1]);
+
+    assert_ninja_status_forwarding(reader, &input, &[(1, 2, &description)]);
 }
 
 #[test]

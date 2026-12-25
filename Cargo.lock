@@ -1787,6 +1787,7 @@ dependencies = [
  "loom",
  "lru",
  "md-5",
+ "memchr",
  "metrics",
  "metrics-util",
  "miette",

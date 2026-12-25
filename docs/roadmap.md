@@ -315,6 +315,11 @@ and agents.
 
 ### 3.14. Conditional action planning
 
+Historical task `3.14.10` proposed `exec.program` and `exec.args`. RFC 0001
+supersedes that surface with structured `command` blocks; tasks 12.1.2 to
+12.3.4 carry its schema, argv, execution, and documentation requirements. The
+identifier remains reserved, not checked off as implemented.
+
 - [x] 3.14.1. Record manifest-time condition semantics for actions and targets.
   See [netsuke-design.md §2.5](netsuke-design.md).
   - [x] State that `foreach` and `when` are evaluated before typed Abstract
@@ -414,11 +419,6 @@ and agents.
   - [ ] Test platform path-list separators for `prepend` and `append`.
   - Note: this enclosing, object-valued surface is deferred by RFC 0001 §11.4.
     It does not block the exact command-block overlay delivered by 12.2.2.
-
-Historical task `3.14.10` proposed `exec.program` and `exec.args`. RFC 0001
-supersedes that surface with structured `command` blocks; tasks 12.1.2 to
-12.3.4 carry its schema, argv, execution, and documentation requirements. The
-identifier remains reserved, not checked off as implemented.
 
 - [ ] 3.14.11. Surface selected conditional actions without recipe `echo`.
   Requires 3.14.2 and 3.14.4. See
@@ -2123,7 +2123,8 @@ the accepted size and performance budgets.
   - Success: every supported target builds with both invariants enabled and no
     release path silently restores Cargo defaults.
 - [ ] 9.2.2. Add end-to-end release-path invariant coverage.
-  - Requires 9.2.1 and bounded Proptest suites for release arithmetic, digest
+  - Requires 9.2.1.
+  - Add bounded Proptest suites for release arithmetic, digest
     and commit binding, freshness, archive cardinality, size and performance
     limits, limit-edge cases, the 256-case bound, and retained regressions.
   - Generate arithmetic values immediately below, at, and above each boundary;
@@ -2656,13 +2657,10 @@ command, preserve argument boundaries through Ninja, and keep existing legacy
 recipes unchanged without learning a second quoting language.
 
 This phase begins the implementation of
-[RFC 0001](rfcs/rfc-0001-structured-command-blocks-and-argv-templates.md).
-
-Its amendments include
-
-- [RFC 0009](rfcs/rfc-0009-structured-command-working-directories.md).
-- [RFC 0010](rfcs/rfc-0010-runtime-bindings-and-secure-execution-contexts.md).
-- [RFC 0011](rfcs/rfc-0011-allow-listed-structured-command-shells.md).
+[RFC 0001](rfcs/rfc-0001-structured-command-blocks-and-argv-templates.md). Its
+amendments include
+[RFC 0009](rfcs/rfc-0009-structured-command-working-directories.md), [RFC 0010](rfcs/rfc-0010-runtime-bindings-and-secure-execution-contexts.md),
+and [RFC 0011](rfcs/rfc-0011-allow-listed-structured-command-shells.md).
 
 Phases 12 to 14 cover the structured-command portion of issue `#593`; the
 [composition roadmap](roadmap-composition.md) owns includes and bundles. Phase
@@ -3467,7 +3465,9 @@ whether the facts surface is ready to document as supported.
   - Success: a fixture selecting an unavailable group fails instead of reading
     the developer's machine, and no ordinary build flag overrides host values.
 - [ ] 30.4.2. Share one snapshot across includes and bundle instances.
-  - Requires 30.2.2, 16.2.2, and 17.1.2.
+  - Requires 30.2.2.
+  - Also depends on tasks 16.2.2 and 17.1.2 in the
+    [composition roadmap](roadmap-composition.md).
   - Reject collector requests in included files; let bundles declare static
     requirements for already selected groups without widening the root request
     or operator grant; keep bundle and host provenance separate.
