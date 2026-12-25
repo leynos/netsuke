@@ -115,7 +115,7 @@ def _assert_actionlint_ci_contract(steps: list[dict[str, object]]) -> None:
     ), "uv must be set up before the installer script runs through it"
     assert lint.get("run") == (
         '/usr/bin/make ACTIONLINT="$GITHUB_WORKSPACE/actionlint" '
-        "lint-python github-actions-lint check-weave-hints"
+        "lint-python github-actions-lint"
     ), "the non-Rust gates job must run the linters with the installed actionlint"
 
 
@@ -169,9 +169,16 @@ def test_makefile_runs_both_github_actions_linters() -> None:
     makefile = _read(MAKEFILE_PATH)
     recipe = _makefile_recipe("github-actions-lint")
 
-    assert (
-        "lint: lint-clippy lint-whitaker lint-python github-actions-lint" in makefile
-    ), "the `lint` target must delegate workflow validation to `github-actions-lint`"
+    rules = [line for line in makefile.splitlines() if line.startswith("lint:")]
+    assert len(rules) == 1, f"expected one `lint` rule, found {rules}"
+    prerequisites = rules[0].partition("##")[0].removeprefix("lint:").split()
+    assert prerequisites == [
+        "lint-clippy",
+        "lint-whitaker",
+        "lint-python",
+        "github-actions-lint",
+        "check-weave-hints",
+    ], "the `lint` target must run every linter and the Weave hint check"
     assert "github-actions-lint: ## Validate GitHub Actions workflows" in makefile, (
         "the Makefile must document the `github-actions-lint` target"
     )
