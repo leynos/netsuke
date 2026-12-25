@@ -186,7 +186,7 @@ fn successful_retention_uses_the_literal_names(
         published.dir.write(path, "old")?;
     }
     // One obsolete sidecar fits, so path order keeps the first and drops the next.
-    prune_dyndep_sidecars(
+    let summary = prune_dyndep_sidecars(
         &published.dir,
         &published.lease,
         std::slice::from_ref(&published.current),
@@ -200,6 +200,12 @@ fn successful_retention_uses_the_literal_names(
     ensure!(
         !remaining.contains(&stale) && !remaining.contains(&reclaimed),
         "the temporary file and surplus sidecar must be gone, found {remaining:?}"
+    );
+    ensure!(
+        summary.reclaimed_files == 2 && summary.reclaimed_bytes == 6,
+        "expected two three-byte files, found {} files and {} bytes",
+        summary.reclaimed_files,
+        summary.reclaimed_bytes
     );
     Ok(())
 }
