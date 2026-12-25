@@ -7,6 +7,7 @@
 use anyhow::{Context, Result, ensure};
 use assert_cmd::cargo::cargo_bin_cmd;
 use rstest::rstest;
+use std::process::Output;
 use tempfile::tempdir;
 use test_support::{fluent::normalize_fluent_isolates, fs as test_fs};
 
@@ -57,8 +58,8 @@ impl Manifest {
         ))
     }
 
-    /// Run `command` in a fresh workspace and capture the refusal.
-    fn refusal(&self, command: Command, format: Format) -> Result<Refusal> {
+    /// Run `command` against this manifest in a fresh workspace.
+    fn run(&self, command: Command, format: Format) -> Result<Output> {
         let workspace = tempdir().context("create YAML-limit workspace")?;
         test_fs::write(workspace.path().join("operator.toml"), "")?;
         test_fs::write(workspace.path().join("Netsukefile"), &self.0)?;
@@ -71,10 +72,15 @@ impl Manifest {
         if matches!(format, Format::Json) {
             netsuke.arg("--json");
         }
-        let output = netsuke
+        netsuke
             .args(command.args())
             .output()
-            .context("run a command against an over-limit manifest")?;
+            .with_context(|| format!("run {command:?} against the manifest"))
+    }
+
+    /// Run `command` and capture the refusal it must print.
+    fn refusal(&self, command: Command, format: Format) -> Result<Refusal> {
+        let output = self.run(command, format)?;
         ensure!(
             !output.status.success(),
             "the over-limit manifest must fail for {command:?}"
@@ -202,6 +208,19 @@ fn json_limit_diagnostic_is_bounded(
         line == Some(3) && column.is_some_and(|value| value > 1),
         "expected the failing location in {}",
         refusal.0
+    );
+    Ok(())
+}
+
+/// The deepest admitted manifest must load on the program's own main thread,
+/// whose stack is smaller than a test thread's on some platforms.
+#[test]
+fn deepest_admitted_manifest_loads() -> Result<()> {
+    let output = Manifest::nested(62).run(Command::HelpTargets, Format::Human)?;
+    ensure!(
+        output.status.success(),
+        "a manifest at the depth limit must load: {}",
+        String::from_utf8_lossy(&output.stderr)
     );
     Ok(())
 }

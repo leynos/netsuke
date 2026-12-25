@@ -16413,6 +16413,14 @@ that the policy depends upon. The boundary fixtures in
 discovery loaders. A limit that no manifest can reach is pinned by a test in
 the policy module instead, with the reason beside `parser_options`.
 
+The parser recurses once or more for each nesting level, so the depth limit
+only works while the main thread has enough stack to reach it. An unoptimized
+build needs more than the 1 MiB that Windows reserves by default. `build.rs`
+therefore links the MSVC binaries with an 8 MiB main-thread stack, as Linux
+provides. Raising the depth limit means checking this again:
+`tests/manifest_yaml_limit_cli_tests.rs` runs the program at the limit and one
+level past it.
+
 `src/manifest/diagnostics/excerpt/mod.rs` owns the source handed to a YAML
 diagnostic. `YamlSource` is private to the diagnostics module: it shows the
 whole source for ordinary parse errors and a short window of the failing line
