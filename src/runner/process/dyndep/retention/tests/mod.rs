@@ -171,3 +171,35 @@ fn retention_failures_report_the_escaped_entry(
     );
     Ok(())
 }
+
+/// Escaping is for display only: a successful pass must select and remove
+/// entries by the names the filesystem gave them.
+#[cfg(unix)]
+#[rstest]
+fn successful_retention_uses_the_literal_names(
+    published_current_sidecar: Result<PublishedCurrentSidecar>,
+) -> Result<()> {
+    let published = published_current_sidecar?;
+    let [stale, kept, reclaimed] =
+        ["line\nname.tmp", "a\u{1b}kept.dd", "b\treclaimed.dd"].map(entry_display_path);
+    for path in [&stale, &kept, &reclaimed] {
+        published.dir.write(path, "old")?;
+    }
+    // One obsolete sidecar fits, so path order keeps the first and drops the next.
+    prune_dyndep_sidecars(
+        &published.dir,
+        &published.lease,
+        std::slice::from_ref(&published.current),
+        RetentionPolicy::new(1, 1024),
+    )?;
+    let remaining = sidecar_names(&published.dir)?;
+    ensure!(
+        remaining.contains(&kept),
+        "the retained sidecar must keep its literal name, found {remaining:?}"
+    );
+    ensure!(
+        !remaining.contains(&stale) && !remaining.contains(&reclaimed),
+        "the temporary file and surplus sidecar must be gone, found {remaining:?}"
+    );
+    Ok(())
+}
