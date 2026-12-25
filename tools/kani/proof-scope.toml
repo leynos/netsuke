@@ -97,6 +97,8 @@ sources = [
   "src/host/pattern.rs",
   "src/ir/",
   "src/lib.rs",
+  "src/load_error_text/mod.rs",
+  "src/load_error_text/toml_excerpt.rs",
   "src/locale/catalogues.rs",
   "src/locale/mod.rs",
   "src/locale/resolution.rs",

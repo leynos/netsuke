@@ -1,0 +1,5 @@
+---
+source: tests/config_observability_tests/diagnostic_text.rs
+expression: "report.join(\"\\n\")"
+---
+Configuration file error in '[WORKSPACE]/missing\npart.toml': extended configuration file '[WORKSPACE]/missing\npart.toml' does not exist (referenced from '[WORKSPACE]/.netsuke.toml')

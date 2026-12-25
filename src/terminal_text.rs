@@ -3,9 +3,9 @@
 //! This module owns the crate's manifest-text terminal safety policy. Help
 //! output, runner failure diagnostics, command debug logs, Ninja
 //! inline-progress labels, typed manifest errors, the manifest workspace
-//! adapter's tracing events and `task_progress_update` may use its sanitization
-//! helper; only progress labels and typed manifest errors apply the scalar
-//! bound.
+//! adapter's tracing events, `task_progress_update` and the human
+//! configuration error renderer may use its sanitization helper; only progress
+//! labels and typed manifest errors apply the scalar bound.
 //! Callers must sanitize untrusted text before localization and let the output
 //! backend perform its own format-specific escaping afterwards.
 //!
@@ -22,7 +22,7 @@
 
 use std::borrow::Cow;
 
-/// Escape control and bidi characters before displaying manifest text.
+/// Escape control and bidi characters before displaying untrusted text.
 ///
 /// Printable Unicode remains unchanged. Newlines, carriage returns and tabs
 /// become visible backslash sequences; other terminal controls use Rust's
