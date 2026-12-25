@@ -7,6 +7,7 @@ use proptest::prelude::*;
 use rstest::rstest;
 
 use super::render_config_error;
+use crate::terminal_text::terminal_safe;
 
 /// Build a file error for `path` with the given cause.
 fn file_error(path: &str, source: impl Error + Send + Sync + 'static) -> OrthoError {
@@ -113,6 +114,15 @@ fn figment_chain_members_cannot_add_lines() {
     "a = \u{1b}\n",
     concat!(r"1 | a = \u{1b}", "\n  |     ^^^^^^\n")
 )]
+// The parser draws one caret for each byte of the marked text.
+#[case::multibyte_control_marked(
+    "\"\u{202e}\" = 1\n\"\u{202e}\" = 2\n",
+    concat!(r#"2 | "\u{202e}" = 2"#, "\n  | ^^^^^^^^^^\n")
+)]
+#[case::multibyte_letter_marked(
+    "\"\u{e9}\" = 1\n\"\u{e9}\" = 2\n",
+    "2 | \"\u{e9}\" = 2\n  | ^^^\n"
+)]
 fn caret_follows_the_escaped_source_line(#[case] document: &str, #[case] expected: &str) {
     let error = file_error("a.toml", toml_error(document));
     let rendered = render_config_error(&error);
@@ -145,6 +155,25 @@ fn duplicate_key_with_a_newline_cannot_add_lines() {
     assert_eq!(rendered.matches('\n').count(), 5, "got {rendered:?}");
 }
 
+/// Text that a TOML basic string may hold literally, weighted towards the
+/// multi-byte controls that escaping widens.
+fn literal_key() -> impl Strategy<Value = String> {
+    let is_literal =
+        |character: &char| !matches!(character, '\0'..='\u{1f}' | '"' | '\\' | '\u{7f}');
+    let character = prop_oneof![
+        any::<char>().prop_filter("must be literal in a basic string", is_literal),
+        prop::sample::select(vec![
+            'a',
+            '\u{85}',
+            '\u{e9}',
+            '\u{202e}',
+            '\u{2066}',
+            '\u{1f600}'
+        ]),
+    ];
+    prop::collection::vec(character, 0..16).prop_map(|characters| characters.into_iter().collect())
+}
+
 /// Arbitrary text, weighted towards the characters a terminal acts upon.
 fn hostile_text() -> impl Strategy<Value = String> {
     let character = prop_oneof![
@@ -157,6 +186,19 @@ fn hostile_text() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    /// The carets cover the whole escaped key that the parser marks, and
+    /// nothing after it, whatever the key's characters occupy in bytes.
+    #[test]
+    fn carets_cover_exactly_the_marked_key(key in literal_key()) {
+        let document = format!("\"{key}\" = 1\n\"{key}\" = 2\n");
+        let rendered = render_config_error(&file_error("a.toml", toml_error(&document)));
+
+        let shown = terminal_safe(&key);
+        let carets = "^".repeat(shown.chars().count() + 2);
+        let expected = format!("\n2 | \"{shown}\" = 2\n  | {carets}\n");
+        prop_assert!(rendered.contains(&expected), "expected {:?} in {:?}", expected, rendered);
+    }
+
     /// Whatever the path and value hold, the report has no terminal control
     /// and its line count is fixed by its shape: the aggregate heading, one
     /// break between each of its three members, and the five that end the

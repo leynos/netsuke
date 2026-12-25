@@ -16051,13 +16051,15 @@ wording:
   the errors of a `figment` chain.
 - A `toml` parse error keeps its excerpt lines. The library does not expose the
   source document, so the excerpt is split by position after removing the typed
-  message from the end of the `Display` form. The caret is moved to follow any
-  character that escaping widens.
+  message from the end of the `Display` form. The parser gives the caret's
+  column in characters but its length in bytes, so the renderer redraws the
+  carets to cover the marked characters as escaped.
 - Every other variant, cause and value is escaped whole. A new multi-line
   report therefore appears on one line until the renderer takes its type apart.
 
-Text without controls must render exactly as `Display` does; the unit tests
-hold that equality, so a change of framing in the dependency is noticed. Keep
+ASCII text without controls must render exactly as `Display` does; the unit
+tests hold that equality, so a change of framing in the dependency is noticed.
+Marked non-ASCII text differs only in its carets, one for each character. Keep
 structured logging fields bounded and let the JSON serializer handle the
 original error separately.
 

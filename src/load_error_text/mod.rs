@@ -20,7 +20,9 @@ mod tests;
 
 /// Render a configuration error as terminal-safe text, keeping its layout.
 ///
-/// Text carrying no terminal control renders exactly as its `Display` form.
+/// Text carrying no terminal control renders exactly as its `Display` form,
+/// except that the carets of a TOML excerpt mark characters where the parser
+/// counts bytes.
 /// This is for the `netsuke` binary only and is not a supported library API.
 ///
 /// # Examples

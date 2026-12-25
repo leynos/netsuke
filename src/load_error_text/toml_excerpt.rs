@@ -42,25 +42,33 @@ fn render_excerpt(display: &str, message: &str) -> Option<String> {
 
 /// Move the carets to follow the characters that escaping widens.
 ///
-/// The marker's caret column counts characters of the unescaped source line,
-/// including its line-number gutter.
+/// The parser measures its marker in two units. The column of the first caret
+/// counts characters of the unescaped source line, including its line-number
+/// gutter, while the number of carets is the length of the marked span in
+/// bytes. The carets drawn here cover each marked character once escaped, so
+/// they stop where the span does.
 fn realign(source: &str, marker: &str) -> Option<String> {
     let (gutter, after_gutter) = marker.split_once('|')?;
     let marked_from = after_gutter.find('^')?;
     let start = gutter.len() + 1 + marked_from;
-    let length = after_gutter.len() - marked_from;
+    let marked_bytes = after_gutter.len() - marked_from;
+    let mut characters = source.chars();
     // The parser may point one character past the end of the line.
-    let mut widths = source
-        .chars()
-        .map(escaped_width)
-        .chain(std::iter::repeat(1));
-    let before: usize = widths.by_ref().take(start).sum();
-    let under: usize = widths.take(length).sum();
+    let before: usize = (0..start)
+        .map(|_| characters.next().map_or(1, escaped_width))
+        .sum();
+    let under: usize = characters
+        .scan(0, |consumed, character| {
+            let is_marked = *consumed < marked_bytes;
+            *consumed += character.len_utf8();
+            is_marked.then(|| escaped_width(character))
+        })
+        .sum();
     let padding = before.saturating_sub(gutter.len() + 1);
     Some(format!(
         "{gutter}|{}{}",
         " ".repeat(padding),
-        "^".repeat(under)
+        "^".repeat(under.max(1))
     ))
 }
 

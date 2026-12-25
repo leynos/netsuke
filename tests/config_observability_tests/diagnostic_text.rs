@@ -5,6 +5,7 @@
 //! decoded values and leave escaping to their encoder.
 
 use anyhow::{Context, Result, ensure};
+use insta::Settings;
 use rstest::rstest;
 
 use super::run_config_layer_build;
@@ -125,4 +126,55 @@ fn json_report_keeps_decoded_values(#[case] report: Report) -> Result<()> {
         report.hidden
     );
     Ok(())
+}
+
+/// Snapshot the whole human report for `config` under `name`.
+///
+/// Tracing records carry a timestamp and the workspace is temporary, so the
+/// records are removed and the directory of a configuration path is redacted.
+///
+/// # Errors
+///
+/// Returns an error when the build cannot run, or accepts the configuration.
+fn snapshot_report(name: &str, config: &str) -> Result<()> {
+    let stderr = rejected_stderr(config, &["build"])?;
+    let report: Vec<&str> = stderr
+        .lines()
+        .filter(|line| !line.contains(" netsuke::config_load: "))
+        .collect();
+    let mut settings = Settings::clone_current();
+    settings.set_snapshot_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots"));
+    settings.add_filter(
+        r"'[^']*[/\\](missing\\npart\.toml|\.netsuke\.toml)'",
+        "'[WORKSPACE]/$1'",
+    );
+    settings.bind(|| insta::assert_snapshot!(name, report.join("\n")));
+    Ok(())
+}
+
+/// The complete report keeps its layout for an ordinary error, a TOML excerpt
+/// and a value holding a decoded control.
+#[rstest]
+#[case::ordinary("config_report_ordinary", "jobs = \"many\"\n")]
+#[case::toml_excerpt("config_report_toml_excerpt", "jobs = = 4\n")]
+#[case::multibyte_mark("config_report_multibyte_mark", "\"\u{202e}\" = 1\n\"\u{202e}\" = 2\n")]
+#[case::hostile_host(
+    "config_report_hostile_host",
+    r#"fetch_allow_host = ["bad\u001bhost"]"#
+)]
+fn human_report_matches_its_snapshot(#[case] name: &str, #[case] config: &str) -> Result<()> {
+    snapshot_report(name, config)
+}
+
+/// A missing file whose name holds a line break is reported on one line.
+///
+/// Windows rejects such a name before it looks for the file, so the cause it
+/// reports is worded differently.
+#[cfg(unix)]
+#[test]
+fn hostile_extends_report_matches_its_snapshot() -> Result<()> {
+    snapshot_report(
+        "config_report_hostile_extends",
+        r#"extends = "missing\npart.toml""#,
+    )
 }
