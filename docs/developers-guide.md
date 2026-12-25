@@ -16553,12 +16553,14 @@ provides. Raising the depth limit means checking this again:
 level past it.
 
 `src/manifest/diagnostics/excerpt/mod.rs` owns the source handed to a YAML
-diagnostic. `YamlSource` is private to the diagnostics module: it shows the
-whole source for ordinary parse errors and a short window of the failing line
-for parser-limit errors. A new parser limit must be added to `is_parser_limit`,
-or its diagnostic prints whole lines. General snippet bounding and span
-conversion do not belong in this module; they are tracked in
-[#1020](https://github.com/leynos/netsuke/issues/1020) and
+diagnostic. `YamlSource` is private to the diagnostics module. It shows a short
+window of the failing line for parser-limit errors, and for syntax errors on a
+line longer than `SIMPLE_KEY_LOOKAHEAD` (1,024 characters). The parser reports
+an overlong key as an ordinary syntax error, so the length of the line is the
+only sign of one. Every other parse error shows the whole source. A new parser
+limit must be added to `is_parser_limit`, or its diagnostic prints whole lines.
+General snippet bounding and span conversion do not belong in this module; they
+are tracked in [#1020](https://github.com/leynos/netsuke/issues/1020) and
 [#1032](https://github.com/leynos/netsuke/issues/1032).
 
 ### Manifest schema-admission telemetry
