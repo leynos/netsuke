@@ -1,6 +1,6 @@
 //! Regression tests for tracked Cargo manifest discovery.
 
-use super::{TrackedManifests, tracked_cargo_manifest_dirs};
+use super::cargo_workspace::{TrackedManifests, tracked_cargo_manifest_dirs};
 use anyhow::{Context, Result, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
@@ -11,7 +11,7 @@ use tempfile::{TempDir, tempdir};
 
 /// Create a temporary UTF-8 root for an isolated source-tree fixture.
 #[fixture]
-fn temp_root() -> Result<(TempDir, Utf8PathBuf, Dir)> {
+pub(super) fn temp_root() -> Result<(TempDir, Utf8PathBuf, Dir)> {
     let directory = tempdir().context("create temporary source tree")?;
     let root = Utf8PathBuf::from_path_buf(directory.path().to_path_buf())
         .map_err(|path| anyhow::anyhow!("temporary path is not UTF-8: {}", path.display()))?;
@@ -21,7 +21,7 @@ fn temp_root() -> Result<(TempDir, Utf8PathBuf, Dir)> {
 }
 
 /// Run Git successfully in an isolated source-tree fixture.
-fn run_git(root: &Utf8Path, arguments: &[&str]) -> Result<()> {
+pub(super) fn run_git(root: &Utf8Path, arguments: &[&str]) -> Result<()> {
     let status = Command::new("git")
         .args(["-C", root.as_str()])
         .args(arguments)
@@ -69,7 +69,7 @@ fn portable_directory_name() -> impl Strategy<Value = String> {
 }
 
 /// Write a manifest-shaped fixture file below an isolated source-tree root.
-fn write_fixture(root: &Dir, relative_path: &Utf8Path) -> Result<()> {
+pub(super) fn write_fixture(root: &Dir, relative_path: &Utf8Path) -> Result<()> {
     if let Some(parent) = relative_path
         .parent()
         .filter(|parent| !parent.as_str().is_empty())

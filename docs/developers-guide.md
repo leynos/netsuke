@@ -16800,6 +16800,21 @@ property names are ordered by raw UTF-16 code unit with no normalization, so
 canonical-equivalent spellings stay distinct. Map key order is normalized by
 canonicalization, while sequence order is significant.
 
+### Cargo workspace updates
+
+Dependabot updates Cargo from the root manifest. Its workspace members include
+both compile fixtures and `test_support`. Listing a member again in the same
+update group can give one file two names. In particular, the public API fixture
+depends on its parent by path, and the parent includes that fixture as a
+member. The grouped updater keys files by normalized path before looking for a
+file named exactly `Cargo.toml` in each directory.
+
+The Dependabot contract compares the root and explicit members against all
+tracked Cargo manifests. When adding an independent project or a workspace
+exclusion, review its update coverage separately. Reconsider the single-root
+workaround if upstream can reparse all member aliases in the same group. Keep
+the RustCrypto, rstest-bdd and OrthoConfig/Fluent groups together.
+
 ### RustCrypto 0.11 constraint
 
 `sha2`, `digest`, `sha1`, and `md-5` are pinned to the 0.11 family and move in
