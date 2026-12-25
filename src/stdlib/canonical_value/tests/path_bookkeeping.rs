@@ -75,11 +75,12 @@ fn wide_leaf_under_long_names() -> (Value, CountedSequence) {
 ///
 /// Traversal carries a borrowed chain, so extending a path for a child costs a
 /// reference and an index or name reference however many bytes the ancestors'
-/// names hold; the owned path is materialized only to render a refusal.
-/// Extending an owned path per child instead would clone every ancestor step
-/// once per descendant — four 1 MiB names above a 90,000-item sequence — and
-/// the clone counter below is what makes that difference observable rather than
-/// a matter of elapsed time.
+/// names hold. Only a refusal collects the chain into a path. That temporary
+/// path still borrows the member names, and the diagnostic owns the text
+/// rendered from it. Extending an owned path per child instead would clone
+/// every ancestor step once per descendant — four 1 MiB names above a
+/// 90,000-item sequence — and the clone counter below is what makes that
+/// difference observable rather than a matter of elapsed time.
 ///
 /// The pull count is the second half of the claim. Work follows occurrences,
 /// not name bytes, so the leaf is pulled once per item and never re-read.
