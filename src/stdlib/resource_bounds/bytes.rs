@@ -12,6 +12,8 @@
 //! every refusal to their own localized limit diagnostic; the variants exist
 //! so tests can distinguish the arithmetic that caused the refusal.
 
+use bytebudget::ByteCount;
+
 /// Why a byte charge was refused.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ByteChargeError {
@@ -44,8 +46,11 @@ pub(crate) fn charge_bytes(
     chunk_len: usize,
     limit: u64,
 ) -> Result<u64, ByteChargeError> {
-    let amount = u64::try_from(chunk_len).map_err(|_| ByteChargeError::Overflow)?;
-    let sum = total.checked_add(amount).ok_or(ByteChargeError::Overflow)?;
+    let amount = ByteCount::try_from(chunk_len).map_err(|_| ByteChargeError::Overflow)?;
+    let sum = ByteCount::new(total)
+        .checked_add(amount)
+        .ok_or(ByteChargeError::Overflow)?
+        .get();
     if sum > limit {
         Err(ByteChargeError::OverLimit)
     } else {

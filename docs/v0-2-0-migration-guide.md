@@ -2,10 +2,12 @@
 
 ## Who should read this
 
-Read this guide when upgrading from v0.1.x to v0.2.0. Two changes are
-observable: `netsuke check` becomes standard, and numeric fetch host rules
-match every spelling of the address they name. A manifest that works under
-v0.1.0 needs no edit unless it fetches from a host that such a rule now blocks.
+Read this guide when upgrading from v0.1.x to v0.2.0. For command-line users
+two changes are observable: `netsuke check` becomes standard, and numeric fetch
+host rules match every spelling of the address they name. A manifest that works
+under v0.1.0 needs no edit unless it fetches from a host that such a rule now
+blocks. Rust callers that render graphs directly should also read
+[Handle the HTML renderer's size limits](#3-handle-the-html-renderers-size-limits).
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
 changes below that arrived after beta4 and shipped in v0.1.0. They are repeated
@@ -14,13 +16,14 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 
 ## Impact at a glance
 
-| Priority | Area                              | What to do                                                 |
-| -------- | --------------------------------- | ---------------------------------------------------------- |
-| Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
-| Optional | Numeric fetch host rules          | Review IPv4 rules not written in plain `a.b.c.d` form.     |
-| Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
-| Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.      |
-| Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.       |
+| Priority | Area                              | What to do                                                               |
+| -------- | --------------------------------- | ------------------------------------------------------------------------ |
+| Optional | `netsuke check`                   | Start using the linter now that every build includes it.                 |
+| Optional | Numeric fetch host rules          | Review IPv4 rules that are not four decimal parts without leading zeros. |
+| Optional | Rust callers of `HtmlRenderer`    | Handle a refusal of a very large `GraphView`.                            |
+| Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash.               |
+| Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.                    |
+| Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.                     |
 
 _Table 1: Obligations when moving to v0.2.0. Rows marked "Pre-v0.1.0" apply
 only when upgrading from a v0.1.0 beta._
@@ -71,7 +74,22 @@ behave as before: four decimal parts without leading zeros, such as
 `127.0.0.1`. The [users' guide](users-guide.md#configure-network-access)
 describes host matching in full, including wildcard suffixes and IPv6.
 
-## 3. Note changes carried over from v0.1.0
+## 3. Handle the HTML renderer's size limits
+
+This section concerns Rust code only. The `graph` command already refuses
+graphs above its own limits.
+
+`HtmlRenderer` now refuses a `GraphView` with more than 100,000 edges, or more
+than 200,000 node and default-target references. `GraphRenderer::render` returns
+`GraphRenderError::Io`, whose source has the kind
+`io::ErrorKind::InvalidInput`, before anything is written. In v0.1.x the
+renderer tried to lay out a view of any size, and a long chain of dependencies
+could overflow the stack.
+
+Smaller views produce the same page as before. Split a larger graph, or render
+it with `DotRenderer`, which has no such limit.
+
+## 4. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -158,6 +176,8 @@ retained for Rust callers and is not rendered.
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
 - [ ] Review fetch host rules that write an IPv4 address in any form other than
       four decimal parts without leading zeros.
+- [ ] If Rust code renders a `GraphView` with `HtmlRenderer`, handle a refusal
+      of a very large view.
 - [ ] When upgrading from a v0.1.0 beta, work through the
       [v0.1.0 migration checklist](v0-1-0-migration-guide.md#migration-checklist)
       first.

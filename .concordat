@@ -1,4 +1,8 @@
 language:
+  primary: rust
+  others:
+    - python
   rust:
     surfaces:
       - path: Cargo.toml
+enrolled: true

@@ -1196,7 +1196,21 @@ the hexagonal port/adapter pattern:
 - [`DotRenderer`](../src/graph_view/render/dot.rs) emits Graphviz DOT.
 - [`HtmlRenderer`](../src/graph_view/render/html/mod.rs) emits a self-contained
   HTML page (server-rendered SVG, accessible textual outline, and a
-  `<noscript>` fallback containing the DOT source verbatim).
+  `<noscript>` fallback containing the DOT source verbatim). Its private layout
+  traversal stores active predecessor iterators on a heap stack, preserving
+  edge order and the provisional zero for a back edge. Both public and command
+  views use this traversal. Chain length affects heap storage without growing
+  the native call stack. Before laying anything out, the renderer refuses a
+  view with more than 100,000 edges or 200,000 node and default-target
+  references, using the ceilings and `GraphViewError` in `budget.rs`, so it
+  admits every view the `graph` command does. The refusal is a
+  `GraphRenderError::Io` with the kind `InvalidInput`. Those ceilings bound the
+  layout's `i32` coordinates, which `layout.rs` asserts at compile time. The
+  byte ceiling is not applied: the layout borrows the view's paths, and the
+  caller's sink governs the size of the page. The sink does not govern
+  temporary allocations. `escape_html` in `escape.rs` builds an escaped copy of
+  a value before writing it, so one very long path or description still
+  allocates in proportion to its length.
 - `EscapeTextWriter` in
   [`src/graph_view/render/html/escape.rs`](../src/graph_view/render/html/escape.rs)
   is the HTML-escaping writer adapter used by `write_noscript` in
@@ -1756,11 +1770,12 @@ controls remain visible escaped text. The helper must not read command text or
 target/action discovery descriptions.
 
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
-bounding. Its allowed callers are help output and inline Ninja progress labels;
-other callers need an explicit ownership decision. Callers sanitize before
-localization, apply the progress bound where required, and let the output
-backend perform format-specific escaping afterwards. The scalar bound is a
-per-value contract with a different unit from the emitted-byte previews; see
+bounding. Its allowed callers are help output, inline Ninja progress labels and
+the manifest workspace adapter's tracing events; other callers need an explicit
+ownership decision. Callers sanitize before localization, apply the progress
+bound where required, and let the output backend perform format-specific
+escaping afterwards. The scalar bound is a per-value contract with a different
+unit from the emitted-byte previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
@@ -6339,6 +6354,10 @@ Both sample memory and disk every 15 seconds through
 [`memory-sampler`](../.github/actions/memory-sampler) and print both peaks to
 the log as well as the summary, since the jobs API exposes no summary.
 
+Both jobs also run the shared `ci-telemetry-start` and `ci-telemetry-finish`
+actions. These print busy cores, peak memory, least free disk and `sccache`
+statistics as one line in the job log, which the estate's CI collector reads.
+
 Disk is the binding constraint, not memory. `ubicloud-standard-2` carries a 75
 GB volume with roughly 31 GB free at job start, against 150 GB on
 `ubicloud-standard-4`, and a sibling repository's silent death on the smaller
@@ -6963,7 +6982,7 @@ An experimental lint loads only when the repository asks for it, so both
 
 ```toml
 [whitaker]
-experimental = ["macro_aware_cognitive_complexity"]
+experimental = ["macro_aware_cognitive_complexity", "string_continuation_style"]
 
 [macro_aware_cognitive_complexity]
 max_complexity = 9
@@ -6972,6 +6991,42 @@ max_complexity = 9
 The prebuilt suite from Whitaker v0.3.0 onward ships the lint; an older suite
 silently ignores the section, leaving complexity ungated. Fix a finding by
 extracting named helpers, never by raising the threshold.
+
+## String continuations
+
+The same four passes select `string_continuation_style` in the prebuilt
+Whitaker suite. The opt-in adds a lint pass to existing compiler invocations.
+The suite is prebuilt, so the opt-in needs no source build of the lints, no
+standalone lint library, and no extra Windows installer step. Dylint can still
+build its own driver from source on first use, as it does for the suite's other
+lints. The runtime that this lint alone adds has not been measured. Use a suite
+with
+[per-lint opt-in support](https://github.com/leynos/whitaker/blob/main/docs/adrs/adr-0014-per-lint-experimental-opt-in.md).
+Loading a standalone copy as well can register a lint twice.
+
+Run `make lint-whitaker` after changing a cooked Rust string. When the lint
+reports a backslash continuation, preserve its whitespace explicitly at the
+join, for example `concat!("first ", "second")`. Check format arguments and the
+rendered output before accepting a suggestion.
+
+The coverage is partial, so a passing run does not show that a crate has no
+continuations. The lint has no name resolution, and it switches itself off for
+a whole crate that contains any of the following:
+
+- a glob import, including the `use super::*` that `#[rstest]` cases generate;
+- a macro or import that binds `concat` or a formatting-macro name; or
+- `#[macro_use] extern crate`.
+
+The `netsuke` library, `test_support`, and most integration-test crates contain
+a glob import, so the lint checks none of their strings. Whitaker
+[ADR 0019](https://github.com/leynos/whitaker/blob/main/docs/adrs/adr-0019-early-lint-pass-position-proof.md)
+records why the lint treats a glob as disqualifying. Check for continuations
+during review wherever the lint is off.
+[Whitaker #772](https://github.com/leynos/whitaker/issues/772) tracks checking
+crates that contain a glob import, and
+[#1118](https://github.com/leynos/netsuke/issues/1118) stays open until those
+crates are covered here. Because the suite is a rolling release, rewrite the
+remaining continuations before that change ships.
 
 ## Complexity signals: `bumpy_road_function` and generated expressions
 
@@ -7676,6 +7731,9 @@ explicit channel) or a hook that runs before provisioning. Until then the
 worker also re-runs `make check-build-tools` through `setup-commands`; that
 second check runs after provisioning and verifies the *active* toolchain, so a
 worker that ignored the file is caught before the baseline compiles.
+
+A third job, `report-failure`, raises an issue when a scheduled run fails. It
+may hold only `issues: write` and run only the shared reporting action.
 
 `tests/workflow_contracts/mutation_validation_contract.py` holds the shape,
 `mutation_validation_mutations_test.py` proves each named violation with
@@ -13613,6 +13671,10 @@ its call-site count grows. See
 Production constructs the process-backed adapter at the manifest loading
 boundary; tests pass an `Arc`-backed reader directly. The port is only for
 manifest template lookup and must not become a general configuration service.
+The adapter reads a single key with `std::env::var` because `DefaultEnv::raw`
+traces the key, which may itself be a value returned by an earlier lookup. Keep
+lookup names and values out of all tracing events, even at TRACE level. The
+injected reader still distinguishes missing values from non-Unicode values.
 
 Manifest macro registration stores import declarations in the Jinja
 environment. Each invocation captures the macro from the active template state
@@ -15677,6 +15739,28 @@ closed reason.
 [ADR-0023](adrs/adr-0023-revalidate-every-fetch-redirect.md) records the
 rationale for revalidating every redirect against the policy.
 
+### Fetch diagnostic redaction boundary
+
+Redirect and response-processing diagnostics pass their URL through
+`redacted_url`, which drops userinfo, query, and fragment and keeps the path. A
+secret placed in a path therefore remains visible.
+
+The `details` argument of a read or cache-write failure is the underlying
+error's text and is not redacted. For reads this rests on the locked `ureq`
+3.4.0, with its `rustls` and `gzip` features: a body read can fail with an
+operating-system or TLS I/O error, `Peer disconnected`, a timeout, a chunk
+framing error, a decompression error, or a body limit, and none of these holds
+the request URI. The `ureq` errors that do hold one (`BadUri` and
+`RequireHttpsOnly`) arise while a request is built, and dispatch failures
+report a fixed string instead. Cache writes go to an already opened file, so
+their operating-system errors carry no URL. Recheck this boundary when `ureq`
+is upgraded or gains a feature; the truncated-body case in
+`src/stdlib/network/tests/response_disclosure.rs` pins the text observed for a
+short body.
+
+Invalid-URL and initial policy-rejection diagnostics quote the URL as the
+caller supplied it; they are outside this boundary.
+
 ### Fetch cache read boundary
 
 The response loop in
@@ -15864,6 +15948,12 @@ Test commands:
   `cargo nextest run --workspace --all-targets --all-features -E 'test(configured_shell)'`.
 
 ### Diagnostic preview size contracts
+
+The manifest workspace adapter applies `terminal_safe` to both path fields in
+its debug and warning events. Only tracing receives the escaped values. The
+directory capability and manifest lookup use the original path components. The
+event and command-line tests that use control-bearing paths are Unix-only, so
+Windows CI does not verify this escaping.
 
 A preview quotes one operator- or manifest-controlled value, and each consumer
 promises its own ceiling for that value. The unit differs because the display
@@ -16793,7 +16883,10 @@ arithmetic, while every caller maps both to its own localized limit diagnostic.
 The helper allocates nothing and leaves the caller's total unchanged on
 refusal. It is the required boundary for a bounded byte reader; the
 file-reading filter boundary above describes how `bounded_read` and the fetch
-response loop use it.
+response loop use it. The rendered-value writer uses the same pure check
+through the crate-private standard-library re-export. Use
+`bytebudget::ByteCount` here for logical bytes only. Keep allocation capacity,
+item counts, time limits, and manifest synchronization outside this helper.
 
 **Re-use policy.** Every helper in `src/stdlib/` that parses untrusted input,
 enumerates a combinatorial space, scans text for matches, or materializes

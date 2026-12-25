@@ -324,16 +324,20 @@ pub(super) fn difference(counterfactual: &[Mutant], effective: &[Mutant]) -> Res
     for record in effective {
         let entry = available.get_mut(&record.key()).with_context(|| {
             format!(
-                "the effective lane selected {} but the counterfactual did not \
-                 enumerate it; the tool's selection changed for a reason other \
-                 than an exclusion",
+                concat!(
+                    "the effective lane selected {} but the counterfactual did not ",
+                    "enumerate it; the tool's selection changed for a reason other ",
+                    "than an exclusion",
+                ),
                 record.coordinate()
             )
         })?;
         entry.pop().with_context(|| {
             format!(
-                "the effective lane selected {} more times than the \
-                 counterfactual enumerated it",
+                concat!(
+                    "the effective lane selected {} more times than the ",
+                    "counterfactual enumerated it",
+                ),
                 record.coordinate()
             )
         })?;
