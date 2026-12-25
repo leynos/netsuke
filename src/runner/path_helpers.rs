@@ -199,8 +199,24 @@ fn manifest_metadata(manifest_path: &Utf8Path) -> io::Result<()> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    //! Verify that presentation leaves the path used for metadata intact.
+    //! Verify that every manifest path diagnostic escapes the path it shows,
+    //! and that presentation leaves the path used for lookups intact.
     use super::*;
+    use rstest::rstest;
+
+    /// Check that an error shows the directory name escaped and never raw.
+    fn ensure_escaped(error: &impl ToString) -> Result<()> {
+        let shown = error.to_string();
+        anyhow::ensure!(
+            shown.contains(r"line\nbreak"),
+            "show the newline escaped in {shown:?}"
+        );
+        anyhow::ensure!(
+            !shown.contains("line\nbreak"),
+            "a raw newline reached {shown:?}"
+        );
+        Ok(())
+    }
 
     #[test]
     fn manifest_metadata_failure_escapes_only_the_display_path() -> Result<()> {
@@ -215,10 +231,72 @@ mod tests {
                 == Some(ErrorKind::NotADirectory),
             "metadata must inspect the literal path"
         );
+        ensure_escaped(&error)
+    }
+
+    /// A path ending in `..` has no file name. Resolution rejects it first;
+    /// the existence check keeps its own refusal for a directory that is
+    /// missing, so both messages need the escaping.
+    #[rstest]
+    #[case::resolution(|cli: &Cli| resolve_manifest_path(cli).map(drop))]
+    #[case::existence(|cli: &Cli| ensure_manifest_exists(cli, &cli.file))]
+    fn missing_file_name_escapes_the_display_path(
+        #[case] check: fn(&Cli) -> Result<()>,
+    ) -> Result<()> {
+        let cli = Cli {
+            file: Utf8PathBuf::from("line\nbreak/.."),
+            ..Cli::default()
+        };
+        let error = check(&cli).expect_err("a path ending in `..` has no file name");
         anyhow::ensure!(
-            error.to_string().contains(r"line\nbreak"),
-            "escape the newline in {error:?}"
+            error.downcast_ref::<io::Error>().is_none(),
+            "the refusal must be the missing-name message, not {error:?}"
         );
+        ensure_escaped(&error)
+    }
+
+    /// The metadata lookup reaches its own missing-name refusal only when the
+    /// parent directory opens, so the directory must exist here.
+    #[test]
+    fn metadata_without_a_file_name_escapes_the_display_path() -> Result<()> {
+        let workspace = tempfile::tempdir()?;
+        let parent = workspace.path().join("line\nbreak");
+        test_support::fs::create_dir(&parent)?;
+        let path = Utf8PathBuf::try_from(parent.join(".."))?;
+        let error = manifest_metadata(&path).expect_err("the path has no file name");
+        anyhow::ensure!(
+            error.kind() == ErrorKind::InvalidInput,
+            "expected the missing-name refusal, not {error:?}"
+        );
+        ensure_escaped(&error)
+    }
+
+    /// The message escapes both values it shows, while the error keeps the
+    /// literal name and path for callers that inspect them.
+    #[test]
+    fn manifest_not_found_escapes_the_name_and_directory() -> Result<()> {
+        let cli = Cli {
+            directory: Some(Utf8PathBuf::from("line\nbreak")),
+            ..Cli::default()
+        };
+        let path = Utf8PathBuf::from("line\nbreak/miss\ting");
+        let error = ensure_manifest_exists(&cli, &path).expect_err("the manifest does not exist");
+        ensure_escaped(&error)?;
+        let shown = error.to_string();
+        anyhow::ensure!(
+            shown.contains(r"miss\ting") && !shown.contains('\t'),
+            "show the tab escaped in {shown:?}"
+        );
+        let Some(RunnerError::ManifestNotFound {
+            manifest_name,
+            path: literal,
+            ..
+        }) = error.downcast_ref::<RunnerError>()
+        else {
+            anyhow::bail!("expected a missing manifest, not {error:?}");
+        };
+        anyhow::ensure!(manifest_name == "miss\ting", "keep the literal name");
+        anyhow::ensure!(literal == path.as_std_path(), "keep the literal path");
         Ok(())
     }
 }
