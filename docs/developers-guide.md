@@ -16533,6 +16533,36 @@ The recorder keeps exact label-shape matching in
 metric-specific admission rules supply the reviewed names and value sets, so
 composing label shapes never widens the accepted vocabulary.
 
+### Manifest YAML parser policy
+
+`src/manifest/yaml_policy.rs` owns every parser limit for manifest admission.
+The manifest loader builds the options there and hands them to
+`parse_admitted_document`, so a test can show that the supplied policy governs
+the parse. Name a limit there rather than inheriting a `serde-saphyr` default
+that the policy depends upon. The boundary fixtures in
+`src/manifest/tests/budget/yaml.rs` load each case through both the build and
+discovery loaders. A limit without a boundary fixture is pinned by a test in
+the policy module instead, with the reason beside `parser_options`.
+
+The parser recurses once or more for each nesting level, so the depth limit
+only works while the main thread has enough stack to reach it. An unoptimized
+build needs more than the 1 MiB that Windows reserves by default. `build.rs`
+therefore links the MSVC binaries with an 8 MiB main-thread stack, as Linux
+provides. Raising the depth limit means checking this again:
+`tests/manifest_yaml_limit_cli_tests.rs` runs the program at the limit and one
+level past it.
+
+`src/manifest/diagnostics/excerpt/mod.rs` owns the source handed to a YAML
+diagnostic. `YamlSource` is private to the diagnostics module. It shows a short
+window of the failing line for parser-limit errors, and for syntax errors on a
+line longer than `SIMPLE_KEY_LOOKAHEAD` (1,024 characters). The parser reports
+an overlong key as an ordinary syntax error, so the length of the line is the
+only sign of one. Every other parse error shows the whole source. A new parser
+limit must be added to `is_parser_limit`, or its diagnostic prints whole lines.
+General snippet bounding and span conversion do not belong in this module; they
+are tracked in [#1020](https://github.com/leynos/netsuke/issues/1020) and
+[#1032](https://github.com/leynos/netsuke/issues/1032).
+
 ### Manifest schema-admission telemetry
 
 `src/manifest/schema_version/telemetry.rs` owns telemetry for the

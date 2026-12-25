@@ -17,6 +17,7 @@
     unused_assignments
 )]
 
+use super::excerpt::YamlSource;
 use super::{ManifestName, ManifestSource};
 use crate::localization::{self, LocalizedMessage, keys};
 use crate::manifest::hints::YAML_HINTS;
@@ -119,7 +120,7 @@ fn to_span(src: &ManifestSource, loc: Location) -> SourceSpan {
 struct YamlDiagnostic {
     /// Manifest source text labelled with the manifest name.
     #[source_code]
-    src: NamedSource<String>,
+    src: NamedSource<YamlSource>,
     /// Byte span of the offending location, when reported.
     #[label("{label}")]
     span: Option<SourceSpan>,
@@ -196,7 +197,10 @@ pub fn map_yaml_error(
         .with_arg("details", &summary);
 
     Box::new(YamlDiagnostic {
-        src: NamedSource::new(name.as_ref(), src.as_ref().to_owned()),
+        src: NamedSource::new(
+            name.as_ref(),
+            YamlSource::for_error(err, src.as_ref(), span.as_ref()),
+        ),
         span,
         label: localization::message(keys::MANIFEST_YAML_LABEL),
         help: hint,

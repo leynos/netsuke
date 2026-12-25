@@ -33,6 +33,7 @@ use crate::manifest::schema_version::{SUPPORTED, SchemaVersionRejection};
 use miette::Diagnostic;
 use thiserror::Error;
 
+mod excerpt;
 mod typed;
 mod yaml;
 
