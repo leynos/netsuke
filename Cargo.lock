@@ -1809,6 +1809,7 @@ dependencies = [
  "rstest-bdd",
  "rstest-bdd-macros",
  "rustix",
+ "scopeguard",
  "semver",
  "serde",
  "serde-saphyr",
