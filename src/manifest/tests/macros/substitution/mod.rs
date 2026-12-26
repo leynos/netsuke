@@ -29,6 +29,7 @@ pub(crate) mod recursion;
 pub(crate) mod rejection;
 pub(crate) mod substitution_property_tests;
 pub(crate) mod support;
+pub(crate) mod target_metering;
 pub(crate) mod telemetry;
 pub(crate) mod wrapper_shape;
 

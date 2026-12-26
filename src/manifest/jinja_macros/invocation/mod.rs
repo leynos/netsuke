@@ -1,16 +1,21 @@
 //! Safe invocation helpers for manifest-defined Jinja macros.
 //!
 //! This module resolves a macro and evaluates it. It delegates the rest: `call`
-//! passes the arguments to `MiniJinja`, `order_hint` explains a call block that
+//! passes the arguments to `MiniJinja`, `metering` charges the evaluation to the
+//! manifest budget, `order_hint` explains a call block that
 //! reached the expression fallback, `telemetry` times and counts each call, and
 //! [`crate::manifest::budget::adapter`] keeps a budget refusal intact when the
 //! error is given more context.
 
 use super::call::call_macro_value;
+use super::metering::{
+    map_macro_fuel_exhaustion, refund_unused_macro_fuel, reserve_macro_environment,
+    with_reserved_macro_fuel,
+};
 use super::order_hint::annotate_call_block_fallback;
 use super::telemetry;
 use crate::localization::{self, keys};
-use crate::manifest::budget::adapter::{BudgetErrorExt, preserves_budget_exhaustion};
+use crate::manifest::budget::adapter::BudgetErrorExt;
 use crate::manifest::budget::{ManifestBudget, ManifestBudgetStage};
 use minijinja::{
     AutoEscape, Captured, Environment, Error, ErrorKind, State,
@@ -69,7 +74,7 @@ pub(super) fn make_macro_fn(
 /// Returns an error when the macro cannot be captured, keyword arguments
 /// cannot be collected, or the rendered macro output cannot be produced.
 fn invoke_macro(state: &State, request: &MacroInvocation<'_>) -> Result<Value, Error> {
-    let bounded_env = macro_environment(state.env(), request.budget)?;
+    let bounded_env = reserve_macro_environment(state.env(), request.budget)?;
     let (captured, macro_value) = capture_macro(
         &bounded_env,
         request.reference.template_name,
@@ -82,9 +87,7 @@ fn invoke_macro(state: &State, request: &MacroInvocation<'_>) -> Result<Value, E
     let rendered_value =
         call_macro_value(captured.state(), &macro_value, request.args, maybe_kwargs)
             .map_err(|error| map_macro_fuel_exhaustion(error, request.budget))?;
-    if let Some((_, unused)) = captured.state().fuel_levels() {
-        request.budget.refund_unused_fuel(unused);
-    }
+    refund_unused_macro_fuel(captured.state(), request.budget);
     let rendered: String = rendered_value.into();
     request
         .budget
@@ -95,21 +98,6 @@ fn invoke_macro(state: &State, request: &MacroInvocation<'_>) -> Result<Value, E
     } else {
         Value::from_safe_string(rendered)
     })
-}
-
-/// Translate engine fuel exhaustion into the manifest budget diagnostic.
-///
-/// A macro body may call a native callback that reports its own exhausted
-/// counter as `OutOfFuel`. That error already carries typed exhaustion, so
-/// replacing it here would misreport the stage and counter.
-fn map_macro_fuel_exhaustion(error: Error, budget: &ManifestBudget) -> Error {
-    if error.kind() == ErrorKind::OutOfFuel && !preserves_budget_exhaustion(&error) {
-        budget
-            .fuel_exhaustion(ManifestBudgetStage::Macro)
-            .into_error(ErrorKind::OutOfFuel)
-    } else {
-        error
-    }
 }
 
 /// Borrow the complete input required for one macro callback invocation.
@@ -124,50 +112,33 @@ struct MacroInvocation<'a> {
     budget: &'a ManifestBudget,
 }
 
-/// Reserve one macro evaluation without changing the caller's environment.
-///
-/// # Errors
-///
-/// Reject the evaluation when the shared manifest fuel is exhausted.
-fn macro_environment<'a>(
-    env: &Environment<'a>,
-    budget: &ManifestBudget,
-) -> Result<Environment<'a>, Error> {
-    let fuel = budget
-        .reserve_fuel(ManifestBudgetStage::Macro)
-        .map_err(|exhaustion| exhaustion.into_error(ErrorKind::OutOfFuel))?;
-    let mut bounded = env.clone();
-    bounded.set_fuel(Some(fuel));
-    Ok(bounded)
-}
-
-/// Initialize a macro template within budget and return its exported macro.
+/// Charge `budget` to initialize a macro template and return its exported macro.
 ///
 /// Initialization output is discarded, but still passes through the bounded
-/// writer so that it is never buffered without limit.
+/// writer so that it is never buffered without limit. The environment keeps its
+/// own fuel setting afterwards, whether or not initialization succeeds.
 ///
 /// # Errors
 ///
 /// Propagate initialization, fuel, output-budget and missing export failures.
-pub(super) fn validate_macro(
-    env: &Environment,
+pub(super) fn initialize_macro_within_budget(
+    env: &mut Environment<'_>,
     template_name: &str,
     macro_name: &str,
     budget: &ManifestBudget,
 ) -> Result<Value, Error> {
-    let bounded = macro_environment(env, budget)?;
-    let mut writer = budget.capped_writer_at(ManifestBudgetStage::Macro);
-    let (captured, value) = capture_macro(&bounded, template_name, macro_name, &mut writer)
-        .map_err(|error| {
-            writer.exhaustion().map_or_else(
-                || map_macro_fuel_exhaustion(error, budget),
-                |exhaustion| exhaustion.into_error(ErrorKind::WriteFailure),
-            )
-        })?;
-    if let Some((_, unused)) = captured.state().fuel_levels() {
-        budget.refund_unused_fuel(unused);
-    }
-    Ok(value)
+    with_reserved_macro_fuel(env, budget, |bounded| {
+        let mut writer = budget.capped_writer_at(ManifestBudgetStage::Macro);
+        let (captured, value) = capture_macro(bounded, template_name, macro_name, &mut writer)
+            .map_err(|error| {
+                writer.exhaustion().map_or_else(
+                    || map_macro_fuel_exhaustion(error, budget),
+                    |exhaustion| exhaustion.into_error(ErrorKind::WriteFailure),
+                )
+            })?;
+        refund_unused_macro_fuel(captured.state(), budget);
+        Ok(value)
+    })
 }
 
 /// Load a template and capture its state for a named macro, streaming any

@@ -87,6 +87,10 @@ const SIGNATURE_PARTS: &[&str] = &[
     "{% endmacro %}",
     "{% do probe() %}",
     "{% macro greet(",
+    " x() %}",
+    "{% endcall %}",
+    "{% call(",
+    "not",
     "#",
     "-",
     "{",
@@ -116,7 +120,7 @@ fn bodies() -> impl Strategy<Value = String> {
 /// Generate signatures for `greet`, most of them well formed.
 fn signatures() -> impl Strategy<Value = String> {
     prop_oneof![
-        3 => prop::sample::select(&["greet()", "greet(a)", "greet(a, b='%}')"][..])
+        3 => prop::sample::select(&["greet()", "greet(a)", "greet(not=1)", "greet(a, b='%}')"][..])
             .prop_map(str::to_owned),
         1 => prop::collection::vec(prop::sample::select(SIGNATURE_PARTS), 0..=7)
             .prop_map(|parts| format!("greet({}", parts.concat())),

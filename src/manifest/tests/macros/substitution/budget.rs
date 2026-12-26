@@ -13,7 +13,7 @@ use minijinja::value::Value;
 use rstest::rstest;
 use test_support::{EnLocalizer, en_localizer, fluent::normalize_fluent_isolates};
 
-use super::support::{RecordingObserver, install_ok, observer, spy, substitute};
+use super::support::{RecordingObserver, install_ok, observer, substitute};
 use super::{Probe, counting_probe, definition, macro_document, prelude, strict_env};
 use crate::ast::MacroDefinition;
 use crate::manifest::ManifestBudgetLimits;
@@ -366,34 +366,5 @@ fn a_failed_installation_charges_the_generated_source() -> AnyResult<()> {
             "limit {limit}: expected exhaustion {should_exhaust}, got {detail}"
         );
     }
-    Ok(())
-}
-
-/// Capturing a spy target initializes its template, so it needs fuel too.
-#[rstest]
-fn capturing_a_target_draws_on_the_shared_fuel(observer: RecordingObserver) -> AnyResult<()> {
-    let mut env = strict_env();
-    let budget = ManifestBudget::new(ManifestBudgetLimits {
-        manifest_fuel: 1_000,
-        ..ManifestBudgetLimits::default()
-    })?;
-    let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
-    register_manifest_macros_with_budget(&macro_document(&definitions)?, &mut env, &budget)?;
-    budget.reserve_fuel(ManifestBudgetStage::Macro)?;
-
-    let error = install_macro_doubles(
-        &mut env,
-        &DoubleInstallation {
-            manifest_macros: &definitions,
-            doubles: &[spy("greet")],
-            observer: observer.observer(),
-            budget: &budget,
-        },
-    )
-    .expect_err("an exhausted manifest cannot capture another target");
-    ensure!(
-        matches!(error, MacroDoubleError::Capture { .. }),
-        "the refusal should come from target capture: {error:?}"
-    );
     Ok(())
 }

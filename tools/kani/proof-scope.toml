@@ -132,6 +132,7 @@ sources = [
   "src/manifest/jinja_macros/expression.rs",
   "src/manifest/jinja_macros/imports.rs",
   "src/manifest/jinja_macros/invocation/mod.rs",
+  "src/manifest/jinja_macros/metering.rs",
   "src/manifest/jinja_macros/mod.rs",
   "src/manifest/jinja_macros/order_hint.rs",
   "src/manifest/jinja_macros/query_classification.rs",

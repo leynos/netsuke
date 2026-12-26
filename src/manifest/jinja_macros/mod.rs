@@ -20,6 +20,7 @@ mod confinement;
 mod expression;
 mod imports;
 mod invocation;
+mod metering;
 mod order_hint;
 mod query_classification;
 #[cfg(test)]
@@ -30,9 +31,10 @@ use query_classification::classify_query_evaluation;
 #[cfg(test)]
 pub(crate) use substitution::{
     CallerStyle, CapturedMacro, DoubleInstallation, DoubleMode, ImportRecord, MacroDouble,
-    MacroDoubleError, MacroObservation, MacroObserver, ReservedNameKind, check_stand_in_source,
-    install_bare_stand_in, install_globals_only, install_macro_doubles, install_self_calling_loop,
-    parameter_names, rebind, rebuild_records, render_prelude, wrapper_source,
+    MacroDoubleError, MacroObservation, MacroObserver, MacroSite, ReservedNameKind, capture_target,
+    check_stand_in_source, initialize_target, install_bare_stand_in, install_globals_only,
+    install_macro_doubles, install_self_calling_loop, parameter_names, rebind, rebuild_records,
+    render_prelude, wrapper_source,
 };
 pub(crate) mod telemetry;
 
@@ -42,7 +44,7 @@ pub(crate) mod telemetry;
 pub(crate) use call::call_macro_value;
 pub(crate) use imports::parse_macro_name;
 use imports::{macro_imports, macro_template_name, register_macro_import};
-use invocation::{make_macro_fn, validate_macro};
+use invocation::{initialize_macro_within_budget, make_macro_fn};
 
 #[cfg(test)]
 mod typed_exhaustion_tests;
@@ -239,7 +241,7 @@ pub(super) fn compile_macro_template(
     let template_name = request.template_name.to_owned();
     env.add_template_owned(template_name.clone(), request.source)
         .with_context(compile_failed)?;
-    validate_macro(env, &template_name, request.macro_name, budget)?;
+    initialize_macro_within_budget(env, &template_name, request.macro_name, budget)?;
     Ok(())
 }
 

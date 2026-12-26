@@ -13,7 +13,7 @@ use minijinja::{Environment, Error};
 
 use super::kernel::{ImportRecord, rebind, rebuild_records, render_prelude};
 use super::scan::check_stand_in_source;
-use super::wrapper::{CapturedMacro, MacroSite, capture_target, wrapper_source};
+use super::wrapper::{CapturedMacro, MacroSite, capture_target, initialize_target, wrapper_source};
 use super::{
     DOUBLE_PREFIX, DoubleInstallation, DoubleMode, MacroDouble, MacroDoubleError, MacroObservation,
     MacroObserver, OBSERVER_GLOBAL, ReservedNameKind,
@@ -42,7 +42,7 @@ pub(crate) fn install_macro_doubles(
     // the global must exist before any wrapper template is compiled.
     register_observer(&mut candidate, Arc::clone(&installation.observer));
     let stand_ins = compile_stand_ins(&mut candidate, installation)?;
-    let plans = plan_wrappers(installation, &records, &stand_ins, &candidate)?;
+    let plans = plan_wrappers(installation, &records, &stand_ins, &mut candidate)?;
     check_plan_names(&plans)?;
     compile_wrappers(&mut candidate, &plans, installation.budget)?;
     apply_plans(&mut candidate, &records, &plans, installation.budget);
@@ -161,14 +161,12 @@ pub(super) fn compile_stand_ins(
             name: double.public_name.clone(),
             detail: format!("{error:#}"),
         })?;
-        let target = capture_target(
-            env,
-            MacroSite {
-                template: &template,
-                macro_name: &macro_name,
-            },
-            installation.budget,
-        )?;
+        let site = MacroSite {
+            template: &template,
+            macro_name: &macro_name,
+        };
+        let value = initialize_target(env, site, installation.budget)?;
+        let target = capture_target(site, &value)?;
         targets.insert(double.public_name.clone(), target);
     }
     Ok(targets)
@@ -191,7 +189,7 @@ fn plan_wrappers(
     installation: &DoubleInstallation<'_>,
     records: &[ImportRecord],
     stand_ins: &BTreeMap<String, CapturedMacro>,
-    env: &Environment<'_>,
+    env: &mut Environment<'_>,
 ) -> Result<Vec<WrapperPlan>, MacroDoubleError> {
     let mut plans = Vec::new();
     for (position, record) in records.iter().enumerate() {
@@ -200,14 +198,14 @@ fn plan_wrappers(
         };
         let target = match mode {
             DoubleMode::Substitute { .. } => require_stand_in(stand_ins, &record.name)?,
-            DoubleMode::Spy => capture_target(
-                env,
-                MacroSite {
+            DoubleMode::Spy => {
+                let site = MacroSite {
                     template: &record.template,
                     macro_name: &record.name,
-                },
-                installation.budget,
-            )?,
+                };
+                let value = initialize_target(env, site, installation.budget)?;
+                capture_target(site, &value)?
+            }
         };
         plans.push(WrapperPlan {
             position,

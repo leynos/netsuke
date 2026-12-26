@@ -10,11 +10,11 @@ use minijinja::{Environment, Error};
 /// Require each field to be unable to end the generated declaration early.
 ///
 /// A body whose blocks, comments and raw sections are balanced cannot close the
-/// enclosing macro. The signature is compiled inside a list in a `set` tag:
-/// there a `%}` cannot end the tag, so it is a syntax error. Together with the
-/// later compile of the whole declaration, which requires the opening tag to end
-/// right after the parameter list, this leaves only the generated `%}` able to
-/// end it. The engine's own parser decides, so delimiters inside strings,
+/// enclosing macro. The signature's parameter list is compiled as the parameters
+/// of a `call` block, which the engine reads with the grammar it uses for a
+/// macro's own parameters. There an expression must follow the list, whereas in
+/// the declaration, compiled later, the tag must end right after it. Text after
+/// the list cannot satisfy both, so only the generated `%}` can end the tag. The engine's own parser decides, so delimiters inside strings,
 /// comments and raw sections stay legal. Nothing is executed.
 ///
 /// The signature must not go through `compile_expression`: `MiniJinja` panics
@@ -27,7 +27,14 @@ pub(super) fn check_confinement(
     env: &Environment,
     definition: &MacroDefinition,
 ) -> Result<(), Error> {
-    env.template_from_str(&["{% set _ = [", &definition.signature, "] %}"].concat())?;
+    // Without a parenthesis there is no list to check, and the declaration
+    // itself cannot compile.
+    let parameters = definition
+        .signature
+        .find('(')
+        .and_then(|start| definition.signature.get(start..))
+        .unwrap_or_default();
+    env.template_from_str(&["{% call", parameters, " _() %}{% endcall %}"].concat())?;
     env.template_from_str(&definition.body)?;
     Ok(())
 }

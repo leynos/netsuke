@@ -1,6 +1,14 @@
-//! Snapshots for localized macro-invocation failures.
+//! Tests the macro initialization and invocation helpers in the parent module,
+//! `invocation/mod.rs`.
+//!
+//! Localized snapshots cover the missing-template, initialization and
+//! missing-macro diagnostics. Compiled-expression tests cover the fallback
+//! invocation and how it forwards positional and keyword arguments. Budget tests
+//! cover fuel exhaustion during initialization, the per-value and aggregate
+//! limits on initialization output, and that initialization restores the
+//! environment's own fuel setting.
 
-use super::{ManifestBudget, make_macro_fn, validate_macro};
+use super::{ManifestBudget, initialize_macro_within_budget, make_macro_fn};
 use crate::manifest::ManifestBudgetLimits;
 use minijinja::{Environment, ErrorKind, UndefinedBehavior};
 use rstest::rstest;
@@ -9,9 +17,9 @@ use test_support::{EnLocalizer, en_localizer, fluent::normalize_fluent_isolates}
 #[rstest]
 fn missing_template_diagnostic_snapshot(en_localizer: EnLocalizer) {
     let _en = en_localizer;
-    let env = Environment::new();
-    let error = validate_macro(
-        &env,
+    let mut env = Environment::new();
+    let error = initialize_macro_within_budget(
+        &mut env,
         "missing-template",
         "missing_macro",
         &ManifestBudget::default(),
@@ -28,8 +36,8 @@ fn initialization_diagnostic_snapshot(en_localizer: EnLocalizer) {
     env.set_undefined_behavior(UndefinedBehavior::Strict);
     env.add_template("invalid-template", "{{ missing }}")
         .expect("invalid fixture template should compile");
-    let error = validate_macro(
-        &env,
+    let error = initialize_macro_within_budget(
+        &mut env,
         "invalid-template",
         "missing_macro",
         &ManifestBudget::default(),
@@ -48,8 +56,8 @@ fn missing_macro_diagnostic_snapshot(en_localizer: EnLocalizer) {
         "{% macro present() %}present{% endmacro %}",
     )
     .expect("macro fixture template should compile");
-    let error = validate_macro(
-        &env,
+    let error = initialize_macro_within_budget(
+        &mut env,
         "macro-template",
         "missing_macro",
         &ManifestBudget::default(),
@@ -200,7 +208,7 @@ fn initialization_output_is_bounded_by_the_manifest_budget(
     })
     .expect("positive test limits should construct a budget");
 
-    let error = validate_macro(&env, "loud-template", "greet", &budget)
+    let error = initialize_macro_within_budget(&mut env, "loud-template", "greet", &budget)
         .expect_err("initialization output should exceed the byte allowance");
 
     let detail = normalize_fluent_isolates(&format!("{error:#}"));
@@ -209,6 +217,41 @@ fn initialization_output_is_bounded_by_the_manifest_budget(
         "expected a redacted budget refusal: {detail}"
     );
     assert!(detail.contains(stage), "expected {stage}: {detail}");
+}
+
+/// Initialization borrows the caller's environment, so the reserved fuel must
+/// not outlive it: a leftover limit would starve every later evaluation.
+#[rstest]
+#[case::success_unlimited("greet", None)]
+#[case::success_limited("greet", Some(7))]
+#[case::failure_unlimited("absent", None)]
+#[case::failure_limited("absent", Some(7))]
+fn initialization_restores_the_environment_fuel(
+    #[case] macro_name: &str,
+    #[case] configured: Option<u64>,
+) {
+    let mut env = Environment::new();
+    env.add_template("macro-template", "{% macro greet() %}hi{% endmacro %}")
+        .expect("macro fixture template should compile");
+    env.set_fuel(configured);
+
+    let outcome = initialize_macro_within_budget(
+        &mut env,
+        "macro-template",
+        macro_name,
+        &ManifestBudget::default(),
+    );
+
+    assert_eq!(
+        outcome.is_ok(),
+        macro_name == "greet",
+        "the case must take the path it names: {outcome:?}"
+    );
+    assert_eq!(
+        env.fuel(),
+        configured,
+        "initialization must restore the configured fuel"
+    );
 }
 
 proptest::proptest! {
