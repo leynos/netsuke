@@ -1027,8 +1027,10 @@ invoking the generated Ninja file. The sidecars are immutable and
 content-addressed. Each sidecar-capable command retains the current bundle,
 then at most 32 obsolete `.dd` files and 1 MiB of obsolete `.dd` bytes. Stale
 `.tmp` files are removed while the exclusive sidecar-directory lease is held.
-`build` and `generate` prune after materialization; `clean` prunes only after
-successful `ninja -t clean`, and does not prune when clean fails.
+Retention errors show control characters in file names as visible escapes. For
+example, a newline appears as `\n`. `build` and `generate` prune after
+materialization; `clean` prunes only after successful `ninja -t clean`, and
+does not prune when clean fails.
 
 For its dyndep state, Netsuke refuses to use `.netsuke` or `.netsuke/dyndep`
 when either is a symbolic link, a Windows junction, or not a directory.

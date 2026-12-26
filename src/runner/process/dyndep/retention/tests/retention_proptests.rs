@@ -312,6 +312,48 @@ proptest! {
     }
 }
 
+/// Spell one entry-name character the way a diagnostic must show it.
+///
+/// This is the display property's oracle, written apart from `terminal_safe`.
+fn shown(character: char) -> String {
+    match character {
+        '\n' => r"\n".to_owned(),
+        '\r' => r"\r".to_owned(),
+        '\t' => r"\t".to_owned(),
+        control if control.is_control() => format!(r"\u{{{:x}}}", u32::from(control)),
+        printable => printable.to_string(),
+    }
+}
+
+proptest! {
+    /// A retention error shows every control character in an entry name as an
+    /// escape, wherever it falls, and leaves printable Unicode alone.
+    #[test]
+    fn retention_errors_show_controls_as_escapes(
+        name in vec(
+            prop_oneof![
+                proptest::char::range('\0', '\u{1f}'),
+                proptest::char::range('\u{7f}', '\u{9f}'),
+                proptest::char::range('a', 'z'),
+                proptest::char::range('à', 'ö'),
+            ],
+            1..=16,
+        ),
+    ) {
+        let raw: String = name.iter().collect();
+        let expected: String = name.iter().copied().map(shown).collect();
+        let message = retention_error(&entry_display_path(&raw)).to_string();
+        prop_assert!(
+            message.contains(&expected),
+            "expected {expected:?} in {message:?}"
+        );
+        prop_assert!(
+            !message.chars().any(char::is_control),
+            "a raw control character reached {message:?}"
+        );
+    }
+}
+
 /// The candidate generator rejects a controlled device name by construction.
 ///
 /// The property above samples the generator, so an unfiltered generator could
