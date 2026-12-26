@@ -209,7 +209,9 @@ fn numeric_host_entries_follow_url_parsing(#[case] name: &str) -> Result<()> {
 ///
 /// Special schemes normalize every IPv4 spelling. Other schemes keep an opaque
 /// host, so a rule there matches the URL text alone. Wildcard suffixes are
-/// literal text for both. Each row is checked as a block and as an allow rule.
+/// literal text for both, even when the suffix alone would read as the URL's
+/// address. No rule covers an IPv6 host, including one that embeds an IPv4
+/// address the rule names. Each row is checked as a block and as an allow rule.
 #[rstest]
 #[case::http_short_rule("127.1", "http://127.0.0.1/", true)]
 #[case::https_integer_rule("2130706433", "https://127.0.0.1/", true)]
@@ -221,6 +223,11 @@ fn numeric_host_entries_follow_url_parsing(#[case] name: &str) -> Result<()> {
 #[case::wildcard_canonical_suffix("*.0.1", "http://127.1/", true)]
 #[case::wildcard_numeric_spelling("*.0.01", "http://127.0.0.1/", false)]
 #[case::wildcard_opaque_suffix("*.1", "custom://127.1/", true)]
+#[case::wildcard_suffix_spelling_the_address("*.0.01", "http://0.0.0.1/", false)]
+#[case::ipv6_mapped_ipv4("127.0.0.1", "http://[::ffff:127.0.0.1]/", false)]
+#[case::ipv6_mapped_wildcard("*.0.0.1", "http://[::ffff:127.0.0.1]/", false)]
+#[case::ipv6_compatible_ipv4("0.0.0.1", "http://[::1]/", false)]
+#[case::ipv6_opaque_scheme("127.0.0.1", "custom://[::ffff:127.0.0.1]/", false)]
 fn numeric_rules_follow_the_parsed_host_kind(
     #[case] rule: &str,
     #[case] target: &str,
