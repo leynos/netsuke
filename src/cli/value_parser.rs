@@ -94,6 +94,11 @@ where
 /// `InvalidArg` and `InvalidValue`, which is also what clap's own parsers
 /// insert.
 ///
+/// The validator's `message` is also recorded as `Custom` context. That marks
+/// the error as carrying a reason Netsuke localized, which clap's own typed
+/// parsers never do, so the parse boundary can print it beneath the generic
+/// headline.
+///
 /// `arg` is `None` when clap exposes no argument to the parser. In that case
 /// the argument entry is omitted rather than inventing a name; the value entry
 /// is still inserted because it is always known.
@@ -104,7 +109,9 @@ fn value_validation_error(
     message: impl Into<String>,
 ) -> clap::Error {
     let mut command = cmd.clone();
-    let mut error = command.error(ErrorKind::ValueValidation, message.into());
+    let reason = message.into();
+    let mut error = command.error(ErrorKind::ValueValidation, &reason);
+    error.insert(ContextKind::Custom, ContextValue::String(reason));
     if let Some(argument) = arg {
         error.insert(
             ContextKind::InvalidArg,

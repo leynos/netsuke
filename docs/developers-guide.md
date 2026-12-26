@@ -1155,6 +1155,14 @@ argument-specific UTF-8 message already localized under `cli.file.non_utf8` or
 `cli.directory.non_utf8`, so attaching the generic value-validation context
 would replace that tailored diagnostic.
 
+`ortho_config` replaces the first rendered line of an error with the catalogue
+template, which would discard a validator's reason. `LocalizedValueParser`
+therefore also records that reason as `ContextKind::Custom` context, and
+`localize_parse_error` prints it on the line below the template. The context is
+the only thing that distinguishes a Netsuke reason from the English text of
+clap's typed parsers, so a new validator must return its localized message
+through `LocalizedValueParser` to have it shown.
+
 An empty supplied value needs separate handling. `ortho_config` drops empty
 strings from the clap context before building Fluent arguments, so a
 `ValueValidation` error for `--option=` reaches the localizer without a `value`
@@ -8612,8 +8620,8 @@ as one key set
 declaring `src/cli/mod.rs` and inheriting the whole subtree, it declares an
 inline `cli` module naming exactly four files — `src/cli/command.rs`,
 `src/cli/config/mod.rs`, `src/cli/help.rs`, and `src/cli/validation.rs` —
-beside five path-imported siblings: `src/cli/localization/mod.rs`,
-`src/host/pattern.rs`, `src/shell_selection/mod.rs`,
+beside six path-imported siblings: `src/cli/localization/mod.rs`,
+`src/host/pattern.rs`, `src/job_range.rs`, `src/shell_selection/mod.rs`,
 `src/locale/catalogues.rs`, and `src/localization/mod.rs`.
 
 That slice is a maintained boundary, not an accident:
@@ -8629,9 +8637,15 @@ That slice is a maintained boundary, not an accident:
   case-insensitive, `FromStr`-delegating `Deserialize` implementations, which
   `src/cli/config/mod.rs` re-exports. It is an included submodule of
   `config/mod.rs`, so the slice above did not need to name it.
-- `src/cli/validation.rs` holds the shared limits and error constructor that
-  `src/cli/config/mod.rs` needs, so neither file has to reach up into
-  `src/cli/mod.rs`.
+- `src/cli/validation.rs` holds the configuration error constructor and the bare
+  schema's job-count parser.
+- `src/job_range.rs` owns the inclusive count range for the Clap schema,
+  argument parsing, merged configuration and `NinjaJobCount`. Each adapter
+  reports errors in its own vocabulary: the schema uses an English parser for
+  direct consumers, which the localized runtime parser replaces. The build
+  script imports the same dependency-free module for generated help. The sealed
+  process type already enforces construction, so another ranged integer wrapper
+  would duplicate it.
 - `src/cli/help.rs` holds the `help` subcommand's data types, which are part of
   the Clap schema but do not need the runtime help renderer.
 - `src/host/pattern.rs` covers pattern syntax; matching a concrete hostname
@@ -8653,16 +8667,16 @@ dead code: an unused `pub` item in `src/cli/config/mod.rs` is reported by the
 build-script crate but not by the library because the library exports that
 module publicly.
 
-Four of the six declarations are `pub`: the inline `cli` module,
-`shell_selection`, `locale_catalogues`, and `localization`. `cli_localization`
-and `host_pattern` stay private. `locale_catalogues` and `localization` are
-public because `localization` re-exports the registry from a public path, and a
-private module cannot be re-exported. The inline `cli` module and
-`shell_selection` became public with the shell schema for the same reason: the
-slice re-exports that vocabulary through `cli::config`, so declaring them as
-the library does keeps the unused-item analysis about this compilation unit's
-real reachability rather than about a visibility the production source never
-had.
+Four of the seven declarations are `pub`: the inline `cli` module,
+`shell_selection`, `locale_catalogues`, and `localization`. `cli_localization`,
+`host_pattern`, and `job_range` stay private. `locale_catalogues` and
+`localization` are public because `localization` re-exports the registry from a
+public path, and a private module cannot be re-exported. The inline `cli`
+module and `shell_selection` became public with the shell schema for the same
+reason: the slice re-exports that vocabulary through `cli::config`, so
+declaring them as the library does keeps the unused-item analysis about this
+compilation unit's real reachability rather than about a visibility the
+production source never had.
 
 A dependency added outside the slice surfaces as a build-script compile error.
 Prefer moving the new code into a sibling module over widening the slice.
@@ -8685,7 +8699,7 @@ remain an exact copy of the six root build dependencies (`camino`, `clap`,
 checks the package boundary and that dependency equality. `slice.rs` mirrors
 `build.rs`'s whole declaration boundary, not just the inline `cli` module: the
 four CLI declarations and the two `pub use` re-exports, then the path imports
-for `src/cli/localization/mod.rs`, `src/host/pattern.rs`,
+for `src/cli/localization/mod.rs`, `src/host/pattern.rs`, `src/job_range.rs`,
 `src/shell_selection/mod.rs`, `src/locale/catalogues.rs`, and
 `src/localization/mod.rs`. The source contract compares every one of those
 declarations in order after normalizing the fixture's `../src/` prefix, so a

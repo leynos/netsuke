@@ -21,6 +21,9 @@
 //! Rebuilding the old cases would test a validation path that the schema no
 //! longer has.
 
+use super::merge_probe::{isolated_environment, merge_in_child, merge_in_child_error};
+use anyhow::{Result, ensure};
+use clap::Parser as _;
 use netsuke::cli::CliConfig;
 use ortho_config::{MergeComposer, sanitize_value};
 use proptest::prelude::*;
@@ -70,16 +73,64 @@ fn target_list(max: usize) -> impl Strategy<Value = Vec<String>> {
 #[case::one_is_accepted(1, true)]
 #[case::max_is_accepted(MAX_JOBS, true)]
 #[case::over_max_is_rejected(MAX_JOBS + 1, false)]
-fn jobs_boundaries_match_the_documented_rule(#[case] jobs: usize, #[case] accepted: bool) {
-    let defaults = sanitize_value(&CliConfig::default()).expect("sanitizable defaults");
-    let outcome = merge_file_layer(defaults, json!({ "jobs": jobs }));
-    assert_eq!(
-        outcome.is_ok(),
-        accepted,
-        "jobs={} outcome={:?}",
-        jobs,
-        outcome.err().map(|error| error.to_string())
+fn jobs_boundaries_match_the_documented_rule(
+    #[case] jobs: usize,
+    #[case] accepted: bool,
+) -> Result<()> {
+    let expected = accepted.then_some(Some(jobs));
+    let text = jobs.to_string();
+    let args = ["netsuke", "--jobs", text.as_str()];
+
+    let bare = netsuke::cli::Cli::try_parse_from(args);
+    ensure!(
+        bare.ok().map(|cli| cli.jobs) == expected,
+        "bare schema jobs={jobs}"
     );
+
+    let localizer = std::sync::Arc::from(netsuke::cli_localization::build_localizer(None));
+    let localized =
+        netsuke::cli::parse_with_localizer_from(args, &localizer, clap::ColorChoice::Never);
+    ensure!(
+        localized.ok().map(|(cli, _)| cli.jobs) == expected,
+        "localized CLI jobs={jobs}"
+    );
+
+    assert_environment_jobs(jobs, accepted)?;
+
+    let process = netsuke::runner::NinjaJobCount::try_new(jobs);
+    ensure!(process.is_ok() == accepted, "process jobs={jobs}");
+
+    let defaults = sanitize_value(&CliConfig::default())?;
+    let file = merge_file_layer(defaults, json!({ "jobs": jobs }));
+    ensure!(
+        file.ok().map(|config| config.jobs) == expected,
+        "file layer jobs={jobs}"
+    );
+    Ok(())
+}
+
+/// Supply `jobs` through `NETSUKE_JOBS` to a child process and check the merge.
+///
+/// # Errors
+///
+/// Fails when the probe cannot run or its outcome contradicts `accepted`.
+fn assert_environment_jobs(jobs: usize, accepted: bool) -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let (_xdg_config_dirs, environment) = isolated_environment(
+        project.path(),
+        &[("NETSUKE_JOBS".into(), jobs.to_string().into())],
+    )?;
+    if accepted {
+        let merged = merge_in_child(&["netsuke"], project.path(), &environment)?;
+        ensure!(merged.jobs == Some(jobs), "NETSUKE_JOBS={jobs}");
+    } else {
+        let error = merge_in_child_error(&["netsuke"], project.path(), &environment)?;
+        ensure!(
+            error.contains(&format!("jobs = {jobs} is out of range")),
+            "NETSUKE_JOBS={jobs} rejected for another reason: {error}"
+        );
+    }
+    Ok(())
 }
 
 proptest! {

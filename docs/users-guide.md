@@ -1711,7 +1711,11 @@ with the switch and value identified in the diagnostic.
 
 A rejected option value renders as `Validation failed for <option>: <value>`,
 for example `Validation failed for --color <POLICY>: loud`. The option span is
-the argument's documented display form, including its value name.
+the argument's documented display form, including its value name. When Netsuke
+itself checks the value, the reason follows on the next line in the same
+language, for example `Jobs must be between 1 and 64.` after
+`Validation failed for --jobs <N>: 65`. Options checked only by the underlying
+argument parser, such as `--manifest-fuel`, print the first line alone.
 
 An empty value, such as `--locale=`, is reported by the option's own diagnostic
 instead, for example `Locale must not be empty.`, because the generic template

@@ -34,6 +34,8 @@ const SIBLING_DECLARATIONS: &[&str] = &[
     "mod cli_localization;",
     "#[path = \"src/host/pattern.rs\"]",
     "mod host_pattern;",
+    "#[path = \"src/job_range.rs\"]",
+    "mod job_range;",
     "#[path = \"src/shell_selection/mod.rs\"]",
     "pub mod shell_selection;",
     "#[path = \"src/locale/catalogues.rs\"]",
@@ -303,15 +305,12 @@ fn build_script_rerun_directives_match_the_compiled_module_slice() -> io::Result
             "build.rs's CLI rerun directives no longer match the compiled slice: {cli_rerun_paths:?}",
         )));
     }
-    if rerun_paths
-        .iter()
-        .filter(|path| **path == "src/host/pattern.rs")
-        .count()
-        != 1
-    {
-        return Err(io::Error::other(
-            "build.rs must track src/host/pattern.rs exactly once",
-        ));
+    for required in ["src/host/pattern.rs", "src/job_range.rs"] {
+        if rerun_paths.iter().filter(|path| **path == required).count() != 1 {
+            return Err(io::Error::other(format!(
+                "build.rs must track {required} exactly once"
+            )));
+        }
     }
     reject_runtime_only_rerun_paths(&rerun_paths)?;
     Ok(())
