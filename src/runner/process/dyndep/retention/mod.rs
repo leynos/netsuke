@@ -347,7 +347,8 @@ fn remove_candidate(
 
 /// Build the localized retention error message for a dyndep `path`.
 fn retention_error(path: &Utf8Path) -> crate::localization::LocalizedMessage {
-    localization::message(keys::RUNNER_IO_DYNDEP_RETENTION).with_arg("path", path.as_str())
+    localization::message(keys::RUNNER_IO_DYNDEP_RETENTION)
+        .with_arg("path", crate::terminal_text::terminal_safe(path.as_str()))
 }
 
 #[cfg(test)]

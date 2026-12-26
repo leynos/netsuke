@@ -10,7 +10,7 @@ use crate::lint::registry::Registered;
 use crate::lint::rule::{Category, DocumentRule, FindingSink, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use super::recipes::{self, RecipeKind, RecipePart};
+use super::recipes::{RecipeKind, RecipePart, report_matches, visit_parts};
 use super::shellscan;
 
 /// Register this module's rules.
@@ -47,9 +47,7 @@ impl DocumentRule for ManualNinjaEscape {
     }
 
     fn check(&self, doc: &Document, sink: &mut FindingSink<'_>) {
-        for part in recipes::parts(doc) {
-            report_escapes(&part, sink);
-        }
+        visit_parts(doc, sink, report_escapes);
     }
 }
 
@@ -58,16 +56,12 @@ fn report_escapes(part: &RecipePart<'_>, sink: &mut FindingSink<'_>) {
     let offending = shellscan::find_all(part.source, "$$")
         .into_iter()
         .filter(|found| opens_variable(part.source, found.start));
-    for found in offending {
-        sink.at(
-            part.sub_span(found.start, 2),
-            format!(
-                "{} `{}` escapes a dollar for Ninja, which Netsuke now does itself",
-                part.item.label(),
-                part.kind.key()
-            ),
-        );
-    }
+    report_matches(
+        part,
+        offending,
+        format_args!("escapes a dollar for Ninja, which Netsuke now does itself"),
+        sink,
+    );
 }
 
 /// Report whether the `$$` at `start` is followed by a variable name.
@@ -114,14 +108,14 @@ impl DocumentRule for LegacyPlaceholder {
         // that writes `$in` is ordinary shell text and not a stale workaround.
         // Reporting both kinds would bury the real migration site among
         // findings the user cannot act on.
-        for part in recipes::parts(doc)
-            .into_iter()
-            .filter(|part| part.kind == RecipeKind::Script)
-        {
-            for (token, replacement) in PLACEHOLDERS {
-                report_placeholders(&part, token, replacement, sink);
+        visit_parts(doc, sink, |part, bound| {
+            if part.kind != RecipeKind::Script {
+                return;
             }
-        }
+            for (token, replacement) in PLACEHOLDERS {
+                report_placeholders(part, token, replacement, bound);
+            }
+        });
     }
 }
 
@@ -138,16 +132,12 @@ fn report_placeholders(
     let offending = shellscan::find_all(part.source, token)
         .into_iter()
         .filter(|found| is_bare_placeholder(part.source, found.start, token.len()));
-    for found in offending {
-        sink.at(
-            part.sub_span(found.start, token.len()),
-            format!(
-                "{} `{}` uses `{token}`; write `{replacement}` instead",
-                part.item.label(),
-                part.kind.key()
-            ),
-        );
-    }
+    report_matches(
+        part,
+        offending,
+        format_args!("uses `{token}`; write `{replacement}` instead"),
+        sink,
+    );
 }
 
 /// Report whether the placeholder at `start` stands alone.

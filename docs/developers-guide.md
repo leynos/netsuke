@@ -19,6 +19,14 @@ code and workflow execution must not import them. No equivalent collector
 exists in the release-operation observability helper, which instead measures
 its release phases from an injected environment.
 
+The saved-log parser retains one Boolean per open group. Each frame inherits
+its parent's Runner Image scope, so processing a line never searches the stack.
+Opening a 257th group discards the stack and stops image extraction for that
+log. The record then sets `evidence.group_scope_exceeded` to `true`, so a
+missing image value is not mistaken for a log that never stated one. Earlier
+values and unrelated measurements remain available. This limit covers nesting
+only. The collector still reads whole logs.
+
 The `ci_test_evidence_files.py` helper is the collector's only owner of
 optional per-job log and inventory reads. It omits only `FileNotFoundError` and
 lets other filesystem errors reach the CLI caller. Keep this boundary private
@@ -1571,7 +1579,16 @@ unchanged.
 The quoted-name ceiling is a per-value contract with its own unit; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 
-Failure attribution is private to Ninja process execution:
+Failure attribution is private to Ninja process execution. The process module
+shares `newline::segments` between status parsing and failure attribution. It
+searches only new bytes with `memchr` and yields borrowed spans including their
+delimiters. Status parsing discards an oversized line through its delimiter.
+Attribution keeps its bounded prefix. Neither consumer changes forwarded bytes.
+The file line counter needs only the count, so it uses `memchr_iter` directly
+after validating each chunk. Test builds tally the bytes each
+`newline::segments` search examines on the calling thread, so a consumer that
+searches its retained prefix again fails the linear-work test.
+
 `FailureAttributionWriter` parses only Ninja's stderr. Because Ninja relays a
 failed subcommand's stderr on its own stdout, build runs retain only a fixed
 512-byte stdout tail and use its parsed marker only after a non-zero exit.
@@ -1810,12 +1827,14 @@ target/action discovery descriptions.
 
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
 bounding. Its allowed callers are help output, runner failure diagnostics,
-inline Ninja progress labels, typed manifest errors and the manifest workspace
-adapter's tracing events; other callers need an explicit ownership decision.
-Callers sanitize before localization, apply the progress bound where required,
-and let the output backend perform format-specific escaping afterwards. The
-scalar bound is a per-value contract with a different unit from the
-emitted-byte previews; see
+command debug logs, inline Ninja progress labels, typed manifest errors, the
+manifest workspace adapter's tracing events, `task_progress_update` and the
+human configuration error renderer in `src/load_error_text/`; other callers
+need an explicit ownership decision. The status adapter sanitizes the child
+description before Fluent adds its own directional isolates. Callers sanitize
+before localization, apply the progress bound where required, and let the
+output backend perform format-specific escaping afterwards. The scalar bound is
+a per-value contract with a different unit from the emitted-byte previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
@@ -2183,6 +2202,33 @@ bounded findings into source-backed diagnostics, while the JSON adapter uses
 the same per-finding data in both result and failure documents. Keep command
 parsing, output streams, and reporter construction at the runner boundary;
 rules and policy must remain independent of those concerns.
+
+The library has two entry points. `lint::analyse` and `engine::run` collect
+without limit, for callers that control their input. The crate-private
+`lint::analyse_checked`, which `netsuke check` uses, creates one default
+`collection::Budget` and shares it across the document, manifest, graph, and
+both directive passes. It returns `collection::Failure::Parse` when the source
+cannot be indexed, and `collection::Failure::Limit` with a
+`collection::Refusal` when the allowance runs out. No findings accompany either
+failure. The runner maps them to `RunnerError::CheckSourceIndex` and
+`RunnerError::CheckCollectionLimit` respectively.
+
+`collection::Budget` admits 65,536 raw findings and 16 MiB of message and
+detached location bytes, both inclusive, counted before suppression and report
+truncation. A refused finding spends neither allowance, and the first refusal
+is latched. Only the engine and `FindingSink` charge the budget; a new caller
+that needs a limit should go through `analyse_checked` rather than construct a
+second budget.
+
+`FindingSink` is the one route by which a rule records a finding. The engine
+binds it to a rule, a severity, and the optional budget, so `at`, `at_global`,
+`detached`, and `at_or_detached` are all charged alike. A rule that loops over
+many matches should stop once the crate-private `FindingSink::exhausted`
+reports true, as `rules::recipes::report_matches` does. A rule that scans every
+recipe fragment should use `rules::recipes::visit_parts`, which leaves the
+remaining fragments unscanned after a refusal. The
+[linter design](netsuke-linter-design.md#command-finding-collection) records
+which costs the allowance leaves out.
 
 ### Bounded recipe scanning
 
@@ -12056,9 +12102,13 @@ link: it is the caller's chosen capability root, not generated state.
 
 `src/runner/process/dyndep/retention/lease.rs` defines
 `DyndepPublicationLease`, the advisory publication lease, and
-`src/runner/process/dyndep/retention/mod.rs` owns retention cleanup. The
-command-boundary module invokes them after materialization or successful clean
-while retaining the lease through bundle consumption.
+`src/runner/process/dyndep/retention/mod.rs` owns retention cleanup. It escapes
+the display path with `terminal_safe` before localization while keeping the
+original name for metadata checks and removal. The command-boundary module
+invokes them after materialization or successful clean while retaining the
+lease through bundle consumption. The filesystem-failure and command-line
+regression tests for this escaping are Unix-only, so they do not verify Windows
+filesystem behaviour.
 
 `DyndepPublicationLease` also coordinates retention. Sidecar-capable `build`,
 `generate`, and `clean` commands hold the capability-scoped exclusive
@@ -15804,9 +15854,21 @@ through the crate-private `charge_bytes` helper before it appends that chunk to
 the body or writes it to the cache sink, so the refused chunk itself is never
 appended or written. Earlier chunks may already be in the body buffer and in
 the cache file; a refusal returns an error instead of the partial body, and the
-caller discards the partial cache entry. That cleanup is best-effort: a removal
-failure other than `NotFound` is logged and does not replace the limit error.
-The cache path itself lives in
+fetch adapter attempts to discard the partial cache entry. The private
+`cache_response` operation in
+[`src/stdlib/network/commit.rs`](../src/stdlib/network/commit.rs) owns a
+`scopeguard` from opening the writer until transfer and synchronization both
+succeed. The guard closes the handle before attempting capability-relative
+removal on error or panic unwinding. A removal failure other than `NotFound` is
+logged and preserves the primary error. Process abort does not run destructors.
+This guard provides no concurrent-reader isolation.
+
+`CacheCommit` pairs the entry with the write, synchronization and removal
+effects. It is private to `stdlib::network` and serves only this commit
+boundary: `fetch` builds it with `CacheCommit::new`, and tests replace single
+effects to inject faults a loopback server cannot produce, then run them through
+`fetch_remote_with_cache`. Do not reuse it as a general filesystem
+abstraction. The cache path itself lives in
 [`src/stdlib/network/cache.rs`](../src/stdlib/network/cache.rs):
 `inspect_cached_metadata` checks the size of the opened entry, and
 `read_bounded_contents` reads it through a `take(limit)` cap.
@@ -16047,6 +16109,29 @@ value or per operation rather than a ceiling on the message:
   once when it fits (bytes).
 - The cycle missing-dependency log retains at most twice the examined path
   bytes plus 1 KiB of headroom, dropping later records (bytes).
+
+`src/load_error_text/` renders configuration-load errors for people. Its one
+export, `render_config_error`, is documentation-hidden and exists for the
+binary's human-mode error sink; `terminal_safe` itself stays private to the
+library. Trust is decided from the typed `OrthoError`, never from the rendered
+wording:
+
+- The renderer writes the framing of `Aggregate`, `File`, `Gathering` and
+  `Merge`, together with the line breaks between aggregate members and between
+  the errors of a `figment` chain.
+- A `toml` parse error keeps its excerpt lines. The library does not expose the
+  source document, so the excerpt is split by position after removing the typed
+  message from the end of the `Display` form. The parser gives the caret's
+  column in characters but its length in bytes, so the renderer redraws the
+  carets to cover the marked characters as escaped.
+- Every other variant, cause and value is escaped whole. A new multi-line
+  report therefore appears on one line until the renderer takes its type apart.
+
+ASCII text without controls must render exactly as `Display` does; the unit
+tests hold that equality, so a change of framing in the dependency is noticed.
+Marked non-ASCII text differs only in its carets, one for each character. Keep
+structured logging fields bounded and let the JSON serializer handle the
+original error separately.
 
 Escaping and truncation neutralize terminal controls; they are not secret
 redaction. The configured-shell previews extend the terminal-safety work in
@@ -16542,6 +16627,36 @@ The recorder keeps exact label-shape matching in
 metric-specific admission rules supply the reviewed names and value sets, so
 composing label shapes never widens the accepted vocabulary.
 
+### Manifest YAML parser policy
+
+`src/manifest/yaml_policy.rs` owns every parser limit for manifest admission.
+The manifest loader builds the options there and hands them to
+`parse_admitted_document`, so a test can show that the supplied policy governs
+the parse. Name a limit there rather than inheriting a `serde-saphyr` default
+that the policy depends upon. The boundary fixtures in
+`src/manifest/tests/budget/yaml.rs` load each case through both the build and
+discovery loaders. A limit without a boundary fixture is pinned by a test in
+the policy module instead, with the reason beside `parser_options`.
+
+The parser recurses once or more for each nesting level, so the depth limit
+only works while the main thread has enough stack to reach it. An unoptimized
+build needs more than the 1 MiB that Windows reserves by default. `build.rs`
+therefore links the MSVC binaries with an 8 MiB main-thread stack, as Linux
+provides. Raising the depth limit means checking this again:
+`tests/manifest_yaml_limit_cli_tests.rs` runs the program at the limit and one
+level past it.
+
+`src/manifest/diagnostics/excerpt/mod.rs` owns the source handed to a YAML
+diagnostic. `YamlSource` is private to the diagnostics module. It shows a short
+window of the failing line for parser-limit errors, and for syntax errors on a
+line longer than `SIMPLE_KEY_LOOKAHEAD` (1,024 characters). The parser reports
+an overlong key as an ordinary syntax error, so the length of the line is the
+only sign of one. Every other parse error shows the whole source. A new parser
+limit must be added to `is_parser_limit`, or its diagnostic prints whole lines.
+General snippet bounding and span conversion do not belong in this module; they
+are tracked in [#1020](https://github.com/leynos/netsuke/issues/1020) and
+[#1032](https://github.com/leynos/netsuke/issues/1032).
+
 ### Manifest schema-admission telemetry
 
 `src/manifest/schema_version/telemetry.rs` owns telemetry for the
@@ -16783,9 +16898,11 @@ the one reported, depending on which member the host yields first. Successful
 mappings are unaffected: sorted name order still decides the canonical bytes.
 
 Location bookkeeping is borrowed rather than owned: traversal extends a
-borrowed chain of edges and materializes the owned path only when it renders a
-refusal, so a child's path costs the same whether its ancestors' names are one
-byte or a megabyte. An owned path extended once per child would copy every
+borrowed chain of edges, and only a refusal collects that chain into a
+temporary path, which still borrows every member name. Display then formats the
+edges it retains into the refusal's owned diagnostic text, so an elided name is
+never copied and a child's path costs the same whether its ancestors' names are
+one byte or a megabyte. An owned path extended once per child would copy every
 ancestor name once per descendant, making that bookkeeping scale with the
 product of the node and byte ceilings instead of with the work each ceiling
 bounds. A rendered refusal retains only the names admission already charged
@@ -16808,6 +16925,21 @@ must not be treated as defects: numbers are rendered as IEEE-754 binary64, so
 property names are ordered by raw UTF-16 code unit with no normalization, so
 canonical-equivalent spellings stay distinct. Map key order is normalized by
 canonicalization, while sequence order is significant.
+
+### Cargo workspace updates
+
+Dependabot updates Cargo from the root manifest. Its workspace members include
+both compile fixtures and `test_support`. Listing a member again in the same
+update group can give one file two names. In particular, the public API fixture
+depends on its parent by path, and the parent includes that fixture as a
+member. The grouped updater keys files by normalized path before looking for a
+file named exactly `Cargo.toml` in each directory.
+
+The Dependabot contract compares the root and explicit members against all
+tracked Cargo manifests. When adding an independent project or a workspace
+exclusion, review its update coverage separately. Reconsider the single-root
+workaround if upstream can reparse all member aliases in the same group. Keep
+the RustCrypto, rstest-bdd and OrthoConfig/Fluent groups together.
 
 ### RustCrypto 0.11 constraint
 

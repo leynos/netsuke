@@ -6,6 +6,7 @@
 //! explicit.
 
 mod cache;
+mod commit;
 mod policy;
 mod redirect;
 mod telemetry;
@@ -31,7 +32,8 @@ use std::{
 
 #[cfg(test)]
 use self::cache::open_cache_dir;
-use self::cache::{CacheEntry, FetchCache, cache_key, discard_partial_cache, read_cached};
+use self::cache::{CacheEntry, FetchCache, cache_key, read_cached};
+use self::commit::{CacheCommit, cache_response};
 use self::redirect::dispatch_request;
 use super::{NetworkConfig, StdlibConfig, value_from_bytes};
 use crate::localization::{self, keys};
@@ -156,8 +158,8 @@ fn fetch_inner(
             cached
         } else {
             tracing::debug!(host, key = %key, "fetch cache miss");
-            let cache = CacheEntry::new(&dir, &key);
-            fetch_remote_with_cache(&parsed, context, impure, &cache)?
+            let commit = CacheCommit::new(CacheEntry::new(&dir, &key));
+            fetch_remote_with_cache(&parsed, context, impure, &commit)?
         }
     } else {
         fetch_remote(&parsed, context, impure)?
@@ -198,29 +200,19 @@ fn fetch_remote(
 ///
 /// Returns an error when the request cannot be dispatched, the cache entry
 /// cannot be opened or synchronized, the response cannot be read or copied to
-/// the cache, or the response exceeds `limit` bytes. A partial cache entry is
-/// removed when response processing fails.
+/// the cache, or the response exceeds `limit` bytes. Once the entry is open, any
+/// failure also attempts to remove the partial entry. That removal is
+/// best-effort: an already missing entry is ignored, any other removal failure
+/// is logged, and the original error is returned either way.
 fn fetch_remote_with_cache(
     url: &Url,
     context: &FetchContext,
     impure: &Arc<AtomicBool>,
-    cache: &CacheEntry<'_>,
+    commit: &CacheCommit<'_>,
 ) -> Result<Vec<u8>, Error> {
     let body = dispatch_request(url, context.policy(), impure)?;
     let limit = context.max_response_bytes();
-    let mut file = cache.open_writer()?;
-    match read_response(url, body, limit, Some(&mut file)) {
-        Ok(bytes) => {
-            file.sync_all()
-                .map_err(|err| io_error(keys::STDLIB_FETCH_ACTION_SYNC_CACHE, cache.path(), err))?;
-            Ok(bytes)
-        }
-        Err(err) => {
-            drop(file);
-            discard_partial_cache(cache);
-            Err(err)
-        }
-    }
+    cache_response(commit, |sink| read_response(url, body, limit, Some(sink)))
 }
 
 /// Read a response body up to the size limit, mirroring bytes to an optional cache sink.

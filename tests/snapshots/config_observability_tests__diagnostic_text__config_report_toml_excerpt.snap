@@ -1,0 +1,9 @@
+---
+source: tests/config_observability_tests/diagnostic_text.rs
+expression: "report.join(\"\\n\")"
+---
+Configuration file error in '[WORKSPACE]/.netsuke.toml': TOML parse error at line 1, column 8
+  |
+1 | jobs = = 4
+  |        ^
+extra `=`, expected nothing

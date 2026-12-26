@@ -5,6 +5,7 @@
 //! boundary, short read, probe interruption, and post-prefix failure is
 //! reproducible without timing or an allocation proportional to the limit.
 
+mod cache_commit;
 use std::{
     collections::VecDeque,
     io::{self, Read, Write},

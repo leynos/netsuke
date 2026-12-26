@@ -1,0 +1,9 @@
+---
+source: tests/config_observability_tests/diagnostic_text.rs
+expression: "report.join(\"\\n\")"
+---
+Configuration file error in '[WORKSPACE]/.netsuke.toml': TOML parse error at line 2, column 1
+  |
+2 | "\u{202e}" = 2
+  | ^^^^^^^^^^
+duplicate key

@@ -43,6 +43,7 @@
     "coverage_selection",
     "doctests",
     "environment",
+    "group_scope_exceeded",
     "native_phases",
     "nested_cargo",
     "nextest",

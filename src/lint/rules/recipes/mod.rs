@@ -7,7 +7,12 @@
 //! author typed, and because offsets into that slice map straight onto source
 //! spans.
 
+use std::fmt;
+
 use crate::lint::document::{Document, Node, ScalarStyle, Span};
+use crate::lint::rule::FindingSink;
+
+use super::shellscan::Match;
 
 /// Which top-level section an item was declared in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +73,16 @@ impl<'a> Item<'a> {
     pub fn label(&self) -> String {
         self.name().map_or_else(
             || format!("{} {}", self.section.member(), self.index + 1),
-            |name| format!("{} `{name}`", self.section.member()),
+            |name| {
+                const LIMIT: usize = 64;
+                let member = self.section.member();
+                if name.len() <= LIMIT {
+                    return format!("{member} `{name}`");
+                }
+                let end = name.floor_char_boundary(LIMIT - '…'.len_utf8());
+                let prefix = name.get(..end).unwrap_or_default();
+                format!("{member} `{prefix}…`")
+            },
         )
     }
 
@@ -127,6 +141,47 @@ impl RecipePart<'_> {
         let begin = self.span.start.saturating_add(start).min(self.span.end);
         let end = begin.saturating_add(len).min(self.span.end);
         Span::new(begin, end.max(begin))
+    }
+}
+
+/// Report each match, naming the item and recipe key that carry it.
+///
+/// The message is formatted once, for the first match, and copied into each
+/// retained finding; `problem` completes the sentence begun by the item and
+/// recipe key. Stopping once the sink is exhausted keeps a fragment with many
+/// matches from copying messages that would only be refused.
+pub(super) fn report_matches(
+    part: &RecipePart<'_>,
+    matches: impl IntoIterator<Item = Match>,
+    problem: fmt::Arguments<'_>,
+    sink: &mut FindingSink<'_>,
+) {
+    let mut message = None;
+    for found in matches {
+        if sink.exhausted() {
+            return;
+        }
+        let text = message.get_or_insert_with(|| {
+            format!("{} `{}` {problem}", part.item.label(), part.kind.key())
+        });
+        sink.at(part.sub_span(found.start, found.len), text.as_str());
+    }
+}
+
+/// Pass each authored shell fragment to `report` until the sink is exhausted.
+///
+/// A rule scans a whole fragment before it reports, so visiting the remaining
+/// fragments after a refusal would only find matches that cannot be kept.
+pub(super) fn visit_parts(
+    doc: &Document,
+    sink: &mut FindingSink<'_>,
+    mut report: impl FnMut(&RecipePart<'_>, &mut FindingSink<'_>),
+) {
+    for part in parts(doc) {
+        if sink.exhausted() {
+            return;
+        }
+        report(&part, sink);
     }
 }
 
@@ -278,3 +333,6 @@ fn strip_block_header(span: Span, source: &str) -> Span {
         _ => span,
     }
 }
+
+#[cfg(test)]
+mod tests;

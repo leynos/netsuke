@@ -10,7 +10,7 @@ use crate::lint::registry::Registered;
 use crate::lint::rule::{Category, DocumentRule, FindingSink, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use super::recipes::{self, RecipePart};
+use super::recipes::{RecipePart, report_matches, visit_parts};
 use super::shellscan;
 
 /// Register this module's rules.
@@ -121,11 +121,11 @@ impl DocumentRule for Bashism {
     }
 
     fn check(&self, doc: &Document, sink: &mut FindingSink<'_>) {
-        for part in recipes::parts(doc) {
+        visit_parts(doc, sink, |part, bound| {
             for construct in CONSTRUCTS {
-                report_construct(&part, construct, sink);
+                report_construct(part, construct, bound);
             }
-        }
+        });
     }
 }
 
@@ -136,18 +136,15 @@ fn report_construct(part: &RecipePart<'_>, construct: &Construct, sink: &mut Fin
         Position::Word => shellscan::find_words(part.source, construct.token),
         Position::Command => command_positions(part.source, construct.token),
     };
-    for found in matches {
-        sink.at(
-            part.sub_span(found.start, found.len),
-            format!(
-                "{} `{}` uses `{}`, which `/bin/sh` does not promise; {}",
-                part.item.label(),
-                part.kind.key(),
-                construct.token,
-                construct.advice
-            ),
-        );
-    }
+    report_matches(
+        part,
+        matches,
+        format_args!(
+            "uses `{}`, which `/bin/sh` does not promise; {}",
+            construct.token, construct.advice
+        ),
+        sink,
+    );
 }
 
 /// Find every occurrence of `token` that leads a command.

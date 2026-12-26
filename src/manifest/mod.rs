@@ -136,11 +136,14 @@ fn parse_admitted_document(
     yaml: &str,
     name: &ManifestName,
     records_admission: bool,
+    options: serde_saphyr::Options,
 ) -> Result<ManifestValue> {
     let document: ManifestValue =
-        serde_saphyr::from_str(yaml).map_err(|error| ManifestError::Parse {
-            source: map_yaml_error(&error, &ManifestSource::from(yaml), name),
-            message: localization::message(keys::MANIFEST_PARSE),
+        serde_saphyr::from_str_with_options(yaml, options).map_err(|error| {
+            ManifestError::Parse {
+                source: map_yaml_error(&error, &ManifestSource::from(yaml), name),
+                message: localization::message(keys::MANIFEST_PARSE),
+            }
         })?;
     // The decision is recorded before it is turned into a diagnostic, so the
     // counter sees every rejection exactly once and the mapping below stays a
@@ -283,7 +286,12 @@ fn build_template_environment(
         .charge_source(yaml.len(), budget::ManifestBudgetStage::Source)
         .map_err(|exhaustion| exhaustion.into_error(minijinja::ErrorKind::InvalidOperation))?;
     let records_admission = registration.records_schema_admission();
-    let doc = parse_admitted_document(yaml, name, records_admission)?;
+    let doc = parse_admitted_document(
+        yaml,
+        name,
+        records_admission,
+        yaml_policy::parser_options(budget_limits.source_bytes),
+    )?;
     let mut jinja = Environment::new();
     jinja.set_undefined_behavior(UndefinedBehavior::Strict);
     // Expose custom helpers to templates.
@@ -358,3 +366,4 @@ pub(crate) mod lazy_sequence;
 #[cfg(test)]
 mod tests;
 mod workspace;
+mod yaml_policy;

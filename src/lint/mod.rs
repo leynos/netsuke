@@ -11,6 +11,7 @@
 //! `docs/adrs/adr-0056-manifest-linting-under-netsuke-check.md` records the decisions
 //! behind them.
 
+pub(crate) mod collection;
 pub mod document;
 pub mod engine;
 pub mod finding;
@@ -60,11 +61,41 @@ pub struct Request<'a> {
 /// that reached this point has already parsed for the compiler, so this
 /// indicates a scanner disagreement rather than an authoring mistake.
 pub fn analyse(request: Request<'_>, policy: &Policy) -> Result<Outcome, ParseFailure> {
+    analyse_with(request, policy, None)
+}
+
+/// Apply one command budget to all stages before any findings are published.
+///
+/// # Errors
+///
+/// Distinguish an indexing failure from exhaustion of the raw collection.
+pub(crate) fn analyse_checked(
+    request: Request<'_>,
+    policy: &Policy,
+) -> Result<Outcome, collection::Failure> {
+    let mut budget = collection::Budget::default();
+    let outcome =
+        analyse_with(request, policy, Some(&mut budget)).map_err(collection::Failure::Parse)?;
+    budget.refusal().map_or(Ok(outcome), |reason| {
+        Err(collection::Failure::Limit(reason))
+    })
+}
+
+/// Index the source and run the selected rules with the supplied allowance.
+///
+/// # Errors
+///
+/// Propagate source indexing failures.
+fn analyse_with(
+    request: Request<'_>,
+    policy: &Policy,
+    budget: Option<&mut collection::Budget>,
+) -> Result<Outcome, ParseFailure> {
     let document = document::Document::parse(request.source)?;
     let analysis = engine::Analysis {
         document: &document,
         manifest: request.manifest,
         graph: request.graph,
     };
-    Ok(engine::run(&analysis, policy))
+    Ok(engine::collect(&analysis, policy, budget))
 }

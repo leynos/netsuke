@@ -8,6 +8,7 @@ mod foreach_bytes;
 mod macro_registration;
 
 mod property;
+mod yaml;
 
 use super::super::{
     ManifestBudgetLimits, from_path_for_manifest_query_with_limits, from_str_with_limits,
