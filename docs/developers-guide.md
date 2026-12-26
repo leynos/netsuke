@@ -6556,6 +6556,13 @@ cancelling a merge mid-flight is a hazard with no minutes to win.
 
 ## Quality gates
 
+After resolving a merge or rebase with Weave, run `make check-weave-hints`. It
+lists tracked files and line numbers containing leftover resolution hints.
+Remove each reported hint line and rerun the check. The target also runs under
+`make lint` and skips successfully when Weave is absent from `PATH`. CI does
+not run it, because its runners do not install Weave; `LOCAL_ONLY_LINT_TARGETS`
+in `tests/workflow_contracts/ci_lint_test.py` records the omission.
+
 Run these commands before finalizing any change:
 
 - `make check-fmt`

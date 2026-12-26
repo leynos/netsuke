@@ -354,4 +354,3 @@ impl ScriptSubstitutionTraversal<'_, '_, '_> {
         Some(is_closed)
     }
 }
-// weave: run 'weave explain src/ir/cmd_interpolate/script_substitution/delimiters.rs' for per-hunk detail, 'weave check' to verify your resolution

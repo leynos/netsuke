@@ -264,4 +264,3 @@ fn script_body_rules_follow_the_owning_shell_region(#[case] case: Case) {
         }
     }
 }
-// weave: run 'weave explain src/ir/cmd_interpolate/tests/backtick_region/mod.rs' for per-hunk detail, 'weave check' to verify your resolution
