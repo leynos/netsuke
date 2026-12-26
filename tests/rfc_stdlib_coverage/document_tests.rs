@@ -124,6 +124,28 @@ fn heading_with_tables() -> impl Strategy<Value = (String, String, String, usize
     )
 }
 
+/// One block of a generated document, whose place in the result is known.
+#[derive(Debug, Clone)]
+enum Block {
+    /// A `###` heading, which opens a subsection.
+    Heading(String),
+    /// A line kept in the open subsection: prose, a deeper heading, or a row.
+    Kept(String),
+    /// A fenced block, whose lines all stay hidden.
+    Fenced(Vec<String>),
+}
+
+/// Draw one document block.
+fn block() -> impl Strategy<Value = Block> {
+    let kept = prop::sample::select(vec!["", "prose", "#### Deeper", "#596 cited", "| a | b |"]);
+    let hidden = prop::sample::select(vec!["### Hidden", "# comment", "| x | y |", "text", "~~~"]);
+    prop_oneof![
+        "[A-Za-z0-9.]{1,12}".prop_map(Block::Heading),
+        (kept, "[ \t]{0,3}").prop_map(|(line, trailing)| Block::Kept(format!("{line}{trailing}"))),
+        proptest::collection::vec(hidden.prop_map(str::to_owned), 0..4).prop_map(Block::Fenced),
+    ]
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         failure_persistence: Some(Box::new(FileFailurePersistence::Direct(
@@ -161,5 +183,44 @@ proptest! {
                 "the table should borrow its own heading"
             );
         }
+    }
+
+    /// One pass finds each subsection's heading, line and body, and hides fences.
+    #[test]
+    fn subsections_match_the_generated_structure(
+        blocks in proptest::collection::vec(block(), 0..40),
+    ) {
+        let mut lines = Vec::new();
+        let mut expected: Vec<(String, usize, Vec<String>)> = Vec::new();
+        for item in blocks {
+            match item {
+                Block::Heading(name) => {
+                    lines.push(format!("### {name}"));
+                    expected.push((name, lines.len(), Vec::new()));
+                }
+                Block::Kept(line) => {
+                    if let Some((_, _, body)) = expected.last_mut() {
+                        body.push(line.trim_end().to_owned());
+                    }
+                    lines.push(line);
+                }
+                Block::Fenced(hidden) => {
+                    lines.push("```text".to_owned());
+                    lines.extend(hidden);
+                    lines.push("```".to_owned());
+                }
+            }
+        }
+        let text = lines.join("\n") + "\n";
+        let section = Section::whole(&text);
+        let before = super::super::markdown::FENCE_VISITS.get();
+        let found = section
+            .subsections()
+            .into_iter()
+            .map(|child| (child.heading, child.line, child.body))
+            .collect::<Vec<_>>();
+        let visits = super::super::markdown::FENCE_VISITS.get() - before;
+        prop_assert_eq!(found, expected);
+        prop_assert_eq!(visits, section.lines.len(), "each line needs one fence decision");
     }
 }
