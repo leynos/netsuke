@@ -9,6 +9,9 @@ use test_support::fixture::setup_minimal_workspace;
 use test_support::fs as test_fs;
 use test_support::netsuke::run_netsuke_in_with_env;
 
+#[path = "config_observability_tests/diagnostic_text.rs"]
+mod diagnostic_text;
+
 /// Captured output needed by configuration-observability assertions.
 struct CommandOutput {
     stderr: String,

@@ -45,7 +45,10 @@ pub(super) fn task_progress_update(current: u32, total: u32, description: &str) 
     }
     localization::message(keys::STATUS_TASK_PROGRESS_UPDATE)
         .with_arg("task", task)
-        .with_arg("description", description)
+        .with_arg(
+            "description",
+            crate::terminal_text::terminal_safe(description),
+        )
         .to_string()
 }
 

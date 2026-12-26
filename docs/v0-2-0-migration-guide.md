@@ -5,11 +5,13 @@
 Read this guide when upgrading from v0.1.x to v0.2.0. For command-line users
 two changes are observable: `netsuke check` becomes standard, and numeric fetch
 host rules match every spelling of the address they name. A manifest that works
-under v0.1.0 needs no edit unless it fetches from a host that such a rule now
-blocks. Rust callers should also read
-[Handle the HTML renderer's size limits](#3-handle-the-html-renderers-size-limits)
+under v0.1.0 needs no edit to build unless it fetches from a host that such a
+rule now blocks. A very large one can be
+[refused by `netsuke check`](#2-handle-the-netsuke-check-collection-limit).
+Rust callers should also read
+[Handle the HTML renderer's size limits](#4-handle-the-html-renderers-size-limits)
 if they render graphs directly, and
-[Handle typed manifest failures](#4-handle-typed-manifest-failures) if they
+[Handle typed manifest failures](#5-handle-typed-manifest-failures) if they
 inspect manifest load errors.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
@@ -22,6 +24,7 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 | Priority | Area                              | What to do                                                               |
 | -------- | --------------------------------- | ------------------------------------------------------------------------ |
 | Optional | `netsuke check`                   | Start using the linter now that every build includes it.                 |
+| Required | Oversized `netsuke check` runs    | Reduce raw findings below the collection limits.                         |
 | Optional | Numeric fetch host rules          | Review IPv4 rules that are not four decimal parts without leading zeros. |
 | Required | Rust code inspecting load errors  | Downcast to `ManifestConversionError`, not Serde's error.                |
 | Optional | Rust callers of `HtmlRenderer`    | Handle a refusal of a very large `GraphView`.                            |
@@ -55,7 +58,21 @@ there is no blanket disable. The complete rule list, policy options, and JSON
 output contract are in the
 [users' guide](users-guide.md#lint-a-manifest-with-netsuke-check).
 
-## 2. Review numeric fetch host rules
+## 2. Handle the `netsuke check` collection limit
+
+Before suppression, `netsuke check` refuses a run that produces more than
+65,536 raw findings or more than 16 MiB of combined message and detached
+location text. The command stops with `netsuke::lint::collection_limit` and
+prints no partial report. Suppression comments and `--limit` do not reduce what
+is counted. A rule turned off with `--rule` collects nothing, so turn off the
+noisiest rule or category, or remove the constructs it reports.
+
+Recipe labels in messages also show at most 64 UTF-8 bytes of a name, including
+the ellipsis added when a name is shortened. The source location still
+identifies the original match. See
+[Lint a manifest](users-guide.md#lint-a-manifest-with-netsuke-check).
+
+## 3. Review numeric fetch host rules
 
 An exact host rule now matches every spelling of the IPv4 address it names.
 This applies to `--fetch-allow-host`, `--fetch-block-host`, and the matching
@@ -78,7 +95,7 @@ behave as before: four decimal parts without leading zeros, such as
 `127.0.0.1`. The [users' guide](users-guide.md#configure-network-access)
 describes host matching in full, including wildcard suffixes and IPv6.
 
-## 3. Handle the HTML renderer's size limits
+## 4. Handle the HTML renderer's size limits
 
 This section concerns Rust code only. The `graph` command already refuses
 graphs above its own limits.
@@ -93,7 +110,7 @@ could overflow the stack.
 Smaller views produce the same page as before. Split a larger graph, or render
 it with `DotRenderer`, which has no such limit.
 
-## 4. Handle typed manifest failures
+## 5. Handle typed manifest failures
 
 This applies only to Rust code that calls `netsuke::manifest` and searches a
 load error's cause chain for `serde_json::Error`. When an expanded field has
@@ -112,7 +129,7 @@ also find that a custom YAML tag on `name`, `command`, `script`, `rule`,
 `command_isolation: !isolated`, which direct parsing used to read as
 `isolated`; write `command_isolation: isolated`.
 
-## 5. Note changes carried over from v0.1.0
+## 6. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -197,6 +214,8 @@ retained for Rust callers and is not rendered.
 ## Migration checklist
 
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
+- [ ] If it stops with `netsuke::lint::collection_limit`, reduce the raw
+      findings.
 - [ ] Review fetch host rules that write an IPv4 address in any form other than
       four decimal parts without leading zeros.
 - [ ] If Rust code renders a `GraphView` with `HtmlRenderer`, handle a refusal
@@ -209,6 +228,10 @@ retained for Rust callers and is not rendered.
 
 ## Common errors and fixes
 
+- **Error:** `netsuke::lint::collection_limit`
+  - **Fix:** the run exceeded a
+    [collection limit](#2-handle-the-netsuke-check-collection-limit). Turn off
+    the noisiest rule with `--rule`, or remove the constructs it reports.
 - **Error:** `Invalid command interpolation: escape sequence before a recipe
   marker`
   - **Fix:** this rejection arrived in v0.1.0. The template contains a marker

@@ -9,7 +9,7 @@ use crate::lint::registry::Registered;
 use crate::lint::rule::{Category, DocumentRule, FindingSink, RuleMeta, Stage};
 use crate::lint::severity::{DefaultSeverity, Severity};
 
-use super::recipes::{self, RecipePart};
+use super::recipes::{RecipePart, report_matches, visit_parts};
 use super::shellscan;
 
 /// Register this module's rules.
@@ -46,19 +46,16 @@ impl DocumentRule for BackgroundJob {
     }
 
     fn check(&self, doc: &Document, sink: &mut FindingSink<'_>) {
-        for part in recipes::parts(doc) {
-            for offset in detached_offsets(&part) {
-                sink.at(
-                    part.sub_span(offset, 1),
-                    format!(
-                        "{} `{}` detaches a process",
-                        part.item.label(),
-                        part.kind.key()
-                    ),
-                );
-            }
-        }
+        visit_parts(doc, sink, report_detached_jobs);
     }
+}
+
+/// Report every detached command in one recipe fragment.
+fn report_detached_jobs(part: &RecipePart<'_>, sink: &mut FindingSink<'_>) {
+    let ampersands = detached_offsets(part)
+        .into_iter()
+        .map(|offset| shellscan::Match::new(offset, 1));
+    report_matches(part, ampersands, format_args!("detaches a process"), sink);
 }
 
 /// Report the offsets of every shell-active `&` that detaches a command.
@@ -116,21 +113,45 @@ impl DocumentRule for RecursiveBuildInvocation {
     }
 
     fn check(&self, doc: &Document, sink: &mut FindingSink<'_>) {
-        for part in recipes::parts(doc) {
-            report_invocations(&part, sink);
-        }
+        visit_parts(doc, sink, |part, bound| {
+            report_invocations(part, invocations(part), bound);
+        });
     }
 }
 
-/// Report every build-tool invocation in one recipe fragment.
-fn report_invocations(part: &RecipePart<'_>, sink: &mut FindingSink<'_>) {
-    let invocations = shellscan::segments(part.source)
+/// One leading command word that names a build tool.
+struct Invocation {
+    /// Where the word sits within the fragment.
+    found: shellscan::Match,
+    /// The build tool it names.
+    tool: &'static str,
+}
+
+/// Find every build-tool invocation in one recipe fragment.
+fn invocations<'a>(part: &RecipePart<'a>) -> impl Iterator<Item = Invocation> + use<'a> {
+    shellscan::segments(part.source)
         .into_iter()
         .filter_map(|(offset, segment)| Some((offset, shellscan::leading_word(segment)?)))
-        .filter_map(|(offset, (lead, word))| Some((offset, lead, word, invoked_tool(word)?)));
-    for (offset, lead, word, tool) in invocations {
+        .filter_map(|(offset, (lead, word))| {
+            Some(Invocation {
+                found: shellscan::Match::new(offset.saturating_add(lead), word.len()),
+                tool: invoked_tool(word)?,
+            })
+        })
+}
+
+/// Report build-tool invocations until the sink is exhausted.
+fn report_invocations(
+    part: &RecipePart<'_>,
+    found_tools: impl IntoIterator<Item = Invocation>,
+    sink: &mut FindingSink<'_>,
+) {
+    for Invocation { found, tool } in found_tools {
+        if sink.exhausted() {
+            return;
+        }
         sink.at(
-            part.sub_span(offset.saturating_add(lead), word.len()),
+            part.sub_span(found.start, found.len),
             format!(
                 "{} `{}` invokes `{tool}`",
                 part.item.label(),

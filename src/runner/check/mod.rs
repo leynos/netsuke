@@ -91,7 +91,7 @@ fn analyse(
     )
     .context(localization::message(keys::RUNNER_CONTEXT_BUILD_GRAPH))?;
     report_pipeline_stage(reporter, PipelineStage::IrGenerationValidation, None);
-    let outcome = lint::analyse(
+    let outcome = lint::analyse_checked(
         lint::Request {
             source: loaded.source.clone(),
             manifest: &loaded.manifest,
@@ -99,11 +99,21 @@ fn analyse(
         },
         policy,
     )
-    .map_err(|failure| RunnerError::CheckSourceIndex {
-        message: localization::message(keys::CHECK_SOURCE_INDEX)
-            .with_arg("path", loaded.name.clone())
-            .with_arg("line", failure.line.to_string())
-            .with_arg("reason", failure.message),
+    .map_err(|error| match error {
+        lint::collection::Failure::Parse(failure) => RunnerError::CheckSourceIndex {
+            message: localization::message(keys::CHECK_SOURCE_INDEX)
+                .with_arg("path", loaded.name.clone())
+                .with_arg("line", failure.line.to_string())
+                .with_arg("reason", failure.message),
+        },
+        lint::collection::Failure::Limit(reason) => {
+            let (stage, limit) = reason.diagnostic();
+            RunnerError::CheckCollectionLimit {
+                message: localization::message(keys::MANIFEST_BUDGET_EXCEEDED)
+                    .with_arg("stage", stage)
+                    .with_arg("limit", limit),
+            }
+        }
     })?;
     Ok(CheckReport::new(
         &loaded.name,

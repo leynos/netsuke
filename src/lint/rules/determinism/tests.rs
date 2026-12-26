@@ -1,6 +1,15 @@
 //! Tests for the determinism rules.
 
+use std::cell::Cell;
+
 use rstest::rstest;
+
+use super::{RECURSIVE_BUILD_INVOCATION, invocations, report_invocations};
+use crate::lint::collection::Budget;
+use crate::lint::document::Document;
+use crate::lint::rule::FindingSink;
+use crate::lint::rules::recipes;
+use crate::lint::severity::Severity;
 
 /// Build a one-target manifest whose command is `command`.
 fn manifest(command: &str) -> String {
@@ -111,4 +120,36 @@ fn recursive_build_invocation_is_suppressed_by_a_directive() {
         "    command: \"make -C vendor all\"  # netsuke-lint: allow recursive-build-invocation -- vendored third-party build\n",
     );
     crate::assert_lint_silent!(yaml, "recursive-build-invocation");
+}
+
+/// Once the allowance is refused, no further invocation is read.
+#[rstest]
+#[case::never_exhausted(5, 5)]
+#[case::exhausted_midway(2, 4)]
+fn an_exhausted_sink_stops_the_invocation_scan(
+    #[case] allowance: usize,
+    #[case] expected_reads: usize,
+) {
+    let yaml = manifest("\"make a; make b; ninja c; make d; netsuke e\"");
+    let document = Document::parse(yaml).expect("fixture should index");
+    let all_parts = recipes::parts(&document);
+    let part = all_parts.first().expect("fixture should hold a recipe");
+    let reads = Cell::new(0);
+    let mut budget = Budget::with_limits(allowance, 1024);
+    let mut findings = Vec::new();
+
+    report_invocations(
+        part,
+        invocations(part).inspect(|_| reads.set(reads.get() + 1)),
+        &mut FindingSink::new(
+            &RECURSIVE_BUILD_INVOCATION,
+            Severity::Warning,
+            &mut findings,
+        )
+        .with_budget(Some(&mut budget)),
+    );
+
+    // The refused invocation and the one that observes the refusal are read.
+    assert_eq!(reads.get(), expected_reads, "invocations read");
+    assert_eq!(findings.len(), allowance, "retained findings");
 }
