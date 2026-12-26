@@ -332,6 +332,9 @@ If Netsuke cannot find `Netsukefile`, it reports the missing file and suggests
 
 Manifest and `--directory` paths must be valid UTF-8. Netsuke rejects an
 invalid path while parsing the command line and identifies the affected option.
+Manifest lookup diagnostics show embedded controls as visible escapes. For
+example, a newline appears as `\n`. Netsuke still inspects the literal path.
+
 A manifest path supplied by a configuration file must decode as UTF-8, while a
 `NETSUKE_FILE` value is checked while the environment layer extracts it. Both
 fail before manifest discovery or runner setup begins.
