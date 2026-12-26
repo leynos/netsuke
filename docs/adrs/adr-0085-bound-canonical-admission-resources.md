@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted.
+Accepted. Amended by Amendment 1 (2026-12-24): a refusal collects a borrowed
+path, and only its diagnostic text is owned. The decision is otherwise
+unchanged.
 
 ## Date
 
@@ -172,7 +174,7 @@ occurrence and cannot see work performed ahead of a yield.
 - [`src/stdlib/canonical_value/budget.rs`](../../src/stdlib/canonical_value/budget.rs)
 - [`src/stdlib/canonical_value/admission.rs`](../../src/stdlib/canonical_value/admission.rs)
 - [`src/stdlib/canonical_value/error.rs`](../../src/stdlib/canonical_value/error.rs)
-- [`src/stdlib/canonical_value/path.rs`](../../src/stdlib/canonical_value/path.rs)
+- [`src/stdlib/canonical_value/path/mod.rs`](../../src/stdlib/canonical_value/path/mod.rs)
 - [`src/stdlib/canonical_value/mod.rs`](../../src/stdlib/canonical_value/mod.rs)
 - [`src/stdlib/canonical_value/tests/budget.rs`](../../src/stdlib/canonical_value/tests/budget.rs)
 - [`src/stdlib/canonical_value/tests/path_bookkeeping.rs`](../../src/stdlib/canonical_value/tests/path_bookkeeping.rs)
@@ -189,3 +191,19 @@ occurrence and cannot see work performed ahead of a yield.
   Scheme.
 - [ADR-0050](adr-0050-bound-manifest-template-evaluation.md): the manifest
   evaluation budget this decision deliberately does not extend.
+
+## Amendments
+
+One amendment is recorded below. No separate ADR amends this record, so the
+Status section carries no `Amended by ADR-nnnn` banner; the dated entry here is
+the record.
+
+### Amendment 1: a refusal borrows its path (2026-12-24)
+
+Recorded for [#987](https://github.com/leynos/netsuke/issues/987). The Decision
+above says that traversal materializes the owned path when it renders a
+refusal. Rendering now collects a temporary path that borrows every member name
+from the traversed value, and formats only the edges the abbreviated message
+retains into the refusal's owned diagnostic text. Names in an elided middle are
+therefore not copied. The message text, the refusal precedence, and the
+ceilings are unchanged.

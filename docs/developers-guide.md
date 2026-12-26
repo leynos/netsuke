@@ -16862,9 +16862,11 @@ the one reported, depending on which member the host yields first. Successful
 mappings are unaffected: sorted name order still decides the canonical bytes.
 
 Location bookkeeping is borrowed rather than owned: traversal extends a
-borrowed chain of edges and materializes the owned path only when it renders a
-refusal, so a child's path costs the same whether its ancestors' names are one
-byte or a megabyte. An owned path extended once per child would copy every
+borrowed chain of edges, and only a refusal collects that chain into a
+temporary path, which still borrows every member name. Display then formats the
+edges it retains into the refusal's owned diagnostic text, so an elided name is
+never copied and a child's path costs the same whether its ancestors' names are
+one byte or a megabyte. An owned path extended once per child would copy every
 ancestor name once per descendant, making that bookkeeping scale with the
 product of the node and byte ceilings instead of with the work each ceiling
 bounds. A rendered refusal retains only the names admission already charged
