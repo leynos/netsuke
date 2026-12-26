@@ -1,0 +1,10 @@
+# Control fixture: the shell template helper starts a program from Netsuke.
+netsuke_version: "1.0.0"
+
+targets:
+  - name: out.txt
+    command: >-
+      printf '%s\n' "{{ 'hello' | shell('tr a-z A-Z') | trim }}" > out.txt
+
+defaults:
+  - out.txt

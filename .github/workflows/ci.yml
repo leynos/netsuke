@@ -118,6 +118,11 @@ jobs:
       # lost the tracer fails the lane instead of passing over a case that
       # never ran (issue #1009).
       NETSUKE_READ_POLICY_RESOLVER_STRICT: '1'
+      # The shallow-end acceptance suite's kernel tier must not silently skip
+      # when the tracer is absent. The install step below adds `strace` before
+      # the instrumented run; setting this variable turns a missing or
+      # non-attaching tracer into a failure rather than a reported skip.
+      NETSUKE_REQUIRE_STRACE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -222,6 +227,21 @@ jobs:
       - name: Fetch dependencies
         # Tests start their own cargo offline; fetch once so none resolves cold.
         run: cargo fetch --locked
+      - name: Install the syscall tracer
+        # The shallow-end acceptance suite's Linux tier reads a `strace` log to
+        # prove a basic build attempts no network connection and writes outside
+        # its declared outputs. `NETSUKE_REQUIRE_STRACE` is set on this job, so an
+        # absent tracer fails the run rather than reporting a skip; the install
+        # here is what keeps that from happening on an image without one. This
+        # copies the Kani lane's step without that job's `run-proofs` condition,
+        # because the suite runs in the ordinary test step below rather than in
+        # the proof lane.
+        run: |
+          if ! command -v strace > /dev/null 2>&1; then
+            sudo --non-interactive apt-get -o Acquire::Retries=3 update
+            sudo --non-interactive apt-get -o Acquire::Retries=3 install --yes --no-install-recommends strace
+          fi
+          strace -V
       - name: Test and Measure Coverage
         # The only test execution on this lane: measuring and testing in one
         # instrumented run costs one compile instead of two, so the flags must

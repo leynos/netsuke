@@ -95,6 +95,11 @@ jobs:
       # Keep the main baseline aligned with pull-request coverage instead of
       # silently skipping real-Ninja integration tests.
       NETSUKE_REQUIRE_NINJA: '1'
+      # The shallow-end acceptance suite's kernel tier must not silently skip
+      # on the trunk lane either. The step below installs `strace` before the
+      # instrumented run, and this variable turns an absent tracer into a
+      # failure rather than a reported skip.
+      NETSUKE_REQUIRE_STRACE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -192,6 +197,19 @@ jobs:
       - name: Fetch dependencies
         # Tests start their own cargo offline; fetch once so none resolves cold.
         run: cargo fetch --locked
+      - name: Install the syscall tracer
+        # The shallow-end acceptance suite's Linux tier reads a `strace` log to
+        # prove a basic build attempts no network connection and writes outside
+        # its declared outputs. `NETSUKE_REQUIRE_STRACE` is set on this job, so an
+        # absent tracer fails the run rather than reporting a skip. The install
+        # copies the Kani lane's step without that job's `run-proofs` condition,
+        # because the suite runs in the ordinary test step below.
+        run: |
+          if ! command -v strace > /dev/null 2>&1; then
+            sudo --non-interactive apt-get -o Acquire::Retries=3 update
+            sudo --non-interactive apt-get -o Acquire::Retries=3 install --yes --no-install-recommends strace
+          fi
+          strace -V
       - name: Test and Measure Coverage
         env:
           # One of the two exclusions from the build standard. A build whose

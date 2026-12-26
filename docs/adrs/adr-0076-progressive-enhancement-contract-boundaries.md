@@ -7,6 +7,12 @@ identifier registry, one capability-reporting namespace keyed by those
 identifiers, and one structured command operation union, so each feature stays
 optional and independently implementable.
 
+Amended by ADR-0093 (2026-12-19): the shallow-end fixtures this ADR assigned to
+roadmap item 20.1.2 are frozen under `tests/data/shallow_end/`, observed by a
+two-tier acceptance suite, and enforced by a non-contagion catalogue that every
+admitted schema feature must register a case in. See the `## Amendments`
+section.
+
 ## Date
 
 2026-10-24
@@ -186,3 +192,17 @@ ADR-0026, and ADR-0050.
   owner retains maturity findings.
 - Roadmap item 12.1.2 or a later admission change must implement raw-document
   checks for feature minima and reserved syntax as specified by ADR-0075.
+
+## Amendments
+
+### 2026-12-19: shallow-end acceptance fixtures (ADR-0093)
+
+ADR-0093 supplies the shallow-end fixtures this ADR assigned to roadmap item
+20.1.2, without changing the shallow-end contract or the persisted-format
+separation stated above. The unchanged hello-world fixture, and three further
+frozen fixtures, live under `tests/data/shallow_end/` and are compared byte for
+byte with every document that publishes them. A two-tier acceptance suite
+observes a real run's processes, files, and network, and a non-contagion
+catalogue — enforced against the schema registry — requires every admitted
+feature to register a case showing that opting one node into it leaves its
+neighbours' lowered build edges unchanged.

@@ -46,6 +46,11 @@ pub struct HttpServerConfig {
     /// their wait, so a deadline there would fail a slow machine rather than a
     /// wrong test.
     pub(super) accept_without_deadline: bool,
+    /// Whether the fixture repeats its response until explicit shutdown.
+    ///
+    /// Used by the no-request tripwire, which must keep recording requests for
+    /// the whole run rather than exiting after the first one.
+    pub(super) serve_until_shutdown: bool,
 }
 
 impl HttpServerConfig {
@@ -89,10 +94,12 @@ impl HttpServerConfig {
         Instant::now() + self.accept_timeout
     }
 
-    /// Return a copy of this configuration that accepts without a deadline.
+    /// Return a copy of this configuration that accepts and serves without a
+    /// deadline until explicit shutdown.
     #[must_use]
     pub(super) const fn accepting_until_shutdown(mut self) -> Self {
         self.accept_without_deadline = true;
+        self.serve_until_shutdown = true;
         self
     }
 
@@ -121,6 +128,7 @@ impl Default for HttpServerConfig {
             read_timeout: Duration::from_secs(5),
             poll_interval: Duration::from_millis(10),
             accept_without_deadline: false,
+            serve_until_shutdown: false,
         }
     }
 }
