@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted.
+Accepted. Amended by Amendment 1 (2026-12-24): the slice now includes the
+shared job-count range module.
 
 ## Date
 
