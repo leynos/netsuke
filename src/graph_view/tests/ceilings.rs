@@ -86,7 +86,7 @@ fn graph_past_the_edge_ceiling() -> BuildGraph {
     graph
 }
 
-/// The checked library constructor applies the default count ceilings.
+/// Check that the checked library constructor applies the default count ceilings.
 #[rstest]
 #[case::edges(graph_past_the_edge_ceiling(), ("edges", 100_001, 100_000))]
 #[case::references(graph_past_the_reference_ceiling(), ("references", 200_001, 200_000))]
@@ -103,7 +103,7 @@ fn library_defaults_refuse_one_past_each_count_ceiling(
     );
 }
 
-/// The default limits refuse a reference overflow before any edge ceiling.
+/// Check that the default limits refuse a reference overflow before any edge ceiling.
 #[test]
 fn production_defaults_refuse_a_reference_overflow() {
     let graph = graph_past_the_reference_ceiling();

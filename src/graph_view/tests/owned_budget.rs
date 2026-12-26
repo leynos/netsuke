@@ -128,7 +128,7 @@ const UNLIMITED: ProjectionLimits = ProjectionLimits {
     bytes: usize::MAX,
 };
 
-/// The checked constructor enforces each count ceiling by itself, inclusively.
+/// Check that each count ceiling is enforced by itself, inclusively.
 #[rstest]
 #[case::edges_at_the_ceiling(ProjectionLimits { edges: 6, ..UNLIMITED }, None)]
 #[case::one_edge_too_many(
@@ -213,8 +213,10 @@ fn owned_metadata_bytes<'a>(nodes: impl IntoIterator<Item = &'a NodeView>) -> us
 }
 
 proptest! {
-    /// The owned charge exceeds the borrowed one by exactly the text that the
-    /// projected nodes own beyond one copy per edge, for any output shape.
+    /// Check that the owned charge covers exactly the extra text the view owns.
+    ///
+    /// It exceeds the borrowed charge by the text that the projected nodes own
+    /// beyond one copy per edge, for any output shape.
     #[test]
     fn owned_measurement_charges_the_text_the_view_owns(
         descriptions in prop::collection::vec(prop::option::of("[aé]{0,40}"), 1..4),
