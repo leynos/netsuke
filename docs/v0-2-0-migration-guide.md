@@ -4,10 +4,12 @@
 
 Read this guide when upgrading from v0.1.x to v0.2.0. For command-line users
 one change is observable: `netsuke check` becomes standard. A manifest that
-works under v0.1.0 needs no edit. Rust callers should also read
-[Handle the HTML renderer's size limits](#2-handle-the-html-renderers-size-limits)
+works under v0.1.0 needs no edit to build. A very large one can be
+[refused by `netsuke check`](#2-handle-the-netsuke-check-collection-limit).
+Rust callers should also read
+[Handle the HTML renderer's size limits](#3-handle-the-html-renderers-size-limits)
 if they render graphs directly, and
-[Handle typed manifest failures](#3-handle-typed-manifest-failures) if they
+[Handle typed manifest failures](#4-handle-typed-manifest-failures) if they
 inspect manifest load errors.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
@@ -20,6 +22,7 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 | Priority | Area                              | What to do                                                 |
 | -------- | --------------------------------- | ---------------------------------------------------------- |
 | Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
+| Required | Oversized `netsuke check` runs    | Reduce raw findings below the collection limits.           |
 | Required | Rust code inspecting load errors  | Downcast to `ManifestConversionError`, not Serde's error.  |
 | Optional | Rust callers of `HtmlRenderer`    | Handle a refusal of a very large `GraphView`.              |
 | Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
@@ -52,7 +55,21 @@ there is no blanket disable. The complete rule list, policy options, and JSON
 output contract are in the
 [users' guide](users-guide.md#lint-a-manifest-with-netsuke-check).
 
-## 2. Handle the HTML renderer's size limits
+## 2. Handle the `netsuke check` collection limit
+
+Before suppression, `netsuke check` refuses a run that produces more than
+65,536 raw findings or more than 16 MiB of combined message and detached
+location text. The command stops with `netsuke::lint::collection_limit` and
+prints no partial report. Suppression comments and `--limit` do not reduce what
+is counted. A rule turned off with `--rule` collects nothing, so turn off the
+noisiest rule or category, or remove the constructs it reports.
+
+Recipe labels in messages also show at most 64 UTF-8 bytes of a name, including
+the ellipsis added when a name is shortened. The source location still
+identifies the original match. See
+[Lint a manifest](users-guide.md#lint-a-manifest-with-netsuke-check).
+
+## 3. Handle the HTML renderer's size limits
 
 This section concerns Rust code only. The `graph` command already refuses
 graphs above its own limits.
@@ -67,7 +84,7 @@ could overflow the stack.
 Smaller views produce the same page as before. Split a larger graph, or render
 it with `DotRenderer`, which has no such limit.
 
-## 3. Handle typed manifest failures
+## 4. Handle typed manifest failures
 
 This applies only to Rust code that calls `netsuke::manifest` and searches a
 load error's cause chain for `serde_json::Error`. When an expanded field has
@@ -86,7 +103,7 @@ also find that a custom YAML tag on `name`, `command`, `script`, `rule`,
 `command_isolation: !isolated`, which direct parsing used to read as
 `isolated`; write `command_isolation: isolated`.
 
-## 4. Note changes carried over from v0.1.0
+## 5. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -170,6 +187,8 @@ retained for Rust callers and is not rendered.
 ## Migration checklist
 
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
+- [ ] If it stops with `netsuke::lint::collection_limit`, reduce the raw
+      findings.
 - [ ] If Rust code renders a `GraphView` with `HtmlRenderer`, handle a refusal
       of a very large view.
 - [ ] If Rust code looks for `serde_json::Error` in a manifest load error,
@@ -180,6 +199,10 @@ retained for Rust callers and is not rendered.
 
 ## Common errors and fixes
 
+- **Error:** `netsuke::lint::collection_limit`
+  - **Fix:** the run exceeded a
+    [collection limit](#2-handle-the-netsuke-check-collection-limit). Turn off
+    the noisiest rule with `--rule`, or remove the constructs it reports.
 - **Error:** `Invalid command interpolation: escape sequence before a recipe
   marker`
   - **Fix:** this rejection arrived in v0.1.0. The template contains a marker

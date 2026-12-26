@@ -192,9 +192,13 @@ earlier stages have better provenance.
 
 ```plaintext
 src/lint/
-├── mod.rs          public entry point and orchestration
+├── mod.rs          entry points: analyse (public), analyse_checked (crate-private)
+├── collection/     command-wide allowance for raw findings and their text
 ├── engine/         stage execution, ordering, suppression application
-├── rule.rs         RuleMeta, Category, Stage, the four stage traits, FindingSink
+├── rule/           the rule interface
+│   ├── mod.rs      RuleMeta, Category, Stage, and the four stage traits
+│   ├── report.rs   plain rule reports handed to telemetry
+│   └── sink.rs     FindingSink, which charges the collection allowance
 ├── registry/       the static rule table and lookup by identifier or category
 ├── finding/        framework-neutral Finding and presentation data
 ├── severity/       Severity, FailOn, and their parsing
@@ -209,6 +213,7 @@ src/lint/
 └── rules/          one module per category, rules colocated with their tests
     ├── graph/      graph-stage rules
     │   └── recipes/  recipe-scan cache, scan budget, and delegation index
+    ├── recipes/    shared walk over authored recipes and match reporting
     └── shellscan/  quote-aware shell matching
         └── needles.rs  one-pass matcher over indexed candidate needles
 ```
@@ -793,3 +798,48 @@ disagreement with lowering and defers its removal.
   further is needed from this design.
 - **Autofix.** Several rules have a mechanical remediation. A `--fix` mode would
   need a span-preserving YAML rewriter, which is a separate project.
+
+## Command finding collection
+
+The command uses `analyse_checked` and shares one `collection::Budget` across
+document, manifest, graph and both directive passes. The sink admits up to
+65,536 raw findings and 16 MiB of logical UTF-8 message and symbol bytes. Use
+`bytebudget` for the text charge and a separate count for findings. Record the
+first refusal and discard the incomplete result before publishing. Suppression
+and the report limit cannot restore either allowance. Public `analyse` and
+`engine::run` retain their existing unbounded collection contract for callers
+that control the input.
+
+Bound recipe names before formatting each match. Keep a UTF-8 prefix and the
+ellipsis within 64 bytes. This leaves source spans intact. Repeated shell
+matches stop as soon as the sink refuses.
+
+`Item::label` cuts the name with `str::floor_char_boundary` rather than calling
+`terminal_text::bound_scalars`. That helper bounds Unicode scalar values and
+expects already-sanitized text, whereas this contract is 64 bytes of the
+authored name. `bound_target_name`, private to `runner::process`, does bound
+bytes, but it escapes and quotes the name for terminal output. A lint message
+keeps the authored text, so the rule does not depend on the runner for it.
+
+The text allowance covers only retained messages and detached location symbols.
+It does not charge allocator overhead, transient rule data or the source index.
+Two further costs fall outside it:
+
+- Scanner temporaries. The shell scanners build quote masks, segment lists,
+  match vectors and offsets for a whole fragment before the sink sees the first
+  match, so these grow with the fragment rather than with the allowance.
+- Source-span snippets. Report rendering copies manifest text for each published
+  finding's span. `--limit` bounds the number of findings rendered, but
+  `--limit 0` removes that bound and no limit charges the snippet bytes.
+
+The `bashism`, `background-job` and migration rules report through
+`recipes::report_matches`, which formats one message per fragment (and per
+construct) and copies it into each retained finding. A rule belongs on this
+helper only when every match in a fragment shares one message.
+`recursive-build-invocation` names the invoked tool per match and therefore
+does not use it.
+
+`check` lowers recipes for the host's default shell, PowerShell on Windows and
+POSIX elsewhere. The document rules scan the authored text with the POSIX-style
+scanner on every host, so binary tests of these rules use recipes that both
+lowerings accept.
