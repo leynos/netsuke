@@ -1817,21 +1817,27 @@ absolute-target directory link must be recreated with a relative one.
 
 `netsuke graph` measures its dependency/output cross product before expansion
 and refuses a graph above fixed ceilings: 100,000 dependency-to-output edges,
-200,000 node and default-target references, and 32 MiB of modelled edge and
-node text. Rendered DOT and HTML artefacts are limited to 16 MiB, and the
-`--json` envelope that embeds an artefact is limited to 32 MiB. A projection
-refusal names the ceiling and the measured edge, reference, or modelled-byte
-requirement; unrepresentable measurements are reported as `usize::MAX`. A
-publication refusal names the ceiling and a lower bound on the bytes the
-artefact needed, because rendering stops at the ceiling and the full size of
-the refused document is never known. The ceilings are fixed, with no
-configuration key; a manifest that multiplies its way past one must split the
-graph or reduce the independent lists.
+200,000 node and default-target references, and 32 MiB of modelled projection
+bytes, which charge the repeated paths, the action metadata and a fixed
+allowance for each edge and reference. Rendered DOT and HTML artefacts are
+limited to 16 MiB, and the `--json` envelope that embeds an artefact is limited
+to 32 MiB. A projection refusal names the ceiling and the measured edge,
+reference, or modelled-byte requirement; unrepresentable measurements are
+reported as `usize::MAX`. A publication refusal names the ceiling and a lower
+bound on the bytes the artefact needed, because rendering stops at the ceiling
+and the full size of the refused document is never known. The ceilings are
+fixed, with no configuration key; a manifest that multiplies its way past one
+must split the graph or reduce the independent lists.
 
-The public Rust interface is unchanged: `GraphView::from_build_graph` remains
-infallible and the `NodeView` metadata fields remain `Option<String>`. The
-bounded path is a crate-internal borrowed projection used only by the `graph`
-command, and the renderer trait and `GraphArgs` are unchanged as well.
+Existing public Rust calls need no change: `GraphView::from_build_graph`
+remains infallible and unchecked, the `NodeView` metadata fields remain
+`Option<String>`, and the renderer trait and `GraphArgs` are unchanged. Library
+callers projecting an uncontrolled graph should call
+`GraphView::try_from_build_graph`, which applies the same ceilings, counting a
+copy of the action identifier and description for every output, and returns
+`GraphViewError` instead. The `graph` command uses neither constructor: it has
+its own crate-internal borrowed projection, which charges that metadata once
+per build edge.
 
 ## New diagnostic metrics
 

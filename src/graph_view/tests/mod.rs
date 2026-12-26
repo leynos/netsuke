@@ -14,6 +14,7 @@ use super::{EdgeClass, GraphView, NodeKind};
 mod budget;
 mod ceilings;
 mod command_tests;
+mod owned_budget;
 mod property;
 mod support;
 

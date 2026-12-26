@@ -4429,7 +4429,12 @@ the targets listed in the `defaults` section of the manifest are built.
   adapters consume a canonical [`GraphView`](../src/graph_view/mod.rs)
   projection of [`BuildGraph`](../src/ir/graph/mod.rs); the command uses the
   crate-internal borrowed `CommandGraphView` over the same sorted contract,
-  while library callers keep the owned `GraphView`. Deterministic output is
+  while library callers keep the owned `GraphView`. For uncontrolled inputs, use
+  `GraphView::try_from_build_graph`. Its preflight uses the command ceilings
+  and charges the action identifier and description for each output, because
+  the public node fields own strings. The projection registry borrows both
+  until final node construction. The original `from_build_graph` remains
+  unchecked for callers that control graph size. Deterministic output is
   guaranteed because the projection sorts every collection at the IR boundary.
   Projection and publication are bounded: the dependency/output cross product
   is measured before it is expanded and refused above fixed edge, reference,
@@ -4441,8 +4446,9 @@ the targets listed in the `defaults` section of the manifest are built.
   library callers that render a `GraphView` directly. It counts what the view
   holds, whereas the command counts the projection before duplicates are
   merged, so the command can refuse a graph whose finished view is small enough
-  to render. The text and artefact byte ceilings apply only to the command.
-  Ninja is not invoked.
+  to render. The projection byte ceiling applies to the command and to
+  `GraphView::try_from_build_graph`; the artefact byte ceilings apply only to
+  the command. Ninja is not invoked.
 
 - `netsuke generate`: This command performs the pipeline up to Ninja synthesis
   and writes the resulting Ninja file to stdout without invoking Ninja.

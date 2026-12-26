@@ -1211,6 +1211,24 @@ the pool or set it to `console`. Rust callers see those rejections as
 `NinjaGenError::ConsoleDependencyOnly` for a dependency-only edge that asked
 for console scheduling; both name the offending edge's first explicit output.
 
+A caller that projects a `BuildGraph` for display uses
+`netsuke::graph_view::GraphView`. Its two constructors differ in what they do
+with a graph that is too large. `GraphView::try_from_build_graph` measures the
+graph first and returns a `GraphViewError` if it exceeds 100,000
+dependency-to-output edges, 200,000 node and default-target references, or 32
+MiB of modelled projection bytes. The byte measurement charges every path for
+each node and edge that repeats it, a fixed 64 bytes for each edge and for each
+node or default-target reference, and the action identifiers and descriptions.
+It counts a copy of the identifier and description for every output, because
+each node owns its strings, so a graph that `netsuke graph` accepts can still
+be refused here. The error's variants are `TooManyEdges`, `ReferenceOverflow`
+and `ProjectionTooLarge`; each carries the `required` size, the `limit` it
+exceeded and a localized `message`. `GraphView::from_build_graph` applies no
+limit and never fails; use it only for graphs whose size the caller already
+controls. See the
+[v0.1.0 migration guide](v0-1-0-migration-guide.md#graph-view-projection-limits)
+for the comparison with the `graph` command.
+
 ## Use Jinja safely
 
 Jinja expressions are allowed in renderable string fields, including variables,
@@ -1817,15 +1835,16 @@ explicitly. HTML output contains a server-rendered SVG, a textual outline and a
 The projection is bounded before it expands. Output names and dependencies are
 independent lists, so their product is measured against fixed ceilings of
 100,000 dependency-to-output edges, 200,000 node and default-target references,
-and 32 MiB of modelled edge and node text; a graph that would exceed any of
-them is refused with a diagnostic naming the ceiling and the size it required.
-Publication is bounded separately: DOT and HTML artefacts are limited to 16
-MiB, and the `--json` document that embeds an artefact is limited to 32 MiB. A
-publication refusal names the ceiling and a lower bound on the bytes the
-artefact needed, because rendering stops at the ceiling and the exact size of
-the refused document is never known. These ceilings keep a compact manifest
-from expanding into an unbounded graph; they are fixed safety bounds, not
-configuration keys.
+and 32 MiB of modelled projection bytes, which charge the repeated paths, the
+action metadata and a fixed allowance for each edge and reference; a graph that
+would exceed any of them is refused with a diagnostic naming the ceiling and
+the size it required. Publication is bounded separately: DOT and HTML artefacts
+are limited to 16 MiB, and the `--json` document that embeds an artefact is
+limited to 32 MiB. A publication refusal names the ceiling and a lower bound on
+the bytes the artefact needed, because rendering stops at the ceiling and the
+exact size of the refused document is never known. These ceilings keep a
+compact manifest from expanding into an unbounded graph; they are fixed safety
+bounds, not configuration keys.
 
 A successful `netsuke graph` publication records one bounded render metric
 series, and a recorded refusal records one bounded refusal series. Both appear

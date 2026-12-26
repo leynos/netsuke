@@ -11,7 +11,7 @@
 //! resident-set measurement. It charges each projected edge's path payload and
 //! a fixed structural allowance per edge, node, and map key, and it charges a
 //! description once per edge because that edge's target nodes share the
-//! allocation.
+//! allocation. Owned projections charge additional copies per output.
 //! Deduplicated dependencies are charged once per occurrence, so the model
 //! over-counts a graph with repeated input paths and remains an upper bound on
 //! the expanded path and metadata text it models.
@@ -104,6 +104,22 @@ impl ProjectionSize {
         size
     }
 
+    /// Include metadata duplicated into the public owned node fields.
+    ///
+    /// The command measurement already includes one copy per edge. Only
+    /// subsequent outputs add a copy, including implicit outputs.
+    pub(super) fn measure_owned(graph: &BuildGraph) -> Self {
+        let mut size = Self::measure(graph);
+        for edge in graph.edges() {
+            let count = added(edge.explicit_outputs.len(), edge.implicit_outputs.len());
+            size.charge(multiplied(
+                count.saturating_sub(1),
+                metadata_bytes(graph, edge),
+            ));
+        }
+        size
+    }
+
     /// Describe an already materialized view by its element counts.
     ///
     /// The view's text is already owned by the caller, so no bytes are charged.
@@ -174,13 +190,7 @@ impl ProjectionSize {
             self.charge(multiplied(dependency.as_str().len(), output_count));
         }
 
-        let action_id_bytes = edge.action_id.len();
-        let description_bytes = graph
-            .actions
-            .get(&edge.action_id)
-            .and_then(|action| action.description.as_deref())
-            .map_or(0, str::len);
-        self.charge(added(action_id_bytes, description_bytes));
+        self.charge(metadata_bytes(graph, edge));
 
         for output in all_outputs(edge) {
             self.add_node(output);
@@ -225,6 +235,17 @@ const fn added(left: usize, right: usize) -> usize {
         Some(sum) => sum,
         None => usize::MAX,
     }
+}
+
+/// Measure one action identifier and its optional description in UTF-8 bytes.
+fn metadata_bytes(graph: &BuildGraph, edge: &BuildEdge) -> usize {
+    let action_id_bytes = edge.action_id.len();
+    let description_bytes = graph
+        .actions
+        .get(&edge.action_id)
+        .and_then(|action| action.description.as_deref())
+        .map_or(0, str::len);
+    added(action_id_bytes, description_bytes)
 }
 
 /// Refusal raised while projecting a [`BuildGraph`](crate::ir::BuildGraph).
