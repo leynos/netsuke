@@ -122,6 +122,11 @@ cancellations, timeouts, retries and superseded attempts. Attempt totals are
 repeated on each job record. Deduplicate by `(run_id, run_attempt)` before
 summing them.
 
+`evidence.group_scope_exceeded` is `true` when a job's log opened more than 256
+nested groups. The collector then stops reading runner image facts from that
+log, so a `null` image may mean that parsing stopped. It is `false` otherwise,
+including when the log is missing, which `log_available` reports.
+
 ## Cohorts and comparison
 
 Keep PR coverage, main-branch coverage, trusted main-branch cache-writer jobs,
