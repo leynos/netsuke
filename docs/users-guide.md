@@ -3043,6 +3043,26 @@ Host patterns may contain wildcards such as `*.example.com`. A block rule wins
 over an allow rule. `--fetch-default-deny` permits only explicitly allowed
 hosts.
 
+Host rules are compared with the host written in the URL, not with the
+addresses that name resolves to. Blocking `127.0.0.1` therefore does not block
+`localhost` or any other name that resolves to it.
+
+For `http`, `https`, and the other schemes the URL standard calls special
+(`file`, `ftp`, `ws`, and `wss`), every spelling of an IPv4 address is one
+host. An exact rule written `127.1`, `2130706433`, or `127.0.0.1` matches all
+of them, including on redirects. Other schemes keep the host exactly as
+written, so there a rule for `127.1` matches `127.1` and not `127.0.0.1`.
+
+Numeric wildcard suffixes are literal text. `*.0.1` matches the parsed host
+`127.0.0.1` because that text ends in `.0.1`; the suffix is never read as an
+address.
+
+Host rules cannot name an IPv6 address. A rule such as `::1` or `[::1]` is
+rejected as invalid, and no rule matches a URL whose host is an IPv6 address.
+Block rules therefore do not stop `http://[::1]/`, nor an IPv4 address written
+in IPv6 form, such as `http://[::ffff:127.0.0.1]/`. Use `--fetch-default-deny`
+to refuse every IPv6 address.
+
 Exact and wildcard host matching ignores one terminal DNS dot: `example.com`
 matches `example.com.`, and `*.example.com` matches `sub.example.com.`. The
 wildcard does not match the apex, so `*.example.com` does not match

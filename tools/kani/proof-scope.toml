@@ -200,6 +200,7 @@ sources = [
   "src/stdlib/network/mod.rs",
   "src/stdlib/network/policy/mod.rs",
   "src/stdlib/network/policy/reconciliation/mod.rs",
+  "src/stdlib/network/policy/rule.rs",
   "src/stdlib/network/redirect/chain/mod.rs",
   "src/stdlib/network/redirect/mod.rs",
   "src/stdlib/network/redirect/support.rs",
