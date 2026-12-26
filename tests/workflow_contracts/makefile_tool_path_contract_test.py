@@ -371,6 +371,8 @@ def test_weave_hint_gate(
         str(MAKEFILE_PATH),
         f"PATH={tmp_path}",
         "check-weave-hints",
+        # A base directory inside a checkout must not lend this one its repository.
+        GIT_CEILING_DIRECTORIES=str(tmp_path.parent),
     )
     output = result.stdout + result.stderr
     assert (result.returncode != 0) == (expected in {"reject", "error"}), output
