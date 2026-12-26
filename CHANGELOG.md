@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** reject a manifest macro whose `signature` or `body` closes its
+  own declaration, and charge macro registration, including for unused macros,
+  to the manifest fuel and rendered-byte budgets. See the
+  [migration guide](docs/v0-2-0-migration-guide.md#2-keep-macro-fields-inside-their-declaration)
+  ([#1005](https://github.com/leynos/netsuke/issues/1005)).
+
 ## [0.1.0]
 
 ### Added

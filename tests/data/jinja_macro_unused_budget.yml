@@ -1,0 +1,7 @@
+netsuke_version: "1.0.0"
+# Never called and no targets to render: declaring the macro captures 70 free
+# names, which costs more fuel than one evaluation is allowed.
+macros:
+  - signature: "unused()"
+    body: "{{aa+ab+ac+ad+ae+af+ag+ah+ai+aj+ak+al+am+an+ao+ap+aq+ar+as+at+au+av+aw+ax+ay+az+ba+bb+bc+bd+be+bf+bg+bh+bi+bj+bk+bl+bm+bn+bo+bp+bq+br+bs+bt+bu+bv+bw+bx+by+bz+ca+cb+cc+cd+ce+cf+cg+ch+ci+cj+ck+cl+cm+cn+co+cp+cq+cr}}"
+targets: []

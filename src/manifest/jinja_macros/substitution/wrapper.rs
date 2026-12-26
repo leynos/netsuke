@@ -10,7 +10,8 @@ use minijinja::Environment;
 use minijinja::value::Value;
 
 use super::{DOUBLE_PREFIX, MacroDoubleError, OBSERVER_GLOBAL};
-use crate::manifest::jinja_macros::invocation::capture_macro;
+use crate::manifest::budget::ManifestBudget;
+use crate::manifest::jinja_macros::invocation::initialize_macro_within_budget;
 
 /// Expression recorded in place of a declared `caller` parameter.
 ///
@@ -64,33 +65,44 @@ pub(crate) struct MacroSite<'a> {
     pub(crate) macro_name: &'a str,
 }
 
-/// Capture the macro `site` names.
+impl MacroSite<'_> {
+    /// Describe why the macro at this site cannot be captured.
+    fn capture_error(self, detail: String) -> MacroDoubleError {
+        MacroDoubleError::Capture {
+            template: self.template.to_owned(),
+            name: self.macro_name.to_owned(),
+            detail,
+        }
+    }
+}
+
+/// Charge `budget` to initialize the macro `site` names and return its value.
 ///
 /// # Errors
 ///
-/// Returns [`MacroDoubleError::Capture`] when the template or macro cannot be
-/// loaded, or when its attributes cannot be read.
-pub(crate) fn capture_target(
-    env: &Environment<'_>,
+/// Returns [`MacroDoubleError::Capture`] when the budget is exhausted or the
+/// template or macro cannot be loaded.
+pub(crate) fn initialize_target(
+    env: &mut Environment<'_>,
     site: MacroSite<'_>,
+    budget: &ManifestBudget,
+) -> Result<Value, MacroDoubleError> {
+    initialize_macro_within_budget(env, site.template, site.macro_name, budget)
+        .map_err(|error| site.capture_error(error.to_string()))
+}
+
+/// Read how to delegate to an initialized macro, without evaluating anything.
+///
+/// # Errors
+///
+/// Returns [`MacroDoubleError::Capture`] when the macro's attributes cannot be
+/// read.
+pub(crate) fn capture_target(
+    site: MacroSite<'_>,
+    value: &Value,
 ) -> Result<CapturedMacro, MacroDoubleError> {
-    let (_state, value) = capture_macro(env, site.template, site.macro_name).map_err(|error| {
-        MacroDoubleError::Capture {
-            template: site.template.to_owned(),
-            name: site.macro_name.to_owned(),
-            detail: error.to_string(),
-        }
-    })?;
-    let arguments = macro_arguments(&value).map_err(|detail| MacroDoubleError::Capture {
-        template: site.template.to_owned(),
-        name: site.macro_name.to_owned(),
-        detail,
-    })?;
-    let caller = caller_style(&value, &arguments).map_err(|detail| MacroDoubleError::Capture {
-        template: site.template.to_owned(),
-        name: site.macro_name.to_owned(),
-        detail,
-    })?;
+    let arguments = macro_arguments(value).map_err(|detail| site.capture_error(detail))?;
+    let caller = caller_style(value, &arguments).map_err(|detail| site.capture_error(detail))?;
     Ok(CapturedMacro {
         template: site.template.to_owned(),
         macro_name: site.macro_name.to_owned(),

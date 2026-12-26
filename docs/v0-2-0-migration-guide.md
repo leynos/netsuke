@@ -3,13 +3,15 @@
 ## Who should read this
 
 Read this guide when upgrading from v0.1.x to v0.2.0. For command-line users
-one change is observable: `netsuke check` becomes standard. A manifest that
-works under v0.1.0 needs no edit to build. A very large one can be
+two changes are observable: `netsuke check` becomes standard, and macro fields
+must stay inside their declaration. A manifest that works under v0.1.0 needs no
+edit to build unless a macro's `signature` or `body` closes that declaration. A
+very large one can be
 [refused by `netsuke check`](#2-handle-the-netsuke-check-collection-limit).
 Rust callers should also read
-[Handle the HTML renderer's size limits](#3-handle-the-html-renderers-size-limits)
+[Handle the HTML renderer's size limits](#4-handle-the-html-renderers-size-limits)
 if they render graphs directly, and
-[Handle typed manifest failures](#4-handle-typed-manifest-failures) if they
+[Handle typed manifest failures](#5-handle-typed-manifest-failures) if they
 inspect manifest load errors.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
@@ -19,15 +21,16 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 
 ## Impact at a glance
 
-| Priority | Area                              | What to do                                                 |
-| -------- | --------------------------------- | ---------------------------------------------------------- |
-| Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
-| Required | Oversized `netsuke check` runs    | Reduce raw findings below the collection limits.           |
-| Required | Rust code inspecting load errors  | Downcast to `ManifestConversionError`, not Serde's error.  |
-| Optional | Rust callers of `HtmlRenderer`    | Handle a refusal of a very large `GraphView`.              |
-| Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
-| Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.      |
-| Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.       |
+| Priority | Area                                | What to do                                                  |
+| -------- | ----------------------------------- | ----------------------------------------------------------- |
+| Optional | `netsuke check`                     | Start using the linter now that every build includes it.    |
+| Required | Oversized `netsuke check` runs      | Reduce raw findings below the collection limits.            |
+| Required | Macro `body` and `signature` fields | Give each macro its own entry instead of closing one early. |
+| Required | Rust code inspecting load errors    | Downcast to `ManifestConversionError`, not Serde's error.   |
+| Optional | Rust callers of `HtmlRenderer`      | Handle a refusal of a very large `GraphView`.               |
+| Required | Pre-v0.1.0 POSIX and Bash recipes   | Rewrite a marker that directly follows a single backslash.  |
+| Required | Pre-v0.1.0 Rust matches             | Bind `reason` instead of the removed `snippet` field.       |
+| Optional | Pre-v0.1.0 scripts parsing stderr   | Tolerate the additional cause lines in human output.        |
 
 _Table 1: Obligations when moving to v0.2.0. Rows marked "Pre-v0.1.0" apply
 only when upgrading from a v0.1.0 beta._
@@ -69,7 +72,27 @@ the ellipsis added when a name is shortened. The source location still
 identifies the original match. See
 [Lint a manifest](users-guide.md#lint-a-manifest-with-netsuke-check).
 
-## 3. Handle the HTML renderer's size limits
+## 3. Keep macro fields inside their declaration
+
+v0.1.x joins each macro's `signature` and `body` into one template, so a field
+could close the declaration with `{% endmacro %}`, add top-level statements,
+and open a second macro to absorb the closing tag. Version 0.2.0 requires each
+`body` to be a complete template and each `signature` to be one complete call
+expression.
+
+- **Symptom:** a manifest whose `body` or `signature` closes its own macro, to
+  add top-level statements or to declare a second macro, no longer loads.
+  Loading fails with a template syntax error.
+- **Remedy:** give each macro its own entry under `macros`, and move any other
+  statement into the macro or manifest field that uses its result. Delimiters
+  inside a string, comment, or `{% raw %}` section need no change.
+
+Version 0.2.0 also charges macro registration to the manifest fuel budget,
+including for macros that are never called. The rules are in
+[Keep each field inside its declaration](users-guide.md#keep-each-field-inside-its-declaration)
+and [Resource budgets](users-guide.md#resource-budgets).
+
+## 4. Handle the HTML renderer's size limits
 
 This section concerns Rust code only. The `graph` command already refuses
 graphs above its own limits.
@@ -84,7 +107,7 @@ could overflow the stack.
 Smaller views produce the same page as before. Split a larger graph, or render
 it with `DotRenderer`, which has no such limit.
 
-## 4. Handle typed manifest failures
+## 5. Handle typed manifest failures
 
 This applies only to Rust code that calls `netsuke::manifest` and searches a
 load error's cause chain for `serde_json::Error`. When an expanded field has
@@ -103,7 +126,7 @@ also find that a custom YAML tag on `name`, `command`, `script`, `rule`,
 `command_isolation: !isolated`, which direct parsing used to read as
 `isolated`; write `command_isolation: isolated`.
 
-## 5. Note changes carried over from v0.1.0
+## 6. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -181,11 +204,15 @@ retained for Rust callers and is not rendered.
 
 ## What does not need to change
 
-- A manifest that generates under v0.1.0 generates unchanged under v0.2.0.
+- A manifest that generates under v0.1.0 generates unchanged under v0.2.0,
+  unless a macro field closes its declaration or the added registration fuel
+  exceeds a configured budget.
 - Builds do not run the linter; `netsuke check` runs only when invoked.
 
 ## Migration checklist
 
+- [ ] Give every macro that a `body` or `signature` declares early its own
+      entry under `macros`.
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
 - [ ] If it stops with `netsuke::lint::collection_limit`, reduce the raw
       findings.

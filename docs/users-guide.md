@@ -1399,6 +1399,20 @@ help there: avoid a call block in a macro reached that way, whichever order the
 definitions use. A call block a macro makes to itself stays inside one fallback
 state and still renders.
 
+#### Keep each field inside its declaration
+
+Each `signature` must be one complete call expression, such as
+`say(name, punctuation='!')`, and each `body` must be a complete template on
+its own. Every block, comment, and raw section opened in a `body` must close in
+the same `body`. Netsuke rejects a field that closes the macro declaration
+early, for example with a stray `{% endmacro %}`, with a template syntax error
+before anything runs. Delimiters inside a string, comment, or `{% raw %}`
+section are ordinary text and remain valid.
+
+Manifests that relied on a `body` closing its own macro to add top-level
+statements, or to declare a second macro, no longer load. Give each macro its
+own entry under `macros`.
+
 ### Select optional tools
 
 `which(name, **kwargs)` returns an executable path and fails when the command
@@ -2385,8 +2399,10 @@ evaluation, 100,000,000 per manifest, 1 MiB per rendered value, 16 MiB
 aggregate rendered output, 4 MiB template source, 10,000 values per `foreach`,
 50,000 expanded entries, and 256 MiB of modelled expansion bytes. Each
 evaluation reserves at most the per-evaluation fuel limit. Successful
-expressions, macro calls, and renders refund unused fuel to the aggregate
-manifest allowance; exhausted evaluations do not.
+expressions, macro registrations, macro calls, and renders refund unused fuel
+to the aggregate manifest allowance. Registration initializes each macro
+template even when the manifest never calls it. Exhausted evaluations receive
+no refund.
 
 The source allowance also pays for the YAML document before parsing. Builds and
 target discovery share a YAML depth limit of 64, a ceiling of 250,000 nodes and

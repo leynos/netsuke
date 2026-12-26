@@ -32,7 +32,9 @@ pub(crate) use signature::parameter_names;
 pub(crate) use controls::{install_bare_stand_in, install_globals_only, install_self_calling_loop};
 pub(crate) use install::install_macro_doubles;
 pub(crate) use kernel::{ImportRecord, rebind, rebuild_records, render_prelude};
-pub(crate) use wrapper::{CallerStyle, CapturedMacro, wrapper_source};
+pub(crate) use wrapper::{
+    CallerStyle, CapturedMacro, MacroSite, capture_target, initialize_target, wrapper_source,
+};
 
 use std::fmt;
 use std::sync::Arc;
