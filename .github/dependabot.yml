@@ -67,11 +67,9 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    directories:
-      - "/"
-      - "/build_slice_fixture"
-      - "/public_api_fixture"
-      - "/test_support"
+    # The root fetch includes every workspace member. Listing members again
+    # makes the grouped updater reparse aliases of the same manifest (#1039).
+    directory: "/"
     open-pull-requests-limit: 5
     labels:
       - "dependencies"

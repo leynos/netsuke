@@ -19,6 +19,14 @@ code and workflow execution must not import them. No equivalent collector
 exists in the release-operation observability helper, which instead measures
 its release phases from an injected environment.
 
+The saved-log parser retains one Boolean per open group. Each frame inherits
+its parent's Runner Image scope, so processing a line never searches the stack.
+Opening a 257th group discards the stack and stops image extraction for that
+log. The record then sets `evidence.group_scope_exceeded` to `true`, so a
+missing image value is not mistaken for a log that never stated one. Earlier
+values and unrelated measurements remain available. This limit covers nesting
+only. The collector still reads whole logs.
+
 The `ci_test_evidence_files.py` helper is the collector's only owner of
 optional per-job log and inventory reads. It omits only `FileNotFoundError` and
 lets other filesystem errors reach the CLI caller. Keep this boundary private
@@ -1044,6 +1052,45 @@ renderer stays callable in-process. `human_diagnostics::render_failure` returns
 the text without writing it, which is what the unit tests in
 `src/human_diagnostics/tests/mod.rs` assert on.
 
+### Typed manifest conversion diagnostics
+
+`src/manifest/diagnostics/typed.rs` owns the failure path of one boundary: the
+conversion of the expanded `serde_json::Value` into `NetsukeManifest`. It is
+the only caller of `serde_path_to_error`. YAML parsing already reports source
+locations, and MiniJinja traversal keeps its own `canonical_value::PathRef`, so
+neither needs the adapter. The
+[parsing design](netsuke-design.md#31-crate-selection-serde_saphyr) records why.
+
+The original Serde error stays off the `source()` chain. Both renderers print
+every link of that chain, and Serde's message can quote an unbounded manifest
+key. The chain carries `ManifestConversionError`, which displays a safe reason
+and exposes the original through `original()`. Do not add `#[source]` to that
+field, and do not show its message to a user.
+
+Keep Serde's buffering out of the typed AST. `#[serde(flatten)]` and
+`#[serde(untagged)]` deserialize from a private buffer that the path tracker
+cannot follow, so a failure inside them loses its field or element. Three
+pieces in `src/ast/` avoid it, and are for the AST's own use:
+
+- `raw_entry.rs` implements `Deserialize` for `Rule` and `Target` through
+  structs that name the recipe fields. It accepts mappings only, because a
+  derived struct would also accept a positional sequence. Recipe selection
+  stays in one place, `RawRecipe::select`.
+- `string_or_list.rs` implements `Deserialize` with a visitor driven by
+  `deserialize_any`.
+- `uncoerced.rs` reads string and isolation leaves with `deserialize_any`,
+  because a typed string read makes `serde_saphyr` accept `42` or `true`.
+
+`tests/ast_tests/equivalence.rs` compares these readers with the former derives
+through both `serde_json` and `serde_saphyr`. The one intended difference, that
+custom YAML tags (including a valueless `!isolated`) are now ignored, is pinned
+in `tests/ast_tests/custom_tags.rs`.
+
+`registration::localize_recipe_error` returns `Option<String>`: the localized
+message for a recipe schema error, or `None` otherwise, in which case the
+adapter previews Serde's own message. The ceilings are listed under
+[Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
+
 ### Adding or changing messages
 
 Every user-facing string is a Fluent message keyed from
@@ -1541,7 +1588,16 @@ unchanged.
 The quoted-name ceiling is a per-value contract with its own unit; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 
-Failure attribution is private to Ninja process execution:
+Failure attribution is private to Ninja process execution. The process module
+shares `newline::segments` between status parsing and failure attribution. It
+searches only new bytes with `memchr` and yields borrowed spans including their
+delimiters. Status parsing discards an oversized line through its delimiter.
+Attribution keeps its bounded prefix. Neither consumer changes forwarded bytes.
+The file line counter needs only the count, so it uses `memchr_iter` directly
+after validating each chunk. Test builds tally the bytes each
+`newline::segments` search examines on the calling thread, so a consumer that
+searches its retained prefix again fails the linear-work test.
+
 `FailureAttributionWriter` parses only Ninja's stderr. Because Ninja relays a
 failed subcommand's stderr on its own stdout, build runs retain only a fixed
 512-byte stdout tail and use its parsed marker only after a non-zero exit.
@@ -1779,12 +1835,15 @@ controls remain visible escaped text. The helper must not read command text or
 target/action discovery descriptions.
 
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
-bounding. Its allowed callers are help output, inline Ninja progress labels and
-the manifest workspace adapter's tracing events; other callers need an explicit
-ownership decision. Callers sanitize before localization, apply the progress
-bound where required, and let the output backend perform format-specific
-escaping afterwards. The scalar bound is a per-value contract with a different
-unit from the emitted-byte previews; see
+bounding. Its allowed callers are help output, runner failure diagnostics,
+command debug logs, inline Ninja progress labels, typed manifest errors, the
+manifest workspace adapter's tracing events, `task_progress_update` and the
+human configuration error renderer in `src/load_error_text/`; other callers
+need an explicit ownership decision. The status adapter sanitizes the child
+description before Fluent adds its own directional isolates. Callers sanitize
+before localization, apply the progress bound where required, and let the
+output backend perform format-specific escaping afterwards. The scalar bound is
+a per-value contract with a different unit from the emitted-byte previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
@@ -12025,9 +12084,13 @@ link: it is the caller's chosen capability root, not generated state.
 
 `src/runner/process/dyndep/retention/lease.rs` defines
 `DyndepPublicationLease`, the advisory publication lease, and
-`src/runner/process/dyndep/retention/mod.rs` owns retention cleanup. The
-command-boundary module invokes them after materialization or successful clean
-while retaining the lease through bundle consumption.
+`src/runner/process/dyndep/retention/mod.rs` owns retention cleanup. It escapes
+the display path with `terminal_safe` before localization while keeping the
+original name for metadata checks and removal. The command-boundary module
+invokes them after materialization or successful clean while retaining the
+lease through bundle consumption. The filesystem-failure and command-line
+regression tests for this escaping are Unix-only, so they do not verify Windows
+filesystem behaviour.
 
 `DyndepPublicationLease` also coordinates retention. Sidecar-capable `build`,
 `generate`, and `clean` commands hold the capability-scoped exclusive
@@ -15764,9 +15827,21 @@ through the crate-private `charge_bytes` helper before it appends that chunk to
 the body or writes it to the cache sink, so the refused chunk itself is never
 appended or written. Earlier chunks may already be in the body buffer and in
 the cache file; a refusal returns an error instead of the partial body, and the
-caller discards the partial cache entry. That cleanup is best-effort: a removal
-failure other than `NotFound` is logged and does not replace the limit error.
-The cache path itself lives in
+fetch adapter attempts to discard the partial cache entry. The private
+`cache_response` operation in
+[`src/stdlib/network/commit.rs`](../src/stdlib/network/commit.rs) owns a
+`scopeguard` from opening the writer until transfer and synchronization both
+succeed. The guard closes the handle before attempting capability-relative
+removal on error or panic unwinding. A removal failure other than `NotFound` is
+logged and preserves the primary error. Process abort does not run destructors.
+This guard provides no concurrent-reader isolation.
+
+`CacheCommit` pairs the entry with the write, synchronization and removal
+effects. It is private to `stdlib::network` and serves only this commit
+boundary: `fetch` builds it with `CacheCommit::new`, and tests replace single
+effects to inject faults a loopback server cannot produce, then run them through
+`fetch_remote_with_cache`. Do not reuse it as a general filesystem
+abstraction. The cache path itself lives in
 [`src/stdlib/network/cache.rs`](../src/stdlib/network/cache.rs):
 `inspect_cached_metadata` checks the size of the opened entry, and
 `read_bounded_contents` reads it through a `take(limit)` cap.
@@ -15958,11 +16033,12 @@ or a line that embeds several previews.
 The following table records the per-value ceiling and accounting for each
 consumer.
 
-| Consumer                                               | Ceiling | Unit and accounting                                                                         |
-| ------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------- |
-| Configured-shell value, field name, and declaring path | 64      | Emitted UTF-8 bytes after `char::escape_debug`, including framing quotes and the `…` marker |
-| Inline recipe progress name                            | 80      | Emitted Unicode scalar values after `terminal_safe`, including the `…` marker               |
-| Command-list target name                               | 64      | Emitted UTF-8 bytes after string-debug escaping, including quotes and the `…` marker        |
+| Consumer                                                   | Ceiling | Unit and accounting                                                                         |
+| ---------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------- |
+| Configured-shell value, field name, and declaring path     | 64      | Emitted UTF-8 bytes after `char::escape_debug`, including framing quotes and the `…` marker |
+| Expanded manifest field path, and unlocalized Serde reason | 128     | Unicode scalar values after `terminal_safe`, including the `…` marker, applied to each      |
+| Inline recipe progress name                                | 80      | Emitted Unicode scalar values after `terminal_safe`, including the `…` marker               |
+| Command-list target name                                   | 64      | Emitted UTF-8 bytes after string-debug escaping, including quotes and the `…` marker        |
 
 The configured-shell escaper in `src/cli/config/shells/preview.rs` walks one
 scalar at a time and measures the complete `escape_debug` spelling before it
@@ -16006,6 +16082,29 @@ value or per operation rather than a ceiling on the message:
   once when it fits (bytes).
 - The cycle missing-dependency log retains at most twice the examined path
   bytes plus 1 KiB of headroom, dropping later records (bytes).
+
+`src/load_error_text/` renders configuration-load errors for people. Its one
+export, `render_config_error`, is documentation-hidden and exists for the
+binary's human-mode error sink; `terminal_safe` itself stays private to the
+library. Trust is decided from the typed `OrthoError`, never from the rendered
+wording:
+
+- The renderer writes the framing of `Aggregate`, `File`, `Gathering` and
+  `Merge`, together with the line breaks between aggregate members and between
+  the errors of a `figment` chain.
+- A `toml` parse error keeps its excerpt lines. The library does not expose the
+  source document, so the excerpt is split by position after removing the typed
+  message from the end of the `Display` form. The parser gives the caret's
+  column in characters but its length in bytes, so the renderer redraws the
+  carets to cover the marked characters as escaped.
+- Every other variant, cause and value is escaped whole. A new multi-line
+  report therefore appears on one line until the renderer takes its type apart.
+
+ASCII text without controls must render exactly as `Display` does; the unit
+tests hold that equality, so a change of framing in the dependency is noticed.
+Marked non-ASCII text differs only in its carets, one for each character. Keep
+structured logging fields bounded and let the JSON serializer handle the
+original error separately.
 
 Escaping and truncation neutralize terminal controls; they are not secret
 redaction. The configured-shell previews extend the terminal-safety work in
@@ -16501,6 +16600,36 @@ The recorder keeps exact label-shape matching in
 metric-specific admission rules supply the reviewed names and value sets, so
 composing label shapes never widens the accepted vocabulary.
 
+### Manifest YAML parser policy
+
+`src/manifest/yaml_policy.rs` owns every parser limit for manifest admission.
+The manifest loader builds the options there and hands them to
+`parse_admitted_document`, so a test can show that the supplied policy governs
+the parse. Name a limit there rather than inheriting a `serde-saphyr` default
+that the policy depends upon. The boundary fixtures in
+`src/manifest/tests/budget/yaml.rs` load each case through both the build and
+discovery loaders. A limit without a boundary fixture is pinned by a test in
+the policy module instead, with the reason beside `parser_options`.
+
+The parser recurses once or more for each nesting level, so the depth limit
+only works while the main thread has enough stack to reach it. An unoptimized
+build needs more than the 1 MiB that Windows reserves by default. `build.rs`
+therefore links the MSVC binaries with an 8 MiB main-thread stack, as Linux
+provides. Raising the depth limit means checking this again:
+`tests/manifest_yaml_limit_cli_tests.rs` runs the program at the limit and one
+level past it.
+
+`src/manifest/diagnostics/excerpt/mod.rs` owns the source handed to a YAML
+diagnostic. `YamlSource` is private to the diagnostics module. It shows a short
+window of the failing line for parser-limit errors, and for syntax errors on a
+line longer than `SIMPLE_KEY_LOOKAHEAD` (1,024 characters). The parser reports
+an overlong key as an ordinary syntax error, so the length of the line is the
+only sign of one. Every other parse error shows the whole source. A new parser
+limit must be added to `is_parser_limit`, or its diagnostic prints whole lines.
+General snippet bounding and span conversion do not belong in this module; they
+are tracked in [#1020](https://github.com/leynos/netsuke/issues/1020) and
+[#1032](https://github.com/leynos/netsuke/issues/1032).
+
 ### Manifest schema-admission telemetry
 
 `src/manifest/schema_version/telemetry.rs` owns telemetry for the
@@ -16742,9 +16871,11 @@ the one reported, depending on which member the host yields first. Successful
 mappings are unaffected: sorted name order still decides the canonical bytes.
 
 Location bookkeeping is borrowed rather than owned: traversal extends a
-borrowed chain of edges and materializes the owned path only when it renders a
-refusal, so a child's path costs the same whether its ancestors' names are one
-byte or a megabyte. An owned path extended once per child would copy every
+borrowed chain of edges, and only a refusal collects that chain into a
+temporary path, which still borrows every member name. Display then formats the
+edges it retains into the refusal's owned diagnostic text, so an elided name is
+never copied and a child's path costs the same whether its ancestors' names are
+one byte or a megabyte. An owned path extended once per child would copy every
 ancestor name once per descendant, making that bookkeeping scale with the
 product of the node and byte ceilings instead of with the work each ceiling
 bounds. A rendered refusal retains only the names admission already charged
@@ -16767,6 +16898,21 @@ must not be treated as defects: numbers are rendered as IEEE-754 binary64, so
 property names are ordered by raw UTF-16 code unit with no normalization, so
 canonical-equivalent spellings stay distinct. Map key order is normalized by
 canonicalization, while sequence order is significant.
+
+### Cargo workspace updates
+
+Dependabot updates Cargo from the root manifest. Its workspace members include
+both compile fixtures and `test_support`. Listing a member again in the same
+update group can give one file two names. In particular, the public API fixture
+depends on its parent by path, and the parent includes that fixture as a
+member. The grouped updater keys files by normalized path before looking for a
+file named exactly `Cargo.toml` in each directory.
+
+The Dependabot contract compares the root and explicit members against all
+tracked Cargo manifests. When adding an independent project or a workspace
+exclusion, review its update coverage separately. Reconsider the single-root
+workaround if upstream can reparse all member aliases in the same group. Keep
+the RustCrypto, rstest-bdd and OrthoConfig/Fluent groups together.
 
 ### RustCrypto 0.11 constraint
 
@@ -17818,11 +17964,19 @@ payload builder for a prepared `Command`; it records `program_display` for the
 `ninja_program` field and `arg_count` for stable argument cardinality.
 `from_command` normalizes non-UTF-8 program paths through lossy UTF-8
 conversion, replacing invalid byte sequences with Unicode replacement
-characters in `program_display`. It redacts sensitive arguments and stores the
-redacted command string for a debug companion event. The informational
-execution event uses the static `"Executing Ninja subprocess"` message and only
-stable low-cardinality fields; the debug event retains the human-readable
-`"Executing command: {}"` message for verbose diagnostics.
+characters in `program_display`. It redacts sensitive arguments, then escapes
+terminal controls with `terminal_safe` for the debug companion event. The child
+receives the original arguments. The informational execution event uses the
+static `"Executing Ninja subprocess"` message and only stable low-cardinality
+fields; the debug event retains the human-readable `"Executing command: {}"`
+message for verbose diagnostics. Only that message is escaped. `operation` is
+the fixed label `"build"` for a build. For a Ninja tool it is the value of
+`NinjaToolRequest::tool`: the command line always passes the fixed name of its
+own tool, while a library caller of `run_ninja_tool_with` chooses the value and
+must not take it from untrusted input. `ninja_program` is recorded as given,
+because the operator selects it through the environment and a project cannot
+set it. The test that follows a discovered project configuration through to the
+child is Unix-only, because it runs a shell-script fake Ninja.
 
 All command events share these structured fields:
 

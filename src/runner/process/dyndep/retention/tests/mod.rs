@@ -127,3 +127,85 @@ mod lease_tests;
 mod retention_proptests;
 
 mod telemetry_tests;
+
+#[rstest]
+#[case("line\nbreak.tmp", r"line\nbreak.tmp")]
+#[case("danger\u{1b}.dd", r"danger\u{1b}.dd")]
+#[case("café.dd", "café.dd")]
+fn retention_paths_are_escaped_before_interpolation(#[case] name: &str, #[case] expected: &str) {
+    let message = retention_error(Utf8Path::new(name)).to_string();
+    assert!(
+        message.contains(expected),
+        "missing {expected:?} in {message:?}"
+    );
+}
+
+#[cfg(unix)]
+#[rstest]
+#[case(true)]
+#[case(false)]
+fn retention_failures_report_the_escaped_entry(
+    dyndep_workspace: Result<(tempfile::TempDir, Dir)>,
+    #[case] removal: bool,
+) -> Result<()> {
+    let (_workspace, dir) = dyndep_workspace?;
+    let name = "line\nname.tmp";
+    if removal {
+        dir.create_dir(name)?;
+    }
+    let mut summary = RetentionSummary::default();
+    let mut pass = RetentionPass {
+        current_names: &HashSet::new(),
+        retained: RetentionSelection::new(RetentionPolicy::standard()),
+        summary: &mut summary,
+    };
+    let error = retain_entry(&dir, name, &mut pass)
+        .expect_err("missing metadata or directory removal must fail");
+    ensure!(
+        error.to_string().contains(r"line\nname.tmp"),
+        "unexpected retention failure {error:?}"
+    );
+    ensure!(
+        summary.reclaimed_files == 0 && summary.reclaimed_bytes == 0,
+        "failed removal must reclaim nothing"
+    );
+    Ok(())
+}
+
+/// Escaping is for display only: a successful pass must select and remove
+/// entries by the names the filesystem gave them.
+#[cfg(unix)]
+#[rstest]
+fn successful_retention_uses_the_literal_names(
+    published_current_sidecar: Result<PublishedCurrentSidecar>,
+) -> Result<()> {
+    let published = published_current_sidecar?;
+    let [stale, kept, reclaimed] =
+        ["line\nname.tmp", "a\u{1b}kept.dd", "b\treclaimed.dd"].map(entry_display_path);
+    for path in [&stale, &kept, &reclaimed] {
+        published.dir.write(path, "old")?;
+    }
+    // One obsolete sidecar fits, so path order keeps the first and drops the next.
+    let summary = prune_dyndep_sidecars(
+        &published.dir,
+        &published.lease,
+        std::slice::from_ref(&published.current),
+        RetentionPolicy::new(1, 1024),
+    )?;
+    let remaining = sidecar_names(&published.dir)?;
+    ensure!(
+        remaining.contains(&kept),
+        "the retained sidecar must keep its literal name, found {remaining:?}"
+    );
+    ensure!(
+        !remaining.contains(&stale) && !remaining.contains(&reclaimed),
+        "the temporary file and surplus sidecar must be gone, found {remaining:?}"
+    );
+    ensure!(
+        summary.reclaimed_files == 2 && summary.reclaimed_bytes == 6,
+        "expected two three-byte files, found {} files and {} bytes",
+        summary.reclaimed_files,
+        summary.reclaimed_bytes
+    );
+    Ok(())
+}

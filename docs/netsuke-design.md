@@ -1126,8 +1126,58 @@ Because `serde_saphyr` intentionally omits a bespoke `Value` tree, Netsuke
 deserializes manifests into `serde_json::Value` for its intermediate
 transformations. The JSON value retains YAML anchors, scalars, and sequences in
 data structures that are easy to traverse and mutate. Once templating and
-`foreach` expansion complete, `serde_json::from_value` hydrates the strongly
-typed manifest AST exactly as before.
+`foreach` expansion complete, `serde_path_to_error` tracks the field path while
+Serde converts the expanded JSON value into the typed manifest AST. Only this
+conversion uses the path adapter. YAML parsing retains its original source
+locations, and MiniJinja traversal still uses `canonical_value::PathRef`.
+
+The path tracker can only follow Serde while Serde reads from the tracked
+deserializer. A flattened field or an untagged enum makes Serde buffer the
+value and read it elsewhere, which would cut the path short. `Rule`, `Target`
+and `StringOrList` therefore implement `Deserialize` by hand, while their
+`Serialize` output is unchanged. One consequence is visible to Rust code that
+parses the AST types directly with `serde_saphyr`: a custom YAML tag on `name`,
+`command`, `script`, `rule`, `sources`, `deps` or `order_only_deps` was
+rejected, and is now ignored, as the manifest loader and therefore the CLI have
+always done. Likewise `command_isolation: !isolated`, a tag with no value, was
+read as `isolated` and is now read as unset, which means `shared`; write
+`command_isolation: isolated` instead.
+
+The manifest diagnostic adapter bounds and escapes the path and the Serde
+reason, and localizes the recipe reasons. The visible cause is a
+`ManifestConversionError`, whose `original()` method returns the untouched JSON
+error. That error is kept off the `source()` chain, because renderers print
+every link and Serde's message can quote an unbounded manifest key.
+
+`serde_saphyr::from_str::<T>` returns a value without exposing its
+deserializer, so an adapter such as `serde_path_to_error` cannot wrap that
+entry point directly. `serde-saphyr` 1.2.0 does support wrappers through
+`with_deserializer_from_str`, which passes the deserializer to a closure.
+Netsuke does not use it for path tracking: the YAML stage targets
+`serde_json::Value`, and the typed conversion happens after expansion.
+
+The shared admission function `parse_admitted_document` supplies an explicit
+`serde_saphyr` policy, defined in `src/manifest/yaml_policy.rs`, for both
+command loading and discovery. It pins the 1.2.0 parser defaults for depth,
+nodes, events, anchors, aliases, alias replay, merge keys, key length, flow
+nesting and buffered comments documented in the users' guide, so a dependency
+upgrade cannot change them silently. Retained anchors have two separate
+counters: 1,000,000 event copies, and 64 MiB of owned string payload copies.
+Borrowed input text is excluded from the second. The event and node budgets are
+reached before the alias-replay total, and recorded anchor buffers hold
+expanded events, so replay does not nest.
+
+The reader byte cap follows the configured source allowance. For string input
+the manifest budget charges the actual UTF-8 length before parsing. Neither
+check bounds an earlier filesystem read.
+
+The YAML diagnostic adapter suppresses the parser's own source snippet. A
+renderer can still request the lines around a span, and lines have no length
+limit, so for a parser-limit failure the adapter answers with a short window of
+the failing line alone. The line, column and byte offset are unchanged. An
+over-long key has no error of its own: its position decides which syntax error
+the parser reports. A syntax error on a line longer than the key limit is
+therefore excerpted too. Other YAML diagnostics are not bounded by this rule.
 
 Adopting `serde_saphyr` delivers the features Netsuke depends on:
 
@@ -1306,11 +1356,11 @@ pub enum StringOrList {
 }
 ```
 
-*Note: The* `StringOrList` *enum with* `#[serde(untagged)]` *preserves whether
-the manifest supplied one string or an ordered list. The same type represents
-command recipes, sources, dependencies, order-only dependencies, and rule
-selectors; command lists are executed in order, while path-like fields are
-interpreted only at the manifest-to-IR boundary.*
+*Note: The* `StringOrList` *enum preserves whether the manifest supplied one
+string or an ordered list. The same type represents command recipes, sources,
+dependencies, order-only dependencies, and rule selectors; command lists are
+executed in order, while path-like fields are interpreted only at the
+manifest-to-IR boundary.*
 
 `StringOrList` owns the conversions that only need to know its own shape:
 `map_each` applies a function to every contained string, and `to_string_vec` and
@@ -2440,6 +2490,11 @@ Implementation notes for collection filters:
   that owns the traversal. The visit ceiling equals `DEFAULT_EVALUATION_FUEL`,
   so all native filter calls on one environment cannot outvisit the engine's
   default instruction allowance for a whole evaluation.
+- The filter's private `admit_unit` checks one visit or leaf against its
+  inclusive ceiling on each atomic update attempt. Overflow and refusal leave
+  that counter unchanged. A refused leaf still costs the visit already made.
+  The Loom test shares this decision with production and models two contenders
+  for one unit. It does not model traversal or byte accounting.
 - The budget detects a shared or self-nesting graph by counting visits and
   depth rather than by recognizing a cycle. The public MiniJinja API exposes no
   stable identity for a host object, so there is no descendant identity to

@@ -18,6 +18,7 @@ mod exit_status_tests;
 mod failure_attribution;
 mod file_io;
 mod invocation_error;
+mod newline;
 mod ninja;
 mod output_forwarding;
 mod paths;

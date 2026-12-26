@@ -391,6 +391,14 @@ lookup modules retain their existing access through `which::env`'s narrow
 `pub(super)` re-exports. The split is purely to keep the environment snapshot
 adapter below the 400-line cap, not a new resolution boundary.
 
+### `src/stdlib/network/commit.rs`
+
+The commit boundary for a streamed fetch-cache entry, owned by
+`src/stdlib/network/mod.rs` through its private `mod commit;` declaration. It
+holds `CacheCommit`, the entry with its write, synchronization and removal
+effects, and `cache_response`, which guards the entry until it commits. Only
+the network module and its tests may use it.
+
 ### `src/stdlib/network/redirect/support.rs`
 
 Localized diagnostics for failed and refused fetch hops, owned by

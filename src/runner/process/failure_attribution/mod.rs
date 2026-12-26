@@ -166,12 +166,15 @@ impl<W> FailureAttributionWriter<W> {
 
     /// Split `bytes` into lines, recording each completed line.
     fn observe(&mut self, bytes: &[u8]) {
-        for byte in bytes {
-            if *byte == b'\n' {
+        for segment in super::newline::segments(bytes) {
+            let complete = segment.strip_suffix(b"\n");
+            let fragment = complete.unwrap_or(segment);
+            let available = Self::MAX_LINE_BYTES - self.pending.len();
+            self.pending
+                .extend_from_slice(fragment.split_at(available.min(fragment.len())).0);
+            if complete.is_some() {
                 self.record_line();
                 self.pending.clear();
-            } else if self.pending.len() < Self::MAX_LINE_BYTES {
-                self.pending.push(*byte);
             }
         }
     }

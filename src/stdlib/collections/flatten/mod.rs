@@ -92,6 +92,14 @@ enum Charge {
     Leaf,
 }
 
+/// Admit one visit or leaf only when the next count fits its ceiling.
+///
+/// For example, `admit_unit(1)(0)` yields `Some(1)` and `admit_unit(1)(1)`
+/// yields `None`, leaving the atomic counter unchanged.
+fn admit_unit(ceiling: usize) -> impl Fn(usize) -> Option<usize> {
+    move |current| current.checked_add(1).filter(|next| *next <= ceiling)
+}
+
 /// Counters shared by every `flatten` call on one registered environment.
 #[derive(Debug, Default)]
 struct FlattenCounters {
@@ -124,10 +132,8 @@ impl FlattenBudget {
 
     /// Charge one visit or retained leaf against its ceiling.
     ///
-    /// The counter is advanced before the comparison so no read-modify-write
-    /// race can admit two charges for the last unit. A rejected charge leaves
-    /// the counter one past its ceiling, which is visible only in accounting;
-    /// the traversal aborts on the first breach.
+    /// Relaxed ordering suffices because admission publishes no other data.
+    /// A competing charge retries against the current count.
     ///
     /// # Errors
     ///
@@ -145,11 +151,15 @@ impl FlattenBudget {
                 keys::STDLIB_COLLECTIONS_FLATTEN_ITEM_LIMIT,
             ),
         };
-        let charged = counter.fetch_add(1, Ordering::Relaxed) + 1;
-        if charged > ceiling {
-            return Err(limit_error(limit_key, ceiling));
-        }
-        Ok(())
+        // Kani 0.67 uses the compiler from before the atomic method rename.
+        let admit = admit_unit(ceiling);
+        #[cfg(kani)]
+        let result = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, admit);
+        #[cfg(not(kani))]
+        let result = counter.try_update(Ordering::Relaxed, Ordering::Relaxed, admit);
+        result
+            .map(|_| ())
+            .map_err(|_| limit_error(limit_key, ceiling))
     }
 
     /// Reject an item that would sit deeper than the nesting ceiling.
@@ -248,3 +258,6 @@ fn limit_error(key: &'static str, limit: usize) -> Error {
 
 #[cfg(test)]
 mod property;
+
+#[cfg(test)]
+mod accounting;

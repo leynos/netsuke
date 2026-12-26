@@ -93,8 +93,9 @@ introduces, and concrete remediation tasks that would harden the helpers.
   - **Remediation:** fetch now enforces a configurable byte budget (default
     8 MiB) and aborts requests once the limit is exceeded, quoting the
     configured threshold in the error. Cached downloads stream directly to disk
-    and partial files are cleaned up when errors occur; cache reads reuse the
-    same guard, so stale oversized entries fail fast.
+    and removal of partial files is attempted when errors occur (best-effort: a
+    removal failure is logged and the original error is returned); cache reads
+    reuse the same size limit, so stale oversized entries fail fast.
 
 ## Command helper findings
 

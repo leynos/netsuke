@@ -20,6 +20,10 @@ pub mod ir;
 mod json_envelope;
 #[cfg(feature = "lint")]
 pub mod lint;
+mod load_error_text;
+// The binary renders its human configuration errors through the library.
+#[doc(hidden)]
+pub use load_error_text::render_config_error;
 mod locale;
 pub use locale::{catalogues as locale_catalogues, resolution as locale_resolution};
 pub mod localization;

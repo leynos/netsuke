@@ -161,6 +161,10 @@ mod localized_rejection_diagnostics;
 #[path = "assert_cmd_tests/human_failure_causes.rs"]
 mod human_failure_causes;
 
+/// Cover bounded and localized typed manifest conversion failures.
+#[path = "assert_cmd_tests/typed_conversion_diagnostics.rs"]
+mod typed_conversion_diagnostics;
+
 /// Cover launch diagnostics for every subcommand and rendering mode.
 #[path = "assert_cmd_tests/launch_diagnostics.rs"]
 mod launch_diagnostics;

@@ -31,6 +31,33 @@ fn extracts_a_valid_marker_split_across_writes() {
     );
 }
 
+/// The longest retained line must survive whole, so a cap that is one byte
+/// short, or that forgets the bytes already pending, loses the last digit.
+#[test]
+fn a_marker_filling_the_line_cap_is_recovered_at_every_split() {
+    let entry = 1_234_567_890_123_456_789;
+    let line = marker(entry);
+    assert_eq!(
+        line.len(),
+        FailureAttributionWriter::<Vec<u8>>::MAX_LINE_BYTES,
+        "the marker must fill the cap exactly"
+    );
+    for split in 0..=line.len() {
+        let (first, second) = line.split_at(split);
+        let mut writer = FailureAttributionWriter::new(Vec::new());
+        for part in [first, second, "\n"] {
+            writer
+                .write_all(part.as_bytes())
+                .expect("each part should write");
+        }
+        assert_eq!(
+            writer.into_failure().map(|failure| failure.entry_index()),
+            Some(entry),
+            "splitting at byte {split} must keep the whole marker"
+        );
+    }
+}
+
 #[test]
 fn retains_a_marker_when_later_output_has_no_marker() {
     let mut writer = FailureAttributionWriter::new(Vec::new());

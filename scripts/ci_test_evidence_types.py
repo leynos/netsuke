@@ -178,7 +178,11 @@ class DoctestEvidence(typ.TypedDict):
 
 
 class LogEvidence(typ.TypedDict):
-    """Hold fixed evidence fields; null denotes unavailable measurements."""
+    """Hold fixed evidence fields; null denotes unavailable measurements.
+
+    ``group_scope_exceeded`` is true when the log nested its groups too deeply
+    to follow, so runner image fields may be missing because parsing stopped.
+    """
 
     versions: dict[str, str | None]
     runner: dict[str, str | int | None]
@@ -197,6 +201,7 @@ class LogEvidence(typ.TypedDict):
     nested_cargo: dict[str, int | float | None]
     profiles: dict[str, int | float | None]
     coverage: dict[str, float | str | None]
+    group_scope_exceeded: bool
 
 
 class AttemptCost(typ.TypedDict, total=False):
@@ -287,6 +292,7 @@ def empty_evidence() -> LogEvidence:
             "total_lines",
             "detailed_report_sha256",
         )),
+        "group_scope_exceeded": False,
     }
 
 

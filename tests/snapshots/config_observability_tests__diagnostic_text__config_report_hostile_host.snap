@@ -1,0 +1,5 @@
+---
+source: tests/config_observability_tests/diagnostic_text.rs
+expression: "report.join(\"\\n\")"
+---
+Validation failed for 'fetch_allow_host': Host pattern '\u{2068}bad\u{1b}host\u{2069}' contains invalid characters.

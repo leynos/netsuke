@@ -1,0 +1,5 @@
+---
+source: tests/config_observability_tests/diagnostic_text.rs
+expression: "report.join(\"\\n\")"
+---
+Failed to merge CLI with configuration: invalid type: string "many", expected usize
