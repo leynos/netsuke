@@ -103,20 +103,25 @@ impl<'a> Section<'a> {
     /// RFC's clause subsections quote Jinja, shell, and diagnostic text, and a
     /// `#` line inside one of those snippets is a comment rather than a heading;
     /// reading it as one would truncate the subsection and drop whatever
-    /// followed. Heading lines are not themselves body, so a `####` inside a
-    /// subsection contributes its prose but not its own line.
+    /// followed. Deeper headings remain in the body with their prose.
     pub(super) fn subsections(&self) -> Vec<Subsection> {
-        let headings = self.headings();
-        let mut found = Vec::new();
-        for (index, (offset, line)) in headings.iter().enumerate() {
-            let end = headings
-                .get(index + 1)
-                .map_or(self.lines.len(), |(next, _)| *next);
-            found.push(Subsection {
-                heading: line.clone(),
-                line: self.first_line + offset,
-                body: self.unfenced_body(offset + 1, end),
-            });
+        let mut found: Vec<Subsection> = Vec::new();
+        let mut fences = Fences::default();
+        for (offset, line) in self.lines.iter().enumerate() {
+            if fences.mark(line) {
+                continue;
+            }
+            if heading_depth(line) == Some(3)
+                && let Some(heading) = table_heading(line)
+            {
+                found.push(Subsection {
+                    heading: heading.to_owned(),
+                    line: self.first_line + offset,
+                    body: Vec::new(),
+                });
+            } else if let Some(current) = found.last_mut() {
+                current.body.push(line.trim_end().to_owned());
+            }
         }
         found
     }
@@ -146,43 +151,6 @@ impl<'a> Section<'a> {
             }
         }
         None
-    }
-
-    /// Every unfenced `###` heading, as (offset, text).
-    fn headings(&self) -> Vec<(usize, String)> {
-        let mut fences = Fences::default();
-        let mut found = Vec::new();
-        for (offset, line) in self.lines.iter().enumerate() {
-            if fences.mark(line) {
-                continue;
-            }
-            if heading_depth(line) == Some(3)
-                && let Some(text) = table_heading(line)
-            {
-                found.push((offset, text.to_owned()));
-            }
-        }
-        found
-    }
-
-    /// The unfenced lines in `start..end`, with trailing whitespace removed.
-    ///
-    /// The fence scan starts at the section's first line rather than at `start`,
-    /// so a body that begins inside a block its own heading opened is read as
-    /// fenced. That cannot happen for a heading the scan reached unfenced, but it
-    /// costs nothing to be right about.
-    fn unfenced_body(&self, start: usize, end: usize) -> Vec<String> {
-        let mut fences = Fences::default();
-        let mut body = Vec::new();
-        for (offset, line) in self.lines.iter().enumerate().take(end) {
-            if fences.mark(line) {
-                continue;
-            }
-            if offset >= start {
-                body.push(line.trim_end().to_owned());
-            }
-        }
-        body
     }
 
     /// Every Markdown table in this section, in document order, paired with the

@@ -11637,6 +11637,11 @@ target-file existence; fragment anchors are not validated. See
 [ADR-0040](adrs/adr-0040-focused-child-rfcs-for-survey-rfcs.md) for the split
 and its coverage contract rationale.
 
+`Section::subsections` collects every `###` subsection in one pass, carrying
+fence state across headings. This bounds the work by the section's length:
+rescanning from the start for each heading would grow with the square of the
+document.
+
 ### Configuration-precedence regression tests
 
 The config-precedence ladder and display-policy domain are covered by several
