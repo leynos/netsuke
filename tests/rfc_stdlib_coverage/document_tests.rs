@@ -1,5 +1,7 @@
 //! Exercise section boundaries and source locations without tracked documents.
 use super::*;
+use proptest::prelude::*;
+use proptest::test_runner::FileFailurePersistence;
 use rstest::rstest;
 
 #[test]
@@ -109,5 +111,55 @@ fn subsection_scan_visits_each_line_once() {
             ["body", "#### Detail", "after"],
             "preserve unfenced body content"
         );
+    }
+}
+
+/// Draw a heading's text, the whitespace around it, and its number of tables.
+fn heading_with_tables() -> impl Strategy<Value = (String, String, String, usize)> {
+    (
+        "[ \t]{0,6}",
+        "[!-~é]([ -~é]{0,80}[!-~é])?",
+        "[ \t]{0,6}",
+        0_usize..=128,
+    )
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        failure_persistence: Some(Box::new(FileFailurePersistence::Direct(
+            "tests/rfc_stdlib_coverage/document_tests.proptest-regressions",
+        ))),
+        ..ProptestConfig::default()
+    })]
+
+    /// Every table borrows the trimmed text of the heading directly above it.
+    #[test]
+    fn tables_borrow_the_trimmed_text_of_their_own_heading(
+        groups in proptest::collection::vec(heading_with_tables(), 1..=3),
+    ) {
+        let mut text = String::new();
+        let mut expected = Vec::new();
+        for (leading, heading, trailing, count) in &groups {
+            text.push_str("### ");
+            text.push_str(leading);
+            let start = text.len();
+            text.push_str(heading);
+            expected.extend(std::iter::repeat_n(start..text.len(), *count));
+            text.push_str(trailing);
+            text.push('\n');
+            text.push_str(&"| header |\n| value |\n\n".repeat(*count));
+        }
+        let section = Section::whole(&text);
+        let tables = section.tables();
+        prop_assert_eq!(tables.len(), expected.len(), "every table should survive");
+        for ((name, _), range) in tables.into_iter().zip(expected) {
+            let source = text.get(range);
+            prop_assert_eq!(Some(name), source, "heading text should be trimmed");
+            prop_assert_eq!(
+                Some(name.as_ptr()),
+                source.map(str::as_ptr),
+                "the table should borrow its own heading"
+            );
+        }
     }
 }
