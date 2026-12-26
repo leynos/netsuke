@@ -17,7 +17,7 @@ use crate::graph_view::budget::{
 use crate::graph_view::{CommandGraphView, GraphView, NodeView};
 use crate::ir::BuildGraph;
 
-use super::support::{EdgeFixture, add_edge, make_action, p};
+use super::support::{EdgeFixture, add_edge, make_action, p, refusal};
 
 /// Build two edges that share one action identifier.
 ///
@@ -118,6 +118,44 @@ fn owned_measurement_is_admitted_inclusively(
         outcome.is_ok() == admitted,
         "a ceiling of {bytes} bytes gave {outcome:?}"
     );
+    Ok(())
+}
+
+/// Limits that admit any graph, for isolating one ceiling at a time.
+const UNLIMITED: ProjectionLimits = ProjectionLimits {
+    edges: usize::MAX,
+    references: usize::MAX,
+    bytes: usize::MAX,
+};
+
+/// The checked constructor enforces each count ceiling by itself, inclusively.
+#[rstest]
+#[case::edges_at_the_ceiling(ProjectionLimits { edges: 6, ..UNLIMITED }, None)]
+#[case::one_edge_too_many(
+    ProjectionLimits { edges: 5, ..UNLIMITED },
+    Some(("edges", 6, 5))
+)]
+#[case::references_at_the_ceiling(ProjectionLimits { references: 8, ..UNLIMITED }, None)]
+#[case::one_reference_too_many(
+    ProjectionLimits { references: 7, ..UNLIMITED },
+    Some(("references", 8, 7))
+)]
+fn checked_constructor_enforces_each_count_ceiling(
+    #[case] limits: ProjectionLimits,
+    #[case] expected: Option<(&str, usize, usize)>,
+) -> Result<()> {
+    let graph = shared_action_graph();
+    let outcome = GraphView::try_from_build_graph_with_limits(&graph, limits);
+    ensure!(
+        outcome.as_ref().err().map(refusal) == expected,
+        "limits {limits:?} should give {expected:?}, not {outcome:?}"
+    );
+    if let Ok(view) = outcome {
+        ensure!(
+            view == GraphView::from_build_graph(&graph),
+            "an admitted graph must project in full: {view:?}"
+        );
+    }
     Ok(())
 }
 

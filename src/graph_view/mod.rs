@@ -121,12 +121,26 @@ impl GraphView {
     ///
     /// ```
     /// use netsuke::{graph_view::GraphView, ir::BuildGraph};
-    /// let view = GraphView::try_from_build_graph(&BuildGraph::default())?;
-    /// assert!(view.nodes.is_empty(), "an empty graph has no nodes");
+    /// let mut graph = BuildGraph::default();
+    /// graph.default_targets.push("app".into());
+    /// let view = GraphView::try_from_build_graph(&graph)?;
+    /// assert_eq!(view.default_targets, ["app"], "a small graph is admitted");
     /// # Ok::<(), netsuke::graph_view::GraphViewError>(())
     /// ```
     pub fn try_from_build_graph(graph: &BuildGraph) -> Result<Self, GraphViewError> {
-        budget::ProjectionSize::measure_owned(graph).check(budget::ProjectionLimits::default())?;
+        Self::try_from_build_graph_with_limits(graph, budget::ProjectionLimits::default())
+    }
+
+    /// Project `graph` under explicit ceilings for boundary tests.
+    ///
+    /// # Errors
+    ///
+    /// Return a [`GraphViewError`] when the owned projection exceeds `limits`.
+    pub(crate) fn try_from_build_graph_with_limits(
+        graph: &BuildGraph,
+        limits: budget::ProjectionLimits,
+    ) -> Result<Self, GraphViewError> {
+        budget::ProjectionSize::measure_owned(graph).check(limits)?;
         Ok(Self::project(graph))
     }
 

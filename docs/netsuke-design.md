@@ -4391,8 +4391,9 @@ the targets listed in the `defaults` section of the manifest are built.
   library callers that render a `GraphView` directly. It counts what the view
   holds, whereas the command counts the projection before duplicates are
   merged, so the command can refuse a graph whose finished view is small enough
-  to render. The text and artefact byte ceilings apply only to the command.
-  Ninja is not invoked.
+  to render. The projection byte ceiling applies to the command and to
+  `GraphView::try_from_build_graph`; the artefact byte ceilings apply only to
+  the command. Ninja is not invoked.
 
 - `netsuke generate`: This command performs the pipeline up to Ninja synthesis
   and writes the resulting Ninja file to stdout without invoking Ninja.
