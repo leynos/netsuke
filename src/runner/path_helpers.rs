@@ -234,6 +234,8 @@ mod tests {
         ensure_escaped(&error)
     }
 
+    /// Check that both missing-name messages escape the path they show.
+    ///
     /// A path ending in `..` has no file name. Resolution rejects it first;
     /// the existence check keeps its own refusal for a directory that is
     /// missing, so both messages need the escaping.
@@ -255,8 +257,10 @@ mod tests {
         ensure_escaped(&error)
     }
 
-    /// The metadata lookup reaches its own missing-name refusal only when the
-    /// parent directory opens, so the directory must exist here.
+    /// Check that the metadata lookup escapes a path without a file name.
+    ///
+    /// The lookup reaches its own missing-name refusal only when the parent
+    /// directory opens, so the directory must exist here.
     #[test]
     fn metadata_without_a_file_name_escapes_the_display_path() -> Result<()> {
         let workspace = tempfile::tempdir()?;
@@ -271,8 +275,10 @@ mod tests {
         ensure_escaped(&error)
     }
 
-    /// The message escapes both values it shows, while the error keeps the
-    /// literal name and path for callers that inspect them.
+    /// Check that a missing manifest's name and directory are shown escaped.
+    ///
+    /// The error itself keeps the literal name and path for callers that
+    /// inspect them.
     #[test]
     fn manifest_not_found_escapes_the_name_and_directory() -> Result<()> {
         let cli = Cli {
