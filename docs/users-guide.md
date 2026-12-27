@@ -1401,7 +1401,7 @@ state and still renders.
 
 #### Keep each field inside its declaration
 
-Each `signature` must be one complete call expression, such as
+Each `signature` must give a macro name and a complete parameter list, such as
 `say(name, punctuation='!')`, and each `body` must be a complete template on
 its own. Every block, comment, and raw section opened in a `body` must close in
 the same `body`. Netsuke rejects a field that closes the macro declaration

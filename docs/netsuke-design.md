@@ -231,10 +231,10 @@ level keys.
 
 - `macros`: An optional list of Jinja macro definitions. Each item provides a
   `signature` string using standard Jinja syntax and a `body` declared with the
-  YAML `|` block style. The `signature` must be one complete call expression
-  and the `body` a complete template, so neither can leave the generated
-  declaration. Netsuke registers these macros in the template environment
-  before rendering other sections.
+  YAML `|` block style. The `signature` must contain a macro name followed by a
+  complete parameter list. The `body` must be a complete template. Neither
+  field can leave the generated declaration. Netsuke registers these macros in
+  the template environment before rendering other sections.
 
 - `rules`: A list of rule definitions. Each rule is a reusable template for a
   command, analogous to a Ninja `rule` block.[^2]
@@ -627,10 +627,10 @@ The cleaner model is:
 
 - `macros`: An optional list of Jinja macro definitions. Each item provides a
   `signature` string using standard Jinja syntax and a `body` declared with the
-  YAML `|` block style. The `signature` must be one complete call expression
-  and the `body` a complete template, so neither can leave the generated
-  declaration. Netsuke registers these macros in the template environment
-  before rendering other sections.
+  YAML `|` block style. The `signature` must contain a macro name followed by a
+  complete parameter list. The `body` must be a complete template. Neither
+  field can leave the generated declaration. Netsuke registers these macros in
+  the template environment before rendering other sections.
 
 - `phony`: When set to `true`, the target names a logical operation rather than
   a file. The default value is `false`. For an executable target, the backend

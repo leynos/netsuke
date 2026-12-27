@@ -77,8 +77,8 @@ identifies the original match. See
 v0.1.x joins each macro's `signature` and `body` into one template, so a field
 could close the declaration with `{% endmacro %}`, add top-level statements,
 and open a second macro to absorb the closing tag. Version 0.2.0 requires each
-`body` to be a complete template and each `signature` to be one complete call
-expression.
+`body` to be a complete template and each `signature` to give a macro name
+followed by a complete parameter list.
 
 - **Symptom:** a manifest whose `body` or `signature` closes its own macro, to
   add top-level statements or to declare a second macro, no longer loads.
