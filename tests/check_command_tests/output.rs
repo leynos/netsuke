@@ -7,7 +7,7 @@ use tempfile::TempDir;
 use test_support::fs as test_fs;
 use test_support::netsuke::run_netsuke_in;
 
-use super::support::{Workspace, clean_workspace, diagnostic, document, warning_workspace};
+use super::support::{WARNS, Workspace, clean_workspace, diagnostic, document, warning_workspace};
 
 /// A finding below the failure threshold is reported without failing the run.
 #[rstest]
@@ -31,6 +31,37 @@ fn a_finding_below_the_threshold_succeeds(warning_workspace: Result<Workspace>) 
     ensure!(
         run.stderr.is_empty() || !run.stderr.contains("diagnostics"),
         "a passing run should write no diagnostic document"
+    );
+    Ok(())
+}
+
+/// Apply file suppression through the check process and count the hidden warning.
+#[test]
+fn file_suppression_reaches_the_check_summary() -> Result<()> {
+    let baseline = Workspace::new(WARNS)?.run(&["--json", "check"])?;
+    ensure!(
+        document(&baseline)?.pointer("/result/summary/warning") == Some(&Value::from(1)),
+        "the unsuppressed fixture should report its warning: {}",
+        baseline.stdout
+    );
+    let manifest = format!("# netsuke-lint-file: allow manual-ninja-escape -- deliberate\n{WARNS}");
+    let run = Workspace::new(&manifest)?.run(&["--json", "check"])?;
+    ensure!(
+        run.success,
+        "the suppressed check should succeed: {}",
+        run.stderr
+    );
+    let report = document(&run)?;
+    ensure!(
+        report.pointer("/result/summary/suppressed") == Some(&Value::from(1)),
+        "the summary should credit the file directive: {report}"
+    );
+    ensure!(
+        report
+            .pointer("/result/findings")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty),
+        "the warning should be absent from output: {report}"
     );
     Ok(())
 }
