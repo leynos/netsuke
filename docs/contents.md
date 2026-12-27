@@ -147,7 +147,10 @@ operator, user, and contributor references are easier to find.
   reproducible planning without ambient environment probes.
 - [RFC 0036: Shell parsing and verified transformations][rfc-0036]: Proposed
   parser qualification, shared validation contracts, Kani checks, Verus proofs,
-  and mandatory harmonization of immediate fixes through a post-merge programme.
+  and mandatory harmonization of immediate fixes through a post-merge
+  programme. The
+  [shell harmonization register](shell-harmonization-register.md) tracks
+  regression cases, production owners and outstanding decisions.
 
 [rfc-0009]: rfcs/rfc-0009-structured-command-working-directories.md
 [rfc-0012]: rfcs/rfc-0012-property-based-testing-of-generated-build-scripts.md
