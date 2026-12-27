@@ -229,3 +229,49 @@ fn a_directive_on_a_block_scalar_header_suppresses_its_body() {
         "the suppressed finding should not be reported"
     );
 }
+
+#[test]
+fn dense_scalar_hashes_leave_only_the_trailing_directive() {
+    use std::fmt::Write as _;
+
+    let mut text = String::new();
+    for index in 0..512 {
+        writeln!(text, "key{index}: value").expect("writing to a String cannot fail");
+    }
+    text.push_str("script: |\n");
+    text.push_str(&"  # netsuke-lint: allow hidden -- scalar content\n".repeat(512));
+    text.push_str("tail: value # netsuke-lint: allow visible -- real comment\n");
+    let found = directives!(&text);
+    assert_eq!(found.len(), 1, "only the real comment should survive");
+    assert_eq!(
+        found.first().map(|directive| directive.rules.as_slice()),
+        Some(["visible".to_owned()].as_slice()),
+        "the real comment must follow the block scalar"
+    );
+}
+
+#[test]
+fn a_forward_scan_retires_expired_spans_across_lines() {
+    use crate::lint::document::Span;
+
+    let spans = [
+        Span::new(0, 3),
+        Span::new(1, 2),
+        Span::new(3, 3),
+        Span::new(5, 9),
+    ];
+    let mut remaining = spans.as_slice();
+    for (start, expected, retained) in [(0, false, 4), (3, true, 1), (5, false, 1), (9, true, 0)] {
+        let comment = super::find_comment("#", start, &mut remaining);
+        assert_eq!(
+            comment.is_some(),
+            expected,
+            "wrong membership at byte {start}"
+        );
+        assert_eq!(
+            remaining.len(),
+            retained,
+            "wrong cursor position at byte {start}"
+        );
+    }
+}

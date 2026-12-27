@@ -73,11 +73,12 @@ impl Directive {
 /// Collect every directive in `doc`, resolved to the node it scopes to.
 #[must_use]
 pub fn collect(doc: &Document) -> Vec<Directive> {
-    let scalars = scalar_spans(doc);
+    let spans = scalar_spans(doc);
+    let mut scalars = spans.as_slice();
     let mut directives: Vec<Directive> = Vec::new();
     for (line, text) in doc.text().lines().enumerate() {
         let line_span = doc.lines().line_span(line.saturating_add(1), doc.text());
-        let Some(found) = find_comment(text, line_span.start, &scalars) else {
+        let Some(found) = find_comment(text, line_span.start, &mut scalars) else {
             continue;
         };
         if let Some(directive) = parse_comment(doc, line.saturating_add(1), &found) {
@@ -100,12 +101,30 @@ struct Comment<'a> {
     has_leading_content: bool,
 }
 
+/// Advance through start-ordered spans for nondecreasing hash offsets.
+///
+/// An expired span can never cover a later hash. Once a live span starts
+/// beyond the hash, all later spans do too, even if their ends are unordered.
+const fn inside_scalar(remaining: &mut &[Span], offset: usize) -> bool {
+    while let Some((span, rest)) = remaining.split_first() {
+        if span.end > offset {
+            return span.contains_offset(offset);
+        }
+        *remaining = rest;
+    }
+    false
+}
+
 /// Locate the first comment on `text` that is not inside a scalar.
-fn find_comment<'a>(text: &'a str, line_start: usize, scalars: &[Span]) -> Option<Comment<'a>> {
+fn find_comment<'a>(
+    text: &'a str,
+    line_start: usize,
+    scalars: &mut &[Span],
+) -> Option<Comment<'a>> {
     text.match_indices('#')
         .find(|(index, _)| {
             let offset = line_start.saturating_add(*index);
-            opens_comment(text, *index) && !scalars.iter().any(|span| span.contains_offset(offset))
+            opens_comment(text, *index) && !inside_scalar(scalars, offset)
         })
         .map(|(index, _)| {
             let raw = text.get(index..).unwrap_or_default();
@@ -263,6 +282,7 @@ fn scalar_spans(doc: &Document) -> Vec<Span> {
             }
         });
     }
+    spans.sort_unstable_by_key(|span| span.start);
     spans
 }
 
