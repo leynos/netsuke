@@ -91,7 +91,7 @@ fn exhaustion_message(exhaustion: &ManifestBudgetExhaustion) -> LocalizedMessage
 }
 
 /// Record the first domain exhaustion once at the full-manifest load boundary.
-fn record_exhaustion(error: &anyhow::Error) {
+pub(in crate::manifest) fn record_exhaustion(error: &anyhow::Error) {
     if let Some(exhaustion) = error
         .chain()
         .find_map(|source| source.downcast_ref::<ManifestBudgetExhaustion>())

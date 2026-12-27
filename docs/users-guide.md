@@ -2388,6 +2388,12 @@ evaluation reserves at most the per-evaluation fuel limit. Successful
 expressions, macro calls, and renders refund unused fuel to the aggregate
 manifest allowance; exhausted evaluations do not.
 
+File-based builds and target discovery require a regular manifest file. Save
+piped input to a file before selecting it with `--file`. Netsuke checks the
+source byte limit while reading, before decoding the document as UTF-8. A
+document exactly at the limit fits, but leaves no source allowance for
+templates.
+
 The source allowance also pays for the YAML document before parsing. Builds and
 target discovery share a YAML depth limit of 64, a ceiling of 250,000 nodes and
 a ceiling of 1,000,000 events. A document may use up to 50,000 anchors and

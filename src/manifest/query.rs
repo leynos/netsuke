@@ -6,6 +6,9 @@
 //! restricted surface — so this module only reads, names, and hands the
 //! manifest to the string loader.
 
+use super::budget::{
+    ManifestBudgetExhaustion, ManifestBudgetKind, ManifestBudgetStage, adapter::BudgetErrorExt,
+};
 use super::{
     ManifestBudgetLimits, ManifestLoadOptions, ManifestLoadStage, ManifestName, NetsukeManifest,
     StdlibRegistration,
@@ -14,6 +17,7 @@ use super::{
 };
 use crate::{localization, localization::keys};
 use anyhow::{Context, Result};
+use std::io::{self, Read};
 use std::path::Path;
 
 /// Load a manifest for a side-effect-free discovery query.
@@ -94,6 +98,39 @@ pub(crate) fn from_path_for_manifest_query_with_source(
     )
 }
 
+/// Read one regular source file, yielding no text on a size refusal.
+///
+/// # Errors
+///
+/// Preserve filesystem and decoding errors for files within the allowance.
+fn read_source(workspace: &ManifestWorkspace, limit: usize) -> io::Result<Option<String>> {
+    let file = crate::regular_file::open(
+        &workspace.dir,
+        camino::Utf8Path::new(&workspace.manifest_file),
+    )?;
+    read_source_bytes(file, limit)
+}
+
+/// Collect up to the inclusive byte ceiling and probe only at the boundary.
+///
+/// A separate probe avoids adding one to a maximum-sized allowance. Decode
+/// after admission so a split code point cannot mask the budget diagnostic.
+fn read_source_bytes(mut input: impl Read, limit: usize) -> io::Result<Option<String>> {
+    let mut bytes = Vec::new();
+    input.by_ref().take(limit as u64).read_to_end(&mut bytes)?;
+    if bytes.len() == limit {
+        let mut probe = [0_u8; 1];
+        match input.read_exact(&mut probe) {
+            Ok(()) => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {}
+            Err(error) => return Err(error),
+        }
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.utf8_error()))
+}
+
 /// Read one manifest through the capability-scoped workspace boundary.
 ///
 /// `registration_for` derives the load's capabilities from the opened
@@ -108,19 +145,30 @@ pub(super) fn from_path_with_options(
     let manifest_path = path.as_ref();
     options.notify(ManifestLoadStage::ManifestIngestion);
     let workspace = open_manifest_workspace(manifest_path, None)?;
-    let data = workspace
-        .dir
-        .read_to_string(&workspace.manifest_file)
-        .with_context(|| {
-            localization::message(keys::MANIFEST_READ_FAILED)
-                .with_arg("path", manifest_path.display().to_string())
-        })?;
+    let limit = options.source_limit()?;
+    let admitted = read_source(&workspace, limit).with_context(|| {
+        localization::message(keys::MANIFEST_READ_FAILED)
+            .with_arg("path", manifest_path.display().to_string())
+    })?;
     let name = ManifestName::new(manifest_path.display().to_string());
     // Clone the root before the closure consumes the workspace. The closure
     // takes `ManifestWorkspace` by value and moves its `Dir` handle into the
     // `StdlibConfig` it builds, so the path is no longer readable afterwards.
     let manifest_root = Some(workspace.root.clone());
     let registration = registration_for(workspace)?;
+    let Some(data) = admitted else {
+        let exhaustion = ManifestBudgetExhaustion {
+            kind: ManifestBudgetKind::SourceBytes,
+            stage: ManifestBudgetStage::Source,
+            limit: limit as u64,
+        };
+        let error =
+            anyhow::Error::new(exhaustion.into_error(minijinja::ErrorKind::InvalidOperation));
+        if registration.records_expansion_and_budget_telemetry() {
+            super::budget::adapter::record_exhaustion(&error);
+        }
+        return Err(error);
+    };
     let manifest = from_str_named(
         &data,
         options
@@ -149,4 +197,35 @@ pub(crate) struct LoadedManifest {
     /// The display name the diagnostics label the source with.
     #[cfg(feature = "lint")]
     pub(crate) name: String,
+}
+
+#[cfg(test)]
+mod read_tests {
+    //! Check consumption as well as the admission result.
+
+    use super::read_source_bytes;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::short(8, Some("text"), 4)]
+    #[case::exact(4, Some("text"), 4)]
+    #[case::oversized(1, None, 2)]
+    #[case::maximum(usize::MAX, Some("text"), 4)]
+    fn probe_stops_at_the_first_excess_byte(
+        #[case] limit: usize,
+        #[case] expected: Option<&str>,
+        #[case] consumed: u64,
+    ) -> anyhow::Result<()> {
+        let mut reader = std::io::Cursor::new(b"text");
+        let text = read_source_bytes(&mut reader, limit)?;
+        anyhow::ensure!(
+            text.as_deref() == expected,
+            "wrong source admission at {limit}"
+        );
+        anyhow::ensure!(
+            reader.position() == consumed,
+            "wrong read extent at {limit}"
+        );
+        Ok(())
+    }
 }

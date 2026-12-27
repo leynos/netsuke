@@ -264,3 +264,21 @@ fn source_bytes_admit_the_document_exactly(
     };
     check_both(yaml, limits, breach)
 }
+
+#[rstest]
+fn oversized_manifest_is_refused_before_decoding_the_tail() -> Result<()> {
+    let temp = tempdir()?;
+    let path = temp.path().join("Netsukefile");
+    test_fs::write(&path, b"abcd\xff")?;
+    let limits = ManifestBudgetLimits {
+        source_bytes: 4,
+        ..ManifestBudgetLimits::default()
+    };
+    let error = from_path_for_manifest_query_with_limits(&path, limits, None)
+        .expect_err("the probe byte must exceed the source allowance");
+    ensure!(
+        crate::manifest::budget::adapter::budget_exhaustion_message(&error).is_some(),
+        "an oversized file must fail source admission before UTF-8 decoding: {error:#}"
+    );
+    Ok(())
+}

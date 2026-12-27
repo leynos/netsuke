@@ -33,6 +33,7 @@ mod output;
 pub use output::{mode as output_mode, plan as display_plan, prefs as output_prefs};
 mod power_shell_location;
 pub mod recipe_shell;
+mod regular_file;
 mod result_json;
 pub mod runner;
 pub mod shell_selection;

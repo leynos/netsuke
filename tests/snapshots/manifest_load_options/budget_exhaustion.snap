@@ -1,23 +1,24 @@
 ---
-source: tests/manifest_load_options/wrapper_equivalence.rs
+source: tests/manifest_load_options/wrapper_equivalence/path_rows.rs
+assertion_line: 62
 expression: document
 ---
 === pure ===
-observer: ManifestIngestion, InitialYamlParsing
+observer: ManifestIngestion
 invalid operation: Manifest resource budget exhausted during ⁨source⁩ after reaching ⁨8⁩.: manifest resource budget exhausted at Source (limit 8)
 
 === reads_env ===
-observer: ManifestIngestion, InitialYamlParsing
+observer: ManifestIngestion
 invalid operation: Manifest resource budget exhausted during ⁨source⁩ after reaching ⁨8⁩.: manifest resource budget exhausted at Source (limit 8)
 
 === malformed_yaml ===
-observer: ManifestIngestion, InitialYamlParsing
+observer: ManifestIngestion
 invalid operation: Manifest resource budget exhausted during ⁨source⁩ after reaching ⁨8⁩.: manifest resource budget exhausted at Source (limit 8)
 
 === boolean_interpolation ===
-observer: ManifestIngestion, InitialYamlParsing
+observer: ManifestIngestion
 invalid operation: Manifest resource budget exhausted during ⁨source⁩ after reaching ⁨8⁩.: manifest resource budget exhausted at Source (limit 8)
 
 === glob_corpus ===
-observer: ManifestIngestion, InitialYamlParsing
+observer: ManifestIngestion
 invalid operation: Manifest resource budget exhausted during ⁨source⁩ after reaching ⁨8⁩.: manifest resource budget exhausted at Source (limit 8)
