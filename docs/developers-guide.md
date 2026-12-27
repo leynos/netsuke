@@ -2812,6 +2812,29 @@ specified licence file. The RPM check compares `PACKAGER`, `URL`, `LICENSE`,
 packaging job before artefact upload. Run `make test-linux-package-metadata`
 for the focused reader and package-validator tests.
 
+#### Debian filesystem inspection
+
+The copyright query runs on POSIX. Only this binary query uses
+`debian_fsys_process.launch`. It starts `dpkg-deb --fsys-tarfile` in its own
+session and drains both pipes under a 120-second deadline, reserving two
+seconds to stop the process group and reap the child on refusal. It keeps the
+first 64 KiB of standard error for command diagnostics. Text queries retain the
+shared package inspector.
+
+`debian_fsys_archive.scan` reads the uncompressed tar once without extracting
+files to disk or retaining member history. The expanded stream, including
+padding and any output after tar end, may contain at most 256 MiB. Each header
+sequence, including GNU long names and POSIX extended headers, may consume at
+most 1 MiB. The scanner admits 4,096 members and checks the declared copyright
+size against 1 MiB before reading its contents. The copyright must be a unique
+regular file. Equivalent path spellings count as duplicates.
+
+A deadline or size refusal takes precedence over the resulting child exit.
+Otherwise, a failed command takes precedence over malformed tar data. A
+duplicate takes precedence over a non-regular first match. The validator still
+runs the RPM checks and exits with status 1 on any failure. The focused suite
+exercises a real compressed package when `dpkg-deb` is on `PATH` on POSIX.
+
 #### RPM query hardening
 
 The RPM side is a subprocess boundary rather than a suffix check. After the

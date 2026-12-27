@@ -57,7 +57,7 @@ def test_main_queries_a_private_read_only_rpm_copy_through_a_fixed_operand(
     dist, _, _, arguments = prepare_inputs(tmp_path, monkeypatch)
     runner = FakePackageCommands()
 
-    status = load_validator().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner, launcher=runner.launch)
 
     assert status == 0, "a staged copy of the fake RPM should validate"
     queries = rpm_queries(runner)
@@ -103,7 +103,7 @@ def test_main_queries_one_unchanged_copy_while_the_source_changes(
     replacement = RPM_LEAD_MAGIC + b"rewritten after the first query"
     runner = MutatingPackageCommands(source, replacement)
 
-    status = load_validator().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner, launcher=runner.launch)
 
     assert status == 0, "the staged copy should keep matching after a source write"
     assert runner.has_mutated, "the fake should rewrite the source mid-validation"
@@ -132,7 +132,7 @@ def test_main_keeps_macro_syntax_and_option_like_names_out_of_rpm_arguments(
     )
     runner = FakePackageCommands(rpm_tags={**RPM_TAGS, "PACKAGER": "wrong"})
 
-    status = load_validator().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner, launcher=runner.launch)
 
     captured = capsys.readouterr()
     assert status == 1, "the differing RPM field should fail validation"
@@ -164,7 +164,7 @@ def test_main_classifies_manifest_like_rpm_content_before_querying_it(
     (dist / "netsuke.rpm").write_bytes(b"%(touch${IFS}canary)\nname: probe\n")
     runner = FakePackageCommands(debian_fields={**DEBIAN_FIELDS, "Maintainer": "wrong"})
 
-    status = load_validator().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner, launcher=runner.launch)
 
     captured = capsys.readouterr()
     assert status == 1, "manifest-like RPM content should fail validation"

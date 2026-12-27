@@ -85,6 +85,7 @@ def test_rpm_argv_never_carries_caller_syntax(
                 str(licence),
             ],
             runner=runner,
+            launcher=runner.launch,
         )
 
     assert status == 0, (

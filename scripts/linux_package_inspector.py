@@ -1,8 +1,7 @@
 """Run Debian and RPM package queries through an injectable command runner.
 
-Both checks share the same launch, exit-status and UTF-8 handling. Keeping one
-inspector here means the RPM path's private child directory is the only
-difference between them.
+Text fields share launch, exit-status and UTF-8 handling. The binary Debian
+filesystem query has its own streaming launcher to bound expanded output.
 """
 
 import collections.abc as cabc
@@ -10,6 +9,7 @@ import dataclasses
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - package queries.
 import typing as typ
 
+from debian_fsys_process import ArchiveLauncher, launch
 from linux_package_validation_errors import (
     PackageValidationError,
     PackageValidationIssue,
@@ -34,6 +34,7 @@ class PackageInspector:
     package: pathlib.Path
     runner: SubprocessRunner
     cwd: pathlib.Path | None = None
+    launcher: ArchiveLauncher = launch
 
     def run(self, argv: list[str], field: str) -> bytes:
         """Run one query and return stdout bytes or raise a classified failure."""

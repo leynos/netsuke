@@ -592,6 +592,7 @@ test-linux-package-metadata: ## Test Linux package metadata reading and validati
 		--with pytest==9.0.2 $(PYTEST_XDIST_WITH) --with hypothesis==6.151.9 python -m pytest $(PYTEST_XDIST_ARGS) \
 		scripts/tests/test_cargo_package_metadata.py \
 		scripts/tests/test_validate_linux_package_metadata.py \
+		scripts/tests/test_linux_package_stream.py \
 		scripts/tests/test_validate_linux_package_rpm_query.py \
 		scripts/tests/test_validate_linux_package_rpm_staging_errors.py \
 		scripts/tests/test_validate_linux_package_rpm_properties.py \

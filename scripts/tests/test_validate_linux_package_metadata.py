@@ -35,7 +35,7 @@ def test_main_accepts_matching_headers_and_packaged_debian_copyright(
     _, manifest, _, arguments = prepare_inputs(tmp_path, monkeypatch)
     runner = FakePackageCommands(copyright_member_name=copyright_member_name)
 
-    status = load_validator().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner, launcher=runner.launch)
 
     captured = capsys.readouterr()
     assert status == 0, "matching package metadata should pass"
@@ -63,7 +63,7 @@ def test_main_accepts_matching_headers_and_packaged_debian_copyright(
         ),
         encoding="utf-8",
     )
-    status = load_validator().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner, launcher=runner.launch)
     captured = capsys.readouterr()
     assert status == 1, "changed manifest metadata should fail validation"
     assert (
@@ -94,7 +94,7 @@ def test_main_reports_every_empty_or_differing_package_field(
         },
     )
 
-    status = load_validator().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner, launcher=runner.launch)
 
     captured = capsys.readouterr()
     assert status == 1, "mismatching package metadata should fail"
@@ -147,7 +147,7 @@ def test_main_rejects_missing_or_differing_debian_copyright(
     _, _, _, arguments = prepare_inputs(tmp_path, monkeypatch)
     runner = FakePackageCommands(copyright_contents=copyright_contents)
 
-    status = load_validator().main(arguments, runner=runner)
+    status = load_validator().main(arguments, runner=runner, launcher=runner.launch)
 
     captured = capsys.readouterr()
     assert status == 1, "invalid Debian copyright contents should fail"

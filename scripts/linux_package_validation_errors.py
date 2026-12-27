@@ -23,6 +23,8 @@ class PackageValidationIssue(enum.Enum):
     COPYRIGHT_COUNT = "{}: field Debian copyright: expected {}; actual {}"
     COPYRIGHT_FILE = "{}: field Debian copyright: expected {}; actual non-regular"
     COPYRIGHT_READ = "{}: field Debian copyright: expected {}; actual unreadable file"
+    ARCHIVE_TIMEOUT = "{}: field Debian copyright: timed out within {} seconds"
+    ARCHIVE_LIMIT = "{}: field Debian copyright: limit {} {}, observed at least {}"
     INVALID_ARCHIVE = "{}: field Debian copyright: invalid package file list: {}"
     PACKAGE_OPEN = "{}: unable to open package file for private staging: {}"
     PACKAGE_REGULAR = "{}: expected a regular package file for private staging"
