@@ -67,7 +67,7 @@ fn handle_check_inner(
     };
     let report = analyse(cli, reporter, &policy, bounds).map_err(CheckFailure::Analysis)?;
     emit(cli, &report).map_err(CheckFailure::Output)?;
-    finish(&report).map_err(CheckFailure::Threshold)?;
+    finish(&report, cli.json).map_err(CheckFailure::Threshold)?;
     reporter.report_complete(status_key());
     Ok(())
 }
@@ -141,7 +141,7 @@ fn emit(cli: &Cli, report: &CheckReport) -> Result<()> {
 }
 
 /// Convert the report into the command's outcome.
-fn finish(report: &CheckReport) -> Result<()> {
+fn finish(report: &CheckReport, is_json: bool) -> Result<()> {
     let domain_report = report.report();
     if !domain_report.is_failure() {
         return Ok(());
@@ -156,7 +156,11 @@ fn finish(report: &CheckReport) -> Result<()> {
     Err(RunnerError::LintThresholdExceeded {
         message,
         help: localization::message(keys::CHECK_THRESHOLD_EXCEEDED_HELP),
-        findings: report.diagnostics(),
+        findings: if is_json {
+            report.diagnostics()
+        } else {
+            report.human_diagnostics()
+        },
     }
     .into())
 }

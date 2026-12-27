@@ -28,3 +28,6 @@ mod truncation;
 
 #[path = "check_command_tests/cli_json_fixture.rs"]
 mod cli_json_fixture;
+
+#[path = "check_command_tests/terminal.rs"]
+mod terminal;

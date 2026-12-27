@@ -4,8 +4,8 @@
 //! output, runner failure diagnostics, command debug logs, Ninja
 //! inline-progress labels, typed manifest errors, the manifest workspace
 //! adapter's tracing events, `task_progress_update` and the human
-//! configuration error renderer may use its sanitization helper; only progress
-//! labels and typed manifest errors apply the scalar bound.
+//! configuration and lint diagnostic renderers may use its sanitization helper.
+//! Only progress labels and typed manifest errors apply the scalar bound.
 //! Callers must sanitize untrusted text before localization and let the output
 //! backend perform its own format-specific escaping afterwards.
 //!

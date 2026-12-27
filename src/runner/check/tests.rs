@@ -236,7 +236,7 @@ fn the_threshold_message_counts_the_whole_run_under_a_limit() -> Result<()> {
             domain.failing_count() == total && total > domain.findings().len(),
             "every finding should fail at an advice threshold, and a limit of one should truncate"
         );
-        let error = finish(&report)
+        let error = finish(&report, false)
             .err()
             .ok_or_else(|| anyhow::anyhow!("an advice threshold should fail the fixture"))?;
         match error.downcast_ref::<RunnerError>() {

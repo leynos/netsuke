@@ -38,6 +38,21 @@ impl CheckReport {
         &self.report
     }
 
+    /// Escape decoded controls before miette adds its own terminal formatting.
+    ///
+    /// Keep source offsets unchanged and let JSON encode the original messages.
+    pub(super) fn human_diagnostics(&self) -> Vec<FindingDiagnostic> {
+        let mut diagnostics = self.diagnostics();
+        for diagnostic in &mut diagnostics {
+            if let std::borrow::Cow::Owned(escaped) =
+                crate::terminal_text::terminal_safe(&diagnostic.message)
+            {
+                diagnostic.message = escaped;
+            }
+        }
+        diagnostics
+    }
+
     /// Project every reported finding onto a source-backed diagnostic.
     #[must_use]
     pub(super) fn diagnostics(&self) -> Vec<FindingDiagnostic> {
