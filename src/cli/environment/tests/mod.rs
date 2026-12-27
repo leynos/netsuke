@@ -11,6 +11,10 @@ fn layer(entries: &[(&str, &str)]) -> EnvironmentLayer {
             .iter()
             .map(|(key, value)| (OsString::from(key), OsString::from(value)))
             .collect(),
+        boolean_paths_from_defaults(
+            &ortho_config::sanitize_value(&crate::cli::CliConfig::default())
+                .expect("default CLI configuration should serialize"),
+        ),
     )
 }
 
@@ -126,7 +130,10 @@ mod entry {
     #[cfg(unix)]
     use super::non_utf8::invalid_bytes;
 
-    fn parse(key: &str, value: &str) -> Result<Option<(Vec<String>, Value)>, Box<Error>> {
+    fn parse<'a>(
+        key: &str,
+        value: &'a str,
+    ) -> Result<Option<ParsedEnvironmentEntry<'a>>, Box<Error>> {
         parse_entry(OsStr::new(key), OsStr::new(value))
     }
 
@@ -142,20 +149,20 @@ mod entry {
 
         assert!(
             parsed.is_none(),
-            "{key:?} should contribute no configuration, got {parsed:?}"
+            "{key:?} should contribute no configuration"
         );
     }
 
     #[test]
     fn valid_key_yields_normalized_components_and_parsed_value() {
-        let Some((components, value)) = parse(" netsuke_CMDS__ Build __targets ", "all")
+        let Some(entry) = parse(" netsuke_CMDS__ Build __targets ", "all")
             .expect("a valid Netsuke key should parse")
         else {
             panic!("a valid Netsuke key should yield components");
         };
 
-        assert_eq!(components, ["cmds", "build", "targets"]);
-        assert_eq!(value.as_str(), Some("all"));
+        assert_eq!(entry.components, ["cmds", "build", "targets"]);
+        assert_eq!(entry.parsed_value.as_str(), Some("all"));
     }
 
     /// Invalid UTF-8 only exists as `OsString` on Unix, where
@@ -210,7 +217,13 @@ mod non_utf8 {
     }
 
     fn layer(key: OsString, value: OsString) -> EnvironmentLayer {
-        EnvironmentLayer::new(vec![(key, value)])
+        EnvironmentLayer::new(
+            vec![(key, value)],
+            boolean_paths_from_defaults(
+                &ortho_config::sanitize_value(&crate::cli::CliConfig::default())
+                    .expect("default CLI configuration should serialize"),
+            ),
+        )
     }
 
     #[rstest::rstest]

@@ -2,11 +2,11 @@
 
 ## Status
 
-Accepted on 2026-11-18. Environment values for the five Boolean configuration
-keys accept `1` and `0` as well as `true` and `false`; the four display-policy
-enums deserialize case-insensitively by delegating to `FromStr`; indexed `__N`
-list variables remain rejected, and configuration files keep strict Boolean
-typing.
+Accepted on 2026-11-18. Amended by Amendment 1 (2026-12-27). Environment values
+for the five Boolean configuration keys accept `1` and `0` as well as `true` and
+`false`; the four display-policy enums deserialize case-insensitively by
+delegating to `FromStr`; indexed `__N` list variables remain rejected, and
+configuration files keep strict Boolean typing.
 
 ## Date
 
@@ -171,3 +171,19 @@ deserialization with an invalid-type error.
   [ortho-config#714](https://github.com/leynos/ortho-config/issues/714), and
   replacing the workaround is tracked in
   [#1165](https://github.com/leynos/netsuke/issues/1165).
+
+## Amendments
+
+### Amendment 1: derive Boolean environment paths from defaults (2026-12-27)
+
+Recorded for [#1165](https://github.com/leynos/netsuke/issues/1165). Replace
+the hand-maintained list of Boolean field names with registrations derived from
+top-level Boolean values in the serialized defaults. The transparent `NoInput`
+wrapper serializes as a Boolean and is therefore included automatically. Keep
+the custom injected environment adapter responsible for native-string
+validation, key normalization, and conflict detection. Register parsers with
+`CsvEnv::value_parser` for those Boolean entries only, with CSV parsing
+disabled. The remaining entries retain the existing Figment parsing behaviour.
+Invalid Boolean spellings remain raw strings until normal layered
+deserialization, preserving the rule that a valid higher-precedence layer can
+mask them.

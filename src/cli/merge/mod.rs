@@ -50,7 +50,7 @@ use super::discovery::{
     DiscoveredLayers, EnvProvider, StdEnvProvider, discover_file_layers,
     push_discovered_file_layers,
 };
-use super::environment::EnvironmentLayer;
+use super::environment::{EnvironmentLayer, boolean_paths_from_defaults};
 use super::policy::{reconcile_fetch_policy, reconcile_manifest_budget};
 use super::validation::validation_error;
 
@@ -132,7 +132,7 @@ where
     let mut composition = MergeComposition::new();
     let mut events = Vec::new();
 
-    push_defaults_layer(&mut composition, &mut events);
+    let boolean_paths = push_defaults_layer(&mut composition, &mut events).unwrap_or_default();
     (
         composition.project_fetch_policy_request,
         composition.project_manifest_budget_request,
@@ -142,7 +142,7 @@ where
         discovered,
         &mut events,
     );
-    push_environment_layer(env, &mut composition, &mut events);
+    push_environment_layer(env, boolean_paths, &mut composition, &mut events);
     push_cli_layer(cli, matches, &mut composition, &mut events);
 
     let project_fetch_policy_request = composition.project_fetch_policy_request.take();
@@ -170,15 +170,21 @@ where
 ///
 /// This helper belongs only to the cached merge boundary: it must append to the
 /// caller's shared composer and error collection rather than finish a merge.
-fn push_defaults_layer(composition: &mut MergeComposition, events: &mut Vec<MergeEvent>) {
+fn push_defaults_layer(
+    composition: &mut MergeComposition,
+    events: &mut Vec<MergeEvent>,
+) -> Option<Vec<String>> {
     match sanitize_value(&CliConfig::default()) {
         Ok(value) => {
             events.push(MergeEvent::DefaultsApplied);
+            let boolean_paths = boolean_paths_from_defaults(&value);
             composition.composer.push_defaults(value);
+            Some(boolean_paths)
         }
         Err(err) => {
             events.push(MergeEvent::DefaultsFailed);
             composition.errors.push(err);
+            None
         }
     }
 }
@@ -189,10 +195,11 @@ fn push_defaults_layer(composition: &mut MergeComposition, events: &mut Vec<Merg
 /// process environment: callers supply the environment adapter explicitly.
 fn push_environment_layer(
     env: &(impl EnvProvider + ?Sized),
+    boolean_paths: Vec<String>,
     composition: &mut MergeComposition,
     events: &mut Vec<MergeEvent>,
 ) {
-    match Figment::from(EnvironmentLayer::new(env.entries()))
+    match Figment::from(EnvironmentLayer::new(env.entries(), boolean_paths))
         .extract::<Value>()
         .into_ortho_merge()
     {
