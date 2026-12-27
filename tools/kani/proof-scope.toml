@@ -162,6 +162,7 @@ sources = [
   "src/output/prefs/mod.rs",
   "src/power_shell_location/mod.rs",
   "src/recipe_shell/mod.rs",
+  "src/regular_file.rs",
   "src/shell_selection/built_in/mod.rs",
   "src/shell_selection/host_path/mod.rs",
   "src/shell_selection/mod.rs",
