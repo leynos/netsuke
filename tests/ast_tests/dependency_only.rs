@@ -81,8 +81,11 @@ fn dependency_only_entries_require_non_empty_deps() -> Result<()> {
 }
 
 /// Reject a mode-only entry instead of treating it as dependency-only.
-#[test]
-fn command_isolation_without_a_recipe_is_rejected() -> Result<()> {
+#[rstest]
+#[case::english("en-US")]
+#[case::french("fr")]
+fn command_isolation_without_a_recipe_is_rejected(#[case] locale: &str) -> Result<()> {
+    let _locale = locale_localizer(locale);
     let yaml = r#"
         netsuke_version: "1.0.0"
         actions:
