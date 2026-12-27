@@ -5,13 +5,10 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: BLOCKED
+Status: APPROVED
 
-The user resolved the open decisions on 2026-11-30 (`D1`, `D2`, `D3`, and `D7`
-accepted; `D4` blocks on `ortho_config` v0.12.0; `D5` reversed; `D14` changed
-to a single PR), and this revision applies them. Implementation is blocked on
-prerequisite `P1`: `ortho_config` v0.12.0 must be released and Netsuke's `main`
-must depend on it. When `P1` lands, confirm with the user and start at `EP-M0`.
+The user approved implementation on 2026-12-26. Prerequisite `P1` is met. The
+decision history below records the earlier dependency block.
 
 Branch: `31-2-1-move-linter-messages-into-l10n-catalogues`
 
@@ -313,9 +310,13 @@ atomicity; the user's 2026-11-30 decisions added the CLI isolation policy
   accepted; `D4` blocks on `ortho_config` v0.12.0; `D5` reversed (keep
   en-GB-oxendict prose); `D14` changed to a single PR. Plan revised and status
   set to `BLOCKED` on `P1`.
-- [ ] `P1` (external): `ortho_config` v0.12.0 released and adopted on
+- [x] (2026-12-26) `P1` (external): `ortho_config` v0.12.0 released and adopted
+      on
   Netsuke's `main`.
-- [ ] User confirms the start of implementation.
+- [x] (2026-12-26) User approved the plan and confirmed implementation.
+  All three planning commits replayed unchanged onto `32f569a19`. The locked
+  `ortho_l10n` 0.12.0 implements `with_use_isolating` on the builder
+  re-exported by `ortho_config`.
 - [ ] `EP-M0` CLI isolation policy: off for left-to-right locales, on for
   right-to-left.
 - [ ] `EP-M1` key table, audit optional tier with per-rule atomicity and
