@@ -49,16 +49,8 @@ pub(crate) fn from_path_for_manifest_query_with_budget(
     budget: super::budget::ManifestBudget,
     on_stage: Option<&mut dyn FnMut(ManifestLoadStage)>,
 ) -> Result<NetsukeManifest> {
-    let mut options = ManifestLoadOptions::manifest_query().with_budget(budget);
-    if let Some(observer) = on_stage {
-        options = options.with_stage_observer(observer);
-    }
-    from_path_with_options(
-        path,
-        |_workspace| Ok(StdlibRegistration::ManifestQuery),
-        options,
-    )
-    .map(|loaded| loaded.manifest)
+    let options = ManifestLoadOptions::manifest_query().with_budget(budget);
+    load_query(path, options, on_stage).map(|loaded| loaded.manifest)
 }
 
 /// Load a manifest query with caller-controlled resource ceilings.
@@ -87,7 +79,20 @@ pub(crate) fn from_path_for_manifest_query_with_source(
     budget_limits: ManifestBudgetLimits,
     on_stage: Option<&mut dyn FnMut(ManifestLoadStage)>,
 ) -> Result<LoadedManifest> {
-    let mut options = ManifestLoadOptions::manifest_query().with_budget_limits(budget_limits);
+    let options = ManifestLoadOptions::manifest_query().with_budget_limits(budget_limits);
+    load_query(path, options, on_stage)
+}
+
+/// Apply the optional observer and restricted registration to both query budgets.
+///
+/// # Errors
+///
+/// Propagate workspace, source admission, rendering and parsing failures.
+fn load_query<'a>(
+    path: impl AsRef<Path>,
+    mut options: ManifestLoadOptions<'a>,
+    on_stage: Option<&'a mut dyn FnMut(ManifestLoadStage)>,
+) -> Result<LoadedManifest> {
     if let Some(observer) = on_stage {
         options = options.with_stage_observer(observer);
     }
