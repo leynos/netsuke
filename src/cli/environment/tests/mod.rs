@@ -85,13 +85,21 @@ fn provider_merges_sibling_nested_values() {
     [("NETSUKE_CMDS__BUILD__TARGETS", "all"), ("NETSUKE_CMDS", "build")],
     "nested configuration key"
 )]
+#[case::boolean_dictionary_before_nested(
+    [("NETSUKE_VERBOSE", "{x=1}"), ("NETSUKE_VERBOSE__Y", "2")],
+    "scalar configuration key"
+)]
+#[case::nested_before_boolean_dictionary(
+    [("NETSUKE_VERBOSE__Y", "2"), ("NETSUKE_VERBOSE", "{x=1}")],
+    "nested configuration key"
+)]
 fn provider_rejects_scalar_and_nested_key_conflicts(
     #[case] entries: [(&str, &str); 2],
     #[case] expected_fragment: &str,
 ) {
     let error = layer(&entries)
         .data()
-        .expect_err("a scalar parent and a nested key must conflict in either order");
+        .expect_err("environment entries with parent-child paths must conflict in either order");
     assert!(
         error.to_string().contains(expected_fragment),
         "expected the conflict to name the existing {expected_fragment}, got {error}"

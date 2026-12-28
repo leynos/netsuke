@@ -104,14 +104,19 @@ impl Provider for EnvironmentLayer {
             let Some(entry) = parse_entry(key, value).map_err(|error| *error)? else {
                 continue;
             };
-            insert_nested(&mut values, &entry.components, entry.parsed_value)
-                .map_err(Error::from)?;
-            let [boolean_path] = entry.components.as_slice() else {
+            let registered_boolean_path = match entry.components.as_slice() {
+                [path] if self.boolean_paths.contains(path) => Some(path.as_str()),
+                _ => None,
+            };
+            // Boolean parsing happens after insertion. Keep its raw text scalar
+            // here so dictionary-shaped invalid text cannot accept child keys
+            // that the later Boolean layer would replace and hide.
+            let insertion_value = registered_boolean_path
+                .map_or(entry.parsed_value, |_| Value::from(entry.raw_value));
+            insert_nested(&mut values, &entry.components, insertion_value).map_err(Error::from)?;
+            let Some(boolean_path) = registered_boolean_path else {
                 continue;
             };
-            if !self.boolean_paths.contains(boolean_path) {
-                continue;
-            }
             boolean_entries.push((
                 format!("{ENV_PREFIX}{boolean_path}"),
                 entry.raw_value.to_owned(),
