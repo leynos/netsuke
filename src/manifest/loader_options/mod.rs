@@ -237,6 +237,11 @@ impl<'a> ManifestLoadOptions<'a> {
         Self::with_registration_and_environment(StdlibRegistration::AmbientFull, environment)
     }
 
+    /// Return the validated file admission ceiling before loading source text.
+    pub(super) fn source_limit(&self) -> anyhow::Result<usize> {
+        Ok(self.budget_limits.validate()?.source_bytes)
+    }
+
     /// Supply resource ceilings.
     #[must_use]
     pub const fn with_budget_limits(mut self, limits: ManifestBudgetLimits) -> Self {
@@ -252,6 +257,7 @@ impl<'a> ManifestLoadOptions<'a> {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn with_budget(mut self, budget: super::budget::ManifestBudget) -> Self {
+        self.budget_limits = budget.configured_limits();
         self.budget = Some(budget);
         self
     }

@@ -250,3 +250,42 @@ fn config_flag_with_nonexistent_file_produces_error(
     );
     Ok(())
 }
+
+#[cfg(target_os = "linux")]
+#[rstest]
+fn project_selected_fifo_is_refused_without_a_writer(
+    config_harness: Result<ConfigTestHarness>,
+) -> Result<()> {
+    use rustix::fs::{Dev, FileType, Mode, mknodat};
+
+    let harness = config_harness?;
+    harness.write_config(".netsuke.toml", "file = 'selected.pipe'\n")?;
+    let project = harness.project.path();
+    mknodat(
+        rustix::fs::CWD,
+        project.join("selected.pipe"),
+        FileType::Fifo,
+        Mode::RUSR | Mode::WUSR,
+        Dev::default(),
+    )?;
+    let (_system, environment) = isolated_environment(harness.home.path(), &[])?;
+    // No peer opens the pipe. Bound the child so a blocking open fails this
+    // test without trapping the test runner or relying on a scheduling race.
+    let output = assert_cmd::cargo::cargo_bin_cmd!("netsuke")
+        .current_dir(project)
+        .env_clear()
+        .envs(environment)
+        .args(["--locale", "en-US", "generate"])
+        .timeout(std::time::Duration::from_secs(10))
+        .output()?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    ensure!(
+        output.status.code().is_some() && !output.status.success(),
+        "expected a normal failure before the child deadline: {output:?}"
+    );
+    ensure!(
+        stderr.contains("selected.pipe") && stderr.contains("not a regular file"),
+        "expected the configured pipe to fail regular-file admission: {stderr}"
+    );
+    Ok(())
+}
