@@ -839,7 +839,18 @@ target/debug/$(APP): | check-build-tools ## Build the debug binary
 target/release/$(APP): ## Build the release binary on the LLVM backend
 	$(RELEASE_RUSTFLAGS) $(CARGO) build --workspace $(BUILD_JOBS) --release
 
-lint: lint-clippy lint-whitaker lint-python github-actions-lint ## Run the Rust, Python, and GitHub Actions lint suites with warnings denied
+.PHONY: check-weave-hints
+check-weave-hints: ## Check tracked files for leftover Weave resolution hints
+	@if ! command -v weave >/dev/null 2>&1; then \
+		echo 'Skipping the Weave hint check: weave is not installed'; \
+	elif git grep -nF -e "weave: run ""'weave explain" --; then \
+		echo 'Remove the reported Weave hint lines and rerun make check-weave-hints.' >&2; \
+		exit 1; \
+	else \
+		status=$$?; [ "$$status" -eq 1 ] || exit "$$status"; \
+	fi
+
+lint: lint-clippy lint-whitaker lint-python github-actions-lint check-weave-hints ## Run the Rust, Python, and GitHub Actions lint suites with warnings denied
 
 lint-python: lint-workflow-scripts interrogate ## Run Ruff, Pylint, Interrogate, the df12 house lints, and ambrleaks over the Python sources
 	$(RUFF) check $(PYTHON_SOURCES)

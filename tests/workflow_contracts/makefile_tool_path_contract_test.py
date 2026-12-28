@@ -13,6 +13,7 @@ Run via ``make test-workflow-contracts``.
 # This test's contract is the controlled Make invocation, not a linter's
 # implementation.
 import collections.abc as cabc
+import shutil
 
 # ruff: ignore[suspicious-subprocess-import] - the boundary is under test.
 import subprocess
@@ -330,3 +331,56 @@ def test_default_tool_variables_avoid_parse_time_lookups() -> None:
             f"the {variable} default must be the bare command name `{command}` "
             "so the recipe shell resolves it against the curated PATH"
         )
+
+
+#: A leftover hint, split so that this file does not trip the check itself.
+WEAVE_HINT = "weave: run " + "'weave explain example.rs'"
+
+
+@pytest.mark.parametrize(
+    ("installed", "content", "expected"),
+    [
+        pytest.param(False, WEAVE_HINT, "skip", id="weave-absent"),
+        pytest.param(True, "clean", "clean", id="clean"),
+        pytest.param(True, "Run weave explain example.rs", "clean", id="prose"),
+        pytest.param(True, WEAVE_HINT, "reject", id="hint"),
+        pytest.param(True, "clean", "error", id="git-failure"),
+    ],
+)
+def test_weave_hint_gate(
+    tmp_path: Path, *, installed: bool, content: str, expected: str
+) -> None:
+    """Check the tracked-file gate independently of the host's Weave installation."""
+    git = shutil.which("git", path=MINIMAL_PATH)
+    assert git, "the fixture requires Git"
+    (tmp_path / "git").symlink_to(git)
+    if installed:
+        (tmp_path / "weave").symlink_to(git)
+    (tmp_path / "example.rs").write_text(content, encoding="utf-8")
+    (tmp_path / "untracked").write_text(WEAVE_HINT, encoding="utf-8")
+    # Without a repository `git grep` fails, which must not count as clean.
+    for args in [] if expected == "error" else (["init", "-q"], ["add", "example.rs"]):
+        # ruff: ignore[subprocess-without-shell-equals-true] - fixed Git fixture commands.
+        subprocess.run([git, *args], cwd=tmp_path, check=True, timeout=10)
+
+    result = _run_make(
+        tmp_path,
+        "-C",
+        str(tmp_path),
+        "-f",
+        str(MAKEFILE_PATH),
+        f"PATH={tmp_path}",
+        "check-weave-hints",
+        # A base directory inside a checkout must not lend this one its repository.
+        GIT_CEILING_DIRECTORIES=str(tmp_path.parent),
+    )
+    output = result.stdout + result.stderr
+    assert (result.returncode != 0) == (expected in {"reject", "error"}), output
+    assert ("Skipping the Weave hint check: weave is not installed" in output) == (
+        expected == "skip"
+    ), output
+    assert ("Remove the reported Weave hint lines" in output) == (
+        expected == "reject"
+    ), output
+    if expected == "reject":
+        assert "example.rs:1:" in output, output

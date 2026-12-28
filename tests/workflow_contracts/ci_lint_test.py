@@ -57,6 +57,11 @@ EXPECTED_CLIPPY_FLAGS = "--workspace --all-targets --all-features -- -D warnings
 #: that the step runs it, through uv, after uv is set up.
 TEST_SHELL_SCRIPT = "scripts/ci/stage_test_shell.py"
 
+#: The `make lint` prerequisites that CI leaves out on purpose. The Weave hint
+#: check serves contributors who use Weave locally, and CI runners do not install
+#: Weave, so there it would only report that it skipped.
+LOCAL_ONLY_LINT_TARGETS = frozenset({"check-weave-hints"})
+
 
 def _tool_input(step: dict[str, object]) -> object:
     """Return a step's ``with.tool`` input, or ``""`` when it declares none."""
@@ -198,6 +203,8 @@ def test_the_two_lint_jobs_together_run_everything_make_lint_runs() -> None:
     The Rust half runs in `build-test` and the Python and GitHub Actions half
     in `non-rust-gates`; between them they must name every prerequisite of the
     Makefile's `lint` target, so a target added to `lint` cannot be skipped.
+    The only exceptions are listed in `LOCAL_ONLY_LINT_TARGETS`, and an entry
+    that `lint` no longer runs, or that CI does run, is stale.
     """
     makefile = MAKEFILE_PATH.read_text(encoding="utf-8")
     match = re.search(r"^lint:\s*([^#\n]+?)\s*(?:##.*)?$", makefile, re.MULTILINE)
@@ -209,10 +216,11 @@ def test_the_two_lint_jobs_together_run_everything_make_lint_runs() -> None:
         for run in step_runs(job_steps(load_workflow(), job))
         if run
     ]
-    goals = _make_goals(runs)
-    named = goals & required
-    assert named == required, (
-        f"`make lint` runs {sorted(required)}; the CI jobs run only {sorted(named)}"
+    named = _make_goals(runs) & required
+    omitted = required - named
+    assert omitted == LOCAL_ONLY_LINT_TARGETS, (
+        f"CI omits {sorted(omitted)} from `make lint`, but the recorded "
+        f"local-only targets are {sorted(LOCAL_ONLY_LINT_TARGETS)}"
     )
 
 

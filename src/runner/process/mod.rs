@@ -397,4 +397,3 @@ pub(crate) fn run_ninja_tool_with_status(
 
 /// Namespace for generated dyndep sidecar files.
 pub(super) const DYNDEP_DIR: &str = ".netsuke/dyndep";
-// weave: run 'weave explain src/runner/process/mod.rs' for per-hunk detail, 'weave check' to verify your resolution
