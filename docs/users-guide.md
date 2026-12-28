@@ -3975,14 +3975,19 @@ resolves to, rather than a tag or a branch name.
 
 The repository contains complete manifests for several domains:
 
-- [`examples/basic_c.yml`](../examples/basic_c.yml): rules and compilation.
+- [`examples/basic_c.yml`](../examples/basic_c.yml): compilation of two C files
+  that share `src/utils.h`.
 - [`examples/website.yml`](../examples/website.yml): `foreach` and a combined
   landing page.
 - [`examples/photo_edit.yml`](../examples/photo_edit.yml): generated image
-  targets and an action.
+  targets, a project-provided `make-gallery` program, and a `feh` preview.
+  Darktable exports each photo into a temporary directory so rebuilding
+  replaces the declared JPEG without creating numbered copies.
 - [`examples/visual_design.yml`](../examples/visual_design.yml): SVG
   rasterization.
-- [`examples/writing.yml`](../examples/writing.yml): ordered document inputs.
+- [`examples/writing.yml`](../examples/writing.yml): ordered document inputs
+  assembled with Pandoc and `latexmk -xelatex`. The build directory is an
+  order-only prerequisite so adding files there leaves chapters up to date.
 - [`examples/hello-world/`](../examples/hello-world/): a minimal runnable
   project.
 

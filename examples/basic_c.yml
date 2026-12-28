@@ -16,10 +16,12 @@ targets:
   - name: main.o
     rule: compile
     sources: src/main.c
+    deps: src/utils.h
 
   - name: utils.o
     rule: compile
     sources: src/utils.c
+    deps: src/utils.h
 
   - name: app
     rule: link

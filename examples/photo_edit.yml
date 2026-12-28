@@ -8,7 +8,13 @@ vars:
 
 rules:
   - name: convert_raw
-    command: "darktable-cli {{ ins }} {{ outs }} --core --width 100% --height 100% --quality 92"
+    script: |
+      set -eu
+      temporary=$(mktemp -d "{{ out_dir }}/.export.XXXXXX")
+      trap 'rm -rf "$temporary"' EXIT
+      darktable-cli {{ ins }} "$temporary/photo.jpg" --apply-custom-presets false \
+        --core --conf plugins/imageio/format/jpeg/quality=92
+      mv "$temporary/photo.jpg" {{ outs }}
     description: "Converting RAW photo"
 
   - name: make_gallery

@@ -48,10 +48,6 @@ macro_rules! findings_for {
     "examples/writing.yml",
     &[
         "command-chain-not-list: rule `combine` chains 2 steps in one `command` scalar",
-        "directory-dep-not-order-only: target `build/architecture.tex`: \
-         depends on the directory `build` through `deps`",
-        "directory-dep-not-order-only: target `build/introduction.tex`: \
-         depends on the directory `build` through `deps`",
     ]
 )]
 #[case::hello_world(

@@ -15,7 +15,7 @@ rules:
   - name: combine
     command: >-
       pandoc --standalone {{ ins }} -o {{ build_dir }}/book.tex &&
-      latexmk -pdf -outdir={{ build_dir }} {{ build_dir }}/book.tex
+      latexmk -xelatex -outdir={{ build_dir }} {{ build_dir }}/book.tex
 
   - name: mkdir
     command: "mkdir -p {{ outs }}"
@@ -25,7 +25,7 @@ targets:
     name: "{{ build_dir }}/{{ item }}.tex"
     rule: tex
     sources: "{{ chapters_dir }}/{{ item }}.md"
-    deps:
+    order_only_deps:
       - "{{ build_dir }}"
 
   - name: "{{ build_dir }}/book.pdf"
