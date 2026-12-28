@@ -63,6 +63,32 @@ mod tests {
 
     use super::*;
 
+    #[rstest::rstest]
+    #[case::minimum("1", 1)]
+    #[case::maximum("64", 64)]
+    fn schema_preserves_valid_counts(#[case] raw: &str, #[case] expected: usize) {
+        assert_eq!(
+            parse_schema_job_count(raw),
+            Ok(expected),
+            "schema changed {raw:?}"
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::zero("0")]
+    #[case::too_many("65")]
+    #[case::letters("abc")]
+    #[case::empty("")]
+    #[case::negative("-1")]
+    #[case::overflow(&format!("{}0", usize::MAX))]
+    fn schema_explains_invalid_counts(#[case] raw: &str) {
+        let reason = parse_schema_job_count(raw).expect_err("an invalid job count must fail");
+        assert_eq!(
+            reason, "jobs must be between 1 and 64",
+            "wrong reason for {raw:?}"
+        );
+    }
+
     /// Verify that validation errors preserve their supplied key and message.
     #[test]
     fn validation_error_preserves_its_key_and_message() {
