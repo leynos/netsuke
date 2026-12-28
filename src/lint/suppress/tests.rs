@@ -158,6 +158,32 @@ fn a_directive_names_only_the_rules_it_lists() {
 }
 
 proptest::proptest! {
+    #[test]
+    fn forward_membership_matches_full_scan(
+        ranges in proptest::collection::vec((0usize..32, 0usize..32), 0..40),
+        mut offsets in proptest::collection::vec(0usize..33, 1..64),
+    ) {
+        use crate::lint::document::Span;
+
+        // The scanner only guarantees start ordering. Ends may nest or coincide.
+        let mut spans: Vec<_> = ranges
+            .into_iter()
+            .map(|(a, b)| Span::new(a.min(b), a.max(b)))
+            .collect();
+        spans.sort_unstable_by_key(|span| span.start);
+        offsets.sort_unstable();
+        let mut remaining = spans.as_slice();
+        for offset in offsets {
+            let expected = spans.iter().any(|span| span.contains_offset(offset));
+            proptest::prop_assert_eq!(
+                super::inside_scalar(&mut remaining, offset),
+                expected,
+                "cursor disagrees with a full scan at byte {} in {:?}",
+                offset, spans
+            );
+        }
+    }
+
     /// A `#` inside a block scalar is never a directive, whatever follows it.
     ///
     /// This is the invariant the span-aware scanner exists to hold: a `script`
