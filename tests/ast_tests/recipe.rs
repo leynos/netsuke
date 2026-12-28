@@ -4,7 +4,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use netsuke::ast::{CommandIsolation, Recipe, StringOrList};
 use netsuke::localization::{self, keys};
-use test_support::display_error_chain;
+use test_support::{display_error_chain, localizer::locale_localizer};
 
 use super::support::parse_manifest;
 
@@ -163,6 +163,7 @@ fn unknown_command_isolation_value_is_rejected() -> Result<()> {
 
 #[test]
 fn isolated_scalar_command_is_rejected_with_a_localized_message() -> Result<()> {
+    let _locale = locale_localizer("en-US");
     let yaml = r#"
         netsuke_version: "1.0.0"
         targets:
@@ -185,6 +186,7 @@ fn isolated_scalar_command_is_rejected_with_a_localized_message() -> Result<()> 
 #[case::rule("rule: lint")]
 #[case::mode_only("command_isolation: shared")]
 fn isolation_requires_a_command_list_recipe(#[case] recipe_fields: &str) -> Result<()> {
+    let _locale = locale_localizer("en-US");
     let yaml = if recipe_fields.starts_with("command_isolation:") {
         format!("netsuke_version: 1.0.0\ntargets:\n  - name: lint\n    {recipe_fields}\n")
     } else {
@@ -204,6 +206,7 @@ fn isolation_requires_a_command_list_recipe(#[case] recipe_fields: &str) -> Resu
 
 #[test]
 fn empty_command_list_is_rejected() -> Result<()> {
+    let _locale = locale_localizer("en-US");
     let yaml = r#"
         netsuke_version: "1.0.0"
         rules:

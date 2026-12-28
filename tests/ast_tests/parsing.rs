@@ -6,7 +6,7 @@ use netsuke::ast::{Recipe, StringOrList};
 use netsuke::localization::{self, keys};
 use rstest::rstest;
 use semver::Version;
-use test_support::display_error_chain;
+use test_support::{display_error_chain, localizer::locale_localizer};
 
 use super::support::parse_manifest;
 
@@ -131,6 +131,7 @@ fn unknown_fields() -> Result<()> {
 
 #[test]
 fn vars_section_must_be_object() -> Result<()> {
+    let _locale = locale_localizer("en-US");
     let yaml = r#"
         netsuke_version: "1.0.0"
         vars:
@@ -161,6 +162,7 @@ fn vars_section_must_be_object() -> Result<()> {
 #[case::env("env")]
 #[case::glob("glob")]
 fn vars_section_rejects_reserved_helper_names(#[case] reserved: &str) -> Result<()> {
+    let _locale = locale_localizer("en-US");
     let yaml = format!(
         r#"
         netsuke_version: "1.0.0"
@@ -311,6 +313,7 @@ fn optional_fields() -> Result<()> {
 
 #[test]
 fn rule_level_deps_are_rejected() -> Result<()> {
+    let _locale = locale_localizer("en-US");
     let yaml = r#"
         netsuke_version: "1.0.0"
         rules:

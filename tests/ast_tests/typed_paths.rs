@@ -8,7 +8,7 @@ use anyhow::{Context, Result, ensure};
 use netsuke::manifest;
 use proptest::prelude::*;
 use rstest::rstest;
-use test_support::fluent::normalize_fluent_isolates;
+use test_support::{fluent::normalize_fluent_isolates, localizer::locale_localizer};
 
 /// Prefix of the structure message for a manifest loaded from a string.
 const PREFIX: &str = "Manifest structure error in Netsukefile: ";
@@ -19,6 +19,7 @@ const PREFIX: &str = "Manifest structure error in Netsukefile: ";
 ///
 /// Return an error if the manifest loads or fails outside typed conversion.
 fn structure_details(body: &str) -> Result<String> {
+    let _locale = locale_localizer("en-US");
     let yaml = format!("netsuke_version: '1.0.0'\n{body}\n");
     let Err(error) = manifest::from_str(&yaml) else {
         anyhow::bail!("the manifest should be rejected: {yaml}");
