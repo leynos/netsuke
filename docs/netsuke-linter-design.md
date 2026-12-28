@@ -828,9 +828,11 @@ Two further costs fall outside it:
 - Scanner temporaries. The shell scanners build quote masks, segment lists,
   match vectors and offsets for a whole fragment before the sink sees the first
   match, so these grow with the fragment rather than with the allowance.
-- Source-span snippets. Report rendering copies manifest text for each published
-  finding's span. `--limit` bounds the number of findings rendered, but
-  `--limit 0` removes that bound and no limit charges the snippet bytes.
+- JSON source snippets. Passing findings and threshold diagnostics each
+  use one document allowance of 256 KiB before JSON escaping, even with
+  `--limit 0`. Each occurrence contributes at most 1024 UTF-8 bytes. The
+  primary span repeats a label, so its snippet counts twice. Once the allowance
+  runs out, the source offsets and lengths remain available.
 
 The `bashism`, `background-job` and migration rules report through
 `recipes::report_matches`, which formats one message per fragment (and per

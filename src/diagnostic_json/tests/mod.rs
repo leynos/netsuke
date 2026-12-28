@@ -224,3 +224,82 @@ fn bound_repeated_primary_snippets() -> Result<()> {
     );
     Ok(())
 }
+
+#[rstest]
+fn replacing_a_primary_charges_only_the_surviving_duplicate() -> Result<()> {
+    use miette::{LabeledSpan, MietteDiagnostic};
+    let source = "x".repeat(1024);
+    let labels = (0..129).map(|_| LabeledSpan::new_primary_with_span(None, (0, source.len())));
+    let report = miette::Report::new(MietteDiagnostic::new("many primaries").with_labels(labels))
+        .with_source_code(source.clone());
+    let document = parse_json_value(&render_diagnostic_json(report.as_ref())?)?;
+    let entry = document
+        .pointer("/diagnostics/0")
+        .context("missing entry")?;
+    let spans = entry
+        .get("labels")
+        .and_then(Value::as_array)
+        .context("missing spans")?;
+    anyhow::ensure!(spans.len() == 129, "keep every readable label");
+    for span in spans.iter().chain(entry.get("primary_span")) {
+        anyhow::ensure!(
+            span.get("snippet").and_then(Value::as_str) == Some(source.as_str()),
+            "130 occurrences fit within the document allowance"
+        );
+    }
+    anyhow::ensure!(
+        entry.get("primary_span") == spans.last(),
+        "duplicate only the final primary"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn unreadable_primary_keeps_the_previous_duplicate_charged() -> Result<()> {
+    use miette::{LabeledSpan, MietteDiagnostic};
+    let source = "x".repeat(1024);
+    let labels = (0..255)
+        .map(|_| LabeledSpan::new_primary_with_span(None, (0, source.len())))
+        .chain([
+            LabeledSpan::new_primary_with_span(None, (2048, 1)),
+            LabeledSpan::new(None, 0, 1),
+        ]);
+    let report = miette::Report::new(MietteDiagnostic::new("missing primary").with_labels(labels))
+        .with_source_code(source.clone());
+    let document = parse_json_value(&render_diagnostic_json(report.as_ref())?)?;
+    let entry = document
+        .pointer("/diagnostics/0")
+        .context("missing entry")?;
+    anyhow::ensure!(
+        entry
+            .pointer("/primary_span/snippet")
+            .and_then(Value::as_str)
+            == Some(source.as_str()),
+        "an unreadable label must not replace the last primary"
+    );
+    anyhow::ensure!(
+        entry.pointer("/labels/255/snippet") == Some(&Value::Null),
+        "255 labels plus the retained duplicate exhaust the allowance"
+    );
+    Ok(())
+}
+
+#[rstest]
+fn snippet_truncation_stops_before_a_split_character() -> Result<()> {
+    use miette::{LabeledSpan, MietteDiagnostic};
+    let prefix = "x".repeat(1023);
+    let source = format!("{prefix}λ");
+    let label = LabeledSpan::new_primary_with_span(None, (0, source.len()));
+    let report = miette::Report::new(MietteDiagnostic::new("split scalar").with_labels([label]))
+        .with_source_code(source);
+    let document = parse_json_value(&render_diagnostic_json(report.as_ref())?)?;
+    let span = document
+        .pointer("/diagnostics/0/primary_span")
+        .context("missing primary")?;
+    anyhow::ensure!(
+        span.get("snippet").and_then(Value::as_str) == Some(prefix.as_str())
+            && span.get("length") == Some(&Value::from(1025)),
+        "stop before the crossing scalar and preserve the full byte length"
+    );
+    Ok(())
+}

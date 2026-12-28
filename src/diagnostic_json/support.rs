@@ -114,7 +114,7 @@ pub(super) fn extract_source_and_labels(
                 source = source_name_for(&label, source_code).map(|name| DiagnosticSource { name });
             }
             let is_primary = label.primary();
-            let span = build_span(&label, source_code, remaining)?;
+            let span = build_span(&label, source_code, remaining, primary_span.as_ref())?;
             if is_primary {
                 primary_span = Some(span.clone());
             }
@@ -198,8 +198,16 @@ fn build_span(
     label: &LabeledSpan,
     source_code: &dyn SourceCode,
     remaining: &mut usize,
+    previous_primary: Option<&DiagnosticSpan>,
 ) -> Option<DiagnosticSpan> {
     let contents = source_code.read_span(label.inner(), 0, 0).ok()?;
+    // Only a readable primary replaces the duplicate. Its predecessor still
+    // appears once in labels, so return only the second occurrence's charge.
+    if label.primary()
+        && let Some(previous) = previous_primary.and_then(|span| span.snippet.as_deref())
+    {
+        *remaining += previous.len();
+    }
     let snippet = span_snippet(contents.as_ref(), label.primary(), remaining);
     let (line, column, end_line, end_column) = span_position(contents.as_ref(), label.inner());
     Some(DiagnosticSpan {
@@ -243,16 +251,16 @@ fn span_position(contents: &dyn SpanContents<'_>, span: &SourceSpan) -> (u32, u3
     let Some(exact_span) = exact_span_text(contents, span) else {
         return (line, column, line, column);
     };
-    let (end_line, end_column) = end_position(start_line, start_column, &exact_span);
+    let (end_line, end_column) = end_position(start_line, start_column, exact_span);
     (line, column, end_line, end_column)
 }
 
 /// Return the exact text a span covers within the contents.
-fn exact_span_text(contents: &dyn SpanContents<'_>, span: &SourceSpan) -> Option<String> {
+fn exact_span_text<'a>(contents: &dyn SpanContents<'a>, span: &SourceSpan) -> Option<&'a str> {
     let data = std::str::from_utf8(contents.data()).ok()?;
     let start = byte_index_for_column(data, contents.column())?;
     let end = start.checked_add(span.len())?;
-    data.get(start..end).map(ToOwned::to_owned)
+    data.get(start..end)
 }
 
 /// Return the byte index of a column within a one-line text.
