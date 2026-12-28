@@ -14,7 +14,7 @@ import sys
 import typing as typ
 
 import cargo_package_metadata as cargo_meta
-from debian_fsys_archive import scan
+from debian_fsys_archive import Copyright, scan
 from debian_fsys_process import launch
 from linux_package_inspector import PackageInspector
 from linux_package_rpm_copy import read_rpm_tag, staged_rpm_copy
@@ -116,11 +116,6 @@ def _read_debian_copyright(
     -------
     bytes | None
         The single regular member's bytes, if present.
-
-    Raises
-    ------
-    PackageValidationError
-        On process, archive, duplicate or non-regular member failure.
     """
     member_path = _copyright_member_path(package_name)
     name = inspector.package.name
@@ -129,6 +124,22 @@ def _read_debian_copyright(
         result = scan(source, name, member_path)
     if isinstance(result, PackageValidationError):
         raise result
+    return _copyright_contents(result, name, expected)
+
+
+def _copyright_contents(result: Copyright, name: str, expected: bytes) -> bytes | None:
+    """Validate the member only after the producing command has succeeded.
+
+    Returns
+    -------
+    bytes | None
+        The sole regular member's contents or None when absent.
+
+    Raises
+    ------
+    PackageValidationError
+        If a match is duplicated, non-regular or unreadable.
+    """
     if not result.matches:
         return None
     context = (name, _copyright_fingerprint(expected))

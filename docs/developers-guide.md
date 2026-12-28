@@ -2819,7 +2819,9 @@ The copyright query runs on POSIX. Only this binary query uses
 session and drains both pipes under a 120-second deadline, reserving two
 seconds to stop the process group and reap the child on refusal. It keeps the
 first 64 KiB of standard error for command diagnostics. Text queries retain the
-shared package inspector.
+shared package inspector. The pipe reader owns descriptor handling. The
+metadata validator checks the copyright member only after the launcher confirms
+a successful exit.
 
 `debian_fsys_archive.scan` reads the uncompressed tar once without extracting
 files to disk or retaining member history. The expanded stream, including

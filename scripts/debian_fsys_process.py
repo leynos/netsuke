@@ -40,25 +40,47 @@ class _Pipes:
         -------
         bytes
             One chunk, or empty bytes at EOF.
+        """
+        while self.selector.get_map():
+            for key, _ in self.selector.select(self._remaining()):
+                if chunk := self._consume(key, size):
+                    return chunk
+        return b""
+
+    def _remaining(self) -> float:
+        """Bound each wait by the time left before cleanup.
+
+        Returns
+        -------
+        float
+            Positive seconds available for the next poll.
 
         Raises
         ------
         TimeoutError
-            When either pipe stays open beyond the command deadline.
+            If the producer has exhausted its read budget.
         """
-        while self.selector.get_map():
-            remaining = self.deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError
-            for key, _ in self.selector.select(remaining):
-                requested = size if key.data else _CHUNK
-                chunk = os.read(key.fd, requested if requested >= 0 else _CHUNK)
-                if not chunk:
-                    self.selector.unregister(key.fd)
-                elif key.data:
-                    return chunk
-                else:
-                    self.stderr.extend(chunk[: _STDERR_LIMIT - len(self.stderr)])
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        return remaining
+
+    def _consume(self, key: selectors.SelectorKey, size: int) -> bytes:
+        """Return ready stdout bytes, retaining only bounded stderr diagnostics.
+
+        Returns
+        -------
+        bytes
+            A stdout chunk or empty bytes when the selector should keep polling.
+        """
+        requested = size if key.data and size >= 0 else _CHUNK
+        chunk = os.read(key.fd, requested)
+        if not chunk:
+            self.selector.unregister(key.fd)
+        elif key.data:
+            return chunk
+        else:
+            self.stderr.extend(chunk[: _STDERR_LIMIT - len(self.stderr)])
         return b""
 
 
