@@ -11,6 +11,7 @@
 //! cache workspaces, credentialed URLs, fetch contexts and cache assertions.
 
 mod bounded_reads;
+mod cache_admission;
 mod cache_growth;
 mod partial_cache;
 mod response_disclosure;

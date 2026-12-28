@@ -101,7 +101,7 @@ pub(super) fn open_cache_dir(root: &Dir, relative: &Utf8Path) -> Result<Dir, Err
     })
 }
 
-/// Read a cached entry, returning `None` when it does not exist.
+/// Read a regular cache entry, returning `None` when it does not exist.
 ///
 /// Enforces the response size limit on the exact bytes read from the entry.
 ///
@@ -111,9 +111,7 @@ pub(super) fn open_cache_dir(root: &Dir, relative: &Utf8Path) -> Result<Dir, Err
 /// read, its contents cannot be read, or its contents exceed `limit` bytes.
 pub(super) fn read_cached(dir: &Dir, name: &str, limit: u64) -> Result<Option<Vec<u8>>, Error> {
     let path = Utf8Path::new(name);
-    let mut options = OpenOptions::new();
-    options.read(true);
-    match dir.open_with(path, &options) {
+    match crate::regular_file::open(dir, path) {
         Ok(file) => read_cached_file(name, file, limit).map(Some),
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
             tracing::debug!(key = name, "cache entry not found");
