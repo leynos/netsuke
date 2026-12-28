@@ -306,3 +306,78 @@ pub fn assert_output_contents(workspace: &Utf8Path, output: &str, expected: &str
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    //! Unit cases for planned-command multiplicity checks.
+
+    use super::assert_planned_commands;
+    use camino::Utf8PathBuf;
+    use std::collections::BTreeMap;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::ExitStatus;
+    use test_support::shallow_end::{NinjaInvocation, ShallowEndObservation, TreeDelta};
+
+    /// Build an observation whose single Ninja invocation planned `planned`.
+    fn observation_with_plan(planned: &[&str]) -> ShallowEndObservation {
+        ShallowEndObservation {
+            status: ExitStatus::from_raw(0),
+            stdout: String::new(),
+            stderr: String::new(),
+            ninja: vec![NinjaInvocation {
+                argv: Vec::new(),
+                working_directory: String::new(),
+                witness: None,
+                build_file: String::new(),
+                planned_commands: planned
+                    .iter()
+                    .map(|command| (*command).to_owned())
+                    .collect(),
+                plan_succeeded: true,
+            }],
+            delta: TreeDelta {
+                root: Utf8PathBuf::from("/workspace"),
+                added: BTreeMap::new(),
+                modified: BTreeMap::new(),
+                removed: Vec::new(),
+            },
+            other_trees: Vec::new(),
+            proxy_requests: 0,
+            proxy_request_lines: Vec::new(),
+            proxy_port: 0,
+            trace: None,
+        }
+    }
+
+    #[test]
+    fn an_extra_copy_of_a_planned_command_is_rejected() {
+        let command = "echo 'report' > report.txt";
+        let observation = observation_with_plan(&[command, command]);
+        let error = assert_planned_commands(&observation, &[command])
+            .expect_err("a duplicated planned command must fail the comparison");
+        assert!(
+            error.to_string().contains(command),
+            "the failure should name the duplicated command {command:?}, got {error}"
+        );
+    }
+
+    #[test]
+    fn a_missing_duplicate_of_a_planned_command_is_rejected() {
+        let command = "echo 'report' > report.txt";
+        let observation = observation_with_plan(&[command]);
+        let error = assert_planned_commands(&observation, &[command, command])
+            .expect_err("a missing duplicate planned command must fail the comparison");
+        assert!(
+            error.to_string().contains(command),
+            "the failure should name the missing command {command:?}, got {error}"
+        );
+    }
+
+    #[test]
+    fn equal_planned_command_multiplicity_is_accepted() {
+        let command = "echo 'report' > report.txt";
+        let observation = observation_with_plan(&[command, command]);
+        assert_planned_commands(&observation, &[command, command])
+            .expect("matching planned command multiplicity should pass");
+    }
+}

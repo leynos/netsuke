@@ -154,3 +154,92 @@ fn first_program(trace: &TraceFindings, pid: u32) -> Option<&StartedProgram> {
 fn basename(path: &str) -> &str {
     camino::Utf8Path::new(path).file_name().unwrap_or(path)
 }
+
+#[cfg(test)]
+mod tests {
+    //! Unit cases for recipe-command multiplicity checks.
+
+    use super::assert_process_closure;
+    use camino::Utf8PathBuf;
+    use std::collections::BTreeMap;
+    use std::fmt::Write as _;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::ExitStatus;
+    use test_support::shallow_end::{ShallowEndObservation, TraceFindings, TreeDelta};
+
+    /// Build a synthetic trace with `shell_commands` as Ninja's recipe shells.
+    fn observation_with_shells(shell_commands: &[&str]) -> ShallowEndObservation {
+        let mut log = String::from(concat!(
+            "10 execve(\"/usr/bin/netsuke\", [\"netsuke\", \"build\"], ",
+            "0x7fff /* 1 vars */) = 0\n",
+            "10 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|SIGCHLD, ",
+            "child_tidptr=0x7f8) = 20\n",
+            "20 execve(\"/usr/bin/ninja\", [\"ninja\", \"-f\", \"/tmp/netsuke.ninja\"], ",
+            "0x7fff /* 1 vars */) = 0\n",
+        ));
+        for (index, command) in shell_commands.iter().enumerate() {
+            let child = 30 + index;
+            writeln!(
+                log,
+                "20 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|SIGCHLD, \
+                 child_tidptr=0x7f8) = {child}"
+            )
+            .expect("writing to a String cannot fail");
+            writeln!(
+                log,
+                "{child} execve(\"/bin/sh\", [\"/bin/sh\", \"-c\", \"{command}\"], \
+                 0x7fff /* 1 vars */) = 0"
+            )
+            .expect("writing to a String cannot fail");
+        }
+        ShallowEndObservation {
+            status: ExitStatus::from_raw(0),
+            stdout: String::new(),
+            stderr: String::new(),
+            ninja: Vec::new(),
+            delta: TreeDelta {
+                root: Utf8PathBuf::from("/workspace"),
+                added: BTreeMap::new(),
+                modified: BTreeMap::new(),
+                removed: Vec::new(),
+            },
+            other_trees: Vec::new(),
+            proxy_requests: 0,
+            proxy_request_lines: Vec::new(),
+            proxy_port: 0,
+            trace: Some(TraceFindings::read(&log)),
+        }
+    }
+
+    #[test]
+    fn a_duplicated_recipe_shell_command_is_rejected() {
+        let command = "echo 'report' > report.txt";
+        let observation = observation_with_shells(&[command, command]);
+        let error = assert_process_closure(&observation, &[command])
+            .expect_err("a duplicated recipe shell command must fail the closure");
+        assert!(
+            error.to_string().contains(command),
+            "the failure should name the duplicated command {command:?}, got {error}"
+        );
+    }
+
+    #[test]
+    fn a_missing_duplicate_recipe_shell_command_is_rejected() {
+        let command = "echo 'report' > report.txt";
+        let observation = observation_with_shells(&[command]);
+        let error = assert_process_closure(&observation, &[command, command])
+            .expect_err("a missing duplicate recipe shell command must fail the closure");
+        assert!(
+            error.to_string().contains(command),
+            "the failure should name the missing command {command:?}, got {error}"
+        );
+    }
+
+    #[test]
+    fn equal_recipe_shell_command_multiplicity_is_accepted() {
+        let command = "echo 'report' > report.txt";
+        let observation = observation_with_shells(&[command, command]);
+        assert_process_closure(&observation, &[command, command])
+            .expect("matching recipe shell command multiplicity should pass");
+    }
+}

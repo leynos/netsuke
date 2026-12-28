@@ -789,16 +789,17 @@ Escalation triggers:
   per-node incompatibility, not contagion. ADR-0093 says so; this plan does not
   edit ADR-0080.
 - Observation: the implemented change exceeds two plan tolerances. Evidence
-  on 2026-12-27 against rebased base `31c5b199b` and unchanged on 2026-12-28
-  against rebased base `a14330493`: code is 11,551 net lines against a 3,200
+  on 2026-12-27 against rebased base `31c5b199b` and re-counted on 2026-12-28
+  against rebased base `a14330493`: code is 11,710 net lines against a 3,200
   ceiling, and 99 non-ExecPlan, non-snapshot files change against a 56 ceiling
   (code 88, configuration 3, documentation 8). Configuration is 38 net lines
   against 90; documentation is 389 net lines against 500; two new snapshots are
   added against a 24 ceiling; production `src/` is unchanged and no dependency
   is added. The overrun comes from the depth of the trace reader, the process
   and write-closure controls, the non-contagion projection and Ninja-text
-  comparator, and the unit tests for each. Impact: see decision D-15. The
-  user's standing instruction is to complete the work rather than stop at the
+  comparator, and the unit tests for each, including the round-5
+  command-multiplicity regression tests. Impact: see decision D-15. The user's
+  standing instruction is to complete the work rather than stop at the
   tolerance, so the overrun is recorded here and in the pull request rather
   than hidden.
 - Observation: after rebasing onto `a14330493`, main's `5067d0dca`
@@ -2146,14 +2147,22 @@ and no dependency is added.
   CodeRabbit's follow-up on thread 4991720043 asked that the shim substitute
   `@LOG@` and `@REAL@` without rescanning inserted paths, so `shim_script` now
   uses one-pass `substitute_placeholders` with a regression test for
-  placeholder text in a path. Counts against `a14330493`: code 11,551 net
-  lines, configuration 38, documentation 389, 99 non-ExecPlan non-snapshot
-  files (code 88, configuration 3, documentation 8), two snapshots, and `src/`
-  unchanged. Full local commit gates passed on `7ded293bb`: check-fmt 7 s, lint
-  5,704 s, doc-coverage 1,572 s at 98.62% (8,913/9,038; 65 Python tests
-  passed), markdownlint 51 s with 0 issues in 279 files, nixie 2 s, test 3,184
-  s with 9,158 nextest passed and 16 skipped plus doctests, documentation
-  contracts 391 s with 72 passed and 60 skipped, and workflow contracts 53 s
-  with 2,843 pytest passed and 30 skipped plus 70 script tests and cv005. Docs
-  gates on the final head passed: `make check-fmt`, `make markdownlint` (0
-  issues in 279 files), `make spelling`, and `make nixie`.
+  placeholder text in a path. CodeRabbit's `Testing (Overall)` pre-merge error
+  asked for regression tests that fail on a set-based or deduplicating command
+  comparison; `observation.rs` and `process_closure.rs` now carry unit cases
+  for an extra copy, a missing duplicate, and equal multiplicity, each verified
+  to fail against a temporarily set-based comparison. Counts against
+  `a14330493`: code 11,710 net lines, configuration 38, documentation 389, 99
+  non-ExecPlan non-snapshot files (code 88, configuration 3, documentation 8),
+  two snapshots, and `src/` unchanged. Full local commit gates passed on
+  `7ded293bb`: check-fmt 7 s, lint 5,704 s, doc-coverage 1,572 s at 98.62%
+  (8,913/9,038; 65 Python tests passed), markdownlint 51 s with 0 issues in 279
+  files, nixie 2 s, test 3,184 s with 9,158 nextest passed and 16 skipped plus
+  doctests, documentation contracts 391 s with 72 passed and 60 skipped, and
+  workflow contracts 53 s with 2,843 pytest passed and 30 skipped plus 70
+  script tests and cv005. Docs gates on the final head passed: `make check-fmt`,
+  `make markdownlint` (0 issues in 279 files), `make spelling`, and
+  `make nixie`. Round-5 command-multiplicity regression tests passed on
+  `0db9ce892`: focused `shallow_end_acceptance_tests` multiplicity cases 6/6,
+  and all four negative cases failed when the comparisons were temporarily
+  changed to sets.
