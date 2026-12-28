@@ -9,6 +9,12 @@ use crate::lint::document::Span;
 use crate::lint::finding::{Finding, Location};
 use crate::lint::suppress::{Directive, Scope};
 
+#[cfg(test)]
+std::thread_local! {
+    /// Count boundary comparisons without mixing concurrent test cases.
+    static PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Finding positions for one rule, preserving the file-scoped count.
 #[derive(Default)]
 struct RuleFindings {
@@ -21,8 +27,15 @@ struct RuleFindings {
 impl RuleFindings {
     /// Count findings within a half-open node scope.
     fn within(&self, span: Span) -> usize {
-        let first = self.starts.partition_point(|start| *start < span.start);
-        let past = self.starts.partition_point(|start| *start < span.end);
+        let before = |bound| {
+            self.starts.partition_point(|start| {
+                #[cfg(test)]
+                PROBES.set(PROBES.get() + 1);
+                *start < bound
+            })
+        };
+        let first = before(span.start);
+        let past = before(span.end);
         past.saturating_sub(first)
     }
 }
@@ -109,7 +122,11 @@ impl RuleScopes {
 
     /// Report whether an ordinary span begins inside a node scope.
     fn contains(&self, offset: usize) -> bool {
-        let past = self.nodes.partition_point(|span| span.start <= offset);
+        let past = self.nodes.partition_point(|span| {
+            #[cfg(test)]
+            PROBES.set(PROBES.get() + 1);
+            span.start <= offset
+        });
         past.checked_sub(1)
             .and_then(|index| self.nodes.get(index))
             .is_some_and(|span| span.contains_offset(offset))

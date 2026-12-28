@@ -494,6 +494,17 @@ directives each receive credit, while a repeated name within one directive
 counts a finding once. The first pass includes rule findings, and the second
 also includes findings from text-only directive rules.
 
+For F findings, D directives and N rule-name occurrences across them, each
+usage pass sorts at most F starts and performs at most two range searches per
+distinct name in each directive. Both passes together therefore use at most 4N
+range searches. Building per-directive name sets costs at most O(N log(N + 1))
+name comparisons. With a fixed rule registry, grouping, sorting, both passes
+and final filtering take O(D + (F + N) log(F + N + 2)) comparisons. Auxiliary
+space is O(F + N + D). Name comparisons can inspect the common prefix of the
+strings. These are input-relative bounds, including for callers without a
+collection limit. A test-only thread-local counter tracks range comparisons on
+the matching path.
+
 Before final filtering the engine groups directives by rule and merges their
 node ranges. Each finding needs one rule lookup and one range lookup. A file
 scope covers all locations, including global and detached findings. Node scopes

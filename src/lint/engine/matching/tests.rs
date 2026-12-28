@@ -99,3 +99,35 @@ fn many_unrelated_directives_do_not_credit_findings() {
         "unrelated directives cannot suppress findings"
     );
 }
+
+#[test]
+fn many_unused_variables_use_logarithmic_range_searches() {
+    const COUNT: usize = 512;
+    let findings = (0..COUNT)
+        .map(|i| finding("unused-var", i * 2, 0))
+        .collect::<Vec<_>>();
+    let directives = (0..COUNT)
+        .map(|i| directive(vec!["unused-var", "unused-var"], i * 2, i * 2 + 1, 1))
+        .collect::<Vec<_>>();
+    super::PROBES.set(0);
+    for _ in 0..2 {
+        let counts = FindingIndex::new(&findings).usage_counts(&directives);
+        assert_eq!(
+            counts,
+            vec![1; COUNT],
+            "each node must credit its own variable once"
+        );
+    }
+    let index = SuppressionIndex::new(&directives);
+    assert!(
+        findings.iter().all(|item| index.suppresses(item)),
+        "every variable should be suppressed"
+    );
+    let probes = super::PROBES.replace(0);
+    // Two bounds per usage pass and one final membership search. A
+    // partition of 512 entries needs nine halvings and one final probe.
+    assert!(
+        (COUNT..=5 * COUNT * 10).contains(&probes),
+        "unexpected range work: {probes} probes"
+    );
+}
