@@ -4,11 +4,14 @@
 //! added file, a removed file, a modified file, and a symbolic link. A snapshot
 //! that missed any of them would let a stray write through unnoticed.
 
-use super::{TreeEntry, TreeSnapshot};
+use super::{TreeDelta, TreeEntry, TreeSnapshot};
 use crate::fs as test_fs;
 use anyhow::{Context, Result, bail, ensure};
 use camino::{Utf8Path, Utf8PathBuf};
+use proptest::prelude::*;
+use proptest::test_runner::TestCaseError;
 use rstest::{fixture, rstest};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A temporary root with its `Utf8Path` spelling.
 struct Root {
@@ -184,4 +187,180 @@ fn a_missing_root_is_an_error(root: Result<Root>) -> Result<()> {
         "the error should name the failed listing, got {error}"
     );
     Ok(())
+}
+
+/// Generate one tree entry value.
+fn entry_strategy() -> impl Strategy<Value = TreeEntry> {
+    prop_oneof![
+        "[0-9a-f]{1,8}".prop_map(TreeEntry::File),
+        Just(TreeEntry::Directory),
+        "[A-Za-z0-9_./-]{0,8}".prop_map(TreeEntry::Symlink),
+        Just(TreeEntry::Other),
+    ]
+}
+
+/// Generate a snapshot's path-to-entry map.
+fn generated_entries() -> impl Strategy<Value = BTreeMap<Utf8PathBuf, TreeEntry>> {
+    prop::collection::btree_map("[a-z][a-z0-9_]{0,7}", entry_strategy(), 0..=8).prop_map(
+        |entries| {
+            entries
+                .into_iter()
+                .map(|(path, entry)| (Utf8PathBuf::from(path), entry))
+                .collect()
+        },
+    )
+}
+
+/// Build a snapshot directly from its generated entries.
+fn generated_snapshot(entries: BTreeMap<Utf8PathBuf, TreeEntry>) -> TreeSnapshot {
+    TreeSnapshot {
+        root: Utf8PathBuf::from("/root"),
+        entries,
+    }
+}
+
+/// The path sets a diff between two generated entries should report.
+struct ExpectedDelta {
+    /// Paths present only in the later snapshot.
+    added: BTreeSet<Utf8PathBuf>,
+    /// Shared paths whose entry changed.
+    modified: BTreeSet<Utf8PathBuf>,
+    /// Paths present only in the earlier snapshot.
+    removed: BTreeSet<Utf8PathBuf>,
+    /// Every path whose entry differs between the snapshots.
+    changed: BTreeSet<Utf8PathBuf>,
+}
+
+/// Compute the expected delta sets from `before` and `after`.
+fn expected_delta(
+    before: &BTreeMap<Utf8PathBuf, TreeEntry>,
+    after: &BTreeMap<Utf8PathBuf, TreeEntry>,
+) -> ExpectedDelta {
+    let added: BTreeSet<_> = after
+        .keys()
+        .filter(|path| !before.contains_key(*path))
+        .cloned()
+        .collect();
+    let modified: BTreeSet<_> = after
+        .iter()
+        .filter_map(|(path, entry)| {
+            let previous = before.get(path)?;
+            (previous != entry).then(|| path.clone())
+        })
+        .collect();
+    let removed: BTreeSet<_> = before
+        .keys()
+        .filter(|path| !after.contains_key(*path))
+        .cloned()
+        .collect();
+    let changed = added
+        .union(&modified)
+        .chain(removed.iter())
+        .cloned()
+        .collect();
+    ExpectedDelta {
+        added,
+        modified,
+        removed,
+        changed,
+    }
+}
+
+/// Assert every reported delta entry carries the matching snapshot payload.
+fn assert_delta_payloads(
+    delta: &TreeDelta,
+    before: &BTreeMap<Utf8PathBuf, TreeEntry>,
+    after: &BTreeMap<Utf8PathBuf, TreeEntry>,
+) -> Result<(), TestCaseError> {
+    for (path, expected_entry) in &delta.added {
+        prop_assert_eq!(
+            after.get(path),
+            Some(expected_entry),
+            "an added path should carry its later entry"
+        );
+    }
+    for (path, (previous, current)) in &delta.modified {
+        prop_assert_eq!(
+            before.get(path),
+            Some(previous),
+            "a modified path should carry its earlier entry"
+        );
+        prop_assert_eq!(
+            after.get(path),
+            Some(current),
+            "a modified path should carry its later entry"
+        );
+    }
+    Ok(())
+}
+
+proptest! {
+    /// Check that comparing a generated tree with itself reports no change.
+    #[test]
+    fn identical_generated_trees_have_no_delta(entries in generated_entries()) {
+        let snapshot = generated_snapshot(entries);
+        let delta = snapshot.delta(&snapshot);
+        prop_assert!(
+            delta.is_empty(),
+            "an identical generated tree should report no delta, got {delta:?}"
+        );
+        prop_assert_eq!(
+            delta.root.as_str(),
+            "/root",
+            "the delta should keep the snapshot root"
+        );
+    }
+
+    /// Check that the delta sets partition every differing path.
+    #[test]
+    fn delta_sets_partition_changed_paths(
+        before in generated_entries(),
+        after in generated_entries(),
+    ) {
+        let before_snapshot = generated_snapshot(before.clone());
+        let after_snapshot = generated_snapshot(after.clone());
+        let delta = before_snapshot.delta(&after_snapshot);
+        let expected = expected_delta(&before, &after);
+        let added: BTreeSet<_> = delta.added.keys().cloned().collect();
+        let modified: BTreeSet<_> = delta.modified.keys().cloned().collect();
+        let removed: BTreeSet<_> = delta.removed.iter().cloned().collect();
+        let reported: BTreeSet<_> = added
+            .union(&modified)
+            .chain(removed.iter())
+            .cloned()
+            .collect();
+        prop_assert!(
+            added.is_disjoint(&modified),
+            "added and modified sets must be disjoint"
+        );
+        prop_assert!(
+            added.is_disjoint(&removed),
+            "added and removed sets must be disjoint"
+        );
+        prop_assert!(
+            modified.is_disjoint(&removed),
+            "modified and removed sets must be disjoint"
+        );
+        prop_assert_eq!(
+            reported,
+            expected.changed,
+            "the three delta sets should cover every differing path"
+        );
+        prop_assert_eq!(
+            added,
+            expected.added,
+            "added paths should be the paths present only in the later snapshot"
+        );
+        prop_assert_eq!(
+            modified,
+            expected.modified,
+            "modified paths should be the shared paths whose entry changed"
+        );
+        prop_assert_eq!(
+            removed,
+            expected.removed,
+            "removed paths should be the paths present only in the earlier snapshot"
+        );
+        assert_delta_payloads(&delta, &before, &after)?;
+    }
 }

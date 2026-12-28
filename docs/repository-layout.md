@@ -255,6 +255,18 @@ output and some leaf files so the long-lived structure remains visible.
   selection model, contracts, command-line and diagnostic baselines, and the
   generated property domain for the characterization. See "Recipe and
   declaration characterization" in the developers' guide.
+- `tests/shallow_end_corpus_tests.rs` and `tests/shallow_end_corpus/`: The
+  byte-level provenance readers that pin the frozen shallow-end fixtures to
+  their documentation sources.
+- `tests/shallow_end_acceptance_tests.rs` and `tests/shallow_end_acceptance/`:
+  The unchanged-basic-workflow acceptance suite, its closure checks, snapshots,
+  and negative controls. See "Shallow-end acceptance fixtures" in the
+  developers' guide.
+- `tests/shallow_end_non_contagion_tests.rs` and
+  `tests/shallow_end_non_contagion/`: The per-node opt-in non-contagion
+  enumeration, catalogue, and registry-coverage contracts.
+- `tests/workflow_contracts/`: Python contract suites that pin GitHub Actions
+  workflow behaviour, including the shallow-end tracer requirement.
 - `tests/features/`: Cross-platform behavioural feature files.
 - `tests/features_unix/`: Unix-specific behavioural feature files.
 - `tests/snapshots/`: Checked-in integration-test snapshots.

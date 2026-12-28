@@ -66,35 +66,19 @@ pub(super) fn run_http_server(
     config: &HttpServerConfig,
     ledger: &FixtureLedger<'_>,
 ) {
-    if config.serve_until_shutdown {
-        run_persistent_http_server(listener, responses, config, ledger);
-        return;
-    }
-    for response in responses {
-        if serve_fixture_response(listener, response.as_ref(), config, ledger)
-            != FixtureProgress::Continue
-        {
+    let mut response_index = 0;
+    while let Some(response) = responses.get(response_index) {
+        let progress = serve_fixture_response(listener, response.as_ref(), config, ledger);
+        if progress == FixtureProgress::Shutdown {
             return;
         }
-    }
-}
-
-/// Repeat the configured response until explicit shutdown.
-fn run_persistent_http_server(
-    listener: &TcpListener,
-    responses: &[Box<dyn FixtureResponse + Send>],
-    config: &HttpServerConfig,
-    ledger: &FixtureLedger<'_>,
-) {
-    let Some(response) = responses.first() else {
-        return;
-    };
-    loop {
-        if serve_fixture_response(listener, response.as_ref(), config, ledger)
-            == FixtureProgress::Shutdown
-        {
+        if config.serve_until_shutdown {
+            continue;
+        }
+        if progress == FixtureProgress::Empty {
             return;
         }
+        response_index += 1;
     }
 }
 
@@ -106,8 +90,8 @@ fn run_persistent_http_server(
 /// [`FixtureProgress::Shutdown`] once the test shuts the fixture down.
 ///
 /// This helper belongs only to the local HTTP fixture: `run_http_server`
-/// composes it once for every configured response, and no production call site
-/// may depend on its panic-oriented test failure contract.
+/// calls it for every connection it serves, and no production call site may
+/// depend on its panic-oriented test failure contract.
 #[must_use]
 fn serve_fixture_response(
     listener: &TcpListener,

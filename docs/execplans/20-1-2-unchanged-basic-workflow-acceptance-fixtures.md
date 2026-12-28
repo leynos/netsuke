@@ -731,8 +731,24 @@ Escalation triggers:
     8,736 nextest passed, 16 skipped; doctests passed), `make
     test-documentation-contracts` (27 s; 72 passed, 60 skipped), and `make
     test-workflow-contracts` (49 s; 2,832 workflow-contract pytest passed, 30
-    skipped, plus 70 script tests and cv005). Docs gates on the final head are
-    recorded in the revision note.
+    skipped, plus 70 script tests and cv005). After the hosted CodeScene check
+    failed again on the review repair, the duplicate HTTP server loops were
+    unified into one `while let` loop, the recording shim restored `--`
+    separator handling with a regression test, and the trace closure gained
+    closure-level `/dev/shm` rejection and `/dev/null` acceptance tests;
+    property tests were added for octal escape round-trips and quoted-bracket
+    `argv` scanning, split-call pairing across interleavings, directory
+    transitions and resumed spawns, and tree-delta partitioning. Full
+    repository gates passed again on 2026-12-27 on the updated repair tree:
+    `make check-fmt` (4 s), `make lint` (30,130 s), `make
+    doc-coverage` (7,724 s; aggregate 98.58%, 8,656/8,781 against the 80%
+    threshold; 65 Python tests passed), `make markdownlint` (43 s; 0 issues in
+    278 files), `make nixie` (3 s), `NETSUKE_REQUIRE_NINJA=1
+    NETSUKE_REQUIRE_STRACE=1 make test` (6,670 s; 8,748 nextest passed, 16
+    skipped; doctests passed), `make test-documentation-contracts` (81 s; 72
+    passed, 60 skipped), and `make test-workflow-contracts` (39 s; 2,832
+    workflow-contract pytest passed, 30 skipped, plus 70 script tests and
+    cv005). Docs gates on the final head are recorded in the revision note.
 
 ## Surprises & discoveries
 
@@ -762,10 +778,10 @@ Escalation triggers:
   per-node incompatibility, not contagion. ADR-0093 says so; this plan does not
   edit ADR-0080.
 - Observation: the implemented change exceeds two plan tolerances. Evidence
-  on 2026-12-20 against rebased base `31c5b199b`: code is 10,853 net lines
-  against a 3,200 ceiling, and 98 non-ExecPlan, non-snapshot files change
-  against a 56 ceiling (code 87, configuration 3, documentation 8).
-  Configuration is 38 net lines against 90; documentation is 364 net lines
+  on 2026-12-27 against rebased base `31c5b199b`: code is 11,497 net lines
+  against a 3,200 ceiling, and 99 non-ExecPlan, non-snapshot files change
+  against a 56 ceiling (code 88, configuration 3, documentation 8).
+  Configuration is 38 net lines against 90; documentation is 389 net lines
   against 500; two new snapshots are added against a 24 ceiling; production
   `src/` is unchanged and no dependency is added. The overrun comes from the
   depth of the trace reader, the process and write-closure controls, the
@@ -2057,3 +2073,41 @@ and no dependency is added.
   `make spelling`, and `make nixie`. Updated counts: code 10,853 net lines,
   configuration 38, documentation 364, 98 non-ExecPlan non-snapshot files (code
   87, configuration 3, documentation 8), two snapshots, and `src/` unchanged.
+- 2026-12-20: Post-CodeScene review repair on `c6b1ccfaf`. The hosted CodeScene
+  check failed on `test_support/src/http/server.rs` for duplicated
+  `run_http_server`/`run_persistent_http_server` loops; the two became one
+  `while let Some(response) = responses.get(response_index)` loop that
+  continues past the response index only when `serve_until_shutdown` is false
+  and returns on `FixtureProgress::Shutdown` or `FixtureProgress::Empty`. The
+  recording shim's first pass regained `--` separator handling so a target named
+  `-f` after `--` is not taken as the build file, with
+  `a_build_flag_after_the_separator_is_not_taken_as_the_build_file` covering
+  it. The trace closure gained closure-level tests for a `/dev/shm` write
+  rejection and an exact `/dev/null` acceptance. To address CodeRabbit's
+  `Testing (Property / Proof)` pre-merge warning, property tests now cover
+  octal escape round-trips for arbitrary bytes, unescaped ASCII passthrough,
+  and quoted brackets in `argv` scanning (`syscall_trace/strings/tests.rs`),
+  split-call pairing by pid across interleavings
+  (`syscall_trace/calls/tests.rs`), directory transitions after failed or
+  successful changes and resumed spawns
+  (`syscall_trace/path_io/tests/properties.rs`), and tree-delta empty,
+  disjoint, and partitioning invariants (`shallow_end/tree/tests.rs`).
+  CodeRabbit's optional developer-documentation follow-ups were also addressed:
+  `docs/repository-layout.md` lists the shallow-end test directories and
+  `tests/workflow_contracts/`, `docs/developers-guide.md` names
+  `test_support::netsuke::netsuke_binary()` and the negative controls, and
+  notes that `make test-documentation-contracts` runs
+  `shallow_end_corpus_tests`. Focused `test_support` tests passed (the one
+  failure in an unfiltered run was the portable run test requiring a built
+  `target/debug/netsuke` binary, which full gates build), and
+  `cs delta 31c5b199b` reported no issues. Full local commit gates passed on
+  the repair tree: check-fmt 4 s, lint 30,130 s, doc-coverage 7,724 s at 98.58%
+  (8,656/8,781; 65 Python tests passed), markdownlint 43 s with 0 issues in 278
+  files, nixie 3 s, test 6,670 s with 8,748 nextest passed and 16 skipped plus
+  doctests, documentation contracts 81 s with 72 passed and 60 skipped, and
+  workflow contracts 39 s with 2,832 pytest passed and 30 skipped plus 70
+  script tests and cv005. Docs gates on the final head passed: `make check-fmt`,
+  `make markdownlint` (0 issues in 278 files), `make spelling`, and
+  `make nixie`. Updated counts: code 11,497 net lines, configuration 38,
+  documentation 389, 99 non-ExecPlan non-snapshot files (code 88, configuration
+  3, documentation 8), two snapshots, and `src/` unchanged.

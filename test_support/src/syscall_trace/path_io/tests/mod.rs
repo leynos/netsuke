@@ -11,6 +11,7 @@
 #![cfg(unix)]
 
 mod classification;
+mod properties;
 
 use super::{Intent, PathAttempt, attempts, attempts_from};
 use std::path::Path;

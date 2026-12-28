@@ -6,6 +6,9 @@
 //! result.
 
 use super::resolve;
+use proptest::prelude::*;
+use std::collections::HashMap;
+use std::fmt::Write as _;
 
 #[test]
 fn a_whole_call_is_resolved_with_its_result() {
@@ -96,4 +99,66 @@ fn a_resumed_spawn_keeps_its_issue_order_before_child_calls() {
         ["vfork", "chdir"],
         "the parent's spawn should stay before the child's chdir despite resuming later"
     );
+}
+
+/// One event in a generated split-call log.
+#[derive(Debug, Clone, Copy)]
+enum SplitEvent {
+    /// Start a split call for a process.
+    Start(u32),
+    /// Resume a split call for a process.
+    Finish(u32),
+}
+
+/// Generate one split-call event for process ids one to three.
+fn split_event() -> impl Strategy<Value = SplitEvent> {
+    prop_oneof![
+        (1_u32..=3).prop_map(SplitEvent::Start),
+        (1_u32..=3).prop_map(SplitEvent::Finish),
+    ]
+}
+
+proptest! {
+    /// Check split call halves pair by pid across arbitrary interleavings.
+    #[test]
+    fn split_calls_pair_by_pid_across_interleavings(
+        events in prop::collection::vec(split_event(), 1..=12),
+    ) {
+        let mut log = String::new();
+        let mut open: HashMap<u32, usize> = HashMap::new();
+        let mut completed: Vec<(usize, u32, String)> = Vec::new();
+        for (line_number, event) in events.iter().enumerate() {
+            match *event {
+                SplitEvent::Start(pid) => {
+                    writeln!(log, "{pid} openat(AT_FDCWD, \"x\" <unfinished ...>")
+                        .expect("writing to a String cannot fail");
+                    let _previous = open.insert(pid, line_number);
+                }
+                SplitEvent::Finish(pid) => {
+                    let result = line_number.to_string();
+                    writeln!(log, "{pid} <... openat resumed>) = {result}")
+                        .expect("writing to a String cannot fail");
+                    if let Some(start_line) = open.remove(&pid) {
+                        completed.push((start_line, pid, result));
+                    }
+                }
+            }
+        }
+        completed.sort_by_key(|(start_line, _, _)| *start_line);
+        let calls = resolve(&log);
+        prop_assert_eq!(
+            calls.len(),
+            completed.len(),
+            "each paired split call should resolve once"
+        );
+        for (call, (_, pid, result)) in calls.iter().zip(completed) {
+            prop_assert_eq!(call.pid, pid, "a split call should keep its process id");
+            prop_assert_eq!(call.name.as_str(), "openat", "a split call should keep its name");
+            prop_assert_eq!(
+                call.result.as_deref(),
+                Some(result.as_str()),
+                "a split call should keep its resumed result"
+            );
+        }
+    }
 }

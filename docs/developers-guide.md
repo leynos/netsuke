@@ -11146,6 +11146,13 @@ directory, because Cargo's coverage runtime creates missing parents before
 writing its profile; a failing dot-only rename probe anchored in `/proc` is
 ignored as pseudo-path traffic, and every other write outside those roots fails.
 
+Negative controls under `tests/shallow_end_acceptance/controls/` stage
+deliberately misbehaving fixtures — a generated-state write, a portable write
+outside the tree, a transient create-and-delete under `HOME` that only the
+trace tier can see, a template shell-helper probe, and a fetch reaching the
+tripwire and the network — so each closure is shown to fail when a run actually
+misbehaves rather than passing vacuously.
+
 `tests/shallow_end_non_contagion_tests.rs` enumerates every per-node opt-in on
 every node of two bases — `three-command` and a `shared-rule` base where
 targets share a lowered action — and, for each, asserts that the annotated
@@ -16139,7 +16146,9 @@ Test commands:
   `every_documented_fence_has_a_known_unique_identifier`, which pins the
   example's registry entry.
 - `make test-documentation-contracts` validates the loader and the exact
-  example registry.
+  example registry, and also runs `shallow_end_corpus_tests`, which pins the
+  frozen shallow-end fixtures to their provenance sources (see
+  [Shallow-end acceptance fixtures](#shallow-end-acceptance-fixtures)).
 - Focused run:
   `cargo nextest run --workspace --all-targets --all-features -E 'test(configured_shell)'`.
 
@@ -16407,6 +16416,10 @@ feature-file-based behavioural tests, not code-level unit or integration tests.
 interface for integration tests outside the BDD framework. It supplies an empty
 `PATH`, an isolated `HOME`, and an isolated `XDG_CONFIG_HOME`, while removing
 Netsuke's explicit configuration selectors.
+
+`test_support::netsuke::netsuke_binary()` returns a `Result` holding the built
+`netsuke` binary's absolute `camino::Utf8PathBuf`, delegating to
+`netsuke_executable()` and propagating locator errors.
 
 For tests that need **deterministic, isolated** child-process environments, use
 `test_support::netsuke::run_netsuke_in_with_env(current_dir, args, extra_env)`.

@@ -19,7 +19,11 @@ record_invocation() {
   # and `--` so the remaining `"$@"` holds each target as its own word.
   build_file=""
   expect_build_file=0
+  seen_separator=0
   for argument in "$@"; do
+    if [ "$seen_separator" -eq 1 ]; then
+      break
+    fi
     if [ "$expect_build_file" -eq 1 ]; then
       build_file=$argument
       expect_build_file=0
@@ -27,6 +31,7 @@ record_invocation() {
     fi
     case "$argument" in
       -f) expect_build_file=1 ;;
+      --) seen_separator=1 ;;
       *) ;;
     esac
   done

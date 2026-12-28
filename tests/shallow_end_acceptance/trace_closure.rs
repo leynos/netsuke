@@ -152,13 +152,20 @@ fn is_platform_pseudo_path(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    //! Unit cases for the coverage-profile `mkdir` allowance and pseudo-path
-    //! exemptions.
+    //! Unit cases for the coverage-profile `mkdir` allowance, pseudo-path
+    //! exemptions, and closure-level write checks.
 
-    use super::{is_coverage_profile_scaffolding, is_platform_pseudo_path};
-    use camino::Utf8Path;
+    use super::{
+        assert_trace_write_closure, is_coverage_profile_scaffolding, is_platform_pseudo_path,
+    };
+    use camino::{Utf8Path, Utf8PathBuf};
     use rstest::rstest;
+    use std::collections::BTreeMap;
+    use std::os::unix::process::ExitStatusExt;
     use std::path::{Path, PathBuf};
+    use std::process::ExitStatus;
+    use test_support::shallow_end::{ShallowEndObservation, TraceFindings, TreeDelta};
+    use test_support::syscall_trace::execve::ProcessTree;
     use test_support::syscall_trace::path_io::{Intent, PathAttempt};
 
     /// Build a write-intent attempt with the supplied syscall.
@@ -245,5 +252,64 @@ mod tests {
             actual, expected,
             "{syscall} of {path:?} under {base:?} should have probe status {expected}, got {actual}"
         );
+    }
+
+    /// Build an observation carrying one write attempt for the closure.
+    fn observation_with_write(path: &str) -> ShallowEndObservation {
+        let write_attempt = PathAttempt {
+            pid: 1,
+            syscall: "openat".to_owned(),
+            path: PathBuf::from(path),
+            resolved: Some(PathBuf::from(path)),
+            base: None,
+            intent: Intent::Write,
+        };
+        ShallowEndObservation {
+            status: ExitStatus::from_raw(0),
+            stdout: String::new(),
+            stderr: String::new(),
+            ninja: Vec::new(),
+            delta: TreeDelta {
+                root: Utf8PathBuf::from("/workspace"),
+                added: BTreeMap::new(),
+                modified: BTreeMap::new(),
+                removed: Vec::new(),
+            },
+            other_trees: Vec::new(),
+            proxy_requests: 0,
+            proxy_request_lines: Vec::new(),
+            proxy_port: 0,
+            trace: Some(TraceFindings {
+                programs: Vec::new(),
+                tree: ProcessTree::default(),
+                paths: vec![write_attempt],
+                network: Vec::new(),
+                attempt_findings: Vec::new(),
+            }),
+        }
+    }
+
+    #[test]
+    fn closure_rejects_a_write_to_dev_shm() {
+        let observation = observation_with_write("/dev/shm/netsuke-state");
+        let roots = [
+            Utf8PathBuf::from("/workspace"),
+            Utf8PathBuf::from("/tmp/fixture"),
+        ];
+        let error = assert_trace_write_closure(&observation, &roots)
+            .expect_err("a write to /dev/shm/netsuke-state must fail the trace write closure");
+        let message = error.to_string();
+        assert!(
+            message.contains("/dev/shm/netsuke-state") && message.contains("permitted roots"),
+            "the failure should name the /dev/shm write and permitted roots, got {message}"
+        );
+    }
+
+    #[test]
+    fn closure_accepts_a_write_to_an_exact_character_device() {
+        let observation = observation_with_write("/dev/null");
+        let roots = [Utf8PathBuf::from("/workspace")];
+        assert_trace_write_closure(&observation, &roots)
+            .expect("a write to the exact /dev/null character device is exempt");
     }
 }

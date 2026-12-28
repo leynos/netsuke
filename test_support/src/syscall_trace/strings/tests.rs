@@ -5,7 +5,9 @@
 //! space. A decoder that split on commas or quotes would misread each of them.
 
 use super::{argv_array, decode_escaped, quoted, result_separator};
+use proptest::prelude::*;
 use rstest::rstest;
+use std::fmt::Write as _;
 
 #[rstest]
 #[case(r#""/tmp/a\"b""#, vec![r#"/tmp/a"b"#])]
@@ -81,4 +83,87 @@ fn result_separator_finds_the_closing_paren_result(
         expected,
         "the result separator of {tail:?} should be {expected:?}"
     );
+}
+
+/// Encode `bytes` as one three-digit octal escape per byte.
+fn octal_escapes(bytes: &[u8]) -> String {
+    let mut encoded = String::new();
+    for byte in bytes {
+        write!(encoded, "\\{byte:03o}").expect("writing to a String cannot fail");
+    }
+    encoded
+}
+
+/// Check every byte from 0 to 255 round-trips through an octal escape.
+#[test]
+fn every_byte_round_trips_through_an_octal_escape() {
+    let bytes: Vec<u8> = (0..=255).collect();
+    let encoded = octal_escapes(&bytes);
+    let expected = String::from_utf8_lossy(&bytes).into_owned();
+    assert_eq!(
+        decode_escaped(&encoded),
+        expected,
+        "decode_escaped should recover every byte value from its octal escape"
+    );
+    assert_eq!(
+        quoted(&format!("\"{encoded}\"")),
+        vec![expected],
+        "quoted should recover every byte value from its octal escape"
+    );
+}
+
+proptest! {
+    /// Check octal escapes round-trip arbitrary bytes through both decoders.
+    #[test]
+    fn octal_escapes_round_trip_arbitrary_bytes(
+        bytes in prop::collection::vec(any::<u8>(), 1..=32),
+    ) {
+        let encoded = octal_escapes(&bytes);
+        let expected = String::from_utf8_lossy(&bytes).into_owned();
+        let decoded = decode_escaped(&encoded);
+        prop_assert_eq!(
+            decoded.as_str(),
+            expected.as_str(),
+            "decoding octal escapes should recover the original bytes"
+        );
+        let quoted_text = format!("\"{encoded}\"");
+        prop_assert_eq!(
+            quoted(&quoted_text),
+            vec![expected],
+            "quoted should decode the same octal escapes"
+        );
+    }
+
+    /// Check brackets inside quoted strings do not steer `argv` scanning.
+    #[test]
+    fn quoted_brackets_do_not_steer_argv_scanning(
+        program in "[A-Za-z0-9_./-]{0,8}\\[[A-Za-z0-9_./-]{0,8}\\]",
+        argument in "[A-Za-z0-9_./ -]{0,12}",
+    ) {
+        let text = format!("\"{program}\", [\"{program}\", \"{argument}\"], 0x0");
+        prop_assert_eq!(
+            argv_array(&text),
+            Some(vec![program, argument]),
+            "quoted brackets should not open or close the argument array"
+        );
+    }
+
+    /// Check plain ASCII text without escapes passes through unchanged.
+    #[test]
+    fn ascii_text_without_escapes_passes_through_unchanged(
+        text in "[A-Za-z0-9_./ -]{0,24}",
+    ) {
+        let decoded = decode_escaped(&text);
+        prop_assert_eq!(
+            decoded.as_str(),
+            text.as_str(),
+            "unescaped ASCII text should pass through decode_escaped"
+        );
+        let quoted_text = format!("\"{text}\"");
+        prop_assert_eq!(
+            quoted(&quoted_text),
+            vec![text],
+            "unescaped ASCII text should pass through quoted"
+        );
+    }
 }

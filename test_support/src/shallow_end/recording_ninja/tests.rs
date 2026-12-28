@@ -307,3 +307,43 @@ fn the_plan_query_preserves_target_boundaries(layout: Result<Layout>) -> Result<
     );
     Ok(())
 }
+
+#[rstest]
+fn a_build_flag_after_the_separator_is_not_taken_as_the_build_file(
+    layout: Result<Layout>,
+) -> Result<()> {
+    let staging = layout?;
+    let real = staging.workspace.join("fake-real-ninja");
+    test_fs::write(
+        &real,
+        "#!/bin/sh\ncase \" $* \" in\n  *\" -t commands \"*) printf '%s\\n' \"$@\" ;;\n  *) exit 0 ;;\nesac\n",
+    )?;
+    test_fs::set_mode(&real, 0o755)?;
+    let ninja = RecordingNinja::install(&staging.bin, &staging.log, &real)?;
+
+    run_shim(
+        &staging,
+        &["-f", staging.build_file.as_str(), "--", "-f", "decoy.txt"],
+        "witness",
+    )?;
+
+    let invocation = ninja
+        .invocations()?
+        .into_iter()
+        .next()
+        .context("the shim should have recorded one invocation")?;
+    ensure!(
+        invocation.build_file == "build hello.txt: phony\n",
+        "a target named -f after -- must not replace the build file, got {:?}",
+        invocation.build_file
+    );
+    ensure!(
+        invocation
+            .planned_commands
+            .iter()
+            .any(|line| line == "decoy.txt"),
+        "the target after -- should reach the plan query, got {:?}",
+        invocation.planned_commands
+    );
+    Ok(())
+}
