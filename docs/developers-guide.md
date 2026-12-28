@@ -14951,15 +14951,16 @@ resolver. `normalized_components` in `src/cli/environment/mod.rs` trims
 surrounding whitespace, strips the `NETSUKE_` prefix without regard to ASCII
 case, splits on `__`, and lowercases each component, and `src/cli/diag/mod.rs`
 calls that same function before the merge, so a spelling such as `netsuke_json`
-selects the same output mode before and after it. Exactly the five
-single-component paths listed in `BOOLEAN_PATHS` (`verbose`, `json`,
-`fetch_default_deny`, `trust_project_fetch_policy`, and `no_input`) are parsed
-by `parse_environment_bool`, which accepts exactly `true`, `false`, `1`, and
-`0`, with no trimming and no case folding. Every other path keeps Figment's
-ordinary value parsing, which recognizes values including Booleans, numbers,
-arrays, dictionaries, and quoted strings, and turns anything it cannot parse
-into a string. Figment also trims surrounding whitespace from an unquoted
-environment scalar but not from a quoted file value. The decision is recorded in
+selects the same output mode before and after it. Boolean paths are discovered
+from the serialized CLI defaults, which keeps transparent wrappers such as
+`NoInput` in sync without a second list of field names. The environment adapter
+passes only those Boolean entries through `CsvEnv::value_parser`; the strict
+parser accepts exactly `true`, `false`, `1`, and `0`, with no trimming and no
+case folding. The other entries retain Figment's direct value parsing, which
+recognizes values including Booleans, numbers, arrays, dictionaries, and quoted
+strings, and turns anything it cannot parse into a string. Figment also trims
+surrounding whitespace from an unquoted environment scalar but not from a
+quoted file value. The decision is recorded in
 [ADR-0083](adrs/adr-0083-accept-environment-boolean-digits-and-case-insensitive-policies.md).
 
 #### Netsuke-owned user-scope pass

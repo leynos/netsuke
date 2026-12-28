@@ -11,6 +11,10 @@ fn layer(entries: &[(&str, &str)]) -> EnvironmentLayer {
             .iter()
             .map(|(key, value)| (OsString::from(key), OsString::from(value)))
             .collect(),
+        boolean_paths_from_defaults(
+            &ortho_config::sanitize_value(&crate::cli::CliConfig::default())
+                .expect("default CLI configuration should serialize"),
+        ),
     )
 }
 
@@ -81,13 +85,21 @@ fn provider_merges_sibling_nested_values() {
     [("NETSUKE_CMDS__BUILD__TARGETS", "all"), ("NETSUKE_CMDS", "build")],
     "nested configuration key"
 )]
+#[case::boolean_dictionary_before_nested(
+    [("NETSUKE_VERBOSE", "{x=1}"), ("NETSUKE_VERBOSE__Y", "2")],
+    "scalar configuration key"
+)]
+#[case::nested_before_boolean_dictionary(
+    [("NETSUKE_VERBOSE__Y", "2"), ("NETSUKE_VERBOSE", "{x=1}")],
+    "nested configuration key"
+)]
 fn provider_rejects_scalar_and_nested_key_conflicts(
     #[case] entries: [(&str, &str); 2],
     #[case] expected_fragment: &str,
 ) {
     let error = layer(&entries)
         .data()
-        .expect_err("a scalar parent and a nested key must conflict in either order");
+        .expect_err("environment entries with parent-child paths must conflict in either order");
     assert!(
         error.to_string().contains(expected_fragment),
         "expected the conflict to name the existing {expected_fragment}, got {error}"
@@ -126,7 +138,10 @@ mod entry {
     #[cfg(unix)]
     use super::non_utf8::invalid_bytes;
 
-    fn parse(key: &str, value: &str) -> Result<Option<(Vec<String>, Value)>, Box<Error>> {
+    fn parse<'a>(
+        key: &str,
+        value: &'a str,
+    ) -> Result<Option<ParsedEnvironmentEntry<'a>>, Box<Error>> {
         parse_entry(OsStr::new(key), OsStr::new(value))
     }
 
@@ -142,20 +157,20 @@ mod entry {
 
         assert!(
             parsed.is_none(),
-            "{key:?} should contribute no configuration, got {parsed:?}"
+            "{key:?} should contribute no configuration"
         );
     }
 
     #[test]
     fn valid_key_yields_normalized_components_and_parsed_value() {
-        let Some((components, value)) = parse(" netsuke_CMDS__ Build __targets ", "all")
+        let Some(entry) = parse(" netsuke_CMDS__ Build __targets ", "all")
             .expect("a valid Netsuke key should parse")
         else {
             panic!("a valid Netsuke key should yield components");
         };
 
-        assert_eq!(components, ["cmds", "build", "targets"]);
-        assert_eq!(value.as_str(), Some("all"));
+        assert_eq!(entry.components, ["cmds", "build", "targets"]);
+        assert_eq!(entry.parsed_value.as_str(), Some("all"));
     }
 
     /// Invalid UTF-8 only exists as `OsString` on Unix, where
@@ -210,7 +225,13 @@ mod non_utf8 {
     }
 
     fn layer(key: OsString, value: OsString) -> EnvironmentLayer {
-        EnvironmentLayer::new(vec![(key, value)])
+        EnvironmentLayer::new(
+            vec![(key, value)],
+            boolean_paths_from_defaults(
+                &ortho_config::sanitize_value(&crate::cli::CliConfig::default())
+                    .expect("default CLI configuration should serialize"),
+            ),
+        )
     }
 
     #[rstest::rstest]

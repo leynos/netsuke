@@ -102,3 +102,17 @@ fn environment_boolean_overrides_file_value() -> Result<()> {
     );
     Ok(())
 }
+
+/// An explicit CLI value cannot mask a Boolean parent-child environment conflict.
+#[test]
+fn cli_override_cannot_mask_dictionary_shaped_boolean_conflict() -> Result<()> {
+    let error = merge_error(
+        &MergeCase::environment(&[("NETSUKE_VERBOSE", "{x=1}"), ("NETSUKE_VERBOSE__Y", "2")])
+            .with_cli(&["netsuke", "--verbose"]),
+    )?;
+    ensure!(
+        error.contains("conflicts with"),
+        "a nested key under an invalid Boolean must fail before CLI precedence applies, got: {error}",
+    );
+    Ok(())
+}

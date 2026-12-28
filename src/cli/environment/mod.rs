@@ -1,9 +1,12 @@
 //! Figment provider for explicitly supplied Netsuke environment values.
 
 use std::ffi::{OsStr, OsString};
+use std::sync::Arc;
 
+use ortho_config::figment::providers::Serialized;
 use ortho_config::figment::value::{Dict, Map, Value};
-use ortho_config::figment::{Error, Metadata, Profile, Provider};
+use ortho_config::figment::{Error, Figment, Metadata, Profile, Provider};
+use ortho_config::{CsvEnv, MapEnv};
 
 use super::constants::{ENV_PREFIX, SHELLS_KEY};
 
@@ -21,20 +24,6 @@ const SHELLS_IN_ENVIRONMENT: &str =
 /// Configuration key selecting JSON diagnostic output.
 pub(crate) const JSON_KEY: &str = "json";
 
-/// Complete single-component paths that map to `CliConfig` Boolean fields.
-///
-/// This list mirrors `verbose`, `json`, `fetch_default_deny`,
-/// `trust_project_fetch_policy`, and `no_input` in `src/cli/config/mod.rs`.
-/// Nested aliases are deliberately excluded: only the exact configuration key
-/// accepts a Boolean environment spelling.
-pub(crate) const BOOLEAN_PATHS: [&str; 5] = [
-    "verbose",
-    JSON_KEY,
-    "fetch_default_deny",
-    "trust_project_fetch_policy",
-    "no_input",
-];
-
 /// Parse the strict Boolean spellings accepted from the environment.
 ///
 /// Exactly `true`, `false`, `1`, and `0` are accepted, with no surrounding
@@ -50,31 +39,8 @@ pub(crate) fn parse_environment_bool(value: &str) -> Option<bool> {
     }
 }
 
-/// Report whether `components` names a single Boolean configuration path.
-fn is_boolean_path(components: &[String]) -> bool {
-    match components {
-        [component] => BOOLEAN_PATHS.contains(&component.as_str()),
-        _ => false,
-    }
-}
-
-/// Parse one environment value according to its configuration path.
-///
-/// Boolean paths accept exactly the four strict spellings and otherwise keep
-/// the raw text, so case or whitespace variants fail deserialization instead of
-/// being coerced. Every other path keeps Figment's ordinary value parsing,
-/// which recognizes values including booleans, numbers, arrays, dictionaries,
-/// and quoted strings, and turns anything it cannot parse into a string.
-/// Figment trims surrounding whitespace from an unquoted scalar, so an
-/// environment policy such as `NETSUKE_COLOR=" always "` is accepted even
-/// though the same spaces in a quoted configuration-file value are not.
-/// A parsed value can still fail the target field's type, in which case the
-/// merge reports a deserialization error.
-fn parse_value(components: &[String], value_text: &str) -> Value {
-    if is_boolean_path(components) {
-        return parse_environment_bool(value_text)
-            .map_or_else(|| Value::from(value_text.to_owned()), Value::from);
-    }
+/// Parse a non-Boolean environment value with Figment's existing scalar rules.
+fn parse_value(value_text: &str) -> Value {
     match value_text.parse::<Value>() {
         Ok(parsed) => parsed,
         Err(never) => match never {},
@@ -85,13 +51,37 @@ fn parse_value(components: &[String], value_text: &str) -> Value {
 pub(super) struct EnvironmentLayer {
     /// Owned snapshot of the environment entries this layer presents.
     entries: Vec<(OsString, OsString)>,
+    /// Boolean leaves serialized from the active CLI configuration defaults.
+    boolean_paths: Vec<String>,
 }
 
 impl EnvironmentLayer {
     /// Construct a layer from an owned snapshot of environment entries.
-    pub(super) const fn new(entries: Vec<(OsString, OsString)>) -> Self {
-        Self { entries }
+    pub(super) const fn new(
+        entries: Vec<(OsString, OsString)>,
+        boolean_paths: Vec<String>,
+    ) -> Self {
+        Self {
+            entries,
+            boolean_paths,
+        }
     }
+}
+
+/// Find top-level Boolean fields in the serialized configuration defaults.
+///
+/// Using the serialized values keeps this list synchronized with transparent
+/// wrappers such as `NoInput` and avoids maintaining field names separately.
+/// Only top-level fields are registered, preserving the environment contract's
+/// existing scope.
+pub(super) fn boolean_paths_from_defaults(defaults: &serde_json::Value) -> Vec<String> {
+    defaults.as_object().map_or_else(Vec::new, |object| {
+        object
+            .iter()
+            .filter(|(_, value)| value.is_boolean())
+            .map(|(path, _)| path.clone())
+            .collect()
+    })
 }
 
 impl Provider for EnvironmentLayer {
@@ -101,29 +91,78 @@ impl Provider for EnvironmentLayer {
 
     fn data(&self) -> Result<Map<Profile, Dict>, Error> {
         let mut values = Dict::new();
+        let mut boolean_entries = Vec::new();
+        #[expect(
+            clippy::result_large_err,
+            reason = "CsvEnv requires Figment's large Error in its parser callback type"
+        )]
+        let boolean_value_parser = |value: &str| {
+            Ok(parse_environment_bool(value)
+                .map_or_else(|| Value::from(value.to_owned()), Value::from))
+        };
         for (key, value) in &self.entries {
-            let entry = parse_entry(key, value).map_err(|error| *error)?;
-            if let Some((components, parsed)) = entry {
-                insert_nested(&mut values, &components, parsed).map_err(Error::from)?;
-            }
+            let Some(entry) = parse_entry(key, value).map_err(|error| *error)? else {
+                continue;
+            };
+            let registered_boolean_path = match entry.components.as_slice() {
+                [path] if self.boolean_paths.contains(path) => Some(path.as_str()),
+                _ => None,
+            };
+            // Boolean parsing happens after insertion. Keep its raw text scalar
+            // here so dictionary-shaped invalid text cannot accept child keys
+            // that the later Boolean layer would replace and hide.
+            let insertion_value = registered_boolean_path
+                .map_or(entry.parsed_value, |_| Value::from(entry.raw_value));
+            insert_nested(&mut values, &entry.components, insertion_value).map_err(Error::from)?;
+            let Some(boolean_path) = registered_boolean_path else {
+                continue;
+            };
+            boolean_entries.push((
+                format!("{ENV_PREFIX}{boolean_path}"),
+                entry.raw_value.to_owned(),
+            ));
         }
-        let mut profiles = Map::new();
-        profiles.insert(Profile::Default, values);
-        Ok(profiles)
+        let base = Figment::from(Serialized::defaults(values));
+        let combined = if boolean_entries.is_empty() {
+            base
+        } else {
+            let source = MapEnv::from_iter(boolean_entries);
+            let mut booleans = CsvEnv::prefixed(ENV_PREFIX)
+                .split("__")
+                .csv(false)
+                .with_source(Arc::new(source));
+            for path in &self.boolean_paths {
+                booleans = booleans.value_parser(path.clone(), boolean_value_parser);
+            }
+            base.merge(booleans)
+        };
+        combined.data()
     }
+}
+
+/// One validated environment entry before insertion into the provider map.
+struct ParsedEnvironmentEntry<'a> {
+    /// Normalized configuration components for the entry.
+    components: Vec<String>,
+    /// Value parsed with Figment's ordinary scalar rules.
+    parsed_value: Value,
+    /// Original UTF-8 text used by the strict Boolean parser when applicable.
+    raw_value: &'a str,
 }
 
 /// Interpret one environment entry, separating reading from writing.
 ///
-/// Returns the normalized key path and parsed value for an entry this layer
-/// owns, `Ok(None)` for one it does not, and an error for malformed
-/// configuration. Keeping interpretation here leaves [`EnvironmentLayer::data`]
-/// with nothing to do but insert what this yields.
+/// Return the normalized path, parsed Figment value, and raw text for an entry.
+/// Return `Ok(None)` for entries outside the namespace and an error for
+/// malformed configuration.
 ///
 /// The error is boxed because `figment::Error` is 208 bytes, which trips
 /// `clippy::result_large_err` for anything but a trait method. `data` itself
 /// escapes the lint only by virtue of implementing [`Provider`].
-fn parse_entry(key: &OsStr, value: &OsStr) -> Result<Option<(Vec<String>, Value)>, Box<Error>> {
+fn parse_entry<'a>(
+    key: &OsStr,
+    value: &'a OsStr,
+) -> Result<Option<ParsedEnvironmentEntry<'a>>, Box<Error>> {
     let key_text = match decode_key(key) {
         KeyDecode::Decoded(text) => text,
         KeyDecode::Unrelated => return Ok(None),
@@ -147,8 +186,11 @@ fn parse_entry(key: &OsStr, value: &OsStr) -> Result<Option<(Vec<String>, Value)
     let Some(value_text) = value.to_str() else {
         return Err(Box::new(reject(NON_UTF8_VALUE, "non_utf8_value")));
     };
-    let parsed = parse_value(&components, value_text);
-    Ok(Some((components, parsed)))
+    Ok(Some(ParsedEnvironmentEntry {
+        components,
+        parsed_value: parse_value(value_text),
+        raw_value: value_text,
+    }))
 }
 
 /// Outcome of decoding an environment key.
