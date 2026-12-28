@@ -748,7 +748,18 @@ Escalation triggers:
     skipped; doctests passed), `make test-documentation-contracts` (81 s; 72
     passed, 60 skipped), and `make test-workflow-contracts` (39 s; 2,832
     workflow-contract pytest passed, 30 skipped, plus 70 script tests and
-    cv005). Docs gates on the final head are recorded in the revision note.
+    cv005). After the branch was rebased onto `a14330493` and the hosted
+    `Default features` snapshot failure was repaired, full repository gates
+    passed again on 2026-12-28 on that tree committed as `7ded293bb`:
+    `make check-fmt` (7 s), `make lint` (5,704 s), `make doc-coverage`
+    (1,572 s; aggregate 98.62%, 8,913/9,038 against the 80% threshold; 65
+    Python tests passed), `make markdownlint` (51 s; 0 issues in 279 files),
+    `make nixie` (2 s), `NETSUKE_REQUIRE_NINJA=1 NETSUKE_REQUIRE_STRACE=1
+    make test` (3,184 s; 9,158 nextest passed, 16 skipped; doctests passed),
+    `make test-documentation-contracts` (391 s; 72 passed, 60 skipped), and
+    `make test-workflow-contracts` (53 s; 2,843 workflow-contract pytest
+    passed, 30 skipped, plus 70 script tests and cv005). Docs gates on the
+    final head are recorded in the revision note.
 
 ## Surprises & discoveries
 
@@ -2138,4 +2149,11 @@ and no dependency is added.
   placeholder text in a path. Counts against `a14330493`: code 11,551 net
   lines, configuration 38, documentation 389, 99 non-ExecPlan non-snapshot
   files (code 88, configuration 3, documentation 8), two snapshots, and `src/`
-  unchanged.
+  unchanged. Full local commit gates passed on `7ded293bb`: check-fmt 7 s, lint
+  5,704 s, doc-coverage 1,572 s at 98.62% (8,913/9,038; 65 Python tests
+  passed), markdownlint 51 s with 0 issues in 279 files, nixie 2 s, test 3,184
+  s with 9,158 nextest passed and 16 skipped plus doctests, documentation
+  contracts 391 s with 72 passed and 60 skipped, and workflow contracts 53 s
+  with 2,843 pytest passed and 30 skipped plus 70 script tests and cv005. Docs
+  gates on the final head passed: `make check-fmt`, `make markdownlint` (0
+  issues in 279 files), `make spelling`, and `make nixie`.
