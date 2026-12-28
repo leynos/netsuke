@@ -23,7 +23,7 @@ use super::error::RunnerError;
 use super::generation;
 use super::path_helpers::{ensure_manifest_exists, resolve_manifest_path};
 use super::process;
-use diagnostics::CheckReport;
+use diagnostics::{CheckReport, FindingDiagnostic};
 use telemetry::CheckFailure;
 
 pub mod diagnostics;
@@ -66,8 +66,13 @@ fn handle_check_inner(
         threshold,
     };
     let report = analyse(cli, reporter, &policy, bounds).map_err(CheckFailure::Analysis)?;
-    emit(cli, &report).map_err(CheckFailure::Output)?;
-    finish(&report, cli.json).map_err(CheckFailure::Threshold)?;
+    let output = if cli.json {
+        CheckOutput::Json
+    } else {
+        CheckOutput::Human
+    };
+    emit(cli, &report, output).map_err(CheckFailure::Output)?;
+    finish(report.report(), || output.findings(&report)).map_err(CheckFailure::Threshold)?;
     reporter.report_complete(status_key());
     Ok(())
 }
@@ -123,26 +128,46 @@ fn analyse(
     ))
 }
 
+/// Select the check command's presentation independently of its threshold.
+#[derive(Clone, Copy)]
+enum CheckOutput {
+    /// Escape decoded controls before miette adds terminal formatting.
+    Human,
+    /// Preserve the original finding message for JSON serialization.
+    Json,
+}
+
+impl CheckOutput {
+    /// Project threshold findings for the chosen output channel.
+    fn findings(self, report: &CheckReport) -> Vec<FindingDiagnostic> {
+        match self {
+            Self::Human => report.human_diagnostics(),
+            Self::Json => report.diagnostics(),
+        }
+    }
+}
+
 /// Write the report in whichever mode the caller selected.
 ///
 /// A failing report writes nothing here: the threshold diagnostic carries
 /// every finding, so rendering them twice would duplicate the output in human
 /// mode and would put a result document on stdout in JSON mode.
-fn emit(cli: &Cli, report: &CheckReport) -> Result<()> {
+fn emit(cli: &Cli, report: &CheckReport, output: CheckOutput) -> Result<()> {
     if report.report().is_failure() {
         return Ok(());
     }
-    let rendered = if cli.json {
-        json::render_result(report)?
-    } else {
-        text::render(report, cli)
+    let rendered = match output {
+        CheckOutput::Json => json::render_result(report)?,
+        CheckOutput::Human => text::render(report, cli),
     };
     process::write_text_stdout(&rendered)
 }
 
-/// Convert the report into the command's outcome.
-fn finish(report: &CheckReport, is_json: bool) -> Result<()> {
-    let domain_report = report.report();
+/// Request findings only when the domain verdict requires a threshold error.
+fn finish(
+    domain_report: &lint::Report,
+    findings: impl FnOnce() -> Vec<FindingDiagnostic>,
+) -> Result<()> {
     if !domain_report.is_failure() {
         return Ok(());
     }
@@ -156,11 +181,7 @@ fn finish(report: &CheckReport, is_json: bool) -> Result<()> {
     Err(RunnerError::LintThresholdExceeded {
         message,
         help: localization::message(keys::CHECK_THRESHOLD_EXCEEDED_HELP),
-        findings: if is_json {
-            report.diagnostics()
-        } else {
-            report.human_diagnostics()
-        },
+        findings: findings(),
     }
     .into())
 }

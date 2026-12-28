@@ -558,6 +558,12 @@ that produces the findings.
 
 ### 9.1 Human output
 
+The check runner owns the choice of human or JSON output. It escapes decoded
+control characters in finding messages at the human projection boundary, before
+miette adds terminal formatting. This keeps source offsets intact and preserves
+the original messages for JSON consumers. The lint domain decides whether the
+threshold was reached independently of presentation.
+
 Findings render through the existing miette reporter, so they inherit source
 snippets, the project's colour, emoji, and accessibility policies, and the same
 visual grammar as every other Netsuke diagnostic. A summary line follows,
