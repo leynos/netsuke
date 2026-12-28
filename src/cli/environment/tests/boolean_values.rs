@@ -39,42 +39,35 @@ fn boolean_paths() -> Vec<String> {
     boolean_paths_from_defaults(&defaults)
 }
 
-/// Every Boolean path accepts exactly the four strict spellings.
+/// Every Boolean path accepts strict spellings and preserves rejected text.
 #[rstest]
-#[case::true_spelling("true", true)]
-#[case::false_spelling("false", false)]
-#[case::one("1", true)]
-#[case::zero("0", false)]
-fn boolean_paths_accept_strict_spellings(#[case] raw: &str, #[case] expected: bool) {
+#[case::true_spelling("true", Some(true))]
+#[case::false_spelling("false", Some(false))]
+#[case::one("1", Some(true))]
+#[case::zero("0", Some(false))]
+#[case::capitalized_true("True", None)]
+#[case::upper_true("TRUE", None)]
+#[case::yes("yes", None)]
+#[case::two("2", None)]
+#[case::empty("", None)]
+#[case::surrounded_by_spaces(" 1 ", None)]
+#[case::trailing_space("1 ", None)]
+fn boolean_paths_apply_strict_spelling_rules(#[case] raw: &str, #[case] expected: Option<bool>) {
     for path in boolean_paths() {
         let key = format!("NETSUKE_{}", path.replace('.', "__").to_ascii_uppercase());
         let parsed = parse(&key, raw);
-        assert_eq!(
-            parsed,
-            Value::from(expected),
-            "{key}={raw} should parse as Boolean {expected}",
-        );
-    }
-}
-
-/// Case, whitespace, and non-Boolean text stay raw strings on Boolean paths.
-#[rstest]
-#[case::capitalized_true("True")]
-#[case::upper_true("TRUE")]
-#[case::yes("yes")]
-#[case::two("2")]
-#[case::empty("")]
-#[case::surrounded_by_spaces(" 1 ")]
-#[case::trailing_space("1 ")]
-fn boolean_paths_keep_rejected_spellings_as_strings(#[case] raw: &str) {
-    for path in boolean_paths() {
-        let key = format!("NETSUKE_{}", path.replace('.', "__").to_ascii_uppercase());
-        let parsed = parse(&key, raw);
-        assert_eq!(
-            parsed.as_str(),
-            Some(raw),
-            "{key}={raw:?} should remain a raw string for the merge to reject",
-        );
+        match expected {
+            Some(expected_boolean) => assert_eq!(
+                parsed,
+                Value::from(expected_boolean),
+                "{key}={raw} should parse as Boolean {expected_boolean}",
+            ),
+            None => assert_eq!(
+                parsed.as_str(),
+                Some(raw),
+                "{key}={raw:?} should remain a raw string for the merge to reject",
+            ),
+        }
     }
 }
 
