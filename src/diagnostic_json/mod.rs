@@ -12,7 +12,9 @@ use std::process::ExitCode;
 
 use crate::json_envelope::{GeneratorInfo, SCHEMA_VERSION};
 
+mod projection;
 mod support;
+pub(crate) use self::projection::Projection;
 use self::support::{
     DiagnosticSource, DiagnosticSpan, collect_diagnostic_causes, collect_error_causes,
     diagnostic_help, diagnostic_url, extract_source_and_labels, fallback_payload, severity_name,
@@ -70,11 +72,14 @@ struct DiagnosticDocument {
 impl DiagnosticDocument {
     /// Build a document from a miette diagnostic.
     fn from_diagnostic(diagnostic: &dyn Diagnostic) -> Self {
-        let mut remaining = SNIPPET_BYTES;
+        let mut projection = Projection::new();
         Self {
             schema_version: SCHEMA_VERSION,
             generator: GeneratorInfo::current(),
-            diagnostics: vec![DiagnosticEntry::from_diagnostic(diagnostic, &mut remaining)],
+            diagnostics: vec![DiagnosticEntry::from_diagnostic(
+                diagnostic,
+                &mut projection,
+            )],
         }
     }
 
@@ -88,20 +93,17 @@ impl DiagnosticDocument {
     }
 }
 
-/// Share one allowance across all findings and related errors in a document.
-pub(crate) const SNIPPET_BYTES: usize = 256 * 1024;
-
 /// Render a diagnostic as one JSON schema entry.
 ///
 /// `netsuke check` uses this so a lint finding carried in a successful result
 /// document is byte-identical to the same finding carried in a failure
 /// document, and a consumer parses one shape either way.
 #[cfg(feature = "lint")]
-pub(crate) fn diagnostic_entry(
-    diagnostic: &dyn Diagnostic,
-    remaining: &mut usize,
+pub(crate) fn diagnostic_entry<'a>(
+    diagnostic: &'a dyn Diagnostic,
+    projection: &mut Projection<'a>,
 ) -> DiagnosticEntry {
-    DiagnosticEntry::from_diagnostic(diagnostic, remaining)
+    DiagnosticEntry::from_diagnostic(diagnostic, projection)
 }
 
 /// One miette diagnostic rendered into the JSON schema.
@@ -131,11 +133,14 @@ pub(crate) struct DiagnosticEntry {
 
 impl DiagnosticEntry {
     /// Build an entry from a miette diagnostic, capturing its spans and causes.
-    fn from_diagnostic(diagnostic: &dyn Diagnostic, remaining: &mut usize) -> Self {
-        let (source, primary_span, labels) = extract_source_and_labels(diagnostic, remaining);
+    fn from_diagnostic<'a>(
+        diagnostic: &'a dyn Diagnostic,
+        projection: &mut Projection<'a>,
+    ) -> Self {
+        let (source, primary_span, labels) = extract_source_and_labels(diagnostic, projection);
         let related = diagnostic.related().map_or_else(Default::default, |items| {
             items
-                .map(|item| Self::from_diagnostic(item, remaining))
+                .map(|item| Self::from_diagnostic(item, projection))
                 .collect()
         });
         Self {

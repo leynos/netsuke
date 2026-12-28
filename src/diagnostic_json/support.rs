@@ -5,10 +5,9 @@
 //! reachable from outside the diagnostic document module.
 
 use std::error::Error as StdError;
-use std::iter::Peekable;
-use std::str::Chars;
 
-use miette::{Diagnostic, LabeledSpan, Severity, SourceCode, SourceSpan, SpanContents};
+use super::Projection;
+use miette::{Diagnostic, Severity};
 use serde::Serialize;
 
 use crate::json_envelope::{GeneratorInfo, SCHEMA_VERSION};
@@ -88,9 +87,9 @@ fn collect_error_causes_from_option(mut current: Option<&(dyn StdError + 'static
 ///
 /// The search climbs the diagnostic-source chain when the outermost diagnostic
 /// carries no labels, matching how miette itself locates the rendered error.
-pub(super) fn extract_source_and_labels(
-    diagnostic: &dyn Diagnostic,
-    remaining: &mut usize,
+pub(super) fn extract_source_and_labels<'a>(
+    diagnostic: &'a dyn Diagnostic,
+    projection: &mut Projection<'a>,
 ) -> (
     Option<DiagnosticSource>,
     Option<DiagnosticSpan>,
@@ -110,12 +109,14 @@ pub(super) fn extract_source_and_labels(
     let mut primary_span = None;
     let spans = labels
         .filter_map(|label| {
+            let contents = source_code.read_span(label.inner(), 0, 0).ok()?;
             if source.is_none() {
-                source = source_name_for(&label, source_code).map(|name| DiagnosticSource { name });
+                source = contents.name().map(|name| DiagnosticSource {
+                    name: name.to_owned(),
+                });
             }
-            let is_primary = label.primary();
-            let span = build_span(&label, source_code, remaining, primary_span.as_ref())?;
-            if is_primary {
+            let span = projection.build_span(&label, contents.as_ref(), primary_span.as_ref());
+            if label.primary() {
                 primary_span = Some(span.clone());
             }
             Some(span)
@@ -185,122 +186,4 @@ fn diagnostic_with_labels(diagnostic: &dyn Diagnostic) -> Option<&dyn Diagnostic
             .diagnostic_source()
             .and_then(diagnostic_with_labels)
     }
-}
-
-/// Return the source name a label points into, when the span has one.
-fn source_name_for(label: &LabeledSpan, source_code: &dyn SourceCode) -> Option<String> {
-    let contents = source_code.read_span(label.inner(), 0, 0).ok()?;
-    contents.name().map(ToOwned::to_owned)
-}
-
-/// Build a serializable span from a miette label and its source contents.
-fn build_span(
-    label: &LabeledSpan,
-    source_code: &dyn SourceCode,
-    remaining: &mut usize,
-    previous_primary: Option<&DiagnosticSpan>,
-) -> Option<DiagnosticSpan> {
-    let contents = source_code.read_span(label.inner(), 0, 0).ok()?;
-    // Only a readable primary replaces the duplicate. Its predecessor still
-    // appears once in labels, so return only the second occurrence's charge.
-    if label.primary()
-        && let Some(previous) = previous_primary.and_then(|span| span.snippet.as_deref())
-    {
-        *remaining += previous.len();
-    }
-    let snippet = span_snippet(contents.as_ref(), label.primary(), remaining);
-    let (line, column, end_line, end_column) = span_position(contents.as_ref(), label.inner());
-    Some(DiagnosticSpan {
-        label: label.label().map(ToOwned::to_owned),
-        offset: label.offset(),
-        length: label.len(),
-        line,
-        column,
-        end_line,
-        end_column,
-        snippet,
-    })
-}
-
-/// Return the first line of a span's snippet, with the CRLF terminator removed.
-fn span_snippet(
-    contents: &dyn SpanContents<'_>,
-    primary: bool,
-    remaining: &mut usize,
-) -> Option<std::rc::Rc<str>> {
-    // Serde writes a primary snippet twice even though its allocation is shared.
-    let copies = if primary { 2 } else { 1 };
-    let allowance = remaining.checked_div(copies)?.min(1024);
-    if allowance == 0 {
-        return None;
-    }
-    let data = std::str::from_utf8(contents.data()).ok()?;
-    let first_line = data.lines().next()?.trim_end_matches('\r');
-    let end = first_line.floor_char_boundary(allowance);
-    *remaining -= end * copies;
-    first_line.get(..end).map(std::rc::Rc::from)
-}
-
-/// Return the 1-based (start line, column) and (end line, column) positions.
-fn span_position(contents: &dyn SpanContents<'_>, span: &SourceSpan) -> (u32, u32, u32, u32) {
-    let start_line = contents.line();
-    let start_column = contents.column();
-    let line = to_u32(start_line + 1);
-    let column = to_u32(start_column + 1);
-
-    let Some(exact_span) = exact_span_text(contents, span) else {
-        return (line, column, line, column);
-    };
-    let (end_line, end_column) = end_position(start_line, start_column, exact_span);
-    (line, column, end_line, end_column)
-}
-
-/// Return the exact text a span covers within the contents.
-fn exact_span_text<'a>(contents: &dyn SpanContents<'a>, span: &SourceSpan) -> Option<&'a str> {
-    let data = std::str::from_utf8(contents.data()).ok()?;
-    let start = byte_index_for_column(data, contents.column())?;
-    let end = start.checked_add(span.len())?;
-    data.get(start..end)
-}
-
-/// Return the byte index of a column within a one-line text.
-fn byte_index_for_column(text: &str, column: usize) -> Option<usize> {
-    let line_end = text.find('\n').unwrap_or(text.len());
-    let line = text.get(..line_end)?;
-    Some(
-        line.char_indices()
-            .nth(column)
-            .map_or(line.len(), |(index, _)| index),
-    )
-}
-
-/// Return whether `current` starts a CRLF pair, peeking without consuming.
-fn should_skip_crlf(current: char, chars: &mut Peekable<Chars<'_>>) -> bool {
-    current == '\r' && chars.peek().is_some_and(|next| *next == '\n')
-}
-
-/// Advance the walking position over `text`, counting lines and columns.
-fn end_position(start_line: usize, start_column: usize, text: &str) -> (u32, u32) {
-    let mut line = start_line;
-    let mut column = start_column;
-    let mut chars = text.chars().peekable();
-
-    while let Some(ch) = chars.next() {
-        if should_skip_crlf(ch, &mut chars) {
-            continue;
-        }
-        if ch == '\n' {
-            line += 1;
-            column = 0;
-        } else {
-            column += 1;
-        }
-    }
-
-    (to_u32(line + 1), to_u32(column + 1))
-}
-
-/// Convert a `usize` to `u32`, saturating at the maximum value.
-fn to_u32(value: usize) -> u32 {
-    u32::try_from(value).unwrap_or(u32::MAX)
 }

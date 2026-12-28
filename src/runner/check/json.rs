@@ -7,7 +7,7 @@
 use anyhow::Result;
 use serde::Serialize;
 
-use crate::diagnostic_json::{DiagnosticEntry, diagnostic_entry};
+use crate::diagnostic_json::{DiagnosticEntry, Projection, diagnostic_entry};
 use crate::json_envelope::{GeneratorInfo, SCHEMA_VERSION};
 use crate::lint::{Report, RuleMeta, Severity};
 
@@ -21,11 +21,11 @@ use super::documentation::rule_documentation_url;
 /// Returns an error when the document cannot be serialized to JSON.
 pub(super) fn render_result(check: &CheckReport) -> Result<String> {
     let report = check.report();
-    let mut remaining = crate::diagnostic_json::SNIPPET_BYTES;
+    let mut projection = Projection::new();
     let findings = check
         .diagnostics()
         .iter()
-        .map(|diagnostic| diagnostic_entry(diagnostic, &mut remaining))
+        .map(|diagnostic| diagnostic_entry(diagnostic, &mut projection))
         .collect();
     let document = CheckDocument {
         schema_version: SCHEMA_VERSION,

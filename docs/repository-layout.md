@@ -338,6 +338,13 @@ help and URL rendering, and fallback-payload machinery, exposing them as
 may call into it. The schema remains defined by the parent module; this file is
 a size split, not a second schema owner.
 
+### `src/diagnostic_json/projection.rs`
+
+One `Projection` per JSON document owns the remaining snippet allowance and
+borrows the previous window for repeated labels. Both the check result and
+diagnostic serializers pass it through the same entry builder. Only the
+diagnostic support module projects labels from a source read.
+
 ### `src/diagnostic_json/tests/shape_tests/excerpt_tests.rs`
 
 The source-excerpt guard over rendered diagnostic documents, declared by

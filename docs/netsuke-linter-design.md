@@ -828,11 +828,39 @@ Two further costs fall outside it:
 - Scanner temporaries. The shell scanners build quote masks, segment lists,
   match vectors and offsets for a whole fragment before the sink sees the first
   match, so these grow with the fragment rather than with the allowance.
-- JSON source snippets. Passing findings and threshold diagnostics each
-  use one document allowance of 256 KiB before JSON escaping, even with
-  `--limit 0`. Each occurrence contributes at most 1024 UTF-8 bytes. The
-  primary span repeats a label, so its snippet counts twice. Once the allowance
-  runs out, the source offsets and lengths remain available.
+- JSON source locations. Both output branches share the runner's
+  [indexed source](../src/runner/check/diagnostics/indexed_source/mod.rs)
+  across the findings of one check. A zero-context read builds the index on
+  first use. Each complete KiB adds one checkpoint containing the line number
+  and the byte offset of its start. A lookup scans fewer than 1024 bytes per
+  endpoint even on one long line. The command's finding ceiling still applies
+  with `--limit 0`.
+
+The index belongs to the runner's miette adapter. Miette counts byte columns
+and recognizes lone carriage returns as well as LF and CRLF. The lint
+document's LF-based line table has different semantics. Use `memchr` to find
+terminators and count a CRLF only at its LF, even across a checkpoint. Pass
+requests for surrounding lines through to miette.
+
+The JSON renderer takes a label's source name, coordinates and snippet from one
+read. An unknown suppression can produce one finding per rule over the same
+directive. Graph analysis can report several undeclared inputs over one target.
+Findings sort by offset, so the
+[document projection](../src/diagnostic_json/projection.rs) keeps the previous
+window. It reuses the first line and end position only for the same borrowed
+bytes, range, line and column. Each label still determines its own name,
+primary status and snippet charge. The allowance is 1024 UTF-8 bytes per
+snippet and 256 KiB per document, counting both copies of a primary snippet.
+Exhausting it leaves the source offsets and lengths intact.
+
+After one source scan, the work comprises two bounded lookups per label plus
+the bytes in windows that miss this cache. Distinct overlapping ranges and
+non-consecutive repetitions can still charge the same bytes more than once. A
+loose upper bound on window bytes is the source allowance times 65,536
+findings, or 256 GiB with the default 4 MiB source allowance. This bounds
+cumulative input to the calculations, not memory retained. The reported
+`manual-ninja-escape` spans cover two bytes each. Custom providers control
+their own read costs and window sizes.
 
 The `bashism`, `background-job` and migration rules report through
 `recipes::report_matches`, which formats one message per fragment (and per
