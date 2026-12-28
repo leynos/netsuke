@@ -1560,7 +1560,9 @@ the URL as supplied, including any credentials.
 
 When `cache=true`, the cache entry is identified by the original URL. A cache
 miss applies the same policy checks to every redirect before storing the body;
-a cache hit performs no network request.
+a cache hit performs no network request. Cache entries must be regular files. A
+directory or named pipe causes a cache error without a network fallback. On
+Unix, opening a named pipe does not wait for a writer.
 
 The response limit counts bytes and is inclusive: an empty body and a body
 exactly at the limit are accepted, while one byte more is refused. Every

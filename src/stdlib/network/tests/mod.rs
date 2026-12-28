@@ -10,6 +10,7 @@
 //! diagnostics carry no URL secrets; `support` supplies the shared fixtures:
 //! cache workspaces, credentialed URLs, fetch contexts and cache assertions.
 
+mod admission;
 mod bounded_reads;
 mod cache_growth;
 mod partial_cache;
