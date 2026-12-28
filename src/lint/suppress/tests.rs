@@ -230,8 +230,10 @@ fn a_directive_on_a_block_scalar_header_suppresses_its_body() {
     );
 }
 
-#[test]
-fn dense_scalar_hashes_leave_only_the_trailing_directive() {
+#[rstest]
+#[case::only_scalar_content(false)]
+#[case::real_directive(true)]
+fn dense_scalar_hashes_bound_span_visits(#[case] with_directive: bool) {
     use std::fmt::Write as _;
 
     let mut text = String::new();
@@ -240,8 +242,27 @@ fn dense_scalar_hashes_leave_only_the_trailing_directive() {
     }
     text.push_str("script: |\n");
     text.push_str(&"  # netsuke-lint: allow hidden -- scalar content\n".repeat(512));
-    text.push_str("tail: value # netsuke-lint: allow visible -- real comment\n");
-    let found = directives!(&text);
+    if with_directive {
+        text.push_str("tail: value # netsuke-lint: allow visible -- real comment\n");
+    }
+    let doc = Document::parse(text).expect("dense scalar fixture should index");
+    let spans = super::scalar_spans(&doc).len();
+    let hashes = doc.text().matches('#').count();
+    super::SPAN_VISITS.set(0);
+    let found = collect(&doc);
+    let visits = super::SPAN_VISITS.replace(0);
+    assert!(
+        spans >= 512 && hashes >= 512,
+        "fixture must exercise both dimensions"
+    );
+    assert!(
+        (hashes..=spans + hashes).contains(&visits),
+        "{visits} inspections for {spans} spans and {hashes} hashes"
+    );
+    if !with_directive {
+        assert!(found.is_empty(), "scalar text must stay hidden");
+        return;
+    }
     assert_eq!(found.len(), 1, "only the real comment should survive");
     assert_eq!(
         found.first().map(|directive| directive.rules.as_slice()),

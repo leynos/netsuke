@@ -101,16 +101,25 @@ struct Comment<'a> {
     has_leading_content: bool,
 }
 
+#[cfg(test)]
+std::thread_local! {
+    /// Count actual candidate comparisons on the collecting test thread.
+    static SPAN_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Advance through start-ordered spans for nondecreasing hash offsets.
 ///
 /// An expired span can never cover a later hash. Once a live span starts
 /// beyond the hash, all later spans do too, even if their ends are unordered.
-const fn inside_scalar(remaining: &mut &[Span], offset: usize) -> bool {
-    while let Some((span, rest)) = remaining.split_first() {
+fn inside_scalar(remaining: &mut &[Span], offset: usize) -> bool {
+    let mut spans = remaining.iter();
+    while let Some(span) = spans.next() {
+        #[cfg(test)]
+        SPAN_VISITS.set(SPAN_VISITS.get() + 1);
         if span.end > offset {
             return span.contains_offset(offset);
         }
-        *remaining = rest;
+        *remaining = spans.as_slice();
     }
     false
 }
