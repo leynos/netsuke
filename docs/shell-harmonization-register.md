@@ -92,12 +92,16 @@ must check. The proof gates below apply to the internal transformations.
   contextual encoding with the ADR-0041 word encoder and #1100. The cases
   assume POSIX escape rules. Check the resulting argument bytes for odd and
   even runs in both commands and scripts against each dialect.
-- **#988** gained regression evidence in #1172 ([739f3833c][c988]). Retain
+- **#988** relies on the active-backslash guard from #1075 ([0f41b0197][c984])
+  and the full-consumption delimiter reparse from #1081 ([10fa3ce13][c998]).
+  During migration, #1093 must preserve both the pre-substitution rejection and
+  the check that the entire rendered delimiter parses as one word. #1172
+  ([739f3833c][c988]) supplied regression evidence. Retain
   `tests/heredoc_delimiter_escape_e2e_tests.rs` and both IR traversals'
   delimiter tests. Reject escaped input and output markers in delimiter words
-  before Ninja. #1093 subsumes this check in IR admission under #1100 and
-  ADR-0041. The tests assume shell quote removal can change the effective
-  delimiter. Rejection alone does not verify a shell's delimiter choice.
+  before Ninja. Keep both checks in IR admission under #1100 and ADR-0041. The
+  tests assume shell quote removal can change the effective delimiter.
+  Rejection alone does not verify a shell's delimiter choice.
 - **#990** landed in #1076 ([83dcb492d][c990]). A Unix backslash within a
   filename must survive glob expansion. Keep the glob identity and property
   tests at the path adapter under #1095. Preserve path bytes before the
@@ -163,10 +167,14 @@ must check. The proof gates below apply to the internal transformations.
 ### Related consumers and diagnostics
 
 - **#1024** landed in #1269 ([2b8d45abb][c1024]). Retain shared activity
-  analysis for undeclared-input linting under #1098. Recipe cache and property
-  tests assume approximate command and script segmentation. Compare differences
-  with IR admission and record false positives. The linter cannot override
-  ADR-0041 encoding or authorize execution.
+  analysis for undeclared-input linting under #1098. Preserve one cumulative
+  budget per check for scanning recipe bytes and replaying matched path bytes
+  across outputs. On refusal, report incomplete analysis once at the document
+  start. Retain the exhaustion test in `src/lint/rules/graph/tests.rs` and the
+  replay charge test in `src/lint/rules/graph/recipes/api_tests.rs`. Recipe
+  cache and property tests assume approximate command and script segmentation.
+  Compare differences with IR admission and record false positives. The linter
+  cannot override ADR-0041 encoding or authorize execution.
 - **#1178** landed in #1223 ([b6498432e][c1178]). Retain localized command
   and script rejection reasons in the diagnostic adapter under #1103. Locale
   and CLI tests assume the message catalogue supplies translations. Check
