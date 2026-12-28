@@ -66,6 +66,12 @@ struct ManifestBudgetState {
 }
 
 impl ManifestBudget {
+    /// Share the configured ceilings with file admission for constructed test budgets.
+    #[cfg(test)]
+    pub(super) const fn configured_limits(&self) -> ManifestBudgetLimits {
+        self.limits
+    }
+
     /// Construct fresh runtime accounting for validated manifest limits.
     ///
     /// # Errors

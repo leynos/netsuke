@@ -2389,10 +2389,12 @@ expressions, macro calls, and renders refund unused fuel to the aggregate
 manifest allowance; exhausted evaluations do not.
 
 File-based builds and target discovery require a regular manifest file. Save
-piped input to a file before selecting it with `--file`. Netsuke checks the
-source byte limit while reading, before decoding the document as UTF-8. A
-document exactly at the limit fits, but leaves no source allowance for
-templates.
+piped input to a file before selecting it with `--file` or the `file` setting in
+`.netsuke.toml`. On Unix, opening a named pipe does not wait for a writer. On
+other platforms, the operating system may block during open before Netsuke can
+check the handle. Netsuke checks the source byte limit while reading, before
+decoding the document as UTF-8. A document exactly at the limit fits, but
+leaves no source allowance for templates.
 
 The source allowance also pays for the YAML document before parsing. Builds and
 target discovery share a YAML depth limit of 64, a ceiling of 250,000 nodes and

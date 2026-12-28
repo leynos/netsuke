@@ -40,23 +40,48 @@ pub(crate) fn open(dir: &Dir, path: &Utf8Path) -> io::Result<File> {
     Ok(file)
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
 mod tests {
-    //! Validate the non-blocking policy and reject a FIFO even when it has a peer.
+    //! Check regular-file admission and the Linux non-blocking open policy.
 
-    use super::{Dir, OpenOptions, Utf8Path, io, open};
+    use super::{Dir, Utf8Path, open};
     use anyhow::{Context, ensure};
     use cap_std::ambient_authority;
-    use rstest::rstest;
-    use rustix::fs::{Dev, FileType, Mode, OFlags, fcntl_getfl, mknodat};
+    use rstest::{fixture, rstest};
 
-    #[rstest]
-    fn input_open_is_nonblocking_and_refuses_fifos() -> anyhow::Result<()> {
+    /// Keep a temporary root alive alongside its directory capability.
+    #[fixture]
+    fn workspace() -> anyhow::Result<(tempfile::TempDir, Dir)> {
         let root = tempfile::tempdir()?;
         let dir = Dir::open_ambient_dir(
             Utf8Path::from_path(root.path()).context("UTF-8 fixture path")?,
             ambient_authority(),
         )?;
+        Ok((root, dir))
+    }
+
+    #[rstest]
+    fn reject_a_directory_even_if_the_platform_can_open_it(
+        workspace: anyhow::Result<(tempfile::TempDir, Dir)>,
+    ) -> anyhow::Result<()> {
+        let (_root, dir) = workspace?;
+        dir.create_dir("directory")?;
+        ensure!(
+            open(&dir, Utf8Path::new("directory")).is_err(),
+            "a directory must never be admitted as a regular input"
+        );
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    #[rstest]
+    fn input_open_is_nonblocking_and_refuses_fifos(
+        workspace: anyhow::Result<(tempfile::TempDir, Dir)>,
+    ) -> anyhow::Result<()> {
+        use super::{OpenOptions, io};
+        use rustix::fs::{Dev, FileType, Mode, OFlags, fcntl_getfl, mknodat};
+
+        let (_root, dir) = workspace?;
         dir.write("input", b"data")?;
         let file = open(&dir, Utf8Path::new("input"))?;
         ensure!(

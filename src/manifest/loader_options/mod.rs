@@ -257,6 +257,7 @@ impl<'a> ManifestLoadOptions<'a> {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn with_budget(mut self, budget: super::budget::ManifestBudget) -> Self {
+        self.budget_limits = budget.configured_limits();
         self.budget = Some(budget);
         self
     }

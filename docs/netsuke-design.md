@@ -1173,13 +1173,16 @@ apply the same ceiling before decoding. A file refused at ingestion emits only
 `ManifestIngestion`. It never enters `InitialYamlParsing`. The private
 `regular_file` adapter opens input relative to a directory capability and
 checks the resulting handle. On Unix the open is non-blocking so a FIFO cannot
-wait for a writer. Manifest and cache readers may share this open policy, while
-each owns its byte limits and diagnostics. The manifest reader retains at most
-the source allowance in logical bytes and probes for one additional byte at the
-boundary. The parser charges admitted text once. Vector capacity is outside
-this bound. Both discovery query wrappers use the private `load_query` path to
-attach their stage observer and restricted registration. Each caller owns its
-budget selection.
+wait for a writer. Other platforms use the default cap-std open behaviour,
+which may reject directories during open and provides no non-blocking
+guarantee. Every platform checks the opened handle before reading. Manifest and
+cache readers may share this open policy, while each owns its byte limits and
+diagnostics. The manifest reader retains at most the source allowance in
+logical bytes and probes for one additional byte at the boundary. The parser
+charges admitted text once. Vector capacity is outside this bound. Both
+discovery query wrappers use the private `load_query` path to attach their
+stage observer and restricted registration. Constructed test budgets supply
+their configured ceilings to both file admission and YAML parsing.
 
 The YAML diagnostic adapter suppresses the parser's own source snippet. A
 renderer can still request the lines around a span, and lines have no length
