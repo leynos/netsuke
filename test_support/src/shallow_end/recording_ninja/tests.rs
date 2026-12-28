@@ -9,7 +9,7 @@
 use super::{NinjaInvocation, RecordingNinja, WITNESS_VARIABLE};
 use crate::fs as test_fs;
 use anyhow::{Context, Result, ensure};
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 use rstest::{fixture, rstest};
 use std::process::Command;
 use tempfile::TempDir;
@@ -346,4 +346,17 @@ fn a_build_flag_after_the_separator_is_not_taken_as_the_build_file(
         invocation.planned_commands
     );
     Ok(())
+}
+
+#[test]
+fn the_shim_does_not_rewrite_placeholder_text_in_a_path() {
+    let log = Utf8Path::new("/tmp/@REAL@/log");
+    let real = Utf8Path::new("/tmp/@LOG@/ninja");
+    let script = super::shim_script(log, real);
+    let expected_header = format!("#!/bin/sh\nset -u\nlog='{log}'\nreal='{real}'\n");
+    assert!(
+        script.starts_with(&expected_header),
+        "placeholder text in a path must not be substituted again, got header {:?}",
+        script.lines().take(4).collect::<Vec<_>>()
+    );
 }

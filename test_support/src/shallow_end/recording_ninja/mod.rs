@@ -168,9 +168,49 @@ fn clear_previous_records(log: &Utf8Path) -> Result<()> {
 /// shim and a utility allowlist. Referring to a utility by name would make the
 /// shim depend on the allowlist it is meant to be independent of.
 fn shim_script(log: &Utf8Path, real_ninja: &Utf8Path) -> String {
-    SHIM_TEMPLATE
-        .replace("@LOG@", &shell_single_quote(log.as_str()))
-        .replace("@REAL@", &shell_single_quote(real_ninja.as_str()))
+    substitute_placeholders(
+        SHIM_TEMPLATE,
+        &shell_single_quote(log.as_str()),
+        &shell_single_quote(real_ninja.as_str()),
+    )
+}
+
+/// Replace `@LOG@` and `@REAL@` in one pass over the template.
+///
+/// A path supplied for one placeholder may itself contain the other
+/// placeholder's text. Replacing them in sequence would rewrite the inserted
+/// path, so the template is scanned once and inserted text is never rescanned.
+fn substitute_placeholders(template: &str, log: &str, real: &str) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some((before, replacement, after)) = next_placeholder(rest, log, real) {
+        out.push_str(before);
+        out.push_str(replacement);
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Return the earliest placeholder in `rest`, as its prefix, replacement, and
+/// suffix.
+fn next_placeholder<'a>(
+    rest: &'a str,
+    log: &'a str,
+    real: &'a str,
+) -> Option<(&'a str, &'a str, &'a str)> {
+    match (rest.split_once("@LOG@"), rest.split_once("@REAL@")) {
+        (None, None) => None,
+        (Some((before, after)), None) => Some((before, log, after)),
+        (None, Some((before, after))) => Some((before, real, after)),
+        (Some((log_before, log_after)), Some((real_before, real_after))) => {
+            if log_before.len() <= real_before.len() {
+                Some((log_before, log, log_after))
+            } else {
+                Some((real_before, real, real_after))
+            }
+        }
+    }
 }
 
 /// Quote a path so a POSIX shell reads it as one literal word.

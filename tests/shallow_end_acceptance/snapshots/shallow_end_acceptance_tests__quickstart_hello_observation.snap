@@ -23,7 +23,7 @@ stderr:
   [⁨in progress⁩] ⁨Stage ⁨5⁩/⁨6⁩: ⁨Building and validating dependency graph⁩⁩
   [⁨done⁩] ⁨Stage ⁨5⁩/⁨6⁩: ⁨Building and validating dependency graph⁩⁩
   [⁨in progress⁩] ⁨Stage ⁨6⁩/⁨6⁩: ⁨Synthesising Ninja plan and executing ⁨Build⁩⁩⁩
-  ⁨Task ⁨1⁩/⁨1⁩⁩: ⁨Building ⁨hello.txt⁩⁩
+  ⁨Task ⁨1⁩/⁨1⁩⁩: ⁨Building \u{2068}hello.txt\u{2069}⁩
   [⁨done⁩] ⁨Stage ⁨6⁩/⁨6⁩: ⁨Synthesising Ninja plan and executing ⁨Build⁩⁩⁩
   ✔ Success: ⁨Build⁩ complete.
 workspace delta:

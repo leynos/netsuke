@@ -472,7 +472,7 @@ ADR75-ADMIT -> RM-a -> EP-M1 -> OBL-1
 
 ## Tolerances (exception triggers)
 
-The comparison base is `31c5b199b` (rebased from `2eec2305f`); re-base the
+The comparison base is `a14330493` (rebased from `31c5b199b`); re-base the
 counts if the branch is rebased. Each count excludes this ExecPlan and every
 `*.snap` file.
 
@@ -489,18 +489,18 @@ Changes fall into three categories:
 Count net lines (additions minus deletions) per category with:
 
 ```sh
-net() { git diff --numstat 31c5b199b...HEAD -- "$@" ':!docs/execplans/*' ':!*.snap' \
+net() { git diff --numstat a14330493...HEAD -- "$@" ':!docs/execplans/*' ':!*.snap' \
   | awk '{a+=$1; d+=$2} END {print a-d}'; }
 net src test_support tests                                    # code
 net .github Makefile dylint.toml test_support/dylint.toml .config Cargo.toml test_support/Cargo.toml  # configuration
 net docs README.md CHANGELOG.md                               # documentation
-git diff --name-only 31c5b199b...HEAD -- ':!docs/execplans/*' ':!*.snap' | wc -l   # files
-git diff --name-only --diff-filter=A 31c5b199b...HEAD -- '*.snap' | wc -l          # new snapshots
+git diff --name-only a14330493...HEAD -- ':!docs/execplans/*' ':!*.snap' | wc -l   # files
+git diff --name-only --diff-filter=A a14330493...HEAD -- '*.snap' | wc -l          # new snapshots
 ```
 
 Escalation triggers:
 
-- Production code: if `git diff --numstat 31c5b199b...HEAD -- src` is
+- Production code: if `git diff --numstat a14330493...HEAD -- src` is
   non-empty, stop and escalate.
 - Files: if more than 56 non-ExecPlan, non-snapshot files change, stop and
   escalate. The planned set is about 50 files, listed under `Concrete steps`.
@@ -778,17 +778,27 @@ Escalation triggers:
   per-node incompatibility, not contagion. ADR-0093 says so; this plan does not
   edit ADR-0080.
 - Observation: the implemented change exceeds two plan tolerances. Evidence
-  on 2026-12-27 against rebased base `31c5b199b`: code is 11,497 net lines
-  against a 3,200 ceiling, and 99 non-ExecPlan, non-snapshot files change
-  against a 56 ceiling (code 88, configuration 3, documentation 8).
-  Configuration is 38 net lines against 90; documentation is 389 net lines
-  against 500; two new snapshots are added against a 24 ceiling; production
-  `src/` is unchanged and no dependency is added. The overrun comes from the
-  depth of the trace reader, the process and write-closure controls, the
-  non-contagion projection and Ninja-text comparator, and the unit tests for
-  each. Impact: see decision D-15. The user's standing instruction is to
-  complete the work rather than stop at the tolerance, so the overrun is
-  recorded here and in the pull request rather than hidden.
+  on 2026-12-27 against rebased base `31c5b199b` and unchanged on 2026-12-28
+  against rebased base `a14330493`: code is 11,551 net lines against a 3,200
+  ceiling, and 99 non-ExecPlan, non-snapshot files change against a 56 ceiling
+  (code 88, configuration 3, documentation 8). Configuration is 38 net lines
+  against 90; documentation is 389 net lines against 500; two new snapshots are
+  added against a 24 ceiling; production `src/` is unchanged and no dependency
+  is added. The overrun comes from the depth of the trace reader, the process
+  and write-closure controls, the non-contagion projection and Ninja-text
+  comparator, and the unit tests for each. Impact: see decision D-15. The
+  user's standing instruction is to complete the work rather than stop at the
+  tolerance, so the overrun is recorded here and in the pull request rather
+  than hidden.
+- Observation: after rebasing onto `a14330493`, main's `5067d0dca`
+  "Escape task descriptions in status output" applies `terminal_safe` to the
+  Ninja status-line description. The description already carries Fluent
+  isolation marks from `progress_label::for_edge`, so the task line now shows
+  literal `\u{2068}` and `\u{2069}` escapes inside its outer isolation pair.
+  Evidence: hosted `Default features / Default features` failed both quickstart
+  snapshot assertions on the head-plus-main merge, and the two snapshots now
+  record the escaped bytes. Impact: the default-diagnostics allowlist is
+  unchanged because it accepts any non-empty description.
 - Observation: after rebasing onto `31c5b199b`, ADR-0084 lowers executable
   actions to hidden outputs under `.netsuke/phony`; `three-command` and
   `mixed-aggregate` therefore gained empty `.netsuke` and `.netsuke/phony`
@@ -2111,3 +2121,21 @@ and no dependency is added.
   `make nixie`. Updated counts: code 11,497 net lines, configuration 38,
   documentation 389, 99 non-ExecPlan non-snapshot files (code 88, configuration
   3, documentation 8), two snapshots, and `src/` unchanged.
+- 2026-12-28: Rebased onto `origin/main` at `a14330493` (32 commits ahead
+  of `31c5b199b`) after hosted `Default features / Default features` failed on
+  the head-plus-main merge. All 12 branch commits replayed cleanly with no
+  conflicts and an identical range-diff; the rebased head is `172cb2000` (was
+  `8d15b1d0a`), and the rebased approved-plan commit is `890f1032c` (was
+  `ecb3315a2`, same plan blob `339f649fb`). Main's `5067d0dca` escapes task
+  descriptions through `terminal_safe`, turning the description's inner Fluent
+  isolation marks into visible `\u{2068}` and `\u{2069}` escapes, so both
+  quickstart observation snapshots were updated to the exact new bytes. Main's
+  `866804c18` (#1321) updated `docs/quickstart.md` Step 3 to
+  `[1/1] Building hello.txt`, resolving the stale-Step-3 observation from M0.
+  CodeRabbit's follow-up on thread 4991720043 asked that the shim substitute
+  `@LOG@` and `@REAL@` without rescanning inserted paths, so `shim_script` now
+  uses one-pass `substitute_placeholders` with a regression test for
+  placeholder text in a path. Counts against `a14330493`: code 11,551 net
+  lines, configuration 38, documentation 389, 99 non-ExecPlan non-snapshot
+  files (code 88, configuration 3, documentation 8), two snapshots, and `src/`
+  unchanged.

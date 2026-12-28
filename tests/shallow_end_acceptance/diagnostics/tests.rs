@@ -12,6 +12,7 @@ use rstest::rstest;
 #[case("[done] Stage 1/6: Reading manifest file")]
 #[case("[done] Stage 6/6: Synthesising Ninja plan and executing Build")]
 #[case("Task 1/1: Building hello.txt")]
+#[case(r"Task 1/1: Building \u{2068}hello.txt\u{2069}")]
 #[case("✔ Success: Build complete.")]
 fn permitted_lines_are_accepted(#[case] line: &str) {
     assert_eq!(reject(line), None, "the line {line:?} should be permitted");
