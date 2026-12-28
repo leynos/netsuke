@@ -758,8 +758,18 @@ Escalation triggers:
     make test` (3,184 s; 9,158 nextest passed, 16 skipped; doctests passed),
     `make test-documentation-contracts` (391 s; 72 passed, 60 skipped), and
     `make test-workflow-contracts` (53 s; 2,843 workflow-contract pytest
-    passed, 30 skipped, plus 70 script tests and cv005). Docs gates on the
-    final head are recorded in the revision note.
+    passed, 30 skipped, plus 70 script tests and cv005). After the round-5
+    command-multiplicity regression tests and the Clippy fix were added, full
+    repository gates passed again on 2026-12-28 on the tree committed as
+    `812f3f56e`: `make check-fmt` (6 s), `make lint` (365 s), `make
+    doc-coverage` (1,208 s; aggregate 98.62%, 8,913/9,038 against the 80%
+    threshold; 65 Python tests passed), `make markdownlint` (67 s; 0 issues in
+    279 files), `make nixie` (4 s), `NETSUKE_REQUIRE_NINJA=1
+    NETSUKE_REQUIRE_STRACE=1 make test` (992 s; 9,164 nextest passed, 16
+    skipped; doctests passed), `make test-documentation-contracts` (4 s; 72
+    passed, 60 skipped), and `make test-workflow-contracts` (73 s; 2,843
+    workflow-contract pytest passed, 30 skipped, plus 70 script tests and
+    cv005). Docs gates on the final head are recorded in the revision note.
 
 ## Surprises & discoveries
 
@@ -2163,6 +2173,14 @@ and no dependency is added.
   script tests and cv005. Docs gates on the final head passed: `make check-fmt`,
   `make markdownlint` (0 issues in 279 files), `make spelling`, and
   `make nixie`. Round-5 command-multiplicity regression tests passed on
-  `0db9ce892`: focused `shallow_end_acceptance_tests` multiplicity cases 6/6,
+  `812f3f56e`: focused `shallow_end_acceptance_tests` multiplicity cases 6/6,
   and all four negative cases failed when the comparisons were temporarily
-  changed to sets.
+  changed to sets. Full local commit gates passed again on `812f3f56e`:
+  check-fmt 6 s, lint 365 s, doc-coverage 1,208 s at 98.62% (8,913/9,038; 65
+  Python tests passed), markdownlint 67 s with 0 issues in 279 files, nixie 4
+  s, test 992 s with 9,164 nextest passed and 16 skipped plus doctests,
+  documentation contracts 4 s with 72 passed and 60 skipped, and workflow
+  contracts 73 s with 2,843 pytest passed and 30 skipped plus 70 script tests
+  and cv005. Docs gates on the final head passed: `make check-fmt`,
+  `make markdownlint` (0 issues in 279 files), `make spelling`, and
+  `make nixie`.
