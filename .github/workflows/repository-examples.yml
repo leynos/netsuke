@@ -1,0 +1,53 @@
+---
+name: Build repository examples
+
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      run: ${{ steps.merges.outputs.run }}
+    steps:
+      - name: Check yesterday's merges to main
+        id: merges
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=true
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            day=$(date -u --date=yesterday +%F)
+            query="repo:$GITHUB_REPOSITORY is:pr is:merged base:main merged:$day"
+            run=$(gh api -X GET search/issues -f q="$query" -F per_page=1 |
+              jq -er 'if .incomplete_results == false and (.total_count | type) == "number"
+                      then (.total_count > 0 | tostring) else error("Incomplete merge search") end')
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  examples:
+    needs: admission
+    if: needs.admission.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the checked-out Netsuke binary
+        run: |
+          make install-build-tools
+          make build
+      - name: Exercise the examples on Debian
+        run: bash tests/repository_examples/run.sh

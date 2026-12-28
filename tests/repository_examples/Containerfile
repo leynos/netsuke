@@ -1,0 +1,6 @@
+FROM docker.io/library/debian:trixie@sha256:2dc419c6d7fe3dad0a2f9fd469c34cc90b0f9ba642d8fde837fe3d7d34a0e7f1
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    darktable feh gcc imagemagick inkscape latexmk libc6-dev lmodern ninja-build \
+    pandoc poppler-utils texlive-fonts-recommended texlive-xetex xauth xvfb && \
+    rm -rf /var/lib/apt/lists/*

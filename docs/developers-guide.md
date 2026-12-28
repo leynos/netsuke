@@ -11813,6 +11813,33 @@ intentionally checked without execution so this suite never makes a network
 request. `tests/documentation_examples_loader_tests.rs` covers concrete
 malformed-fence and non-YAML failure cases.
 
+The [repository examples workflow](../.github/workflows/repository-examples.yml)
+runs independently of pull-request checks. At 01:17 Coordinated Universal Time
+(UTC), it searches for pull requests merged into `main` during the previous UTC
+calendar day. An incomplete or failed search fails admission. Manual dispatch
+bypasses the search. The workflow builds the event commit on Ubuntu with
+`make install-build-tools` and `make build`. This uses the pinned nightly and
+the debug build's LLVM backend, inherited `RUSTFLAGS`, eight compiler threads,
+and pinned mold linker.
+
+To reproduce on Linux with Docker, run those two Make targets, then
+`bash tests/repository_examples/run.sh` from the repository root. Set
+`CONTAINER_ENGINE=podman` for Podman. Setup installs Debian packages in the
+image and downloads two CC0 Canon RAW samples from
+[raw.pixls.us](https://raw.pixls.us/) (entries 1185 and 1230). It checks both
+SHA-256 digests before starting the unprivileged, offline container. The
+binary, manifests, test script, and photos are read-only mounts.
+
+Keep the fixture helpers in
+[`tests/repository_examples/build.sh`](../tests/repository_examples/build.sh)
+local to this suite. Each manifest gets a fresh working directory. The `build`
+helper compares the expected outputs with the new Ninja log records after each
+default build, irrespective of completion order. Supply no outputs for a no-op
+and include always-built targets on every invocation. These small workspaces
+stay below Ninja's log compaction threshold. The suite supplies `make-gallery`,
+runs the real `feh` in list mode under a virtual display, and checks the tested
+manifest inventory against `examples/`.
+
 `tests/readme_security_tests.rs` owns the README security examples, including
 an intentionally rejected manifest. Its private fixture loads the accepted
 example through the shared loader. Its private
