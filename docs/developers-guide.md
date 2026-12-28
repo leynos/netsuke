@@ -11838,7 +11838,9 @@ default build, irrespective of completion order. Supply no outputs for a no-op
 and include always-built targets on every invocation. These small workspaces
 stay below Ninja's log compaction threshold. The suite supplies `make-gallery`,
 runs the real `feh` in list mode under a virtual display, and checks the tested
-manifest inventory against `examples/`.
+manifest inventory against `examples/`. The visual design fixture uses
+`check_raster` to compare every decoded pixel with a solid, opaque reference
+colour. Distinct colours distinguish the two designs and the rebuilt image.
 
 `tests/readme_security_tests.rs` owns the README security examples, including
 an intentionally rejected manifest. Its private fixture loads the accepted

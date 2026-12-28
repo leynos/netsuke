@@ -74,18 +74,27 @@ build site/{about,index}.html
 grep -F 'About me</h1>' site/about.html
 grep -F 'About me</h1>' site/index.html
 
+# Compare all four channels, including transparent pixels that retain red RGB.
+check_raster() {
+    local image="build/raster/$1.png" size="$2" colour="$3"
+    identify -format '%m %wx%h' "$image" | grep -Fx "PNG $size"
+    magick -size "$size" "xc:$colour" -depth 8 rgba:expected.rgba
+    magick "$image" -depth 8 rgba:actual.rgba
+    cmp expected.rgba actual.rgba
+}
+
 workspace visual_design
 mkdir -p design/svg
 echo '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="8"><rect width="16" height="8" fill="red"/></svg>' > design/svg/hero.svg
-sed 's/16/32/g' design/svg/hero.svg > design/svg/logo.svg
+sed 's/16/32/g; s/red/blue/' design/svg/hero.svg > design/svg/logo.svg
 build build/raster build/raster/hero.png
-identify -format '%m %wx%h' build/raster/hero.png | grep -Fx 'PNG 16x8'
+check_raster hero 16x8 red
 build
 netsuke build build/raster/logo.png
-identify -format '%m %wx%h' build/raster/logo.png | grep -Fx 'PNG 32x8'
-sed -i 's/16/24/g' design/svg/hero.svg
+check_raster logo 32x8 blue
+sed -i 's/16/24/g; s/red/lime/' design/svg/hero.svg
 build build/raster/hero.png
-identify -format '%m %wx%h' build/raster/hero.png | grep -Fx 'PNG 24x8'
+check_raster hero 24x8 lime
 netsuke build clean
 [[ ! -e build/raster ]]
 
