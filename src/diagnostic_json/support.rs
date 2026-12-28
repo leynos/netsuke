@@ -38,7 +38,7 @@ pub(super) struct DiagnosticSpan {
     /// One-based column of the span's end.
     pub(super) end_column: u32,
     /// First line of the span's text, when it can be decoded.
-    pub(super) snippet: Option<String>,
+    pub(super) snippet: Option<std::rc::Rc<str>>,
 }
 
 /// Map a miette severity to the schema's JSON severity name.
@@ -90,6 +90,7 @@ fn collect_error_causes_from_option(mut current: Option<&(dyn StdError + 'static
 /// carries no labels, matching how miette itself locates the rendered error.
 pub(super) fn extract_source_and_labels(
     diagnostic: &dyn Diagnostic,
+    remaining: &mut usize,
 ) -> (
     Option<DiagnosticSource>,
     Option<DiagnosticSpan>,
@@ -113,7 +114,7 @@ pub(super) fn extract_source_and_labels(
                 source = source_name_for(&label, source_code).map(|name| DiagnosticSource { name });
             }
             let is_primary = label.primary();
-            let span = build_span(&label, source_code)?;
+            let span = build_span(&label, source_code, remaining)?;
             if is_primary {
                 primary_span = Some(span.clone());
             }
@@ -193,9 +194,13 @@ fn source_name_for(label: &LabeledSpan, source_code: &dyn SourceCode) -> Option<
 }
 
 /// Build a serializable span from a miette label and its source contents.
-fn build_span(label: &LabeledSpan, source_code: &dyn SourceCode) -> Option<DiagnosticSpan> {
+fn build_span(
+    label: &LabeledSpan,
+    source_code: &dyn SourceCode,
+    remaining: &mut usize,
+) -> Option<DiagnosticSpan> {
     let contents = source_code.read_span(label.inner(), 0, 0).ok()?;
-    let snippet = span_snippet(contents.as_ref());
+    let snippet = span_snippet(contents.as_ref(), label.primary(), remaining);
     let (line, column, end_line, end_column) = span_position(contents.as_ref(), label.inner());
     Some(DiagnosticSpan {
         label: label.label().map(ToOwned::to_owned),
@@ -210,10 +215,22 @@ fn build_span(label: &LabeledSpan, source_code: &dyn SourceCode) -> Option<Diagn
 }
 
 /// Return the first line of a span's snippet, with the CRLF terminator removed.
-fn span_snippet(contents: &dyn SpanContents<'_>) -> Option<String> {
+fn span_snippet(
+    contents: &dyn SpanContents<'_>,
+    primary: bool,
+    remaining: &mut usize,
+) -> Option<std::rc::Rc<str>> {
+    // Serde writes a primary snippet twice even though its allocation is shared.
+    let copies = if primary { 2 } else { 1 };
+    let allowance = remaining.checked_div(copies)?.min(1024);
+    if allowance == 0 {
+        return None;
+    }
     let data = std::str::from_utf8(contents.data()).ok()?;
     let first_line = data.lines().next()?.trim_end_matches('\r');
-    Some(first_line.to_owned())
+    let end = first_line.floor_char_boundary(allowance);
+    *remaining -= end * copies;
+    first_line.get(..end).map(std::rc::Rc::from)
 }
 
 /// Return the 1-based (start line, column) and (end line, column) positions.

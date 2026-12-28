@@ -194,3 +194,33 @@ fn render_schema_version_diagnostic_matches_snapshot(en_localizer: EnLocalizer) 
     });
     Ok(())
 }
+
+#[rstest]
+fn bound_repeated_primary_snippets() -> Result<()> {
+    use miette::{LabeledSpan, MietteDiagnostic};
+    let source = "λ".repeat(4096);
+    let labels = (0..300).map(|_| LabeledSpan::new_primary_with_span(None, (0, source.len())));
+    let report = miette::Report::new(MietteDiagnostic::new("long source").with_labels(labels))
+        .with_source_code(source);
+    let value: Value = serde_json::from_str(&render_diagnostic_json(report.as_ref())?)?;
+    let diagnostic = value.pointer("/diagnostics/0").context("missing entry")?;
+    let spans = diagnostic
+        .get("labels")
+        .and_then(Value::as_array)
+        .context("missing spans")?;
+    anyhow::ensure!(spans.len() == 300, "keep all source coordinates");
+    let snippets = spans
+        .iter()
+        .chain(diagnostic.get("primary_span"))
+        .filter_map(|span| span.get("snippet")?.as_str())
+        .collect::<Vec<_>>();
+    anyhow::ensure!(
+        snippets.first().copied() == Some("λ".repeat(512).as_str()),
+        "retain a UTF-8 prefix"
+    );
+    anyhow::ensure!(
+        snippets.iter().map(|text| text.len()).sum::<usize>() <= 262_144,
+        "count primary copies in the document budget"
+    );
+    Ok(())
+}

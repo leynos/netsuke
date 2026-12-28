@@ -4289,7 +4289,12 @@ documents share `schema_version = 1` and a `generator` object of `name` and
   `generate`, when the command would otherwise write it to stdout.
 - The failure diagnostic document carries a `diagnostics` array of entries
   containing `message`, `code`, `severity`, `help`, `url`, `causes`, `source`,
-  `primary_span`, `labels`, and `related`.
+  `primary_span`, `labels`, and `related`. The JSON adapter shares one 256 KiB
+  snippet allowance across related errors and across passing check findings. It
+  charges each occurrence before JSON escaping, caps each at 1024 bytes on a
+  UTF-8 boundary, and shares primary text through Serde’s `rc` support within
+  the synchronous renderer. The allowance excludes messages, labels, and
+  structural JSON overhead.
 
 Design decisions for this mode:
 
