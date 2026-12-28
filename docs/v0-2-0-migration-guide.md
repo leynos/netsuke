@@ -3,13 +3,15 @@
 ## Who should read this
 
 Read this guide when upgrading from v0.1.x to v0.2.0. For command-line users
-one change is observable: `netsuke check` becomes standard. A manifest that
-works under v0.1.0 needs no edit to build. A very large one can be
+two changes are observable: `netsuke check` becomes standard, and numeric fetch
+host rules match every spelling of the address they name. A manifest that works
+under v0.1.0 needs no edit to build unless it fetches from a host that such a
+rule now blocks. A very large one can be
 [refused by `netsuke check`](#2-handle-the-netsuke-check-collection-limit).
 Rust callers should also read
-[Handle the HTML renderer's size limits](#3-handle-the-html-renderers-size-limits)
+[Handle the HTML renderer's size limits](#4-handle-the-html-renderers-size-limits)
 if they render graphs directly, and
-[Handle typed manifest failures](#4-handle-typed-manifest-failures) if they
+[Handle typed manifest failures](#5-handle-typed-manifest-failures) if they
 inspect manifest load errors.
 
 Readers upgrading straight from a v0.1.0 beta should also note the three
@@ -19,15 +21,16 @@ here because a direct upgrade skips the v0.1.0 release; follow the
 
 ## Impact at a glance
 
-| Priority | Area                              | What to do                                                 |
-| -------- | --------------------------------- | ---------------------------------------------------------- |
-| Optional | `netsuke check`                   | Start using the linter now that every build includes it.   |
-| Required | Oversized `netsuke check` runs    | Reduce raw findings below the collection limits.           |
-| Required | Rust code inspecting load errors  | Downcast to `ManifestConversionError`, not Serde's error.  |
-| Optional | Rust callers of `HtmlRenderer`    | Handle a refusal of a very large `GraphView`.              |
-| Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash. |
-| Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.      |
-| Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.       |
+| Priority | Area                              | What to do                                                               |
+| -------- | --------------------------------- | ------------------------------------------------------------------------ |
+| Optional | `netsuke check`                   | Start using the linter now that every build includes it.                 |
+| Required | Oversized `netsuke check` runs    | Reduce raw findings below the collection limits.                         |
+| Optional | Numeric fetch host rules          | Review IPv4 rules that are not four decimal parts without leading zeros. |
+| Required | Rust code inspecting load errors  | Downcast to `ManifestConversionError`, not Serde's error.                |
+| Optional | Rust callers of `HtmlRenderer`    | Handle a refusal of a very large `GraphView`.                            |
+| Required | Pre-v0.1.0 POSIX and Bash recipes | Rewrite a marker that directly follows a single backslash.               |
+| Required | Pre-v0.1.0 Rust matches           | Bind `reason` instead of the removed `snippet` field.                    |
+| Optional | Pre-v0.1.0 scripts parsing stderr | Tolerate the additional cause lines in human output.                     |
 
 _Table 1: Obligations when moving to v0.2.0. Rows marked "Pre-v0.1.0" apply
 only when upgrading from a v0.1.0 beta._
@@ -69,7 +72,30 @@ the ellipsis added when a name is shortened. The source location still
 identifies the original match. See
 [Lint a manifest](users-guide.md#lint-a-manifest-with-netsuke-check).
 
-## 3. Handle the HTML renderer's size limits
+## 3. Review numeric fetch host rules
+
+An exact host rule now matches every spelling of the IPv4 address it names.
+This applies to `--fetch-allow-host`, `--fetch-block-host`, and the matching
+configuration keys, for `http`, `https`, and the other schemes the URL standard
+calls special.
+
+URL parsing already rewrote `http://127.1/` to `http://127.0.0.1/`, but a rule
+kept the text it was written with. In v0.1.x a rule in any other spelling
+therefore matched nothing on those schemes. That includes short forms such as
+`127.1`, single numbers such as `2130706433`, hexadecimal parts such as
+`0x7f.0.0.1`, and parts with a leading zero, which are read as octal:
+`0177.0.0.1` and `127.00.0.1` both name `127.0.0.1`. Two outcomes change for
+these rules:
+
+- A block rule now refuses the address, including after a redirect.
+- An allow rule now permits the address under `--fetch-default-deny`.
+
+Remove a rule whose new effect is not wanted. Only rules in canonical form
+behave as before: four decimal parts without leading zeros, such as
+`127.0.0.1`. The [users' guide](users-guide.md#configure-network-access)
+describes host matching in full, including wildcard suffixes and IPv6.
+
+## 4. Handle the HTML renderer's size limits
 
 This section concerns Rust code only. The `graph` command already refuses
 graphs above its own limits.
@@ -84,7 +110,7 @@ could overflow the stack.
 Smaller views produce the same page as before. Split a larger graph, or render
 it with `DotRenderer`, which has no such limit.
 
-## 4. Handle typed manifest failures
+## 5. Handle typed manifest failures
 
 This applies only to Rust code that calls `netsuke::manifest` and searches a
 load error's cause chain for `serde_json::Error`. When an expanded field has
@@ -103,7 +129,7 @@ also find that a custom YAML tag on `name`, `command`, `script`, `rule`,
 `command_isolation: !isolated`, which direct parsing used to read as
 `isolated`; write `command_isolation: isolated`.
 
-## 5. Note changes carried over from v0.1.0
+## 6. Note changes carried over from v0.1.0
 
 Three changes recorded in the v0.1.0 migration guide arrived in v0.1.0 itself,
 after v0.1.0-beta4, so they are part of the v0.1.x baseline this guide starts
@@ -181,7 +207,8 @@ retained for Rust callers and is not rendered.
 
 ## What does not need to change
 
-- A manifest that generates under v0.1.0 generates unchanged under v0.2.0.
+- A manifest that generates under v0.1.0 generates unchanged under v0.2.0,
+  unless a numeric host rule now blocks one of its fetches.
 - Builds do not run the linter; `netsuke check` runs only when invoked.
 
 ## Migration checklist
@@ -189,6 +216,8 @@ retained for Rust callers and is not rendered.
 - [ ] Run `netsuke check` and resolve any findings worth adopting.
 - [ ] If it stops with `netsuke::lint::collection_limit`, reduce the raw
       findings.
+- [ ] Review fetch host rules that write an IPv4 address in any form other than
+      four decimal parts without leading zeros.
 - [ ] If Rust code renders a `GraphView` with `HtmlRenderer`, handle a refusal
       of a very large view.
 - [ ] If Rust code looks for `serde_json::Error` in a manifest load error,

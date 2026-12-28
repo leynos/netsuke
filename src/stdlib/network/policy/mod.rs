@@ -6,12 +6,13 @@
 use std::collections::BTreeSet;
 
 pub(crate) mod reconciliation;
+mod rule;
 
 use crate::localization::{self, LocalizedMessage, keys};
 use thiserror::Error;
-use url::Url;
+use url::{Host, Url};
 
-use crate::host_matching::HostCandidate;
+use self::rule::{HostRule, any_match};
 use crate::host_pattern::{HostPattern, HostPatternError};
 
 /// Declarative allow- and deny-list policy for outbound network requests.
@@ -35,9 +36,9 @@ pub struct NetworkPolicy {
     /// URL schemes the policy permits.
     allowed_schemes: BTreeSet<String>,
     /// Host patterns the policy permits; `None` permits every host.
-    allowed_hosts: Option<Vec<HostPattern>>,
+    allowed_hosts: Option<Vec<HostRule>>,
     /// Host patterns the policy always denies, regardless of the allowlist.
-    blocked_hosts: Vec<HostPattern>,
+    blocked_hosts: Vec<HostRule>,
 }
 
 /// Reasons a network policy configuration failed to build.
@@ -155,7 +156,7 @@ impl NetworkPolicy {
         I: IntoIterator<Item = HostPattern>,
     {
         let mut patterns = self.allowed_hosts.take().unwrap_or_default();
-        patterns.extend(patterns_iter);
+        patterns.extend(patterns_iter.into_iter().map(HostRule::new));
         if patterns.is_empty() {
             return Err(NetworkPolicyConfigError::EmptyAllowlist {
                 message: localization::message(keys::NETWORK_POLICY_ALLOWLIST_EMPTY),
@@ -276,16 +277,14 @@ impl NetworkPolicy {
     /// # Errors
     ///
     /// Returns an error when the host pattern is invalid.
-    pub fn block_host(mut self, host: impl AsRef<str>) -> Result<Self, NetworkPolicyConfigError> {
-        let pattern = HostPattern::parse(host.as_ref())?;
-        self.blocked_hosts.push(pattern);
-        Ok(self)
+    pub fn block_host(self, host: impl AsRef<str>) -> Result<Self, NetworkPolicyConfigError> {
+        Ok(self.block_host_pattern(HostPattern::parse(host.as_ref())?))
     }
 
     /// Append a pre-parsed host pattern to the blocklist without reparsing.
     #[must_use]
     pub fn block_host_pattern(mut self, host: HostPattern) -> Self {
-        self.blocked_hosts.push(host);
+        self.blocked_hosts.push(HostRule::new(host));
         self
     }
 
@@ -326,11 +325,8 @@ impl NetworkPolicy {
                 message: localization::message(keys::NETWORK_POLICY_MISSING_HOST),
             },
         )?;
-        if self
-            .blocked_hosts
-            .iter()
-            .any(|pattern| pattern.matches(HostCandidate(host)))
-        {
+        let parsed_host = url.host().unwrap_or(Host::Domain(host));
+        if any_match(&self.blocked_hosts, &parsed_host) {
             return Err(NetworkPolicyViolation::HostBlocked {
                 host: host.to_owned(),
                 message: localization::message(keys::NETWORK_POLICY_HOST_BLOCKED)
@@ -338,11 +334,8 @@ impl NetworkPolicy {
             });
         }
 
-        if self.allowed_hosts.as_ref().is_some_and(|allowlist| {
-            !allowlist
-                .iter()
-                .any(|pattern| pattern.matches(HostCandidate(host)))
-        }) {
+        let allowlist = self.allowed_hosts.as_deref();
+        if allowlist.is_some_and(|rules| !any_match(rules, &parsed_host)) {
             return Err(NetworkPolicyViolation::HostNotAllowlisted {
                 host: host.to_owned(),
                 message: localization::message(keys::NETWORK_POLICY_HOST_NOT_ALLOWLISTED)

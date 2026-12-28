@@ -65,7 +65,7 @@ pub(super) fn join_server(server: http::HttpServer, name: &str) -> Result<()> {
 /// exercise cache initialisation and storage behaviour.
 fn assert_redirect_rejected_before_connecting(
     policy: NetworkPolicy,
-    expected_details: &str,
+    expected_details: &[&str],
 ) -> Result<()> {
     let (target_url, target_log, target_server) =
         match http::spawn_http_server_expecting_no_requests(HttpResponse::new(200, "denied target"))
@@ -88,9 +88,12 @@ fn assert_redirect_rejected_before_connecting(
         Ok(rendered) => bail!("denied redirect unexpectedly rendered: {rendered:?}"),
         Err(err) => err,
     };
+    let message = err.to_string();
     ensure!(
-        err.to_string().contains(expected_details),
-        "redirect should report its policy failure: {err}"
+        expected_details
+            .iter()
+            .all(|detail| message.contains(detail)),
+        "redirect should report {expected_details:?}: {err}"
     );
     join_server(redirector_server, "redirector")?;
     join_server(target_server, "denied redirect target")?;
@@ -104,13 +107,15 @@ fn assert_redirect_rejected_before_connecting(
 
 /// Verify a blocked redirect target receives no request.
 #[rstest]
-fn fetch_rejects_redirect_to_blocked_host_before_connecting() -> Result<()> {
+#[case("127.0.0.1")]
+#[case("127.1")]
+fn numeric_host_block_stops_a_redirect_before_connecting(#[case] host: &str) -> Result<()> {
     let policy = NetworkPolicy::default()
         .allow_scheme("http")?
         .deny_all_hosts()
-        .allow_hosts(["localhost"])?
-        .block_host("127.0.0.1")?;
-    assert_redirect_rejected_before_connecting(policy, "Redirect URL")
+        .allow_hosts(["localhost", "127.0.0.1"])?
+        .block_host(host)?;
+    assert_redirect_rejected_before_connecting(policy, &["Redirect URL", "is blocked by policy"])
 }
 
 /// Verify default-deny rejects a redirect target outside the allowlist.
@@ -120,7 +125,7 @@ fn fetch_rejects_non_allowlisted_redirect_before_connecting() -> Result<()> {
         .allow_scheme("http")?
         .deny_all_hosts()
         .allow_hosts(["localhost"])?;
-    assert_redirect_rejected_before_connecting(policy, "not on the allowlist")
+    assert_redirect_rejected_before_connecting(policy, &["not on the allowlist"])
 }
 
 /// Verify allowed same-origin relative redirects preserve GET semantics.
