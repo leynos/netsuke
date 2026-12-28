@@ -6,6 +6,7 @@
 use crate::cli::Cli;
 use crate::localization::{self, keys};
 use crate::status::{PipelineStage, StatusReporter, report_pipeline_stage};
+use crate::terminal_text::terminal_safe;
 use anyhow::{Context, Result, anyhow};
 use camino::{Utf8Path, Utf8PathBuf};
 use cap_std::{ambient_authority, fs_utf8::Dir};
@@ -37,7 +38,7 @@ pub(super) fn resolve_manifest_path(cli: &Cli) -> Result<Utf8PathBuf> {
         return Err(anyhow!(
             "{}",
             localization::message(keys::RUNNER_MANIFEST_PATH_MISSING_NAME)
-                .with_arg("path", resolved.as_str())
+                .with_arg("path", terminal_safe(resolved.as_str()))
         ));
     }
     Ok(resolved)
@@ -129,8 +130,12 @@ pub(super) fn ensure_manifest_exists(cli: &Cli, manifest_path: &Utf8PathBuf) -> 
     match manifest_metadata(manifest_path) {
         Ok(()) => return Ok(()),
         Err(error) if error.kind() != ErrorKind::NotFound => {
-            return Err(error)
-                .with_context(|| format!("inspect manifest metadata at {manifest_path}"));
+            return Err(error).with_context(|| {
+                format!(
+                    "inspect manifest metadata at {}",
+                    terminal_safe(manifest_path.as_str())
+                )
+            });
         }
         Err(_) => {}
     }
@@ -142,7 +147,7 @@ pub(super) fn ensure_manifest_exists(cli: &Cli, manifest_path: &Utf8PathBuf) -> 
             anyhow!(
                 "{}",
                 localization::message(keys::RUNNER_MANIFEST_PATH_MISSING_NAME)
-                    .with_arg("path", manifest_path.as_str())
+                    .with_arg("path", terminal_safe(manifest_path.as_str()))
             )
         })?
         .to_owned();
@@ -151,13 +156,13 @@ pub(super) fn ensure_manifest_exists(cli: &Cli, manifest_path: &Utf8PathBuf) -> 
             .parent()
             .map_or_else(|| manifest_path.as_str(), camino::Utf8Path::as_str);
         localization::message(keys::RUNNER_MANIFEST_DIRECTORY)
-            .with_arg("directory", parent)
+            .with_arg("directory", terminal_safe(parent))
             .to_string()
     } else {
         localization::message(keys::RUNNER_MANIFEST_CURRENT_DIRECTORY).to_string()
     };
     let message = localization::message(keys::RUNNER_MANIFEST_NOT_FOUND)
-        .with_arg("manifest_name", manifest_name.as_str())
+        .with_arg("manifest_name", terminal_safe(&manifest_name))
         .with_arg("directory", &directory);
     Err(RunnerError::ManifestNotFound {
         manifest_name,
@@ -182,9 +187,122 @@ fn manifest_metadata(manifest_path: &Utf8Path) -> io::Result<()> {
     let name = manifest_path.file_name().ok_or_else(|| {
         io::Error::new(
             ErrorKind::InvalidInput,
-            format!("manifest path {manifest_path} has no file name"),
+            format!(
+                "manifest path {} has no file name",
+                terminal_safe(manifest_path.as_str())
+            ),
         )
     })?;
     directory.metadata(Utf8Path::new(name))?;
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    //! Verify that every manifest path diagnostic escapes the path it shows,
+    //! and that presentation leaves the path used for lookups intact.
+    use super::*;
+    use rstest::rstest;
+
+    /// Check that an error shows the directory name escaped and never raw.
+    fn ensure_escaped(error: &impl ToString) -> Result<()> {
+        let shown = error.to_string();
+        anyhow::ensure!(
+            shown.contains(r"line\nbreak"),
+            "show the newline escaped in {shown:?}"
+        );
+        anyhow::ensure!(
+            !shown.contains("line\nbreak"),
+            "a raw newline reached {shown:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn manifest_metadata_failure_escapes_only_the_display_path() -> Result<()> {
+        let workspace = tempfile::tempdir()?;
+        let blocker = workspace.path().join("line\nbreak");
+        test_support::fs::write(&blocker, "")?;
+        let path = Utf8PathBuf::try_from(blocker.join("file"))?;
+        let error = ensure_manifest_exists(&Cli::default(), &path)
+            .expect_err("a file cannot act as the manifest directory");
+        anyhow::ensure!(
+            error.downcast_ref::<io::Error>().map(io::Error::kind)
+                == Some(ErrorKind::NotADirectory),
+            "metadata must inspect the literal path"
+        );
+        ensure_escaped(&error)
+    }
+
+    /// Check that both missing-name messages escape the path they show.
+    ///
+    /// A path ending in `..` has no file name. Resolution rejects it first;
+    /// the existence check keeps its own refusal for a directory that is
+    /// missing, so both messages need the escaping.
+    #[rstest]
+    #[case::resolution(|cli: &Cli| resolve_manifest_path(cli).map(drop))]
+    #[case::existence(|cli: &Cli| ensure_manifest_exists(cli, &cli.file))]
+    fn missing_file_name_escapes_the_display_path(
+        #[case] check: fn(&Cli) -> Result<()>,
+    ) -> Result<()> {
+        let cli = Cli {
+            file: Utf8PathBuf::from("line\nbreak/.."),
+            ..Cli::default()
+        };
+        let error = check(&cli).expect_err("a path ending in `..` has no file name");
+        anyhow::ensure!(
+            error.downcast_ref::<io::Error>().is_none(),
+            "the refusal must be the missing-name message, not {error:?}"
+        );
+        ensure_escaped(&error)
+    }
+
+    /// Check that the metadata lookup escapes a path without a file name.
+    ///
+    /// The lookup reaches its own missing-name refusal only when the parent
+    /// directory opens, so the directory must exist here.
+    #[test]
+    fn metadata_without_a_file_name_escapes_the_display_path() -> Result<()> {
+        let workspace = tempfile::tempdir()?;
+        let parent = workspace.path().join("line\nbreak");
+        test_support::fs::create_dir(&parent)?;
+        let path = Utf8PathBuf::try_from(parent.join(".."))?;
+        let error = manifest_metadata(&path).expect_err("the path has no file name");
+        anyhow::ensure!(
+            error.kind() == ErrorKind::InvalidInput,
+            "expected the missing-name refusal, not {error:?}"
+        );
+        ensure_escaped(&error)
+    }
+
+    /// Check that a missing manifest's name and directory are shown escaped.
+    ///
+    /// The error itself keeps the literal name and path for callers that
+    /// inspect them.
+    #[test]
+    fn manifest_not_found_escapes_the_name_and_directory() -> Result<()> {
+        let cli = Cli {
+            directory: Some(Utf8PathBuf::from("line\nbreak")),
+            ..Cli::default()
+        };
+        let path = Utf8PathBuf::from("line\nbreak/miss\ting");
+        let error = ensure_manifest_exists(&cli, &path).expect_err("the manifest does not exist");
+        ensure_escaped(&error)?;
+        let shown = error.to_string();
+        anyhow::ensure!(
+            shown.contains(r"miss\ting") && !shown.contains('\t'),
+            "show the tab escaped in {shown:?}"
+        );
+        let Some(RunnerError::ManifestNotFound {
+            manifest_name,
+            path: literal,
+            ..
+        }) = error.downcast_ref::<RunnerError>()
+        else {
+            anyhow::bail!("expected a missing manifest, not {error:?}");
+        };
+        anyhow::ensure!(manifest_name == "miss\ting", "keep the literal name");
+        anyhow::ensure!(literal == path.as_std_path(), "keep the literal path");
+        Ok(())
+    }
 }
