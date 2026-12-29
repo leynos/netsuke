@@ -17,6 +17,8 @@ pub mod cli {
 mod cli_localization;
 #[path = "../src/host/pattern.rs"]
 mod host_pattern;
+#[path = "../src/job_range.rs"]
+mod job_range;
 /// Compile the trusted shell vocabulary the CLI schema's definitions name.
 ///
 /// Listed here so the fixture stands in for exactly the sources `build.rs`

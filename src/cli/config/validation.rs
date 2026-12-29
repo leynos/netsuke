@@ -10,8 +10,7 @@ use super::shells::{SHELLS_KEY, validate_composition};
 use super::{CliConfig, NO_INPUT_VALIDATION_REASON, validation_error};
 use ortho_config::{OrthoResult, PostMergeContext, PostMergeHook};
 
-/// Maximum number of parallel build jobs accepted by the CLI.
-pub(super) const MAX_JOBS: usize = super::super::validation::MAX_JOBS;
+use crate::job_range::{self, MAX_JOBS, MIN_JOBS};
 
 impl PostMergeHook for CliConfig {
     /// Reject a merged configuration that the runner cannot honour.
@@ -26,11 +25,6 @@ impl PostMergeHook for CliConfig {
         validate_manifest_budget(self)?;
         Ok(())
     }
-}
-
-/// Return whether `jobs` falls outside the accepted range.
-const fn jobs_out_of_bounds(jobs: usize) -> bool {
-    jobs == 0 || jobs > MAX_JOBS
 }
 
 /// Verify that the merged manifest path remains valid UTF-8.
@@ -76,10 +70,10 @@ pub(super) fn validate_jobs(config: &CliConfig) -> OrthoResult<()> {
     let Some(jobs) = config.jobs else {
         return Ok(());
     };
-    if jobs_out_of_bounds(jobs) {
+    if !job_range::accepts(jobs) {
         return Err(validation_error(
             "jobs",
-            &format!("jobs = {jobs} is out of range; must be between 1 and {MAX_JOBS}"),
+            &format!("jobs = {jobs} is out of range; must be between {MIN_JOBS} and {MAX_JOBS}"),
         ));
     }
     Ok(())

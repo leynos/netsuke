@@ -139,6 +139,18 @@ fn manual_page_documents_the_help_targets_topic() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn manual_page_states_the_job_count_range() -> Result<()> {
+    let path = generated_man_page();
+    let page = test_fs::read_to_string(&path)
+        .with_context(|| format!("read generated manual page {}", path.display()))?;
+    ensure!(
+        page.contains("Values must be between 1 and 64."),
+        "manual page should state the accepted `--jobs` range: {page}"
+    );
+    Ok(())
+}
+
 /// A manual page generated with the `lint` feature documents `check`, so it
 /// lives apart from the default page that release staging ships.
 #[test]

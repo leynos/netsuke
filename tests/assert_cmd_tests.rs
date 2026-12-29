@@ -158,6 +158,9 @@ mod runner_diagnostics;
 mod localized_rejection_diagnostics;
 
 /// Snapshot the human-readable causes of manifest, graph, and Ninja failures.
+#[path = "assert_cmd_tests/value_validation_reasons.rs"]
+mod value_validation_reasons;
+
 #[path = "assert_cmd_tests/human_failure_causes.rs"]
 mod human_failure_causes;
 

@@ -1,4 +1,4 @@
-//! Tests for the CLI parser's localization rendering.
+//! Tests for the CLI parser's localization rendering and fallback.
 //!
 //! The substring tests exercise locale-specific long-help output as pure
 //! queries, whereas the snapshot-acceptance test performs filesystem I/O to
@@ -161,4 +161,56 @@ fn localized_help_topics_include_localized_descriptions(
             "localized help topics for {locale} should contain {description:?}: {rendered_help}"
         );
     }
+}
+
+#[test]
+fn ordinary_clap_error_has_no_validator_probe() {
+    let error = clap::Error::raw(ErrorKind::ValueValidation, "ordinary rejection");
+    assert!(
+        reason_below_headline(&error, &Cli::command()).is_none(),
+        "errors without a custom reason must take the ordinary localization path"
+    );
+}
+
+#[test]
+fn a_catalogue_miss_preserves_the_original_job_error() {
+    let localizer: Arc<dyn Localizer> = Arc::new(ortho_config::NoOpLocalizer::new());
+    let mut command = configured_command(Some(&localizer));
+    let error = command
+        .try_get_matches_from_mut(["netsuke", "--jobs", "65"])
+        .expect_err("65 exceeds the explicit job limit");
+    let Some(ContextValue::String(reason)) = error.get(ContextKind::Custom) else {
+        panic!("the jobs validator should provide a reason");
+    };
+    let probe =
+        reason_below_headline(&error, &command).expect("validator reason should produce a probe");
+    let original = error.to_string();
+    let rendered = probe.to_string();
+    assert_ne!(
+        rendered, original,
+        "the probe must be distinguishable from the original error"
+    );
+    assert_eq!(
+        rendered.lines().nth(1),
+        Some(reason.as_str()),
+        "reason should follow the headline"
+    );
+    for kind in [ContextKind::InvalidArg, ContextKind::InvalidValue] {
+        assert!(
+            error.get(kind).is_some() && probe.get(kind) == error.get(kind),
+            "probe lost {kind:?}"
+        );
+    }
+
+    let fallback = localize_parse_error(error, localizer.as_ref(), &command);
+    assert_eq!(
+        fallback.to_string(),
+        original,
+        "a missing translation must retain the original diagnostic"
+    );
+    assert_eq!(
+        fallback.kind(),
+        ErrorKind::ValueValidation,
+        "the fallback must preserve the error kind"
+    );
 }

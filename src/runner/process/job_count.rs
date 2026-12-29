@@ -8,12 +8,7 @@
 
 use std::{fmt, io};
 
-/// Maximum number of parallel Ninja jobs accepted by the process layer.
-///
-/// Mirrors the CLI layer's constants (`cli::MAX_JOBS` and the build-script
-/// variant); the process layer cannot import them without depending on CLI
-/// internals, so they must be kept in step as a single documented bound.
-const MAX_JOBS: usize = 64;
+use crate::job_range::{self, MAX_JOBS, MIN_JOBS};
 
 /// A validated count of parallel Ninja jobs.
 ///
@@ -31,12 +26,12 @@ impl NinjaJobCount {
     /// Returns [`io::ErrorKind::InvalidInput`] when `value` lies outside
     /// `1..=MAX_JOBS`.
     pub fn try_new(value: usize) -> io::Result<Self> {
-        if (1..=MAX_JOBS).contains(&value) {
+        if job_range::accepts(value) {
             Ok(Self(value))
         } else {
             Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("Ninja job count must be between 1 and {MAX_JOBS}, got {value}"),
+                format!("Ninja job count must be between {MIN_JOBS} and {MAX_JOBS}, got {value}"),
             ))
         }
     }
@@ -57,7 +52,7 @@ mod tests {
 
     #[test]
     fn accepts_the_supported_range_boundaries() {
-        for value in [1, MAX_JOBS] {
+        for value in [1, 64] {
             let count = NinjaJobCount::try_new(value)
                 .unwrap_or_else(|_| panic!("{value} should be a supported job count"));
             assert_eq!(
@@ -70,7 +65,7 @@ mod tests {
 
     #[test]
     fn rejects_counts_outside_the_supported_range() {
-        for value in [0, MAX_JOBS + 1] {
+        for value in [0, 65] {
             let Err(error) = NinjaJobCount::try_new(value) else {
                 panic!("{value} should be rejected as a job count");
             };
