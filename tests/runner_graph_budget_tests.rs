@@ -1,13 +1,17 @@
-//! Command-level regressions for the `graph` projection and publication
-//! budgets.
+//! Check graph budgets at the command and public library boundaries.
 //!
-//! Each test drives the real `netsuke graph` executable against a compact
-//! manifest, so the refusal has to come from the command's fixed ceilings
-//! rather than from the manifest loader or any library-level seam.
+//! Compact manifests exercise distinct policies. The command borrows
+//! metadata and bounds the rendered artefact. The checked library view
+//! measures each owned copy before constructing its nodes.
 
 use std::fmt::Write as _;
 
 use anyhow::{Context, Result, ensure};
+use netsuke::{
+    graph_view::{GraphView, GraphViewError},
+    ir::BuildGraph,
+    manifest,
+};
 use rstest::rstest;
 use test_support::fs as test_fs;
 
@@ -46,7 +50,7 @@ fn write_cross_product_manifest(
 
 /// Write a manifest whose rule description is amplified across many outputs.
 ///
-/// The projection charges the description once per edge, so the modelled
+/// The command projection charges the description once per edge, so the modelled
 /// projection stays small while the renderer repeats the description for
 /// every node.
 fn write_render_budget_manifest(
@@ -157,5 +161,52 @@ fn graph_refuses_projection_above_the_edge_budget() -> Result<()> {
         !temp.path().join("graph.dot").exists(),
         "a refused projection must not publish an artefact"
     );
+    Ok(())
+}
+
+#[rstest]
+#[case::small(12, 3, true)]
+#[case::amplified(32 * 1024, 1024, false)]
+fn owned_projection_accounts_for_each_output(
+    #[case] description_len: usize,
+    #[case] outputs: usize,
+    #[case] admitted: bool,
+) -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("Netsukefile");
+    write_render_budget_manifest(&path, description_len, outputs)?;
+    let manifest = manifest::from_path(path)?;
+    let graph = BuildGraph::from_manifest(&manifest)?;
+    let checked = GraphView::try_from_build_graph(&graph);
+
+    // The unchecked constructor must still retain all metadata even when
+    // repeated descriptions alone fill the checked constructor's 32 MiB.
+    let unchecked = GraphView::from_build_graph(&graph);
+    let description = "a".repeat(description_len);
+    ensure!(
+        unchecked.nodes.len() == outputs,
+        "expected one node per output"
+    );
+    ensure!(
+        unchecked.nodes.iter().all(|node| {
+            node.description.as_deref() == Some(description.as_str()) && node.action_id.is_some()
+        }),
+        "every output should retain its description and action identifier"
+    );
+    if admitted {
+        ensure!(
+            checked? == unchecked,
+            "both constructors should agree on small graphs"
+        );
+    } else {
+        ensure!(
+            matches!(
+                checked,
+                Err(GraphViewError::ProjectionTooLarge { required, limit, .. })
+                    if limit == 32 * 1024 * 1024 && required > limit
+            ),
+            "the checked constructor must refuse the amplified metadata at the byte ceiling"
+        );
+    }
     Ok(())
 }

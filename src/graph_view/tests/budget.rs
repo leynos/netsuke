@@ -333,3 +333,38 @@ fn unrepresentable_measurements_saturate_rather_than_wrap() {
         "a saturated estimate must be refused by the production byte ceiling"
     );
 }
+
+#[test]
+fn owned_projection_counts_each_copy_of_output_metadata() {
+    let mut graph = cross_product_graph(1024, 0);
+    let description = "a".repeat(32 * 1024);
+    graph
+        .actions
+        .insert("a".into(), make_action(Some(&description)));
+    let borrowed = CommandGraphView::try_from_build_graph(&graph)
+        .expect("the command shares this description across all outputs");
+    assert_eq!(
+        borrowed.nodes.len(),
+        1024,
+        "every output must be registered"
+    );
+    assert!(
+        matches!(
+            crate::graph_view::GraphView::try_from_build_graph(&graph),
+            Err(GraphViewError::ProjectionTooLarge { .. })
+        ),
+        "the owned view must account for a copy per output"
+    );
+}
+
+#[test]
+fn admitted_owned_projection_matches_the_unchecked_view() {
+    use crate::graph_view::GraphView;
+    let graph = cross_product_graph(4, 3);
+    let admitted = GraphView::try_from_build_graph(&graph).expect("small graph must fit");
+    assert_eq!(
+        admitted,
+        GraphView::from_build_graph(&graph),
+        "preserve the owned projection"
+    );
+}

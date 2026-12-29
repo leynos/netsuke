@@ -1200,9 +1200,18 @@ the hexagonal port/adapter pattern:
   insertion order. The shuffled-insertion proptest in
   [`src/graph_view/tests/mod.rs`](../src/graph_view/tests/mod.rs) covers this
   invariant.
+- [`GraphView::try_from_build_graph`](../src/graph_view/mod.rs) is the checked,
+  owned library projection for uncontrolled inputs. It measures the expanded
+  edges, references and modelled bytes before allocating, applies the command's
+  ceilings, and returns the public `GraphViewError`. `measure_owned` in
+  [`src/graph_view/budget.rs`](../src/graph_view/budget.rs) charges one copy of
+  the action identifier and description per output, because each public
+  `NodeView` owns those strings. The temporary `NodeMetadata` registry borrows
+  both from the build graph and copies them only into the final nodes.
 - [`GraphView::from_build_graph`](../src/graph_view/mod.rs) is the infallible,
-  owned library projection. The `graph` command does not use it: it uses the
-  crate-internal borrowed `CommandGraphView` in
+  unchecked owned projection, for callers that control the graph's size. The
+  `graph` command uses neither owned constructor: it uses the crate-internal
+  borrowed `CommandGraphView` in
   [`src/graph_view/command.rs`](../src/graph_view/command.rs), which measures
   the full dependency/output cross product through
   [`src/graph_view/budget.rs`](../src/graph_view/budget.rs) before any edge or

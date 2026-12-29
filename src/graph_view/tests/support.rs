@@ -5,10 +5,10 @@ use anyhow::{Context, Result};
 use camino::Utf8PathBuf;
 
 use crate::ast::Recipe;
-use crate::graph_view::GraphView;
 use crate::graph_view::render::GraphRenderer;
 use crate::graph_view::render_dot::DotRenderer;
 use crate::graph_view::render_html::HtmlRenderer;
+use crate::graph_view::{GraphView, GraphViewError};
 use crate::ir::{Action, BuildEdge, BuildGraph};
 
 pub(super) fn make_action(description: Option<&str>) -> Action {
@@ -81,4 +81,19 @@ pub(super) fn add_edge(graph: &mut BuildGraph, fixture: EdgeFixture<'_>) {
         graph.insert_edge(edge).is_ok(),
         "test graph output aliases must be unique",
     );
+}
+
+/// Name the ceiling `error` reports, with its required and admitted sizes.
+pub(super) const fn refusal(error: &GraphViewError) -> (&'static str, usize, usize) {
+    match error {
+        GraphViewError::TooManyEdges {
+            required, limit, ..
+        } => ("edges", *required, *limit),
+        GraphViewError::ReferenceOverflow {
+            required, limit, ..
+        } => ("references", *required, *limit),
+        GraphViewError::ProjectionTooLarge {
+            required, limit, ..
+        } => ("bytes", *required, *limit),
+    }
 }
