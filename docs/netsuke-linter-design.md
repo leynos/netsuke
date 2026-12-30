@@ -486,6 +486,15 @@ scalar's span is content. This is why the suppression scanner is span-aware
 rather than line-based, and it is the reason `script: |` blocks containing
 shell comments do not accidentally disable rules.
 
+The suppression scanner sorts scalar spans by start offset once and shares a
+forward cursor across lines. Hash offsets increase in source order, so the
+scanner discards each expired span at most once. For S scalar spans and H
+candidate hashes, containment takes O(S log S) preparation and O(S + H) scan
+work. S counts the collected spans, including nodes copied during alias
+expansion. The bound excludes parsing, tree traversal, source scanning, scope
+resolution and matching findings to directives. A test-only thread-local
+counter measures span inspections within the production collection loop.
+
 Three rules police the directives themselves, so that suppression cannot rot
 silently:
 

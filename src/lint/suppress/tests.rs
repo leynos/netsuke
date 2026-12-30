@@ -158,6 +158,32 @@ fn a_directive_names_only_the_rules_it_lists() {
 }
 
 proptest::proptest! {
+    #[test]
+    fn forward_membership_matches_full_scan(
+        ranges in proptest::collection::vec((0usize..32, 0usize..32), 0..40),
+        mut offsets in proptest::collection::vec(0usize..33, 1..64),
+    ) {
+        use crate::lint::document::Span;
+
+        // The scanner only guarantees start ordering. Ends may nest or coincide.
+        let mut spans: Vec<_> = ranges
+            .into_iter()
+            .map(|(a, b)| Span::new(a.min(b), a.max(b)))
+            .collect();
+        spans.sort_unstable_by_key(|span| span.start);
+        offsets.sort_unstable();
+        let mut remaining = spans.as_slice();
+        for offset in offsets {
+            let expected = spans.iter().any(|span| span.contains_offset(offset));
+            proptest::prop_assert_eq!(
+                super::inside_scalar(&mut remaining, offset),
+                expected,
+                "cursor disagrees with a full scan at byte {} in {:?}",
+                offset, spans
+            );
+        }
+    }
+
     /// A `#` inside a block scalar is never a directive, whatever follows it.
     ///
     /// This is the invariant the span-aware scanner exists to hold: a `script`
@@ -228,4 +254,71 @@ fn a_directive_on_a_block_scalar_header_suppresses_its_body() {
             .any(|finding| finding.meta.name == "background-job"),
         "the suppressed finding should not be reported"
     );
+}
+
+#[rstest]
+#[case::only_scalar_content(false)]
+#[case::real_directive(true)]
+fn dense_scalar_hashes_bound_span_visits(#[case] with_directive: bool) {
+    use std::fmt::Write as _;
+
+    let mut text = String::new();
+    for index in 0..512 {
+        writeln!(text, "key{index}: value").expect("writing to a String cannot fail");
+    }
+    text.push_str("script: |\n");
+    text.push_str(&"  # netsuke-lint: allow hidden -- scalar content\n".repeat(512));
+    if with_directive {
+        text.push_str("tail: value # netsuke-lint: allow visible -- real comment\n");
+    }
+    let doc = Document::parse(text).expect("dense scalar fixture should index");
+    let spans = super::scalar_spans(&doc).len();
+    let hashes = doc.text().matches('#').count();
+    super::SPAN_VISITS.set(0);
+    let found = collect(&doc);
+    let visits = super::SPAN_VISITS.replace(0);
+    assert!(
+        spans >= 512 && hashes >= 512,
+        "fixture must exercise both dimensions"
+    );
+    assert!(
+        (hashes..=spans + hashes).contains(&visits),
+        "{visits} inspections for {spans} spans and {hashes} hashes"
+    );
+    if !with_directive {
+        assert!(found.is_empty(), "scalar text must stay hidden");
+        return;
+    }
+    assert_eq!(found.len(), 1, "only the real comment should survive");
+    assert_eq!(
+        found.first().map(|directive| directive.rules.as_slice()),
+        Some(["visible".to_owned()].as_slice()),
+        "the real comment must follow the block scalar"
+    );
+}
+
+#[test]
+fn a_forward_scan_retires_expired_spans_across_lines() {
+    use crate::lint::document::Span;
+
+    let spans = [
+        Span::new(0, 3),
+        Span::new(1, 2),
+        Span::new(3, 3),
+        Span::new(5, 9),
+    ];
+    let mut remaining = spans.as_slice();
+    for (start, expected, retained) in [(0, false, 4), (3, true, 1), (5, false, 1), (9, true, 0)] {
+        let comment = super::find_comment("#", start, &mut remaining);
+        assert_eq!(
+            comment.is_some(),
+            expected,
+            "wrong membership at byte {start}"
+        );
+        assert_eq!(
+            remaining.len(),
+            retained,
+            "wrong cursor position at byte {start}"
+        );
+    }
 }
