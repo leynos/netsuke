@@ -111,3 +111,35 @@ fn a_detached_finding_carries_no_source() {
     assert!(diagnostic.source_code().is_none());
     assert!(diagnostic.labels().is_none());
 }
+
+#[rstest::rstest]
+#[case("a\u{1b}b", r"a\u{1b}b")]
+#[case("a\nb", r"a\nb")]
+#[case("café", "café")]
+fn human_projection_preserves_the_json_message(#[case] raw: &str, #[case] visible: &str) {
+    let check = report(vec![Finding::spanned(
+        meta!(),
+        Severity::Warning,
+        raw,
+        Span::new(2, 5),
+    )]);
+    let human = check.human_diagnostics();
+    let json = check.diagnostics();
+    for projection in [&human, &json] {
+        assert_eq!(
+            projection.first().and_then(|diagnostic| diagnostic.span),
+            Some(miette::SourceSpan::new(2.into(), 3)),
+            "message escaping must preserve the original source coordinates"
+        );
+    }
+    assert_eq!(
+        human.first().map(|d| d.message.as_str()),
+        Some(visible),
+        "wrong human escaping"
+    );
+    assert_eq!(
+        json.first().map(|d| d.message.as_str()),
+        Some(raw),
+        "JSON message changed"
+    );
+}

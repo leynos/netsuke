@@ -2050,6 +2050,14 @@ caching. It loads, expands, renders, and lowers the manifest through the same
 stages as a build, with impure template helpers disabled; no recipe runs and no
 build output is created.
 
+Human finding messages show control characters in decoded names as visible
+escapes, such as `\u{1b}` for Escape. JSON consumers receive the original
+characters after decoding the document, including when the check fails. This
+escaping covers finding messages only. The diagnostic renderer receives the
+original source name and excerpt to preserve byte offsets. Controls in file
+names and literal bidirectional text controls in source lines may still affect
+terminal display.
+
 <!-- tested-example: guide-check-command -->
 
 ```sh

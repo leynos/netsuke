@@ -1828,13 +1828,15 @@ target/action discovery descriptions.
 `src/terminal_text.rs` owns manifest-text terminal sanitization and scalar
 bounding. Its allowed callers are help output, runner failure diagnostics,
 command debug logs, inline Ninja progress labels, typed manifest errors, the
-manifest workspace adapter's tracing events, `task_progress_update` and the
-human configuration error renderer in `src/load_error_text/`; other callers
-need an explicit ownership decision. The status adapter sanitizes the child
-description before Fluent adds its own directional isolates. Callers sanitize
-before localization, apply the progress bound where required, and let the
-output backend perform format-specific escaping afterwards. The scalar bound is
-a per-value contract with a different unit from the emitted-byte previews; see
+manifest workspace adapter's tracing events, `task_progress_update`, the human
+configuration error renderer in `src/load_error_text/` and
+`CheckReport::human_diagnostics` in `src/runner/check/diagnostics/mod.rs`. JSON
+check output bypasses this helper. Other callers need an explicit ownership
+decision. The status adapter sanitizes the child description before Fluent adds
+its own directional isolates. Callers sanitize before localization, apply the
+progress bound where required, and let the output backend perform
+format-specific escaping afterwards. The scalar bound is a per-value contract
+with a different unit from the emitted-byte previews; see
 [Diagnostic preview size contracts](#diagnostic-preview-size-contracts).
 Ordinary and dyndep edge rendering both emit the localized value through
 `DisplayEdge` as an escaped edge-level `description`. Named-rule metadata
@@ -2198,10 +2200,14 @@ runner-owned `CheckReport` diagnostic adapter. `Report` owns the output limit,
 threshold verdict, whole-run severity totals, and suppression count. It bounds
 only the findings stored for output: `is_failure`, `failing_count`, and
 `count_at` are computed before the limit is applied. `CheckReport` projects the
-bounded findings into source-backed diagnostics, while the JSON adapter uses
-the same per-finding data in both result and failure documents. Keep command
-parsing, output streams, and reporter construction at the runner boundary;
-rules and policy must remain independent of those concerns.
+bounded findings into source-backed diagnostics. The runner selects
+`CheckOutput` once for passing reports and threshold failures.
+`CheckReport::human_diagnostics()` applies `terminal_safe` to human messages
+without changing source offsets. `CheckReport::diagnostics()` supplies the
+original messages for both JSON documents. The runner passes a deferred
+projection to `finish`, which requests findings only on threshold failure. Keep
+command parsing, output streams, and reporter construction at the runner
+boundary; rules and policy must remain independent of those concerns.
 
 The library has two entry points. `lint::analyse` and `engine::run` collect
 without limit, for callers that control their input. The crate-private

@@ -19,7 +19,7 @@ pub(super) fn render(check: &CheckReport, cli: &Cli) -> String {
     let report = check.report();
     let mut rendered = String::new();
     if !cli.json {
-        for diagnostic in check.diagnostics() {
+        for diagnostic in check.human_diagnostics() {
             let printed = MietteReport::new(diagnostic);
             push_line(&mut rendered, &format!("{printed:?}"));
         }

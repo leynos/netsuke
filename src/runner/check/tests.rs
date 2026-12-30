@@ -21,7 +21,7 @@ use crate::status::SilentReporter;
 
 use super::super::error::RunnerError;
 use super::telemetry::CheckFailure;
-use super::{CheckReport, finish, handle_check_inner, json, text};
+use super::{CheckOutput, CheckReport, finish, handle_check_inner, json, text};
 
 /// A manifest that reports one finding at each severity the defaults use.
 const FIXTURE: &str = concat!(
@@ -226,8 +226,12 @@ fn a_fully_suppressed_run_still_states_its_suppressed_count() -> Result<()> {
 
 /// The threshold diagnostic counts both figures over the whole run, so a run
 /// truncated by `--limit` cannot report more failing findings than findings.
-#[test]
-fn the_threshold_message_counts_the_whole_run_under_a_limit() -> Result<()> {
+#[rstest]
+#[case::human(CheckOutput::Human)]
+#[case::json(CheckOutput::Json)]
+fn the_threshold_message_counts_the_whole_run_under_a_limit(
+    #[case] output: CheckOutput,
+) -> Result<()> {
     let (message, total) = with_locale("en-US", || {
         let report = lint_report(FIXTURE, 1, FailOn::Advice)?;
         let domain = report.report();
@@ -236,7 +240,7 @@ fn the_threshold_message_counts_the_whole_run_under_a_limit() -> Result<()> {
             domain.failing_count() == total && total > domain.findings().len(),
             "every finding should fail at an advice threshold, and a limit of one should truncate"
         );
-        let error = finish(&report)
+        let error = finish(domain, || output.findings(&report))
             .err()
             .ok_or_else(|| anyhow::anyhow!("an advice threshold should fail the fixture"))?;
         match error.downcast_ref::<RunnerError>() {
