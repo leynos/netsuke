@@ -8,6 +8,10 @@
 use crate::ast::NetsukeManifest;
 use crate::ir::BuildGraph;
 
+mod matching;
+
+use matching::{FindingIndex, SuppressionIndex};
+
 use super::collection::Budget;
 use super::document::Document;
 use super::finding::Finding;
@@ -15,7 +19,7 @@ use super::policy::Policy;
 use super::registry::{self, Registered};
 use super::rule::{DirectiveContext, FindingSink, GraphContext, ManifestContext};
 use super::severity::Severity;
-use super::suppress::{self, Directive, Scope};
+use super::suppress::{self, Directive};
 use super::telemetry;
 
 /// The artefacts one lint run inspects.
@@ -77,7 +81,7 @@ pub(super) fn collect(
         if budget.as_deref().and_then(Budget::refusal).is_some() {
             break;
         }
-        let usage = usage_counts(&findings, &directives);
+        let usage = FindingIndex::new(&findings).usage_counts(&directives);
         findings.extend(run_directive_rules(
             &DirectivePass {
                 document: analysis.document,
@@ -93,7 +97,8 @@ pub(super) fn collect(
         findings.clear();
     }
     let before = findings.len();
-    findings.retain(|finding| !is_suppressed(finding, &directives));
+    let suppression = SuppressionIndex::new(&directives);
+    findings.retain(|finding| !suppression.suppresses(finding));
     let suppressed = before - findings.len();
     findings.sort_by(Finding::compare);
     Outcome {
@@ -198,46 +203,10 @@ fn bind<'a>(
     Some(FindingSink::new(meta, severity, findings).with_budget(budget))
 }
 
-/// Count how many findings each directive silences.
-///
-/// Counting happens before suppression is applied, so a directive that did its
-/// job is recorded as used even though the finding it silenced never reaches
-/// the output.
-fn usage_counts(findings: &[Finding], directives: &[Directive]) -> Vec<usize> {
-    directives
-        .iter()
-        .map(|directive| {
-            findings
-                .iter()
-                .filter(|finding| directive_suppresses(directive, finding))
-                .count()
-        })
-        .collect()
-}
-
-/// Report whether any directive silences `finding`.
-fn is_suppressed(finding: &Finding, directives: &[Directive]) -> bool {
-    directives
-        .iter()
-        .any(|directive| directive_suppresses(directive, finding))
-}
-
-/// Report whether `directive` silences `finding`.
-///
-/// A global finding is exempt from node-scoped directives: its span is a
-/// reporting anchor rather than a declaration, so a directive governing the
-/// first line must not silence a manifest-wide notice. The file-scoped form
-/// still applies.
-fn directive_suppresses(directive: &Directive, finding: &Finding) -> bool {
-    if !directive.names(finding.meta.name) {
-        return false;
-    }
-    match directive.scope {
-        Scope::File => true,
-        Scope::Unresolved => false,
-        Scope::Node(_) if finding.is_global() => false,
-        Scope::Node(_) => directive.covers(finding.span()),
-    }
+/// Report suppression for focused tests through the production index.
+#[cfg(test)]
+fn is_suppressed(finding: &super::finding::Finding, directives: &[Directive]) -> bool {
+    SuppressionIndex::new(directives).suppresses(finding)
 }
 
 #[cfg(test)]

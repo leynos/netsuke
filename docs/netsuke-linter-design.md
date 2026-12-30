@@ -486,6 +486,34 @@ scalar's span is content. This is why the suppression scanner is span-aware
 rather than line-based, and it is the reason `script: |` blocks containing
 shell comments do not accidentally disable rules.
 
+The lint engine owns two per-run lookup tables for this contract. Before both
+directive passes it groups collected findings by rule and sorts ordinary span
+starts, so a directive counts only its named rules and finds its node's
+half-open range with two binary searches. Counts are independent: overlapping
+directives each receive credit, while a repeated name within one directive
+counts a finding once. The first pass includes rule findings, and the second
+also includes findings from text-only directive rules.
+
+For F findings, D directives and N rule-name occurrences across them, each
+usage pass sorts at most F starts and performs at most two range searches per
+distinct name in each directive. Both passes together therefore use at most 4N
+range searches. Building per-directive name sets costs at most O(N log(N + 1))
+name comparisons. With a fixed rule registry, grouping, sorting, both passes
+and final filtering take O(D + (F + N) log(F + N + 2)) comparisons. Auxiliary
+space is O(F + N + D). Name comparisons can inspect the common prefix of the
+strings. These are input-relative bounds, including for callers without a
+collection limit. A test-only thread-local counter tracks range comparisons on
+the matching path.
+
+Before final filtering the engine groups directives by rule and merges their
+node ranges. Each finding needs one rule lookup and one range lookup. A file
+scope covers all locations, including global and detached findings. Node scopes
+cover ordinary spans only. This index belongs to the lint engine and is not
+exposed to rules or output adapters. Sorting the findings admitted by the
+checked command and directive names replaces repeated full scans. Comment
+parsing, node-scope resolution, rule execution, finding construction, and final
+finding ordering have separate costs. `--limit` bounds emitted findings only.
+
 Three rules police the directives themselves, so that suppression cannot rot
 silently:
 

@@ -2220,6 +2220,15 @@ is latched. Only the engine and `FindingSink` charge the budget; a new caller
 that needs a limit should go through `analyse_checked` rather than construct a
 second budget.
 
+The suppression matcher in `src/lint/engine/matching/mod.rs` is private to the
+lint engine. It builds a rule-keyed finding-position index for each of the two
+usage passes, then a rule-keyed union of directive ranges for final filtering.
+Preserve independent overlap credit and the global finding exception when
+changing it. The focused `lint::engine` property compares indexed results with
+the former per-pair predicate over duplicate names, file, node, unresolved,
+global, and boundary cases. Run `cargo test --features lint --lib lint::engine`
+and `cargo test --features lint --test check_command_tests` after edits.
+
 `FindingSink` is the one route by which a rule records a finding. The engine
 binds it to a rule, a severity, and the optional budget, so `at`, `at_global`,
 `detached`, and `at_or_detached` are all charged alike. A rule that loops over
