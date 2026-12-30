@@ -220,7 +220,7 @@ camino = "1.2.0"
 fs-set-times = "0.20.3"
 test_support = { path = "test_support" }
 strip-ansi-escapes = "0.2"
-toml = "0.8"
+toml = "1.1"
 serde_yaml = "0.9"
 proptest = "1.11.0"
 googletest = "0.14.3"
