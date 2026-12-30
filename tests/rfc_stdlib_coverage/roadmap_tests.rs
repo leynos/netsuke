@@ -62,6 +62,31 @@ fn schedules_only_real_capability_step_bodies() -> Result<()> {
     Ok(())
 }
 
+/// Many headings after the closing step must be read in linear work and must
+/// not join the capability steps.
+#[test]
+fn many_later_headings_are_scanned_once() -> Result<()> {
+    let later = (11..267)
+        .map(|step| format!("### 6.{step}. Later\n- `later{step}`\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    let text = format!("{}{later}", roadmap());
+    let before = super::super::markdown::FENCE_VISITS.get();
+    let steps = read(&text)?;
+    let visits = super::super::markdown::FENCE_VISITS.get() - before;
+    let limit = 2 * text.lines().count();
+    ensure!(
+        visits <= limit,
+        "expected at most {limit} fence decisions, found {visits}"
+    );
+    ensure!(
+        steps.order.len() == 8 && steps.all_names().len() == 8,
+        "later headings joined the capability steps: {:?}",
+        steps.order
+    );
+    Ok(())
+}
+
 #[rstest]
 #[case::section("section", "docs/roadmap.md has no section 6")]
 #[case::start("start", "no capability steps starting 6.2.")]
