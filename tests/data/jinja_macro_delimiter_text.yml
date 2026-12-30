@@ -1,0 +1,7 @@
+netsuke_version: "1.0.0"
+macros:
+  - signature: "literal()"
+    body: "{% raw %}{% endmacro %}{% endraw %}{{ ' {% macro %}' }}"
+targets:
+  - name: greeting
+    command: "{{ literal() }}"

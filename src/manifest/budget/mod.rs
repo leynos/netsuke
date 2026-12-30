@@ -267,7 +267,12 @@ impl ManifestBudget {
 
     /// Construct a writer that bounds one rendered string and shared output.
     pub(crate) const fn capped_writer(&self) -> CappedWriter<'_> {
-        CappedWriter::new(self)
+        self.capped_writer_at(ManifestBudgetStage::Render)
+    }
+
+    /// Construct a bounded writer whose refusals name `stage`.
+    pub(crate) const fn capped_writer_at(&self, stage: ManifestBudgetStage) -> CappedWriter<'_> {
+        CappedWriter::new(self, stage)
     }
 
     /// Charge a macro result after `MiniJinja` materializes its string value.

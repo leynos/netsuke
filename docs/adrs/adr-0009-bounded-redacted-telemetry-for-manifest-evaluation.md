@@ -42,7 +42,7 @@ separate from evaluation, with two distinct instrumentation boundaries:
   `netsuke_manifest_template_renders_total` counter, and records the
   `netsuke_manifest_template_render_duration_seconds` histogram.
 - **Macro invocation** — the compiled-expression fallback built by
-  `make_macro_fn` (`src/manifest/jinja_macros/invocation.rs`) composes
+  `make_macro_fn` (`src/manifest/jinja_macros/invocation/mod.rs`) composes
   `telemetry::instrument_macro_invocation`, which wraps the invocation in the
   `manifest.macro.invoke` span, increments the
   `netsuke_manifest_macro_invocations_total` counter, and records the
@@ -146,7 +146,7 @@ variable names never reach a span field or a metric label.
 - Render boundary composition:
   [`src/manifest/jinja_macros/mod.rs`](../../src/manifest/jinja_macros/mod.rs)
 - Macro-invocation boundary composition:
-  [`src/manifest/jinja_macros/invocation.rs`](../../src/manifest/jinja_macros/invocation.rs)
+  [`src/manifest/jinja_macros/invocation/mod.rs`](../../src/manifest/jinja_macros/invocation/mod.rs)
 - Matching environment-name redaction rule:
   [`src/manifest/env/reader.rs`](../../src/manifest/env/reader.rs)
 - Tests:
@@ -260,12 +260,12 @@ as a same-named global function
   callback.
 - **Global binding.** The same registration installs a callback built by
   `make_macro_fn`
-  ([`invocation.rs`](../../src/manifest/jinja_macros/invocation.rs)) under the
-  macro's name with `Environment::add_function`. Compiled expressions resolve
-  to it directly. A macro body is compiled in its own template, which imports
-  no sibling manifest macro, so a call from that body to a manifest macro
-  imported later in the prelude also resolves to this global callback. The
-  characterization suite pins that route as
+  ([`invocation/mod.rs`](../../src/manifest/jinja_macros/invocation/mod.rs))
+  under the macro's name with `Environment::add_function`. Compiled expressions
+  resolve to it directly. A macro body is compiled in its own template, which
+  imports no sibling manifest macro, so a call from that body to a manifest
+  macro imported later in the prelude also resolves to this global callback.
+  The characterization suite pins that route as
   `binding_order::a_later_import_is_reached_through_the_global` in
   [`binding_order.rs`](../../src/manifest/tests/macros/binding_order.rs), and
   [ADR-0092](adr-0092-manifest-macro-call-blocks-depend-on-definition-order.md)

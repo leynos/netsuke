@@ -178,7 +178,8 @@ fn fuel_exhaustion_inside_the_stand_in_on_the_expression_path(
     let definitions = [definition("greet(name='World')", "Hello {{ name }}")];
     let stand_in = "{% do probe('stand_in_greet') %}{% for _ in range(100000) %}{% endfor %}S";
     let mut evidence = None;
-    for fuel in 5..=100_u64 {
+    // Leave room for the now-metered wrapper initialization before the probe.
+    for fuel in 32..=100_u64 {
         let observer = RecordingObserver::new();
         let counting_probe = Probe::default();
         let mut env = strict_env();
@@ -220,7 +221,7 @@ fn fuel_exhaustion_inside_the_stand_in_on_the_expression_path(
         }
     }
     let (fuel, error) = evidence
-        .context("a fuel budget between 5 and 100 should reach the stand-in and then exhaust")?;
+        .context("a fuel budget between 32 and 100 should reach the stand-in and then exhaust")?;
     let message = normalize_fluent_isolates(&error.to_string());
     ensure!(
         message.contains("during macro") || message.contains("during when"),

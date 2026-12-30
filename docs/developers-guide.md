@@ -13767,10 +13767,19 @@ lookup names and values out of all tracing events, even at TRACE level. The
 injected reader still distinguishes missing values from non-Unicode values.
 
 Manifest macro registration stores import declarations in the Jinja
-environment. Each invocation captures the macro from the active template state
-and immediately evaluates it; callers must use the shared manifest rendering
-helper so caller blocks retain their template context. This adapter belongs to
-manifest rendering and must not be reused as a general MiniJinja cache.
+environment. Registration and invocation both reserve a macro evaluation through
+`src/manifest/jinja_macros/metering.rs` before capturing template state.
+Registration uses `with_reserved_macro_fuel`, which limits the environment in
+place and then restores its fuel setting, because copying the environment for
+each macro would copy every template registered so far. Invocation only borrows
+the environment, so it uses `reserve_macro_environment`, which returns a
+limited copy. Only successful evaluations refund unused fuel. Keep this module
+local to macro evaluation so it cannot charge expressions or ordinary renders
+to the macro stage. Each invocation captures the macro from the active template
+state and immediately evaluates it; callers must use the shared manifest
+rendering helper so caller blocks retain their template context. This adapter
+belongs to manifest rendering and must not be reused as a general MiniJinja
+cache.
 
 The stdlib's `HomeDirectory` value keeps `expanduser` deterministic: the
 `Ambient` variant reads the process-backed home at the composition boundary,
@@ -17335,7 +17344,7 @@ Recheck the traversal contract when the `MiniJinja` pin moves.
 
 The translation branches must preserve typed exhaustion. A native callback
 reports its exhausted counter as `OutOfFuel`, so `evaluate_with_state`,
-`render_template_at`, and the macro fallback in `invocation.rs` check
+`render_template_at`, and the macro fallback in `invocation/mod.rs` check
 `adapter::preserves_budget_exhaustion` before mapping a bare engine failure to
 `fuel_exhaustion`. Without that check the error would be re-labelled as a fuel
 exhaustion and lose the stage and counter that telemetry reports.
@@ -17415,8 +17424,20 @@ rendered directly. The `#[cfg(test)] render_template` wrapper exists only for
 tests and supplies a fresh default budget.
 
 `register_manifest_macros` parses the manifest `macros` section and delegates
-each definition to `register_macro`. Registration validates the compiled
-template and installs both the import declaration used by
+each definition to `register_macro`. `compile_macro_template` first charges the
+generated source. For a manifest or stand-in definition it then calls
+`check_confinement` (`src/manifest/jinja_macros/confinement/mod.rs`), which
+compiles the parameter list of `signature` (as the parameters of a `call`
+block, which share the macro parameter grammar) and `body` separately so
+neither can leave the generated declaration. It is only for text placed inside
+that declaration; generated wrappers, which hold other top-level statements,
+must not pass a definition. `initialize_macro_within_budget` then initializes
+the template under reserved fuel, with output going through a `CappedWriter`
+whose per-value refusals report the `macro` stage (aggregate refusals report
+`byte_aggregate`). The test-only `initialize_target` uses the same function, so
+every initialization outside an invocation is metered; `capture_target` then
+reads the initialized macro without charging the budget. Registration validates
+the compiled template and installs both the import declaration used by
 `render_template_with_budget` and the fallback function built by
 `make_macro_fn` for compiled expressions. `make_macro_fn` captures a macro
 reference and resolves it against the active MiniJinja state on each

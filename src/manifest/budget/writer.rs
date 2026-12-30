@@ -7,6 +7,8 @@ use std::{cell::Cell, io};
 pub(crate) struct CappedWriter<'a> {
     /// Shares aggregate accounting with the rest of the manifest parse.
     budget: &'a ManifestBudget,
+    /// Names the evaluation a per-value refusal is reported against.
+    stage: ManifestBudgetStage,
     /// Holds only bytes accepted below both configured ceilings.
     output: Vec<u8>,
     /// Preserves the exact local exhaustion when `MiniJinja` maps I/O to `WriteFailure`.
@@ -15,9 +17,10 @@ pub(crate) struct CappedWriter<'a> {
 
 impl<'a> CappedWriter<'a> {
     /// Construct an empty bounded rendered-value buffer.
-    pub(super) const fn new(budget: &'a ManifestBudget) -> Self {
+    pub(super) const fn new(budget: &'a ManifestBudget, stage: ManifestBudgetStage) -> Self {
         Self {
             budget,
+            stage,
             output: Vec::new(),
             exhaustion: Cell::new(None),
         }
@@ -48,7 +51,7 @@ impl io::Write for CappedWriter<'_> {
         if !admitted {
             self.exhaustion.set(Some(ManifestBudget::exhaustion(
                 ManifestBudgetKind::ValueBytes,
-                ManifestBudgetStage::Render,
+                self.stage,
                 // Saturation only labels the diagnostic; nothing is admitted.
                 ceiling.unwrap_or(u64::MAX),
             )));

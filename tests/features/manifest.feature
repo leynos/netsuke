@@ -176,6 +176,25 @@ Feature: Manifest Parsing
     Then parsing the manifest fails
     And the error message contains "Macro signature is missing parameters."
 
+  Scenario: Parsing fails when a macro body closes its declaration
+    Given the manifest file "tests/data/jinja_macro_escaping_body.yml" is parsed
+    When the parsing result is checked
+    Then parsing the manifest fails
+    And the error message contains "syntax error"
+
+  Scenario: Macro delimiters inside raw blocks and strings are ordinary text
+    Given the manifest file "tests/data/jinja_macro_delimiter_text.yml" is parsed
+    When the manifest is checked
+    Then the first target command is "{% endmacro %} {% macro %}"
+
+  Scenario: An unused macro is charged against the manifest fuel budget
+    Given the manifest budget uses small test limits
+    And the manifest file "tests/data/jinja_macro_unused_budget.yml" is parsed
+    When the parsing result is checked
+    Then parsing the manifest fails
+    And the error message contains "Manifest resource budget exhausted"
+    And the error message contains "at Macro (limit 64)"
+
   Scenario: Rendering Jinja conditionals in a manifest
     Given the manifest file "tests/data/jinja_if.yml" is parsed
     When the manifest is checked

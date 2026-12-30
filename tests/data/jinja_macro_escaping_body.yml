@@ -1,0 +1,7 @@
+netsuke_version: "1.0.0"
+macros:
+  - signature: "greet()"
+    body: "{% endmacro %}{% for i in range(3) %}{% endfor %}{% macro greet() %}"
+targets:
+  - name: greeting
+    command: "echo hi"
