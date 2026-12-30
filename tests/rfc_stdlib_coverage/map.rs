@@ -95,8 +95,14 @@ fn claim(row: &MapRow, owners: &mut BTreeMap<String, String>) -> Result<()> {
 
 /// Read the coverage map from RFC 0006.
 pub(super) fn parse(repo: &Repo, sections: &BTreeMap<String, Vec<String>>) -> Result<Map> {
-    let text = repo.read(RFC_0006)?;
-    let document = Section::whole(&text);
+    parse_text(&repo.read(RFC_0006)?, sections)
+}
+
+/// Read the coverage map from RFC 0006's text.
+///
+/// Separate from [`parse`] so that generated documents need no files.
+fn parse_text(text: &str, sections: &BTreeMap<String, Vec<String>>) -> Result<Map> {
+    let document = Section::whole(text);
     let map = document.subsection(MAP_HEADING).with_context(|| {
         format!(
             "RFC 0006 section 14 contains no coverage map table at {MAP_HEADING}; \
@@ -345,3 +351,7 @@ pub(super) fn resolve_owns(
 #[cfg(test)]
 #[path = "map_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "map_document_tests.rs"]
+mod document_tests;

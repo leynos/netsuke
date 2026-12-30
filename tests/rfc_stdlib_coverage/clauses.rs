@@ -95,7 +95,7 @@ pub(super) fn discharged(repo: &Repo, file: &str) -> Result<BTreeSet<String>> {
     let Some((_, rows)) = section
         .tables()
         .into_iter()
-        .find(|(heading, rows)| !rows.is_empty() && heading == TABLE_HEADING)
+        .find(|(heading, rows)| !rows.is_empty() && *heading == TABLE_HEADING)
     else {
         return Err(anyhow::anyhow!(
             "the clause-discharge subsection of {file} contains no table"

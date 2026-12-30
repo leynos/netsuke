@@ -33,9 +33,9 @@ pub(super) fn heading_depth(line: &str) -> Option<usize> {
 }
 
 /// The heading text of `line`, if it is a heading.
-pub(super) fn table_heading(line: &str) -> Option<String> {
+pub(super) fn table_heading(line: &str) -> Option<&str> {
     heading_depth(line)?;
-    Some(line.trim().trim_start_matches('#').trim().to_owned())
+    Some(line.trim().trim_start_matches('#').trim())
 }
 
 /// The trimmed cells of `line`, if it is a Markdown table row.

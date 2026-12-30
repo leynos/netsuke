@@ -159,7 +159,7 @@ impl<'a> Section<'a> {
             if heading_depth(line) == Some(3)
                 && let Some(text) = table_heading(line)
             {
-                found.push((offset, text));
+                found.push((offset, text.to_owned()));
             }
         }
         found
@@ -195,10 +195,10 @@ impl<'a> Section<'a> {
     /// Fenced lines are skipped in both roles. A `|` line inside a fence is
     /// example content, and a `#` line inside a fence is a comment — in a Jinja
     /// or shell snippet, both are ordinary text and neither is structure.
-    pub(super) fn tables(&self) -> Vec<(String, Vec<RawRow>)> {
-        let mut tables: Vec<(String, Vec<RawRow>)> = Vec::new();
+    pub(super) fn tables(&self) -> Vec<(&str, Vec<RawRow>)> {
+        let mut tables: Vec<(&str, Vec<RawRow>)> = Vec::new();
         let mut fences = Fences::default();
-        let mut heading = String::new();
+        let mut heading = "";
         let mut body = false;
         for (offset, line) in self.lines.iter().enumerate() {
             if fences.mark(line) {
@@ -221,7 +221,7 @@ impl<'a> Section<'a> {
             if !body {
                 // The first row of a table is its header, and the separator
                 // under it is skipped, so the rows that follow are data rows.
-                tables.push((heading.clone(), Vec::new()));
+                tables.push((heading, Vec::new()));
                 body = true;
                 continue;
             }
