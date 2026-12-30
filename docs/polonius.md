@@ -83,10 +83,11 @@ well — the owned style was habit, so they carry no toolchain caveat:
 
 ## Cost-driven borrowing
 
-`src/diagnostic_json/support.rs` — `exact_span_text` borrows the slice returned
-by `SpanContents::data` to compute a label's end position. This avoids a
-temporary allocation proportional to the full span. The immutable borrow makes
-no NLL comparison claim.
+`src/diagnostic_json/projection.rs` — `Projection` keeps the previous
+`SpanContents::data` slice borrowed from the diagnostic while rendering one
+document. The runner lends its original manifest bytes. The shared borrow makes
+slice identity stable without copying the window or retaining a raw pointer.
+This is a cost-driven choice with no NLL comparison claim.
 
 `src/stdlib/canonical_value/path/mod.rs` — `PathRef` is a borrowed chain of
 snapshot edges that admission extends once per child. Only refusal rendering

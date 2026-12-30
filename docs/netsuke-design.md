@@ -4303,9 +4303,9 @@ calculation needs no temporary copy of the full span. The snippet allowance
 applies after `SourceCode::read_span`. Miette 7.6.0's `String` implementation
 scans the source prefix and lends the resulting bytes. Other source providers
 may allocate or scan differently. The allowance does not bound those reads or
-the cost of validating and walking the labelled text.
-[Issue #1032](https://github.com/leynos/netsuke/issues/1032) tracks repeated
-position lookups separately.
+the cost of validating and walking the labelled text. The
+[check renderer](netsuke-linter-design.md) indexes the manifest once and shares
+borrowed source measurements across adjacent identical labels.
 
 Design decisions for this mode:
 

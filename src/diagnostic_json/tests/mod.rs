@@ -27,6 +27,7 @@ use crate::snapshot_test_support::{
 };
 
 mod shape_tests;
+mod source_reads;
 
 /// Parses a JSON string into a [`serde_json::Value`].
 fn parse_json_value(document: &str) -> Result<Value> {

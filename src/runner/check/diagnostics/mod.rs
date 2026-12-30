@@ -12,14 +12,17 @@ use thiserror::Error;
 use crate::lint::document::Span;
 use crate::lint::{Bounds, Finding, Outcome, Report, Severity};
 
+mod indexed_source;
+
 use super::documentation::rule_documentation_url;
+use indexed_source::IndexedSource;
 
 /// A source-backed lint report ready for command-output adapters.
 pub(super) struct CheckReport {
     /// The domain outcome, bounds, and summaries.
     report: Report,
     /// The source diagnostics use to label spanned findings.
-    source: Arc<NamedSource<String>>,
+    source: Arc<NamedSource<IndexedSource>>,
 }
 
 impl CheckReport {
@@ -28,7 +31,9 @@ impl CheckReport {
     pub(super) fn new(name: &str, source: String, outcome: Outcome, bounds: Bounds) -> Self {
         Self {
             report: Report::new(outcome, bounds),
-            source: Arc::new(NamedSource::new(name, source).with_language("yaml")),
+            source: Arc::new(
+                NamedSource::new(name, IndexedSource::new(source)).with_language("yaml"),
+            ),
         }
     }
 
@@ -67,7 +72,7 @@ pub struct FindingDiagnostic {
     /// The rule's documentation URL.
     url: String,
     /// The manifest source, shared across every finding of one run.
-    manifest_source: Arc<NamedSource<String>>,
+    manifest_source: Arc<NamedSource<IndexedSource>>,
     /// The span to label, when the finding has one.
     span: Option<SourceSpan>,
     /// The rule name, used as the span label.
@@ -82,7 +87,7 @@ const MANIFEST_WIDE_HELP: &str = concat!(
 
 impl FindingDiagnostic {
     /// Adapt `finding` into a diagnostic backed by `source`.
-    fn new(finding: &Finding, source: &Arc<NamedSource<String>>) -> Self {
+    fn new(finding: &Finding, source: &Arc<NamedSource<IndexedSource>>) -> Self {
         Self {
             message: finding.display_message(),
             code: finding.meta.code(),

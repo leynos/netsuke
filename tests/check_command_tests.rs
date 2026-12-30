@@ -31,3 +31,6 @@ mod cli_json_fixture;
 
 #[path = "check_command_tests/snippets.rs"]
 mod snippets;
+
+#[path = "check_command_tests/indexed_positions.rs"]
+mod indexed_positions;
