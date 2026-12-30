@@ -21,10 +21,11 @@ use super::documentation::rule_documentation_url;
 /// Returns an error when the document cannot be serialized to JSON.
 pub(super) fn render_result(check: &CheckReport) -> Result<String> {
     let report = check.report();
+    let mut remaining = crate::diagnostic_json::SNIPPET_BYTES;
     let findings = check
         .diagnostics()
         .iter()
-        .map(|diagnostic| diagnostic_entry(diagnostic))
+        .map(|diagnostic| diagnostic_entry(diagnostic, &mut remaining))
         .collect();
     let document = CheckDocument {
         schema_version: SCHEMA_VERSION,

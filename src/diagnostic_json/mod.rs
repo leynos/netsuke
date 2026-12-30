@@ -70,10 +70,11 @@ struct DiagnosticDocument {
 impl DiagnosticDocument {
     /// Build a document from a miette diagnostic.
     fn from_diagnostic(diagnostic: &dyn Diagnostic) -> Self {
+        let mut remaining = SNIPPET_BYTES;
         Self {
             schema_version: SCHEMA_VERSION,
             generator: GeneratorInfo::current(),
-            diagnostics: vec![DiagnosticEntry::from_diagnostic(diagnostic)],
+            diagnostics: vec![DiagnosticEntry::from_diagnostic(diagnostic, &mut remaining)],
         }
     }
 
@@ -87,14 +88,20 @@ impl DiagnosticDocument {
     }
 }
 
+/// Share one allowance across all findings and related errors in a document.
+pub(crate) const SNIPPET_BYTES: usize = 256 * 1024;
+
 /// Render a diagnostic as one JSON schema entry.
 ///
 /// `netsuke check` uses this so a lint finding carried in a successful result
 /// document is byte-identical to the same finding carried in a failure
 /// document, and a consumer parses one shape either way.
 #[cfg(feature = "lint")]
-pub(crate) fn diagnostic_entry(diagnostic: &dyn Diagnostic) -> DiagnosticEntry {
-    DiagnosticEntry::from_diagnostic(diagnostic)
+pub(crate) fn diagnostic_entry(
+    diagnostic: &dyn Diagnostic,
+    remaining: &mut usize,
+) -> DiagnosticEntry {
+    DiagnosticEntry::from_diagnostic(diagnostic, remaining)
 }
 
 /// One miette diagnostic rendered into the JSON schema.
@@ -124,10 +131,12 @@ pub(crate) struct DiagnosticEntry {
 
 impl DiagnosticEntry {
     /// Build an entry from a miette diagnostic, capturing its spans and causes.
-    fn from_diagnostic(diagnostic: &dyn Diagnostic) -> Self {
-        let (source, primary_span, labels) = extract_source_and_labels(diagnostic);
+    fn from_diagnostic(diagnostic: &dyn Diagnostic, remaining: &mut usize) -> Self {
+        let (source, primary_span, labels) = extract_source_and_labels(diagnostic, remaining);
         let related = diagnostic.related().map_or_else(Default::default, |items| {
-            items.map(Self::from_diagnostic).collect()
+            items
+                .map(|item| Self::from_diagnostic(item, remaining))
+                .collect()
         });
         Self {
             message: diagnostic.to_string(),

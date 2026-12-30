@@ -2987,6 +2987,10 @@ Exactly one outcome branch is present:
   - `message`, `code`, `severity`, `help`, and `url`: primary details.
   - `causes`: ordered error-cause chain.
   - `source`, `primary_span`, and `labels`: optional source locations.
+    A snippet contains up to 1024 UTF-8 bytes of the first line. Each document
+    allows 256 KiB of snippet text before JSON escaping, counting both copies
+    of primary spans. Later snippets may be shorter or null. Offsets and
+    lengths still refer to the full source.
   - `related`: nested diagnostics using the same shape.
 
 **Triage:** Treat schema version `1` as pre-stable in v0.1.0 and check

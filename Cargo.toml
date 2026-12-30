@@ -114,7 +114,7 @@ circular-buffer = "1.2.1"
 # value context the localizer needs; see `src/cli/value_parser.rs`.
 clap = { version = "4.5.0", features = ["derive", "error-context"] }
 scopeguard = "1.2.0"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde-saphyr = "1.2.0"
 # `serde-saphyr` parses manifests through `granit-parser`; the linter's span
 # index uses the same crate, resolved to the same version, so both observe one

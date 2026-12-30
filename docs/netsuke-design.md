@@ -4289,7 +4289,23 @@ documents share `schema_version = 1` and a `generator` object of `name` and
   `generate`, when the command would otherwise write it to stdout.
 - The failure diagnostic document carries a `diagnostics` array of entries
   containing `message`, `code`, `severity`, `help`, `url`, `causes`, `source`,
-  `primary_span`, `labels`, and `related`.
+  `primary_span`, `labels`, and `related`. The JSON adapter shares one 256 KiB
+  snippet allowance across related errors and across passing check findings. It
+  charges each occurrence before JSON escaping, caps each at 1024 bytes on a
+  UTF-8 boundary, and shares primary text through Serde’s `rc` support within
+  the synchronous renderer. Only the last readable primary appears in
+  `primary_span`. Replacing it releases the charge for its duplicate. The
+  original still appears in `labels`. The allowance excludes messages, label
+  names, source names, structural JSON overhead and the final output buffer.
+
+The adapter borrows the covered text when calculating end positions, so this
+calculation needs no temporary copy of the full span. The snippet allowance
+applies after `SourceCode::read_span`. Miette 7.6.0's `String` implementation
+scans the source prefix and lends the resulting bytes. Other source providers
+may allocate or scan differently. The allowance does not bound those reads or
+the cost of validating and walking the labelled text.
+[Issue #1032](https://github.com/leynos/netsuke/issues/1032) tracks repeated
+position lookups separately.
 
 Design decisions for this mode:
 
