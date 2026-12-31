@@ -111,15 +111,18 @@ class FakePackageCommands:
             case _:
                 return self._answer_rpm(argv)
 
-    def _answer_debian(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
-        """Answer one Debian field or copyright query."""
-        if "--field" in argv:
-            value = self.debian_fields.get(argv[-1], "")
-            return _completed(argv, value.encode("utf-8"))
-        return _completed(
-            argv,
-            _copyright_archive(self.copyright_contents, self.copyright_member_name),
+    def launch(self, argv: list[str], _seconds: float) -> io.BytesIO:
+        """Supply the archive through a separate stream and record its argv."""
+        self.calls.append(PackageCall(tuple(argv), None, None, None, None, None))
+        return io.BytesIO(
+            _copyright_archive(self.copyright_contents, self.copyright_member_name)
         )
+
+    def _answer_debian(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
+        """Answer one Debian field query."""
+        assert "--field" in argv, "only text queries use the completed-command runner"
+        value = self.debian_fields.get(argv[-1], "")
+        return _completed(argv, value.encode("utf-8"))
 
     def _answer_rpm(self, argv: list[str]) -> subprocess.CompletedProcess[bytes]:
         """Answer one RPM queryformat request from the configured tags."""

@@ -7,15 +7,15 @@ Example: ``python3 scripts/validate_linux_package_metadata.py --help``.
 import argparse
 import dataclasses
 import hashlib
-import io
 import pathlib
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - package queries.
 import sys
-import tarfile
 import typing as typ
 
 import cargo_package_metadata as cargo_meta
+from debian_fsys_archive import Copyright, scan
+from debian_fsys_process import launch
 from linux_package_inspector import PackageInspector
 from linux_package_rpm_copy import read_rpm_tag, staged_rpm_copy
 from linux_package_validation_errors import (
@@ -24,7 +24,10 @@ from linux_package_validation_errors import (
 )
 
 if typ.TYPE_CHECKING:
+    from debian_fsys_process import ArchiveLauncher
     from linux_package_inspector import SubprocessRunner
+
+INSPECTION_SECONDS = 120
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -104,82 +107,52 @@ def _copyright_member_path(package_name: str) -> pathlib.PurePosixPath:
     return pathlib.PurePosixPath("usr/share/doc", package_name, "copyright")
 
 
-def _unique_copyright_member(
-    archive: tarfile.TarFile,
-    member_path: pathlib.PurePosixPath,
-    package_name: str,
-    expected: bytes,
-) -> tarfile.TarInfo | None:
-    """Select the sole Debian copyright member, or return ``None`` if absent."""
-    matching = [
-        member
-        for member in archive.getmembers()
-        if pathlib.PurePosixPath(member.name) == member_path
-    ]
-    if len(matching) > 1:
-        raise PackageValidationError(
-            PackageValidationIssue.COPYRIGHT_COUNT,
-            (
-                package_name,
-                _copyright_fingerprint(expected),
-                f"{len(matching)} members",
-            ),
-        )
-    return matching[0] if matching else None
-
-
-def _read_copyright_member(
-    archive: tarfile.TarFile,
-    member_path: pathlib.PurePosixPath,
-    package_name: str,
-    expected: bytes,
+def _read_debian_copyright(
+    inspector: PackageInspector, package_name: str, expected: bytes
 ) -> bytes | None:
-    """Read bytes or return ``None`` if the member is absent.
+    """Read the unique Debian copyright member, returning None when absent.
 
     Returns
     -------
-    bytes | None: Copyright bytes, or ``None`` when absent.
+    bytes | None
+        The single regular member's bytes, if present.
+    """
+    member_path = _copyright_member_path(package_name)
+    name = inspector.package.name
+    argv = [inspector.command, "--fsys-tarfile", str(inspector.package)]
+    with inspector.launcher(argv, INSPECTION_SECONDS) as source:
+        result = scan(source, name, member_path)
+    if isinstance(result, PackageValidationError):
+        raise result
+    return _copyright_contents(result, name, expected)
+
+
+def _copyright_contents(result: Copyright, name: str, expected: bytes) -> bytes | None:
+    """Validate the member only after the producing command has succeeded.
+
+    Returns
+    -------
+    bytes | None
+        The sole regular member's contents or None when absent.
 
     Raises
     ------
     PackageValidationError
-        For duplicate, non-regular, or unreadable members.
+        If a match is duplicated, non-regular or unreadable.
     """
-    member = _unique_copyright_member(archive, member_path, package_name, expected)
-    if member is None:
+    if not result.matches:
         return None
-    if not member.isfile():
+    context = (name, _copyright_fingerprint(expected))
+    if result.matches > 1:
         raise PackageValidationError(
-            PackageValidationIssue.COPYRIGHT_FILE,
-            (package_name, _copyright_fingerprint(expected)),
+            PackageValidationIssue.COPYRIGHT_COUNT,
+            (*context, f"{result.matches} members"),
         )
-    contents = archive.extractfile(member)
-    if contents is None:
-        raise PackageValidationError(
-            PackageValidationIssue.COPYRIGHT_READ,
-            (package_name, _copyright_fingerprint(expected)),
-        )
-    with contents:
-        return contents.read()
-
-
-def _read_debian_copyright(
-    inspector: PackageInspector, package_name: str, expected: bytes
-) -> bytes | None:
-    """Read Debian's copyright member safely, returning ``None`` when missing."""
-    member_path = _copyright_member_path(package_name)
-    archive_contents = inspector.run(
-        [inspector.command, "--fsys-tarfile", str(inspector.package)], "copyright"
-    )
-    try:
-        with tarfile.open(fileobj=io.BytesIO(archive_contents), mode="r:*") as archive:
-            return _read_copyright_member(
-                archive, member_path, inspector.package.name, expected
-            )
-    except tarfile.TarError as error:
-        raise PackageValidationError(
-            PackageValidationIssue.INVALID_ARCHIVE, (inspector.package.name, error)
-        ) from error
+    if not result.regular:
+        raise PackageValidationError(PackageValidationIssue.COPYRIGHT_FILE, context)
+    if result.contents is None:
+        raise PackageValidationError(PackageValidationIssue.COPYRIGHT_READ, context)
+    return result.contents
 
 
 def _record_comparison(
@@ -269,6 +242,7 @@ def validate_linux_package_metadata(
     request: _PackageValidationRequest,
     *,
     runner: SubprocessRunner | None = None,
+    launcher: ArchiveLauncher = launch,
 ) -> list[str]:
     """Validate built packages against Cargo metadata.
 
@@ -283,7 +257,7 @@ def validate_linux_package_metadata(
     expected_licence = request.licence_file.read_bytes()
     selected_runner = runner if runner is not None else subprocess.run
     debian_inspector = PackageInspector(
-        _required_tool("dpkg-deb"), debian_package, selected_runner
+        _required_tool("dpkg-deb"), debian_package, selected_runner, launcher=launcher
     )
     rpm_command = _required_tool("rpm")
     errors = _validate_debian(
@@ -307,6 +281,7 @@ def main(
     argv: list[str] | None = None,
     *,
     runner: SubprocessRunner | None = None,
+    launcher: ArchiveLauncher = launch,
 ) -> int:
     """Run validation; matching package headers make ``main([...])`` return ``0``.
 
@@ -327,7 +302,9 @@ def main(
         arguments.license_file,
     )
     try:
-        errors = validate_linux_package_metadata(request, runner=runner)
+        errors = validate_linux_package_metadata(
+            request, runner=runner, launcher=launcher
+        )
     except (OSError, cargo_meta.PackageMetadataError, PackageValidationError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
