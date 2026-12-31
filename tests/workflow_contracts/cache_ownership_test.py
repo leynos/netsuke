@@ -16,8 +16,7 @@ import pytest
 from cache_contract_data import (
     ACTION_DIR,
     CACHE_ACTION_CALLERS,
-    CACHE_RESTORE,
-    CACHE_SAVE,
+    CACHE_USE_PATTERN,
     DELEGATING_ACTION_STEPS,
     EXTERNAL_CACHE_PROVIDER,
     FORBIDDEN_SOURCE_BUILDS,
@@ -89,19 +88,28 @@ def _require_cache_steps(source: Path, job_name: str | None) -> list[dict[str, o
 def test_every_lane_uses_the_single_pinned_cache_action(
     source: Path, job_name: str | None
 ) -> None:
-    """Require one cache action at one pin across every lane.
+    """Require the one cache action, pinned to a full commit SHA, on every lane.
 
-    Ubicloud's transparent cache intercepts `actions/cache` at this version,
-    verified from the Ubicloud console listing on 2026-09-03, so the
-    deprecated `ubicloud/cache` fork buys nothing and a second action would be
-    a second thing to audit.
+    A second action, such as the deprecated `ubicloud/cache` fork, would be a
+    second thing to audit.
     """
     for step in _require_cache_steps(source, job_name):
         uses = str(step.get("uses"))
-        assert uses in {CACHE_RESTORE, CACHE_SAVE}, (
-            f"{source.name} step {step.get('name')!r} must use the pinned "
-            f"cache action, got {uses!r}"
+        assert CACHE_USE_PATTERN.fullmatch(uses), (
+            f"{source.name} step {step.get('name')!r} must use the cache action "
+            f"at a full commit SHA, got {uses!r}"
         )
+
+
+def test_all_lanes_share_one_cache_action_revision() -> None:
+    """Require every lane to restore and save with the same cache revision."""
+    pins = {
+        match["pin"]
+        for source, job_name in UBICLOUD_CACHE_SOURCES + GITHUB_CACHE_SOURCES
+        for step in _require_cache_steps(source, job_name)
+        if (match := CACHE_USE_PATTERN.fullmatch(str(step.get("uses"))))
+    }
+    assert len(pins) == 1, f"lanes disagree on the cache action revision: {pins}"
 
 
 @pytest.mark.parametrize(
