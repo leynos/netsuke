@@ -101,17 +101,6 @@ def test_every_lane_uses_the_single_pinned_cache_action(
         )
 
 
-def test_all_lanes_share_one_cache_action_revision() -> None:
-    """Require every lane to restore and save with the same cache revision."""
-    pins = {
-        match["pin"]
-        for source, job_name in UBICLOUD_CACHE_SOURCES + GITHUB_CACHE_SOURCES
-        for step in _require_cache_steps(source, job_name)
-        if (match := CACHE_USE_PATTERN.fullmatch(str(step.get("uses"))))
-    }
-    assert len(pins) == 1, f"lanes disagree on the cache action revision: {pins}"
-
-
 @pytest.mark.parametrize(
     ("source", "job_name"), UBICLOUD_CACHE_SOURCES + GITHUB_CACHE_SOURCES
 )

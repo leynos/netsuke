@@ -3471,7 +3471,7 @@ save conditions against the profiles the two jobs pass, so widening one by a
 token gives a key two writers and fails there.
 
 One cache action serves every lane: `actions/cache/restore` and
-`actions/cache/save`, pinned to one full commit SHA on every lane. Ubicloud's
+`actions/cache/save`, each pinned to a full commit SHA. Ubicloud's
 transparent cache intercepts v6.1.0, confirmed on 2026-09-03
 by finding another repository's Linux keys from it in the Ubicloud console
 listing while its Windows keys landed on GitHub; v4.3.0 left nothing in the
