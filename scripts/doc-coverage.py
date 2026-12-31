@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compute aggregate Rustdoc doc-comment coverage across the workspace.
 
-Runs ``cargo rustdoc --show-coverage`` for every library and binary target
+Runs ``cargo rustdoc --coverage`` for every library and binary target
 of every workspace member, sums each target's documented and total items,
 and reports the aggregate against a pass threshold. Private items are counted
 because the coverage bar applies to them too: the metric feeds the

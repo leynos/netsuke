@@ -488,7 +488,7 @@ directive anywhere.
 
 The aggregate doc-comment coverage of the workspace stays at or above 80% of
 the items Rustdoc counts; `make doc-coverage` measures and enforces the bar.
-The metric runs `cargo rustdoc --show-coverage` over every library and binary
+The metric runs `cargo rustdoc --coverage` over every library and binary
 target, counts private items too, and sums the documented share across the
 workspace. The threshold is overridable with `DOC_COVERAGE_THRESHOLD`, and the
 toolchain with `DOC_COVERAGE_TOOLCHAIN`, which the target passes to the script

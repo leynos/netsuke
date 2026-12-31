@@ -6652,7 +6652,7 @@ trait-implementation overrides, and `cfg(test)` items are not compiled into the
 doc build). Rustdoc writes the coverage JSON to its reported generated file,
 which the script reads immediately after each successful invocation. That
 path-extraction helper belongs only to the
-`--show-coverage --output-format json` collector; do not reuse it for general
+`--coverage --output-format json` collector; do not reuse it for general
 Rustdoc output. `scripts/doc_coverage_model.py` defines the shared `Coverage`/
 `DocTarget` values. `scripts/doc_coverage_runner.py` owns toolchain pin
 parsing, Cargo metadata validation, target selection, and measurement
