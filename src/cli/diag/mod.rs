@@ -217,7 +217,6 @@ mod tests {
     use tracing_subscriber::filter::LevelFilter;
 
     #[test]
-
     fn resolve_merged_json_reads_injected_env() -> anyhow::Result<()> {
         let dir = tempdir()?;
         let config_path = dir.path().join("netsuke.toml");
@@ -239,7 +238,6 @@ mod tests {
     }
 
     #[test]
-
     fn resolve_merged_json_rejects_malformed_injected_env() {
         let dir = tempdir().expect("tempdir");
         let config_path = dir.path().join("netsuke.toml");
@@ -322,7 +320,6 @@ mod tests {
     }
 
     #[test]
-
     fn resolve_json_and_layers_defers_load_diagnostics() -> anyhow::Result<()> {
         let dir = tempdir()?;
         let missing_config_path = dir.path().join("missing-netsuke.toml");
@@ -351,7 +348,6 @@ mod tests {
     }
 
     #[test]
-
     fn cached_layers_survive_selected_file_removal() -> anyhow::Result<()> {
         let dir = tempdir()?;
         let config_path = dir.path().join("netsuke.toml");
