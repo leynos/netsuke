@@ -177,7 +177,8 @@ Limits are net lines (additions minus deletions) per category for the single PR
 (`D14`), enforced independently. Spare capacity in one category never offsets
 another.
 
-- Files: more than 80 non-ExecPlan files → stop and escalate. Estimate 64.
+- Files: more than 160 distinct files excluding this ExecPlan → stop and
+  escalate. See the authorized exception in `D17`.
 - Code: more than 2,400 net lines → stop and escalate. Estimate 1,950: the
   CLI isolation policy and its tests, including updating any test that expects
   marks in a left-to-right locale (~130); audit tier, per-rule atomicity, and
@@ -317,6 +318,8 @@ atomicity; the user's 2026-11-30 decisions added the CLI isolation policy
   All three planning commits replayed unchanged onto `32f569a19`. The locked
   `ortho_l10n` 0.12.0 implements `with_use_isolating` on the builder
   re-exported by `ortho_config`.
+- [x] (2027-01-01) Recorded the authorized file budget exception (`D17`)
+  and checked the opening balance against the rebased branch.
 - [ ] `EP-M0` CLI isolation policy: off for left-to-right locales, on for
   right-to-left.
 - [ ] `EP-M1` key table, audit optional tier with per-rule atomicity and
@@ -551,12 +554,42 @@ atomicity; the user's 2026-11-30 decisions added the CLI isolation policy
   `LocalizedMessage` renders through the global localizer; the adapter converts
   core arguments to `LocalizationArgs`. Recorded per the `AGENTS.md`
   abstraction policy.
+- D17. On 2027-01-01 the user authorized raising the single PR ceiling from
+  80 to 160 files, excluding only this ExecPlan. This supersedes the original
+  64-file estimate. The independent net-line limits and all other stopping
+  conditions remain unchanged. The isolation change reaches beyond lint. At
+  `d1a38c2ca`, 76 Rust files under `src/` and `tests/` call
+  `normalize_fluent_isolates`, and 25 snapshots contain U+2068. These are
+  candidates for inspection. Shared and right-to-left cases may still need
+  normalization. Count only paths in the cumulative diff.
 
 ## Outcomes & retrospective
 
-Not started. To be completed at each milestone and at closure, including the
-reconciliation of the `Decision log` with ADR-0056, the new ADR, and the linter
-design document.
+### Budget and reuse
+
+At the approval checkpoint `d1a38c2ca`, the diff from the merge base
+`32f569a19` contained only this ExecPlan. The exception itself also changes
+only this file. No implementation budget has been spent.
+
+| Checkpoint             | Files (160) | Net code (2,400) | Net configuration (1,100) | Net documentation (650) |
+| ---------------------- | ----------: | ---------------: | ------------------------: | ----------------------: |
+| Approval and exception | 0           | 0                | 0                         | 0                       |
+
+At each milestone, append cumulative totals from the comparison in
+[Tolerances](#tolerances-exception-triggers). Count a path once even if several
+milestones edit it. Explain which behaviour required the changes, what was
+reused or removed, and why any new abstraction was needed.
+
+The initial reuse check found that startup and the English test fixture already
+call `cli_localization::build_localizer`. Apply the direction setting there
+through the dependency's `with_use_isolating` option. This avoids separate
+startup and fixture policies or a pass that strips characters from output. The
+existing `define_keys!` registry and `KEY_SOURCES` loop can cover lint keys
+without a second parser or duplicate detector. These are implementation
+decisions pending verification. See `D16` for the boundary on message reuse.
+
+At closure reconcile the decision log with ADR-0056, the new ADRs, and the
+linter design document.
 
 ## Context and orientation
 
