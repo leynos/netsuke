@@ -69,7 +69,7 @@ STAGING = tomllib.loads(
 def test_native_packages(action: str, step: str, prefix: str, zsh: str) -> None:
     """Bind all three staged scripts to the documented installation paths."""
     package = named_step(STEPS, step)
-    assert re.fullmatch(rf"{ACTIONS}/{action}@[0-9a-f]{{40}}", package["uses"]), (
+    assert re.fullmatch(rf"{ACTIONS}/{action}@[0-9a-f]{{40}}", str(package["uses"])), (
         f"{action} must be pinned to a full commit SHA"
     )
     inputs = require_mapping(package["with"], step)
@@ -147,7 +147,7 @@ def test_windows_module() -> None:
     """Resolve the installed module and help from the linked WiX component group."""
     package = named_step(STEPS, "Build Windows installer package")
     assert re.fullmatch(
-        rf"{ACTIONS}/windows-package@[0-9a-f]{{40}}", package["uses"]
+        rf"{ACTIONS}/windows-package@[0-9a-f]{{40}}", str(package["uses"])
     ), "Windows packaging must be pinned to a full commit SHA"
     assert require_mapping(package["env"], "Windows stage")["NETSUKE_STAGE"] == STAGE, (
         "WiX requires the staged directory"

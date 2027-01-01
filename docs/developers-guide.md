@@ -3471,13 +3471,12 @@ save conditions against the profiles the two jobs pass, so widening one by a
 token gives a key two writers and fails there.
 
 One cache action serves every lane: `actions/cache/restore` and
-`actions/cache/save`, each pinned to a full commit SHA. Ubicloud's
-transparent cache intercepts v6.1.0, confirmed on 2026-09-03
-by finding another repository's Linux keys from it in the Ubicloud console
-listing while its Windows keys landed on GitHub; v4.3.0 left nothing in the
-Ubicloud store. The deprecated `ubicloud/cache` fork is therefore not used,
-which also removes the rule that it may never appear in a job that can run on a
-GitHub-hosted label.
+`actions/cache/save`, each pinned to a full commit SHA. Ubicloud's transparent
+cache intercepts v6.1.0, confirmed on 2026-09-03 by finding another
+repository's Linux keys from it in the Ubicloud console listing while its
+Windows keys landed on GitHub; v4.3.0 left nothing in the Ubicloud store. The
+deprecated `ubicloud/cache` fork is therefore not used, which also removes the
+rule that it may never appear in a job that can run on a GitHub-hosted label.
 
 Cargo's `target` tree is archived nowhere, on any lane, Windows included.
 sccache is the single owner of compiler output for every build shape this
@@ -6651,14 +6650,14 @@ to the channel pinned in `rust-toolchain.toml`. See *Doc-comment coverage* in
 trait-implementation overrides, and `cfg(test)` items are not compiled into the
 doc build). Rustdoc writes the coverage JSON to its reported generated file,
 which the script reads immediately after each successful invocation. That
-path-extraction helper belongs only to the
-`--coverage --output-format json` collector; do not reuse it for general
-Rustdoc output. `scripts/doc_coverage_model.py` defines the shared `Coverage`/
-`DocTarget` values. `scripts/doc_coverage_runner.py` owns toolchain pin
-parsing, Cargo metadata validation, target selection, and measurement
-orchestration; its `ToolchainPinError` and `WorkspaceMetadataError` preserve
-those input-validation boundaries. `scripts/doc_coverage_cargo.py` owns Cargo
-and Rustdoc process handling, generated-path extraction, and coverage-payload
+path-extraction helper belongs only to the `--coverage --output-format json`
+collector; do not reuse it for general Rustdoc output.
+`scripts/doc_coverage_model.py` defines the shared `Coverage`/ `DocTarget`
+values. `scripts/doc_coverage_runner.py` owns toolchain pin parsing, Cargo
+metadata validation, target selection, and measurement orchestration; its
+`ToolchainPinError` and `WorkspaceMetadataError` preserve those
+input-validation boundaries. `scripts/doc_coverage_cargo.py` owns Cargo and
+Rustdoc process handling, generated-path extraction, and coverage-payload
 validation; its shape and count errors are translated to `CoverageOutputError`
 at that boundary. The executable retains argument parsing, reporting, and
 user-facing error translation.
