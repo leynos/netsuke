@@ -117,7 +117,7 @@ def rustdoc_args(target: DocTarget, toolchain: str, cargo_executable: str) -> li
         "--",
         "-Z",
         "unstable-options",
-        "--show-coverage",
+        "--coverage",
         "--output-format",
         "json",
         "--document-private-items",

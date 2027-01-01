@@ -3339,14 +3339,14 @@ missing proxy fails it rather than letting it compile cold.
 moving `coverage-upload` onto a fork arm fails the contract until its value
 moves too.
 
-The pin is `a84a9e93` (it includes shared-actions #546), which gives the
-sccache server a 60 s startup timeout and makes a start that still fails fall
-back to an uncached build, reporting `sccache-status` as `fallback` (a
-`sccache-fallback` annotation and a summary line accompany it). A server that
-never started has no statistics; with no server `sccache --show-stats` prints
-empty defaults rather than starting one, which would read as a broken
-integration. So the `Show sccache statistics` step in `ci.yml`,
-`coverage-main.yml` and `netsukefile-test.yml` runs under
+The pin must include shared-actions #546, which gives the sccache server a 60 s
+startup timeout and makes a start that still fails fall back to an uncached
+build, reporting `sccache-status` as `fallback` (a `sccache-fallback`
+annotation and a summary line accompany it). A server that never started has no
+statistics; with no server `sccache --show-stats` prints empty defaults rather
+than starting one, which would read as a broken integration. So the
+`Show sccache statistics` step in `ci.yml`, `coverage-main.yml` and
+`netsukefile-test.yml` runs under
 `always() && steps.setup-rust.outputs.sccache-status != 'fallback'`.
 `setup_rust_sccache_test.py` holds that condition's text on each, and
 `sccache_statistics_condition_test.py` evaluates it the way a runner would for
@@ -3471,13 +3471,12 @@ save conditions against the profiles the two jobs pass, so widening one by a
 token gives a key two writers and fails there.
 
 One cache action serves every lane: `actions/cache/restore` and
-`actions/cache/save` at `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (v6.1.0).
-Ubicloud's transparent cache intercepts that version, confirmed on 2026-09-03
-by finding another repository's Linux keys from it in the Ubicloud console
-listing while its Windows keys landed on GitHub; v4.3.0 left nothing in the
-Ubicloud store. The deprecated `ubicloud/cache` fork is therefore not used,
-which also removes the rule that it may never appear in a job that can run on a
-GitHub-hosted label.
+`actions/cache/save`, each pinned to a full commit SHA. Ubicloud's transparent
+cache intercepts v6.1.0, confirmed on 2026-09-03 by finding another
+repository's Linux keys from it in the Ubicloud console listing while its
+Windows keys landed on GitHub; v4.3.0 left nothing in the Ubicloud store. The
+deprecated `ubicloud/cache` fork is therefore not used, which also removes the
+rule that it may never appear in a job that can run on a GitHub-hosted label.
 
 Cargo's `target` tree is archived nowhere, on any lane, Windows included.
 sccache is the single owner of compiler output for every build shape this
@@ -3619,12 +3618,12 @@ than GitHub with `ubi gh leynos/netsuke list-cache-entries`. That command only
 works once the Ubicloud GitHub App covers this repository; see "GitHub Actions
 runner placement" for that prerequisite.
 
-`setup-rust` is pinned to `a84a9e93fef3e4698bc736833c0900e52a9fc3a1`, which
-includes the merge of leynos/shared-actions#546 and the Windows `unzip` shim
-(#758). #546 sits on #523 (it makes `setup-rust` choose sccache's backend from
-the runner) and adds a 60 s server startup timeout with a fail-open start; every
-`setup-rust` reference, including the one `rust-build-release` nests, holds
-that one pin. Most other `leynos/shared-actions` references are pinned to
+The `setup-rust` pin must include the merge of leynos/shared-actions#546 and
+the Windows `unzip` shim (#758). #546 sits on #523 (it makes `setup-rust`
+choose sccache's backend from the runner) and adds a 60 s server startup
+timeout with a fail-open start; every `setup-rust` reference, including the one
+`rust-build-release` nests, holds that one pin. Most other
+`leynos/shared-actions` references are pinned to
 `e041cb75c35c3524201a32d5e57c87408fbd5874`. That revision introduces
 `cache-provider: external`; installs `whitaker-installer` and `cargo-nextest`
 from checksum-verified official releases with no source fallback; adds the
@@ -6651,14 +6650,14 @@ to the channel pinned in `rust-toolchain.toml`. See *Doc-comment coverage* in
 trait-implementation overrides, and `cfg(test)` items are not compiled into the
 doc build). Rustdoc writes the coverage JSON to its reported generated file,
 which the script reads immediately after each successful invocation. That
-path-extraction helper belongs only to the
-`--show-coverage --output-format json` collector; do not reuse it for general
-Rustdoc output. `scripts/doc_coverage_model.py` defines the shared `Coverage`/
-`DocTarget` values. `scripts/doc_coverage_runner.py` owns toolchain pin
-parsing, Cargo metadata validation, target selection, and measurement
-orchestration; its `ToolchainPinError` and `WorkspaceMetadataError` preserve
-those input-validation boundaries. `scripts/doc_coverage_cargo.py` owns Cargo
-and Rustdoc process handling, generated-path extraction, and coverage-payload
+path-extraction helper belongs only to the `--coverage --output-format json`
+collector; do not reuse it for general Rustdoc output.
+`scripts/doc_coverage_model.py` defines the shared `Coverage`/ `DocTarget`
+values. `scripts/doc_coverage_runner.py` owns toolchain pin parsing, Cargo
+metadata validation, target selection, and measurement orchestration; its
+`ToolchainPinError` and `WorkspaceMetadataError` preserve those
+input-validation boundaries. `scripts/doc_coverage_cargo.py` owns Cargo and
+Rustdoc process handling, generated-path extraction, and coverage-payload
 validation; its shape and count errors are translated to `CoverageOutputError`
 at that boundary. The executable retains argument parsing, reporting, and
 user-facing error translation.
@@ -6786,8 +6785,8 @@ being ignored — and `archive-checksum`, its replacement, is not passed either.
 No workflow reads the `CODESCENE_CLI_SHA256` repository variable that once fed
 the retired input.
 `tests/workflow_contracts/codescene_uploader_checksum_test.py` scans every
-workflow for the retired input and the variable and holds the uploader to the
-one approved revision, while
+workflow for the retired input and the variable and holds the uploader to a
+full commit SHA, while
 `tests/workflow_contracts/codescene_upload_invariants.py` refuses either
 checksum input by name on the upload step, so a reintroduction is caught rather
 than run.
@@ -7449,7 +7448,9 @@ The Python gates run inside the ordinary quality-gate targets:
   [ty](https://github.com/astral-sh/ty) typechecker over the Python sources.
   Its temporary environment includes the runtime dependencies declared by
   standalone scripts in PEP 723 metadata, because `ty` does not read those
-  blocks when resolving imports.
+  blocks when resolving imports. The target caps `attrs` below 26.2, because
+  with `attrs` 26.2.0 `ty` cannot see the constructors of cyclopts' classes.
+  Issue #1395 tracks the move to a newer `ty` and the removal of the cap.
 
 Because PEP 649 defers annotation evaluation, the contract modules under
 `tests/workflow_contracts/` import cleanly while their annotations still name
@@ -9091,15 +9092,16 @@ The measurement that decides this is the whole suite rather than a probe, and
 it is the one to re-run on a toolchain bump. It is recorded under *The suite
 under Cranelift* below.
 
-Status on the current pin: the repository pins `nightly-2026-11-10`. The full
-suite was last measured on `nightly-2026-10-22` (2026-11-13), and the three
-newest failures were re-checked on the current pin (2026-11-14); see the update
-at the end of *The suite under Cranelift*. The question stays shelved until
-2027-03-21, tracked by issue #764, so the table of measurements recorded below
-describes `nightly-2026-08-23` and is stale from the moment the pin moved past
-it. A toolchain bump before the deferral date does not oblige anyone to re-run
-the suite, but it does oblige whoever moves the pin to update this paragraph
-with the new pin, whether a measurement was taken on it, and the deferral date.
+Status on the current pin: the repository pins `nightly-2026-12-31`, and no
+measurement was taken on it. The full suite was last measured on
+`nightly-2026-10-22` (2026-11-13), and the three newest failures were
+re-checked on `nightly-2026-11-10` (2026-11-14); see the update at the end of
+*The suite under Cranelift*. The question stays shelved until 2027-03-21,
+tracked by issue #764, so the table of measurements recorded below describes
+`nightly-2026-08-23` and is stale from the moment the pin moved past it. A
+toolchain bump before the deferral date does not oblige anyone to re-run the
+suite, but it does oblige whoever moves the pin to update this paragraph with
+the new pin, whether a measurement was taken on it, and the deferral date.
 
 Measured on 2026-09-18 on `nightly-2026-08-23`, whose Cranelift is
 `librustc_codegen_cranelift-1.100.0-nightly.so`, in a crate with no

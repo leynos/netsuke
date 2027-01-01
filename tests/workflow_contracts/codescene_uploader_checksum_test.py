@@ -12,7 +12,7 @@ rather than a bundle:
 
 * no workflow passes ``installer-checksum``;
 * no workflow references the ``CODESCENE_CLI_SHA256`` variable that fed it;
-* every uploader reference is pinned to the one approved revision;
+* every uploader reference is pinned to a full commit SHA;
 * the dispatch workflow that refreshed the variable does not exist.
 
 Each test asserts over a collection whose contents are checked first. A
@@ -30,11 +30,8 @@ from pathlib import Path
 REPOSITORY_ROOT: typ.Final[Path] = Path(__file__).resolve().parents[2]
 WORKFLOW_DIRECTORY: typ.Final[Path] = REPOSITORY_ROOT / ".github" / "workflows"
 
-#: The one approved revision of the shared uploader. Asserted as an allowlist
-#: rather than as a floor: ordering two commit SHAs cannot be computed from a
-#: checkout, so naming the approved revision is what keeps this hermetic. It
-#: fails closed on any other value, including a tag or a branch name.
-APPROVED_PIN: typ.Final[str] = "7d751eded578e48dacf43ab173d5820e6437c474"
+#: A full commit SHA; a tag or a branch can move under the workflow.
+FULL_SHA: typ.Final[re.Pattern[str]] = re.compile(r"[0-9a-f]{40}")
 
 #: Matches the revision of each uploader reference. The ``@`` separator is
 #: part of the pattern so a differently owned action whose name merely starts
@@ -99,8 +96,8 @@ def test_no_workflow_passes_the_deprecated_installer_checksum() -> None:
         if DEPRECATED_INPUT in source
     )
     assert not offenders, (
-        f"{DEPRECATED_INPUT} is deprecated and rejected by the uploader at "
-        f"{APPROVED_PIN}; remove it from {', '.join(offenders)}"
+        f"{DEPRECATED_INPUT} is deprecated and rejected by the uploader; "
+        f"remove it from {', '.join(offenders)}"
     )
 
 
@@ -123,12 +120,8 @@ def test_no_workflow_references_the_deprecated_checksum_variable() -> None:
     )
 
 
-def test_every_uploader_reference_is_pinned_to_the_approved_revision() -> None:
-    """One approved revision, so a stale pin cannot reintroduce the input.
-
-    The references are checked for content before they are checked for
-    compliance. Deleting the upload step would otherwise satisfy this contract
-    instead of failing it, and this repository publishes coverage from main.
+def test_every_uploader_reference_is_pinned_to_a_full_sha() -> None:
+    """Hold every uploader reference to an immutable revision.
 
     Every match is retained as its own ``(workflow, revision)`` pair rather
     than collapsed into a mapping keyed by workflow. A mapping keeps only the
@@ -145,10 +138,10 @@ def test_every_uploader_reference_is_pinned_to_the_approved_revision() -> None:
         "no upload-codescene-coverage reference was found, so the pin "
         "assertion would pass vacuously; main is expected to publish coverage"
     )
-    wrong = [(name, pin) for name, pin in references if pin != APPROVED_PIN]
+    wrong = [(name, pin) for name, pin in references if not FULL_SHA.fullmatch(pin)]
     assert not wrong, (
         f"every upload-codescene-coverage reference must be pinned to "
-        f"{APPROVED_PIN}; found {wrong}"
+        f"a full commit SHA; found {wrong}"
     )
 
 

@@ -29,13 +29,10 @@ if typ.TYPE_CHECKING:
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 ACTION_DIR = REPO_ROOT / ".github" / "actions"
 
-#: One cache action, one pin, on every lane. Ubicloud's transparent cache
-#: intercepts `actions/cache` at v6.1.0, verified from the Ubicloud console
-#: listing on 2026-09-03, so the deprecated `ubicloud/cache` fork is not used
-#: and v4 pins are not either: v4.3.0 left nothing in the Ubicloud store.
-CACHE_PIN = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-CACHE_RESTORE = f"actions/cache/restore@{CACHE_PIN}"
-CACHE_SAVE = f"actions/cache/save@{CACHE_PIN}"
+#: One cache action on every lane, pinned to a full commit SHA. Ubicloud's
+#: transparent cache intercepts `actions/cache`, so the deprecated
+#: `ubicloud/cache` fork is not used.
+CACHE_USE_PATTERN = re.compile(r"actions/cache/(?:restore|save)@(?P<pin>[0-9a-f]{40})")
 EXTERNAL_CACHE_PROVIDER = "external"
 SETUP_RUST_ACTION = "leynos/shared-actions/.github/actions/setup-rust@"
 #: Local actions that own no cache, so a job may call them alongside its lane

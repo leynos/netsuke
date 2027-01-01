@@ -997,11 +997,13 @@ typecheck-python: ## Typecheck the Python sources with ty
 	# roots because the contract tests import from them through a `sys.path`
 	# insert, which ty does not follow; without the roots those imports read
 	# as unresolved.
+	# attrs is capped because ty cannot see the constructors of cyclopts' classes
+	# with attrs 26.2.0.
 	$(UV_ENV) $(UV) tool run --python $(PYTHON_BASELINE) \
 		--from ty==$(TY_VERSION) --with pytest==9.0.2 --with pytest-cov==7.0.0 \
 		--with 'pyyaml>=6' --with 'hypothesis>=6' --with 'cmd-mox==0.2.0' \
 		--with 'cyclopts>=4.25.3,<5' --with 'cuprum>=0.1.0,<0.2.0' \
-		--with 'markdown-it-py==$(MARKDOWN_IT_VERSION)' \
+		--with 'markdown-it-py==$(MARKDOWN_IT_VERSION)' --with 'attrs<26.2' \
 		ty check --python-version $(PYTHON_BASELINE) \
 		--extra-search-path scripts/ci --extra-search-path scripts \
 		--extra-search-path .github/scripts \

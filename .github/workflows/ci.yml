@@ -126,7 +126,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Start CI telemetry
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@e4193921e37f79a246609f55f0c8eff17a81c23f
       - name: Resolve the pinned toolchain
         uses: ./.github/actions/resolve-toolchain
       - name: Start resource sampler
@@ -161,7 +161,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends strace
       - name: Setup Rust
         id: setup-rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           toolchain: ${{ env.NETSUKE_RUST_TOOLCHAIN }}
           # Preserve warnings-as-errors through toolchain setup.
@@ -190,7 +190,7 @@ jobs:
         run: ninja --version
       - name: Install mdtablefix
         uses: >-
-          leynos/shared-actions/.github/actions/install-mdtablefix@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+          leynos/shared-actions/.github/actions/install-mdtablefix@e4193921e37f79a246609f55f0c8eff17a81c23f
         # The gate cache owns `~/.local/bin`, so a warm run finds it present.
         with:
           version: ${{ env.MDTABLEFIX_VERSION }}
@@ -241,7 +241,7 @@ jobs:
           # something to read.
           RUSTFLAGS: -D warnings
           NETSUKE_PLATFORM_LINKER: '1'
-        uses: leynos/shared-actions/.github/actions/generate-coverage@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/generate-coverage@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           language: rust
           output-path: lcov.info
@@ -257,6 +257,8 @@ jobs:
           # Compare changed-line coverage against the baseline written by
           # coverage-main.yml (caches saved on main are readable by every PR).
           with-ratchet: 'true'
+          # No coverage floor: the ratchet alone decides whether a fall fails.
+          ratchet-floor: '0'
           # A new path starts a new baseline: the cache entry's version hashes
           # this path, so the restore misses the figure measured on the previous
           # toolchain and the committed file sets the baseline.
@@ -311,7 +313,7 @@ jobs:
 
       - name: Report CI telemetry
         if: always()
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}
 
@@ -359,7 +361,7 @@ jobs:
         run: uv run --script scripts/ci/install_actionlint.py
       - name: Install Nixie
         uses: >-
-          leynos/shared-actions/.github/actions/install-nixie@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+          leynos/shared-actions/.github/actions/install-nixie@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           python-version: '3.14'
       - name: Install mdtablefix
@@ -367,7 +369,7 @@ jobs:
         # round-trip tests when the formatter is absent, and runs under
         # `make test-ci-scripts` below.
         uses: >-
-          leynos/shared-actions/.github/actions/install-mdtablefix@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+          leynos/shared-actions/.github/actions/install-mdtablefix@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           version: ${{ env.MDTABLEFIX_VERSION }}
       - name: CI helper script tests
@@ -628,7 +630,7 @@ jobs:
           runner-image: ${{ env.NETSUKE_RUNNER_IMAGE }}
       - name: Setup Rust
         if: steps.scope.outputs.run-proofs == 'true'
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           # Resolved from the job's own `env`, which declares the pinned
           # nightly. This input does double duty: a non-empty value selects
@@ -650,7 +652,7 @@ jobs:
         # pinned rust-prover-tools (which owns the archive digests), checks the
         # installed version, and puts the install directory on PATH. It lands in
         # the job-local Cargo home that `kani-cache` restores.
-        uses: leynos/shared-actions/.github/actions/install-prover-tools@9ed445010fe26a7facb708d7a9ba4d5bd0fa57ca
+        uses: leynos/shared-actions/.github/actions/install-prover-tools@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           tools: kani
           # Pin the installer to the revision that carries the republished
@@ -924,7 +926,7 @@ jobs:
       - name: Resolve the pinned toolchain
         uses: ./.github/actions/resolve-toolchain
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           toolchain: ${{ env.NETSUKE_RUST_TOOLCHAIN }}
           rustflags: -D warnings
@@ -965,7 +967,7 @@ jobs:
       group: report-failure-ci
       cancel-in-progress: false
     steps:
-      - uses: leynos/shared-actions/.github/actions/report-scheduled-failure@705e71b7d83d14971184cd0184cc3e3eccf904b6
+      - uses: leynos/shared-actions/.github/actions/report-scheduled-failure@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           lane: ci
           needs: ${{ toJSON(needs) }}
