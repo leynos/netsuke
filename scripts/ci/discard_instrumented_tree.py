@@ -19,9 +19,8 @@ import pathlib
 import shutil
 import sys
 
-from ci_support import CiScriptError, RunSpec, catalogue, describe_failure, run
-
 import cyclopts
+from ci_support import CiScriptError, RunSpec, catalogue, describe_failure, run
 from cyclopts import App
 
 DF = "df"

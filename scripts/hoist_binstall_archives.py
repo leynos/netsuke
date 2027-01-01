@@ -53,6 +53,9 @@ import sys
 import typing as typ
 from pathlib import Path
 
+import cyclopts
+from cyclopts import App, Parameter
+
 # Discovery and validation live in a sibling module so each file stays within
 # the repository's 400-line cap; the names are re-exported here because this
 # module is the hoist's entry point.
@@ -61,9 +64,6 @@ from hoist_binstall_discovery import (
     expected_archive_names,
     locate_archives,
 )
-
-import cyclopts
-from cyclopts import App, Parameter
 
 # This script's public ``--version`` parameter is the release version used in
 # archive names, so it takes precedence over Cyclopts' built-in version flag.

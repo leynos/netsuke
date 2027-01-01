@@ -73,7 +73,6 @@ import finalize_github_release_operations as operations
 import finalize_github_release_records as release_records
 import finalize_github_release_remote as release_remote
 import finalize_github_release_stage_records as stage_records
-
 from cyclopts import App, Parameter
 
 if typ.TYPE_CHECKING:

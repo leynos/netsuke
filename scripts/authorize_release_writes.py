@@ -23,9 +23,8 @@ import pathlib
 import sys
 import typing as typ
 
-import release_write_policy as policy
-
 import cyclopts
+import release_write_policy as policy
 from cyclopts import App, Parameter
 
 _TRUE = "true"
