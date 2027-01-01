@@ -69,8 +69,10 @@ fn audit_cargo_metadata(root: &Path) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     Err(format!(
-        "Cargo.toml package.metadata.ortho_config.locales does not match the locale registry:\n\
-         - Cargo.toml: {}\n- registry:   {}",
+        ::core::concat!(
+            "Cargo.toml package.metadata.ortho_config.locales does not match the locale registry:\n",
+            "- Cargo.toml: {}\n- registry:   {}",
+        ),
         declared.join(", "),
         expected.join(", ")
     )

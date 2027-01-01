@@ -322,8 +322,10 @@ fn unit_a_backend_is_found_in_any_target_table_but_not_beyond_them() -> Result<(
 #[test]
 fn unit_an_unrelated_codegen_backend_key_is_not_reported() -> Result<()> {
     let decoy: toml::Value = toml::from_str(
-        "[features]\ncodegen-backend = [\"dep:something\"]\n\
-         [profile.dev.package.netsuke-build]\nopt-level = 3\n",
+        ::core::concat!(
+            "[features]\ncodegen-backend = [\"dep:something\"]\n",
+            "[profile.dev.package.netsuke-build]\nopt-level = 3\n",
+        ),
     )?;
     ensure!(
         first_profile_codegen_backend(&decoy).is_none(),

@@ -381,8 +381,10 @@ fn the_matched_type_list_names_only_unordered_collections() {
     assert_eq!(
         UNORDERED_TYPES,
         ["HashMap", "HashSet"],
-        "the contract is stated over the unordered collection types, and the \
-         ordered ones already impose the order it asks for"
+        ::core::concat!(
+            "the contract is stated over the unordered collection types, and the ",
+            "ordered ones already impose the order it asks for",
+        )
     );
 }
 
