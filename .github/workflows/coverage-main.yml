@@ -217,6 +217,8 @@ jobs:
           all-targets: 'true'
           doctests: 'true'
           with-ratchet: 'true'
+          # No coverage floor: the ratchet alone decides whether a fall fails.
+          ratchet-floor: '0'
           # A new path starts a new baseline: the cache entry's version hashes
           # this path, so the restore misses the figure measured on the previous
           # toolchain and the committed file sets the baseline.
