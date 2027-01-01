@@ -57,7 +57,6 @@ output and some leaf files so the long-lived structure remains visible.
 ├── tools/
 │   ├── kani/
 │   └── mold/
-├── typings/
 └── verus/
     ├── canonical_value/
     ├── configured_shells/
@@ -104,8 +103,6 @@ output and some leaf files so the long-lived structure remains visible.
   [release-admission migration canaries](release-admission-canaries.md).
 - `.github/workflows/`: Continuous Integration (CI), release, packaging, and
   repository automation workflows.
-- `typings/`: Local type stubs for third-party packages used by release and
-  packaging helper scripts.
 - `build_slice_fixture/`: Non-published workspace library that compiles the
   production build-script module slice before test execution. Its dependency
   subset is checked against the root build dependencies by a workflow contract;
