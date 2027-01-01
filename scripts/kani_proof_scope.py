@@ -52,10 +52,9 @@ import tomllib
 import typing as typ
 from pathlib import Path
 
+import cyclopts
 from cuprum import ExecutionContext, Program, ProgramCatalogue, ProjectSettings
 from cuprum import sh as cuprum_sh
-
-import cyclopts
 from cyclopts import App, Parameter
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

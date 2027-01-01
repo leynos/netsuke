@@ -25,6 +25,7 @@ import sys
 import tempfile
 import typing as typ
 
+import cyclopts
 from ci_archive import download, extract_members, verify_sha256
 from ci_support import (
     CiScriptError,
@@ -34,8 +35,6 @@ from ci_support import (
     is_executable_file,
     run,
 )
-
-import cyclopts
 from cyclopts import App, Parameter
 
 BINARY_NAME = "actionlint"

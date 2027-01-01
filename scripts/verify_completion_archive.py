@@ -25,12 +25,11 @@ from pathlib import Path
 
 from cuprum import ExecutionContext, Program, ProgramCatalogue, sh
 from cuprum.catalogue import ProjectSettings
+from cyclopts import App
 from package_completions import COMPLETIONS
 from release_binstall_sidecar import verify_sidecar
 from release_consumer_archive_policy import MAX_MEMBER_BYTES, MAX_TOTAL_BYTES
 from release_digest_files import digest_of_file
-
-from cyclopts import App
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc

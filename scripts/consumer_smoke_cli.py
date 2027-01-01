@@ -99,7 +99,6 @@ import release_binstall_child as child_adapter
 import release_consumer_smoke as smoke
 from consumer_smoke_options import PlanOptions, VerifyOptions
 from consumer_smoke_verify import EXIT_EVIDENCE_REJECTED, EXIT_OK
-
 from cyclopts import App, Parameter
 
 if typ.TYPE_CHECKING:
