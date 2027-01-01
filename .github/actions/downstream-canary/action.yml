@@ -116,10 +116,7 @@ runs:
     - name: Install Whitaker
       if: contains(format(' {0} ', inputs.tools), ' whitaker ')
       uses: >-
-        leynos/shared-actions/.github/actions/install-whitaker@0eabb6bc07148981de5da395e30cd78d83f5c7c2
-      with:
-        # The release `ci.yml` lints with; a contract holds the two equal.
-        installer-version: '0.2.12'
+        leynos/shared-actions/.github/actions/install-whitaker@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
     - name: Install markdownlint-cli2
       if: >-
         inputs.platform == 'linux' &&

@@ -198,9 +198,8 @@ jobs:
         run: make check-fmt
       - name: Install Whitaker
         uses: >-
-          leynos/shared-actions/.github/actions/install-whitaker@0eabb6bc07148981de5da395e30cd78d83f5c7c2
+          leynos/shared-actions/.github/actions/install-whitaker@66f936f1cafbddc24cb19587aebdc7f4c8dbd555
         with:
-          installer-version: '0.2.12'
           # The gate cache owns `~/.cargo/bin` and `~/.local/share`, so the
           # action must not create a second owner for the same paths.
           cache-provider: external

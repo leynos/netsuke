@@ -187,9 +187,9 @@ libraries = [
 > Netsuke does not pin the lint libraries and carries no
 > `[workspace.metadata.dylint]` block. It installs them at Whitaker HEAD
 > through `whitaker-installer`, deliberately, so the suite's improvements
-> arrive without a version bump. The shared Install Whitaker action's
-> `installer-version` input in `.github/workflows/ci.yml` and
-> `.github/workflows/ci-windows.yml` pins the installer binary, a different
+> arrive without a version bump. The shared Install Whitaker action, pinned
+> in `.github/workflows/ci.yml` and `.github/workflows/ci-windows.yml`,
+> chooses the installer binary, a different
 > artefact from the libraries this section pins — it says nothing about which
 > lints get staged. `tests/whitaker_boundary_contract.rs`
 > asserts the block's absence. Adopting the form above would reverse a standing
