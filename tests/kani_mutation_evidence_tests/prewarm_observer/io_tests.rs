@@ -102,9 +102,11 @@ fn a_child_is_drained_on_both_streams() -> Result<()> {
     let mut command = Command::new("sh");
     command.args([
         "-c",
-        "printf 'Compiling a\\n[build-limits] a: waiting for a compile slot (3 ahead, 1s)\\n'; \
-         printf 'Blocking waiting for file lock on package cache\\n' >&2; \
-         printf 'tail-without-newline'",
+        ::core::concat!(
+            "printf 'Compiling a\\n[build-limits] a: waiting for a compile slot (3 ahead, 1s)\\n'; ",
+            "printf 'Blocking waiting for file lock on package cache\\n' >&2; ",
+            "printf 'tail-without-newline'",
+        ),
     ]);
     let config = test_config(
         Some(record_path.clone()),

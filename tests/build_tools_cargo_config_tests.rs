@@ -321,10 +321,10 @@ fn unit_a_backend_is_found_in_any_target_table_but_not_beyond_them() -> Result<(
 /// key paths Cargo defines and stops there.
 #[test]
 fn unit_an_unrelated_codegen_backend_key_is_not_reported() -> Result<()> {
-    let decoy: toml::Value = toml::from_str(
-        "[features]\ncodegen-backend = [\"dep:something\"]\n\
-         [profile.dev.package.netsuke-build]\nopt-level = 3\n",
-    )?;
+    let decoy: toml::Value = toml::from_str(::core::concat!(
+        "[features]\ncodegen-backend = [\"dep:something\"]\n",
+        "[profile.dev.package.netsuke-build]\nopt-level = 3\n",
+    ))?;
     ensure!(
         first_profile_codegen_backend(&decoy).is_none(),
         "only the two documented key paths are backend selections"

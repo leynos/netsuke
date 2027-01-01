@@ -197,11 +197,11 @@ const RENDERED_MAN_EXCERPT: &str = concat!(
 
 #[test]
 fn reject_machine_value_placeholders_ignores_ordinary_prose() -> Result<()> {
-    let output = run_script_function(
-        "file=$(mktemp); printf '%s\\n' '.TP' '\\fB--file\\fR \\fIFILE\\fP' \
-         'Text mentions a string and an integer.' >\"$file\"; \
-         reject_machine_value_placeholders \"$file\" man",
-    )?;
+    let output = run_script_function(::core::concat!(
+        "file=$(mktemp); printf '%s\\n' '.TP' '\\fB--file\\fR \\fIFILE\\fP' ",
+        "'Text mentions a string and an integer.' >\"$file\"; ",
+        "reject_machine_value_placeholders \"$file\" man",
+    ))?;
 
     ensure!(
         output.status.success(),

@@ -327,14 +327,18 @@ fn validate_bash_probe(
     let probe_status = result.map_err(|error| {
         let message = if error.kind() == io::ErrorKind::NotFound {
             format!(
-                "selected Bash executable `{}` disappeared before `--version` could start; \
-                 install Git for Windows or MSYS2, repair PATH, or unset NETSUKE_WINDOWS_SHELL",
+                ::core::concat!(
+                    "selected Bash executable `{}` disappeared before `--version` could start; ",
+                    "install Git for Windows or MSYS2, repair PATH, or unset NETSUKE_WINDOWS_SHELL",
+                ),
                 executable.as_path()
             )
         } else {
             format!(
-                "could not start selected Bash executable `{}` with `--version`; \
-                 repair the runtime or unset NETSUKE_WINDOWS_SHELL to use PowerShell",
+                ::core::concat!(
+                    "could not start selected Bash executable `{}` with `--version`; ",
+                    "repair the runtime or unset NETSUKE_WINDOWS_SHELL to use PowerShell",
+                ),
                 executable.as_path()
             )
         };
