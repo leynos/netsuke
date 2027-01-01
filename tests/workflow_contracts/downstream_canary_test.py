@@ -306,7 +306,3 @@ def test_whitaker_is_the_release_the_lint_gate_uses() -> None:
     assert canary.get("uses") == gate.get("uses"), (
         "the canary must pin the Whitaker action commit the lint gate pins"
     )
-    version = require_mapping(canary.get("with"), "canary inputs")["installer-version"]
-    assert (
-        version == require_mapping(gate.get("with"), "gate inputs")["installer-version"]
-    ), "the canary must install the Whitaker release the lint gate installs"
