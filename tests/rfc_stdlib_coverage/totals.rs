@@ -30,9 +30,9 @@ pub(super) const PROPOSED_HELPERS: usize = 57;
 
 /// The verbatim purity sentence [`PURITY`] transcribes, whitespace collapsed.
 const PURITY_SENTENCE: &str = ::core::concat!(
-                                  "Of the fifty-seven helpers proposed here, fifty-two are pure, ",
-                                  "four are filesystem-observing, and one is environment-observing.",
-                              );
+    "Of the fifty-seven helpers proposed here, fifty-two are pure, ",
+    "four are filesystem-observing, and one is environment-observing.",
+);
 
 /// The tally rows of RFC 0006 table 11 that this test consumes.
 pub(super) struct Totals {
