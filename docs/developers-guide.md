@@ -7448,10 +7448,9 @@ The Python gates run inside the ordinary quality-gate targets:
   [ty](https://github.com/astral-sh/ty) typechecker over the Python sources.
   Its temporary environment includes the runtime dependencies declared by
   standalone scripts in PEP 723 metadata, because `ty` does not read those
-  blocks when resolving imports.
-  The target caps `attrs` below 26.2, because with `attrs` 26.2.0 `ty` cannot
-  see the constructors of cyclopts' classes. Issue #1395 tracks the move to a
-  newer `ty` and the removal of the cap.
+  blocks when resolving imports. The target caps `attrs` below 26.2, because
+  with `attrs` 26.2.0 `ty` cannot see the constructors of cyclopts' classes.
+  Issue #1395 tracks the move to a newer `ty` and the removal of the cap.
 
 Because PEP 649 defers annotation evaluation, the contract modules under
 `tests/workflow_contracts/` import cleanly while their annotations still name
