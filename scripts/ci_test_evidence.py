@@ -36,7 +36,6 @@ from ci_test_evidence_validation import (
     validate_attempt_response,
     validate_evidence_maps,
 )
-
 from cyclopts import App, Parameter
 
 app = App(version_flags=[])

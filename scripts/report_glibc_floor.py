@@ -10,10 +10,9 @@ import re
 import sys
 import typing as typ
 
+import cyclopts
 from cuprum import CommandResult, Program, ProgramCatalogue, sh
 from cuprum.catalogue import ProjectSettings
-
-import cyclopts
 from cyclopts import App, Parameter
 
 READELF_CATALOGUE = ProgramCatalogue(

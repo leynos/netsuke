@@ -96,7 +96,6 @@ def run() -> int:
         configuration,
         gate,
     )
-
     from cyclopts import (
         App,
         Parameter,

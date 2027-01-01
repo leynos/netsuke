@@ -22,6 +22,7 @@ import shutil
 import sys
 import typing as typ
 
+import cyclopts
 from ci_support import (
     CiScriptError,
     RunSpec,
@@ -30,8 +31,6 @@ from ci_support import (
     describe_failure,
     run,
 )
-
-import cyclopts
 from cyclopts import App, Parameter
 
 SUDO = "sudo"

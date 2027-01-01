@@ -100,7 +100,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Start CI telemetry
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-start@e4193921e37f79a246609f55f0c8eff17a81c23f
       - name: Setup uv
         # The sccache report is a scripts/ci helper run through
         # `uv run --script`; uv's own cache is not part of this lane's keys.
@@ -168,7 +168,7 @@ jobs:
       - name: Setup Rust
         id: setup-rust
         # Pinned to the shared-actions revision that adds `cache-provider`.
-        uses: leynos/shared-actions/.github/actions/setup-rust@a84a9e93fef3e4698bc736833c0900e52a9fc3a1
+        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           # The channel rust-toolchain.toml pins: the tree needs the
           # nightly-default Polonius borrow checker (see
@@ -205,7 +205,7 @@ jobs:
           # something to read.
           RUSTFLAGS: -D warnings
           NETSUKE_PLATFORM_LINKER: '1'
-        uses: leynos/shared-actions/.github/actions/generate-coverage@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/generate-coverage@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           language: rust
           output-path: lcov.info
@@ -217,6 +217,8 @@ jobs:
           all-targets: 'true'
           doctests: 'true'
           with-ratchet: 'true'
+          # No coverage floor: the ratchet alone decides whether a fall fails.
+          ratchet-floor: '0'
           # A new path starts a new baseline: the cache entry's version hashes
           # this path, so the restore misses the figure measured on the previous
           # toolchain and the committed file sets the baseline.
@@ -301,7 +303,7 @@ jobs:
         # warm-run dispatch runs from whichever branch started it, and the
         # upload action does not check the ref itself.
         if: steps.codescene_token.outputs.available == 'true' && github.ref == 'refs/heads/main'
-        uses: leynos/shared-actions/.github/actions/upload-codescene-coverage@7d751eded578e48dacf43ab173d5820e6437c474
+        uses: leynos/shared-actions/.github/actions/upload-codescene-coverage@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           path: lcov.info
           format: lcov
@@ -309,6 +311,6 @@ jobs:
 
       - name: Report CI telemetry
         if: always()
-        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@41696007cd0b232cae8f0b44abb0a93f2a0b8bcf
+        uses: leynos/shared-actions/.github/actions/ci-telemetry-finish@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           sccache-status: ${{ steps.setup-rust.outputs.sccache-status }}

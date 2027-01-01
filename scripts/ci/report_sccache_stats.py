@@ -21,9 +21,8 @@ import pathlib
 import sys
 import typing as typ
 
-from ci_support import CiScriptError, RunSpec, catalogue, describe_failure, run
-
 import cyclopts
+from ci_support import CiScriptError, RunSpec, catalogue, describe_failure, run
 from cyclopts import App, Parameter
 
 SCCACHE = "sccache"

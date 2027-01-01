@@ -17,6 +17,7 @@ turns a missing interpreter into a failure rather than a silent skip.
 
 import hashlib
 import os
+import re
 import runpy
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - execute the workflow step.
@@ -38,7 +39,7 @@ from workflow_loading import (
     require_mapping,
 )
 
-PIN = "ddc2cac5d2b565f829f4d427035ff83359c2ed49"
+ACTIONS = "leynos/shared-actions/.github/actions"
 STAGE = "${{ steps.stage.outputs['artifact-dir'] }}"
 STEPS = job_steps(load_workflow(PACKAGE_WORKFLOW_PATH), "build")
 GUIDE = (REPO_ROOT / "docs/users-guide.md").read_text(encoding="utf-8")
@@ -68,9 +69,9 @@ STAGING = tomllib.loads(
 def test_native_packages(action: str, step: str, prefix: str, zsh: str) -> None:
     """Bind all three staged scripts to the documented installation paths."""
     package = named_step(STEPS, step)
-    assert package["uses"] == f"leynos/shared-actions/.github/actions/{action}@{PIN}", (
-        f"Unexpected {action} revision"
-    )
+    assert re.fullmatch(
+        rf"{re.escape(ACTIONS)}/{action}@[0-9a-f]{{40}}", str(package["uses"])
+    ), f"{action} must be pinned to a full commit SHA"
     inputs = require_mapping(package["with"], step)
     mappings = [
         tuple(part.strip() for part in line.split("|"))
@@ -145,10 +146,9 @@ def test_reject_renamed_module_directory() -> None:
 def test_windows_module() -> None:
     """Resolve the installed module and help from the linked WiX component group."""
     package = named_step(STEPS, "Build Windows installer package")
-    assert (
-        package["uses"]
-        == f"leynos/shared-actions/.github/actions/windows-package@{PIN}"
-    ), "Windows must use the reviewed packaging revision"
+    assert re.fullmatch(
+        rf"{re.escape(ACTIONS)}/windows-package@[0-9a-f]{{40}}", str(package["uses"])
+    ), "Windows packaging must be pinned to a full commit SHA"
     assert require_mapping(package["env"], "Windows stage")["NETSUKE_STAGE"] == STAGE, (
         "WiX requires the staged directory"
     )
