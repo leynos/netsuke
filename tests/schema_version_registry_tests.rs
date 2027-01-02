@@ -206,10 +206,10 @@ fn registry_rejects_malformed_data_rows() -> Result<()> {
 
 #[rstest]
 fn registry_rejects_an_admitted_minor_above_the_reader_maximum() -> Result<()> {
-    let rows = registry_rows(&table_with_rows(
-        "| `core` | existing | core | none | none | released | 1.0 | v1 |\n\
-         | `future` | RFC | future | none | none | admitted | 1.1 | — |",
-    ))?;
+    let rows = registry_rows(&table_with_rows(concat!(
+        "| `core` | existing | core | none | none | released | 1.0 | v1 |\n",
+        "| `future` | RFC | future | none | none | admitted | 1.1 | — |",
+    )))?;
     let error = validate_registry(&rows, 0).expect_err("1.1 must exceed reader maximum 1.0");
     ensure!(
         error.to_string().contains("does not match reader"),
@@ -220,11 +220,11 @@ fn registry_rejects_an_admitted_minor_above_the_reader_maximum() -> Result<()> {
 
 #[rstest]
 fn registry_rejects_a_reserved_minor_inside_the_admitted_range() -> Result<()> {
-    let rows = registry_rows(&table_with_rows(
-        "| `core` | existing | core | none | none | released | 1.0 | v1 |\n\
-         | `gap` | RFC | gap | none | none | reserved | 1.1 | — |\n\
-         | `later` | RFC | later | none | none | admitted | 1.2 | — |",
-    ))?;
+    let rows = registry_rows(&table_with_rows(concat!(
+        "| `core` | existing | core | none | none | released | 1.0 | v1 |\n",
+        "| `gap` | RFC | gap | none | none | reserved | 1.1 | — |\n",
+        "| `later` | RFC | later | none | none | admitted | 1.2 | — |",
+    )))?;
     let error = validate_registry(&rows, 2)
         .expect_err("a reserved 1.1 minor must interrupt admission of 1.2");
     ensure!(
