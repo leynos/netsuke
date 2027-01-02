@@ -6,7 +6,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: IN PROGRESS
+Status: BLOCKED
+
+The release assertion setting and the workflow scope need a decision.
 
 Revision 3, rebased on 2026-11-15 onto `origin/main` at
 `fa06bdb21e49dfcd70e432e85123127ec9961684`. It follows an expert-panel design
@@ -1895,7 +1897,11 @@ These are filled in during implementation:
   classes, both path classes and both graph classes. The checks assert positive
   counts without printing them. The discovery list included both new suites.
   The six mutant outcomes are recorded below.
-- EP-M2: Verus K1-K4, the mutant table, and the G1 verdict: *pending*.
+- EP-M2 provisional prototype, SHA-256
+  `99b2507f71d67e77e1c86a306de45964eb40945f5d056f7a03a799d6faa00b49`. The
+  prototype and correspondence fixtures remain outside the branch, recoverable
+  from the local tree `refs/recovery/1136/prototype-tree` against `2ee1c8340`.
+  G1 remains pending.
 - EP-M3: e2e default-case duration: *pending*.
 
 ## Interfaces and dependencies
@@ -1957,7 +1963,8 @@ These are filled in during implementation:
 - [x] EP-M1 mutation trials on `ac439ac1e`. Six faults detected, all
   patches reversed, clean tree confirmed.
 - [ ] EP-M1 default inventory reconciliation and final checks.
-- [ ] EP-M2 Verus kernel and G1.
+- [x] EP-M2 exploratory prototype, correspondence and mutation runs.
+- [ ] EP-M2 validate the approved invocation and decide G1.
 - [ ] EP-M3 wiring, or EP-M4R rejection record.
 - [ ] EP-M4 documentation and roadmap (acceptance path).
 - [ ] Implementation pull request, titled with `(4.4.3)` and linking this
@@ -2112,6 +2119,45 @@ numeric examples are shrunk interiors, before closure.
   path-wrapper reversal and byte-wise ordering on `["a/b", "a-b"]`.
 - `named_tie_cases_choose_the_first_minimum` rejected the non-strict
   comparison in cases 1 and 3, on `[2, 1, 1, 2]` and `[3, 1, 2, 1, 3]`.
+
+### EP-M2 exploratory results on 2027-01-02
+
+The first run required loop decreases clauses. With those alone, the
+postconditions failed as expected. Adding invariants and rotation lemmas proved
+the executable bodies except for the production debug assertion. The default
+command verified 19 obligations and failed that one. The assertion conflicts
+with D11 on inputs shorter than two nodes. Adding a length precondition would
+weaken T-CANON. Removing the assertion would expand the four-row rewrite table.
+
+A separate probe with `--extra-arg=-Cdebug-assertions=no` kept the exact
+diagnostic in the mirror and verified all 20 obligations, including the
+short-input witness. A two-file probe with the same setting verified 16 and 20
+obligations respectively. The correspondence and hygiene binary passed all 23
+tests, including the two executable drift controls. The following results apply
+only to the release-mode probe.
+
+- S1 failed the separated-minima witness. S2 failed the exact rotation and
+  tie witnesses.
+- M1, M2 and M10 failed the search invariant at loop exit from an iteration.
+  M7 failed it at entry. M3 and M8 failed the closed output postcondition. M4
+  failed the index contract.
+- M5 failed the prefix equality needed before rotation. M9 failed the final
+  rotation equality. M11 failed the rotated prefix equality. These were
+  intermediate assertions establishing the specified obligations.
+- M6 and M5c each verified all 20 obligations.
+- Five warm runs following one warm-up gave median total time 1.984 s,
+  CPU time 2.432 s, wall time 3.852 s and systemd peak 444.1 MiB. These figures
+  include the wrapper and prover process tree for wall time, CPU and memory.
+  The total time comes from Verus.
+- The prototype has 345 lines plus 335 lines of contract tests. Kani has
+  241 corresponding lines, counting `verification.rs` lines 125–148 and
+  `verification/support.rs` lines 11–215 and 285–296, excluding the node type
+  and comparator shared with the path wrapper. The provisional ratio is 2.82 to
+  1.
+
+The proposed invocation change needs approval alongside the workflow adjustment
+above. No Kani harness has been retired and no acceptance or rejection has been
+recorded.
 
 ## Revision note
 
