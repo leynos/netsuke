@@ -1948,7 +1948,11 @@ These are filled in during implementation:
   developers' guide reference cited here moved.
 - [x] User approval received on 2027-01-01.
 - [x] EP-M0 preflight and baselines on 2027-01-02 at `da3958358`.
-- [ ] EP-M1 specification and hygiene tests.
+- [x] EP-M1 checkpoint. Add independent production properties, detector
+  examples and the per-kernel audit. The original focused run passed 22 tests.
+  Broaden path rotations before checkpoint validation.
+- [ ] EP-M1 default inventory reconciliation, clean-tree mutation evidence
+  and final specification and hygiene checks.
 - [ ] EP-M2 Verus kernel and G1.
 - [ ] EP-M3 wiring, or EP-M4R rejection record.
 - [ ] EP-M4 documentation and roadmap (acceptance path).
@@ -1956,6 +1960,20 @@ These are filled in during implementation:
   plan.
 
 ## Surprises & discoveries
+
+- EP-M1 on `fcf50c544`. The hygiene fixtures first failed to compile
+  without the audit, then rejected a layout-only implementation in four cases.
+  The full audit passed on all four existing kernels. The default inventory
+  assertion failed because only canonical-value runs by default. The rebased
+  workflow invokes configured-shells, resource-bounds and trusted-shell
+  separately. The existing `tests/proofs_workflow_contract.rs` already checks
+  both directions of the CI inventory.
+- D16 and D17 need reconciliation. Adding only two filters cannot make the
+  workflow run a new kernel because every step overrides `VERUS_FLAGS`. Pending
+  approval, the proposed adjustment keeps the two planned defaults on
+  acceptance, reuses the workflow inventory check and adds a dedicated cycle
+  proof step alongside the filters within the 14-line net budget. No workflow
+  change has been made.
 
 - 2026-11-15: stale references. Evidence: live docs cite
   `src/ir/cycle/mod.rs` (and older plans cite `src/ir/cycle.rs`), but the code

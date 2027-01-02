@@ -12,6 +12,8 @@ use super::support::{canonicalize_cycle, canonicalize_cycle_by};
 
 mod analyse_tests;
 
+mod canonical_spec_tests;
+
 mod edge_oracle;
 
 mod issue322_property_tests;
@@ -149,7 +151,7 @@ proptest! {
         }
     }
 
-    /// The first node in the canonical form is lexicographically <= every
+    /// The first node in the canonical form is component-wise <= every
     /// other non-terminal node.
     #[test]
     fn canonical_first_node_is_smallest(nodes in node_names(2, 10)) {
