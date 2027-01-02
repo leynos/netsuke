@@ -6,13 +6,13 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: DRAFT
+Status: IN PROGRESS
 
 Revision 3, rebased on 2026-11-15 onto `origin/main` at
 `fa06bdb21e49dfcd70e432e85123127ec9961684`. It follows an expert-panel design
 review (revision 2) and the user's direction on decision D4 and on the new
-Verus CI workflow (see `Revision note`). Implementation must not begin until
-the user explicitly approves this plan.
+Verus CI workflow (see `Revision note`). Implementation was approved by the
+user on 2027-01-01.
 
 Branch: `4-4-3-verus-proof-kernel-for-cycle-canonicalization`
 
@@ -537,7 +537,7 @@ GAP-ALLN, FV-CLAUSES, DD-ROT, ADR68-DET -> EP-M1 -> VC-SPEC-ORACLE (sampled, N<=
   -> EP-M2 -> T-CANON, C1-C8 (proved of the mirror, every N)
 RM-443-OUT, SB-CARGO, FV-KERNEL, AG-400, AG-DOC -> EP-M1/EP-M3 -> VC-HYGIENE
 RM-443-MODEL, ADR47-U8 -> EP-M2 -> u64 mirror; VC-HYGIENE forbidden-type check
-REP (mirror ~ production) -> EP-M3 -> VC-CORRESPOND
+REP (mirror ~ production) -> EP-M2, EP-M3 -> VC-CORRESPOND
 RM-443-ACC -> EP-M0 baseline + EP-M2 measurement -> gate G1 -> EP-M4 or EP-M4R
 FV-GATES, FV-CI, UD-FLAGS, UD-PATHS -> EP-M3 -> VC-WIRING (Makefile default and
   proofs.yml filters checked by VC-HYGIENE); CI Proofs job green on the PR
@@ -1030,6 +1030,8 @@ remains the bounded check of the compiled kernel.
      The witnesses, with the expected output of each:
      - `[3, 1, 2, 3]` gives `[1, 2, 3, 1]`.
      - `[2, 1, 1, 2]` (ties) gives `[1, 1, 2, 1]`.
+     - `[1, 2, 1, 3, 1]` is unchanged. Assert
+       `!is_first_min(interior(input), 2)` to expose S1 directly.
      - `[5, 5, 5, 5]` is unchanged.
      - `[7]` (the guard) needs only `assert(v@ =~= seq![7u64])`.
   2. `has_unique_min([3, 1, 2])` is proved by exhibiting index 1, so C7's
@@ -1088,8 +1090,8 @@ remains the bounded check of the compiled kernel.
     each to be non-zero.
   - Production mutants, applied with `git apply` as described under
     `Constraints`, must each fail the property:
-    - the four existing `ir__cycle__verification__canonicalize_*.patch`
-      files;
+    - the three two-, three-, and four-node canonicalization patches
+      (VC-RANK exercises the separate path-wrapper patch);
     - an ad hoc tie flip that uses `!= Ordering::Greater`, which only the tie
       cases detect.
 
@@ -1397,7 +1399,9 @@ default, and the project is pre-1.0.
      failures choose which lemma comes next.
   4. Refactor for size and trigger hygiene.
   5. Run the S, M, and equivalent mutants.
-  6. Measure K1-K4 and apply G1.
+  6. Prototype `correspondence.rs` with failing fixtures first. Run
+     VC-CORRESPOND against the mirror before measuring K1-K4 and applying G1.
+     Discard the prototype on rejection.
   7. Extend VC-HYGIENE's expectations to include the new kernel only on
      acceptance; that change belongs to EP-M3.
 - End state if accepted: the kernel file exists and verifies. `make verus`
@@ -1421,7 +1425,7 @@ default, and the project is pre-1.0.
   5. Are the K figures stage-matched?
   6. Is the verdict recorded before any further edits?
 - Recovery: the kernel is a single file; delete it or `git revert`.
-- Remaining gaps: REP check and wiring (EP-M3); documentation and ADR
+- Remaining gaps: REP integration and wiring (EP-M3); documentation and ADR
   (EP-M4 or EP-M4R).
 - Commit: none on its own. Accepted work is committed in EP-M3; a rejection
   goes to EP-M4R.
@@ -1431,8 +1435,7 @@ default, and the project is pre-1.0.
 - Requirements: REP (N5, enforced), `FV-GATES`, `FV-CI`, `UD-FLAGS`,
   `UD-PATHS`, and `UD-D4`.
 - Work:
-  1. Add `correspondence.rs` (VC-CORRESPOND), with its fixtures first. Red:
-     they fail before the scanner exists.
+  1. Retain the tested EP-M2 correspondence scanner and its fixtures.
   2. Extend VC-HYGIENE with the `proofs.yml` check (see VC-WIRING) and update
      the three pinned tests to the two-file default. Red: they fail against
      the old `Makefile` and workflow.
@@ -1457,10 +1460,10 @@ default, and the project is pre-1.0.
      recorded production-mutant evidence from EP-M1. Before deleting, confirm
      the two-node harness kills both faults. Apply each patch with the
      `git apply` and `git apply -R` procedure, run the command below, and
-     record the failing assertion:
+     confirm exactly one harness ran and record the failing assertion:
 
      ```bash
-     H=canonicalize_two_node_cycle_is_canonical
+     H=ir::cycle::verification::canonicalize_two_node_cycle_is_canonical
      make kani-full KANI_FLAGS="--harness $H --exact"
      ```
 
@@ -1527,8 +1530,8 @@ default, and the project is pre-1.0.
     - ties go to the first occurrence;
     - the canonical form preserves length, closure, and the node multiset;
     - it starts at the minimum;
-    - two cycles share a canonical form exactly when they are rotations of
-      each other.
+    - two cycles with unique minima share a canonical form exactly when
+      they are rotations of each other.
 
     Then say what is proved of the mirror, what is tested of production, and
     link the ADR and the kernel. Do not use plan identifiers such as C1-C8.
@@ -1695,15 +1698,17 @@ tree:
 
 ```bash
 measure() {  # usage: measure LABEL COMMAND...
-  systemd-run --user --wait --collect --same-dir -p MemoryAccounting=yes \
-    -E PATH -E HOME -E CARGO_HOME -E RUSTUP_HOME -E RUSTC_WRAPPER "$@" \
-    2>&1 | tee "/tmp/measure-$1-netsuke-$BR.out"
+  local label=$1
+  shift
+  systemd-run --user --pipe --wait --collect --same-dir -p MemoryAccounting=yes \
+    -E PATH -E HOME -E CARGO_HOME="$HOME/.cargo" -E RUSTUP_HOME="$HOME/.rustup" -E RUSTC_WRAPPER "$@" \
+    2>&1 | tee "/tmp/measure-$label-netsuke-$BR.out"
 }
 for h in canonicalize_two_node_cycle_is_canonical \
          canonicalize_three_node_cycle_is_canonical \
          canonicalize_four_node_cycle_is_canonical; do
   for run in 1 2 3 4 5 6; do   # run 1 warms the build; record runs 2-6
-    measure "kani-$h-$run" make kani-full KANI_FLAGS="--harness $h --exact"
+    measure "kani-$h-$run" make kani-full KANI_FLAGS="--harness ir::cycle::verification::$h --exact"
   done
 done
 grep -h -E 'Verification Time|Memory peak|CPU time' /tmp/measure-kani-*-netsuke-$BR.out
@@ -1867,9 +1872,25 @@ while a gate batch is running; an edit voids the batch.
 
 These are filled in during implementation:
 
-- EP-M0: Verus start-up reference (canonical-value kernel): *pending*.
-- EP-M0: probe-file results on the pinned Verus: *pending*.
-- EP-M0: Kani K1/K2/K3 baselines (median of runs 2-6): *pending*.
+- EP-M0: canonical-value kernel, 16 verified, zero errors, 2,604 ms total.
+- EP-M0: Verus `0.2026.10.04.426d8b0` verified all three probe obligations
+  with the nested conditional and R1 collection operations. The let-chain
+  failed under the default edition and as an unsupported let expression under
+  edition 2024. The wrapper accepted `--extra-arg=--time`.
+- EP-M0: Kani 0.67.0, medians of runs 2-6 after one warm-up per harness.
+  All 18 runs verified exactly the named harness. Columns report seconds except
+  for the systemd memory peak in MiB. The service includes the full Make
+  invocation and any compiler work, with warm builds reusing artefacts.
+
+  | Nodes | Verification | CPU    | Wall   | Peak  |
+  | ----- | ------------ | ------ | ------ | ----- |
+  | 2     | 7.085        | 9.531  | 9.780  | 339.2 |
+  | 3     | 17.915       | 16.318 | 21.378 | 400.6 |
+  | 4     | 34.909       | 24.928 | 38.746 | 499.3 |
+
+  The K1 ceiling is 47.928 s (rounded), and K2 is 499.3 MiB. The four-node warm
+  verification times ranged from 17.943 to 62.313 s under load. Swap was
+  active. The comparison retains every warm run.
 - EP-M1: production-mutant failures and coverage tallies: *pending*.
 - EP-M2: Verus K1-K4, the mutant table, and the G1 verdict: *pending*.
 - EP-M3: e2e default-case duration: *pending*.
@@ -1925,8 +1946,8 @@ These are filled in during implementation:
   `docs/developers-guide.md` at line 10726, which moved EP-M4's IR cycle
   architecture reference from lines 12975-12980 to 12989-12994. No other
   developers' guide reference cited here moved.
-- [ ] User approval.
-- [ ] EP-M0 preflight and baselines.
+- [x] User approval received on 2027-01-01.
+- [x] EP-M0 preflight and baselines on 2027-01-02 at `da3958358`.
 - [ ] EP-M1 specification and hygiene tests.
 - [ ] EP-M2 Verus kernel and G1.
 - [ ] EP-M3 wiring, or EP-M4R rejection record.
@@ -2048,7 +2069,14 @@ These are filled in during implementation:
 
 ## Outcomes & retrospective
 
-Not started.
+EP-M0 confirmed R1. The measurement wrapper shifts the label before invoking
+the command, pipes service output into the log and supplies the default Cargo
+home explicitly. An empty inherited value selected `/bin/cargo-kani` on the
+first attempt. Kani required fully qualified names with `--exact`. Replaying
+the four plan commits onto `f963818ff` brought in the upstream diagram repair
+and an independent rotation oracle in Kani. The measurements above replace the
+earlier series because that oracle changed. The four production functions were
+unchanged.
 
 ## Revision note
 
