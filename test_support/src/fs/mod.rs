@@ -21,9 +21,16 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
-#[path = "canonicalize.rs"]
 mod canonicalize;
 pub use canonicalize::canonicalize;
+
+/// Tree-walking helpers: directory listing, entry-kind inspection without
+/// following links, and link-target reads.
+///
+/// Kept in a child module because the ambient boundary now spans more than one
+/// file's worth of helpers; the exclusion still names `test_support::fs`, which
+/// covers every descendant.
+pub mod walk;
 
 /// The state observed when inspecting a filesystem path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -365,7 +372,6 @@ pub(crate) fn executable_file(path: impl AsRef<Path>) -> io::Result<bool> {
 
 /// Directory-alias fixtures, re-exported so `test_support::fs` stays the one
 /// ambient entry point callers reach for.
-#[path = "fs_links.rs"]
 mod links;
 
 #[cfg(unix)]
@@ -377,5 +383,4 @@ pub use links::is_symlink;
 pub use links::junction;
 
 #[cfg(test)]
-#[path = "fs_tests.rs"]
 mod tests;

@@ -1,0 +1,9 @@
+# Control fixture: a recipe that creates generated runtime state under .netsuke.
+netsuke_version: "1.0.0"
+
+targets:
+  - name: out.txt
+    command: "mkdir -p .netsuke/state && printf x > .netsuke/state/x && echo ok > out.txt"
+
+defaults:
+  - out.txt

@@ -218,6 +218,19 @@ output and some leaf files so the long-lived structure remains visible.
   Kani harnesses live in `verification.rs` behind `#[cfg(kani)]`.
 - `test_support/`: Shared Rust test-support crate used by integration and
   behavioural tests.
+- `test_support/src/fs/`: The crate's single ambient filesystem boundary, split
+  into `mod.rs`, `walk/` (directory listing, entry kinds without following a
+  link, and link-target reads), `links.rs`, `canonicalize.rs`, and `tests.rs`.
+- `test_support/src/syscall_trace/`: Reads a `strace` log into structured
+  evidence — started programs and their parents (`execve`), path attempts with
+  their resolved location and intent (`path_io`, including its `resolver`
+  module), Internet-family connection attempts (`network`), and quoted-string
+  and descriptor-annotation decoding (`strings`) — plus the coarse attempt
+  reader (`attempts`) the Kani boundary test also uses.
+- `test_support/src/shallow_end/`: The shallow-end observation harness — a
+  recording Ninja shim (`recording_ninja`), whole-tree capture (`tree`), a
+  proxy tripwire (`tripwire`), the Linux `strace` tier (`trace_run`), and the
+  isolated-workspace runner (`run`). Unix only.
 - `test_support/src/terminal/`: Child-process and Unix PTY helpers plus the
   output classifier shared by terminal-rendering tests.
 - `tests/`: Integration tests, behavioural tests, test data, fixtures, and
@@ -239,6 +252,18 @@ output and some leaf files so the long-lived structure remains visible.
   selection model, contracts, command-line and diagnostic baselines, and the
   generated property domain for the characterization. See "Recipe and
   declaration characterization" in the developers' guide.
+- `tests/shallow_end_corpus_tests.rs` and `tests/shallow_end_corpus/`: The
+  byte-level provenance readers that pin the frozen shallow-end fixtures to
+  their documentation sources.
+- `tests/shallow_end_acceptance_tests.rs` and `tests/shallow_end_acceptance/`:
+  The unchanged-basic-workflow acceptance suite, its closure checks, snapshots,
+  and negative controls. See "Shallow-end acceptance fixtures" in the
+  developers' guide.
+- `tests/shallow_end_non_contagion_tests.rs` and
+  `tests/shallow_end_non_contagion/`: The per-node opt-in non-contagion
+  enumeration, catalogue, and registry-coverage contracts.
+- `tests/workflow_contracts/`: Python contract suites that pin GitHub Actions
+  workflow behaviour, including the shallow-end tracer requirement.
 - `tests/features/`: Cross-platform behavioural feature files.
 - `tests/features_unix/`: Unix-specific behavioural feature files.
 - `tests/snapshots/`: Checked-in integration-test snapshots.

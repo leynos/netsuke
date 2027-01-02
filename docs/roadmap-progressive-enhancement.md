@@ -71,12 +71,12 @@ assert it. The fixtures expose whether later syntax has become contagious.
     16.1.1, and 17.1.1 without requiring bundle implementation first.
   - [x] Record operation-union ownership, feature-specific capability reporting,
     and rejection of unsupported syntax. See RFC 0025 sections 2 and 3.
-- [ ] 20.1.2. Add unchanged-basic-workflow acceptance fixtures. Requires 20.1.1.
-  - [ ] Preserve the exact quickstart manifest, scalar shell recipes, ordinary
+- [x] 20.1.2. Add unchanged-basic-workflow acceptance fixtures. Requires 20.1.1.
+  - [x] Preserve the exact quickstart manifest, scalar shell recipes, ordinary
     variables, and the list-of-mappings action/target structure.
-  - [ ] Test actual child commands, default diagnostics, files, and absence of
+  - [x] Test actual child commands, default diagnostics, files, and absence of
     state records, probe execution, installation, and new network activity.
-  - [ ] Add a mixed annotated/unannotated aggregate fixture. Success: enabling
+  - [x] Add a mixed annotated/unannotated aggregate fixture. Success: enabling
     one feature does not require declarations on unrelated nodes.
 
 ### 20.2. Make the common boundaries independently consumable

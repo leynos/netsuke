@@ -1105,6 +1105,13 @@ roadmap task and the D-17 merge gate.
 | RFC 0024 §9, OD-24      | ADR-0076 and ADR-0080 decide the `contention_capacity_ceiling`, reject a `console`-pool conflict, and reject rule defaults in the initial grammar. The concrete injective class-name encoding and its tests belong to 22.1.2. Multi-resource and cross-host scheduling require separate proposals.                                                                                                                                                                                                                                                                                                                                                                   | [ADR-0076](adrs/adr-0076-progressive-enhancement-contract-boundaries.md), [ADR-0080](adrs/adr-0080-contention-class-schema.md)                                                                                                                                                    | 22.1.1; 22.1.2                                | ADR amendment merged before the owning task's code merges. |
 | RFC 0025 §§10–11, OD-25 | ADR-0076 decides the shallow-end compatibility contract. ADR-0081 decides opt-in, explicitly scoped rules over ADR-0056's typed inventory, with monotone composition against trusted policy. Defer operator policy placement and floor configuration to 25.2.1, selected-closure metadata to 25.2.2, and the reusable inventory boundary to 25.1.1. Exceptions, presets, patterns, and context coverage need a separate accepted proposal before an owner is assigned.                                                                                                                                                                                               | [ADR-0076](adrs/adr-0076-progressive-enhancement-contract-boundaries.md), [ADR-0081](adrs/adr-0081-maturity-policy-schema.md), [ADR-0056](adrs/adr-0056-manifest-linting-under-netsuke-check.md)                                                                                  | 25.2.1; 25.2.2; 25.1.1                        | ADR amendment merged before the owning task's code merges. |
 
+The shallow-end acceptance fixtures are recorded separately. ADR-0093 freezes
+the first-build manifest and three further fixtures under
+`tests/data/shallow_end/`, observed by a two-tier acceptance suite, and
+requires every admitted schema feature to register a non-contagion catalogue
+case. The fixtures are the RFC25-SE acceptance evidence; the catalogue binds
+phases 21 to 25 to the "progressive enhancement, never contagion" goal.
+
 ## Section 3: Parsing and Deserialization Strategy
 
 Once the Jinja evaluation stage has produced a pure YAML string, the next

@@ -224,14 +224,52 @@ fn expect_no_requests_fixture_waits_past_the_accept_timeout() -> anyhow::Result<
     Ok(())
 }
 
+/// Run the no-request fixture through `count` sequential requests.
+fn exercise_no_request_fixture_sequence(count: usize) -> anyhow::Result<()> {
+    let (url, log, server) =
+        super::spawn_http_server_expecting_no_requests(HttpResponse::new(200, "unexpected"))?;
+
+    for _ in 0..count {
+        send_request(&url)?;
+    }
+    server
+        .join()
+        .map_err(|err| anyhow::anyhow!("fixture server panicked: {err:?}"))?;
+
+    anyhow::ensure!(
+        log.lines() == vec!["GET / HTTP/1.1".to_owned(); count],
+        "the fixture should record {count} sequential request(s): {:?}",
+        log.lines(),
+    );
+    Ok(())
+}
+
 /// The no-request fixture still records a request it receives.
 ///
 /// Without this, an empty log would also hold for a fixture that never records
 /// anything, leaving the assertions that rely on it vacuous.
 #[test]
 fn expect_no_requests_fixture_records_a_request_it_receives() -> anyhow::Result<()> {
+    exercise_no_request_fixture_sequence(1)
+}
+
+#[test]
+fn expect_no_requests_fixture_records_two_sequential_requests() -> anyhow::Result<()> {
+    exercise_no_request_fixture_sequence(2)
+}
+
+#[test]
+fn expect_no_requests_fixture_ignores_an_empty_connection() -> anyhow::Result<()> {
     let (url, log, server) =
         super::spawn_http_server_expecting_no_requests(HttpResponse::new(200, "unexpected"))?;
+    let address = url
+        .strip_prefix("http://")
+        .ok_or_else(|| anyhow::anyhow!("fixture URL must use HTTP: {url}"))?;
+    {
+        let empty = TcpStream::connect(address)?;
+        empty.shutdown(std::net::Shutdown::Both)?;
+    }
+    thread::sleep(Duration::from_millis(50));
 
     send_request(&url)?;
     server
@@ -240,7 +278,7 @@ fn expect_no_requests_fixture_records_a_request_it_receives() -> anyhow::Result<
 
     anyhow::ensure!(
         log.lines() == vec!["GET / HTTP/1.1".to_owned()],
-        "the fixture should record the request it answered: {:?}",
+        "an empty connection should not stop the persistent fixture: {:?}",
         log.lines(),
     );
     Ok(())

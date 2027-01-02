@@ -22,6 +22,7 @@ const DOCUMENTS: &[(&str, FencePolicy)] = &[
         FencePolicy::RequireMarkers,
     ),
     ("docs/developers-guide.md", FencePolicy::MarkedOnly),
+    ("docs/quickstart.md", FencePolicy::MarkedOnly),
     ("docs/documentation-style-guide.md", FencePolicy::MarkedOnly),
     (
         "docs/v0-1-0-migration-guide.md",
