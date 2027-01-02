@@ -1891,7 +1891,10 @@ These are filled in during implementation:
   The K1 ceiling is 47.928 s (rounded), and K2 is 499.3 MiB. The four-node warm
   verification times ranged from 17.943 to 62.313 s under load. Swap was
   active. The comparison retains every warm run.
-- EP-M1: production-mutant failures and coverage tallies: *pending*.
+- EP-M1: the fixed-seed coverage checks passed for all four numeric
+  classes, both path classes and both graph classes. The checks assert positive
+  counts without printing them. The discovery list included both new suites.
+  The six mutant outcomes are recorded below.
 - EP-M2: Verus K1-K4, the mutant table, and the G1 verdict: *pending*.
 - EP-M3: e2e default-case duration: *pending*.
 
@@ -1951,8 +1954,9 @@ These are filled in during implementation:
 - [x] EP-M1 checkpoint. Add independent production properties, detector
   examples and the per-kernel audit. The original focused run passed 22 tests.
   Broaden path rotations before checkpoint validation.
-- [ ] EP-M1 default inventory reconciliation, clean-tree mutation evidence
-  and final specification and hygiene checks.
+- [x] EP-M1 mutation trials on `ac439ac1e`. Six faults detected, all
+  patches reversed, clean tree confirmed.
+- [ ] EP-M1 default inventory reconciliation and final checks.
 - [ ] EP-M2 Verus kernel and G1.
 - [ ] EP-M3 wiring, or EP-M4R rejection record.
 - [ ] EP-M4 documentation and roadmap (acceptance path).
@@ -2095,6 +2099,19 @@ the four plan commits onto `f963818ff` brought in the upstream diagram repair
 and an independent rotation oracle in Kani. The measurements above replace the
 earlier series because that oracle changed. The four production functions were
 unchanged.
+
+EP-M1 at `ac439ac1e` passed the standard gates, workflow contracts and
+`make proptest` (354 tests). Nextest ran 8,948 tests successfully and skipped
+16. The following mutations each produced a test failure (exit 100). The
+numeric examples are shrunk interiors, before closure.
+
+- `narrow_cycles_match_the_independent_spec` rejected the two-node patch
+  on `[0, 1]`, the three-node patch on `[0]` and the four-node patch on
+  `[0, 0, 1]`.
+- `path_wrapper_agrees_with_its_ranked_numeric_kernel` rejected both the
+  path-wrapper reversal and byte-wise ordering on `["a/b", "a-b"]`.
+- `named_tie_cases_choose_the_first_minimum` rejected the non-strict
+  comparison in cases 1 and 3, on `[2, 1, 1, 2]` and `[3, 1, 2, 1, 3]`.
 
 ## Revision note
 
