@@ -82,7 +82,7 @@ pub(super) fn canonicalize_cycle_by<T: Clone>(
     rotate_cycle_by(&cycle, start, len)
 }
 
-/// Rotate `cycle` so that the lexicographically smallest node appears
+/// Rotate `cycle` so that the smallest node in component order appears
 /// first, then re-close it by appending the first node.
 ///
 /// The input must contain at least two nodes; the first and last node are

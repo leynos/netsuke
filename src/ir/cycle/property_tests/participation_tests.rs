@@ -10,11 +10,12 @@
 //! restatement of the detector.
 
 use camino::Utf8PathBuf;
-use proptest::prelude::*;
-use proptest::strategy::BoxedStrategy;
+use proptest::{prelude::*, strategy::BoxedStrategy, test_runner::TestRunner};
+use std::cell::Cell;
 
 use super::super::super::graph::{BuildEdge, BuildGraph};
 use super::super::analyse;
+use super::super::test_fixtures;
 use super::edge_oracle::edge_graph_has_cycle;
 
 /// The most output aliases one generated edge may declare.
@@ -356,4 +357,42 @@ proptest! {
     fn alias_traversal_agrees_with_edge_oracle(graph in participation_graph_strategy()) {
         prop_assert_eq!(analyse(&graph).cycle.is_some(), edge_graph_has_cycle(&graph));
     }
+}
+
+#[test]
+fn generated_reported_cycles_are_closed_and_distinct() {
+    let tallies = Cell::new((0, 0));
+    let mut runner = TestRunner::deterministic();
+    runner
+        .run(&participation_graph_strategy(), |graph| {
+            if let Some(cycle) = analyse(&graph).cycle {
+                let Some((last, interior)) = cycle.split_last() else {
+                    return Err(TestCaseError::fail("empty cycle"));
+                };
+                let unique = interior.iter().collect::<std::collections::BTreeSet<_>>();
+                prop_assert!(interior.first() == Some(last), "unclosed cycle: {cycle:?}");
+                prop_assert!(unique.len() == interior.len(), "repeated node: {cycle:?}");
+                let (cycles, long_cycles) = tallies.get();
+                tallies.set((cycles + 1, long_cycles + usize::from(cycle.len() > 3)));
+            }
+            Ok(())
+        })
+        .expect("participation graph strategy should be generatable");
+    let (cycles, long_cycles) = tallies.get();
+    assert!(long_cycles > 0 && cycles >= long_cycles, "no long cycles");
+}
+
+#[test]
+fn repeated_separator_dependency_keeps_cycle_interior_distinct() -> anyhow::Result<()> {
+    let mut graph = BuildGraph::default();
+    graph.insert_edge(test_fixtures::build_edge(&["a-b"], &[], "a/b"))?;
+    graph.insert_edge(test_fixtures::build_edge(&["a//b"], &[], "a-b"))?;
+    let cycle = analyse(&graph)
+        .cycle
+        .ok_or_else(|| anyhow::anyhow!("missing cycle"))?;
+    let names = cycle.iter().map(Utf8PathBuf::as_path);
+    let a = camino::Utf8Path::new("a/b");
+    let b = camino::Utf8Path::new("a-b");
+    anyhow::ensure!(names.eq([a, b, a]), "unexpected cycle {cycle:?}");
+    Ok(())
 }
