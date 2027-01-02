@@ -16,6 +16,8 @@ mod makefile;
 #[case("#[verifier::external_body]", false)]
 #[case("proof fn missing() {}", false)]
 #[case("/// Establish the result.\n#[inline]\nproof fn documented() {}", true)]
+#[case("/* unterminated", false)]
+#[case("/* outer /* nested */ admit() */", true)]
 #[case("/* outer /* nested */ admit() */ unsafe {}", false)]
 fn checks_proof_surface(#[case] body: &str, #[case] valid: bool) {
     let result = audit(&format!("//! Example kernel.\n{body}"));
@@ -80,35 +82,41 @@ fn copy_string(chars: &mut impl Iterator<Item = char>, output: &mut String) {
     }
 }
 
+/// Consume a nested block comment after its opening delimiter.
+///
+/// # Errors
+///
+/// Fail if the outer comment is still open at end of input.
+fn skip_block(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    output: &mut String,
+) -> Result<()> {
+    let mut depth = 1_usize;
+    output.push(' ');
+    while depth > 0 {
+        let c = chars.next().context("unterminated block comment")?;
+        match c {
+            '/' if chars.next_if_eq(&'*').is_some() => depth += 1,
+            '*' if chars.next_if_eq(&'/').is_some() => depth -= 1,
+            '\n' => output.push(c),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// Preserve line boundaries so function declarations align with raw doc comments.
 fn strip_comments(source: &str) -> Result<String> {
     let mut output = String::new();
     let mut chars = source.chars().peekable();
-    let mut depth = 0_usize;
     while let Some(c) = chars.next() {
-        match (c, chars.peek().copied()) {
-            ('/', Some('*')) => {
-                chars.next();
-                depth += 1;
-                output.push(' ');
-            }
-            ('*', Some('/')) if depth > 0 => {
-                chars.next();
-                depth -= 1;
-            }
-            ('/', Some('/')) if depth == 0 => {
-                if chars.any(|ch| ch == '\n') {
-                    output.push('\n');
-                }
-            }
-            ('"', _) if depth == 0 => {
-                copy_string(&mut chars, &mut output);
-            }
-            _ if depth == 0 || c == '\n' => output.push(c),
-            _ => {}
+        match c {
+            '/' if chars.next_if_eq(&'*').is_some() => skip_block(&mut chars, &mut output)?,
+            '/' if chars.next_if_eq(&'/').is_some() => output.extend(chars.find(|ch| *ch == '\n')),
+            '"' => copy_string(&mut chars, &mut output),
+            _ => output.push(c),
         }
     }
-    ensure!(depth == 0, "unterminated block comment");
     Ok(output)
 }
 

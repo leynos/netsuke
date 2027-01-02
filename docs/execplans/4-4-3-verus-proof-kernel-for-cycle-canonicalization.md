@@ -1972,6 +1972,12 @@ These are filled in during implementation:
 
 ## Surprises & discoveries
 
+- The checkpoint CodeScene check flagged nested comment handling in
+  `strip_comments`. Extracting the block scanner separates nesting from
+  ordinary token handling. Fixtures exercise balanced nested comments, unclosed
+  comments and forbidden code after a comment. The local score rose from 8.95
+  to 10.00 without changing thresholds or suppressing rules.
+
 - EP-M1 on `fcf50c544`. The hygiene fixtures first failed to compile
   without the audit, then rejected a layout-only implementation in four cases.
   The full audit passed on all four existing kernels. The default inventory
